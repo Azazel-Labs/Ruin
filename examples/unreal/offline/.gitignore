@@ -1,0 +1,2 @@
+# Cargo's. No trailing slash: target can be a symlink.
+/target

@@ -44,6 +44,12 @@ public:
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
+	virtual bool SetElementScene(const FString& Id, const FString& Markup) { return false; }
+	virtual bool SetElementCamera(const FString& Id, const FVector& Eye, const FVector& Target, float Fov) { return false; }
+	virtual bool SetSceneProperty(const FString& Id, const FString& Node, const FString& Name, const FString& Value) { return false; }
+	virtual bool PlaceSceneNode(const FString& Id, const FString& Node, const FVector& At, const FVector& Axis,
+		float Degrees, const FVector& Scale) { return false; }
+	virtual FString SceneNodeAt(const FString& Id, float X, float Y) { return FString(); }
 	virtual bool SetData(const FString& Name, const FString& Json) { return false; }
 	virtual FString GetData(const FString& Name) { return FString(); }
 	virtual bool NameHandler(const FString& Name) { return false; }
@@ -76,6 +82,10 @@ public:
 	void WriteTexels(bool bImage, int32 Layer, int32 X, int32 Y, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void WritePicture(uint32 Id, int32 Width, int32 Height, int32 Format, uint64 Key, TConstArrayView<uint8> Pixels);
 	void DropPictures(TConstArrayView<uint32> Ids);
+	void WriteViewBuffer(uint32 Buffer, uint32 Size, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data);
+	void SetViews(TConstArrayView<uint32> Drops, TConstArrayView<float> Uniforms, TConstArrayView<uint32> Views);
+	/** Native selftest: the 3D views the graphics card has drawn for a slot. Waits for render commands. */
+	uint32 ViewsDrawn(int32 Slot);
 	bool ReadsBlocks();
 	FString ImageTextures(bool bAll);
 	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);

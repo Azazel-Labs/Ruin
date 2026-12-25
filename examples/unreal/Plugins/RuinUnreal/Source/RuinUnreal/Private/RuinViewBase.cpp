@@ -140,6 +140,30 @@ void URuinViewBase::DropPictures(TConstArrayView<uint32> Ids)
 	if (Pending) { Pending->PictureDrops.Append(Ids.GetData(), Ids.Num()); }
 }
 
+void URuinViewBase::WriteViewBuffer(uint32 Buffer, uint32 Size, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data)
+{
+	if (Pending) { Pending->Views.AddWrite(Buffer, Size, bIndex, Offset, Data); }
+}
+
+void URuinViewBase::SetViews(TConstArrayView<uint32> Drops, TConstArrayView<float> Uniforms, TConstArrayView<uint32> Views)
+{
+	if (!Pending) { return; }
+	Pending->Views.Drops.Append(Drops.GetData(), Drops.Num());
+	Pending->Views.Uniforms.Append(Uniforms.GetData(), Uniforms.Num());
+	Pending->Views.Passes.Append(Views.GetData(), Views.Num());
+}
+
+uint32 URuinViewBase::ViewsDrawn(int32 Slot)
+{
+	uint32 Drawn = 0;
+	if (const auto Renderer = Renderers.FindRef(Slot))
+	{
+		ENQUEUE_RENDER_COMMAND(RuinViewsDrawn)([Renderer, &Drawn](FRHICommandListImmediate&) { Drawn = Renderer->ViewsDrawn(); });
+		FlushRenderingCommands();
+	}
+	return Drawn;
+}
+
 bool URuinViewBase::ReadsBlocks()
 {
 	for (const int32 Format : { 1, 2, 3, 4, 5, 7 })

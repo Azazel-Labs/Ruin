@@ -83,6 +83,21 @@ for shader in paint fx; do
     done
 done
 
+# And its 3D views' wrapper, every entry point of it.
+{
+    echo '#define RUIN_OWN_UNIFORMS'
+    cat ruin_view3d.hlsl
+    sed '/^#include "/d; /^#define RUIN_OWN_UNIFORMS$/d' \
+        ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinView3D.usf
+} >"$work/unreal3d.hlsl"
+for stage in "BlockVS vs_6_0" "RoundVS vs_6_0" "MeshVS vs_6_0" "FlatVS vs_6_0" "HiddenVS vs_6_0" "LitPS ps_6_0" \
+    "FlatPS ps_6_0"; do
+    set -- $stage
+    for version in 2021 2018; do
+        run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unreal3d.hlsl" -Fo "$work/unreal3d.dxil"
+    done
+done
+
 # And the Unity package's: each pass of its ShaderLab file but the last, which is Unity's own math, with the files it
 # includes, the paint pass with each of its keywords.
 unity=../../../examples/unity/Packages/com.azazel-labs.ruin/Runtime

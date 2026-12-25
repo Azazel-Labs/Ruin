@@ -14,7 +14,9 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - Ruin's paint and effect shaders as global shaders. `Shaders/Private/RuinPaint.usf` and `RuinFx.usf`
       bind the shared records as byte-address buffers. `RuinPaintMath.ush` and `RuinFxMath.ush` come from
       `crates/ruin-capi/shaders`, copied at build time by `RuinRender.Build.cs`; both are generated from the
-      WGSL the wgpu renderer runs. CI compiles both Unreal wrappers against that generated math.
+      WGSL the wgpu renderer runs. CI compiles the Unreal wrappers against that generated math.
+    - The shaders of 3D views, `RuinView3D.usf`, and `RuinViews.cpp`, which adds a pass to the render graph for each view that
+      changed: its buffers stay on the GPU, so a camera that moves sends a few vectors.
     - `FRuinRenderer`, a render-graph backend for `ruin::render::RenderCore`. It follows the contract in
       `crates/ruin-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
       only the byte ranges and atlas rectangles that the core's writes name. Layers, masks and filters each draw
@@ -31,10 +33,12 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - `src/frame.rs` keeps a `RenderCore` up to date with `Damage`: it patches, splices or rebuilds as needed. It
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
+    - `src/scenes.rs` has the 3D scenes the game puts in the page.
     - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
     - `src/keys.rs` maps `FKey` names to UI Events names.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
+- `offline`: runs the selftest [without Unreal](#without-unreal).
 - `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
   over the viewport.
 
@@ -149,6 +153,25 @@ in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
 
 `GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
 something of the game's there. `FocusElement` moves the focus.
+
+## 3D scenes on the page
+
+An element of the page can show a scene of its own, a map or a ship say, drawn by the graphics card with the page's corners,
+masks and filters over it:
+
+```cpp
+Page->SetElementScene(TEXT("map"), Markup);  // <scene> ... </scene>, in place of the one it had
+Page->SetElementCamera(TEXT("map"), FVector(0, 7, 13), FVector::ZeroVector, 38);  // eye, target, degrees from top to bottom
+Page->PlaceSceneNode(TEXT("map"), TEXT("ship"), FVector(4, 0, 0), FVector::YAxisVector, 30, FVector::OneVector);
+Page->SetSceneProperty(TEXT("map"), TEXT("ship"), TEXT("fill"), TEXT("gold"));
+FString Name = Page->SceneNodeAt(TEXT("map"), X, Y);  // what's drawn there, in the page's CSS pixels
+```
+
+[The guide](../../docs/guide.md) has the markup. Places are in the scene's own space, not the level's: y is up, and a unit is
+what you make it. The nodes are found by their `name`s. What's wrong in a scene goes to the log, and the rest of it shows. Views have
+four samples a pixel.
+
+**This is new and hasn't run in Unreal yet.** [Without Unreal](#without-unreal) says how it was checked, and what's left to see.
 
 ## The game's textures on the page
 
@@ -328,6 +351,9 @@ pages are:
   shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
 - a picture on a page in each way it can be there, from an RGBA file, BC1 to BC5 and BC7 ones, a texture of the game's with
   mip levels, and a render target drawn again between two frames;
+- two 3D views, with a mesh, models as they are and faded, lines behind them and text, as the camera moves, one changes size
+  inside a faded layer, and one goes and comes back. Their edges are smoothed in other places than the CPU's, so up to 1.8% of
+  the pixels may differ, by 0.17 of 255 on average;
 - the live demo page, as the view last drew it;
 - native canvases at 1x and 1.5x, with rounded corners, transforms, clipping, masks, opacity, filters and
   backdrop ordering; movement and radius mutations match fresh cores (eight CPU/GPU comparisons). The native
@@ -356,3 +382,27 @@ screenshot of the viewport, page and scene together, after 30 frames; without `-
 encoding, key names, the demo page and inspector input/resource ownership.
 
 Unregistered or declined canvas items log a warning; the rest of the page continues drawing.
+
+### Without Unreal
+
+`python examples/unreal/offline/run.py` runs the selftest with no Unreal at all, on Linux too: every frame above but the live
+page and the inspector's. The plugin's Rust runs as it is. Its C++ that draws, `Source/RuinRender`, is compiled over
+`offline/standin/UnrealStandIn.h`, which has the containers, the render graph and the graphics commands it uses, under the engine's
+names. The shaders are compiled by [dxc](https://github.com/microsoft/DirectXShaderCompiler) (set `DXC` to it). What comes of it is
+drawn on any GPU, or on Mesa's lavapipe. It takes a few seconds once it's built, and needs a C++20 compiler and Ferreal. Give it a folder to keep the
+pictures.
+
+The stand-in's graph is strict: a pass that reaches what its parameters don't name, reads what nothing wrote, or both reads and
+writes a texture stops the run. A shader that isn't given a parameter does too. But it was written from how the plugin uses the engine, not
+from the engine's source. These take Unreal:
+
+- **that the 3D views' C++ compiles there.** What `RuinViews.cpp` uses that the rest of the plugin didn't: vertex declarations made in a
+  `TGlobalResource`, `SetStreamSource`, `DrawIndexedPrimitive`, `RDG_BUFFER_ACCESS_ARRAY` with `VertexOrIndexBuffer`, a depth
+  target and a render target that resolves into another;
+- that Unreal's shader compiler takes `RuinView3D.usf`, with its own headers around it, for each platform;
+- that `CM_CW` is the state that culls a triangle's back when it winds counterclockwise seen from the front, that `VET_PackedNormal` is four signed bytes
+  with x first, and that a multisampled pass resolves at its end, on Direct3D 12, Vulkan and Metal;
+- `RuinViewBase.cpp`, Slate and everything else in `Source/RuinUnreal`, but for its check of surfaces;
+- and what it costs on a real graphics card.
+
+The selftest covers the first three on the machine it's run on: `-RuinSelftest`, and look for `views-` in its line.
