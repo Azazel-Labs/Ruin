@@ -32,18 +32,21 @@ pub struct Town {
     pub count: usize,
 }
 
+/// A straight piece of a road: its ends, and how far from its middle to keep.
+type Stretch = (P, P, f32);
+
 /// The roads by the squares they pass through, to keep clear of.
 struct Clear<'a> {
     land: &'a Land,
     river: Vec<P>,
-    near: HashMap<(i32, i32), Vec<(P, P, f32)>>,
+    near: HashMap<(i32, i32), Vec<Stretch>>,
 }
 
 const CELL: f32 = 6.0;
 
 impl Clear<'_> {
     fn new<'a>(land: &'a Land, roads: &Roads) -> Clear<'a> {
-        let mut near: HashMap<(i32, i32), Vec<(P, P, f32)>> = HashMap::new();
+        let mut near: HashMap<(i32, i32), Vec<Stretch>> = HashMap::new();
         for w in &roads.ways {
             let room = w.class.width() / 2.0 + if w.class == Class::Highway { 1.0 } else { 0.22 };
             for s in w.points.windows(2) {

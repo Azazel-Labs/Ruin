@@ -107,9 +107,9 @@ pub fn contours(lo: P, hi: P, cell: f32, f: impl Fn(P) -> f32) -> Vec<Vec<P>> {
         let c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(i, j)| v(i, j) > 0.0);
         let sides = [(i, j, true), (i + 1, j, false), (i, j + 1, true), (i, j, false)];
         let on: Vec<Side> = (0..4).filter(|&k| c[k] != c[(k + 1) % 4]).map(|k| sides[k]).collect();
-        for pair in on.chunks_exact(2) {
-            next.entry(pair[0]).or_default().push(pair[1]);
-            next.entry(pair[1]).or_default().push(pair[0]);
+        for &[a, b] in on.as_chunks::<2>().0 {
+            next.entry(a).or_default().push(b);
+            next.entry(b).or_default().push(a);
         }
     }
     // The ends of open lines first, then what's left: closed ones.
