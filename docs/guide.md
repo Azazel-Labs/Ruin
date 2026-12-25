@@ -2170,8 +2170,9 @@ ui! { &mut ui, &mut doc, app; [hp, over] use [card]
 ```
 
 An app's own styles can live in Rust too: `ruin::css!` (with `im`, `widgets` or `components`) is a sheet
-written as CSS, with Rust comments, checked as it compiles. A property Ruin doesn't know, a value it can't read
-or a selector it refuses is a compile error on the token it starts at, with the fix when Ruin knows one:
+written as CSS, with Rust comments, checked and parsed as your program compiles, so the page only reads its rules. A
+property Ruin doesn't know, a value it can't read or a selector it refuses is a compile error on the token it starts at,
+with the fix when Ruin knows one:
 
 ```rust
 doc.set_stylesheet("app.css", ruin::css! {
@@ -2181,6 +2182,21 @@ doc.set_stylesheet("app.css", ruin::css! {
     .quest:hover { background: rgba(255, 255, 255, 0.08); transition: background-color 0.3s }
 });
 ```
+
+`ruin::include_css!("app.css")` is the same for a sheet in a file, found from the Rust file it's written in. It's part of
+the program from then on: to see changes as you make them, load the file while you develop
+(`doc.set_stylesheet("app.css", &text)`).
+
+One element's own declarations can be a value too, with no `style` attribute to write and parse. `ruin::style!` is
+compiled as `css!` is, and `InlineStyle::of` takes values. A `style` attribute on the same element wins over it:
+
+```rust
+doc.set_style(note, ruin::style! { color: #ffd166; padding: 4px 8px });
+doc.set_style(bar, InlineStyle::of([Decl::Width(Size::Length(Length::Percent(62.5)))]));   // each frame, if you like
+doc.set_style(note, None);
+```
+
+[How compiled CSS works](compiled-css.md), and what's planned for it.
 
 The inspector (feature `reflector`) reads a page: `outline` its elements, `details` one element's original markup
 location, box, attributes and computed style, `problems` its diagnostics. `Reflector` shows them in a panel built with the

@@ -136,7 +136,7 @@ impl<'a> Reader<'a> {
         b
     }
 
-    #[inline]
+    #[inline(never)]
     pub(crate) fn count(&mut self) -> u32 {
         let mut b = self.byte();
         let mut v = u32::from(b & 0x7f);
@@ -186,6 +186,7 @@ macro_rules! wire {
                 }
             }
 
+            #[inline(never)]
             fn read(r: &mut $crate::style::compiled::wire::Reader<'_>) -> Self {
                 #[allow(clippy::enum_variant_names)]
                 enum Place { $($v),* }
@@ -195,7 +196,7 @@ macro_rules! wire {
                     $($(let $f = $crate::style::compiled::wire::Wire::read(r);)*)?
                     return Self::$v $(($($t),*))? $({$($f),*})?;
                 })*
-                panic!(concat!("a compiled sheet's ", stringify!($name), " is none Ruin has"))
+                $crate::style::compiled::wire::none_of(stringify!($name))
             }
         }
     };
@@ -227,6 +228,13 @@ macro_rules! wire {
     };
 }
 pub(crate) use wire;
+
+/// Out of the way, so that the many types that can say it stay small.
+#[cold]
+#[inline(never)]
+pub(crate) fn none_of(name: &str) -> ! {
+    panic!("a compiled sheet's {name} is none Ruin has")
+}
 
 impl Wire for bool {
     fn write(&self, w: &mut Writer<'_>) {
@@ -290,7 +298,7 @@ impl Wire for f32 {
             w.out.extend(self.to_bits().to_le_bytes());
         }
     }
-    #[inline]
+    #[inline(never)]
     fn read(r: &mut Reader<'_>) -> Self {
         match r.byte() {
             whole @ ..253 => f32::from(whole),
