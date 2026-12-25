@@ -653,7 +653,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Arrows, Page Up, Page Down, Home, End, Enter and Escape work a calendar, and the D-pad does.
   `Document::show_picker` opens either from code, `Document::set_calendar_names` puts the calendar in another language
   or starts its week on another day, and `Document::set_today` says what day it is. A picker is made of elements, so CSS
-  styles it: `ruin-picker` with a class `calendar` or `colors`, `ruin-day` (`:checked`, `.today`, `.off`) and
+  styles it: `ruin-chooser` with a class `calendar` or `colors`, `ruin-day` (`:checked`, `.today`, `.off`) and
   `ruin-slider`.
 - **A form's controls elsewhere:** `form="id"` on a control puts it in that form wherever it is, such as a save button in
   a dialog's footer: it submits, resets, validates and groups radio buttons with it.

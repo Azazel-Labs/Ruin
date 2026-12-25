@@ -14,7 +14,9 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 3. **`field-sizing`, `resize`, `scrollbar-gutter`.**
 4. **Input types and validation.**
 5. **The C API** for all of it.
-6. **The calendar and the color picker,** last, as a date can be typed without one.
+6. **The calendar and the color picker,** as a date can be typed without one.
+7. **A popover beside its button** without naming an anchor, and **`form="id"`,** which a dialog's footer needs.
+8. **Tooltips:** `interestfor`, which wasn't on the list but in Chrome, and is most of what a popover is for.
 
 ## What works
 
@@ -30,7 +32,12 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 | The calendar and the color picker, `show_picker`, `color` | `crates/ruin/src/document/pickers.rs` and `pickers/` |
 | `pattern`, custom messages, `why_invalid` | `crates/ruin/src/document/field/pattern.rs`, `field/validity.rs` |
 | Form reset, `report_validity`, `fieldset disabled` | `crates/ruin/src/document/forms.rs` |
+| `interestfor`, `interest-delay` | `crates/ruin/src/document/interest.rs` |
+| `form="id"` | `form_owner` in `crates/ruin-css/src/style/selector/forms.rs`, `Tree::form_links`, `link_forms` in `forms.rs` |
+| What opened a popover is its anchor | `Tree::opener`, `ComputedStyle::placed_by_anchor`, `cascade/cascader.rs` |
 | The same from C, C# and Lua | `crates/ruin-capi/src/dialogs.rs`, `forms.rs` |
+
+[`examples/booking.html`](../examples/booking.html) has most of it on one page, with no code: `ruin view examples/booking.html`.
 
 ## Choices that are easy to change
 
@@ -52,8 +59,48 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 - **Files.** Ruin opens no dialog of its own: activating a file input tells the app, which calls `choose_files`.
 - **`pattern`** has an engine of its own, as a new dependency needs asking for. It's linear in the value's length, so it
   has no lookaround or backreferences, and says so.
-- **The pickers** are popovers inside the input's own element, made when first opened, and look the same on every
-  platform: the native looks (`crates/ruin/src/document/native`) leave them alone. Their sliders and hex field are
-  `ruin-slider` and `ruin-field`, not inputs, so a page's `input { ... }` leaves them alone too. On the on-screen keyboard,
+- **The pickers** are popovers inside the input's own element (`ruin-chooser`), made when first opened. They're one design
+  everywhere, which `ruin:native` gives each system's colors (`crates/ruin/src/document/native/base.css`). Their sliders and
+  hex field are `ruin-slider` and `ruin-field`, not inputs, so a page's `input { ... }` leaves them alone. On the on-screen keyboard,
   a date field opens its calendar instead of the keys.
 - **Reset** logs an `Edited` for each control it changed, so bindings follow without knowing of resets.
+- **What opened a popover is its anchor** only when its style is placed by one (`position-area`, `anchor()`,
+  `anchor-center`), so one centered in the view doesn't move as its button's scroller scrolls. An `anchor-name` of the
+  page's comes first.
+
+## What was run
+
+All in the cloud, on Linux, on the branch's last code:
+
+- The library tests of `ruin`, `ruin-css`, `ruin-layout` and `ruin-paint`, the doc tests, and those of `ruin-capi`,
+  `ruin-web`, `ruin-app` and the `ruin` command.
+- The smoke page, with tiles for all of this, on the CPU and on Mesa's software Vulkan, compared.
+- Conformance with Chrome's boxes: 6,870 of 6,909 cases pass, and no case in `conform/passing.txt` was lost.
+- `cargo clippy` of the workspace with every feature, and each of ruin's features built alone.
+- `cargo check` for the web, Windows, macOS and Android.
+
+GitHub's checks haven't run: pushing this branch starts none.
+
+## Untested
+
+- **A real graphics card.** The GPU comparison ran on Mesa's software Vulkan alone.
+- **A window.** Nobody has used any of this by hand: the tests drive it with events, and pictures of the example were
+  looked at. Try the calendar and the sliders with a mouse, a touch screen and a gamepad, and the grip of `resize` by touch.
+- **Windows, macOS, phones and the web.** They compile, and nothing here is particular to one, but nothing ran there.
+- **Screen readers.** The roles and names have tests; no reader has read a dialog, a calendar or a file button aloud.
+- **Speed.** Nothing was timed. A page without these features takes the paths it took, but for a check of an empty list
+  here and there: a Bench run before landing would say so. A page with `form="id"` walks the whole document to match
+  `form:valid`.
+- **C# and Lua** were generated and their C functions tested, not run from those languages.
+
+## Next, by how much it seems worth
+
+1. **Leaving:** a closed dialog is gone at once. `transition-behavior: allow-discrete` for `display` and `overlay` would
+   let it fade, and `@starting-style` is being built in another thread, which should land first.
+2. **The system's file dialog** in Ruin's own window (`rfd`, a dependency to ask for). Now the app opens it.
+3. **A list of hours for `time`,** and calendars that look like each system's own: `ruin:native` gives them its colors alone.
+4. **The user's own date format and language.** `set_calendar_names` takes them, and nothing reads the system's.
+   Today is by UTC, not where the user is, but in the playground.
+5. **A modal dialog for one player** of a split screen.
+6. **Small ones:** a `legend` across its fieldset's border, `cols` and `size`, `maxlength`'s too-long state, preventing
+   `cancel`, `dir="auto"`.

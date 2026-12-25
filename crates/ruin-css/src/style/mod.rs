@@ -270,12 +270,12 @@ ruin-option.grouped { padding-left: 18px }
 ruin-option:hover { background-color: #dbe6fb }
 ruin-picker > ruin-option.active { background-color: #2f6fdf; color: #fff }
 ruin-option[disabled] { color: #a0a0a0; background-color: transparent }
-input > ruin-picker {
+ruin-chooser {
   display: none; position: fixed; inset: 0 auto auto 0; padding: 8px; border: 1px solid #767676; background-color: #fff;
   color: #000; font-weight: normal;
   text-align: start; cursor: default;
 }
-input > ruin-picker:popover-open { display: block; overlay: auto }
+ruin-chooser:popover-open { display: block; overlay: auto }
 ruin-calendar-head { display: flex; align-items: center; margin-bottom: 4px }
 ruin-calendar-title { flex: 1; font-weight: bold; text-align: center }
 ruin-calendar-step { display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 3px }
@@ -299,17 +299,23 @@ ruin-day:focus-visible, ruin-calendar-step:focus-visible, ruin-slider:focus-visi
 ruin-slider {
   display: flex; align-items: center; box-sizing: border-box; width: 200px; height: 20px; padding: 0 7px; margin-bottom: 4px;
 }
-ruin-slider > ruin-track { height: 10px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2) }
-ruin-slider ruin-fill { background-color: transparent }
-ruin-slider.hue > ruin-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
-ruin-slider.saturation > ruin-track { background: linear-gradient(90deg, var(--ruin-gray), var(--ruin-pure)) }
-ruin-slider.value > ruin-track { background: linear-gradient(90deg, #000, var(--ruin-bright)) }
+/* Whatever a page's own sliders look like, these show the colors. */
+ruin-slider > ruin-track {
+  height: 10px !important; margin: 0 !important; border-radius: 5px !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2) !important;
+}
+ruin-slider ruin-fill { background: transparent !important }
+ruin-slider.hue > ruin-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) !important }
+ruin-slider.saturation > ruin-track { background: linear-gradient(90deg, var(--ruin-gray), var(--ruin-pure)) !important }
+ruin-slider.value > ruin-track { background: linear-gradient(90deg, #000, var(--ruin-bright)) !important }
 ruin-field {
   display: block; box-sizing: border-box; width: 200px; padding: 3px 5px; overflow: hidden; border: 1px solid #767676;
   border-radius: 2px; line-height: 1.2; cursor: text;
 }
 ruin-field:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
-input:has(> ruin-picker-icon) { position: relative; padding-inline-end: 22px }
+input[type="date"], input[type="month"], input[type="week"], input[type="datetime-local"] {
+  position: relative; padding-inline-end: 22px;
+}
 ruin-picker-icon {
   display: block; position: absolute; inset-inline-end: 5px; top: calc(50% - 6px); box-sizing: border-box; width: 12px;
   height: 12px; border: 1.5px solid; border-top-width: 4px; border-radius: 2px; cursor: default;
@@ -425,8 +431,8 @@ ruin-key:focus { background-color: #2f6fdf }
   button, select, input, textarea { border: none; border-radius: 0; padding: 0 0.5em }
   input, textarea, select { min-width: 4em }
   button:focus-visible, select:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
-  ruin-file-button { border: none; border-radius: 0; padding: 0 1ch }
-  ruin-file-name { margin-inline-start: 1ch }
+  ruin-file-button { border: none; border-radius: 0; padding: 0 0.5em }
+  ruin-file-name { margin-inline-start: 0.5em }
   input[type="file"], input[type="image"] { padding: 0 }
   input:focus, textarea:focus { outline: none; background-color: #dbe6fb }
   input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus {
