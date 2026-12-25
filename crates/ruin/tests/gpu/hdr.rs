@@ -249,6 +249,9 @@ fn what_is_past_white_is_kept() {
         [want[0] / 2.0, want[1] / 2.0, want[2] / 2.0, 1.0],
         "half see-through",
     );
+    // A filter keeps what's past white, but makes none of its own.
+    let white = light_of(&mut gpu, &boxed("background: #fff; filter: brightness(4)")).at(50, 30);
+    near(white, [1.0; 4], "white, brightened");
     // A color a 255th opaque takes the palette's place in a record: it's still drawn as that.
     let faint = light_of(&mut gpu, &boxed("background: rgb(255 255 255 / 0.004)")).at(50, 30);
     near(faint, [0.004, 0.004, 0.004, 1.0], "faint");

@@ -404,7 +404,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
   all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
-- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
+- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it, and those of `color()` that are brighter than white (`color(srgb-linear 4 2 1)`, `rec2100-linear`, `rec2100-pq`, `rec2100-hlg`) are clipped to it unless [an HDR renderer](hdr.md) draws them; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, mixed in any color space
   (`linear-gradient(in oklch longer hue, red, blue)`; sRGB when it isn't said and every color is in one of its older
   forms, Oklab otherwise), in as many background layers as you
@@ -795,9 +795,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (a window follows the system's light or dark for a page with [the native style](#the-native-style));
   changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
-  C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
-  range screen that scrolls: `color`, `color-index`, `color-gamut`, `dynamic-range`, `overflow-block`,
-  `overflow-inline` and `scripting` (`enabled`) answer as one does.
+  C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB screen that scrolls:
+  `color`, `color-index`, `color-gamut`, `overflow-block`, `overflow-inline` and `scripting` (`enabled`) answer as
+  one does. `dynamic-range` is `standard` unless the host sets `MediaScreen::high_dynamic_range`, as one that draws
+  [colors brighter than white](hdr.md) does.
   `grid` matches [in a terminal](#in-a-terminal) alone.
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`

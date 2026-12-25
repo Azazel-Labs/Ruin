@@ -1,0 +1,3 @@
+**Colors brighter than white glow.** `color(srgb-linear 4 2 1)` is four times white's red, and BT.2100's `rec2100-linear`, `rec2100-pq` and `rec2100-hlg` parse. `Renderer::hdr` draws them as they are into a float target, for an engine that blooms its own scene, and `HdrOutput` puts a bloom around them and encodes the result for an SDR or HDR display. `ruin render --hdr` shows it, on [`glow.html`](examples/glow.html). It's a first version that hasn't been on an HDR display yet: [HDR and glow](docs/hdr.md) says what's in it. Ordinary renderers do the work they did.
+
+- `@media (dynamic-range: high)` matches when the app says so with `MediaScreen::high_dynamic_range`.
