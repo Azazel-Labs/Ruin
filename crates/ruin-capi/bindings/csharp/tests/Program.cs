@@ -35,6 +35,8 @@ static unsafe class Program
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);
         Run("the render core prepares passes", Core);
+        Run("a 3D view draws models and meshes", Models);
+        Run("voxels are dug where a click lands", Digging);
         Run("the Unity sample's page checks clean", UnityPage);
 
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
@@ -463,6 +465,93 @@ input { width: 200px; }
         {
             ruin_core_free(core);
         }
+    }
+
+    const string Stage = "<body style='margin:0'><div id=stage style='width:200px;height:200px'></div></body>";
+
+    /// <summary>The color of a pixel, with alpha in the high byte.</summary>
+    static uint Pixel(Document doc, uint x, uint y)
+    {
+        doc.Update(200, 200, 1);
+        byte[] pixels = doc.RenderCpu(out uint width, out _);
+        return BitConverter.ToUInt32(pixels, (int)((y * width + x) * 4));
+    }
+
+    static void Models()
+    {
+        using var doc = Document.FromHtml(Stage);
+        var origin = new RuinVec3(0, 0, 0);
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 0, 10), origin));
+        RuinVec3[] points = { new RuinVec3(-1, -1, 0), new RuinVec3(1, -1, 0), new RuinVec3(0, 2, 0) };
+        // No normals, so its colors are drawn as they are.
+        using var mesh = new Mesh3D(points, new uint[] { 0, 1, 2 }, new[] { 0xff0000ffu, 0xff0000ffu, 0xff0000ffu });
+        var model = view.Record(d =>
+        {
+            d.Fill(0xffffffff);
+            d.Mesh(mesh);
+        });
+        Check(model.Info.min.y == -1 && model.Info.max.y == 2, "the model's box");
+        bool Frame() => view.Draw(d =>
+        {
+            d.Fill(0, 5);
+            d.Model(model, RuinTransform3d.At(origin));
+            d.Model(model, RuinTransform3d.At(new RuinVec3(3, 0, 0), 90));
+        });
+        Check(Frame() && !Frame(), "the same frame twice changes the view once");
+        Check(Pixel(doc, 100, 100) == 0xff0000ff, $"the middle is {Pixel(doc, 100, 100):x}");
+        Check(Pixel(doc, 155, 115) == 0 && Pixel(doc, 172, 115) != 0, "turned to its side, it's narrow");
+        Check(view.Pick(100, 100) == 5, "it's picked whole");
+        model.Dispose();
+        doc.SetAttribute(doc.Element("stage"), "style", "width:200px;height:200px;background:#0000ff");
+        Check(Pixel(doc, 100, 100) == 0xff0000ff, "the view keeps a model that's disposed");
+        try
+        {
+            Frame();
+            throw new Exception("a disposed model drew");
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        try
+        {
+            new Mesh3D(points, new uint[] { 0, 1, 3 }).Dispose();
+            throw new Exception("an index past the last point made a mesh");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorRange, e.Message);
+        }
+    }
+
+    static void Digging()
+    {
+        using var doc = Document.FromHtml(Stage);
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 12, 0.01f), default));
+        using var ground = new Voxels(16, 8, 16, 0.5f, new RuinVec3(-4, -4, -4), walls: true);
+        var depths = new float[17 * 9 * 17];
+        var colors = new uint[depths.Length];
+        for (int i = 0; i < depths.Length; i++)
+        {
+            float y = -4 + i / 17 % 9 * 0.5f;
+            depths[i] = -1.25f - y;
+            colors[i] = 0xff00ff00;
+        }
+        ground.Write(ground.All, depths, colors);
+        void Frame() => view.Draw(d => d.Voxels(ground, RuinTransform3d.At(default)));
+        Frame();
+        doc.Update(200, 200, 1);
+        view.Ray(100, 100, out var from, out var way);
+        Check(ground.Hit(from, way, out var hit) && Math.Abs(hit.at.y + 1.25f) < 0.01f, $"the ground is at {hit.at}");
+        uint before = Pixel(doc, 100, 100);
+        ground.Dig(hit.at, 1.5f);
+        Check(ground.Hit(from, way, out var under) && under.at.y < -2.5f, $"dug down to {under.at}");
+        Frame();
+        Check(Pixel(doc, 112, 100) != before, "the hole's side is lit as it slopes");
+        var back = new float[depths.Length];
+        ground.Read(ground.All, back);
+        Check(!back.AsSpan().SequenceEqual(depths), "the depths read out are the dug ground's");
+        using var model = ground.Model();
+        Check(model.Info.bytes > 0, "the ground as a model");
     }
 
     static void UnityPage()
