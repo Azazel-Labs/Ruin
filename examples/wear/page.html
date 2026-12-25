@@ -67,6 +67,13 @@
     #hour, #at { display: none }
     .city { width: 92%; animation: none }
   }
+  /* The narrowest are Apple's, 162 CSS pixels across. */
+  @media (shape: rect) and (max-width: 190px) {
+    #time { font-size: 26vw }
+    .city { padding: 0 10px; column-gap: 5px }
+    .city b { font-size: 13px }
+    .city span { font-size: 16px }
+  }
 </style>
 </head>
 <body>

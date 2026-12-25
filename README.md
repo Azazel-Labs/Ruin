@@ -255,6 +255,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   It runs in the Wokwi simulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
 - **Pebble Time 2:** the same way, a watch's app with touch in 53 KB. It runs in Pebble's emulator, and hasn't run on a
   watch yet ([example](examples/pebble/README.md)).
+- **Apple Watch:** a page in a SwiftUI app, drawn by the CPU, as Apple Watch gives apps no Metal, and scrolled by the
+  crown. It has run in Apple's simulator, but not on a watch yet ([example](examples/apple-watch/README.md)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
   compiles. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole, and so can [a Wear OS
