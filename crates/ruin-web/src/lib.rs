@@ -49,6 +49,9 @@ pub struct Page {
     /// What the last update scrolled past what's on the page (a fling, a gamepad's stick): the pane scrolls by
     /// it.
     pub unscrolled: (f32, f32),
+    /// How much further down the pane is to scroll after the last update, for what's in view to stay there: what's
+    /// above it turned out another size (see [`ruin::Document::take_page_shift`]).
+    pub shift: f32,
     /// Where the page's keyframe animations got to in the last update.
     pub animations: Vec<AnimationEvent>,
     /// The Rust that builds the page's UI, for a sample that has it: run each frame, before the update.
@@ -96,6 +99,7 @@ impl Page {
             cpu: on_white(),
             cpu_list: ScaledList::new(),
             unscrolled: (0.0, 0.0),
+            shift: 0.0,
             animations: Vec::new(),
         }
     }
@@ -119,6 +123,7 @@ impl Page {
         }
         self.files.tick(time);
         self.unscrolled = self.doc.take_unscrolled();
+        self.shift = self.doc.take_page_shift();
         self.animations.clear();
         self.animations.extend_from_slice(self.doc.animation_events());
         damage
@@ -581,7 +586,8 @@ pub enum GpuTime {
 /// pane scrolls over the page (`page_height`, in CSS pixels), the renderer that drew it (`webgpu`, or `wasm` for the CPU), whether the frame changed anything (`changed`), how
 /// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
 /// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
-/// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
+/// (`unscrolled`), how much further down the pane is to scroll as what's above its view is another size than it was, once
+/// it's as tall as this drawing says (`shift`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
 /// they're the ones sent with the drawing before, for the page not to show them again every frame; what the
 /// renderer did with the frame's change (`render`, as [`render_json`] writes it); then the inspector's overlay, as
 /// [`inspector_json`] writes it.
@@ -605,7 +611,7 @@ pub fn drawn_json(
     };
     format!(
         "{{\"width\":{},\"height\":{},\"scale\":{},\"page_height\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
-         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
+         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"shift\":{},\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
         canvas.width,
         canvas.height,
         canvas.scale,
@@ -614,6 +620,7 @@ pub fn drawn_json(
         page.animations_json(),
         page.unscrolled.0,
         page.unscrolled.1,
+        page.shift,
         notes.join(","),
         diagnostics.as_deref().unwrap_or("null"),
         render_json(&page.doc, changed),

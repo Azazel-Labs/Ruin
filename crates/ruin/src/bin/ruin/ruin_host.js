@@ -477,7 +477,7 @@ export class Host {
     const i = r.inspector;
     const shown = `${r.renderer} ${compiling} ${gpu} ${r.width}x${r.height}@${r.scale} of ${r.page_height} ${r.notes.join("\n")} files ${this.fetching.size} ` +
       (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
-    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
+    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.shift || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {
       this.shown = shown;
       this.lastPost = now;

@@ -138,7 +138,11 @@ fn every_message() -> Vec<Message> {
         Message::Inspector(false),
         Message::PerfOverlay(true),
         Message::PerfOverlay(false),
-        Message::Scroll { x: 0.0, y: 412.5 },
+        Message::Scroll {
+            x: 0.0,
+            y: 412.5,
+            shifted: -20.0,
+        },
         Message::Stopped { x: 0.0, y: -7.5 },
         Message::Density {
             css_px_per_inch: 150.0,

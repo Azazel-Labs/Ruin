@@ -244,20 +244,17 @@ impl Playground {
     /// The CPU draws until the GPU's shaders have compiled (see [`Playground::compiling`]).
     pub fn draw(&mut self, time: f64) -> Result<String, String> {
         self.take_over();
-        let Session {
-            page,
-            pane,
-            scroll,
-            inspector,
-            ..
-        } = &mut self.session;
-        let (pane, scroll) = (*pane, scroll.1);
+        let pane = self.session.pane;
         let (width, height, scale) = (pane.width, pane.height, pane.scale);
-        let page = page.as_mut().ok_or("no page loaded")?;
+        let page = self.session.page.as_mut().ok_or("no page loaded")?;
         let start = now();
         page.doc
             .set_media_resolution(ruin::MediaResolution::dppx(scale).ok_or("scale must be positive and finite")?);
-        let damage = page.update(width, height, time);
+        let damage = self.session.update(time).ok_or("no page loaded")?;
+        // Where the update moved the view to, too.
+        let scroll = self.session.scroll.1;
+        let Session { page, inspector, .. } = &mut self.session;
+        let page = page.as_mut().ok_or("no page loaded")?;
         // The page can't read a clock in here: the frame history (and the inspector's recorder) gets the update's
         // time from this one.
         page.doc

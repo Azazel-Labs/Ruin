@@ -557,3 +557,52 @@ fn a_touch_numbered_below_zero_taps() {
         "{up}"
     );
 }
+
+/// What's above the view turns out another size as it comes near: the view is drawn moved by as much, the pane is told
+/// to scroll so, and a pane that scrolled before it heard isn't taken to undo it.
+#[test]
+fn what_is_in_view_stays_there_as_the_page_above_it_changes_size() {
+    let mut s = Session::new();
+    let rows: String = (0..60).map(|i| format!("<section id=s{i}><p></p></section>")).collect();
+    let html = format!(
+        "<style>body {{ margin: 0 }} p {{ height: 150px; margin: 0 }}
+        section {{ content-visibility: auto; contain-intrinsic-size: 100px }}</style>{rows}"
+    );
+    let (name, width, height, scale) = ("long.html".into(), 320.0, 200.0, 1.0);
+    s.message(&Message::Load { name, html }, 0.0);
+    s.message(&Message::Size { width, height, scale }, 0.0);
+    let scroll = |s: &mut Session, y: f32, shifted: f32| s.message(&Message::Scroll { x: 0.0, y, shifted }, 0.0);
+    let top_of = |s: &mut Session, id: &str| {
+        let y = s.scroll.1;
+        let doc = &page(s).doc;
+        doc.element_rect(doc.element_by_id(id).unwrap()).unwrap().y - y
+    };
+    s.update(0.0);
+    // To the middle, by the scrollbar: everything above was guessed to be 100px tall.
+    scroll(&mut s, 3000.0, 0.0);
+    s.update(0.1);
+    let (mut pane, mut told, mut shifts) = (3000.0, std::collections::VecDeque::from([0.0, page(&mut s).shift]), 0);
+    for k in 0..40 {
+        // Up a notch, before it hears of what it's told by the last two frames.
+        pane -= 40.0;
+        let view = s.scroll.1;
+        scroll(&mut s, pane, 0.0);
+        assert!(
+            (s.scroll.1 - (view - 40.0)).abs() < 0.1,
+            "frame {k}: {} from {view}",
+            s.scroll.1
+        );
+        let by = told.pop_front().unwrap();
+        pane += by;
+        scroll(&mut s, pane, by);
+        let (at, view) = (top_of(&mut s, "s29"), s.scroll.1);
+        s.update(0.2 + f64::from(k) * 0.1);
+        let shift = page(&mut s).shift;
+        assert_eq!(s.scroll.1, view + shift);
+        assert_eq!(top_of(&mut s, "s29"), at, "frame {k}");
+        assert_eq!(page(&mut s).doc.page_scroll().1, s.scroll.1);
+        shifts += usize::from(shift != 0.0);
+        told.push_back(shift);
+    }
+    assert!(shifts > 5, "{shifts}");
+}

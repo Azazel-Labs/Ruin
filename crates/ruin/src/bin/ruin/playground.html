@@ -600,6 +600,8 @@ let compiling = false, gpuShows = false;
 let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
 // The page and the pane Ruin was last told of.
 let loaded = "", sentSize = "", sentScroll = "";
+// How much further down the pane is to scroll, once it shows the frame that said so.
+let shift = 0;
 
 // A message for Ruin: its tag, then its fields after U+001F each; numbers as JavaScript writes them, flags as 1
 // or 0, and text with U+001B and U+001F escaped (as U+001B then 0, and U+001B then 1).
@@ -833,6 +835,7 @@ function syncRuin() {
   const key = name + "\0" + html;
   if (key === loaded) return;
   loaded = key;
+  shift = 0;
   send(enc("load", name, html));
   ruin.check();
   animationStatus = "";
@@ -901,7 +904,7 @@ function fromRuin(m) {
 }
 
 // Frames Ruin drew: the status line takes each in, the pane scrolls by what they scrolled past the page, and the
-// canvas they're on shows, at the drawing's size.
+// canvas they're on shows, at the drawing's size. What's in view stays there if what's above it changed size.
 function drew(frames) {
   if (!frames.length) return;
   status.classList.remove("busy", "failed");
@@ -911,18 +914,22 @@ function drew(frames) {
     // Where the page ends, so does its fling: the next touch is a tap.
     const { x, y } = scrollPane(r.unscrolled);
     if (x || y) send(enc("stopped", x, y));
+    shift += r.shift;
     show(r, label, f.took, f.interval, i === frames.length - 1);
   });
   const r = frames.at(-1).r;
   // Once the GPU has the page, what the CPU drew last stays until the GPU's first frame is there.
   if (r.renderer === "webgpu" && !gpuShows) return;
   const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
+  // Where the pane was, before a page that got shorter moves it.
+  const top = view.scrollTop;
   fit(canvas, r, request());
   if (canvas.parentNode !== view) showCanvas(canvas);
   // The page past the canvas, for the pane to scroll over: none when it's within a pixel, as `fit` has it.
   const below = r.page_height - r.height / r.scale;
   const rest = (below < 1 ? 0 : below) + "px";
   if (restOfPage.style.height !== rest) restOfPage.style.height = rest;
+  if (shift) shiftPane(top);
   drewInspector(frames, r);
 }
 
@@ -990,7 +997,7 @@ if (BACKEND === "wasm") {
   view.addEventListener("scroll", () => sendScroll());
 }
 function sendScroll() {
-  const at = enc("scroll", view.scrollLeft, view.scrollTop);
+  const at = enc("scroll", view.scrollLeft, view.scrollTop, 0);
   if (at === sentScroll) return;
   sentScroll = at;
   send(at);
@@ -1088,6 +1095,16 @@ function scrollPane([dx, dy]) {
   // Ruin draws what shows now: the browser's own event comes a frame later.
   sendScroll();
   return left;
+}
+// Scrolls the pane, which was at `top`, by how much further down Ruin drew what was in view, and says so.
+function shiftPane(top) {
+  const to = top + shift + owed.y;
+  view.scrollTop = to;
+  const rest = to - view.scrollTop;
+  owed.y = Math.abs(rest) < 1 ? rest : 0;
+  send(enc("scroll", view.scrollLeft, view.scrollTop, shift));
+  sentScroll = enc("scroll", view.scrollLeft, view.scrollTop, 0);
+  shift = 0;
 }
 const touches = new Set();
 const utf8 = new TextEncoder();
