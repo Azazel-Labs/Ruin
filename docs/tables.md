@@ -4,6 +4,8 @@
 [CSS Tables 3](https://drafts.csswg.org/css-tables/) says and browsers do. Use one for data. For a layout, use
 `display: grid`: it's quicker, and sizes its columns by what you say rather than by what's in every cell.
 
+[`tables.html`](../examples/tables.html) has two: a season's results and a week's plan.
+
 ```html
 <table>
   <caption>Runs today</caption>

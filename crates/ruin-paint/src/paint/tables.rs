@@ -91,6 +91,7 @@ impl<'a> Builder<'a> {
         let Some(TableMark::Table { lines: Some(lines), .. }) = self.table_mark(b.node) else {
             return;
         };
+        let mut run: Option<Run> = None;
         for line in lines.0.iter() {
             let Some(owner) = self.styles.get(line.owner) else {
                 continue;
@@ -120,13 +121,75 @@ impl<'a> Builder<'a> {
                 y: b.rect.y + line.rect.y,
                 ..line.rect
             };
-            let widths = if line.down {
-                [0.0, 0.0, 0.0, rect.w]
-            } else {
-                [rect.h, 0.0, 0.0, 0.0]
+            // Cells side by side with the same border make one line: apart, their ends would show between pixels.
+            let next = Run {
+                rect,
+                down: line.down,
+                color,
+                style,
             };
-            self.border(RRect::new(rect, [0.0; 4]), widths, [color; 4], [style; 4], false);
+            match run.as_ref().map(|r| r.and(&next)) {
+                Some(Some(both)) => run = Some(both),
+                _ => {
+                    if let Some(r) = run.replace(next) {
+                        self.table_line(r);
+                    }
+                }
+            }
         }
+        if let Some(r) = run {
+            self.table_line(r);
+        }
+    }
+
+    fn table_line(
+        &mut self,
+        Run {
+            rect,
+            down,
+            color,
+            style,
+        }: Run,
+    ) {
+        let widths = if down {
+            [0.0, 0.0, 0.0, rect.w]
+        } else {
+            [rect.h, 0.0, 0.0, 0.0]
+        };
+        self.border(RRect::new(rect, [0.0; 4]), widths, [color; 4], [style; 4], false);
+    }
+}
+
+/// A line of a table's shared borders, of one or more cells'.
+#[derive(Clone, Copy)]
+struct Run {
+    rect: Rect,
+    /// Between columns, and not across.
+    down: bool,
+    color: Color,
+    style: BorderStyle,
+}
+
+impl Run {
+    /// Both as one line, if `next` goes on where this one ends (or starts, right to left) and looks the same.
+    fn and(&self, next: &Run) -> Option<Run> {
+        let along = |r: &Rect| if self.down { (r.y, r.y + r.h) } else { (r.x, r.x + r.w) };
+        let aside = |r: &Rect| if self.down { (r.x, r.w) } else { (r.y, r.h) };
+        let ((a, b), (c, d)) = (along(&self.rect), along(&next.rect));
+        let near = |x: f32, y: f32| (x - y).abs() < 1e-3;
+        if (self.down, self.color, self.style) != (next.down, next.color, next.style)
+            || aside(&self.rect) != aside(&next.rect)
+            || !(near(b, c) || near(d, a))
+        {
+            return None;
+        }
+        let (from, to) = (a.min(c), b.max(d));
+        let rect = if self.down {
+            Rect::new(self.rect.x, from, self.rect.w, to - from)
+        } else {
+            Rect::new(from, self.rect.y, to - from, self.rect.h)
+        };
+        Some(Run { rect, ..*self })
     }
 }
 
