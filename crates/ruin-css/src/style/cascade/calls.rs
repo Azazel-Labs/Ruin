@@ -1,0 +1,1080 @@
+//! Working out `if()`, `inherit()` and calls of `@function`s (`--name()`), with the `var()`s in and around them.
+//!
+//! A value with one of these is kept as written, as one with a `var()` is, and an element's cascade puts text in its
+//! place here. What a `var()` alone needs is an element's custom properties; these need more: the parent's, the
+//! registered properties, the host's environment, and for a function its own arguments and variables, each a [`Frame`]
+//! over the one it was called from. So a custom property with one of them is worked out on the element that declares
+//! it, before anything inherits it: [`super::substitute`], which has no parent to ask, never meets one.
+//!
+//! A value that needs itself is a cycle, and everything on the way round it is invalid, fallbacks or not, as
+//! css-values-5 has it. That's told from the guards: what's being worked out now, innermost last.
+
+use std::sync::Arc;
+
+use super::functions::{self, Against};
+use super::resolve::push_apart;
+use super::rollback::{Scope, ScopedDecl};
+use super::{Ctx, Declaration};
+use crate::dom::{Diagnostic, SourceId, Span};
+use crate::style::calc::tree::Siblings;
+use crate::style::computed::ComputedStyle;
+use crate::style::function::{
+    Function, Functions, argument, calls, dashed, media_test, span_text, split, top_level, trim,
+};
+use crate::style::layers::Placement;
+use crate::style::media::{Environment, Truth};
+use crate::style::property::{Invalid, Item, Registry, Syntax, Value};
+use crate::style::props::{CssWide, Decl};
+use crate::style::sheet::components;
+use crate::style::token::{Tok, Token, name_eq, name_value, tokenize};
+use crate::style::values::Root;
+
+/// How deep values may nest in each other: calls in calls, and custom properties in custom properties.
+const DEPTH: u32 = 48;
+
+/// How many substitutions one value may take, and how long it may grow: functions that call functions twice each
+/// double with each level.
+const STEPS: u32 = 4096;
+const LENGTH: usize = 1 << 16;
+
+type Custom = [(Arc<str>, Arc<str>)];
+
+/// What calls on an element are worked out with.
+pub(crate) struct Element<'a> {
+    /// Its custom properties: as they're declared while they're worked out themselves, and after that as computed.
+    pub(crate) custom: &'a Custom,
+    pub(crate) around: Around<'a>,
+    /// While its custom properties are worked out: whether it declares one, so that a registered one it doesn't
+    /// declare, and that doesn't inherit, has its initial value and not the parent's.
+    pub(crate) declares: Option<&'a dyn Fn(&str) -> bool>,
+    /// What `env()` and `light-dark()` are, once its color scheme is known.
+    pub(crate) against: Option<Against<'a>>,
+}
+
+/// Why a value came to nothing, the first reason found.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Failure {
+    /// A custom property that isn't defined, with no fallback.
+    Undefined(String),
+    /// No `@function` of this name.
+    NoFunction(String),
+    /// A call that doesn't fit the function: how it's called, and what's wrong.
+    Arguments(String, String),
+    /// A function or registered property whose value isn't of its type: which, the value, and the type.
+    Type(String, String, String),
+    Cycle(String),
+    /// It takes too much work, or nests too deep.
+    TooLong,
+}
+
+impl Failure {
+    /// What to tell the author of a declaration of `name` at `span` that came to nothing for this.
+    pub(crate) fn diagnostic(&self, name: &str, functions: &Functions, source: SourceId, span: Span) -> Diagnostic {
+        let error = |code, message| Diagnostic::error(code, source, span, message);
+        match self {
+            Failure::Undefined(v) => error(
+                "undefined-variable",
+                format!("`{name}` refers to `{v}`, a custom property that isn't defined here"),
+            )
+            .with_help("define it on this element or an ancestor (`:root { --name: value }`), or give a fallback"),
+            Failure::NoFunction(f) => error("undefined-function", format!("no `@function` is named `{f}`")).with_help(
+                match crate::dom::diag::suggest(f, functions.names()) {
+                    Some(s) => format!("did you mean `{s}()`?"),
+                    None => format!("define it: `@function {f}(...) {{ result: ... }}`"),
+                },
+            ),
+            Failure::Arguments(signature, wrong) => error(
+                "function-arguments",
+                format!("`{signature}` can't be called like this: {wrong}"),
+            )
+            .with_help("give a parameter a default (`--name: value`) to let calls leave it out"),
+            Failure::Type(what, value, syntax) => error(
+                "wrong-type",
+                format!("`{what}` comes to `{value}`, which isn't of its type `{syntax}`"),
+            ),
+            Failure::Cycle(v) => error("cyclic-value", format!("`{name}` needs `{v}`, which needs itself")),
+            Failure::TooLong => error(
+                "value-too-long",
+                format!("`{name}` takes too much substituting to work out"),
+            )
+            .with_help("functions that each call others twice double the work with every level"),
+        }
+    }
+}
+
+/// Something being worked out.
+#[derive(Clone, Debug, PartialEq)]
+enum Guard {
+    Property(Arc<str>),
+    /// A function's variable: its frame, and its place there.
+    Local(usize, usize),
+    /// A function, by its name: there's one of each in effect.
+    Function(Arc<str>),
+}
+
+/// How a function's variable is given.
+#[derive(Clone, Debug)]
+enum Given<'a> {
+    /// As written, to substitute here.
+    Written(&'a str),
+    /// Worked out already.
+    Known(Option<String>),
+}
+
+struct Variable<'a> {
+    name: &'a str,
+    syntax: &'a Syntax,
+    given: Given<'a>,
+    /// What `initial` is: what the call gave, in a function's body.
+    initial: Option<String>,
+    /// For a parameter given no usable argument.
+    default: Option<&'a str>,
+    found: Option<Option<String>>,
+}
+
+/// A function being called: its variables, over those of what called it.
+struct Frame<'a> {
+    /// The frame it's called from; 0 is the element.
+    caller: usize,
+    variables: Vec<Variable<'a>>,
+}
+
+/// Works out values with calls in them for one element.
+pub(crate) struct Resolver<'a, 's, 't> {
+    element: Element<'a>,
+    siblings: &'s mut Siblings<'t>,
+    /// The functions being called. Frame `n` is `frames[n - 1]`.
+    frames: Vec<Frame<'a>>,
+    guards: Vec<(Guard, bool)>,
+    /// The element's custom properties worked out so far.
+    known: Vec<(Arc<str>, Option<String>)>,
+    depth: u32,
+    steps: u32,
+    pub(crate) failure: Option<Failure>,
+    /// Whether what came out is this element's alone: it read the parent, or lengths of the element.
+    pub(crate) own: bool,
+    /// Whether it asked a media query, compared lengths of the viewport's size, or read `env()` or `light-dark()`.
+    pub(crate) media: bool,
+    pub(crate) viewport: bool,
+    pub(crate) reads_environment: bool,
+}
+
+/// What an element's values are worked out with, apart from its own style.
+#[derive(Clone, Copy)]
+pub(crate) struct Around<'a> {
+    pub(crate) parent: &'a ComputedStyle,
+    pub(crate) registry: &'a Registry,
+    pub(crate) functions: &'a Functions,
+    pub(crate) environment: &'a Environment,
+    pub(crate) root: Root,
+    pub(crate) viewport: (f32, f32),
+}
+
+/// Works out the calls in `value`, a declaration's of the element `style` is of: its custom properties are computed.
+pub(crate) fn value(
+    value: &str,
+    style: &ComputedStyle,
+    against: Against<'_>,
+    around: Around<'_>,
+    ctx: &mut Ctx<'_>,
+    failure: &mut Option<Failure>,
+) -> Option<String> {
+    let mut r = Resolver::new(
+        Element {
+            custom: &style.custom,
+            around,
+            declares: None,
+            against: Some(against),
+        },
+        &mut ctx.siblings,
+    );
+    let found = r.substitute(value, 0);
+    let (own, viewport, reads_environment, media) = (r.own, r.viewport, r.reads_environment, r.media);
+    *failure = r.failure;
+    ctx.own |= own;
+    ctx.called = true;
+    ctx.media |= media;
+    ctx.viewport_dependent |= viewport;
+    ctx.reads_environment |= reads_environment;
+    found
+}
+
+/// Works out the calls in the custom properties an element declares, `declared`, in place in `custom`, its set so
+/// far, reporting what's wrong with them.
+pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+    custom: &mut Vec<(Arc<str>, Arc<str>)>,
+    declared: &[ScopedDecl],
+    around: Around<'_>,
+    matched: &impl Fn() -> I,
+    ctx: &mut Ctx<'_>,
+) {
+    let names: Vec<&Arc<str>> = declared
+        .iter()
+        .filter_map(|d| match &d.decl {
+            Decl::Custom(name, value) if calls(value) => Some(name),
+            _ => None,
+        })
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    let declares = |name: &str| {
+        declared
+            .iter()
+            .any(|d| matches!(&d.decl, Decl::Custom(n, _) | Decl::CustomWide(n, _) if **n == *name))
+    };
+    let mut failures = Vec::new();
+    let mut r = Resolver::new(
+        Element {
+            custom,
+            around,
+            declares: Some(&declares),
+            against: None,
+        },
+        &mut ctx.siblings,
+    );
+    for &name in &names {
+        r.steps = 0;
+        r.failure = None;
+        r.own_property(name);
+        if let Some(f) = r.failure.take() {
+            failures.push((name.clone(), f));
+        }
+    }
+    let known = std::mem::take(&mut r.known);
+    ctx.viewport_dependent |= r.viewport;
+    ctx.reads_environment |= r.reads_environment;
+    let inline = |d: &ScopedDecl| d.scope.placement == Placement::Inline;
+    if r.media && declared.iter().any(inline) {
+        ctx.asks_inline();
+    }
+    for (name, found) in known {
+        match found {
+            // One with only `var()`s in it is worked out when it's read.
+            Some(_) if !names.contains(&&name) => {}
+            Some(value) => {
+                custom.retain(|(n, _)| *n != name);
+                custom.push((name, value.into()));
+            }
+            None => custom.retain(|(n, _)| *n != name),
+        }
+    }
+    for (name, failure) in failures {
+        // One that's only missing something may be meant to be: it's reported where it's used.
+        if matches!(failure, Failure::Undefined(_)) {
+            continue;
+        }
+        let at = matched()
+            .filter(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == name))
+            .last();
+        if let Some((src, d, _, _)) = at {
+            ctx.report(failure.diagnostic(&name, around.functions, src, d.span));
+        }
+    }
+}
+
+const ANY: &Syntax = &Syntax::Universal;
+
+impl<'a, 's, 't> Resolver<'a, 's, 't> {
+    pub(crate) fn new(element: Element<'a>, siblings: &'s mut Siblings<'t>) -> Self {
+        Resolver {
+            element,
+            siblings,
+            frames: Vec::new(),
+            guards: Vec::new(),
+            known: Vec::new(),
+            depth: 0,
+            steps: 0,
+            failure: None,
+            own: false,
+            media: false,
+            viewport: false,
+            reads_environment: false,
+        }
+    }
+
+    fn fail(&mut self, failure: Failure) {
+        self.failure.get_or_insert(failure);
+    }
+
+    /// Goes back to `failure`, that from before something that may come to nothing and isn't needed. Too much work
+    /// is too much all the same.
+    fn forgive(&mut self, failure: Option<Failure>) {
+        if self.failure != Some(Failure::TooLong) {
+            self.failure = failure;
+        }
+    }
+
+    /// Runs `work` with `guard` up: `None` when it's up already, or something in `work` came back to it.
+    fn guarded(&mut self, guard: Guard, work: impl FnOnce(&mut Self) -> Option<String>) -> Option<String> {
+        if let Some(at) = self.guards.iter().position(|(g, _)| *g == guard) {
+            for (_, cyclic) in &mut self.guards[at..] {
+                *cyclic = true;
+            }
+            return None;
+        }
+        self.guards.push((guard, false));
+        let found = work(self);
+        let (guard, cyclic) = self.guards.pop().expect("the guard put up");
+        if !cyclic {
+            return found;
+        }
+        if self.failure != Some(Failure::TooLong) {
+            self.failure = Some(Failure::Cycle(match guard {
+                Guard::Property(n) => n.to_string(),
+                Guard::Function(n) => format!("{n}()"),
+                Guard::Local(f, v) => self.frames[f - 1].variables[v].name.to_owned(),
+            }));
+        }
+        None
+    }
+
+    /// `text` with its `var()`s, `inherit()`s, `if()`s and calls replaced, as frame `frame` has them.
+    fn substitute(&mut self, text: &str, frame: usize) -> Option<String> {
+        if !calls(text) && !super::contains_var(text) {
+            return Some(text.to_owned());
+        }
+        self.steps += 1;
+        if self.depth >= DEPTH || self.steps > STEPS {
+            self.fail(Failure::TooLong);
+            return None;
+        }
+        self.depth += 1;
+        let found = self.substitute_tokens(text, frame);
+        self.depth -= 1;
+        found
+    }
+
+    fn substitute_tokens(&mut self, text: &str, frame: usize) -> Option<String> {
+        let toks = tokenize(text);
+        let ends = components::ends(&toks)?;
+        let mut out = String::with_capacity(text.len());
+        let mut last = 0;
+        let mut i = 0;
+        while i < toks.len() {
+            let Tok::Function(f) = toks[i].tok else {
+                i += 1;
+                continue;
+            };
+            let close = ends[i];
+            let inside = i + 1..close;
+            let replacement = if name_eq(f, "var") || name_eq(f, "inherit") {
+                self.reference(text, &toks, &ends, inside, name_eq(f, "inherit"), frame)?
+            } else if name_eq(f, "if") {
+                self.condition(text, &toks, &ends, inside, frame)?
+            } else if dashed(f) {
+                self.call(&name_value(f), text, &toks, &ends, inside, frame)?
+            } else {
+                i += 1;
+                continue;
+            };
+            push_apart(&mut out, &text[last..toks[i].span.start as usize]);
+            push_apart(&mut out, &replacement);
+            if out.len() > LENGTH {
+                self.fail(Failure::TooLong);
+                return None;
+            }
+            last = toks[close].span.end as usize;
+            i = close + 1;
+        }
+        push_apart(&mut out, &text[last..]);
+        Some(out)
+    }
+
+    /// `var(--name, fallback)` or `inherit(--name, fallback)`.
+    fn reference(
+        &mut self,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        inside: std::ops::Range<usize>,
+        inherit: bool,
+        frame: usize,
+    ) -> Option<String> {
+        let comma = top_level(toks, ends, inside.start, inside.end, Tok::Comma);
+        let written = span_text(text, trim(&toks[inside.start..comma.unwrap_or(inside.end)]));
+        // `inherit()`'s name may itself be worked out.
+        let written = self.substitute(written, frame)?;
+        let name = match trim(&tokenize(&written)) {
+            [t] => match t.tok {
+                Tok::Ident(n) if dashed(n) => name_value(n).into_owned(),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let failure = self.failure.clone();
+        let found = if inherit {
+            self.inherited(&name, frame)
+        } else {
+            self.lookup(&name, frame)
+        };
+        if let Some(value) = found {
+            return Some(value);
+        }
+        let Some(c) = comma else {
+            self.fail(Failure::Undefined(name));
+            return None;
+        };
+        // The fallback stands in, so why it was needed is no failure.
+        self.forgive(failure);
+        let fallback = trim(&toks[c + 1..inside.end]);
+        let fallback = if inherit {
+            argument(text, fallback)
+        } else {
+            span_text(text, fallback)
+        };
+        self.substitute(fallback, frame)
+    }
+
+    /// `--name` where `frame` is: its own variable, or that of the nearest function that called it, or the element's.
+    fn lookup(&mut self, name: &str, mut frame: usize) -> Option<String> {
+        while frame > 0 {
+            if let Some(v) = self.frames[frame - 1].variables.iter().rposition(|v| v.name == name) {
+                return self.variable(frame, v);
+            }
+            frame = self.frames[frame - 1].caller;
+        }
+        self.own_property(name)
+    }
+
+    /// The type of the `--name` that [`Resolver::lookup`] finds.
+    fn syntax(&self, name: &str, mut frame: usize) -> &'a Syntax {
+        while frame > 0 {
+            let f = &self.frames[frame - 1];
+            if let Some(v) = f.variables.iter().rfind(|v| v.name == name) {
+                return v.syntax;
+            }
+            frame = f.caller;
+        }
+        self.element.around.registry.get(name).map_or(ANY, |r| &r.syntax)
+    }
+
+    /// `--name` where `frame` was called, or for the element, its parent's.
+    fn inherited(&mut self, name: &str, frame: usize) -> Option<String> {
+        if frame > 0 {
+            let caller = self.frames[frame - 1].caller;
+            return self.lookup(name, caller);
+        }
+        self.own = true;
+        self.parent(name)
+    }
+
+    fn parent(&self, name: &str) -> Option<String> {
+        let parent = &self.element.around.parent.custom;
+        match parent.iter().rev().find(|(n, _)| **n == *name) {
+            Some((_, v)) => super::substitute_in(v, parent, 0),
+            None => self
+                .element
+                .around
+                .registry
+                .get(name)?
+                .initial_text
+                .as_deref()
+                .map(str::to_owned),
+        }
+    }
+
+    fn own_property(&mut self, name: &str) -> Option<String> {
+        if let Some((_, found)) = self.known.iter().find(|(n, _)| **n == *name) {
+            return found.clone();
+        }
+        let registered = self.element.around.registry.get(name).cloned();
+        let initial = || {
+            registered
+                .as_ref()
+                .and_then(|r| r.initial_text.as_deref().map(str::to_owned))
+        };
+        if let (Some(r), Some(declares)) = (&registered, self.element.declares)
+            && !r.inherits
+            && !declares(name)
+        {
+            return initial();
+        }
+        let custom = self.element.custom;
+        let Some((name, written)) = custom.iter().rev().find(|(n, _)| **n == *name) else {
+            return initial();
+        };
+        let mut found = self.guarded(Guard::Property(name.clone()), |s| {
+            let text = s.substitute(written, 0)?;
+            // Computed already but for its `var()`s, unless its custom properties are what's being worked out.
+            if s.element.declares.is_none() {
+                return Some(text);
+            }
+            if let Some(wide) = calls(written).then(|| wide(&text)).flatten() {
+                let inherits = wide == CssWide::Inherit
+                    || wide != CssWide::Initial && registered.as_ref().is_none_or(|r| r.inherits);
+                return if inherits { s.parent(name) } else { initial() };
+            }
+            let Some(r) = &registered else { return Some(text) };
+            let typed = s.typed(&text, &r.syntax);
+            if typed.is_none() {
+                s.fail(Failure::Type(name.to_string(), text, r.syntax.to_string()));
+            }
+            typed
+        });
+        if found.is_none()
+            && let Some(r) = &registered
+        {
+            found = r.inherits.then(|| self.parent(name)).flatten().or_else(initial);
+        }
+        self.known.push((name.clone(), found.clone()));
+        found
+    }
+
+    /// Variable `v` of frame `frame`, computed: worked out the first time it's asked for.
+    fn variable(&mut self, frame: usize, v: usize) -> Option<String> {
+        let variable = &self.frames[frame - 1].variables[v];
+        if let Some(found) = &variable.found {
+            return found.clone();
+        }
+        let (name, syntax, default) = (variable.name, variable.syntax, variable.default);
+        let (given, initial) = (variable.given.clone(), variable.initial.clone());
+        let found = self.guarded(Guard::Local(frame, v), |s| {
+            let text = match given {
+                Given::Known(text) => text,
+                Given::Written(text) => s.substitute(text, frame),
+            };
+            text.and_then(|t| s.given(&t, name, syntax, initial, frame))
+                .or_else(|| {
+                    let text = s.substitute(default?, frame)?;
+                    s.given(&text, name, syntax, None, frame)
+                })
+        });
+        self.frames[frame - 1].variables[v].found = Some(found.clone());
+        found
+    }
+
+    /// What `text` gives variable `name` of `frame`: a CSS-wide keyword is of the frame, not of any element.
+    fn given(
+        &mut self,
+        text: &str,
+        name: &str,
+        syntax: &Syntax,
+        initial: Option<String>,
+        frame: usize,
+    ) -> Option<String> {
+        match wide(text) {
+            Some(CssWide::Initial) => initial,
+            Some(CssWide::Inherit) => {
+                let value = self.inherited(name, frame)?;
+                self.typed(&value, syntax)
+            }
+            Some(_) => None,
+            None => self.typed(text, syntax),
+        }
+    }
+
+    /// `text` computed as a value of `syntax`, or `None` if it isn't one. What depends on the element's font or color
+    /// scheme is kept as written, for the declaration it ends up in.
+    fn typed(&mut self, text: &str, syntax: &Syntax) -> Option<String> {
+        let text = text.trim();
+        if *syntax == Syntax::Universal {
+            return Some(text.to_owned());
+        }
+        let text = self.siblings.replace(text).unwrap_or_else(|| text.to_owned());
+        let text = if functions::reads_environment(&text) {
+            self.reads_environment = true;
+            match self.element.against {
+                Some(against) => functions::substitute(&text, against)?.into_owned(),
+                None => return Some(text),
+            }
+        } else {
+            text
+        };
+        match syntax.compute(&text, None) {
+            Ok(v) => Some(v.to_css()),
+            Err(Invalid::Dependent) => Some(text),
+            Err(Invalid::NoMatch) => None,
+        }
+    }
+
+    /// `--name(...)`: what the function of that name comes to.
+    fn call(
+        &mut self,
+        name: &str,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        inside: std::ops::Range<usize>,
+        caller: usize,
+    ) -> Option<String> {
+        let functions = self.element.around.functions;
+        let Some(f) = functions.get(name) else {
+            self.fail(Failure::NoFunction(name.to_owned()));
+            return None;
+        };
+        let parts = if trim(&toks[inside.clone()]).is_empty() {
+            Vec::new()
+        } else {
+            split(toks, ends, inside.start, inside.end, Tok::Comma)
+        };
+        let missing = f.parameters.iter().skip(parts.len()).find(|p| p.default.is_none());
+        if parts.len() > f.parameters.len() || missing.is_some() {
+            let wrong = match missing {
+                Some(p) => format!("it needs a value for `{}`, which has no default", p.name),
+                None => format!("it takes {} and this gives it {}", f.parameters.len(), parts.len()),
+            };
+            self.fail(Failure::Arguments(f.signature(), wrong));
+            return None;
+        }
+        // Arguments are the caller's, so one that calls the same function is no cycle. One that's invalid counts as
+        // not given, whatever made it so.
+        let failure = self.failure.clone();
+        let arguments: Vec<Option<String>> = parts
+            .iter()
+            .map(|&(a, b)| self.substitute(argument(text, trim(&toks[a..b])), caller))
+            .collect();
+        self.forgive(failure);
+        self.guarded(Guard::Function(f.name.clone()), |s| s.evaluate(f, arguments, caller))
+    }
+
+    /// Calls `f` with `arguments`: first its parameters are worked out together, as they may refer to each other,
+    /// then its body's variables with those.
+    fn evaluate(&mut self, f: &'a Function, arguments: Vec<Option<String>>, caller: usize) -> Option<String> {
+        let mut arguments = arguments.into_iter();
+        let variables = f
+            .parameters
+            .iter()
+            .map(|p| Variable {
+                name: &p.name,
+                syntax: &p.syntax,
+                given: Given::Known(arguments.next().flatten()),
+                initial: None,
+                default: p.default.as_deref(),
+                found: None,
+            })
+            .collect();
+        self.frames.push(Frame { caller, variables });
+        let frame = self.frames.len();
+        let parameters: Vec<Option<String>> = (0..f.parameters.len()).map(|v| self.variable(frame, v)).collect();
+        // The body's variables take the parameters' places, over the same caller.
+        let mut variables: Vec<Variable<'a>> = f
+            .parameters
+            .iter()
+            .zip(parameters)
+            .map(|(p, value)| Variable {
+                name: &p.name,
+                syntax: &p.syntax,
+                given: Given::Known(None),
+                initial: value.clone(),
+                default: None,
+                found: Some(value),
+            })
+            .collect();
+        for local in f.body.iter() {
+            let Some(name) = &local.name else { continue };
+            let given = Given::Written(&local.value);
+            match variables.iter_mut().find(|v| *v.name == **name) {
+                Some(v) => (v.given, v.found) = (given, None),
+                None => variables.push(Variable {
+                    name,
+                    syntax: ANY,
+                    given,
+                    initial: None,
+                    default: None,
+                    found: None,
+                }),
+            }
+        }
+        let count = variables.len();
+        self.frames[frame - 1].variables = variables;
+        let result = f.body.iter().rfind(|l| l.name.is_none()).and_then(|l| {
+            let text = self.substitute(&l.value, frame)?;
+            let found = self.typed(&text, &f.returns);
+            if found.is_none() {
+                self.fail(Failure::Type(f.signature(), text, f.returns.to_string()));
+            }
+            found
+        });
+        // One the result doesn't read may still call back here, which makes a cycle all the same.
+        let failure = self.failure.clone();
+        for v in 0..count {
+            self.variable(frame, v);
+        }
+        self.forgive(failure);
+        self.frames.truncate(frame - 1);
+        result
+    }
+
+    /// `if(condition: value; ...)`: the value of the first condition that holds, or nothing.
+    fn condition(
+        &mut self,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        inside: std::ops::Range<usize>,
+        frame: usize,
+    ) -> Option<String> {
+        for (a, b) in split(toks, ends, inside.start, inside.end, Tok::Semicolon) {
+            let Some(colon) = top_level(toks, ends, a, b, Tok::Colon) else {
+                continue;
+            };
+            let failure = self.failure.clone();
+            let condition = span_text(text, trim(&toks[a..colon]));
+            let holds = match self.substitute(condition, frame) {
+                Some(condition) => self.holds(&condition, frame),
+                // What's invalid makes the test it's in false, which `not` may make true.
+                None => self.holds(condition, frame),
+            };
+            // A test of what isn't there doesn't hold, and that's no failure.
+            self.forgive(failure);
+            if holds {
+                return self.substitute(span_text(text, trim(&toks[colon + 1..b])), frame);
+            }
+        }
+        Some(String::new())
+    }
+
+    /// Whether an `if()`'s condition, substituted, holds.
+    fn holds(&mut self, text: &str, frame: usize) -> bool {
+        let toks = tokenize(text);
+        if matches!(trim(&toks), [t] if matches!(t.tok, Tok::Ident(w) if name_eq(w, "else"))) {
+            return true;
+        }
+        let Some(ends) = components::ends(&toks) else {
+            return false;
+        };
+        let whole = (0, toks.len());
+        self.boolean(text, &toks, &ends, whole, frame, 0, Self::test) == Some(Truth::True)
+    }
+
+    /// `not`, `and` and `or` of `leaf`s in `toks[a..b]`, or `None` when it isn't written right. `leaf` tests one
+    /// component: a function, or what's in parentheses when that's no condition itself.
+    #[allow(clippy::too_many_arguments)]
+    fn boolean(
+        &mut self,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        (a, b): (usize, usize),
+        frame: usize,
+        depth: u32,
+        leaf: Leaf<Self>,
+    ) -> Option<Truth> {
+        let space = |i: &mut usize| {
+            while *i < b && toks[*i].tok == Tok::Whitespace {
+                *i += 1;
+            }
+        };
+        let word = |i: usize, w: &str| i < b && matches!(toks[i].tok, Tok::Ident(n) if name_eq(n, w));
+        if depth > DEPTH {
+            return None;
+        }
+        let mut i = a;
+        space(&mut i);
+        let negate = word(i, "not");
+        if negate {
+            i += 1;
+        }
+        let mut result: Option<Truth> = None;
+        let mut and = None;
+        loop {
+            space(&mut i);
+            if i >= b {
+                return None;
+            }
+            let value = match toks[i].tok {
+                Tok::LParen => {
+                    let inside = (i + 1, ends[i]);
+                    match self.boolean(text, toks, ends, inside, frame, depth + 1, leaf) {
+                        Some(v) => v,
+                        None => leaf(self, text, toks, ends, i, frame),
+                    }
+                }
+                Tok::Function(_) => leaf(self, text, toks, ends, i, frame),
+                _ => return None,
+            };
+            result = Some(match (result, and) {
+                (Some(r), Some(true)) => r.and(value),
+                (Some(r), Some(false)) => r.or(value),
+                _ => value,
+            });
+            i = ends[i] + 1;
+            space(&mut i);
+            if i >= b {
+                break;
+            }
+            let next = word(i, "and");
+            if negate || !next && !word(i, "or") || and.is_some_and(|before| before != next) {
+                return None;
+            }
+            and = Some(next);
+            i += 1;
+        }
+        result.map(|r| if negate { r.not() } else { r })
+    }
+
+    /// One of `if()`'s tests: `style()`, `media()` or `supports()`. Anything else is unknown.
+    fn test(&mut self, text: &str, toks: &[Token<'_>], ends: &[usize], i: usize, frame: usize) -> Truth {
+        let Tok::Function(f) = toks[i].tok else {
+            return Truth::Unknown;
+        };
+        let inside = &toks[i + 1..ends[i]];
+        let truth = |v: bool| if v { Truth::True } else { Truth::False };
+        if name_eq(f, "style") {
+            let range = (i + 1, ends[i]);
+            // A feature on its own needs no parentheses.
+            match self.boolean(text, toks, ends, range, frame, 0, Self::feature) {
+                Some(v) => v,
+                None => self.query(text, toks, ends, range, frame),
+            }
+        } else if name_eq(f, "media") {
+            self.media = true;
+            let query = media_test(inside);
+            if query.unknown || query.invalid > 0 {
+                return Truth::Unknown;
+            }
+            truth(query.matches(*self.element.around.environment))
+        } else if name_eq(f, "supports") {
+            supported(span_text(text, inside)).map_or(Truth::Unknown, truth)
+        } else {
+            Truth::Unknown
+        }
+    }
+
+    /// A style feature in parentheses. A function isn't one: `style()` doesn't nest.
+    fn feature(&mut self, text: &str, toks: &[Token<'_>], ends: &[usize], i: usize, frame: usize) -> Truth {
+        if toks[i].tok != Tok::LParen {
+            return Truth::Unknown;
+        }
+        self.query(text, toks, ends, (i + 1, ends[i]), frame)
+    }
+
+    /// A style feature: `--x`, `--x: value`, or a range such as `--x > 3` or `1 < --x <= 5`.
+    fn query(&mut self, text: &str, toks: &[Token<'_>], ends: &[usize], (a, b): (usize, usize), frame: usize) -> Truth {
+        let truth = |v: bool| if v { Truth::True } else { Truth::False };
+        let inside = trim(&toks[a..b]);
+        let name = match inside.first().map(|t| t.tok) {
+            Some(Tok::Ident(n)) if dashed(n) => Some(name_value(n)),
+            _ => None,
+        };
+        if let (Some(name), 1) = (&name, inside.len()) {
+            let found = self.lookup(name, frame);
+            let initial = self.registered_initial(name, frame);
+            return truth(found.is_some_and(|v| Some(v) != initial));
+        }
+        if let Some(colon) = top_level(toks, ends, a, b, Tok::Colon) {
+            let (Some(name), [_]) = (&name, trim(&toks[a..colon])) else {
+                return Truth::Unknown;
+            };
+            let value = trim(&toks[colon + 1..b]);
+            if value.iter().any(|t| t.tok == Tok::Delim('!')) {
+                return Truth::Unknown;
+            }
+            // Substituted already, unless something in the condition is invalid.
+            let value = self.substitute(span_text(text, value), frame);
+            return truth(value.is_some_and(|v| self.equals(name, &v, frame)));
+        }
+        self.range(text, toks, ends, (a, b), frame).unwrap_or(Truth::Unknown)
+    }
+
+    /// The initial value `--name` is registered with, unless a function's variable is what it names.
+    fn registered_initial(&self, name: &str, mut frame: usize) -> Option<String> {
+        while frame > 0 {
+            let f = &self.frames[frame - 1];
+            if f.variables.iter().any(|v| v.name == name) {
+                return None;
+            }
+            frame = f.caller;
+        }
+        self.element
+            .around
+            .registry
+            .get(name)?
+            .initial_text
+            .as_deref()
+            .map(str::to_owned)
+    }
+
+    /// Whether `--name` is `value`, both computed as `--name`'s type.
+    fn equals(&mut self, name: &str, value: &str, frame: usize) -> bool {
+        let found = self.lookup(name, frame);
+        let syntax = self.syntax(name, frame);
+        let registered = (frame == 0)
+            .then(|| self.element.around.registry.get(name).cloned())
+            .flatten();
+        let value = match wide(value) {
+            Some(CssWide::Initial) => self.initial(name, frame),
+            Some(CssWide::Inherit) => self.inherited(name, frame),
+            Some(CssWide::Unset) if registered.as_ref().is_none_or(|r| r.inherits) => self.inherited(name, frame),
+            Some(CssWide::Unset) => self.initial(name, frame),
+            Some(_) => return false,
+            None => Some(value.to_owned()),
+        };
+        let (found, value) = match (found, value) {
+            (Some(f), Some(v)) => (f, v),
+            (None, None) => return true,
+            _ => return false,
+        };
+        if *syntax == Syntax::Universal {
+            return found == value || same_tokens(&found, &value);
+        }
+        match (self.compute(&found, syntax), self.compute(&value, syntax)) {
+            (Some(f), Some(v)) => f == v,
+            _ => false,
+        }
+    }
+
+    /// What `initial` is for `--name` in `frame`: for a parameter, what the call gave.
+    fn initial(&self, name: &str, frame: usize) -> Option<String> {
+        if frame > 0
+            && let Some(v) = self.frames[frame - 1].variables.iter().rfind(|v| v.name == name)
+        {
+            return v.initial.clone();
+        }
+        self.registered_initial(name, frame)
+    }
+
+    /// `text` as a value of `syntax`, relative lengths in pixels.
+    fn compute(&mut self, text: &str, syntax: &Syntax) -> Option<Value> {
+        let text = self.siblings.replace(text).unwrap_or_else(|| text.to_owned());
+        match syntax.compute(&text, None) {
+            Ok(v) => Some(v),
+            Err(Invalid::NoMatch) => None,
+            Err(Invalid::Dependent) => {
+                self.own = true;
+                self.viewport = true;
+                // The font size is the parent's: the element's own may depend on this.
+                let Around {
+                    parent, root, viewport, ..
+                } = self.element.around;
+                let lengths = parent.length_ctx(root, viewport);
+                syntax.compute(&text, Some(&lengths)).ok()
+            }
+        }
+    }
+
+    /// `a < b`, or `a < b < c` with both signs the same way; `None` when it isn't a range.
+    fn range(
+        &mut self,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        (a, b): (usize, usize),
+        frame: usize,
+    ) -> Option<Truth> {
+        let mut parts = Vec::new();
+        let mut signs = Vec::new();
+        let (mut start, mut i) = (a, a);
+        while i < b {
+            let Tok::Delim(c @ ('<' | '>' | '=')) = toks[i].tok else {
+                i = ends[i] + 1;
+                continue;
+            };
+            parts.push(&toks[start..i]);
+            let or_equal = c != '=' && toks[i + 1..b].first().is_some_and(|t| t.tok == Tok::Delim('='));
+            signs.push((c, or_equal));
+            i += 1 + usize::from(or_equal);
+            start = i;
+        }
+        parts.push(&toks[start..b]);
+        if !(1..=2).contains(&signs.len()) || signs.len() == 2 && (signs[0].0 != signs[1].0 || signs[0].0 == '=') {
+            return None;
+        }
+        let mut values = Vec::with_capacity(3);
+        for part in parts {
+            let part = trim(part);
+            let value = match part {
+                [] => return None,
+                [t] if matches!(t.tok, Tok::Ident(n) if dashed(n)) => {
+                    let Tok::Ident(n) = t.tok else { return None };
+                    self.lookup(&name_value(n), frame)
+                }
+                _ => self.substitute(span_text(text, part), frame),
+            };
+            values.push(value.and_then(|v| self.quantity(&v)));
+        }
+        let mut holds = true;
+        for (pair, (sign, or_equal)) in values.windows(2).zip(signs) {
+            let (Some(l), Some(r)) = (&pair[0], &pair[1]) else {
+                return Some(Truth::False);
+            };
+            let Some((l, r)) = comparable(l, r) else {
+                return Some(Truth::False);
+            };
+            holds &= match (sign, or_equal) {
+                ('<', false) => l < r,
+                ('<', true) => l <= r,
+                ('>', false) => l > r,
+                ('>', true) => l >= r,
+                _ => l == r,
+            };
+        }
+        Some(if holds { Truth::True } else { Truth::False })
+    }
+
+    /// `text` as one number of whatever kind it is.
+    fn quantity(&mut self, text: &str) -> Option<Item> {
+        use crate::style::property::{Component, Multiplier, Term};
+        [
+            Component::Number,
+            Component::Length,
+            Component::Percentage,
+            Component::Angle,
+            Component::Time,
+            Component::Resolution,
+        ]
+        .into_iter()
+        .find_map(|component| {
+            let one = Syntax::Terms(Arc::from([Term {
+                component,
+                multiplier: Multiplier::One,
+            }]));
+            match self.compute(text, &one) {
+                Some(Value::One(item)) => Some(item),
+                _ => None,
+            }
+        })
+    }
+}
+
+type Leaf<S> = fn(&mut S, &str, &[Token<'_>], &[usize], usize, usize) -> Truth;
+
+/// Two numbers to compare, when they're of one kind. A `0` is a length too.
+fn comparable(a: &Item, b: &Item) -> Option<(f32, f32)> {
+    match (a, b) {
+        (Item::Number(a), Item::Number(b))
+        | (Item::Length(a), Item::Length(b))
+        | (Item::Percentage(a), Item::Percentage(b))
+        | (Item::Angle(a), Item::Angle(b))
+        | (Item::Time(a), Item::Time(b))
+        | (Item::Resolution(a), Item::Resolution(b)) => Some((*a, *b)),
+        (&Item::Number(0.0), &Item::Length(b)) => Some((0.0, b)),
+        (&Item::Length(a), &Item::Number(0.0)) => Some((a, 0.0)),
+        _ => None,
+    }
+}
+
+/// The CSS-wide keyword `text` is, if it's one alone.
+pub(crate) fn wide(text: &str) -> Option<CssWide> {
+    let text = text.trim();
+    // The longest is `revert-layer`; most values are ruled out before they're tokenized.
+    if text.is_empty() || text.len() > 12 && !text.contains(['\\', '/']) {
+        return None;
+    }
+    CssWide::parse(&tokenize(text))
+}
+
+/// Whether two values are the same but for the whitespace and comments in them.
+fn same_tokens(a: &str, b: &str) -> bool {
+    let (a, b) = (tokenize(a), tokenize(b));
+    let mut a = trim(&a).iter().map(|t| t.tok);
+    let mut b = trim(&b).iter().map(|t| t.tok);
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            (Some(x), Some(y)) if x == y => {}
+            _ => return false,
+        }
+    }
+}
+
+/// `supports(...)`: a declaration, or a condition as in `@supports`.
+fn supported(text: &str) -> Option<bool> {
+    let mut atoms = crate::dom::Atoms::default();
+    let mut ask = |text: &str| crate::style::sheet::supports(text, &mut atoms);
+    match trim(&tokenize(text)).first().map(|t| t.tok) {
+        Some(Tok::Ident(w)) if !name_eq(w, "not") => ask(&format!("({text})")),
+        _ => ask(text),
+    }
+}

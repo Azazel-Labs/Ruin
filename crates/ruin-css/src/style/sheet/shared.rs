@@ -156,6 +156,7 @@ impl Parsed {
             counter_styles: _,
             properties: _,
             position_tries: _,
+            functions: _,
             font_faces,
             font_palettes: _,
             font_features: _,

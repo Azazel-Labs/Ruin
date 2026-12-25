@@ -5,6 +5,7 @@ use crate::style::sheet::parse_sheet;
 use crate::style::values::{Color, ColorValue, Length, LengthAuto, Size};
 
 mod all;
+mod calls;
 mod contextual;
 mod environment;
 mod escapes;
@@ -22,6 +23,7 @@ mod text_fill;
 mod text_stroke;
 mod tree_counting;
 mod wide;
+mod wpt;
 
 #[test]
 fn empty_rule_index_keeps_standard_counters_for_inline_only_pages() {

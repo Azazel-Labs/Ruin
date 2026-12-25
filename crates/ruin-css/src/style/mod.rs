@@ -17,6 +17,7 @@ pub mod corner;
 pub mod counters;
 pub mod font_face;
 pub mod font_values;
+pub mod function;
 pub mod inline;
 mod layers;
 pub mod lists;

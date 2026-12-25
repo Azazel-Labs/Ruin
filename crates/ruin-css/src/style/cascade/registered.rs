@@ -91,7 +91,11 @@ pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope
             .find(|d| matches!(&d.decl, Decl::Custom(n, _) | Decl::CustomWide(n, _) if *n == r.name));
         match decl.map(|d| &d.decl) {
             Some(Decl::Custom(_, written)) => {
-                let text = if contains_var(written) {
+                let text = if crate::style::function::calls(written) {
+                    // Worked out already, unless it's invalid.
+                    let found = custom.iter().rev().find(|(n, _)| *n == r.name);
+                    found.map(|(_, v)| v.to_string())
+                } else if contains_var(written) {
                     substitute_in(written, custom, 0)
                 } else {
                     Some(written.to_string())
