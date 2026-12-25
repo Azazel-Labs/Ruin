@@ -15,6 +15,7 @@ mod multicol;
 mod pages;
 mod ruby;
 mod spacing;
+mod tables;
 mod text_box;
 mod updates;
 mod vertical_align;
