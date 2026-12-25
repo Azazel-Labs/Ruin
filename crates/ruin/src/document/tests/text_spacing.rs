@@ -41,3 +41,28 @@ fn spacing_changes_draw_as_a_fresh_frame_does() {
         class(&mut doc, n, "narrow", false);
     }
 }
+
+/// A first line after a float, a drop cap or an absolute box is indented, and one after a block or a line isn't.
+#[test]
+fn a_first_line_after_a_float_is_indented() {
+    let html = "<html><head><style>body { margin: 0; font-size: 16px } p { margin: 0; text-indent: 40px }\
+                .f { float: left; width: 30px; height: 10px } .a { position: absolute } .off { display: none }\
+                .cap::first-letter { float: left; text-indent: 0 }</style></head><body>\
+                <p id='a'><span id='f' class='f'></span>Text</p><p id='b'> <span class='a'>x</span> Text</p>\
+                <p id='c' class='cap'>Text</p><p id='d'><span style='display: block'>One</span>Text</p></body></html>";
+    let mut doc = Document::from_html("indent.html", html);
+    doc.update(viewport());
+    let at = |doc: &Document, id: &str| {
+        let owner = doc.element_by_id(id).unwrap();
+        let texts = &doc.current().unwrap().layout.texts;
+        let t = texts.iter().rfind(|t| t.owner == owner).unwrap();
+        t.rect.x + t.paragraph.glyphs[0].x + t.shift(&t.paragraph.lines[0])
+    };
+    assert_eq!((at(&doc, "a"), at(&doc, "b"), at(&doc, "d")), (70.0, 40.0, 0.0));
+    assert!(at(&doc, "c") > 45.0);
+    let f = doc.element_by_id("f").unwrap();
+    step(&mut doc, |d| assert!(d.set_class(f, "off", true)));
+    assert_eq!(at(&doc, "a"), 40.0);
+    step(&mut doc, |d| assert!(d.set_class(f, "off", false)));
+    assert_eq!(at(&doc, "a"), 70.0);
+}

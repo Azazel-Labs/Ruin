@@ -825,7 +825,7 @@ impl Builder<'_> {
         if (italic || token == Some(Tag::Operator)) && c.runs.len() == 1 {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
-        let first = self.tree.rendered(owner).next() == Some(run.0);
+        let first = style.text_spacing().indent != 0.0 && self.leads(owner, run.0, false);
         spacing::indent(&mut c.runs, &b.text, style, first);
         let blank = b.text.is_empty();
         c.text.clear();

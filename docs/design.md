@@ -916,7 +916,7 @@ focused) gamepad buttons and sticks before Ruin's own handling.
 counts element children and non-empty text, not comments; an `input` is always empty and a `textarea` is by its
 starting text, but other controls' anonymous boxes count. Adding or removing a child, or emptying or filling a text,
 restyles its parent (and what its selectors reach) while a rule tests `:empty`. `:target` is the element the host
-names with `Document::set_target` (`ruin_document_set_target`).
+names with `Document::set_target` (`ruin_document_set_target`), or finds from a link's fragment with `Document::follow_fragment` (`ruin_document_follow_fragment`).
 
 The form states follow [HTML's selectors](https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes).
 What attributes say is read as selectors match: `:required` and `:optional` on the inputs `required` applies to,
@@ -2907,7 +2907,7 @@ The new browser capture checks 5,066 strings: 4,744 match Chrome exactly, while 
 ranges, square glyph choice and RTL disclosure string differences. A separate five-case capture documents
 Chrome's pinned built-in aliases/fallbacks versus Ruin's live standard definition graph. No font geometry is
 inferred from these strings. [Predefined counter styles](predefined-counters.md) lists ranges and evidence.
-Padding can use the shared grapheme segmentation (`ruin_css::grapheme`) but isn't built; speech descriptors, image symbols, newer draft names and the
+Speech descriptors, image symbols, newer draft names and the
 broader ready-made style collection remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
 
 ### Counters
@@ -3140,11 +3140,11 @@ differences, not a claim of complete browser compatibility. The
 ### Text, controls and focus
 
 - **First letters and lines:** `::first-letter` and `::first-line` style the innermost block the text is in: when an outer
-  block and an inner one both have a rule, the inner one's applies alone, where CSS nests them. An element in the line
+  block and an inner one both have a rule, the inner one's applies alone, as in Chrome, where CSS nests them. An element in the line
   inherits from it, but a value the element sets to just what its block has counts as inherited, and lengths in `em`
   stay as they were measured in the block. A `text-transform` in the first line that would change how many bytes a
   letter takes (`ß` to `SS`) is left as the block's. An inline element's own background in the line is as tall as its font is outside it.
-  A block with `text-fit` has no first line of its own style. Letter-by-letter exceptions of languages (Dutch `IJ`) aren't built.
+  A block with `text-fit` has no first line of its own style. Dutch `IJ` is two letters, as in Chrome.
 - **Highlights:** they inherit from their parent element's highlight of the same name, as in CSS. Text the page selects is
   drawn in its own color over the usual selection color unless the page styles `::selection`.
 - **Text box trimming:** `text-box-trim` trims block containers' first and last formatted lines (through blocks
@@ -3204,7 +3204,7 @@ differences, not a claim of complete browser compatibility. The
   values other than `anywhere` break as `auto` does. `text-wrap: balance` balances a paragraph of up to ten
   lines (it searches for the narrowest width that keeps its line count), and `pretty` only keeps a last line
   from being one word; `stable` wraps as `auto` does. `text-indent` doesn't take `hanging` or a percentage,
-  and indents a block's first line only when that line is the block's own text, not a nested block's or one
+  and indents a block's first line (after any floats) only when that line is the block's own text, not a nested block's or one
   after a line of an inline-block. `text-align-last: match-parent` isn't supported. Justified lines widen
   their word separators (`inter-character`: their characters; `auto`: their spaces, and between CJK
   characters); a line with none is set at its start.

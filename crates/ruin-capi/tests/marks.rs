@@ -23,7 +23,7 @@ unsafe fn count(doc: *mut RuinDocument, color: [u8; 3]) -> usize {
         };
         assert_eq!(ruin_document_render_cpu(doc, &mut image), RUIN_OK);
         let pixels = std::slice::from_raw_parts(image.pixels, image.len);
-        let n = pixels.chunks_exact(4).filter(|p| p[..3] == color).count();
+        let n = pixels.as_chunks::<4>().0.iter().filter(|p| p[..3] == color).count();
         ruin_image_free(&mut image);
         n
     }
