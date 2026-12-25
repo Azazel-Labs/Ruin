@@ -2575,6 +2575,26 @@ letters' ink to whole pixels of the screen.
 [`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
 passing; `--bless` lists the ones that pass now.
 
+**The standard's own tests.** Chrome has mistakes too, so what's right comes from
+[web-platform-tests](https://github.com/web-platform-tests/wpt), which browser makers share. Most of its CSS tests are
+two pages that the specification says must look the same (or must not), the second written with simpler features. Those
+that need no JavaScript, about 21,000, run in Ruin:
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/web-platform-tests/wpt ../wpt
+git -C ../wpt sparse-checkout set css fonts images common support
+git -C ../wpt checkout "$(cat conform/wpt/revision.txt)"
+cargo run -p ruin-conform --release -- --wpt ../wpt                            # how many pass, by directory
+cargo run -p ruin-conform --release -- --wpt ../wpt --filter css-flexbox --images   # some, with their pictures
+```
+
+It draws both pages with the CPU and compares every pixel, as far as the test itself allows a difference. `near` counts
+those off by no more than 5 of 255 in any channel. `target/wpt/wpt.json` has each test's outcome and the warnings Ruin
+gave, which tell a feature it says it hasn't got from a mistake. To see whether browsers pass a test, look it up on
+[wpt.fyi](https://wpt.fyi). [`wpt/passing.txt`](../conform/wpt/passing.txt) lists those that pass: the nightly run fails
+when one stops, and `--bless` lists the ones that pass now. A few pass for the wrong reason, as when neither page shows
+what Ruin lacks: when a change to something else makes such a one fail, `--bless` is right.
+
 **Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
 feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).
 [ThorVG 1.1.4](https://github.com/thorvg/thorvg/releases/tag/v1.1.4) drew each at those frames, at twice its size,

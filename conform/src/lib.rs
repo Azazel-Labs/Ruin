@@ -13,6 +13,7 @@
 
 mod compatibility;
 pub mod lottie;
+pub mod wpt;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -31,7 +32,7 @@ pub const VARIANTS: [&str; 4] = ["border_box_ltr", "content_box_ltr", "border_bo
 const VARIANT_CLASSES: [&str; 4] = ["border-box ltr", "content-box ltr", "border-box rtl", "content-box rtl"];
 
 /// The viewport the pages were measured in: headless Chrome's window.
-const VIEWPORT: Viewport = Viewport {
+pub(crate) const VIEWPORT: Viewport = Viewport {
     width: 800.0,
     height: 600.0,
     auto_height: false,
@@ -285,7 +286,7 @@ pub fn run(home: &Path, cases: &[Case], font: &[u8]) -> Result<Vec<CaseResult>, 
     Ok(all.into_iter().map(|r| r.expect("every case ran")).collect())
 }
 
-fn panic_message(p: &Box<dyn std::any::Any + Send>) -> String {
+pub(crate) fn panic_message(p: &Box<dyn std::any::Any + Send>) -> String {
     p.downcast_ref::<&str>()
         .map(|s| s.to_string())
         .or_else(|| p.downcast_ref::<String>().cloned())

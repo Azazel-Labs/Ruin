@@ -7,7 +7,8 @@
 //! to a file (such as a CI job's summary). It exits with an error when a case in
 //! `passing.txt` doesn't pass.
 //!
-//! `--lottie` (first) runs the Lottie suite in `lottie/` instead: see [`ruin_conform::lottie::main`].
+//! `--lottie` (first) runs the Lottie suite in `lottie/` instead: see [`ruin_conform::lottie::main`]; and `--wpt` the
+//! web-platform-tests: see [`ruin_conform::wpt::main`].
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -27,6 +28,10 @@ fn main() -> ExitCode {
         args.next();
         return ruin_conform::lottie::main(args);
     }
+    if args.peek().is_some_and(|a| a == "--wpt") {
+        args.next();
+        return ruin_conform::wpt::main(args);
+    }
     while let Some(a) = args.next() {
         match a.as_str() {
             "--filter" => filter = args.next(),
@@ -39,6 +44,10 @@ fn main() -> ExitCode {
                 println!(
                     "ruin-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless] \\
                      [--references <dir>] [--bless-references <dir>]"
+                );
+                println!(
+                    "ruin-conform --wpt <checkout> [--filter <text>] [--list <file>] [--report <dir>] [--images] \
+                     [--summary <file>] [--bless]"
                 );
                 return ExitCode::SUCCESS;
             }

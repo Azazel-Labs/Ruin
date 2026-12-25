@@ -8,7 +8,7 @@ name: Nightly
 # with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
 # and e-paper examples a run in a simulator of their boards, the watch and car samples a run in Google's emulators, and
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in their
-# engines.
+# engines. The CSS tests that browser makers share run too.
 #
 # Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -704,6 +704,38 @@ jobs:
             examples/pebble/watch/build/watch.pbw
           if-no-files-found: ignore
 
+  # The CSS tests that browser makers share (web-platform-tests), those that need no JavaScript: what passed still must
+  # (conform/wpt/passing.txt).
+  standard:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Get the tests
+        run: |
+          git init --quiet "$RUNNER_TEMP/wpt"
+          cd "$RUNNER_TEMP/wpt"
+          git remote add origin https://github.com/web-platform-tests/wpt
+          git sparse-checkout set css fonts images common support
+          git fetch --quiet --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/conform/wpt/revision.txt")"
+          git checkout --quiet FETCH_HEAD
+      - name: Run them
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --wpt "$RUNNER_TEMP/wpt" --report "$RUNNER_TEMP/results"
+          --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-platform-tests
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+
   # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release can't stop
   # partway through: crates.io keeps every version it takes. A crate without a readme fails it.
   package:
@@ -967,8 +999,8 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, pebble, package,
-      ios, wear, car, godot, engines]
+    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, pebble,
+      standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
