@@ -415,6 +415,7 @@ dependencies = [
  "ferreal",
  "ferreal-build",
  "ruin",
+ "serde_json",
 ]
 
 [[package]]

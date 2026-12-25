@@ -14,8 +14,8 @@ public class RuinUnreal : ModuleRules
 	public RuinUnreal(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "RuinRender" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "InputCore", "RenderCore", "RHI" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "SlateCore", "RuinRender" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "Json", "JsonUtilities", "RenderCore", "RHI" });
 
 		BuildRust(Target, Path.Combine(ModuleDirectory, "..", "..", "Rust"), "ruin_unreal", "unreal");
 	}

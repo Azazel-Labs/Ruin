@@ -15,7 +15,8 @@ default = ["inspector"]
 inspector = ["ruin/reflector"]
 
 [dependencies]
-ruin = { path = "../../../../../crates/ruin" }
+ruin = { path = "../../../../../crates/ruin", features = ["bind"] }
+serde_json = "1"
 # Ferreal, checked out beside Ruin (D:/azazel_labs/Ferreal next to D:/azazel_labs/Ruin).
 ferreal = { path = "../../../../../../Ferreal/ferreal" }
 

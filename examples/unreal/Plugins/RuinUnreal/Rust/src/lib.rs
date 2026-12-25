@@ -9,12 +9,17 @@
 //! names into the UI Events names Ruin takes, and [`selftest`] checks the GPU's pixels against Ruin's CPU
 //! renderer.
 
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
 use ferreal::prelude::*;
 use ruin::dom::NodeKind;
 use ruin::{
-    Button, Document, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, Pointer, Response, User, Viewport, WHEEL_LINE,
+    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, Pointer, Response,
+    User, Viewport, WHEEL_LINE,
 };
 
+pub mod data;
 pub mod effects;
 pub mod frame;
 #[cfg(feature = "inspector")]
@@ -22,6 +27,7 @@ mod inspector;
 pub mod keys;
 pub mod selftest;
 
+use data::PageData;
 use frame::Surface;
 
 ferreal::module!();
@@ -60,6 +66,9 @@ pub trait ViewBase {
     fn release_slot(&self, slot: i32);
     /// The cursor to show over the view: see [`cursor_shape`].
     fn set_cursor(&self, cursor: i32);
+    /// An element's `data-on-...` called a handler, with its arguments as a JSON array: the C++ runs it once the view
+    /// is let go of.
+    fn handler_called(&self, name: &str, args: &str);
 }
 
 /// The slot the view shows.
@@ -76,11 +85,18 @@ pub(crate) const SHOWN: i32 = 0;
 pub struct RuinView {
     /// Rust state: the page, once one is open.
     page: Option<Box<Page>>,
+    /// Rust state: the game's values for the page's markup, and the handlers it calls.
+    data: PageData,
 }
 
 /// An open page and what draws it.
 struct Page {
     doc: Document,
+    /// The folder its file is in, the images that couldn't be read, and whether the game changed the page since the
+    /// last frame.
+    dir: PathBuf,
+    missing: HashSet<String>,
+    changed: bool,
     surface: Surface,
     #[cfg(feature = "inspector")]
     inspector: inspector::Inspector,
@@ -104,8 +120,12 @@ impl RuinView {
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
                 }
+                self.data.close();
                 self.page = Some(Box::new(Page {
                     doc,
+                    dir: Path::new(path).parent().unwrap_or(Path::new("")).to_owned(),
+                    missing: HashSet::new(),
+                    changed: false,
                     surface: Surface::new(),
                     #[cfg(feature = "inspector")]
                     inspector: Default::default(),
@@ -156,6 +176,52 @@ impl RuinView {
         })
     }
 
+    /// Gives the page's markup a value, as JSON: `{{gold}}` shows it, `data-if="gold &gt; 0"` tests it, and
+    /// `data-for="item in shop"` makes a row for each object of an array, showing `{{item.name}}`. The page has it in the
+    /// next frame, and the same value again costs next to nothing. The values stay when another page opens. False, with
+    /// the reason in the log, when it isn't JSON or markup can't read the name.
+    #[uoverride]
+    fn set_data(&mut self, name: &str, json: &str) -> bool {
+        match self.data.set(name, json) {
+            Ok(()) => true,
+            Err(why) => {
+                ferreal::error!("Ruin: {why}");
+                false
+            }
+        }
+    }
+
+    /// The value of `name` as JSON, or what the user made of it since in a control bound to it. Empty when it has none.
+    #[uoverride]
+    fn get_data(&self, name: &str) -> String {
+        self.data.get(name)
+    }
+
+    /// Lets the page's markup call `name`: `SetHandler` in the C++ calls this, and has what it runs.
+    #[uoverride]
+    fn name_handler(&mut self, name: &str) -> bool {
+        self.data.handler(name)
+    }
+
+    /// Moves the focus to the element with `id`, as a gamepad or the keyboard would, or off the page when `id` is empty.
+    /// Returns whether it moved there.
+    #[uoverride]
+    fn focus_element(&mut self, id: &str) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        let node = page.doc.element_by_id(id);
+        (id.is_empty() || node.is_some()) && page.doc.focus(User::FIRST, node, FocusFrom::Keyboard)
+    }
+
+    /// Where the element with `id` was drawn in the last frame, transforms and scrolling included: x, y, width and
+    /// height in CSS pixels. Empty when the page has none, or doesn't show it.
+    #[uoverride]
+    fn drawn_rect(&self, id: &str) -> Vec<f32> {
+        self.page
+            .as_ref()
+            .and_then(|p| p.doc.drawn_rect(p.doc.element_by_id(id)?))
+            .map_or_else(Vec::new, |r| vec![r.x, r.y, r.w, r.h])
+    }
+
     /// Every frame the view is on screen: brings the page up to date for the view's size and clock, and draws
     /// it. `width` and `height` are pixels; `scale` is pixels per CSS pixel (Slate's DPI scale).
     #[uoverride]
@@ -166,6 +232,16 @@ impl RuinView {
         page.size = size;
         page.scale = scale;
         page.doc.set_time(time);
+        for (name, args) in self.data.take_events(&page.doc) {
+            self.handler_called(&name, &args);
+        }
+        let (wrote, problems) = self.data.flush(&mut page.doc);
+        for problem in problems {
+            ferreal::warn!("Ruin: {problem}");
+        }
+        if std::mem::take(&mut page.changed) || wrote {
+            page.load_images();
+        }
         let damage = page.doc.update(Viewport {
             width: size.0 as f32 / scale,
             height: size.1 as f32 / scale,
@@ -246,6 +322,33 @@ impl RuinView {
         response.is_none_or(|r| r.taken)
     }
 
+    /// A gamepad's button, by its number on the W3C standard gamepad: the d-pad moves the focus, the bottom face button
+    /// presses, the right one goes back.
+    #[uoverride]
+    fn pad_input(&mut self, button: i32, down: bool) -> bool {
+        let button = usize::try_from(button).ok().and_then(PadButton::standard);
+        let (Some(button), Some(mut page)) = (button, self.page.take()) else {
+            return false;
+        };
+        let response = page.input(self, Input::Pad { button, down });
+        page.act(response);
+        self.page = Some(page);
+        response.is_none_or(|r| r.taken)
+    }
+
+    /// A gamepad's stick, by its number on the W3C standard gamepad (left x and y, right x and y), from -1 to 1, right
+    /// and down positive: the left one moves the focus, the right one scrolls.
+    #[uoverride]
+    fn axis_input(&mut self, axis: i32, value: f32) -> bool {
+        let axis = usize::try_from(axis).ok().and_then(PadAxis::standard);
+        let (Some(axis), Some(mut page)) = (axis, self.page.take()) else {
+            return false;
+        };
+        let response = page.input(self, Input::Axis { axis, value });
+        self.page = Some(page);
+        response.is_none_or(|r| r.taken)
+    }
+
     /// Text typed: what a key typed, after its key event.
     #[uoverride]
     fn text_input(&mut self, text: &str) -> bool {
@@ -292,6 +395,7 @@ impl RuinView {
             return false;
         };
         change(&mut page.doc, node);
+        page.changed = true;
         true
     }
 }
@@ -312,6 +416,22 @@ fn fill(doc: &mut Document, node: NodeId, text: &str) {
 }
 
 impl Page {
+    /// Loads the images that values and changes from the game have named since the page opened, each once.
+    fn load_images(&mut self) {
+        for src in self.doc.wanted_images() {
+            if self.missing.contains(&src) {
+                continue;
+            }
+            let loaded = std::fs::read(self.dir.join(&src))
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| self.doc.load_image(&src, &bytes).map_err(|e| e.to_string()));
+            if let Err(why) = loaded {
+                ferreal::warn!("Ruin: can't load the image {src}: {why}");
+                self.missing.insert(src);
+            }
+        }
+    }
+
     /// None means the inspector consumed the event; it never exposes overlay nodes as page outcomes.
     fn input(&mut self, _base: &impl ViewBase, input: Input<'_>) -> Option<Response> {
         #[cfg(feature = "inspector")]

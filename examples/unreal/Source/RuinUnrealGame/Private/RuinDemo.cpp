@@ -1,6 +1,7 @@
 #include "RuinDemo.h"
 #include "RuinDemoCanvas.h"
 #include "RuinCanvasSelftest.h"
+#include "RuinPanelSelftest.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
@@ -148,6 +149,10 @@ void URuinDemo::Tick(float DeltaTime)
 	if (!bCanvasPassed)
 	{
 		Report = TEXT("FAIL: native canvas node lookup/lifetime; ") + Report;
+	}
+	if (const FString Panels = CheckRuinPanels(GetWorld()); !Panels.IsEmpty())
+	{
+		Report = TEXT("FAIL: ") + Panels + Report;
 	}
 #if RUIN_INSPECTOR
 	if (!bInspectorShortcutPassed)

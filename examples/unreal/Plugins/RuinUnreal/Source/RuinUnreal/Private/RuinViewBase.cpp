@@ -2,9 +2,14 @@
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Dom/JsonObject.h"
+#include "GenerateMips.h"
+#include "JsonObjectConverter.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderingThread.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
 #include "Widgets/SWeakWidget.h"
 
@@ -65,7 +70,12 @@ UTextureRenderTarget2D* URuinViewBase::PrepareTexture(int32 Slot)
 	{
 		Target = NewObject<UTextureRenderTarget2D>(this, NAME_None, RF_Transient);
 		Target->ClearColor = FLinearColor::Transparent;
-		Target->Filter = TF_Nearest;
+		// On a screen each texel is a pixel. In the world it's filtered like any other texture.
+		Target->Filter = bMipmaps ? TF_Default : TF_Nearest;
+		Target->LODGroup = bMipmaps ? TEXTUREGROUP_World : TEXTUREGROUP_RenderTarget;
+		Target->bAutoGenerateMips = bMipmaps;
+		Target->MipsSamplerFilter = TF_Bilinear;
+		Target->bCanCreateUAV = bMipmaps;
 		Target->AddressX = TA_Clamp;
 		Target->AddressY = TA_Clamp;
 		// Not sRGB: Ruin blends sRGB-encoded values, as browsers do, so the hardware mustn't convert.
@@ -142,6 +152,10 @@ void URuinViewBase::SubmitFrame()
 			{
 				FRDGTextureRef Into = RegisterExternalTexture(GraphBuilder, Resource->GetRenderTargetTexture(), TEXT("Ruin.Target"));
 				Renderer->Draw(GraphBuilder, Into, {});
+				if (Into->Desc.NumMips > 1)
+				{
+					FGenerateMips::Execute(GraphBuilder, GMaxRHIFeatureLevel, Into, FGenerateMipsParams{ SF_Bilinear });
+				}
 				GraphBuilder.SetTextureAccessFinal(Into, ERHIAccess::SRVMask);
 			}
 			GraphBuilder.Execute();
@@ -226,6 +240,122 @@ void URuinViewBase::SetCursor(int32 Shape)
 		EMouseCursor::None,
 	};
 	Cursor = Shape >= 0 && Shape < UE_ARRAY_COUNT(Shapes) ? Shapes[Shape] : EMouseCursor::Default;
+}
+
+void URuinViewBase::HandlerCalled(const FString& Name, const FString& Args)
+{
+	Called.Emplace(Name, Args);
+}
+
+bool URuinViewBase::GetElementRect(const FString& Id, FBox2D& OutRect)
+{
+	const TArray<float> Rect = DrawnRect(Id);
+	if (Rect.Num() != 4)
+	{
+		return false;
+	}
+	const FVector2D Corner(Rect[0], Rect[1]);
+	OutRect = FBox2D(Corner, Corner + FVector2D(Rect[2], Rect[3]));
+	return true;
+}
+
+bool URuinViewBase::SetHandler(const FString& Name, FRuinHandler Handler)
+{
+	const bool bNamed = Handlers.Contains(Name) || NameHandler(Name);
+	if (bNamed) { Handlers.Add(Name, MoveTemp(Handler)); }
+	return bNamed;
+}
+
+void URuinViewBase::RunHandlers()
+{
+	// A handler can do what calls more.
+	TArray<TPair<FString, FString>> Now = MoveTemp(Called);
+	for (const TPair<FString, FString>& Call : Now)
+	{
+		TArray<TSharedPtr<FJsonValue>> Args;
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Call.Value), Args);
+		const FRuinHandler Handler = Handlers.FindRef(Call.Key);
+		Handler.ExecuteIfBound(Args);
+	}
+}
+
+static FString JsonText(const TSharedPtr<FJsonValue>& Value)
+{
+	FString Text;
+	FJsonSerializer::Serialize(Value.ToSharedRef(), FString(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text));
+	return Text;
+}
+
+bool URuinViewBase::SetNumber(const FString& Name, double Value)
+{
+	return SetData(Name, FMath::IsFinite(Value) ? FString::SanitizeFloat(Value) : TEXT("null"));
+}
+
+bool URuinViewBase::SetText(const FString& Name, const FString& Value)
+{
+	return SetData(Name, JsonText(MakeShared<FJsonValueString>(Value)));
+}
+
+bool URuinViewBase::SetBool(const FString& Name, bool bValue)
+{
+	return SetData(Name, bValue ? TEXT("true") : TEXT("false"));
+}
+
+bool URuinViewBase::SetNumbers(const FString& Name, TConstArrayView<double> Values)
+{
+	TArray<TSharedPtr<FJsonValue>> All;
+	for (const double Value : Values) { All.Add(MakeShared<FJsonValueNumber>(Value)); }
+	return SetData(Name, JsonText(MakeShared<FJsonValueArray>(All)));
+}
+
+static TSharedPtr<FJsonValue> StructValue(const UStruct* Type, const void* Value)
+{
+	const TSharedRef<FJsonObject> Fields = MakeShared<FJsonObject>();
+	FJsonObjectConverter::UStructToJsonObject(Type, Value, Fields);
+	return MakeShared<FJsonValueObject>(Fields);
+}
+
+bool URuinViewBase::SetStructs(const FString& Name, const UStruct* Type, TConstArrayView<const void*> Rows)
+{
+	TArray<TSharedPtr<FJsonValue>> Values;
+	for (const void* Row : Rows) { Values.Add(StructValue(Type, Row)); }
+	return SetData(Name, JsonText(MakeShared<FJsonValueArray>(Values)));
+}
+
+bool URuinViewBase::SetStruct(const FString& Name, const UStruct* Type, const void* Value)
+{
+	return SetData(Name, JsonText(StructValue(Type, Value)));
+}
+
+bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods)
+{
+	if (!Key.IsGamepadKey())
+	{
+		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
+	}
+	// In the W3C standard gamepad's order.
+	static const FKey Buttons[] = {
+		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
+		EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftTrigger, EKeys::Gamepad_RightTrigger,
+		EKeys::Gamepad_Special_Left, EKeys::Gamepad_Special_Right, EKeys::Gamepad_LeftThumbstick, EKeys::Gamepad_RightThumbstick,
+		EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right,
+	};
+	for (int32 Button = 0; Button < UE_ARRAY_COUNT(Buttons); ++Button)
+	{
+		// Ruin repeats a held direction itself.
+		if (Key == Buttons[Button]) { return bRepeat || PadInput(Button, bDown); }
+	}
+	return false;
+}
+
+bool URuinViewBase::StickInput(const FKey& Key, float Value)
+{
+	// Unreal's sticks go up, Ruin's go down as pages do.
+	return Key == EKeys::Gamepad_LeftX ? AxisInput(0, Value)
+		: Key == EKeys::Gamepad_LeftY ? AxisInput(1, -Value)
+		: Key == EKeys::Gamepad_RightX ? AxisInput(2, Value)
+		: Key == EKeys::Gamepad_RightY ? AxisInput(3, -Value)
+		: false;
 }
 
 TSharedRef<SWidget> URuinViewBase::TakeWidget()

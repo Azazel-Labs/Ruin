@@ -41,6 +41,7 @@ void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	const int32 Width = FMath::Max(1, FMath::RoundToInt(Local.X * Scale));
 	const int32 Height = FMath::Max(1, FMath::RoundToInt(Local.Y * Scale));
 	View->TickView(Width, Height, Scale, Clock);
+	View->RunHandlers();
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
@@ -189,7 +190,7 @@ bool SRuinView::Key(const FKeyEvent& InKeyEvent, bool bDown)
 	{
 		Character.AppendChar((TCHAR)Char);
 	}
-	return View->KeyInput(InKeyEvent.GetKey().GetFName().ToString(), Character, bDown, InKeyEvent.IsRepeat(), ModBits);
+	return View->KeyOrPadInput(InKeyEvent.GetKey(), Character, bDown, InKeyEvent.IsRepeat(), ModBits);
 }
 
 FReply SRuinView::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
@@ -200,6 +201,12 @@ FReply SRuinView::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyE
 FReply SRuinView::OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
 	return Key(InKeyEvent, false) ? FReply::Handled() : FReply::Unhandled();
+}
+
+FReply SRuinView::OnAnalogValueChanged(const FGeometry& MyGeometry, const FAnalogInputEvent& InEvent)
+{
+	URuinViewBase* View = Owner.Get();
+	return View && View->StickInput(InEvent.GetKey(), InEvent.GetAnalogValue()) ? FReply::Handled() : FReply::Unhandled();
 }
 
 FReply SRuinView::OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent)

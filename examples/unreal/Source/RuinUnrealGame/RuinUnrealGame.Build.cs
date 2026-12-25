@@ -8,6 +8,6 @@ public class RuinUnrealGame : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "RuinUnreal", "RuinRender", "Slate", "SlateCore", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RuinUnreal", "RuinRender", "Slate", "SlateCore", "RenderCore", "InputCore", "Json" });
 	}
 }

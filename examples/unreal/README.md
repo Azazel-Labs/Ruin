@@ -23,12 +23,15 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
   - `Source/RuinUnreal` holds `URuinViewBase`, the C++ parent of the Rust class, plus `SRuinView`, its Slate
     widget. The widget ticks the view at its size in pixels and can draw directly into Slate's surface. It also forwards the
     pointer, wheel, keys, text and focus. Whatever the page doesn't take passes on to the game.
+    `URuinPanelComponent` puts a page in the world, and `URuinPointerComponent` points at it.
+  - `Content/M_RuinHologram` is what a panel is drawn with, made by `Scripts/make_hologram_material.py`.
   - `Rust/`: the `ruin-unreal` crate.
     - `src/lib.rs` defines `URuinView`. It owns a `Document`, turns Unreal's input into `ruin::Input`, and runs
       the demo's button.
     - `src/frame.rs` keeps a `RenderCore` up to date with `Damage`: it patches, splices or rebuilds as needed. It
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
+    - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
     - `src/keys.rs` maps `FKey` names to UI Events names.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
@@ -54,6 +57,48 @@ To open the project in the editor, run `RuinUnreal.uproject`. To play it without
 It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, the view will need to open the system's
 keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
 `Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
+
+## Pages in the world
+
+`URuinPanelComponent` is a page on a panel in the level, flat or curved. It's a hologram unless you say otherwise: it
+glows through the camera's bloom, you see through what the page leaves transparent, and it has scan lines and a little
+flicker. Things in front of it hide it, and its text stays readable small and from the side.
+
+```cpp
+Panel = CreateDefaultSubobject<URuinPanelComponent>(TEXT("Panel"));
+Panel->Page = TEXT("Pages/shop.html");   // from the project's folder
+Panel->PageSize = FIntPoint(1280, 720);  // CSS pixels
+Panel->Width = 180;                      // cm
+Panel->Curve = 40;                       // degrees, 0 for flat
+Panel->ScanLines = 0;                    // and Brightness, Opacity, Flicker, Fringe, Behind
+```
+
+It faces along its X axis. To draw the page some other way, set `Material` to one of your own: it gets the page as the
+texture parameter `Page`, premultiplied and sRGB-encoded.
+
+**Pointing at it.** Put a `URuinPointerComponent` on the pawn. It finds the panel under the mouse, the middle of the
+screen, or a ray you give it (a motion controller's, say), with nothing in the way, and moves that page's pointer: hover,
+`Press`, `Wheel`. **A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, bDown)` and `Panel->AxisInput(Key,
+Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
+button presses.
+
+## The game's values in the page
+
+Give the page values by name, and its markup shows them, as [docs/binding.md](../../docs/binding.md) says:
+
+```cpp
+URuinView* Page = Panel->GetView();
+Page->SetNumber(TEXT("gold"), Gold);          // {{gold}}, data-if="gold > 100"
+Page->SetList(TEXT("shop"), Items);           // data-for="item in shop": a TArray of any USTRUCT, {{item.price}}
+Page->SetHandler(TEXT("buy"), FRuinHandler::CreateUObject(this, &AShop::Buy));  // data-on-activated="buy(item.id)"
+```
+
+Set them each frame if you like: a value that's the same costs next to nothing. A handler gets its arguments as JSON values
+(add `Json` to your module's dependencies to read them) and can change anything, the page too. A struct's `Price` is `price`
+in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
+
+`GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
+something of the game's there. `FocusElement` moves the focus.
 
 ## A HUD for the Third Person template
 
@@ -204,6 +249,8 @@ Each frame is held to the bar Ruin's own GPU tests use: at most 0.1% of pixels m
 channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS ...` or `RUIN SELFTEST: FAIL ...`.
 Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
 the game requests a failing exit status.
+
+It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad.
 
 The 41 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the

@@ -12,6 +12,7 @@
 
 #include "CoreMinimal.h"
 #include "GenericPlatform/ICursor.h"
+#include "InputCoreTypes.h"
 #include "UObject/Object.h"
 #include "RuinViewBase.generated.h"
 
@@ -20,8 +21,12 @@ class IRuinCanvasRenderer;
 class SRuinView;
 class SWidget;
 class UGameViewportClient;
+class FJsonValue;
 class UTextureRenderTarget2D;
 struct FRuinFrame;
+
+/** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
+DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
 
 UCLASS(Abstract, BlueprintType)
 class RUINUNREAL_API URuinViewBase : public UObject
@@ -38,10 +43,17 @@ public:
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
+	virtual bool SetData(const FString& Name, const FString& Json) { return false; }
+	virtual FString GetData(const FString& Name) { return FString(); }
+	virtual bool NameHandler(const FString& Name) { return false; }
+	virtual bool FocusElement(const FString& Id) { return false; }
+	virtual TArray<float> DrawnRect(const FString& Id) { return {}; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}
 	virtual bool PointerInput(int32 Phase, float X, float Y, int32 Button) { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }
 	virtual bool KeyInput(const FString& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods) { return false; }
+	virtual bool PadInput(int32 Button, bool bDown) { return false; }
+	virtual bool AxisInput(int32 Axis, float Value) { return false; }
 	virtual bool TextInput(const FString& Text) { return false; }
 	virtual void FocusChanged(bool bFocused) {}
 	virtual FString RunSelftest() { return TEXT("FAIL: no selftest"); }
@@ -62,8 +74,44 @@ public:
 	bool CheckDirectPresentation(bool bTextureFallback = false);
 	void ReleaseSlot(int32 Slot);
 	void SetCursor(int32 Shape);
+	void HandlerCalled(const FString& Name, const FString& Args);
 
 	// For the game.
+
+	/** Gives the page's markup a number, a text or a yes or no: `{{gold}}`, `data-if="gold > 0"`. See docs/binding.md. */
+	bool SetNumber(const FString& Name, double Value);
+	bool SetText(const FString& Name, const FString& Value);
+	bool SetBool(const FString& Name, bool bValue);
+	/** Numbers for `data-for="part in parts"`: each is the row's `{{part}}`. */
+	bool SetNumbers(const FString& Name, TConstArrayView<double> Values);
+	/** Gives it a list for `data-for="item in shop"`, or a record: a row's `{{item.price}}` is the struct's Price. */
+	template <typename StructType>
+	bool SetList(const FString& Name, const TArray<StructType>& Rows)
+	{
+		TArray<const void*> Each;
+		for (const StructType& Row : Rows) { Each.Add(&Row); }
+		return SetStructs(Name, StructType::StaticStruct(), Each);
+	}
+	template <typename StructType>
+	bool SetRecord(const FString& Name, const StructType& Value) { return SetStruct(Name, StructType::StaticStruct(), &Value); }
+	bool SetStructs(const FString& Name, const UStruct* Type, TConstArrayView<const void*> Rows);
+	bool SetStruct(const FString& Name, const UStruct* Type, const void* Value);
+
+	/** Runs Handler when an element calls it: `data-on-activated="buy(item.id)"`. It can change anything, the page too.
+	 * False for a name markup can't call. */
+	bool SetHandler(const FString& Name, FRuinHandler Handler);
+	/** Runs the handlers called since the last time. What ticks the view does this, after each tick. */
+	void RunHandlers();
+
+	/** A key, with a gamepad's buttons and sticks among them, by Unreal's names. Returns whether the page took it. */
+	bool KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods);
+	bool StickInput(const FKey& Key, float Value);
+
+	/** Where an element was drawn in the last frame, in CSS pixels: something of the game's can go there. False when it isn't shown. */
+	bool GetElementRect(const FString& Id, FBox2D& OutRect);
+
+	/** For a page on something in the world: its texture has mipmaps and is filtered. Choose before the first frame. */
+	void SetMipmaps(bool bEnabled) { bMipmaps = bEnabled; }
 
 	/** Game thread only. Set an immutable per-slot renderer snapshot (null removes it). Submitted frames keep
 	 * their own reference through graph execution and latest-frame replays. Rebuild mappings after loading a new document.
@@ -98,6 +146,10 @@ private:
 	TMap<int32, TSharedPtr<const IRuinCanvasRenderer, ESPMode::ThreadSafe>> CanvasRenderers;
 	TMap<int32, FIntPoint> FrameSizes;
 	bool bDirectSlate = false;
+	bool bMipmaps = false;
+
+	TMap<FString, FRuinHandler> Handlers;
+	TArray<TPair<FString, FString>> Called;
 
 	/** The frame being filled, between BeginFrame and SubmitFrame, and its slot. */
 	TSharedPtr<FRuinFrame> Pending;

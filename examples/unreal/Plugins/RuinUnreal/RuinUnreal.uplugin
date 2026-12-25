@@ -5,7 +5,7 @@
 	"FriendlyName": "Ruin UI",
 	"Description": "Pages written in HTML and CSS, drawn by Ruin on Unreal's GPU: URuinView, a UCLASS written in Rust with Ferreal.",
 	"Category": "User Interface",
-	"CanContainContent": false,
+	"CanContainContent": true,
 	"Modules": [
 		{
 			"Name": "RuinRender",

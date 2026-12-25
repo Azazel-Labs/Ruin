@@ -28,6 +28,7 @@ impl ViewBase for Host {
         self.slots.borrow_mut().retain(|v| *v != slot);
     }
     fn set_cursor(&self, _: i32) {}
+    fn handler_called(&self, _: &str, _: &str) {}
 }
 
 #[test]
@@ -36,6 +37,9 @@ fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
     base.slots.borrow_mut().push(crate::SHOWN);
     let mut page = Page {
         doc: Document::from_html("test", "<body><input id='field' value='seed'></body>"),
+        dir: Default::default(),
+        missing: Default::default(),
+        changed: false,
         surface: Surface::new(),
         inspector: Inspector::default(),
         size: (800, 600),
