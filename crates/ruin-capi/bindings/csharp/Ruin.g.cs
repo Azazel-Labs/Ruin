@@ -2641,19 +2641,6 @@ namespace Ruin
     }
 
     /// <summary>
-    /// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
-    /// past 1 along its curve.
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential)]
-    public unsafe partial struct RuinLight
-    {
-        public float r;
-        public float g;
-        public float b;
-        public float a;
-    }
-
-    /// <summary>
     /// The root target's size and the page pixel at its top-left corner.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -2717,9 +2704,28 @@ namespace Ruin
         public const int RuinHostPlace = 80;
         public const int RuinEffectPlace = 32;
         public const int RuinColor = 16;
-        public const int RuinLight = 16;
         public const int RuinView = 16;
         public const int RuinAtlasStats = 48;
+    }
+
+    // lights ------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
+    /// past 1 along its curve.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinLight
+    {
+        public float r;
+        public float g;
+        public float b;
+        public float a;
+    }
+
+    public static partial class RuinSizes
+    {
+        public const int RuinLight = 16;
     }
 
     // frames ------------------------------------------------------------------------------------------------------
@@ -9897,6 +9903,32 @@ namespace Ruin
         public static extern RuinImageStats ruin_core_image_stats(RuinCore* core);
 
         /// <summary>
+        /// Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document
+        /// does this by itself.
+        ///
+        /// Safety:
+        /// `core` is null or a live core.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_core_forget_glyphs(RuinCore* core);
+
+        /// <summary>
+        /// Bytes the last update wrote to buffers (not counting the atlas).
+        ///
+        /// Safety:
+        /// `core` is null or a live core.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern ulong ruin_core_uploaded(RuinCore* core);
+
+        // lights --------------------------------------------------------------------------------------------------
+        //
+        // ## Colors brighter than white
+        //
+        // A core draws them clipped to white, or, asked to, keeps them for a float target
+        // (HDR and glow (https://github.com/Azazel-Labs/Ruin/blob/main/docs/hdr.md)).
+
+        /// <summary>
         /// Keeps colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, for a float target, rather than clip them
         /// to it, which it does at first. The page is then drawn with the HDR shaders
         /// (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and
@@ -9933,25 +9965,6 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinLight* ruin_core_lights(RuinCore* core, nuint* count, nuint* changed);
-
-        /// <summary>
-        /// Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document
-        /// does this by itself.
-        ///
-        /// Safety:
-        /// `core` is null or a live core.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_core_forget_glyphs(RuinCore* core);
-
-        /// <summary>
-        /// Bytes the last update wrote to buffers (not counting the atlas).
-        ///
-        /// Safety:
-        /// `core` is null or a live core.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern ulong ruin_core_uploaded(RuinCore* core);
 
         // frames --------------------------------------------------------------------------------------------------
         //

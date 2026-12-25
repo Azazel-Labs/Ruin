@@ -274,7 +274,10 @@ impl HdrOutput {
         queue: &wgpu::Queue,
         size: (u32, u32),
     ) -> Image {
-        self.capture_with(renderer, device, queue, size, None)
+        let light = renderer.has_light();
+        self.image(device, queue, size, light, |encoder, page| {
+            renderer.render(encoder, page)
+        })
     }
 
     /// [`HdrOutput::capture`] with a host drawing into the canvases, as in [`Renderer::render_with`]: into a float target,
@@ -285,7 +288,21 @@ impl HdrOutput {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         size: (u32, u32),
-        host: Option<&mut dyn FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder)>,
+        host: impl FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder),
+    ) -> Image {
+        self.image(device, queue, size, true, |encoder, page| {
+            renderer.render_with(encoder, page, host);
+        })
+    }
+
+    /// The page that `draw` draws, `size` big, as this shows it.
+    fn image(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: (u32, u32),
+        light: bool,
+        draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
     ) -> Image {
         let size = (size.0.max(1), size.1.max(1));
         let texture = device.create_texture(&texture_desc(
@@ -298,11 +315,7 @@ impl HdrOutput {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin hdr image"),
         });
-        let light = host.is_some() || renderer.has_light();
-        match host {
-            Some(host) => renderer.render_with(&mut encoder, self.page(device, size), host),
-            None => renderer.render(&mut encoder, self.page(device, size)),
-        }
+        draw(&mut encoder, self.page(device, size));
         self.render(device, queue, &mut encoder, &view, light);
         read_back(device, queue, encoder, &texture, Blend::Srgb)
     }

@@ -11,6 +11,7 @@ use ruin_capi::drag::*;
 use ruin_capi::environment::*;
 use ruin_capi::ffi::*;
 use ruin_capi::input::*;
+use ruin_capi::lights::*;
 use ruin_capi::records::*;
 use ruin_capi::render::*;
 use ruin_capi::shaders::*;

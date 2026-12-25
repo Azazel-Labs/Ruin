@@ -358,7 +358,7 @@ fn a_canvas_past_white_blooms() {
     gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
     let mut output = output(&gpu);
     // Its round corners give it a texture of its own, all of which this clears to green light.
-    let mut host = |canvas: &HostDraw<'_>, encoder: &mut wgpu::CommandEncoder| {
+    let host = |canvas: &HostDraw<'_>, encoder: &mut wgpu::CommandEncoder| {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: canvas.target,
@@ -377,7 +377,7 @@ fn a_canvas_past_white_blooms() {
             ..Default::default()
         });
     };
-    let image = output.capture_with(&mut gpu.renderer, &gpu.device, &gpu.queue, (200, 100), Some(&mut host));
+    let image = output.capture_with(&mut gpu.renderer, &gpu.device, &gpu.queue, (200, 100), host);
     let (inside, beside) = (at(&image, 100, 50), at(&image, 126, 50));
     assert_eq!(inside[1], 255, "{inside:?}");
     assert!(

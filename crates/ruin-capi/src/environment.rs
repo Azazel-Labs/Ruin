@@ -164,7 +164,7 @@ pub unsafe extern "C" fn ruin_document_set_screen_kind(
 
 /// Says whether the screen shows colors brighter than white, for `@media (dynamic-range: high)`: at first it doesn't. Say
 /// so too where they only glow, as the page may then use them. See
-/// [`ruin_core_keep_light`](crate::render::ruin_core_keep_light).
+/// [`ruin_core_keep_light`](crate::lights::ruin_core_keep_light).
 ///
 /// # Safety
 /// `doc` is null or a live document.

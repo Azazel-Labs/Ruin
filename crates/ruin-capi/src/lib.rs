@@ -134,6 +134,8 @@ pub mod scenes3d;
 
 pub mod render;
 
+pub mod lights;
+
 pub mod frames;
 
 pub mod shaders;
