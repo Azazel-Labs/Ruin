@@ -32,10 +32,12 @@ mod headless;
 mod marks;
 mod modules;
 mod parsed;
+mod pictures;
 mod pipelines;
 mod release;
 mod retained;
 mod view3d;
+pub use pictures::wanted_limits;
 pub use view3d::{samples3d_supported, wanted_features};
 mod timing;
 mod uploads;
@@ -263,7 +265,7 @@ pub struct Renderer {
     /// The host's textures, by its keys.
     textures: std::collections::BTreeMap<u64, wgpu::Texture>,
     /// The pictures' textures, by the core's ids ([`RenderCore::textures`]).
-    pictures: std::collections::BTreeMap<u32, external::Picture>,
+    pictures: pictures::Pictures,
     /// The 3D views drawn, and the geometry kept for them.
     views3d: view3d::Views3d,
     pool: Vec<PoolTexture>,
@@ -447,6 +449,9 @@ impl Renderer {
         if device.adapter_info().device_type == wgpu::DeviceType::Cpu {
             core.set_plain_run(0);
         }
+        if shared.pictures.many {
+            core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
+        }
         core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
         let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
         let buffers = [
@@ -484,7 +489,7 @@ impl Renderer {
             uploads: Uploads::new(device),
             bind0: None,
             no_layer,
-            no_picture: external::picture_bind(device, &shared, &empty_view, "ruin no picture"),
+            no_picture: shared.pictures.one(device, &empty_view, "ruin no picture"),
             empty,
             empty_view,
             shared,
@@ -1101,10 +1106,10 @@ impl Renderer {
             // The picture bound at group 2, which each draw of one binds unless it is already.
             let picture = std::cell::Cell::new(None);
             let show = |rp: &mut wgpu::RenderPass<'static>, id: Option<u32>| {
-                if let Some(p) = id.and_then(|id| self.pictures.get(&id))
-                    && picture.replace(id) != id
+                if let Some((which, bind)) = id.and_then(|id| self.pictures.binding(&self.core, id))
+                    && picture.replace(Some(which)) != Some(which)
                 {
-                    rp.set_bind_group(2, &p.bind, &[]);
+                    rp.set_bind_group(2, bind, &[]);
                 }
             };
             let begin = |encoder: &mut wgpu::CommandEncoder, load| {

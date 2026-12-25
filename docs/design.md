@@ -456,8 +456,34 @@ bindings; rebuild the header and shared shader together.
 
 ## Bindless Advantage
 
-Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
-findings and proposed improvements; no GPU speedup has been measured. The portable render core stays independent
+**In Ruin's wgpu renderer.** Where the device has `TEXTURE_BINDING_ARRAY` and
+`SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING`, and binds 128 textures in an array, pictures' textures
+are bound 128 at a time (`gpu/pictures.rs`), and a run of pictures is one draw as long as they're in the same 128: the
+low bits of a texture's id are its slot (`RenderCore::set_textures_at_once`, `RenderCore::texture_page`), the lowest one free. Vulkan, Direct3D 12 and Metal
+have both features; browsers and OpenGL don't, and keep a draw and a binding for each picture. The shaders differ in
+one short file each (`picture_one.wgsl`, `picture_many.wgsl`).
+
+Either way a pixel of a picture is one filtered read (`ruin_picture`), not four texel reads blended in the shader.
+That matters most for bindless, as each read chooses its texture. The icon atlas, pictures that repeat and textures whose
+texels need converting are still read texel by texel. Measured on GitHub's runners in December 2026, best of four runs,
+in milliseconds a frame:
+
+| Page | GPU | Four reads, a draw each | One read, a draw each | One read, bindless |
+|---|---|---|---|---|
+| 3,000 pictures of 66 by 66 | lavapipe (software) | 18.7 | 16.3 | 11.1 |
+| 3,000 pictures of 66 by 66 | Apple Paravirtual | 8.5 | 8.8 | 6.7 |
+| 300 pictures of 66 by 66 | lavapipe (software) | 11.7 | 9.4 | 8.7 |
+| 300 pictures of 66 by 66 | Apple Paravirtual | 2.7 | 1.9 | 1.8 |
+| A photo of 1280 by 900 | lavapipe (software) | 18.0 | 11.7 | 12.4 |
+| A photo of 1280 by 900 | Apple Paravirtual | 3.1 | 2.2 | 2.4 |
+
+The 3,000 pictures are 24 draws and bindings, not 3,000, and recording a frame takes 0.5 ms of the CPU, not 2.7 (Linux).
+A lone big picture is 6 to 9% slower than with a draw of its own. No real graphics card has been measured: the bench's `photo` and
+`covers` scenes draw both ways on one ([bench/README.md](../bench/README.md#completed-rendering-and-the-software-fallback)). If `photo`
+is slower there too, a run of one picture should be drawn with the texture bound by itself.
+
+**In Lumina.** Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
+findings and proposed improvements; no GPU speedup has been measured there. The portable render core stays independent
 of Vulkan, Slang and descriptor-set layouts.
 
 **Already in place.** [RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang) reads instances, colors,
@@ -2430,7 +2456,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 23). Breaking API changes are allowed
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 25). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter
@@ -2739,7 +2765,7 @@ incremental path must match a fresh frame.
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
 | G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
 | G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are integrated on main, with the dependency gate below. Image content and counter/content/quotes animation remain. |
-| G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
+| G14 | Implemented subset | Text around floats, those in the text and in inline elements too; logical float sides remain. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
@@ -2855,13 +2881,14 @@ input requirements.
 
 ## Status
 
-The pipeline, front ends and features marked implemented above exist in the local tree. The latest local
-conformance run at this snapshot has 6,800 fixtures: 6,490 pass, 8 are within a pixel, 302 fail and none crash.
+The pipeline, front ends and features marked implemented above exist in the local tree. How many of the
+web standards' own tests Ruin passes is in the [README](../README.md#web-standards), and
+[the guide](guide.md#conformance) says how they run.
 Filtered-position syntax follows Selectors 4: `of` is ASCII-insensitive and its selector list excludes
 pseudo-elements. Chrome 158.0.8127.108 differs in two captured queries: it rejects uppercase `OF` and accepts
 `of ::before` as a nonmatching filter. These are explicit exceptions in the browser comparison tests.
 
-Those fixture results do not measure the proportion of CSS implemented. The following are known limits and
+Those results do not measure the proportion of CSS implemented. The following are known limits and
 differences, not a claim of complete browser compatibility. The
 [compatibility audit](../conform/compatibility/audit.json) records these alongside the generated standard inventory.
 
@@ -2962,9 +2989,10 @@ differences, not a claim of complete browser compatibility. The
   above it grew): its clip moves, and clips aren't patched. The clip programs splices append pile up in the stops
   until a build compacts them, as the instances they leave behind do.
   Dead instance storage is periodically compacted by a full build.
-- **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. Logical float sides,
-  floats inside inline elements and inline boxes beside floats remain incomplete. Layout beside floats bypasses
-  caches that do not encode the preceding floats.
+- **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. A float after some text,
+  in an inline element or not, goes at the top of the line it's met in, or under that line when it doesn't fit beside
+  the text before it; the line stays whole. Logical float sides remain. Layout beside floats bypasses caches that do not
+  encode the preceding floats.
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
   no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds.
@@ -3166,11 +3194,9 @@ differences, not a claim of complete browser compatibility. The
   keep the animation's own easing (Chrome 158 and 159, as
   [measured](fixtures/keyframe-easing-oracle.txt)); every other case in that page is as Chrome has it.
 
-- **Planned native GPU features:** two optional speedups where the adapter has them, behind capability checks with
-  today's path kept for WebGPU, WebGL2 and adapters without them. Texture binding arrays (bindless textures) so
-  draws over different images, external textures and 3D views stop splitting draw calls: a page with a few images is
-  several calls today. Multi-draw-indirect with a count buffer and GPU culling for 3D views with many distinct
-  meshes (glTF models, varied blocks), where instancing unit meshes stops covering it. Buffer device addresses are
+- **Planned native GPU features:** multi-draw-indirect with a count buffer and GPU culling for 3D views with many distinct
+  meshes (glTF models, varied blocks), where instancing unit meshes stops covering it, where the adapter has them and
+  behind a capability check. Texture binding arrays are in: see [Bindless Advantage](#bindless-advantage). Buffer device addresses are
   not planned: frames are already a few draw calls and the cost is shading, which they don't change.
 - **HDR and emission:** the default renderer follows premultiplied sRGB conventions and contains 8-bit
   assumptions. End-to-end linear HDR composition, explicit emission above one, bloom and HDR display output

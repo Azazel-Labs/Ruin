@@ -87,6 +87,7 @@ through a function it declares and leaves undefined:
 | `ruin_globals()` | the pass's `RuinGlobals`, 32 bytes at `globals_offset` in `RUIN_BUFFER_GLOBALS` |
 | `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)`, `ruin_cold(i)` | record `i` of the clip, stop, transform and cold buffers |
 | `ruin_atlas(p)`, `ruin_image(p, source)` | the red of the mask atlas at (`p.x`, `p.y & 4095`) in layer `p.y >> 12`, and texel `p` of the image atlas when `source` is 0, else of the picture the draw has bound. With a selector for each instance, `source` is what you wrote to it |
+| `ruin_picture(p, source)` | the same picture at `p`, in texels, blended between the four around: one linear sample, clamped, where `source` isn't 0. HLSL has it already, made of `ruin_image`: define `RUIN_PICTURE` and your own to sample once, which draws big pictures faster. WGSL bindings define it |
 | `ruin_layer(p, source)`, `ruin_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
 | `ruin_linear_blend()` | nothing: a constant that says whether the target blends in linear light. HLSL has it already, false unless `RUIN_LINEAR_BLEND` is defined as 1; WGSL bindings define it |
 
@@ -153,6 +154,9 @@ ABI 24 gives every picture bigger than an icon a texture of its own, freed when 
 (`ruin_core_texture_writes`, `ruin_core_texture_drops`), and binds `RuinPassItem.texture`, now a `uint32_t` id rather than the
 engine's key, beside the image atlas (`RUIN_GROUP_PICTURE`) for a `RUIN_ITEM_IMAGE`; `ruin_image` reads it when `source` isn't 0. `RuinImageSource` and
 `RuinTextureSource` have the id too. `ruin_core_set_image_budget` replaces `ruin_core_set_image_atlas_budget`.
+ABI 25 adds `RUIN_BINDING_PICTURE_SAMPLER` beside the picture, a linear, clamping sampler that the shader of `ruin_shader_wgsl`
+reads it with, and `ruin_picture(p, source)`, which WGSL bindings of your own define. With `ruin_paint_bindings.hlsl`, define
+`RUIN_PICTURE` and bind the sampler at `s1, space2` for the same, or do neither and nothing changes.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

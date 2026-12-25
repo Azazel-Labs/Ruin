@@ -30,6 +30,7 @@ for shader in paint fx; do
         set -- $stage
         for version in 2021 2018; do
             run "$dxc" -nologo -WX -HV "$version" -I . -T "$2" -E "$1" "$work/$shader.hlsl" -Fo "$work/out.dxil"
+            run "$dxc" -nologo -WX -DRUIN_PICTURE -HV "$version" -I . -T "$2" -E "$1" "$work/$shader.hlsl" -Fo "$work/out.dxil"
         done
         if [ "$spirv" = 1 ]; then
             run "$dxc" -nologo -WX -spirv -DRUIN_CLIP_Y_DOWN -I . -T "$2" -E "$1" "$work/$shader.hlsl" -Fo "$work/out.spv"

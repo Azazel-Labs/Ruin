@@ -81,7 +81,7 @@ fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("ruin"),
         required_features: crate::gpu::wanted_features(&adapter),
-        required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        required_limits: crate::gpu::wanted_limits(&adapter),
         memory_hints: wgpu::MemoryHints::MemoryUsage,
         ..Default::default()
     }))

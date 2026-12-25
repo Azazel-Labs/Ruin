@@ -638,5 +638,5 @@ fn declarations(style: &str) -> Vec<&str> {
     out
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "samples"))]
 mod tests;

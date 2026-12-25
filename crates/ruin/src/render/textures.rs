@@ -26,6 +26,14 @@ pub(crate) const ICON_SIDE: u32 = 64;
 /// page changing.
 pub(crate) const HOST_TEXTURE: u32 = 1 << 31;
 
+/// How many pictures' textures a backend that binds many at once binds ([`RenderCore::set_textures_at_once`]): as many as
+/// [`crate::render::SHADER_BINDLESS`] has room for.
+pub const TEXTURES_AT_ONCE: u32 = 128;
+
+/// The low bits of a texture's id that are its slot, from 1, for a backend that binds many at once: those above say which of
+/// the textures that had the slot it is, so an id isn't another's again.
+const SLOT_BITS: u32 = 18;
+
 /// The part of the budget that textures nothing draws may take, as a shift: a sixteenth.
 const SPARE_SHIFT: u32 = 4;
 
@@ -145,6 +153,10 @@ pub(crate) struct Textures {
     ids: FastMap<Key, u32>,
     held: BTreeMap<u32, Held>,
     next: u32,
+    /// How many textures the backend binds at once, and, when it's more than one, the slots let go of, by the id last
+    /// there.
+    at_once: u32,
+    free: BTreeMap<u32, u32>,
     look: u64,
     /// The textures to fill, and those to let go of.
     pub(crate) writes: Vec<(u32, Arc<Image>, u32)>,
@@ -174,6 +186,8 @@ impl Textures {
             ids: FastMap::default(),
             held: BTreeMap::new(),
             next: 0,
+            at_once: 1,
+            free: BTreeMap::new(),
             look: 0,
             writes: Vec::new(),
             drops: Vec::new(),
@@ -264,9 +278,8 @@ impl Textures {
             }
             return id;
         }
-        self.next += 1;
         let host = matches!(key, Key::Host(..));
-        let id = self.next | if host { HOST_TEXTURE } else { 0 };
+        let id = self.name() | if host { HOST_TEXTURE } else { 0 };
         self.ids.insert(key, id);
         self.held.insert(
             id,
@@ -283,6 +296,18 @@ impl Textures {
         );
         self.writes.push((id, image.clone(), level));
         id
+    }
+
+    /// An id for a new texture: with the lowest slot there is, when the backend binds many at once, so that they're on as few
+    /// pages as can be.
+    fn name(&mut self) -> u32 {
+        match self.free.pop_first() {
+            Some((_, last)) => last.wrapping_add(1 << SLOT_BITS) & !HOST_TEXTURE,
+            None => {
+                self.next += 1;
+                self.next
+            }
+        }
     }
 
     /// Lets go of what's no longer drawn, `drawn` being what is, with `sheet` bytes of icons beside it. Returns whether
@@ -337,13 +362,23 @@ impl Textures {
             self.ids.remove(&h.key);
             self.writes.retain(|w| w.0 != id);
             self.drops.push(id);
+            self.free(id);
+        }
+    }
+
+    /// Lets the slot of `id` be another's.
+    fn free(&mut self, id: u32) {
+        if self.at_once > 1 {
+            self.free.insert(id & ((1 << SLOT_BITS) - 1), id);
         }
     }
 
     /// Lets go of all of them.
     pub(crate) fn clear(&mut self) {
-        self.drops.extend(self.held.keys());
-        self.held.clear();
+        for id in std::mem::take(&mut self.held).into_keys() {
+            self.drops.push(id);
+            self.free(id);
+        }
         self.ids.clear();
         self.writes.clear();
         self.wanted.clear();
@@ -371,6 +406,15 @@ pub(crate) struct Sources<'a> {
     hot: &'a [Hot],
     colds: &'a [Cold],
     textured: &'a [u32],
+    at_once: u32,
+}
+
+/// What a backend that binds `at_once` textures binds for texture `id`: the page of slots it's on, or itself.
+fn page(id: u32, at_once: u32) -> u32 {
+    match at_once {
+        0 | 1 => id,
+        n => ((id & ((1 << SLOT_BITS) - 1)) - 1) / n,
+    }
 }
 
 impl Sources<'_> {
@@ -381,7 +425,8 @@ impl Sources<'_> {
         (id != 0).then_some(id)
     }
 
-    /// The most of `r` from its start that one texture is enough for, as an item, and what's left of it.
+    /// The most of `r` from its start that one texture is enough for, or one page of them, as an item, and what's left of
+    /// it.
     pub(crate) fn cut(&self, r: Range<u32>) -> (PassItem, Range<u32>) {
         let from = self.textured.partition_point(|&t| t < r.start);
         let mut pictures = (self.textured[from..].iter())
@@ -390,7 +435,9 @@ impl Sources<'_> {
         let Some((_, id)) = pictures.next() else {
             return (PassItem::Instances(r.clone()), r.end..r.end);
         };
-        let end = pictures.find(|p| p.1 != id).map_or(r.end, |p| p.0);
+        let end = pictures
+            .find(|p| page(p.1, self.at_once) != page(id, self.at_once))
+            .map_or(r.end, |p| p.0);
         (PassItem::Textured(id, r.start..end), end..r.end)
     }
 }
@@ -401,6 +448,7 @@ impl RenderCore {
             hot: &self.cpu_hot,
             colds: &self.cpu_colds,
             textured: &self.textured,
+            at_once: self.atlas.textures.at_once,
         }
     }
 
@@ -435,6 +483,7 @@ impl RenderCore {
             hot: &self.cpu_hot,
             colds: &self.cpu_colds,
             textured: &[],
+            at_once: 1,
         };
         let drawn = self.textured.iter().filter_map(|&k| sources.of(k));
         self.atlas.textures.sweep(drawn, sheet)
@@ -526,6 +575,28 @@ impl RenderCore {
             self.atlas.textures.clear();
             self.prepared = false;
         }
+    }
+
+    /// Says how many pictures' textures the backend binds at once: [`TEXTURES_AT_ONCE`], for one whose shaders choose among
+    /// them ([`crate::render::SHADER_BINDLESS`]), rather than 1. A run is then cut only where what it draws is on another
+    /// page of them ([`RenderCore::texture_page`]), so that many pictures are one draw. Call it before the first
+    /// [`RenderCore::prepare`]: the textures there are now are let go of.
+    pub fn set_textures_at_once(&mut self, count: u32) {
+        let textures = &mut self.atlas.textures;
+        if textures.at_once != count.max(1) {
+            textures.clear();
+            textures.free.clear();
+            textures.at_once = count.max(1);
+            self.prepared = false;
+        }
+    }
+
+    /// Which textures to bind for texture `id`, for a backend that binds many at once: those of the page it's on, each at its
+    /// place there. The shader finds the place in the id.
+    pub fn texture_page(&self, id: u32) -> (usize, usize) {
+        let n = self.atlas.textures.at_once.max(1);
+        let slot = (id & ((1 << SLOT_BITS) - 1)).saturating_sub(1);
+        ((slot / n) as usize, (slot % n) as usize)
     }
 
     /// Shares the image atlas among pictures drawn from `side` texels a side or less, rather than [`ICON_SIDE`]: to measure

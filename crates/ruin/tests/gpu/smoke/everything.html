@@ -61,6 +61,8 @@ i { display: block; }
 #lines div { line-height: 20px; }
 #clamp div { line-clamp: 2; overflow: hidden; line-height: 20px; }
 #float i { float: right; width: 40px; height: 40px; }
+#float-in-text p { margin: 0; line-height: 20px; }
+#float-in-text i { float: right; width: 40px; height: 40px; }
 #minmax { display: flex; }
 #minmax i { flex: 1; min-width: 70px; max-height: 50px; height: 80px; }
 #margins i { margin: 10px auto; width: 50px; height: 20px; }
@@ -199,6 +201,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="lines"><div data-size="112 60">one<br>two<br>three</div></div>
 <div class="t" id="clamp"><div data-size="112 40">one<br>two<br>three<br>four</div></div>
 <div class="t" id="float"><i class="g" data-at="72 0"></i>Text flows beside the float on the right.</div>
+<div class="t" id="float-in-text"><p data-size="112 20"><b>A <i class="g" data-at="72 0"></i>line</b></p></div>
 <div class="t" id="minmax"><i class="g" data-size="70 50"></i><i class="u" data-size="70 50"></i></div>
 <div class="t" id="margins"><i class="g" data-at="31 10"></i><i class="u" data-at="31 40"></i></div>
 <div class="t" id="calc">
