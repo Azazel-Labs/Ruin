@@ -64,10 +64,15 @@ mod animation_timeline {
 
 mod animation_trigger {
     use super::wire;
-    use crate::style::animation::{AnimationTrigger, TriggerAction};
+    use crate::style::animation::{AnimationTrigger, EventSource, TriggerAction, TriggerEvent};
 
     wire! {
         struct AnimationTrigger { name, actions }
+        struct EventSource { enter, exit }
+        enum TriggerEvent {
+            Click, DoubleClick, PointerEnter, PointerLeave, PointerDown, PointerUp, KeyPress(a), FocusIn, FocusOut,
+            Input, Change,
+        }
         enum TriggerAction { None, Play, PlayOnce, PlayForwards, PlayBackwards, Pause, Reset, Replay }
     }
 }
