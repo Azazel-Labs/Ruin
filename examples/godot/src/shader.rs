@@ -1,6 +1,6 @@
 //! Ruin's shaders as SPIR-V for RenderingDevice: build.rs translates them as the extension builds.
 
-use ruin::render::Shading;
+use ruin::render::{Pipeline3d, Shading};
 
 /// A shader's two stages, as SPIR-V.
 pub struct Shader {
@@ -31,10 +31,13 @@ impl Shader {
 
 macro_rules! shader {
     ($vertex:literal, $name:literal) => {
+        shader!($vertex, $name, $name)
+    };
+    ($vertex:literal, $fragment:literal, $name:literal) => {
         Shader {
             name: $name,
             vertex: include_bytes!(concat!(env!("OUT_DIR"), "/", $vertex, ".vert.spv")),
-            fragment: include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".frag.spv")),
+            fragment: include_bytes!(concat!(env!("OUT_DIR"), "/", $fragment, ".frag.spv")),
         }
     };
 }
@@ -73,6 +76,31 @@ impl Kind {
     }
 }
 
+/// Which of [`VIEWS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Shape {
+    Round,
+    Block,
+    Mesh,
+    Flat,
+    Hidden,
+}
+
+impl Shape {
+    pub const ALL: [Shape; VIEWS.len()] = [Shape::Round, Shape::Block, Shape::Mesh, Shape::Flat, Shape::Hidden];
+
+    /// The one that draws with `pipeline`.
+    pub fn of(pipeline: Pipeline3d) -> Shape {
+        match pipeline {
+            Pipeline3d::Round | Pipeline3d::FadedRound => Shape::Round,
+            Pipeline3d::Block | Pipeline3d::FadedBlock => Shape::Block,
+            Pipeline3d::Mesh | Pipeline3d::FadedMesh => Shape::Mesh,
+            Pipeline3d::Flat => Shape::Flat,
+            Pipeline3d::Hidden => Shape::Hidden,
+        }
+    }
+}
+
 /// Every shader the pages are drawn with, by [`Kind`].
 pub const SHADERS: [Shader; 11] = [
     shader!("paint", "paint_plain"),
@@ -91,7 +119,23 @@ pub const SHADERS: [Shader; 11] = [
 /// How many of [`SHADERS`], from the first, draw most pages. The rest take the driver longest.
 pub const FIRST: usize = Kind::Page as usize;
 
-/// Changes when any of [`SHADERS`] does.
+/// Those that draw 3D views, by [`Shape`]. A page without a view never makes them.
+pub const VIEWS: [Shader; 5] = [
+    shader!("view3d_round", "view3d_lit", "view3d_round"),
+    shader!("view3d_block", "view3d_lit", "view3d_block"),
+    shader!("view3d_mesh", "view3d_lit", "view3d_mesh"),
+    shader!("view3d_flat", "view3d_flat"),
+    shader!("view3d_hidden", "view3d_flat", "view3d_hidden"),
+];
+
+/// Every shader there is.
+pub fn all() -> impl Iterator<Item = &'static Shader> {
+    const PAGES: &[Shader] = &SHADERS;
+    const OF_VIEWS: &[Shader] = &VIEWS;
+    PAGES.iter().chain(OF_VIEWS)
+}
+
+/// Changes when any of them does.
 pub const HASH: &str = env!("RUIN_SHADERS_HASH");
 
 #[cfg(test)]
@@ -100,7 +144,7 @@ mod tests {
 
     #[test]
     fn every_stage_is_spirv() {
-        for shader in SHADERS {
+        for shader in all() {
             for stage in [shader.vertex, shader.fragment] {
                 // SPIR-V's magic number.
                 assert_eq!(stage[..4], [0x03, 0x02, 0x23, 0x07], "{}", shader.name);
@@ -139,6 +183,11 @@ mod tests {
             effects == ruin::fx::SHADER_CORE,
             "build.rs reads other files than ruin::fx::SHADER_CORE"
         );
+        let views = include_str!(concat!(env!("OUT_DIR"), "/view3d.math.wgsl"));
+        assert!(
+            views == ruin::render::VIEW3D_SHADER,
+            "build.rs reads another file than ruin::render::VIEW3D_SHADER"
+        );
     }
 
     /// The size of the struct `name` in the shader of `math` and `bindings`, as a storage buffer lays it out.
@@ -168,5 +217,7 @@ mod tests {
             size_of_struct(fx.0, fx.1, "InstRecord") as usize,
             size_of::<ruin::fx::Instance>()
         );
+        let views = size_of_struct(ruin::render::VIEW3D_SHADER, "", "Camera");
+        assert_eq!(u64::from(views), ruin::render::VIEW3D_UNIFORMS_SIZE);
     }
 }
