@@ -192,16 +192,17 @@ mod tests {
 
     #[test]
     fn plus_lighter_adds_premultiplied_colors_and_alphas() {
-        let over = |b: [f32; 4], s: [f32; 4]| {
+        let over = |b: [f32; 4], s: [f32; 4]| -> [f32; 4] {
             let m = mixed(BlendMode::PlusLighter, b, s);
             [0, 1, 2, 3].map(|i| m[i] + (1.0 - m[3]) * b[i])
         };
-        for (b, s) in [
+        let pairs: [([f32; 4], [f32; 4]); 4] = [
             ([0.2, 0.0, 0.4, 0.4], [0.0, 0.2, 0.4, 0.6]),
             ([0.2, 0.0, 0.2, 0.2], [0.0, 0.2, 0.2, 0.2]),
             ([0.8, 0.4, 0.0, 1.0], [0.4, 0.4, 0.0, 0.4]),
             ([1.0, 1.0, 1.0, 1.0], [0.4, 0.2, 0.0, 1.0]),
-        ] {
+        ];
+        for (b, s) in pairs {
             let sum: [f32; 4] = std::array::from_fn(|i| (b[i] + s[i]).min(1.0));
             let got = over(b, s);
             assert!(

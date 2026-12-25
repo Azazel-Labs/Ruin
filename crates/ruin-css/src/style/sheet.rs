@@ -650,15 +650,19 @@ fn parse_keyframes(
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
                     let name = written.split(':').next().unwrap_or(written).trim();
-                    diags.push(
-                        Diagnostic::warning(
-                            "not-animated",
-                            source,
-                            d.span,
-                            format!("`{name}` doesn't animate in Ruin; a keyframe can't set it"),
-                        )
-                        .with_help(animated_help()),
-                    );
+                    // A shorthand's parts are said once.
+                    if ignored == Some(d.span) {
+                        continue;
+                    }
+                    ignored = Some(d.span);
+                    let message = if name.eq_ignore_ascii_case("background") {
+                        "of `background`, a keyframe sets only `background-color` and `background-image`: the rest \
+                         doesn't animate in Ruin"
+                            .to_owned()
+                    } else {
+                        format!("`{name}` doesn't animate in Ruin; a keyframe can't set it")
+                    };
+                    diags.push(Diagnostic::warning("not-animated", source, d.span, message).with_help(animated_help()));
                 }
             }
         }

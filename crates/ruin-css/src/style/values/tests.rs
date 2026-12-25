@@ -31,7 +31,8 @@ fn colors() {
 
 fn linear(angle: f32) -> GradientKind {
     GradientKind::Linear {
-        keyword: false,
+        // An angle that's one of the sides', here, was written as that side.
+        keyword: angle % 90.0 == 0.0,
         angle,
         to_corner: false,
     }

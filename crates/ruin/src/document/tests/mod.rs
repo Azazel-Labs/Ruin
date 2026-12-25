@@ -14,6 +14,7 @@ impl OnWhite for Document {
 }
 
 mod anchors;
+mod background_animation;
 mod background_space;
 mod backgrounds;
 mod bars;
