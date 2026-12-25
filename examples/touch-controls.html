@@ -28,6 +28,8 @@
   .thumb { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)) }
   .thumb button { position: absolute }
   .thumb svg { width: 46%; height: 46%; pointer-events: none }
+  /* For a mouse: a finger on a control hovers nothing. */
+  .thumb button:hover { --touch-edge: #fff }
   #throw { right: 0; bottom: 34px; --touch-size: 86px }
   #jump { right: 102px; bottom: 0; --touch-size: 68px }
   #run { right: 92px; bottom: 88px; --touch-size: 56px }
@@ -70,8 +72,10 @@
   .pick label:has(:checked) { background: var(--gold); color: var(--night); font-weight: 600 }
   .row { display: flex; gap: 8px }
   .plain { flex: 1; min-height: 46px; font: 600 14px system-ui, sans-serif; color: #fff; border: 0; border-radius: 11px; background: rgb(255 255 255 / 0.14) }
-  .plain:active { background: rgb(255 255 255 / 0.3) }
   .plain.main { background: oklch(62% 0.17 255) }
+  .plain:hover { background: rgb(255 255 255 / 0.2) }
+  .plain.main:hover { background: oklch(67% 0.17 255) }
+  .plain:active { background: rgb(255 255 255 / 0.3) }
 
   /* While the controls are dragged about: the game waits, and a bar says how. */
   .arrange { display: none; position: absolute; left: 50%; top: 14px; translate: -50% 0; width: 330px; padding: 14px; border-radius: 16px; background: oklch(24% 0.04 265 / 0.92); text-align: center }
