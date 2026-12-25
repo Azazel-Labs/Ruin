@@ -50,7 +50,12 @@ fn a_long_list_lays_out_only_what_is_near_its_view() {
         let damage = step(&mut doc, |d| {
             d.scroll_to(list, (0.0, y as f32));
         });
-        assert_ne!(damage, Damage::Full, "scrolled to {y}: {:?}", doc.frame_history().last());
+        assert_ne!(
+            damage,
+            Damage::Full,
+            "scrolled to {y}: {:?}",
+            doc.frame_history().last()
+        );
         let (_, texts, _) = work(&doc);
         assert!(texts < 60, "{texts} texts at {y}");
     }
@@ -81,7 +86,12 @@ fn a_long_page_skips_what_the_host_has_not_scrolled_to() {
     assert!(some.1 < 60 && some.2 * 10 < all.2, "{some:?} of {all:?}");
     for y in [200.0, 700.0, 15000.0, 29000.0, 100.0] {
         let damage = step(&mut doc, |d| d.set_page_scroll(0.0, y));
-        assert_ne!(damage, Damage::Full, "scrolled to {y}: {:?}", doc.frame_history().last());
+        assert_ne!(
+            damage,
+            Damage::Full,
+            "scrolled to {y}: {:?}",
+            doc.frame_history().last()
+        );
         assert!((20..110).contains(&work(&doc).1), "{:?} at {y}", work(&doc));
         let at = doc.hit_test(10.0, y + 300.0).expect("something drawn there");
         assert_ne!(doc.tag_name(at), Some("section"), "the content is there at {y}");

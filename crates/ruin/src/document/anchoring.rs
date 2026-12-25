@@ -1,0 +1,157 @@
+//! Scroll anchoring (`overflow-anchor`): when what's above a scroll container's view turns out another size (rows
+//! added there, or content that was left out and is laid out now), it's scrolled as much further, so that what's in
+//! view stays where it is. What stays is the first box in the view, or if that one's only partly in it, the first in it
+//! that is, as browsers choose.
+//!
+//! A scroll container at its start isn't anchored, so that what's added there shows; nor one that snaps, which comes
+//! to rest by its snap positions; nor one whose anchor, or what holds it, had its own style changed in a way layout
+//! takes in: a page that moves things itself means them to move.
+
+use super::*;
+use crate::layout::Rect;
+use crate::style::StyleChange;
+use crate::style::computed::{Position, SnapAxis};
+
+/// What stays where it is in a scroll container (or, with no `scroller`, the host's view of the page) while it's laid
+/// out again.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Anchor {
+    scroller: Option<NodeId>,
+    node: NodeId,
+    /// How far down it is in what's scrolled.
+    at: f32,
+}
+
+/// The anchors of the layout being taken in, and how the host's view of the page is held still.
+#[derive(Debug, Default)]
+pub(crate) struct Anchoring {
+    anchors: Vec<Anchor>,
+    /// Whether the host scrolls its view as it's told to: it asked how far once.
+    taken: bool,
+    /// How much further it's to scroll its view.
+    shift: f32,
+}
+
+/// Finds the anchors of a page in the layout it's about to change.
+struct Seek<'a> {
+    tree: &'a Tree,
+    styles: &'a Styles,
+    layout: &'a LayoutResult,
+}
+
+impl Seek<'_> {
+    /// The anchor among what's in `node`, in what shows from `top` to `bottom` of it.
+    fn within(&self, node: NodeId, top: f32, bottom: f32) -> Option<NodeId> {
+        self.tree.rendered(node).find_map(|n| {
+            let style = self.styles.get(n)?;
+            if style.skipping().no_anchor || matches!(style.position, Position::Absolute | Position::Fixed) {
+                return None;
+            }
+            // An element with no box of its own (an inline one, or `display: contents`) may hold some.
+            let Some(b) = self.layout.box_of(n) else {
+                return self.within(n, top, bottom);
+            };
+            let r = b.rect;
+            if r.bottom() <= top || r.y >= bottom || r.h <= 0.0 {
+                return None;
+            }
+            if (r.y >= top && r.bottom() <= bottom) || crate::paint::scrolls(style) {
+                return Some(n);
+            }
+            self.within(n, top, bottom).or(Some(n))
+        })
+    }
+
+    /// The anchor of `scroller` (or the page), scrolled by `offset`, whose view is `port` when it isn't scrolled.
+    fn anchor(&self, scroller: Option<NodeId>, port: Rect, offset: f32, changes: &[StyleChange]) -> Option<Anchor> {
+        let from = scroller.unwrap_or(self.tree.root());
+        let node = self.within(from, port.y + offset, port.bottom() + offset)?;
+        let mut path = std::iter::once(node).chain(self.tree.ancestors(node));
+        // The scroll container itself counts, but nothing that holds it.
+        let mut done = false;
+        let restyled = path.any(|n| {
+            let counts = !done;
+            done |= Some(n) == scroller;
+            counts && changes.iter().any(|c| c.layout && c.node == n)
+        });
+        let at = self.layout.box_of(node)?.rect.y - port.y;
+        (!restyled).then_some(Anchor { scroller, node, at })
+    }
+}
+
+impl Anchoring {
+    /// Finds the anchors of what's scrolled, in `frame`'s layout as it is before it takes in `changes`: of every
+    /// scroll container not at its start, and of the host's view of the page, scrolled by `page`.
+    pub(crate) fn find(&mut self, tree: &Tree, frame: &Frame, media: &Media, page: f32, changes: &[StyleChange]) {
+        let out = &mut self.anchors;
+        out.clear();
+        let page = (self.taken && page > 0.0).then_some(page);
+        if page.is_none() && media.scroll.is_empty() {
+            return;
+        }
+        let (styles, layout) = (&frame.styles, &frame.layout);
+        let seek = Seek { tree, styles, layout };
+        if let Some(y) = page {
+            let port = Rect::new(0.0, 0.0, frame.viewport.width, frame.viewport.height);
+            out.extend(seek.anchor(None, port, y, changes));
+        }
+        let may = |s: &ComputedStyle| !s.skipping().no_anchor && s.snap().axis == SnapAxis::None;
+        out.extend(media.scroll.iter().filter(|(_, o)| o.1 > 0.0).filter_map(|(&n, o)| {
+            styles.get(n).filter(|s| may(s))?;
+            seek.anchor(Some(n), layout.box_of(n)?.padding_box(), o.1, changes)
+        }));
+    }
+
+    /// Whether the last [`Anchoring::find`] found any.
+    pub(crate) fn any(&self) -> bool {
+        !self.anchors.is_empty()
+    }
+
+    /// Scrolls what the anchors are in as much further as `layout`, made since they were found, has them further
+    /// down: the scroll containers, which go in `moved`, to repaint, and the host's view of the page, `page`.
+    pub(crate) fn hold(
+        &mut self,
+        layout: &LayoutResult,
+        media: &mut Media,
+        snapping: &mut snap::Snapping,
+        page: &mut f32,
+        moved: &mut Vec<NodeId>,
+    ) {
+        for a in self.anchors.drain(..) {
+            let port = match a.scroller {
+                Some(s) => layout.box_of(s).map(|b| b.padding_box().y),
+                None => Some(0.0),
+            };
+            let (Some(port), Some(b)) = (port, layout.box_of(a.node)) else {
+                continue;
+            };
+            let by = b.rect.y - port - a.at;
+            if by == 0.0 {
+                continue;
+            }
+            let Some(s) = a.scroller else {
+                let to = (*page + by).max(0.0);
+                self.shift += to - *page;
+                *page = to;
+                continue;
+            };
+            let (x, y) = media.scroll_offset(s);
+            media.scroll.insert(s, (x, (y + by).max(0.0)));
+            snapping.shift(s, by);
+            moved.push(s);
+        }
+    }
+}
+
+impl Document {
+    /// How much further the host is to scroll its view of the page, down, so that what's in view stays where it is:
+    /// what was above it turned out another size at the last updates (content came near the view that
+    /// `content-visibility: auto` had left out, or was added). For a host that scrolls the page itself
+    /// ([`Document::set_page_scroll`]), to ask after each update: [`Document::page_scroll`] is moved already, and the
+    /// frame the update made is for the view scrolled so. Until a host has asked once, its view isn't held still. As in
+    /// CSS, `overflow-anchor: none` keeps an element from holding it, and a view at the top of the page stays there.
+    pub fn take_page_shift(&mut self) -> f32 {
+        self.anchoring.taken = true;
+        std::mem::take(&mut self.anchoring.shift)
+    }
+}

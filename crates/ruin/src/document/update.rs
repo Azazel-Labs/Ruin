@@ -649,6 +649,9 @@ impl Document {
             );
         if relayout {
             self.scroll_ranges.clear();
+            // What's in view stays there, whatever becomes of what's above it.
+            self.anchoring
+                .find(&self.tree, frame, &self.media, self.page_scroll.1, changes);
             frame.viewport = viewport;
             // Structure edits are spliced into the layout tree (or it's built again).
             if spliced || !turned.is_empty() {
@@ -691,6 +694,13 @@ impl Document {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
                     }
+                    self.anchoring.hold(
+                        &frame.layout,
+                        &mut self.media,
+                        &mut self.input.snapping,
+                        &mut self.page_scroll.1,
+                        nodes,
+                    );
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -739,8 +749,16 @@ impl Document {
                 }
                 // Boxes or texts laid out again in place: how far what they're in scrolls may have changed.
                 None if (nodes.len() > boxes || !texts.is_empty())
-                    && (self.extents_stale || !self.extents.is_empty()) =>
+                    && (self.extents_stale || !self.extents.is_empty() || self.anchoring.any()) =>
                 {
+                    let mut held = Vec::new();
+                    self.anchoring.hold(
+                        &frame.layout,
+                        &mut self.media,
+                        &mut self.input.snapping,
+                        &mut self.page_scroll.1,
+                        &mut held,
+                    );
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -752,6 +770,7 @@ impl Document {
                         self.extents_stale,
                         Some((boxes, texts.as_slice())),
                     );
+                    nodes.append(&mut held);
                     self.extents_stale = false;
                 }
                 None => {}

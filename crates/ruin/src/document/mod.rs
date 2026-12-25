@@ -95,6 +95,7 @@ pub use access::{
 #[cfg(feature = "access")]
 pub use access::{accesskit_id, from_accesskit_id, kit_role};
 mod anchored;
+mod anchoring;
 mod animate;
 mod bars;
 mod capture;
@@ -337,6 +338,8 @@ pub struct Document {
     page_scroll: (f32, f32),
     /// Which content is left out of layout and paint while nobody sees it: see [`skip`].
     skip: skip::Skipping,
+    /// What stays in view as what's above it changes size: see [`anchoring`].
+    anchoring: anchoring::Anchoring,
     /// The system's clipboard, when the host plugged it in.
     clipboard: Option<Box<dyn Clipboard>>,
     /// Whether updates time their stages, and the last one's times.

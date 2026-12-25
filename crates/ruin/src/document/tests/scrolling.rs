@@ -61,10 +61,10 @@ fn scrolling_rewrites_one_transform() {
         d.scroll_by(list, (0.0, -21.0));
     });
     assert!(matches!(d, Damage::Paint(_)), "{d:?}");
-    // A row that grows keeps the list where it was scrolled.
+    // A row that grows above the view keeps what's in view where it was: the list is scrolled as much further.
     let r3 = row(&doc, 3).unwrap();
     step(&mut doc, |d| _ = d.set_class(r3, "tall", true));
-    assert_eq!(doc.scroll_offset(list), (0.0, 929.0));
+    assert_eq!(doc.scroll_offset(list), (0.0, 949.0));
     assert!(doc.scroll_by(list, (0.0, 10_000.0)));
     step(&mut doc, |_| {});
     assert_eq!(doc.scroll_offset(list), (0.0, 970.0));
