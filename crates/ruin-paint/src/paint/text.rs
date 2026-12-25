@@ -474,7 +474,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Draws vertical text `t` (text `i`): drawn as text across is, through its turn onto the page, but for its
-    /// upright glyphs, drawn on the page after it, each run of them at its scale.
+    /// upright glyphs, drawn on the page after it, each run of them squeezed as it is.
     fn vertical_text(&mut self, i: usize, t: &TextLayout) {
         let Some([a, b, c, d, e, f]) = t.turn() else {
             return;
@@ -505,19 +505,22 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let skew = self.skew(t, g.style);
+            // Combined text is squeezed across alone, about where the text is drawn.
+            let squeezed = u.scale != 1.0;
+            if squeezed {
+                let by = u.scale;
+                self.cmds
+                    .push(Cmd::PushTransform([by, 0.0, 0.0, 1.0, ox * (1.0 - by), 0.0]));
+            }
             let positions = run.iter().map(|v| GlyphPos {
                 glyph: p.glyphs[v.glyph as usize].glyph,
-                x: v.x,
+                x: v.x / v.scale,
                 y: v.y,
             });
-            self.push_glyphs(
-                g.font,
-                g.size * u.scale,
-                style.text_color(),
-                [skew, 0.0],
-                [ox, oy],
-                positions,
-            );
+            self.push_glyphs(g.font, g.size, style.text_color(), [skew, 0.0], [ox, oy], positions);
+            if squeezed {
+                self.cmds.push(Cmd::PopTransform);
+            }
         }
         if self.vertical_typography(t) {
             self.emphasis_marks(t, true);

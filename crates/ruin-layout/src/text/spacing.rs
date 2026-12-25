@@ -186,11 +186,8 @@ impl TextEngine {
                     continue;
                 }
                 let at = end - '\u{ad}'.len_utf8();
-                let Some(hyphen) = runs
-                    .iter()
-                    .find(|r| r.range.contains(&at))
-                    .and_then(|r| r.spacing.hyphen)
-                else {
+                let run = runs.iter().find(|r| r.range.contains(&at));
+                let Some((hyphen, standing)) = run.and_then(|r| Some((r.spacing.hyphen?, r.spacing.standing))) else {
                     continue;
                 };
                 let Some(g) = glyphs[line.glyphs.clone()]
@@ -200,7 +197,7 @@ impl TextEngine {
                 else {
                     continue;
                 };
-                let Some((glyph, advance)) = self.hyphen_glyph(g.font, hyphen, g.size) else {
+                let Some((glyph, advance)) = self.hyphen_glyph(g.font, hyphen, g.size, standing) else {
                     continue;
                 };
                 (g.glyph, g.advance) = (glyph, advance);
@@ -221,11 +218,16 @@ impl TextEngine {
         over
     }
 
-    /// The glyph of `c` in `font` and its advance at `size`: a hyphen (U+2010) the font lacks is a hyphen-minus.
-    fn hyphen_glyph(&mut self, font: FontId, c: char, size: f32) -> Option<(u32, f32)> {
-        let f = self.fonts.get(font.0 as usize)?;
-        let c = if !f.has_glyph(c) && c == '\u{2010}' { '-' } else { c };
-        let glyph = f.glyph(c)?;
+    /// The glyph of hyphen `c` in `font` and its advance at `size`, along a line it stands in as `standing` says.
+    fn hyphen_glyph(&mut self, font: FontId, c: char, size: f32, standing: Standing) -> Option<(u32, f32)> {
+        self.fonts.get(font.0 as usize)?;
+        let c = self.hyphen_in(font, c);
+        let glyph = self.fonts[font.0 as usize].glyph(c)?;
+        if self.stands(font, c, standing) {
+            let f = self.formed(font, c, Form::Vertical);
+            return Some((f.glyph, f.tall * size));
+        }
+        let f = &self.fonts[font.0 as usize];
         let advance = self.shaper.shape_line(f, c.encode_utf8(&mut [0; 4])).width * size;
         Some((glyph, advance))
     }

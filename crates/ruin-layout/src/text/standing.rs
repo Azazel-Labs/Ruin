@@ -22,7 +22,7 @@ pub enum Standing {
     Mixed,
     /// Every one upright (`upright`).
     Upright,
-    /// Together, upright, in the room of one (`text-combine-upright: all`).
+    /// Together, upright, in the room of one, without their letter spacing (`text-combine-upright: all`).
     Combined,
 }
 
@@ -151,7 +151,7 @@ impl TextEngine {
                 }
                 asked.push((form, span.range.clone()));
                 spans.push(Span {
-                    letter_spacing: (span.size + run.letter_spacing - wide) / n as f32,
+                    letter_spacing: (span.size - wide) / n as f32,
                     ..span
                 });
                 continue;
@@ -175,7 +175,7 @@ impl TextEngine {
                 }
                 let font = self.font_of(c, ids[span.fonts], text, ids, &mut extra);
                 let mut by = span.letter_spacing;
-                if self.stands(font, c, standing) {
+                if !invisible(c) && self.stands(font, c, standing) {
                     let f = self.formed(font, c, Form::Vertical);
                     by += (f.tall - f.wide) * span.size;
                     let end = at + c.len_utf8();
@@ -246,6 +246,12 @@ impl TextEngine {
         };
         self.forms.insert(key, formed);
         formed
+    }
+
+    /// The hyphen drawn for `hyphen` in `font`: one it lacks (U+2010) is a hyphen-minus.
+    pub(crate) fn hyphen_in(&self, font: FontId, hyphen: char) -> char {
+        let lacks = hyphen == '\u{2010}' && !self.fonts[font.0 as usize].has_glyph(hyphen);
+        if lacks { '-' } else { hyphen }
     }
 
     /// The font `c` is drawn in, in text in `font`: as [`TextEngine::lay_lines`] looks, in `font`, the rest of its

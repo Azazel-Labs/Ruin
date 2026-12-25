@@ -332,8 +332,8 @@ pub struct TextLayout {
 pub struct Upright {
     /// Its place in the paragraph's glyphs.
     pub glyph: u32,
-    /// Its origin on the page, from the text's rect's top left, and how much it's scaled (combined text is
-    /// squeezed into one em).
+    /// Its origin on the page, from the text's rect's top left, and how much it's squeezed across, but not down
+    /// (combined text, into one em).
     pub x: f32,
     pub y: f32,
     pub scale: f32,

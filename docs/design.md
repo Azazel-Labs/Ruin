@@ -2924,11 +2924,14 @@ differences, not a claim of complete browser compatibility. The
   inherits the value all the same); the root element's mode doesn't come from `body`'s, as browsers propagate it. An absolutely positioned box whose containing block is in
   another writing mode than its parent, and `position-try-fallbacks` in vertical modes, are placed as if both were
   horizontal. Content overflowing a `vertical-rl` scroll container to the left can't be scrolled to. Text is
-  shaped across and turned a quarter turn: glyphs that `text-orientation: mixed` stands upright (Han, kana,
-  Hangul and the rest of Unicode's upright characters) are centered in their cell, but without the font's
-  vertical alternates (`vert`) or vertical metrics, so each takes its advance across as its room down, and
-  `、` `。` `，` `．` are moved to the top right of their cell rather than drawn from the font's vertical form.
-  `text-combine-upright: all` squeezes its run into one em by scaling, keeping the run's room down. Carets in
+  shaped across and turned a quarter turn: characters that `text-orientation` stands upright (with `mixed`, those of
+  Unicode's `Vertical_Orientation`) take the font's vertical forms (`vert`) and heights (`vmtx`, `VORG`, or its ascent
+  and descent where it has neither, as browsers do), each centered across its line. A variable font's changes to those
+  heights (`VVAR`) and its closer vertical spacing (`vpal`, `vkrn`, `vhal`) aren't read. In a font without vertical
+  forms `、` `。` `，` `．` are moved to the top right of their cell, and brackets turn with the line.
+  `text-combine-upright: all` takes one em, its run in the font's narrower forms (`hwid`, `twid`, `qwid`) and squeezed
+  across if it's still wider; a line too short can break inside it, and `digits` isn't read. See
+  [vertical text](vertical-text.md) for what's next. Carets in
   editable vertical text are drawn as if the text were horizontal.
 - **Container queries:** an element is answered from the last layout, so a frame whose containers change answers
   lays out more than once (up to eight times); a page whose rules make containers keep changing each other's

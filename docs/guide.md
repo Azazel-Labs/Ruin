@@ -365,7 +365,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
   `border-start-end-radius` and the rest), whose sides follow `writing-mode` and `direction`, `writing-mode`
   (`vertical-rl` and `vertical-lr` columns for Chinese, Japanese and Korean, with `text-orientation` standing
-  their characters upright and `text-combine-upright` fitting digits into one cell; `sideways-rl` and
+  their characters upright, in the font's own forms for vertical lines, and `text-combine-upright` fitting digits into one cell; `sideways-rl` and
   `sideways-lr` turn every glyph; a vertical box in a horizontal page, or the other way round, is sized as CSS
   sizes orthogonal flows),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed

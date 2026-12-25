@@ -114,6 +114,27 @@ fn combined_text_takes_one_em() {
     }
 }
 
+/// A soft hyphen takes no room until its line breaks there: then its hyphen takes a character's, down the line.
+#[test]
+fn a_soft_hyphen_takes_its_height_where_it_breaks() {
+    let mut e = TextEngine::new();
+    let mut runs = run(&mut e, "II\u{ad}II", 100.0);
+    runs[0].spacing.standing = Standing::Upright;
+    runs[0].spacing.hyphen = Some('\u{2010}');
+    let (ascent, descent, _) = e.metrics(runs[0].font);
+    let em = 100.0 * (ascent + descent);
+    let whole = e.layout("II\u{ad}II", &runs, &unwrapped());
+    assert!((whole.content_width - 4.0 * em).abs() < 0.1, "{}", whole.content_width);
+    let params = ParagraphParams {
+        width: Some(3.5 * em),
+        wrap: true,
+        ..unwrapped()
+    };
+    let broken = e.layout("II\u{ad}II", &runs, &params);
+    let widths: Vec<f32> = broken.lines.iter().map(|l| (l.width / em).round()).collect();
+    assert_eq!(widths, [3.0, 2.0]);
+}
+
 /// A font's `VORG` table says where each glyph's baseline is, or where the rest's are.
 #[test]
 fn origins_are_read() {

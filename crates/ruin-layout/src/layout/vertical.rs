@@ -83,6 +83,11 @@ impl Walk<'_> {
                 let (Some(run), Some(c)) = (content.run_styles.get(g.style as usize), char_at(&g)) else {
                     continue;
                 };
+                // A soft hyphen a line breaks at is drawn as the run's hyphen.
+                let c = match run.spacing.hyphen {
+                    Some(h) if c == '\u{ad}' => self.engine.hyphen_in(g.font, h),
+                    _ => c,
+                };
                 let standing = run.spacing.standing;
                 if g.glyph == crate::text::INLINE_BOX || !self.engine.stands(g.font, c, standing) {
                     continue;
@@ -117,15 +122,14 @@ impl Walk<'_> {
                 while k < end && p.glyphs[k].style == g.style {
                     k += cluster(k);
                 }
-                let in_cell = || content.text[g.cluster as usize..].chars();
                 let count = content
                     .runs
                     .iter()
                     .find(|r| r.range.contains(&(g.cluster as usize)))
                     .and_then(|r| content.text.get(r.range.clone()))
-                    .map_or_else(|| in_cell().count(), |s| s.chars().filter(|&c| !joins(c)).count());
+                    .map_or(0, |s| s.chars().filter(|&c| !joins(c)).count());
                 let form = Form::combined(count);
-                // As wide as they are across the page, side by side.
+                // As wide as they are across the page, side by side, squeezed into the cell if that's wider.
                 let mut pen = 0.0;
                 let mut places = Vec::with_capacity(k - first);
                 let mut j = first;
@@ -140,11 +144,11 @@ impl Walk<'_> {
                 let scale = if pen > em { em / pen } else { 1.0 };
                 let (cx, cy) = t.to_page(g.x + shift + 0.5 * em, central);
                 let (ascent, descent, _) = self.engine.metrics(g.font);
-                let baseline = cy + 0.5 * (ascent - descent) * em * scale;
+                let baseline = cy + 0.5 * (ascent - descent) * em;
                 out.extend(places.into_iter().map(|(j, x, y)| Upright {
                     glyph: j as u32,
                     x: cx + (x - 0.5 * pen) * scale,
-                    y: baseline + y * scale,
+                    y: baseline + y,
                     scale,
                 }));
             }
