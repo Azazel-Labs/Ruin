@@ -1,6 +1,7 @@
 //! Development-only cascade replay and live motion snapshots; inspection never updates the page or consumes events.
 use super::*;
 pub use crate::style::selector::PseudoElement;
+use crate::style::values::FontUnits;
 mod motion;
 pub(crate) mod triggers;
 pub use motion::{MotionAnimation, MotionEffect, MotionPhase, MotionReport, MotionTrack};
@@ -23,9 +24,25 @@ impl Document {
                 index: &index,
                 source: self.page,
                 viewport: (viewport.width, viewport.height),
+                fonts: Some(&mut |s| self.measured(s)),
             },
             node,
         )
+    }
+
+    /// What the live frame found the units of the font `style` chooses to be.
+    pub(crate) fn measured(&self, style: &ComputedStyle) -> FontUnits {
+        let same = |s: &&ComputedStyle| {
+            s.font_family == style.font_family && s.font_weight == style.font_weight && s.font_style == style.font_style
+        };
+        let Some((frame, _)) = &self.current else {
+            return FontUnits::DEFAULT;
+        };
+        let mut styles = self
+            .tree
+            .descendants(self.tree.root())
+            .filter_map(|n| frame.styles.get(n));
+        styles.find(same).map_or(FontUnits::DEFAULT, |s| s.font_units())
     }
 }
 

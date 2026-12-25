@@ -41,6 +41,7 @@ fn empty_rule_index_keeps_standard_counters_for_inline_only_pages() {
             index: &index,
             source: SourceId(0),
             viewport: (800.0, 600.0),
+            fonts: None,
         },
         &mut diags,
     );
@@ -89,6 +90,7 @@ fn doc(html: &str, css: &str) -> Doc {
             index: &index,
             source: SourceId(0),
             viewport: (800.0, 600.0),
+            fonts: None,
         },
         &mut diags,
     );
@@ -129,6 +131,7 @@ impl Doc {
                 index: &self.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut self.styles,
             &[RestyleRoot { node, deep }],
@@ -160,6 +163,7 @@ fn unshared(d: &mut Doc) -> Styles {
         index: &d.index,
         source: SourceId(0),
         viewport: (800.0, 600.0),
+        fonts: None,
     };
     compute_with(input, &mut Vec::new(), scratch, Default::default())
 }
@@ -227,6 +231,7 @@ fn shared_styles_match_unshared_ones() {
         index: &d.index,
         source: SourceId(0),
         viewport: (800.0, 600.0),
+        fonts: None,
     };
     restyle(
         input,
@@ -262,6 +267,7 @@ fn shared_styles_are_kept_between_restyles_while_they_hold() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport,
+                fonts: None,
             },
             &mut d.styles,
             &[RestyleRoot { node: b, deep: false }],
@@ -315,6 +321,7 @@ fn values_are_kept_for_transitions_only_of_elements_that_have_them() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &[RestyleRoot { node: a, deep: false }],
@@ -347,6 +354,7 @@ fn names_added_later_are_found() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &[RestyleRoot { node: a, deep: true }],
@@ -404,6 +412,7 @@ fn restyles_reuse_matched_rules_only_where_nothing_else_changed() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &[
@@ -458,6 +467,7 @@ fn restyled_themes_match_a_fresh_cascade() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &[RestyleRoot { node: a, deep: true }],
@@ -471,6 +481,7 @@ fn restyled_themes_match_a_fresh_cascade() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.diags,
         );
@@ -501,6 +512,7 @@ fn restyle_hides_and_shows_subtrees() {
             index: &d.index,
             source: SourceId(0),
             viewport: (800.0, 600.0),
+            fonts: None,
         },
         &mut d.styles,
         &[RestyleRoot { node: a, deep: false }],
@@ -631,6 +643,7 @@ fn alternating_styles_are_shared() {
             index: &d.index,
             source: SourceId(0),
             viewport: (800.0, 600.0),
+            fonts: None,
         },
         &mut d.styles,
         &[RestyleRoot { node: a, deep: false }],
@@ -668,6 +681,7 @@ fn inline_styles_are_shared() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport,
+                fonts: None,
             },
             &mut d.styles,
             &[RestyleRoot { node: a, deep: true }],
@@ -723,6 +737,7 @@ fn shared_changes_are_told_as_alone() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &[RestyleRoot {

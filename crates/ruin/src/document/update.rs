@@ -297,6 +297,7 @@ impl Document {
                 viewport: (viewport.width, viewport.height),
                 context: &mut self.generated_context,
                 media: &self.media,
+                engine: &mut self.engine,
             }
             .run(
                 &mut frame.styles,
@@ -320,6 +321,7 @@ impl Document {
                     index: self.index.as_ref().expect("the rule index"),
                     source: self.page,
                     viewport: (viewport.width, viewport.height),
+                    fonts: Some(&mut |s| self.engine.font_units(s)),
                 },
                 &mut frame.styles,
                 roots,
@@ -466,6 +468,7 @@ impl Document {
                     viewport: (viewport.width, viewport.height),
                     context: &mut self.generated_context,
                     media: &self.media,
+                    engine: &mut self.engine,
                 }
                 .run(
                     &mut frame.styles,
@@ -1128,6 +1131,7 @@ impl Document {
                         index,
                         source: self.page,
                         viewport: (viewport.width, viewport.height),
+                        fonts: Some(&mut |s| self.engine.font_units(s)),
                     },
                     samples.clone(),
                     &mut diagnostics,
@@ -1267,6 +1271,7 @@ impl Document {
                     viewport: (viewport.width, viewport.height),
                     context: &mut self.generated_context,
                     media: &self.media,
+                    engine: &mut self.engine,
                 }
                 .run(&mut styles, &roots, &mut diagnostics, &mut changes, None);
                 self.animating.sync(

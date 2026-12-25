@@ -541,6 +541,8 @@ mod tests {
             root_line_height: 20.0,
             viewport: (200.0, 100.0),
             container: (200.0, 100.0),
+            units: crate::style::values::FontUnits::DEFAULT,
+            root_units: crate::style::values::FontUnits::DEFAULT,
         }
     }
 
