@@ -1050,6 +1050,12 @@ impl Builder<'_> {
                     b.align = outer.within(self.own_align(style, parent_style, false));
                 }
                 let [before, after] = self.inline_edges(node, style);
+                // Before those of the elements in it, whose backgrounds go over its own.
+                let span = b.spans.len();
+                b.spans.push(InlineSpan {
+                    node,
+                    range: start..start,
+                });
                 if before != 0.0 {
                     b.edge(false, before);
                 }
@@ -1078,10 +1084,7 @@ impl Builder<'_> {
                     b.edge(true, after);
                 }
                 b.align = outer;
-                b.spans.push(InlineSpan {
-                    node,
-                    range: start..b.text.len(),
-                });
+                b.spans[span].range = start.min(b.text.len())..b.text.len();
             }
             NodeKind::Document => {}
         }
