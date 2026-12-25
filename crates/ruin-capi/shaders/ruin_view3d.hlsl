@@ -932,20 +932,30 @@ VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 
         float3 _e163 = n;
         n = -(_e163);
     }
-    const float3 _e167 = to_view(_e103);
-    const float4 _e168 = to_clip(_e167);
-    out_1.position = _e168;
-    float3 _e170 = n;
-    const float3 _e171 = spin(_e170);
-    out_1.normal = _e171;
+    const float3 _e179 = put((((c_5 + (u_2 * (face.x * (1.0 - (taper * 0.5))))) + (v_5 * face.y)) + (w * face.z)));
+    float3 _e180 = n;
+    const float3 _e181 = facing(_e180);
+    float4 _e184 = cam.eye;
+    if (dot(_e181, (_e179 - _e184.xyz)) >= 0.0) {
+        const Lit _e190 = nothing();
+        const Lit lit_5 = _e190;
+        const VertexOutput_vs_block lit_5_ = { lit_5.normal, lit_5.world, lit_5.color, lit_5.light, lit_5.position };
+        return lit_5_;
+    }
+    const float3 _e193 = to_view(_e103);
+    const float4 _e194 = to_clip(_e193);
+    out_1.position = _e194;
+    float3 _e196 = n;
+    const float3 _e197 = spin(_e196);
+    out_1.normal = _e197;
     out_1.world = _e103;
-    float _e179 = cam.at.w;
-    out_1.color = float4(color_1.xyz, (color_1.w * _e179));
+    float _e205 = cam.at.w;
+    out_1.color = float4(color_1.xyz, (color_1.w * _e205));
     out_1.light = light_1;
-    Lit _e183 = out_1;
-    const Lit lit_5 = _e183;
-    const VertexOutput_vs_block lit_5_ = { lit_5.normal, lit_5.world, lit_5.color, lit_5.light, lit_5.position };
-    return lit_5_;
+    Lit _e209 = out_1;
+    const Lit lit_6 = _e209;
+    const VertexOutput_vs_block lit_6_ = { lit_6.normal, lit_6.world, lit_6.color, lit_6.light, lit_6.position };
+    return lit_6_;
 }
 
 VertexOutput_vs_mesh vs_mesh(float3 at : LOC0, float4 color_2 : LOC1, float4 normal : LOC2, float4 light_2 : LOC3)
@@ -963,9 +973,9 @@ VertexOutput_vs_mesh vs_mesh(float3 at : LOC0, float4 color_2 : LOC1, float4 nor
     out_2.color = float4(color_2.xyz, (color_2.w * _e19));
     out_2.light = light_2;
     Lit _e23 = out_2;
-    const Lit lit_6 = _e23;
-    const VertexOutput_vs_mesh lit_6_ = { lit_6.normal, lit_6.world, lit_6.color, lit_6.light, lit_6.position };
-    return lit_6_;
+    const Lit lit_7 = _e23;
+    const VertexOutput_vs_mesh lit_7_ = { lit_7.normal, lit_7.world, lit_7.color, lit_7.light, lit_7.position };
+    return lit_7_;
 }
 
 float4 fs_lit(FragmentInput_fs_lit fragmentinput_fs_lit) : SV_Target0
