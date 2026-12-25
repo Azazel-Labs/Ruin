@@ -235,10 +235,12 @@ ruin-option.grouped { padding-left: 18px }
 ruin-option:hover { background-color: #dbe6fb }
 ruin-picker > ruin-option.active { background-color: #2f6fdf; color: #fff }
 ruin-option[disabled] { color: #a0a0a0; background-color: transparent }
-ruin-picker[popover] {
-  inset: 0 auto auto 0; margin: 0; max-height: none; padding: 8px; overflow: visible; color: #000; font-weight: normal;
+ruin-picker {
+  display: none; position: fixed; inset: 0 auto auto 0; padding: 8px; border: 1px solid #767676; background-color: #fff;
+  color: #000; font-weight: normal;
   text-align: start; cursor: default;
 }
+ruin-picker:popover-open { display: block; overlay: auto }
 ruin-calendar-head { display: flex; align-items: center; margin-bottom: 4px }
 ruin-calendar-title { flex: 1; font-weight: bold; text-align: center }
 ruin-calendar-step { display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 3px }

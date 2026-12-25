@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<head>
+<title>Booking</title>
+<style>
+  /* A booking form of native parts and no code: a date with its calendar, a color picker, a file button, fields that
+     grow with their text, a popover beside its button and a modal dialog, whose footer's buttons are outside the
+     form they submit and reset (form="booking"). */
+  :root { --ink: #1f2430; --dim: #6b7280; --line: #d5d9e2; --hot: #c2410c; accent-color: #c2410c }
+  * { box-sizing: border-box }
+  body {
+    margin: 0; min-height: 100vh; padding: 24px 16px; display: flex; justify-content: center; align-items: flex-start;
+    color: var(--ink); font: 14px/1.4 sans-serif;
+    background: linear-gradient(160deg, #fdf3e7, #e8edf7);
+  }
+  main {
+    width: 520px; max-width: 100%; background: #fff; border-radius: 14px; box-shadow: 0 10px 30px rgb(31 36 48 / 14%);
+  }
+  header { padding: 20px 24px 4px }
+  h1 { margin: 0; font-size: 22px }
+  header p { margin: 4px 0 0; color: var(--dim) }
+  form { padding: 12px 24px 20px }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px }
+  .row > label { flex: 1 1 140px; display: flex; flex-direction: column; gap: 5px }
+  .name { font-size: 12px; font-weight: bold; color: var(--dim) }
+  input:not([type]), input[type="date"], input[type="time"], input[type="number"], textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+    font: inherit;
+  }
+  input[type="date"] { padding-inline-end: 28px }
+  input:focus, textarea:focus { outline: 2px solid var(--hot); outline-offset: 1px }
+  input:user-invalid { border-color: #dc2626; background: #fef2f2 }
+  ::placeholder { color: #a8b0bf; font-style: italic }
+  input[type="color"] { width: 100%; height: 37px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: #fff }
+  textarea { field-sizing: content; min-height: 56px; max-height: 160px; resize: vertical }
+  input[type="file"] { width: 100%; color: var(--dim) }
+  ::file-selector-button {
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f4f5f8; color: var(--ink);
+  }
+  fieldset { margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px }
+  legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: bold; color: var(--dim) }
+  fieldset label { display: flex; align-items: center; gap: 8px; padding: 3px 0 }
+  input[type="checkbox"]::checkmark { color: #fff }
+  footer {
+    display: flex; gap: 10px; align-items: center; padding: 14px 24px; border-top: 1px solid var(--line);
+    background: #fafbfc; border-radius: 0 0 14px 14px;
+  }
+  button {
+    padding: 9px 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit;
+  }
+  button:hover { background: #f4f5f8 }
+  button:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px }
+  .main { border-color: var(--hot); background: var(--hot); color: #fff; font-weight: bold }
+  .main:hover { background: #9a3412 }
+  .help { padding: 0 7px; border-radius: 50%; font-size: 12px; line-height: 20px }
+  .push { margin-left: auto }
+
+  /* Beside the button that opened it, which it needn't name; over it when there's no room under. */
+  [popover] {
+    inset: auto; margin: 6px 0; position-area: bottom span-right; position-try-fallbacks: flip-block;
+    width: 230px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff;
+    color: var(--ink); box-shadow: 0 8px 24px rgb(31 36 48 / 18%);
+  }
+  dialog {
+    width: 340px; max-width: 90%; padding: 22px 24px; border: none; border-radius: 14px; background: #fff; color: var(--ink);
+    box-shadow: 0 20px 60px rgb(31 36 48 / 35%);
+  }
+  dialog::backdrop { background: rgb(31 36 48 / 45%) }
+  dialog h2 { margin: 0 0 6px; font-size: 18px }
+  dialog p { margin: 0; color: var(--dim) }
+  dialog form { display: flex; justify-content: flex-end; gap: 10px; padding: 18px 0 0 }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Book a table</h1>
+    <p>We hold it for fifteen minutes.</p>
+  </header>
+  <form id="booking">
+    <div class="row">
+      <label><span class="name">Name</span><input id="name" placeholder="Ada Lovelace" required></label>
+      <label><span class="name">Code</span><input id="code" placeholder="ABC-123" pattern="[A-Z]{3}-\d{3}"></label>
+    </div>
+    <div class="row">
+      <label><span class="name">Day</span><input id="day" type="date" min="2026-01-01" value="2026-02-14" required></label>
+      <label><span class="name">Time</span><input id="time" type="time" min="17:00" max="22:30" value="19:30" required></label>
+      <label><span class="name">Guests</span><input id="guests" type="number" min="1" max="12" value="2"></label>
+    </div>
+    <fieldset>
+      <legend>At the table</legend>
+      <label><input type="checkbox" checked> By the window</label>
+      <label><input type="checkbox" id="diet"> Someone has allergies
+        <button type="button" class="help" id="why" popovertarget="allergies" aria-label="About allergies">?</button></label>
+    </fieldset>
+    <div class="row">
+      <label><span class="name">Flowers</span><input id="flowers" type="color" value="#e4572e"></label>
+      <label><span class="name">Menu card</span><input id="card" type="file" accept="image/*"></label>
+    </div>
+    <div class="row">
+      <label><span class="name">Anything else</span><textarea id="notes" placeholder="It grows as you type."></textarea></label>
+    </div>
+  </form>
+  <footer>
+    <button type="reset" form="booking">Start again</button>
+    <button type="button" class="push" id="look" commandfor="sure" command="show-modal">Cancel booking</button>
+    <button class="main" form="booking">Book</button>
+  </footer>
+</main>
+<div id="allergies" popover>Tell us below what to leave out. The kitchen reads every note before you arrive.</div>
+<dialog id="sure" closedby="any">
+  <h2>Cancel this booking?</h2>
+  <p>The table goes to the next in line.</p>
+  <form method="dialog">
+    <button value="keep">Keep it</button>
+    <button class="main" value="cancel">Cancel it</button>
+  </form>
+</dialog>
+</body>
+</html>

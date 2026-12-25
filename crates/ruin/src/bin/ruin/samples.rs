@@ -170,6 +170,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("loader.html", include_str!("../../../../../examples/loader.html")),
     ("controls.html", include_str!("../../../../../examples/controls.html")),
     ("input.html", include_str!("../../../../../examples/input.html")),
+    ("booking.html", include_str!("../../../../../examples/booking.html")),
     ("drag.html", include_str!("../../../../../examples/drag.html")),
     ("inline.html", include_str!("../../../../../examples/inline.html")),
     ("gameplay.html", include_str!("../../../../../examples/gameplay.html")),
@@ -410,9 +411,13 @@ pub fn group(name: &str) -> &'static str {
         | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "headset.html" | "menu.html"
         | "gamepad.html" | "anchors.html" | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html"
         | "loot.html" | "visual-novel.html" | "voxels.html" => "Game screens",
-        "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
-            "App screens"
-        }
+        "music.html"
+        | "dashboard.html"
+        | "grid-dashboard.html"
+        | "molecule.html"
+        | "orbits.html"
+        | "notebook.html"
+        | "booking.html" => "App screens",
         "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
