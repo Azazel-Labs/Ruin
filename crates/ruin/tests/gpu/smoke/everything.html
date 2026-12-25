@@ -656,5 +656,17 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="one-way" data-color="56 12 #00aa00; 56 84 #00aa00; 20 48 #ffffff; 92 48 #ffffff"><i><b></b></i></div>
 <div class="t" id="mixed-in" data-color="1 1 #0000ff; c #636363"></div>
 <!-- the standard's own tests: end -->
+<!-- touch controls: start (smoke.rs holds the stick and the button with two fingers) -->
+<style>
+#touch-controls div { position: absolute; background: #f00; }
+#touch-stick { left: 0; top: 0; width: 60px; height: 60px; --touch-size: 60px; }
+#touch-stick:state(full) { background: #00aa00; }
+#touch-stick i { position: absolute; left: 20px; top: 20px; width: 20px; height: 20px; background: #0000ff;
+                 translate: calc(var(--touch-x) * 20px) calc(var(--touch-y) * 20px); }
+#touch-button { left: 70px; top: 50px; width: 40px; height: 40px; }
+#touch-button:active { background: #00aa00; }
+</style>
+<div class="t" id="touch-controls"><div id="touch-stick" touch-control="left-stick" data-color="50 30 #0000ff; 10 30 #00aa00"><i></i></div><div id="touch-button" touch-control="south" data-color="c #00aa00"></div></div>
+<!-- touch controls: end -->
 </body>
 </html>

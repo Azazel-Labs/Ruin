@@ -3294,6 +3294,137 @@ RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_
 // `doc` is null or a live document.
 uint32_t ruin_document_player_of(RuinDocument *doc, RuinNode node);
 
+// touch ---------------------------------------------------------------------------------------------------------------
+//
+// Touch game controls: what a page's `touch-control` elements (docs/touch-controls.md) do, for a host that gives the
+// document its touches. Lengths are in target pixels.
+
+// The control is held now. A tick of the phone's motor goes well with it.
+#define RUIN_TOUCH_DOWN 0u
+
+// The control is let go of.
+#define RUIN_TOUCH_UP 1u
+
+// The gamepad's button `button` went down, whichever controls hold it.
+#define RUIN_TOUCH_PAD_DOWN 2u
+
+// The gamepad's button `button` came up.
+#define RUIN_TOUCH_PAD_UP 3u
+
+// A tap on a `gestures` area, at `x`, `y`: the `count`th in a row there, from 1.
+#define RUIN_TOUCH_TAP 4u
+
+// A finger lay still on a `gestures` area for half a second, at `x`, `y`.
+#define RUIN_TOUCH_LONG_PRESS 5u
+
+// A flick across a `gestures` area `toward` an arrow's way, `dx` and `dy` pixels a second.
+#define RUIN_TOUCH_SWIPE 6u
+
+// Two fingers on a `gestures` area, their middle at `x`, `y`, panned by `dx` and `dy`, spread by `scale` and turned by
+// `rotation`.
+#define RUIN_TOUCH_GESTURE 7u
+
+// Something newer than this header knows.
+#define RUIN_TOUCH_OTHER 255u
+
+// What a player's touch controls hold down, as a gamepad has it, from `ruin_document_touch_pad`.
+typedef struct RuinTouchPad {
+    // The buttons held, a bit for each: `1 << index`, by its index on the standard layout (0 is the bottom face button).
+    uint32_t buttons;
+    // The left stick, from -1 to 1, right and down positive.
+    float left_x;
+    float left_y;
+    // The right stick.
+    float right_x;
+    float right_y;
+} RuinTouchPad;
+
+// Something a finger did on a touch control, from `ruin_document_take_touch_event`. What its kind doesn't say is zero.
+typedef struct RuinTouchEvent {
+    // The control: the element with the `touch-control`.
+    RuinNode node;
+    // The player whose control it is, from 1.
+    uint32_t user;
+    // What happened: `RUIN_TOUCH_*`.
+    uint32_t kind;
+    // Where, on the page.
+    float x;
+    float y;
+    // How far a gesture panned, or how fast a swipe went.
+    float dx;
+    float dy;
+    // A gesture's scale, as a factor, and its turn, in degrees clockwise.
+    float scale;
+    float rotation;
+    // The gamepad's button, by its index on the standard layout.
+    uint32_t button;
+    // How many taps in a row this makes.
+    uint32_t count;
+    // The way of a swipe, a `RUIN_NAV_*` arrow.
+    uint32_t toward;
+    // Zero.
+    uint32_t reserved;
+} RuinTouchEvent;
+
+RUIN_STATIC_ASSERT(sizeof(RuinTouchEvent) == 56, RuinTouchEvent_is_56_bytes);
+
+// Where a player put a touch control, from where its page has it: see `ruin_document_set_touch_editing`.
+typedef struct RuinTouchPlace {
+    // The control. Save the place by its `id`, which outlives this run.
+    RuinNode node;
+    // How far it's moved right and down.
+    float x;
+    float y;
+    // How large it is, over the page's size.
+    float scale;
+    // Zero.
+    uint32_t reserved;
+} RuinTouchPlace;
+
+RUIN_STATIC_ASSERT(sizeof(RuinTouchPlace) == 24, RuinTouchPlace_is_24_bytes);
+
+// What the touch controls of `user` (1 to 8) hold down now, into `out`, for the game to read each frame as it does a
+// gamepad. False when `user` isn't one.
+//
+// Safety:
+// `doc` is null or a live document, and `out` null or writable.
+bool ruin_document_touch_pad(RuinDocument *doc, uint32_t user, RuinTouchPad *out);
+
+// How far the fingers of `user` (1 to 8) moved on their `look` controls since this was last asked, into `dx` and `dy`:
+// what a camera turns by. False when `user` isn't one.
+//
+// Safety:
+// `doc` is null or a live document, and `dx` and `dy` null or writable.
+bool ruin_document_take_look(RuinDocument *doc, uint32_t user, float *dx, float *dy);
+
+// Takes the oldest thing a finger did on the touch controls into `out`: false when none is left. They're kept across
+// updates until taken; past 256, the oldest go.
+//
+// Safety:
+// `doc` is null or a live document, and `out` null or writable.
+bool ruin_document_take_touch_event(RuinDocument *doc, RuinTouchEvent *out);
+
+// Lets the players move and resize the touch controls that have an `id`, or stops it: while it's on, a finger drags a
+// control, a second one resizes it, and none of them plays.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
+
+// The `index`th control the players moved or resized, into `out`: false past the last. For the game to save, a set for
+// each shape of screen it plays on.
+//
+// Safety:
+// `doc` is null or a live document, and `out` null or writable.
+bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
+
+// Puts touch control `node` `x` and `y` from where its page has it, `scale` times as large: what was saved. 0, 0 and 1
+// put it back. Fails with RUIN_ERROR_RANGE for a control with no `id`.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
+
 // text ----------------------------------------------------------------------------------------------------------------
 //
 // Fonts and typing: font faces added from memory, an input method's composition, the field the user types into

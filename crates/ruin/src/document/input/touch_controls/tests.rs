@@ -69,7 +69,7 @@ fn near(a: (f32, f32), b: (f32, f32)) -> bool {
 }
 
 fn kinds(doc: &mut Document) -> Vec<TouchEventKind> {
-    doc.take_touch_events().map(|e| e.kind).collect()
+    std::iter::from_fn(|| doc.take_touch_event()).map(|e| e.kind).collect()
 }
 
 fn active(doc: &Document, name: &str) -> bool {
@@ -587,4 +587,82 @@ fn the_look_is_a_link_away_and_checks_clean() {
     assert_eq!(size("s"), (132.0, 132.0));
     assert_eq!(size("a"), (64.0, 64.0));
     assert_eq!(size("l").1, 40.0, "an area is as big as the page says");
+}
+
+#[test]
+fn a_player_moves_and_resizes_a_control_and_the_game_keeps_it() {
+    let page = r#"<button id="jump" class="round" style="left: 600px; top: 300px" touch-control="south"></button>
+        <button class="round" style="left: 500px; top: 300px" touch-control="east"></button>
+        <button id="ui" style="left: 0; top: 0; width: 80px; height: 40px">Done</button>"#;
+    let mut doc = game(page);
+    let drawn = |doc: &Document| doc.drawn_rect(id(doc, "jump")).unwrap();
+    doc.set_touch_editing(true);
+    assert!(doc.has_custom_state(id(&doc, "jump"), "editing"));
+    down(&mut doc, 1, 630.0, 330.0);
+    to(&mut doc, 1, 530.0, 230.0);
+    doc.update(viewport());
+    assert_eq!(drawn(&doc), Rect::new(500.0, 200.0, 60.0, 60.0));
+    assert_eq!(doc.touch_pad(P1), TouchPad::default(), "it doesn't play");
+    // A second finger, beside it, resizes it.
+    down(&mut doc, 2, 430.0, 230.0);
+    to(&mut doc, 2, 330.0, 230.0);
+    up(&mut doc, 2, 330.0, 230.0);
+    up(&mut doc, 1, 530.0, 230.0);
+    let places = doc.touch_places();
+    assert_eq!(
+        places,
+        [TouchPlace {
+            id: "jump".into(),
+            x: -150.0,
+            y: -100.0,
+            scale: 2.0
+        }]
+    );
+    // It can't be lost off the screen, and one with no id stays.
+    doc.update(viewport());
+    down(&mut doc, 1, 480.0, 230.0);
+    to(&mut doc, 1, 9000.0, -9000.0);
+    up(&mut doc, 1, 9000.0, -9000.0);
+    doc.update(viewport());
+    let r = drawn(&doc);
+    assert_eq!((r.x + r.w / 2.0, r.y + r.h / 2.0), (800.0, 0.0));
+    down(&mut doc, 1, 530.0, 330.0);
+    to(&mut doc, 1, 300.0, 330.0);
+    up(&mut doc, 1, 300.0, 330.0);
+    assert_eq!(doc.touch_places().len(), 1);
+    // The page's own button still works.
+    down(&mut doc, 1, 20.0, 20.0);
+    let r = up(&mut doc, 1, 20.0, 20.0);
+    assert_eq!(r.outcome, crate::document::KeyOutcome::Activated(id(&doc, "ui")));
+    doc.set_touch_editing(false);
+
+    // Saved, and put back in another run, where it plays from its new place.
+    let mut doc = game(page);
+    doc.set_touch_places(&places);
+    doc.update(viewport());
+    assert_eq!(drawn(&doc), Rect::new(420.0, 170.0, 120.0, 120.0));
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+    down(&mut doc, 1, 425.0, 230.0);
+    assert!(doc.touch_pad(P1).is_down(PadButton::South));
+    up(&mut doc, 1, 425.0, 230.0);
+    doc.set_touch_places(&[]);
+    doc.update(viewport());
+    assert_eq!(drawn(&doc), Rect::new(600.0, 300.0, 60.0, 60.0));
+}
+
+#[test]
+fn the_look_marks_what_can_be_moved() {
+    let mut doc = game(r#"<button id="jump" style="left: 600px; top: 300px" touch-control="south"></button>"#);
+    doc.use_touch_style();
+    doc.update(viewport());
+    let before = doc.current().unwrap().display_list.clone();
+    doc.set_touch_editing(true);
+    doc.update(viewport());
+    let marked = doc.current().unwrap().display_list.clone();
+    assert_ne!(marked, before);
+    assert_eq!(marked, doc.frame(viewport()).display_list);
+    doc.set_touch_editing(false);
+    doc.update(viewport());
+    assert_eq!(doc.current().unwrap().display_list, before);
 }

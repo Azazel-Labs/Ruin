@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::document::{Button, Document, NodeId, PadAxis, PadButton, PadKind, User};
+use crate::document::{Button, Document, NodeId, PadAxis, PadButton, PadKind, TouchPad, TouchPadChange, User};
 use winit::window::{CursorGrabMode, Fullscreen, Window};
 
 use crate::window::pads::{Held, PadEvent};
@@ -167,6 +167,8 @@ pub(crate) struct AppState {
     pub(crate) touches: Vec<(u64, bool)>,
     /// Each player's gamepad: what's held on it that the page didn't take.
     pub(crate) pads: [Held; 8],
+    /// What each player's touch controls on the page held when the app was last told.
+    pub(crate) touch_pads: [TouchPad; 8],
     pub(crate) focused: bool,
     /// The app hid the cursor, whatever the page's CSS asks for.
     pub(crate) cursor_hidden: bool,
@@ -317,6 +319,34 @@ impl AppState {
         self.push(input);
     }
 
+    /// Tells the app what the page's touch controls hold now, as a gamepad's news.
+    pub(crate) fn touch_controls(&mut self, doc: &Document) {
+        if !self.on {
+            return;
+        }
+        for user in User::ALL {
+            let now = doc.touch_pad(user);
+            let before = std::mem::replace(&mut self.touch_pads[user.index()], now);
+            for change in now.since(&before) {
+                let taken = false;
+                self.push(match change {
+                    TouchPadChange::Button { button, down } => AppInput::PadButton {
+                        user,
+                        button,
+                        down,
+                        taken,
+                    },
+                    TouchPadChange::Axis { axis, value } => AppInput::PadAxis {
+                        user,
+                        axis,
+                        value,
+                        taken,
+                    },
+                });
+            }
+        }
+    }
+
     /// The window lost the keyboard: every key held lets go.
     pub(crate) fn blur(&mut self) {
         self.held.clear();
@@ -369,15 +399,23 @@ impl AppFrame<'_> {
         self.state.pads[user.index()].kind
     }
 
-    /// Whether `button` is held down on `user`'s gamepad, and the page didn't take its press.
+    /// Whether `button` is held down on `user`'s gamepad, and the page didn't take its press, or on a touch control of
+    /// theirs (`touch-control="south"`).
     pub fn is_pad_down(&self, user: User, button: PadButton) -> bool {
-        self.state.pads[user.index()].buttons & (1 << button as u32) != 0
+        let i = user.index();
+        self.state.pads[i].buttons & (1 << button as u32) != 0 || self.state.touch_pads[i].is_down(button)
     }
 
     /// Where the stick of `user`'s gamepad is along `axis`, from -1 to 1, right and down positive; 0 without one. The
-    /// left stick moves the focus too, where something on the page has it.
+    /// left stick moves the focus too, where something on the page has it. A stick of the page's own
+    /// (`touch-control="left-stick"`) counts as the gamepad's: of the two, the one further out.
     pub fn pad_axis(&self, user: User, axis: PadAxis) -> f32 {
-        self.state.pads[user.index()].axes[axis as usize]
+        let i = user.index();
+        let (pad, touch) = (
+            self.state.pads[i].axes[axis as usize],
+            self.state.touch_pads[i].axis(axis),
+        );
+        if touch.abs() > pad.abs() { touch } else { pad }
     }
 
     /// Where the mouse is on the page, in CSS pixels, while it's over the window.

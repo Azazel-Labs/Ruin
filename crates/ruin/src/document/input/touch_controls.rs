@@ -2,7 +2,7 @@
 //! game's, for fingers. A finger that goes down on one is that control's until it lifts, wherever it goes: it makes no
 //! gesture with the others, and hovers, presses and scrolls nothing of the page's. What the controls are doing is a
 //! gamepad's state for each player ([`Document::touch_pad`]), how far fingers looked around
-//! ([`Document::take_look`]), and events in order ([`Document::take_touch_events`]).
+//! ([`Document::take_look`]), and events in order ([`Document::take_touch_event`]).
 //!
 //! Each press works out every player's gamepad and every control's look again from the fingers that are down
 //! ([`Document::settle_touch_controls`]), rather than adding to and taking from it, so nothing sticks. A control shows
@@ -11,6 +11,7 @@
 //!
 //! docs/touch-controls.md has the attributes.
 
+mod places;
 mod spec;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ use crate::dom::USERS;
 use crate::hash::FastMap;
 use crate::style::property::Sample;
 
+pub use places::TouchPlace;
 pub(crate) use spec::ATTRIBUTE;
 use spec::{Motion, Origin, Spec, bit};
 
@@ -116,7 +118,7 @@ pub enum TouchPadChange {
     Axis { axis: PadAxis, value: f32 },
 }
 
-/// Something a finger did on a touch control: see [`Document::take_touch_events`].
+/// Something a finger did on a touch control: see [`Document::take_touch_event`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TouchEvent {
     /// The player whose control it is.
@@ -222,6 +224,11 @@ pub(crate) struct TouchControls {
     tapped: Option<Tapped>,
     /// What the controls that aren't at rest show, for the cascade.
     shown: FastMap<NodeId, Arc<[Sample]>>,
+    /// Whether players are moving the controls about, and the fingers that are.
+    editing: bool,
+    movers: Vec<places::Mover>,
+    /// The controls that aren't where their page puts them, for the game to save and for the cascade.
+    placed: FastMap<NodeId, (places::Place, Arc<[Sample]>)>,
 }
 
 impl TouchControls {
@@ -230,14 +237,15 @@ impl TouchControls {
         !self.glides.is_empty() || self.fingers.iter().any(Finger::waits)
     }
 
-    /// The custom properties of the controls that aren't at rest.
+    /// The custom properties of the controls that aren't at rest, or were moved.
     pub(crate) fn samples(&self) -> impl Iterator<Item = (NodeId, &[Sample])> {
-        self.shown.iter().map(|(&n, s)| (n, &**s))
+        let shown = self.shown.iter().map(|(&n, s)| (n, &**s));
+        shown.chain(self.placed.iter().map(|(&n, (_, s))| (n, &**s)))
     }
 
     /// Whether no control has anything to show.
     pub(crate) fn at_rest(&self) -> bool {
-        self.shown.is_empty()
+        self.shown.is_empty() && self.placed.is_empty()
     }
 
     fn push(&mut self, user: User, node: NodeId, kind: TouchEventKind) {
@@ -356,10 +364,10 @@ impl Document {
         std::mem::take(&mut self.input.touch.look[user.index()])
     }
 
-    /// Takes what fingers did on the touch controls since the last take, oldest first. They're kept until taken, across
-    /// updates, for one reader. Past 256 untaken, the oldest go.
-    pub fn take_touch_events(&mut self) -> impl Iterator<Item = TouchEvent> + '_ {
-        std::iter::from_fn(|| self.input.touch.events.pop_front())
+    /// Takes the oldest thing fingers did on the touch controls that isn't taken yet: call it until there's none. They're
+    /// kept across updates, for one reader. Past 256 untaken, the oldest go.
+    pub fn take_touch_event(&mut self) -> Option<TouchEvent> {
+        self.input.touch.events.pop_front()
     }
 
     /// Whether `node` is held: a finger is on it, or it's a `touch-toggle` tapped on. For a control of the game's own
@@ -378,6 +386,17 @@ impl Document {
     pub(super) fn touch_control_input(&mut self, by: User, input: &Input<'_>) -> Option<Response> {
         // A page that never names one has none.
         self.atoms.get(ATTRIBUTE)?;
+        if self.input.touch.editing {
+            return match *input {
+                Input::PointerDown {
+                    pointer,
+                    button: Button::Primary,
+                } => self.touch_mover_down(by, pointer),
+                Input::PointerMove(p) => self.touch_mover_move(by, p),
+                Input::PointerUp { pointer, .. } | Input::PointerCancel(pointer) => self.touch_mover_up(by, &pointer),
+                _ => None,
+            };
+        }
         match *input {
             Input::PointerDown {
                 pointer,
@@ -855,6 +874,10 @@ impl Document {
     /// Lets go of the fingers on controls that aren't there to be held any more: taken off the page, hidden (a pause
     /// menu came up) or disabled. Called once a frame is laid out.
     pub(crate) fn drop_gone_touch_controls(&mut self) {
+        let gone: Vec<NodeId> = self.input.touch.placed.keys().copied().collect();
+        for n in gone.into_iter().filter(|&n| self.tree.get(n).is_none()) {
+            self.input.touch.placed.remove(&n);
+        }
         let touch = &self.input.touch;
         if touch.fingers.is_empty() && touch.toggled.is_empty() {
             return;
@@ -900,6 +923,15 @@ impl Document {
                     .get(node)
                     .is_some_and(|s| s.visibility == crate::style::computed::Visibility::Visible)
             })
+    }
+
+    /// Whether `node` is, or is in, something of the page's that takes `by`'s taps.
+    fn takes_a_tap(&self, by: User, node: Option<NodeId>) -> bool {
+        let (user, tags) = (self.acting_as(by), self.tags());
+        node.is_some_and(|n| {
+            let mut up = std::iter::once(n).chain(self.tree.ancestors(n));
+            up.any(|n| self.attr(n, ATTRIBUTE).is_none() && self.takes_taps(user, n, &tags))
+        })
     }
 
     /// Lets go of every control `by`'s fingers hold: the window lost their input.

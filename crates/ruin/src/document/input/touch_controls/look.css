@@ -23,7 +23,7 @@
 }
 :where([touch-control]:active:not([touch-control~="left-stick"], [touch-control~="right-stick"], [touch-control~="dpad"],
     [touch-control="look"], [touch-control="gestures"], [touch-control="look gestures"], [touch-control="gestures look"])) {
-  background: var(--touch-lit); box-shadow: 0 0 0 10px rgb(255 255 255 / 22%); scale: 0.94;
+  background: var(--touch-lit); box-shadow: 0 0 0 10px rgb(255 255 255 / 22%); scale: calc(0.94 * var(--touch-scale));
   transition-duration: 0s;
 }
 
@@ -77,6 +77,9 @@
   clip-path: polygon(50% 50%, 50% 9%, 58% 20%, 42% 20%, 50% 9%, 50% 50%, 91% 50%, 80% 58%, 80% 42%, 91% 50%, 50% 50%,
     50% 91%, 42% 80%, 58% 80%, 50% 91%, 50% 50%, 9% 50%, 20% 42%, 20% 58%, 9% 50%);
 }
+
+/* While players move the controls about. */
+:where([touch-control]:state(editing)) { outline: 2px dashed var(--touch-edge); outline-offset: 4px }
 
 /* What can't be used now isn't there to be missed. */
 :where([touch-control][disabled]) { opacity: 0.35 }
