@@ -1,0 +1,100 @@
+<!doctype html>
+<html>
+<head>
+<title>Shaped corners</title>
+<style>
+  /* Game panels cut by `corner-shape`: beveled plates, notched slots, scooped tickets and squircle buttons, with
+     borders, glows and clips that follow the cut. The ore's light moves from one gradient to the next. Hover a plate,
+     a slot or a button to change its corners. */
+  :root {
+    --ink: oklch(94% 0.02 90);
+    --dim: oklch(70% 0.03 250);
+    --gold: oklch(82% 0.14 85);
+    --line: oklch(46% 0.05 250);
+    --panel: oklch(25% 0.03 255);
+  }
+  body {
+    margin: 0; padding: 26px; min-height: 100vh; box-sizing: border-box; color: var(--ink); font-family: sans-serif;
+    font-size: 14px; display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-content: start; align-items: start; user-select: none;
+    background-color: oklch(16% 0.02 260); animation: dusk 9s ease-in-out infinite alternate;
+  }
+  @keyframes dusk {
+    from { background-image: radial-gradient(ellipse 70% 60% at 20% 0%, oklch(32% 0.08 270), transparent) }
+    to { background-image: radial-gradient(ellipse 90% 70% at 85% 10%, oklch(34% 0.09 330), transparent) }
+  }
+  h1, h2 { margin: 0; font-weight: normal; letter-spacing: 1px }
+  h1 { font-size: 22px; grid-column: 1 / -1 }
+  h2 { font-size: 12px; color: var(--gold); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 12px }
+  p { margin: 0; line-height: 20px; color: var(--dim) }
+
+  .plate {
+    padding: 20px 22px; border: 2px solid var(--line); border-radius: 26px; corner-shape: bevel;
+    background: var(--panel); box-shadow: 0 10px 24px oklch(0% 0 0 / 0.5), inset 0 0 0 4px oklch(20% 0.03 255);
+    transition: corner-shape 300ms ease-out, border-color 300ms ease-out;
+  }
+  .plate:hover { corner-shape: scoop; border-color: var(--gold) }
+  .plate.two { corner-shape: bevel notch bevel bevel }
+  .plate.two:hover { corner-shape: scoop bevel }
+
+  .ore {
+    height: 120px; margin-bottom: 14px; border-radius: 18px; corner-shape: notch; overflow: hidden;
+    display: flex; align-items: flex-end;
+    animation: ore 5s ease-in-out infinite alternate;
+  }
+  .ore span { flex: 1; padding: 6px 28px; background: oklch(0% 0 0 / 0.45); color: var(--ink) }
+  @keyframes ore {
+    from { background-image: linear-gradient(120deg, oklch(45% 0.13 30), oklch(80% 0.15 80) 30%, oklch(35% 0.1 20)) }
+    to { background-image: linear-gradient(200deg, oklch(35% 0.1 250), oklch(82% 0.12 190) 70%, oklch(40% 0.12 280)) }
+  }
+
+  .slots { display: grid; grid-template-columns: repeat(6, 72px); gap: 10px; margin-bottom: 20px }
+  .slot {
+    height: 72px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 14px; background: oklch(20% 0.03 255);
+    display: grid; place-items: center; color: var(--dim); font-size: 11px;
+    transition: border-radius 200ms ease-out, background-image 400ms ease-out;
+    background-image: linear-gradient(oklch(24% 0.04 255), oklch(18% 0.03 255));
+  }
+  .slot:hover { border-radius: 24px; color: var(--ink);
+                background-image: linear-gradient(oklch(48% 0.1 85), oklch(24% 0.05 60)) }
+
+  .row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap }
+  .button {
+    padding: 12px 26px; border-radius: 22px; corner-shape: squircle; color: oklch(20% 0.05 85);
+    background-image: linear-gradient(oklch(88% 0.13 90), oklch(72% 0.15 70));
+    box-shadow: 0 4px 0 oklch(48% 0.1 65); transition: corner-shape 250ms ease-out, background-image 250ms ease-out;
+  }
+  .button:hover { corner-shape: superellipse(-0.6); background-image: linear-gradient(oklch(94% 0.12 100), oklch(80% 0.15 80)) }
+  .ticket {
+    padding: 14px 30px; border-radius: 16px; corner-shape: scoop; border: 1px dashed var(--gold); color: var(--gold);
+    outline: 1px solid oklch(82% 0.14 85 / 0.35); outline-offset: 4px;
+  }
+  .arrow { padding: 14px 38px 14px 22px; border-radius: 0 50% 50% 0 / 0 50% 50% 0; corner-shape: bevel; background: oklch(45% 0.12 250) }
+  .tag { padding: 3px 10px; border-radius: 9px; corner-shape: bevel; background: oklch(40% 0.1 150); color: var(--ink) }
+</style>
+</head>
+<body>
+<h1>Shaped corners</h1>
+<div class="plate">
+  <div class="ore"><span>Unrefined ore</span></div>
+  <h2>Forge</h2>
+  <p>Beveled plates, a notched window and a light that moves between two gradients. A border, a glow and
+    <span class="tag">what's inside</span> follow the cut.</p>
+</div>
+<div class="plate two">
+  <h2>Satchel</h2>
+  <div class="slots">
+    <div class="slot" style="corner-shape: square">square</div>
+    <div class="slot" style="corner-shape: squircle">squircle</div>
+    <div class="slot" style="corner-shape: round">round</div>
+    <div class="slot" style="corner-shape: bevel">bevel</div>
+    <div class="slot" style="corner-shape: scoop">scoop</div>
+    <div class="slot" style="corner-shape: notch">notch</div>
+  </div>
+  <div class="row">
+    <div class="button">Craft</div>
+    <div class="arrow">Next</div>
+    <div class="ticket">Admit one</div>
+  </div>
+</div>
+</body>
+</html>

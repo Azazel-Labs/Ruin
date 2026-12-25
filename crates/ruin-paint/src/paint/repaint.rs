@@ -322,6 +322,48 @@ pub(crate) struct Changed<'a> {
     pub(crate) texts: &'a [usize],
 }
 
+/// Queues what box `i`, `inner` in its group's coordinates, draws under its content now: its shadows, background and
+/// border. Returns how many commands they take, or `None` when it couldn't: more than before, or fewer, may not fit in
+/// the list.
+#[allow(clippy::too_many_arguments)]
+fn patch_decor(
+    b: &mut Builder<'_>,
+    list: &DisplayList,
+    index: &mut PaintIndex,
+    near: &mut resize::Near,
+    inner: &BoxLayout,
+    (i, style): (usize, &ComputedStyle),
+    edits: &mut Vec<Edit>,
+    resizes: &mut Vec<resize::Resize>,
+) -> Option<usize> {
+    let node = inner.node;
+    let at = b.cmds.len();
+    let (seamed, radius_len) = b.box_decor(inner, style);
+    if seamed {
+        index.seamed.push(node);
+    }
+    note(index, b.tree, b.styles, b.layout, node, style);
+    let bc = &index.boxes[i];
+    // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
+    let decor_len = b.cmds.len() - at;
+    if decor_len != bc.decor.len() || radius_len != bc.radius_len as usize {
+        if !resize::fits(list, index, near, b.layout, b.tree, b.styles, i, &b.cmds[at..]) {
+            return None;
+        }
+        resizes.push(resize::Resize {
+            i: i as u32,
+            at: bc.decor.start,
+            was: bc.decor.len() as u32,
+            from: at as u32,
+            len: decor_len as u32,
+            radius_len: radius_len as u32,
+        });
+    } else {
+        edits.push(Edit::new(bc.decor.range(), at));
+    }
+    Some(decor_len)
+}
+
 /// [`patch`]'s work, with its builder.
 pub(crate) fn patch_with(
     b: &mut Builder<'_>,
@@ -434,6 +476,8 @@ pub(crate) fn patch_with(
         }
         b.origin = origins.of(layout, bc.space);
         let outer = b.local(&layout.boxes[i]);
+        let sampled = b.sampled(node, style, (outer.rect.w, outer.rect.h));
+        let style = sampled.as_deref().unwrap_or(style);
         let transform = b.placement(style, &outer);
         let projected = matches!(transform, Some(Placement::Projected(_)));
         // One turned away now is drawn no more, and a perspective its children are seen through (or were) is
@@ -473,10 +517,20 @@ pub(crate) fn patch_with(
             }
             _ => {}
         }
-        // Its style and box as they were, all else it draws is too, but for a clip path that animates.
+        // Its style and box as they were, all else it draws is too, but for a clip path or a background that animates.
         if only_moved {
             if b.track(node, Animatable::ClipPath).is_some() && !b.patch_clip_path(list, bc, &outer, style, edits) {
                 redraw::queue(redraws, index, layout, i)?;
+                continue;
+            }
+            if b.track(node, Animatable::BackgroundImage).is_some() {
+                if bc.group().is_some() {
+                    b.origin = origins.of(layout, i as u32);
+                }
+                let inner = b.local(&layout.boxes[i]);
+                if patch_decor(b, list, index, near, &inner, (i, style), edits, resizes).is_none() {
+                    redraw::queue(redraws, index, layout, i)?;
+                }
             }
             continue;
         }
@@ -500,9 +554,19 @@ pub(crate) fn patch_with(
         // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
         if !b.patch_clip_path(list, bc, &outer, style, edits)
             || bc.clip().is_some() != style.clips()
-            || bc
-                .clip()
-                .is_some_and(|c| list.cmds.get(c) != Some(&Cmd::PushClip(b.clip_shape(&outer, style))))
+            || bc.clip().is_some_and(|c| {
+                // Along shaped corners that move, it's clipped to where they are now.
+                let clip = b.overflow_clip(&outer, style);
+                match (list.cmds.get(c), &clip) {
+                    (Some(was), clip) if was == clip => false,
+                    (Some(Cmd::PushClipPath(_)), Cmd::PushClipPath(_)) => {
+                        edits.push(Edit::new(c..c + 1, b.cmds.len()));
+                        b.cmds.push(clip);
+                        false
+                    }
+                    _ => true,
+                }
+            })
         {
             redraw::queue(redraws, index, layout, i)?;
             continue;
@@ -556,31 +620,10 @@ pub(crate) fn patch_with(
             b.origin = o;
         }
         let inner = b.local(&layout.boxes[i]);
-        let at = b.cmds.len();
-        let (seamed, radius_len) = b.box_decor(&inner, style);
-        if seamed {
-            index.seamed.push(node);
-        }
-        note(index, b.tree, b.styles, b.layout, node, style);
-        let bc = &index.boxes[i];
-        // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
-        let decor_len = b.cmds.len() - at;
-        if decor_len != bc.decor.len() || radius_len != bc.radius_len as usize {
-            if !resize::fits(list, index, near, layout, b.tree, styles, i, &b.cmds[at..]) {
-                redraw::queue(redraws, index, layout, i)?;
-                continue;
-            }
-            resizes.push(resize::Resize {
-                i: i as u32,
-                at: bc.decor.start,
-                was: bc.decor.len() as u32,
-                from: at as u32,
-                len: decor_len as u32,
-                radius_len: radius_len as u32,
-            });
-        } else {
-            edits.push(Edit::new(bc.decor.range(), at));
-        }
+        let Some(decor_len) = patch_decor(b, list, index, near, &inner, (i, style), edits, resizes) else {
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
+        };
         let bc = &index.boxes[i];
         let at = b.cmds.len();
         b.content(&inner, style);

@@ -164,6 +164,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("stress.html", include_str!("../../../../../examples/stress.html")),
     ("clips.html", include_str!("../../../../../examples/clips.html")),
     (
+        "corner-shapes.html",
+        include_str!("../../../../../examples/corner-shapes.html"),
+    ),
+    (
         "backdrop-animation.html",
         include_str!("../../../../../examples/backdrop-animation.html"),
     ),
@@ -446,7 +450,7 @@ pub fn group(name: &str) -> &'static str {
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
             "App screens"
         }
-        "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
+        "effects.html" | "goat-garden.html" | "blend.html" | "corner-shapes.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
         _ => "Pages",

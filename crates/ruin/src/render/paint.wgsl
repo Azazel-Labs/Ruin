@@ -2130,6 +2130,12 @@ fn blend_mixed(mode: u32, b: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
         return s;
     }
     let most = vec3(select(1.0, MOST_LIGHT, HDR));
+    if mode == 16u {
+        // plus-lighter: composited over b, it leaves b + s (cpu `mix::added`).
+        let left = 1.0 - b.a;
+        let a = select(1.0, s.a / max(left, 1e-6), s.a < left);
+        return vec4(min(s.rgb + b.rgb, most) - (1.0 - a) * b.rgb, a);
+    }
     let cs = clamp(s.rgb / s.a, vec3(0.0), most);
     var cb = vec3(0.0);
     if b.a > 0.0 {

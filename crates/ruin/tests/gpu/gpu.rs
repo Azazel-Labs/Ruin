@@ -55,6 +55,7 @@ mod rings;
 mod root_clear;
 mod round_boxes;
 mod seams;
+mod shaped_corners;
 mod skipped_work;
 mod text_fill;
 mod text_shadows;

@@ -561,6 +561,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
+            let sampled = self.sampled(span.node, style, (0.0, 0.0));
+            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
@@ -585,7 +587,13 @@ impl<'a> Builder<'a> {
                         clusters: span.range.clone(),
                         line: line.glyphs.clone(),
                     });
+                    let from = self.cmds.len();
                     let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
+                    if let Some(shaped) = Shaped::of(style, shape) {
+                        let after = self.cmds.split_off(radius_end);
+                        self.reshape(from, &shaped);
+                        self.cmds.extend(after);
+                    }
                     if Animatable::RADII.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
@@ -739,6 +747,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
+            let sampled = self.sampled(span.node, style, (0.0, 0.0));
+            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {

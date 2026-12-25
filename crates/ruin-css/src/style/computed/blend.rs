@@ -23,11 +23,14 @@ pub enum BlendMode {
     Saturation = 13,
     Color = 14,
     Luminosity = 15,
+    /// The two added, colors and alpha alike: what cross-fades two images. `mix-blend-mode` has it, and
+    /// `background-blend-mode` doesn't.
+    PlusLighter = 16,
 }
 
 impl BlendMode {
     /// Every mode, in their numbers' order.
-    pub const ALL: [BlendMode; 16] = [
+    pub const ALL: [BlendMode; 17] = [
         BlendMode::Normal,
         BlendMode::Multiply,
         BlendMode::Screen,
@@ -44,6 +47,7 @@ impl BlendMode {
         BlendMode::Saturation,
         BlendMode::Color,
         BlendMode::Luminosity,
+        BlendMode::PlusLighter,
     ];
 
     /// Its CSS keyword.
@@ -65,6 +69,7 @@ impl BlendMode {
             "saturation",
             "color",
             "luminosity",
+            "plus-lighter",
         ][self as usize]
     }
 

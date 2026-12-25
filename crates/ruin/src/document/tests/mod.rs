@@ -14,6 +14,7 @@ impl OnWhite for Document {
 }
 
 mod anchors;
+mod background_animation;
 mod background_space;
 mod backgrounds;
 mod bars;
@@ -114,6 +115,7 @@ mod scenes3d;
 mod scroll_animation;
 mod scroll_snap;
 mod scrolling;
+mod shaped_corners;
 mod shared_sheets;
 mod siblings;
 mod source_locations;

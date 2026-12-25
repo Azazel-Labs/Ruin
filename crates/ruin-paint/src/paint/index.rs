@@ -982,7 +982,7 @@ impl PaintIndex {
                 && is(bc.clip_path(), |c| matches!(c, Cmd::PushClipPath(_) | Cmd::PushClip(_)))
                 && is(bc.filter(), |c| matches!(c, Cmd::PushFilter(_)))
                 && is(bc.group(), transform)
-                && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_)))
+                && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_) | Cmd::PushClipPath(_)))
                 && is(bc.scroll(), transform)
         })
     }

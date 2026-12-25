@@ -51,7 +51,7 @@ pub use user_select::UserSelect;
 pub use writing::{TextCombine, TextOrientation, WritingMode};
 
 use crate::style::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
-use crate::style::corner;
+use crate::style::corner::{self, CornerShape, CornerShapes};
 use crate::style::values::{
     BgImage, BgRepeat, BgSize, Color, ColorValue, FilterFn, FontUnits, GridAreas, GridLine, Length, LengthAuto,
     LengthCtx, Root, Shadow, Size, Track, TrackSize, TransformFn,
@@ -690,6 +690,8 @@ pub struct ComputedStyle {
     /// Their radii down, a percentage of the box's height, once one was given apart from its radius across (after a
     /// `/`, or as a longhand's second value); `None` while each is as written across.
     pub border_radius_down: Option<Arc<Corners<Length>>>,
+    /// `corner-shape`: each corner's curve; `None` while all are `round`. See [`ComputedStyle::corner_shapes`].
+    pub corner_shape: Option<Arc<CornerShapes>>,
     pub box_shadow: Arc<[Shadow]>,
     /// The outline: a ring `outline_offset` outside the border box, taking no room. `auto` is solid.
     pub outline_width: Length,
@@ -1058,6 +1060,7 @@ impl ComputedStyle {
             border_color: [ColorValue::CurrentColor; 4],
             border_radius: [zero; 4],
             border_radius_down: None,
+            corner_shape: None,
             box_shadow: Arc::from([]),
             outline_width: Length::Px(3.0),
             outline_style: BorderStyle::None,
@@ -1303,6 +1306,21 @@ impl ComputedStyle {
             self.border_radius_down = (all != self.border_radius).then(|| Arc::new(all));
         } else {
             self.border_radius[k] = across;
+        }
+    }
+
+    /// The corners' shapes, clockwise from the top left.
+    #[inline]
+    pub fn corner_shapes(&self) -> CornerShapes {
+        self.corner_shape.as_deref().copied().unwrap_or_default()
+    }
+
+    /// Sets corner `k`'s shape.
+    pub fn set_corner_shape(&mut self, k: usize, shape: CornerShape) {
+        let mut all = self.corner_shapes();
+        if all[k] != shape {
+            all[k] = shape;
+            self.corner_shape = all.iter().any(|s| !s.is_round()).then(|| Arc::new(all));
         }
     }
 

@@ -9,6 +9,8 @@
 //! A layer clipped to the text draws inside a mask of the glyphs of the element's text, drawn again in the mask
 //! from the same runs: one mask for the whole background when every layer is clipped so, the usual case.
 
+mod images;
+
 use super::*;
 use crate::style::computed::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 
@@ -242,7 +244,8 @@ pub(crate) fn clips_to_text(style: &ComputedStyle) -> bool {
 }
 
 impl<'a> Builder<'a> {
-    /// The plan of box `node`'s background, whose border box is `shape` and padding box `padding_shape`.
+    /// The plan of box `node`'s background, whose border box is `shape` and padding box `padding_shape`, of `count`
+    /// layers.
     pub(crate) fn bg_plan<'s>(
         &self,
         node: NodeId,
@@ -250,9 +253,9 @@ impl<'a> Builder<'a> {
         shape: RRect,
         padding_shape: RRect,
         edges: &BgEdges,
+        count: usize,
     ) -> BgPlan<'s> {
         let layers = style.background_layers.as_deref();
-        let count = style.background_image.as_ref().map_or(1, |l| l.len()).max(1);
         let mut plan = BgPlan {
             layers,
             shapes: [shape, padding_shape, padding_shape.inset(edges.padding)],

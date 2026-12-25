@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// The corners' shapes' longhands, clockwise from the top left.
+pub(crate) const SHAPED_CORNERS: [&str; 4] = [
+    "corner-top-left-shape",
+    "corner-top-right-shape",
+    "corner-bottom-right-shape",
+    "corner-bottom-left-shape",
+];
+
 /// Parses `name: value` into longhand declarations. The name is lowercase; the value has no `var()` (see
 /// [`Decl::Pending`]).
 /// [`parse`] for an svg presentation attribute, where a length can be a bare number of user units (`font-size="12"`).
@@ -544,6 +552,31 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             v.into_iter()
                 .enumerate()
                 .for_each(|(c, l)| out.push(Decl::BorderRadius(c, l)));
+        }
+        "corner-shape" => {
+            let shapes = four(i, CornerShape::parse)?;
+            for (c, s) in shapes.into_iter().enumerate() {
+                out.push(Decl::CornerShape(c, s));
+            }
+        }
+        "corner-top-shape" | "corner-right-shape" | "corner-bottom-shape" | "corner-left-shape" => {
+            let [a, b] = match name {
+                "corner-top-shape" => [0, 1],
+                "corner-right-shape" => [1, 2],
+                "corner-bottom-shape" => [3, 2],
+                _ => [0, 3],
+            };
+            let first = CornerShape::parse(i).ok_or(None)?;
+            let second = if i.at_end() {
+                first
+            } else {
+                CornerShape::parse(i).ok_or(None)?
+            };
+            out.extend([Decl::CornerShape(a, first), Decl::CornerShape(b, second)]);
+        }
+        _ if SHAPED_CORNERS.contains(&name) => {
+            let c = SHAPED_CORNERS.iter().position(|n| *n == name).unwrap_or(0);
+            push(out, Decl::CornerShape(c, CornerShape::parse(i).ok_or(None)?));
         }
         _ if name.starts_with("border-") && name.ends_with("-radius") => {
             let corner = match &name[7..name.len() - 7] {

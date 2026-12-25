@@ -1,0 +1,259 @@
+//! A background's images, each layer in its tile: as the style has them, or on their way from one to another
+//! ([`crate::style::transition::image`]).
+//!
+//! While a layer fades from one image to another, each is drawn as much as it counts and the two are added. When all of
+//! them but one hide what's under them, drawing them over each other comes to the same: the one that doesn't first, whole,
+//! then each as much as it counts among those drawn so far. Otherwise they're added in a layer of their own.
+
+use super::*;
+use crate::style::transition::AnimatedValue;
+use crate::style::transition::image::{ImageValue, ImagesValue, LayerImage};
+use std::borrow::Cow;
+
+/// Where a background's layer is drawn.
+struct Place<'a> {
+    style: &'a ComputedStyle,
+    ctx: &'a LengthCtx,
+    /// Which layer it is, and the area it's placed in.
+    k: usize,
+    area: Rect,
+    /// Where it shows, when that isn't the border box.
+    clip: Option<RRect>,
+    /// The border box, and what a fill of it covers.
+    shape: RRect,
+    fill: RRect,
+    /// Placed and shown as most are ([`BgPlan::plain`]).
+    plain: bool,
+}
+
+impl Builder<'_> {
+    /// Box `node`'s background images at the clock's time, when they animate.
+    pub(crate) fn images_now(&self, node: NodeId) -> Option<Arc<ImagesValue>> {
+        let k = self.track(node, Animatable::BackgroundImage)?;
+        match self.media.tracks[k].at(self.media.time) {
+            AnimatedValue::Images(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// The image layers, the last at the bottom, each in its tile: the style's, or `now` where they animate.
+    pub(crate) fn bg_images(
+        &mut self,
+        plan: &mut BgPlan<'_>,
+        node: NodeId,
+        style: &ComputedStyle,
+        ctx: &LengthCtx,
+        [shape, fill]: [RRect; 2],
+        now: Option<&ImagesValue>,
+    ) {
+        let place = |plan: &BgPlan<'_>, k: usize| Place {
+            style,
+            ctx,
+            k,
+            area: plan.area(k),
+            clip: plan.clip(k),
+            shape,
+            fill,
+            plain: plan.plain(k),
+        };
+        if let Some(now) = now {
+            for (k, images) in now.layers().iter().enumerate().rev() {
+                self.bg_layer(plan, node, Some(k));
+                let place = place(plan, k);
+                self.bg_faded(&place, images);
+            }
+            return;
+        }
+        for (k, layer) in style
+            .background_image
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .rev()
+        {
+            self.bg_layer(plan, node, Some(k));
+            let place = place(plan, k);
+            match layer {
+                BgImage::Gradient(g) => self.bg_gradient(&place, None, |_| Cow::Borrowed(g)),
+                BgImage::Url(src) => self.bg_url(&place, src, None),
+            }
+        }
+    }
+
+    /// A layer that animates: one image, or several faded across.
+    fn bg_faded(&mut self, place: &Place<'_>, images: &[LayerImage]) {
+        // Between two pictures, a tile is a size between theirs.
+        let natural = match images {
+            [] | [_] => None,
+            images => self.natural_between(place, images),
+        };
+        let mut images: Vec<&LayerImage> = images.iter().collect();
+        // Those that may let what's under them through first; the others keep their order.
+        images.sort_by_key(|i| i.image.opaque());
+        let clear = images.iter().filter(|i| !i.image.opaque()).count();
+        let whole = images.iter().map(|i| i.weight).sum::<f32>() > 1.0 - 1e-4;
+        match images[..] {
+            [] => {}
+            [one] => self.bg_image(place, &one.image, one.weight, natural),
+            _ if whole && clear <= 1 => {
+                let mut drawn = 0.0;
+                for i in &images {
+                    drawn += i.weight;
+                    let share = if drawn > 0.0 { i.weight / drawn } else { 0.0 };
+                    self.bg_image(place, &i.image, share, natural);
+                }
+            }
+            _ => {
+                // Bounded by the border box, a pixel more all round for its antialiased edge.
+                self.cmds
+                    .push(Cmd::PushClip(RRect::new(place.shape.rect, [0.0; 4]).outset(1.0)));
+                let blend = |blend| Cmd::PushLayer { opacity: 1.0, blend };
+                self.cmds.push(blend(BlendMode::Normal));
+                for (n, i) in images.iter().enumerate() {
+                    if n > 0 {
+                        self.cmds.push(blend(BlendMode::PlusLighter));
+                    }
+                    self.bg_image(place, &i.image, i.weight, natural);
+                    if n > 0 {
+                        self.cmds.push(Cmd::PopLayer);
+                    }
+                }
+                self.cmds.extend([Cmd::PopLayer, Cmd::PopClip]);
+            }
+        }
+    }
+
+    /// The natural size of what's between `images`: the average of the sizes of those that have one.
+    fn natural_between(&self, place: &Place<'_>, images: &[LayerImage]) -> Option<(f32, f32)> {
+        let (mut w, mut h, mut total) = (0.0, 0.0, 0.0);
+        for i in images {
+            if let ImageValue::Url(src) = &i.image
+                && let Some(sprite) = self.media.sprite(src, place.style.image_orientation)
+                && let Some(size) = sprite.natural_size_in((place.area.w, place.area.h))
+            {
+                (w, h) = (w + size.0 * i.weight, h + size.1 * i.weight);
+                total += i.weight;
+            }
+        }
+        (total > 0.0).then(|| (w / total, h / total))
+    }
+
+    /// `image` in its layer's tile, `opacity` as opaque.
+    fn bg_image(&mut self, place: &Place<'_>, image: &ImageValue, opacity: f32, natural: Option<(f32, f32)>) {
+        match image {
+            // Its colors are as see-through as it is, so it's one fill however faint.
+            ImageValue::Gradient(g) => {
+                self.bg_gradient(place, natural, |rect| Cow::Owned(g.resolve(rect.w, rect.h, opacity)));
+            }
+            ImageValue::Url(src) if opacity >= 1.0 => self.bg_url(place, src, natural),
+            ImageValue::Url(src) => {
+                self.cmds.push(Cmd::PushOpacity { opacity });
+                self.bg_url(place, src, natural);
+                self.cmds.push(Cmd::PopOpacity);
+            }
+        }
+    }
+
+    /// The gradient that `of` gives for its tile's rectangle, whose natural size is `natural` when it's between
+    /// pictures that have one.
+    fn bg_gradient<'g>(
+        &mut self,
+        place: &Place<'_>,
+        natural: Option<(f32, f32)>,
+        of: impl FnOnce(Rect) -> Cow<'g, Gradient>,
+    ) {
+        let &Place {
+            style,
+            ctx,
+            k,
+            area,
+            clip,
+            shape,
+            fill,
+            plain,
+        } = place;
+        let Some((rect, tile)) = layer_tile(style, k, area, ctx, natural) else {
+            return;
+        };
+        // Under a border that hides what's under it, the fill stops inside it ([`Builder::edge_shapes`]).
+        let ring = fill.rect != shape.rect;
+        // A gradient that fills the area it shows in is drawn without a tile.
+        let tile = (rect != area || !plain && !contains(area, clip.map_or(shape.rect, |c| c.rect))).then(|| {
+            if ring && plain {
+                under_ring(tile, area, shape.rect)
+            } else {
+                tile
+            }
+        });
+        self.cmds.push(Cmd::Fill {
+            joins: [false; 4],
+            shape: clip.unwrap_or(fill),
+            paint: gradient(&of(rect), rect, style.color, ctx, tile),
+        });
+    }
+
+    /// The image `src` names, if it's loaded; `natural` is the size it's drawn at instead of its own while another
+    /// takes its place.
+    fn bg_url(&mut self, place: &Place<'_>, src: &str, natural: Option<(f32, f32)>) {
+        let Place {
+            style, ctx, k, area, ..
+        } = *place;
+        let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
+            return;
+        };
+        let natural = natural.or_else(|| sprite.natural_size_in((area.w, area.h)));
+        let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
+            return;
+        };
+        let shape = place.clip.unwrap_or(place.shape);
+        let bounds = tile.bounds(shape.rect);
+        if bounds.w <= 0.0 || bounds.h <= 0.0 {
+            return;
+        }
+        if let Some(picture) = &sprite.picture {
+            picture.draw(tile, shape, &mut self.cmds);
+            return;
+        }
+        let (image, region) = (sprite.image, sprite.region);
+        let tint = border_image::tint(style);
+        let filter = ImageFilter::of(style.image_rendering);
+        self.cmds.push(Cmd::Image {
+            image,
+            region,
+            tint,
+            tile,
+            shape,
+            filter,
+            joins: [false; 4],
+        });
+    }
+}
+
+/// Whether `outer` holds all of `inner`.
+fn contains(outer: Rect, inner: Rect) -> bool {
+    inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom()
+}
+
+/// Tile `tile` of a layer positioned in `area` (the padding box), taken on under an opaque border out to `outer`
+/// (the border box) on the axes it doesn't repeat on, where it ends at the area's edge: the border hides what's
+/// there, and the tile's own edge, on the border's inner edge, would each half cover the pixels there with it
+/// (what's under both showing through between).
+fn under_ring(mut tile: Tile, area: Rect, outer: Rect) -> Tile {
+    const ON: f32 = 1e-3;
+    let (lo, hi) = ([area.x, area.y], [area.right(), area.bottom()]);
+    let (out_lo, out_hi) = ([outer.x, outer.y], [outer.right(), outer.bottom()]);
+    for k in 0..2 {
+        if tile.repeat[k] {
+            continue;
+        }
+        if (tile.origin[k] + tile.size[k] - hi[k]).abs() < ON {
+            tile.size[k] += out_hi[k] - hi[k];
+        }
+        if (tile.origin[k] - lo[k]).abs() < ON {
+            tile.size[k] += lo[k] - out_lo[k];
+            tile.origin[k] = out_lo[k];
+        }
+    }
+    tile
+}

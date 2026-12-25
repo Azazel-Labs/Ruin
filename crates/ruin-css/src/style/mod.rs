@@ -454,7 +454,8 @@ mod tests {
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
-    const SIZE_BOUND: usize = 1520;
+    // 1528: `corner-shape`'s four corners, in one group.
+    const SIZE_BOUND: usize = 1528;
 
     #[test]
     fn user_agent_sheet_is_clean() {

@@ -17,6 +17,7 @@ mod border;
 pub mod clip;
 mod compose;
 pub mod filter;
+pub mod image;
 pub mod layout;
 pub mod radius;
 pub mod shadow;
@@ -75,6 +76,15 @@ pub enum Animatable {
     OffsetRotate,
     /// `clip-path`, two shapes of a kind mixed length by length ([`clip::ClipValue`]). Paint samples it each frame.
     ClipPath,
+    /// `background-image`: gradients mixed part by part, other images faded across ([`image::ImagesValue`]). Paint
+    /// samples it each frame.
+    BackgroundImage,
+    /// The `corner-*-shape` longhands, from one curve to another by where they cross the corner's diagonal
+    /// ([`corner::CornerShape::half`]). Paint samples them each frame.
+    CornerTopLeftShape,
+    CornerTopRightShape,
+    CornerBottomRightShape,
+    CornerBottomLeftShape,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -102,7 +112,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 57] = [
+    pub const ALL: [Animatable; 62] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -137,6 +147,11 @@ impl Animatable {
         Animatable::OffsetDistance,
         Animatable::OffsetRotate,
         Animatable::ClipPath,
+        Animatable::BackgroundImage,
+        Animatable::CornerTopLeftShape,
+        Animatable::CornerTopRightShape,
+        Animatable::CornerBottomRightShape,
+        Animatable::CornerBottomLeftShape,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -241,10 +256,27 @@ impl Animatable {
         Self::RADII.iter().position(|p| *p == self)
     }
 
+    pub const CORNER_SHAPES: [Self; 4] = [
+        Self::CornerTopLeftShape,
+        Self::CornerTopRightShape,
+        Self::CornerBottomRightShape,
+        Self::CornerBottomLeftShape,
+    ];
+
+    pub fn shape_corner(self) -> Option<usize> {
+        Self::CORNER_SHAPES.iter().position(|p| *p == self)
+    }
+
     /// Supported animated longhands affected by a shorthand, in one timing-list slot.
     pub fn shorthand(name: &str) -> &'static [Self] {
         match name {
             "border-radius" => &Self::RADII,
+            "corner-shape" => &Self::CORNER_SHAPES,
+            "corner-top-shape" => &[Self::CornerTopLeftShape, Self::CornerTopRightShape],
+            "corner-right-shape" => &[Self::CornerTopRightShape, Self::CornerBottomRightShape],
+            "corner-bottom-shape" => &[Self::CornerBottomLeftShape, Self::CornerBottomRightShape],
+            "corner-left-shape" => &[Self::CornerTopLeftShape, Self::CornerBottomLeftShape],
+            "background" => &[Self::BackgroundColor, Self::BackgroundImage],
             "border" | "border-color" => &Self::BORDER_COLORS,
             "border-top" => &[Self::BorderTopColor],
             "border-right" => &[Self::BorderRightColor],
@@ -283,6 +315,7 @@ impl Animatable {
             Decl::Opacity(_) => Some(Animatable::Opacity),
             Decl::Transform(_) | Decl::Translate(_) | Decl::Rotate(_) | Decl::Scale(_) => Some(Animatable::Transform),
             Decl::BorderRadius(corner, _) => Self::RADII.get(*corner).copied(),
+            Decl::CornerShape(corner, _) => Self::CORNER_SHAPES.get(*corner).copied(),
             Decl::BoxShadow(_) => Some(Animatable::BoxShadow),
             Decl::TextShadow(_) => Some(Animatable::TextShadow),
             Decl::Filter(_) => Some(Animatable::Filter),
@@ -292,6 +325,7 @@ impl Animatable {
             Decl::OffsetDistance(_) => Some(Animatable::OffsetDistance),
             Decl::OffsetRotate(_) => Some(Animatable::OffsetRotate),
             Decl::ClipPath(_) => Some(Animatable::ClipPath),
+            Decl::BackgroundImage(_) => Some(Animatable::BackgroundImage),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -331,10 +365,15 @@ impl Animatable {
             "offset-distance" => Animatable::OffsetDistance,
             "offset-rotate" => Animatable::OffsetRotate,
             "clip-path" => Animatable::ClipPath,
+            "background-image" => Animatable::BackgroundImage,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
             "border-bottom-left-radius" => Animatable::BorderBottomLeftRadius,
+            "corner-top-left-shape" => Animatable::CornerTopLeftShape,
+            "corner-top-right-shape" => Animatable::CornerTopRightShape,
+            "corner-bottom-right-shape" => Animatable::CornerBottomRightShape,
+            "corner-bottom-left-shape" => Animatable::CornerBottomLeftShape,
             name => return layout::from_name(name),
         })
     }
@@ -368,6 +407,11 @@ impl Animatable {
             Animatable::OffsetDistance => "offset-distance",
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
+            Animatable::BackgroundImage => "background-image",
+            Animatable::CornerTopLeftShape => "corner-top-left-shape",
+            Animatable::CornerTopRightShape => "corner-top-right-shape",
+            Animatable::CornerBottomRightShape => "corner-bottom-right-shape",
+            Animatable::CornerBottomLeftShape => "corner-bottom-left-shape",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -661,8 +705,12 @@ pub enum AnimatedValue {
     OffsetDistance(LayoutValue),
     /// `offset-rotate`: see [`OffsetRotate::mix`](crate::style::computed::OffsetRotate::mix).
     OffsetRotate(crate::style::computed::OffsetRotate),
+    /// A corner's curve, by where it crosses the corner's diagonal ([`corner::CornerShape::half`]).
+    CornerShape(f32),
     /// `clip-path`, its percentages left for paint, which knows the box.
     ClipPath(Arc<clip::ClipValue>),
+    /// `background-image`, its percentages left for paint, which knows each layer's tile.
+    Images(Arc<image::ImagesValue>),
 }
 
 impl AnimatedValue {
@@ -720,7 +768,11 @@ impl AnimatedValue {
             (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => {
                 AnimatedValue::OffsetRotate(a.mix(b, e))
             }
+            (AnimatedValue::CornerShape(a), AnimatedValue::CornerShape(b)) => {
+                AnimatedValue::CornerShape((a + (b - a) * e).clamp(0.0, 1.0))
+            }
             (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
+            (AnimatedValue::Images(a), AnimatedValue::Images(b)) => AnimatedValue::Images(a.mix(b, e)),
             _ => to.clone(),
         }
     }
@@ -788,6 +840,13 @@ impl Track {
         }
         let t = ((time - self.start) / f64::from(self.duration)) as f32;
         self.easing.at(t)
+    }
+
+    /// Whether one of a background's images that it goes from, to or through is a `url()` that `names` takes.
+    pub fn shows_image(&self, names: impl Fn(&str) -> bool + Copy) -> bool {
+        let shows = |v: &AnimatedValue| matches!(v, AnimatedValue::Images(v) if v.shows(names));
+        let stops = self.animation.iter().flat_map(|a| a.stops.iter());
+        shows(&self.from) || shows(&self.to) || stops.into_iter().any(|s| shows(&s.value))
     }
 
     /// Its value at `time`.
@@ -914,12 +973,14 @@ pub struct AnimatedValues {
     pub offset_distance: Length,
     pub offset_rotate: crate::style::computed::OffsetRotate,
     pub clip_path: crate::style::computed::ClipPathValue,
+    pub background_image: Option<Arc<[crate::style::values::BgImage]>>,
     /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
     pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
     pub transform: Arc<[TransformFn]>,
     /// Each corner's radii, across and down.
     pub border_radius: [[Length; 2]; 4],
+    pub corner_shape: corner::CornerShapes,
     pub box_shadow: Arc<[crate::style::values::Shadow]>,
     pub text_shadow: Arc<[crate::style::values::Shadow]>,
     pub filter: Arc<[crate::style::values::FilterFn]>,
@@ -961,12 +1022,14 @@ impl AnimatedValues {
             offset_distance: style.motion().distance,
             offset_rotate: style.motion().rotate,
             clip_path: style.clip_path.clone(),
+            background_image: style.background_image.clone(),
             geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
                 std::borrow::Cow::Owned(all) => Arc::from(all),
             },
             border_radius: std::array::from_fn(|k| style.corner(k)),
+            corner_shape: style.corner_shapes(),
             box_shadow: style.box_shadow.clone(),
             text_shadow: style.text_shadow.clone(),
             filter: style.filter.clone(),
@@ -1001,6 +1064,12 @@ impl AnimatedValues {
             | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
             Animatable::OffsetRotate => AnimatedValue::OffsetRotate(self.offset_rotate),
+            Animatable::CornerTopLeftShape
+            | Animatable::CornerTopRightShape
+            | Animatable::CornerBottomRightShape
+            | Animatable::CornerBottomLeftShape => {
+                AnimatedValue::CornerShape(self.corner_shape[p.shape_corner()?].half())
+            }
             Animatable::Transform
             | Animatable::BorderTopLeftRadius
             | Animatable::BorderTopRightRadius
@@ -1043,6 +1112,11 @@ impl AnimatedValues {
             Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
             Animatable::OffsetDistance => self.offset_distance == to.offset_distance,
             Animatable::ClipPath => self.clip_path == to.clip_path,
+            Animatable::BackgroundImage => match (&self.background_image, &to.background_image) {
+                (None, None) => true,
+                (Some(a), Some(b)) => same(a, b, color),
+                _ => false,
+            },
             p if p.geometry().is_some() => {
                 let g = p.geometry().unwrap();
                 self.geometry_of(g) == to.geometry_of(g)
@@ -1072,6 +1146,13 @@ impl AnimatedValues {
         if p == Animatable::ClipPath {
             return Some(AnimatedValue::ClipPath(Arc::new(clip::ClipValue::of(
                 &self.clip_path,
+                ctx,
+            ))));
+        }
+        if p == Animatable::BackgroundImage {
+            return Some(AnimatedValue::Images(Arc::new(image::ImagesValue::of(
+                &self.background_image,
+                self.color,
                 ctx,
             ))));
         }

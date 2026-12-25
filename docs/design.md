@@ -949,9 +949,9 @@ has only the accepted value subset shown by `ruin spec`.
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Multi-column | `columns`, `column-count`, `column-width`, `column-gap` (`normal` is 1em in a multi-column box), `column-fill` (`balance`, `auto`; `balance-all` is `balance`), `column-span` (`none`, `all`), `column-rule` and `column-rule-width`/`-style`/`-color`, `break-before`/`break-after` (`auto`, `avoid`, `avoid-column`, `column`; the page values parse and break nothing), `break-inside` (`auto`, `avoid`, `avoid-column`, `avoid-page`), `page-break-before`/`-after`/`-inside`, `orphans`, `widows` |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
-| Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
+| Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `corner-shape` and its longhands by corner, side and writing direction (`round`, `squircle`, `square`, `bevel`, `scoop`, `notch`, `superellipse()`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes, and `plus-lighter`; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
 | Text | `font` (style, small caps, weight, size, line height and family; resets feature settings, kerning and variants), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`, or a `white-space-collapse` and `text-wrap-mode` pair), `white-space-collapse` (`collapse`, `discard`, `preserve`, `preserve-breaks`, `preserve-spaces`, `break-spaces`), `text-wrap` and its `text-wrap-mode` (`wrap`, `nowrap`) and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`) longhands, `tab-size` (a number or a length), `text-indent` (a length, `each-line`; not `hanging` or a percentage), `word-spacing` (a length), `text-align: justify`, `text-align-last` (not `match-parent`), `text-justify` (`auto`, `none`, `inter-word`, `inter-character`, `distribute`), `hyphens` (`none`, `manual`, `auto` as `manual`), `hyphenate-character` (`auto` or one character), `hyphenate-limit-chars` (read, with no effect), `line-break` (`auto`, `loose`, `normal`, `strict` as `auto`, `anywhere`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms` only) longhands, `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, `text-emphasis` (`-style`, `-color`, `-position`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `text-box`, `text-box-trim` (`none`, `trim-start`, `trim-end`, `trim-both`) and `text-box-edge` (`auto` and every `text-edge` pair, plus Ruin's `ink`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `unicode-range`, `font-display`); `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
-| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`, `box-shadow`, `border-radius`, `filter` and `text-shadow`, and custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned (see Animation); `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition) |
+| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`, `box-shadow`, `border-radius`, `filter` and `text-shadow`, and custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; also `background-image`, `clip-path` and `corner-shape` (see Animation); `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
@@ -2144,6 +2144,27 @@ The CPU and shader constrain that shape to the animated parent at draw time; a c
 Geometry edits refresh the binding, including changes to the child's size or radii, without restarting the
 parent's animation. Host canvases and custom effects also receive the current content/border corner radii.
 
+**Corner shapes.** `corner-shape` cuts each corner along a [superellipse](https://drafts.csswg.org/css-borders-4/#corner-shaping)
+in the ellipse its radii make: `x^n + y^n = 1` with `n` two to the power of the parameter, turned inwards below 0. A round
+corner is as it was, and a square one is a radius of 0: neither pays anything. A box with any other corner is drawn from
+outlines instead (`ruin::paint::corners`), polylines within a fiftieth of a pixel of the curve, and both renderers cover them
+as they do any path: no new record, shader or upload.
+
+- A background, picture and overflow clip is clipped by the outline or filled along it. A border is the outline with its
+  inner one cut out; sides of their own colors meet on lines through the halfway points of the two curves. Dashes run
+  along the middle, a whole number of them. A spread, an outline's offset and a border's inner edge keep their
+  distance along the curve, as the standard says, not a scaled copy.
+- A blurred shadow is the outline through a blur filter, which costs a layer: a round box's is computed.
+- Opposite corners turned inwards that would cross get the largest radii that don't, found by bisection, as the
+  standard says. Chrome 159 takes an approximation that leaves a gap between them.
+- A corner's shape, and on such a box its radii, colors, shadows and images, are sampled by paint each tick and its commands
+  written again; the renderer's own tracks draw round boxes alone. Shapes mix by where their curves cross the corner's
+  diagonal.
+
+[Boxes Chrome drew](fixtures/superellipse-oracle.html) check it. Not done: effects, canvases and other shapes a host draws,
+and a nine-slice border's pieces, keep round corners; hit testing takes the whole box, as it does with round ones; `corner`
+and its shorthands with a radius and a shape in one aren't read.
+
 **Clip paths.** Two `clip-path` shapes of a kind mix length by length, as CSS Shapes has it: insets with their radii,
 circles, ellipses, polygons of one fill rule with as many points, and paths of one fill rule whose commands match once
 relative ones are made absolute. A length and a percentage mix as a sum of both. Any other pair switches halfway, and
@@ -2156,18 +2177,25 @@ that isn't magnified, which is rasterized anew each frame: a polygon costs less.
 [Chrome's values](fixtures/clip-path-animation-oracle.txt) for 27 pairs and 8 compositions are drawn beside Ruin's by a
 test.
 
-**Gradient/image animation (planned).** Moving stops alone is not a complete `background-image` interpolation
-model. The [CSS Images 4 interpolation draft](https://drafts.csswg.org/css-images-4/#interpolating-gradients)
-requires geometry and stop interpolation for compatible gradients, discrete switching for mixed length/percentage
-stops, and cross-fades for different gradient functions or incompatible stop counts. Repeating gradients match
-their repeated stop sequences. This is draft work, not a claim of browser interoperability.
+**Background images move from one to the next.** `background-image` transitions and animates by the [CSS Images 4
+interpolation draft](https://drafts.csswg.org/css-images-4/#interpolating-gradients), further than browsers go: Chrome 159
+switches from one gradient to the next halfway, in keyframes alone. `transition: background` moves the color and the
+images; in a keyframe the `background` shorthand sets those two, with a warning for its other parts.
 
-Keep image values and their geometry until interpolation, then resolve them against each layer's tile or inline
-fragment. Preserve keyword directions, radial size/center and unresolved lengths through retargeting and resize.
-Lower compatible pairs to retained geometry/stop records; implement image cross-fades with premultiplied weighted
-addition, not ordinary source-over blending. Verify omitted stops, hard stops, repeating patterns, multiple layers,
-transparency, interruption and paused keyframes against independently constructed frames. Until these paths are
-implemented, `background-image` remains outside the supported animation properties and requests are diagnosed.
+- Layers pair up from the top. Two gradients of one function, both repeating or neither, mixed in one color space and
+  with as many stops, mix part by part: angle, center, radii, stops' places and colors. A repeating one is repeated to as
+  many stops as the other's (64 at most). `to left` and the like turn the short way to the angle they come to in the box;
+  angles go as they're written.
+- Stops that would mix a length with a percentage switch halfway, in transitions only with `allow-discrete`.
+- Any other pair cross-fades: other functions, unlike stops, `url()` pictures, and `none`, which fades in or out. The
+  images are added by their shares with premultiplied alpha, and the tile's own size goes from one to the other. One
+  turned back halfway fades from what shows, as a list of shares (six images at most).
+
+Values keep their keywords, lengths and percentages (`ruin::style::transition::image`) until paint, which samples the
+track at the clock's time and resolves them against each layer's tile. A clock tick rewrites that layer's one fill, or
+its few. Where all images but one are opaque, a cross-fade is those images drawn over each other, each with the opacity
+that gives it its share; otherwise it's an isolated layer that adds them, `BlendMode::PlusLighter`, which is
+`mix-blend-mode: plus-lighter` as well.
 
 **Text fill.** `-webkit-text-fill-color` sets HTML text's foreground independently of `color`. It is inherited,
 with `currentColor` (the initial value) resolved against each element's own color. Generated content,
@@ -2284,8 +2312,7 @@ canvas (the root's or body's) changes at once. Instances can name up to
 **What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
 `border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`, `border-radius`, `offset-distance`,
-`offset-rotate` and `clip-path`.
-Gradient/image interpolation remains planned as described above.
+`offset-rotate`, `clip-path`, `corner-shape` and `background-image`.
 Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
 `padding-*`, `row-gap`, `column-gap`, `flex-basis`, `flex-grow` and `flex-shrink`, with their shorthands and logical
 names, and `font-size` (below). `transition` or a keyframe on any other property (`letter-spacing`, …), or one not built yet,
@@ -2781,7 +2808,7 @@ incremental path must match a fresh frame.
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
-| G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
+| G18 | Partial | Shadow, radius, corner shape, filter/backdrop-filter, `background-image` and generated-content animations work. `mask-image`, `border-image-source` and `list-style-image` don't animate. Layout animation/FLIP is still a proposal. |
 | G19 | Done | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `transform-style: preserve-3d` shares one 3D space: planes sorted back to front by a BSP tree, cut where they cross, each drawn directly through its projection, hit in the same order. No equal-cost-to-2D guarantee: a change inside a scene sorts and draws that scene again (a patch, the rest of the page untouched). |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
@@ -3223,7 +3250,7 @@ differences, not a claim of complete browser compatibility. The
   ancestor, a filter's pass) or the page, where browsers mix it with the nearest stacking context: a `z-index`
   or a transform makes a stacking context but no layer, so it doesn't isolate what's blended in it. Give such an
   element `isolation: isolate` and an opacity below 1 to make it one. An inline element isn't blended (`ruin
-  check` says so). `plus-lighter` and `plus-darker` aren't supported.
+  check` says so). `plus-darker` isn't supported.
 - **Colors:** every color is converted to sRGB as it's parsed, and colors outside sRGB are gamut mapped then,
   so wide-gamut displays show the mapped color. Transitions and animations interpolate in sRGB, where browsers
   interpolate colors written in `lab()`, `oklch()` and the other non-legacy forms in Oklab. `currentcolor` can't
@@ -3361,7 +3388,8 @@ differences, not a claim of complete browser compatibility. The
   beyond loops, wiggle and time, 3D, blend modes, layer styles, strokes of merged paths and twist are incomplete
   and diagnosed. The reader covers every object type and property of Lottie 1.0.1 (a test measures it).
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
-  Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
+  `background-image` moves between gradients, where browsers switch, but `mask-image`, `border-image-source` and
+  `list-style-image` don't animate, and `animation-composition: add` replaces images, as in browsers. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and
   `letter-spacing` and other inherited text metrics don't animate. In `transition-property`,
   the inline-side logical names (`padding-inline-start`, `margin-inline-end`, `inset-inline-start`, …) select both

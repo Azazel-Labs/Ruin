@@ -104,6 +104,7 @@ impl Decl {
                 "border-bottom-right-radius",
                 "border-bottom-left-radius",
             ][*side],
+            Self::CornerShape(corner, ..) => super::SHAPED_CORNERS[*corner],
             Self::BoxShadow(..) => "box-shadow",
             Self::TextShadow(..) => "text-shadow",
             Self::Opacity(..) => "opacity",

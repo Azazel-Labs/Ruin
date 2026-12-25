@@ -17,14 +17,35 @@ pub struct ClipLength {
 }
 
 impl ClipLength {
-    fn px(px: f32) -> ClipLength {
+    /// A part of its percentage basis.
+    pub(super) fn fraction(fraction: f32) -> ClipLength {
+        ClipLength {
+            fraction,
+            ..ClipLength::default()
+        }
+    }
+
+    /// Which of `self` and `to` is longer whatever their basis, when that's sure: both are pixels alone, or a part of
+    /// the basis alone.
+    pub(super) fn compare(&self, to: &ClipLength) -> Option<std::cmp::Ordering> {
+        if !self.functions.is_empty() || !to.functions.is_empty() {
+            return None;
+        }
+        match (self.px == to.px, self.fraction == to.fraction) {
+            (_, true) => self.px.partial_cmp(&to.px),
+            (true, _) => self.fraction.partial_cmp(&to.fraction),
+            _ => None,
+        }
+    }
+
+    pub(super) fn px(px: f32) -> ClipLength {
         ClipLength {
             px,
             ..ClipLength::default()
         }
     }
 
-    fn of(l: Length, ctx: &LengthCtx) -> ClipLength {
+    pub(super) fn of(l: Length, ctx: &LengthCtx) -> ClipLength {
         match l {
             Length::Percent(p) => ClipLength {
                 fraction: p / 100.0,
@@ -49,7 +70,7 @@ impl ClipLength {
     }
 
     /// `a` of `self` and `b` of `to`.
-    fn sum(&self, a: f32, to: &ClipLength, b: f32) -> ClipLength {
+    pub(super) fn sum(&self, a: f32, to: &ClipLength, b: f32) -> ClipLength {
         let mut functions: Vec<(f32, Length)> = self.functions.iter().map(|&(w, l)| (w * a, l)).collect();
         for &(w, l) in &to.functions {
             match functions.iter_mut().find(|(_, m)| *m == l) {
@@ -65,7 +86,7 @@ impl ClipLength {
     }
 
     /// Pixels, with percentages of `basis`.
-    fn resolve(&self, basis: f32) -> f32 {
+    pub(super) fn resolve(&self, basis: f32) -> f32 {
         // Its functions have no units but pixels and percentages left.
         let ctx = || LengthCtx {
             font_size: 0.0,

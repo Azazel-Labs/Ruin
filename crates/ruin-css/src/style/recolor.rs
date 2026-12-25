@@ -66,6 +66,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         border_color: _,
         border_radius,
         border_radius_down,
+        corner_shape,
         box_shadow,
         outline_width,
         outline_style,
@@ -232,6 +233,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *border_style == b.border_style
         && *border_radius == b.border_radius
         && *border_radius_down == b.border_radius_down
+        && *corner_shape == b.corner_shape
         && *box_shadow == b.box_shadow
         && *outline_width == b.outline_width
         && *outline_style == b.outline_style
