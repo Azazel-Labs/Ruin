@@ -58,7 +58,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                     let arg = args.ident().ok_or(None)?;
                     if matches!(
                         lowercase(arg).as_str(),
-                        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+                        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
                     ) {
                         return Err(None);
                     }

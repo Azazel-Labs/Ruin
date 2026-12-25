@@ -611,7 +611,8 @@ fn apply_frame_decl(
     root: Root,
     viewport: (f32, f32),
 ) {
-    if let Decl::Wide(name, props::CssWide::RevertLayer) = d {
+    // A keyframe is its own rule, and nothing of the animation's is under it.
+    if let Decl::Wide(name, props::CssWide::RevertLayer | props::CssWide::RevertRule) = d {
         // The animation origin is a separate layer, even for keyframes declared in @layer.
         props::apply(s, &Decl::Wide(name, props::CssWide::Inherit), base, root, viewport);
     } else if let Decl::Wide(name, props::CssWide::Revert) = d {

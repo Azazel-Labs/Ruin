@@ -143,7 +143,8 @@ fn color_scheme(i: &mut Input<'_, '_>) -> Option<ColorSchemes> {
         match w.as_str() {
             "light" => bits |= ColorSchemes::LIGHT,
             "dark" => bits |= ColorSchemes::DARK,
-            "normal" | "none" | "default" | "inherit" | "initial" | "unset" | "revert" | "revert-layer" => return None,
+            "normal" | "none" | "default" | "inherit" | "initial" | "unset" | "revert" | "revert-layer"
+            | "revert-rule" => return None,
             _ => {}
         }
         names += 1;

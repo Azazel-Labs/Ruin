@@ -350,6 +350,8 @@ pub enum CssWide {
     Unset,
     Revert,
     RevertLayer,
+    /// As if the rule it's in had no declaration of the property.
+    RevertRule,
 }
 
 impl CssWide {
@@ -361,6 +363,7 @@ impl CssWide {
             "unset" => Self::Unset,
             "revert" => Self::Revert,
             "revert-layer" => Self::RevertLayer,
+            "revert-rule" => Self::RevertRule,
             _ => return None,
         };
         i.at_end().then_some(value)

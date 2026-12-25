@@ -648,7 +648,7 @@ fn parse_keyframes(
         Some(Tok::Ident(n))
             if !matches!(
                 lowercase(n).as_str(),
-                "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+                "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
             ) =>
         {
             crate::style::token::name_value(n)

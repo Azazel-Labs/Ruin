@@ -57,7 +57,7 @@ pub(crate) fn transition_property(name: &str) -> Option<TransitionProperty> {
     let name = lowercase(name);
     if matches!(
         name.as_ref(),
-        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
     ) {
         return None;
     }
@@ -177,7 +177,7 @@ fn linear_easing(input: &mut Input<'_, '_>) -> Option<Easing> {
 pub(crate) fn is_wide_keyword(s: &str) -> bool {
     matches!(
         lowercase(s).as_ref(),
-        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
     )
 }
 
@@ -187,7 +187,7 @@ pub(crate) fn animation_name(i: &mut Input<'_, '_>) -> Option<Option<Arc<str>>> 
         Tok::Str(s) => Some(Some(Arc::from(unescape(s)))),
         Tok::Ident(s) => match lowercase(s).as_ref() {
             "none" => Some(None),
-            "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default" => None,
+            "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default" => None,
             _ => Some(Some(Arc::from(crate::style::token::name_value(s)))),
         },
         _ => None,

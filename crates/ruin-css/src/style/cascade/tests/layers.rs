@@ -299,3 +299,23 @@ fn invalid_nested_rules_do_not_discard_following_outer_rules() {
     assert_eq!(d.by_id("c").width, Size::Length(Length::Px(21.0)));
     assert!(d.diags.iter().any(|d| d.code == "expected-block"));
 }
+
+/// `revert-rule` is as if its rule said nothing of the property, important or not, and what's under it may say the same.
+#[test]
+fn revert_rule_takes_back_its_rule_alone() {
+    let d = doc(
+        "<div id='a' class='x'></div><div id='b' class='x' style='color: revert-rule'></div><div id='c'></div>",
+        "div { color: #111; --n: 1 }
+         .x { color: #222; --n: 2 }
+         .x { color: #333; color: revert-rule !important; --n: revert-rule }
+         #a { color: revert-rule; --n: if(style(--none): 3; else: 4) }
+         #c { color: if(style(--n: 1): revert-rule; else: #444) }",
+    );
+    assert_eq!(d.diags, []);
+    let color = |id| d.by_id(id).color;
+    assert_eq!(
+        [color("a"), color("b"), color("c")],
+        [0x222222, 0x222222, 0x111111].map(Color::from_hex)
+    );
+    assert_eq!(d.by_id("b").custom_property("--n").as_deref(), Some("2"));
+}

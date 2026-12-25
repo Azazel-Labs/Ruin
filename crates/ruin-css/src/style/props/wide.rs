@@ -274,8 +274,10 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
 
 pub(crate) fn inherits(name: &str, keyword: CssWide) -> bool {
     keyword == CssWide::Inherit
-        || matches!(keyword, CssWide::Unset | CssWide::Revert | CssWide::RevertLayer)
-            && (name.starts_with("--") || spec(name).is_some_and(|p| p.inherited))
+        || matches!(
+            keyword,
+            CssWide::Unset | CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule
+        ) && (name.starts_with("--") || spec(name).is_some_and(|p| p.inherited))
 }
 
 #[cfg(feature = "inspect")]

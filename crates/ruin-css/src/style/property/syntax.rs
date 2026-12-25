@@ -165,9 +165,17 @@ fn ident(s: &str) -> bool {
 
 /// The CSS-wide keywords and `default`, which can't be keywords of a syntax or custom identifiers.
 pub(crate) fn wide(s: &str) -> bool {
-    ["initial", "inherit", "unset", "revert", "revert-layer", "default"]
-        .iter()
-        .any(|w| s.eq_ignore_ascii_case(w))
+    [
+        "initial",
+        "inherit",
+        "unset",
+        "revert",
+        "revert-layer",
+        "revert-rule",
+        "default",
+    ]
+    .iter()
+    .any(|w| s.eq_ignore_ascii_case(w))
 }
 
 impl fmt::Display for Syntax {

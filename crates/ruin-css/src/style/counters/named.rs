@@ -52,7 +52,7 @@ pub fn name(raw: &str) -> Option<Arc<str>> {
     let lower = decoded.to_ascii_lowercase();
     if matches!(
         lower.as_str(),
-        "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+        "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
     ) {
         return None;
     }

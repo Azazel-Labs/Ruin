@@ -692,13 +692,15 @@ impl<'a> Cascader<'a> {
         let decls_of = |kind: u32| {
             matched
                 .iter()
-                .filter(move |&&(_, r)| r >> KIND_SHIFT == kind)
-                .flat_map(|&(s, r)| {
+                .enumerate()
+                .filter(move |&(_, &(_, r))| r >> KIND_SHIFT == kind)
+                .flat_map(|(at, &(s, r))| {
                     let sheet = &sheets[s as usize];
                     let rule = &sheet.rules[(r & RULE_BITS) as usize];
                     let scope = Scope {
                         origin: sheet.origin,
                         placement: layers.placement(s as usize, rule.layer),
+                        rule: at as u32,
                     };
                     rule.declarations.iter().map(move |d| (sheet.source, d, true, scope))
                 })
@@ -736,6 +738,7 @@ impl<'a> Cascader<'a> {
                         Scope {
                             origin: Origin::Author,
                             placement: Placement::Presentation,
+                            rule: u32::MAX - 1,
                         },
                     )
                 }))
@@ -748,6 +751,7 @@ impl<'a> Cascader<'a> {
                         Scope {
                             origin: Origin::Author,
                             placement: Placement::Inline,
+                            rule: u32::MAX,
                         },
                     )
                 }))

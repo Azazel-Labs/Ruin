@@ -69,9 +69,10 @@ pub fn font_size(
 pub fn uses_viewport(d: &Decl) -> bool {
     match d {
         // Explicit inheritance can freeze a parent's viewport-relative lengths into pixels.
-        Decl::Wide(name, CssWide::Inherit | CssWide::Unset | CssWide::Revert | CssWide::RevertLayer) => {
-            wide::freezes_lengths(name)
-        }
+        Decl::Wide(
+            name,
+            CssWide::Inherit | CssWide::Unset | CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule,
+        ) => wide::freezes_lengths(name),
         Decl::FontSize(FontSizeValue::Length(l))
         | Decl::LineHeight(LineHeightValue::Length(l))
         | Decl::TextStrokeWidth(l)

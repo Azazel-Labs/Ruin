@@ -39,7 +39,7 @@ fn name(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
     let name = crate::style::token::name_value(i.ident()?);
     if matches!(
         name.to_ascii_lowercase().as_str(),
-        "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+        "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
     ) {
         return None;
     }

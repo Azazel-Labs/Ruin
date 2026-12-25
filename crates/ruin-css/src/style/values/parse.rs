@@ -518,6 +518,7 @@ pub(crate) fn custom_ident(s: &str) -> Option<std::borrow::Cow<'_, str>> {
         "unset",
         "revert",
         "revert-layer",
+        "revert-rule",
         "default",
     ];
     (!reserved.iter().any(|r| crate::style::token::name_eq(s, r))).then(|| crate::style::token::name_value(s))

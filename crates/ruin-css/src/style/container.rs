@@ -110,7 +110,17 @@ pub(crate) fn shorthand(i: &mut Input<'_, '_>) -> Result<Container, Option<DeclE
 fn is_name(name: &str) -> bool {
     !matches!(
         lowercase(name).as_str(),
-        "none" | "and" | "not" | "or" | "default" | "initial" | "inherit" | "unset" | "revert" | "revert-layer"
+        "none"
+            | "and"
+            | "not"
+            | "or"
+            | "default"
+            | "initial"
+            | "inherit"
+            | "unset"
+            | "revert"
+            | "revert-layer"
+            | "revert-rule"
     )
 }
 

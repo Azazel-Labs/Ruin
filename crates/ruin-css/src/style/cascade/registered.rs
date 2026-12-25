@@ -142,7 +142,10 @@ pub(crate) fn inherits(registry: &Registry, name: &str, keyword: props::CssWide)
                 || r.inherits
                     && matches!(
                         keyword,
-                        props::CssWide::Unset | props::CssWide::Revert | props::CssWide::RevertLayer
+                        props::CssWide::Unset
+                            | props::CssWide::Revert
+                            | props::CssWide::RevertLayer
+                            | props::CssWide::RevertRule
                     )
         }
         None => props::inherits(name, keyword),
