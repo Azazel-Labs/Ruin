@@ -56,22 +56,53 @@ So - here we are.  I'm going to try and build the last UI system you need for yo
 
 ## Why Ruin
 
-- ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
-  keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes 0.4 µs.
-- 📐 **Layout that matches the browser.** Flexbox, grid, floats, positioning and inline text are checked box by
-  box against Chrome on 6,800 cases, on every push.
+One UI system for the HUD, the debug panels, the editor and the app, on whatever you ship to:
+
+| | Where it runs |
+|---|---|
+| 🖥️ **Computers** | Windows, macOS and Linux, and [Linux with no desktop at all](examples/installer/README.md), for kiosks and installers |
+| 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size |
+| 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
+| 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
+| ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
+| 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head |
+| 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
+| 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Pebble](examples/pebble/README.md) and [electronic paper](examples/epaper/README.md): the page is compiled ahead of time, and the whole program is 53 to 130 KB |
+
+The phone apps, watches, cars, headsets and tiny things have only run in emulators and simulators so far, and nobody has
+tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://discord.gg/DCkpByRua).
+
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
-- 🎮 **Built for games.** Gamepad and arrow-key focus, pictures of the buttons on the controller in use, a text caret and an on-screen keyboard for each
-  split-screen player, HUD styles over a live scene, your engine's job system and your engine's renderer.
+- 🔗 **Markup that calls your code.** `{{money(gold)}}` shows what your function answers, and
+  `data-on-activated="buy(item.id)"` calls your handler, in Rust, C, C#, Lua, Godot or a script
+  ([how](docs/binding.md)).
+- 📐 **Layout that matches the browser.** Flexbox, grid, floats, positioning and inline text are checked box by
+  box against Chrome on 6,900 cases, on every push, and more than 99% of them match.
+- ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
+  keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes less than a
+  microsecond.
+- 🎮 **Built for games.** Ruin's own window [reads gamepads](docs/guide.md#gamepads-in-the-window), and pages show
+  [the buttons](docs/input.md#pictures-of-the-buttons) of the one in the player's hands. Each split-screen player gets a
+  text caret and an on-screen keyboard, and `ruin check --deck` finds text too small for a Steam Deck. In your engine, Ruin
+  can use your job system and your renderer. In Unreal, a page can hang [in the 3D
+  world](examples/unreal/README.md#pages-in-the-world), and its lever or gauge can be
+  [a real one there](examples/unreal/README.md#controls-the-game-draws).
+- 🏠 **At home on every system.** One style, `ruin:native`, looks like Windows 11, macOS, GNOME, KDE, iOS or Android,
+  whichever it's on, and follows the user's dark mode. On computers, screen readers read the page in Ruin's window.
+  Or ignore the system and make it look like nothing else.
 - 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
   Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.
-- 🌍 **Real text.** Shaped text in any script, right-to-left pages from the same style sheet, MSDF text that
-  stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
-- ✨ **The good stuff.** Backdrop blur, filters, 3D transforms, border images, SVG, Lottie, gradients, custom
-  GPU effects written in Rust and set from CSS, docking, virtualized tables of 100,000 rows, and drag and drop.
-- 🔍 **An inspector built in.** Press Ctrl+Shift+W in any Ruin window, including one inside a game, to pick an
-  element and see its box, the line of markup or code that made it, its cascade and its animations.
+- 🌍 **Real text.** Shaped text in any script, right-to-left pages from the same style sheet, color emoji, math, MSDF
+  text that stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
+- ✨ **The good stuff.** Backdrop blur, filters, 3D transforms and 3D views, border images, SVG, Lottie, gradients,
+  custom GPU effects written in Rust and set from CSS, docking, virtualized tables of 100,000 rows, and drag and drop.
+- 🔍 **An inspector and a frame debugger built in.** Press Ctrl+Shift+W in a Ruin window, or inside your game in any of
+  the engines above, to pick an element and see its styles, its animations and the line of markup or code that made it.
+  Record the frames around a hitch and step back through them to see what each one cost, or capture one and play it back
+  draw by draw. A small performance overlay shows the last 120 frames and names the element behind the latest rebuild,
+  and `ruin capture` reads a saved frame or recording later ([how](docs/inspector.md)).
 
 ## See it in action
 
@@ -356,9 +387,8 @@ Tests can say that Ruin works somewhere, but not whether it's any good there. So
 | Embedded Linux device | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Embedded%20Linux%20device&place=Embedded%20Linux%20device) |
 
 Each account counts once per place, with its newest rating, for six months.
-[Read what people said](https://github.com/Azazel-Labs/Ruin/issues?q=label%3Arating), good and bad. Android apps aren't
-listed yet because Ruin has only run in an emulator, and iOS apps because it can't start in one, though it does run in a
-phone's browser.
+[Read what people said](https://github.com/Azazel-Labs/Ruin/issues?q=label%3Arating), good and bad. Phone apps
+aren't listed yet because Ruin's have only run in an emulator and a simulator, though it does run in a phone's browser.
 
 ## Fast and measured
 
