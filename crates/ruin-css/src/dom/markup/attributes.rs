@@ -162,6 +162,14 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "touch-dead-zone",
         "How far from its middle a stick starts, from 0 to 0.9 of its way; `0.1` when it's left out",
     ),
+    (
+        "touch-curve",
+        "What how far a stick is out is raised to, from 1 (as far as the thumb is) to 4: `2` moves finer near its middle",
+    ),
+    (
+        "touch-lock",
+        "A stick let go of far over its top stays there, straight up, until it's touched again: a run that needs no thumb",
+    ),
     ("touch-axis", "`x` or `y`: a stick that goes one way only"),
     ("touch-ways", "`4`: a d-pad without diagonals; `8` when it's left out"),
     (

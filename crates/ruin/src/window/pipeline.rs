@@ -33,6 +33,9 @@ pub(crate) enum HostEvent {
     /// Where the page's controls are now, for UIKit, which only the window's thread may ask.
     #[cfg(target_os = "ios")]
     Controls(Vec<crate::window::hover::Control>),
+    /// A finger pressed a touch control: the phone's motor ticks, which is UIKit's too.
+    #[cfg(target_os = "ios")]
+    Tick,
     /// Which opening of a window of its own the inspector wants, if any: see
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
@@ -434,6 +437,8 @@ impl ApplicationHandler<HostEvent> for Piped {
             }
             #[cfg(target_os = "ios")]
             HostEvent::Controls(controls) => self.heard.controls(&controls),
+            #[cfg(target_os = "ios")]
+            HostEvent::Tick => crate::window::uikit::tick(),
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {
                 let told = crate::window::inspector::window::settle(

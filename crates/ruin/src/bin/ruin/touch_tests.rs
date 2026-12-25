@@ -249,3 +249,56 @@ fn it_fits_a_phone_held_upright() {
         assert!(r.x >= 0.0 && r.x + r.w <= view.width, "{id} is off the screen: {r:?}");
     }
 }
+
+#[test]
+fn a_run_locks_and_the_other_thumb_steers_it() {
+    let mut page = Page::new(VIEW);
+    page.down(1, (120.0, 290.0));
+    page.to(1, (124.0, 160.0));
+    page.up(1, (124.0, 160.0));
+    page.wait(0.3);
+    let from = page.eye();
+    page.wait(0.5);
+    assert!(page.eye()[2] < from[2] - 3.5, "it runs with no thumb on it");
+    page.picture("run");
+    page.down(2, (600.0, 160.0));
+    page.to(2, (400.0, 160.0));
+    page.up(2, (400.0, 160.0));
+    let turned = page.eye();
+    page.wait(0.3);
+    assert!(
+        (page.eye()[0] - turned[0]).abs() > 1.0,
+        "the way it looks is the way it runs"
+    );
+    page.down(1, (120.0, 290.0));
+    page.up(1, (120.0, 290.0));
+    page.wait(0.1);
+    let still = page.eye();
+    page.wait(0.2);
+    assert_eq!(page.eye(), still, "a touch stops it");
+}
+
+#[test]
+fn a_gamepad_puts_the_controls_away_and_a_thumb_brings_them_back() {
+    let mut page = Page::new(VIEW);
+    let shown = |page: &mut Page, name: &str| {
+        page.wait(0.4);
+        page.picture(name);
+        let frame = page.doc.frame(page.view);
+        page.doc.render(&frame, 1.0).pixels
+    };
+    let before = shown(&mut page, "rest");
+    for down in [true, false] {
+        let button = ruin::PadButton::South;
+        page.doc.input(User::FIRST, Input::Pad { button, down });
+    }
+    assert!(page.doc.touch_away());
+    let away = shown(&mut page, "away");
+    // The jump button's icon, drawn over the yard.
+    let (x, y) = page.middle("jump");
+    let at = (y as usize * VIEW.width as usize + x as usize) * 4;
+    assert_ne!(before[at..at + 3], away[at..at + 3]);
+    page.down(1, (120.0, 290.0));
+    assert!(!page.doc.touch_away());
+    page.up(1, (120.0, 290.0));
+}

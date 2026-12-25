@@ -218,7 +218,12 @@ impl TouchDemo {
         (x, y) = (x / long, y / long);
         let (sin, cos) = self.yaw.to_radians().sin_cos();
         let go = [x * cos + y * sin, 0.0, -x * sin + y * cos];
-        let speed = if pad.is_down(PadButton::West) { RUN } else { WALK };
+        let locked = self.controls.is_some_and(|n| doc.has_custom_state(n, "locked"));
+        let speed = if locked || pad.is_down(PadButton::West) {
+            RUN
+        } else {
+            WALK
+        };
         self.at = add(self.at, times(go, speed * dt));
         if x.hypot(y) > 0.01 {
             let to = (-go[0]).atan2(-go[2]).to_degrees();

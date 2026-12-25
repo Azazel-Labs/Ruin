@@ -114,6 +114,9 @@ pub struct Options {
     /// Windows, macOS and Linux. Each is a player of its own by default; a game for one player wants
     /// [`Gamepads::OnePlayer`]. [`Gamepads::Off`] for an app that reads them itself.
     pub gamepads: Gamepads,
+    /// Tick a phone's motor as a finger presses one of the page's touch controls (its `touch-control` elements), as
+    /// the phone's own keys do, if the user has that on: iOS and Android. On by default.
+    pub touch_haptics: bool,
     /// How that keyboard lays out its letters (see [`Document::set_keyboard_layout`]).
     pub keyboard_layout: KeyboardLayout,
     /// Run the page on a thread of its own and draw on another, leaving the window's thread only its events
@@ -239,6 +242,7 @@ impl Default for Options {
             system_fonts: false,
             on_screen_keyboard: false,
             gamepads: Gamepads::default(),
+            touch_haptics: true,
             keyboard_layout: KeyboardLayout::Qwerty,
             threads: true,
             event_driven: false,
@@ -1095,6 +1099,8 @@ impl ApplicationHandler<HostEvent> for App {
             HostEvent::News => {}
             #[cfg(target_os = "ios")]
             HostEvent::Controls(controls) => self.heard.controls(&controls),
+            #[cfg(target_os = "ios")]
+            HostEvent::Tick => uikit::tick(),
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(_) => {}

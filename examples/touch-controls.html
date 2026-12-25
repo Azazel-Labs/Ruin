@@ -93,7 +93,8 @@
   <div id="world"></div>
   <!-- The area to look around in comes first, so that what's over it is touched before it. -->
   <div id="look" touch-control="look gestures"></div>
-  <div id="move" touch-control="left-stick" touch-origin="floating"></div>
+  <!-- Let go of far above where it went down, it stays: a run that needs no thumb. -->
+  <div id="move" touch-control="left-stick" touch-origin="floating" touch-curve="1.4" touch-lock></div>
   <div class="thumb">
     <button id="run" touch-control="west" touch-toggle aria-label="Run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l7 7-7 7M13 5l7 7-7 7"/></svg></button>
     <button id="jump" touch-control="south" aria-label="Jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button>
@@ -103,7 +104,7 @@
 
   <div class="aim" id="aim"></div>
   <div class="score"><span><i></i><b id="gems">0</b></span><span class="hits"><i></i><b id="hits">0</b></span></div>
-  <div class="tip" id="tip">Left thumb moves, right thumb looks. Pinch to zoom, double tap to look ahead.</div>
+  <div class="tip" id="tip">Left thumb moves, and far up locks a run. Right thumb looks. Pinch to zoom.</div>
 
   <div class="menu">
     <div class="card">
