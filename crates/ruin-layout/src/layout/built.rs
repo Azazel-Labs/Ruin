@@ -874,6 +874,23 @@ impl boxes::Measure for Measurer<'_> {
         }
     }
 
+    fn floats(&mut self, kind: Kind) -> Option<Arc<[u32]>> {
+        self.of(kind)?.0.floats.clone()
+    }
+
+    fn line_at(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        at: usize,
+    ) -> Option<LineAt> {
+        let (leaf, engine) = self.of(kind)?;
+        leaf.set_boxes(boxes);
+        Some(leaf.line_at(engine, width, bands, at))
+    }
+
     fn clear_bands(&mut self, kind: Kind) {
         if let Some((leaf, _)) = self.of(kind) {
             leaf.bands = None;

@@ -24,14 +24,25 @@ impl Document {
                 index: &index,
                 source: self.page,
                 viewport: (viewport.width, viewport.height),
-                fonts: Some(&mut |s| self.measured(s)),
+                fonts: Some(&mut self.measurer()),
             },
             node,
         )
     }
 
-    /// What the live frame found the units of the font `style` chooses to be.
-    pub(crate) fn measured(&self, style: &ComputedStyle) -> FontUnits {
+    /// The units of the font a style chooses, for a replay: what the live frame found them to be, or for a font it
+    /// hasn't measured, before the first update or after a pending change, measured apart from the page, which is only
+    /// read here.
+    pub(crate) fn measurer(&self) -> impl FnMut(&ComputedStyle) -> FontUnits + '_ {
+        let mut engine = None;
+        move |s| {
+            let live = self.measured(s);
+            live.unwrap_or_else(|| engine.get_or_insert_with(|| self.engine.alike()).font_units(s))
+        }
+    }
+
+    /// What the live frame found the units of the font `style` chooses to be, if something in it has that font.
+    fn measured(&self, style: &ComputedStyle) -> Option<FontUnits> {
         let same = |s: &&ComputedStyle| {
             s.font_family == style.font_family
                 && s.font_weight == style.font_weight
@@ -39,14 +50,12 @@ impl Document {
                 && s.font_size == style.font_size
                 && s.font_control == style.font_control
         };
-        let Some((frame, _)) = &self.current else {
-            return FontUnits::DEFAULT;
-        };
+        let (frame, _) = self.current.as_ref()?;
         let mut styles = self
             .tree
             .descendants(self.tree.root())
             .filter_map(|n| frame.styles.get(n));
-        styles.find(same).map_or(FontUnits::DEFAULT, |s| s.font_units())
+        styles.find(same).map(|s| s.font_units())
     }
 }
 

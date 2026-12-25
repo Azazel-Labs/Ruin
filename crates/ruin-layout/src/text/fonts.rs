@@ -9,6 +9,19 @@ use crate::style::computed::{FontControls, FontSizeAdjust};
 pub(super) const OPTICAL_SIZE: f32 = 17.0;
 
 impl TextEngine {
+    /// An engine that chooses fonts as this one does, sharing their data, with nothing shaped yet: for measuring where
+    /// this one is only to be read.
+    #[doc(hidden)]
+    pub fn alike(&self) -> TextEngine {
+        TextEngine {
+            faces: self.faces.clone(),
+            system_fonts: self.system_fonts,
+            looked_up: self.looked_up.clone(),
+            installed: self.installed,
+            ..TextEngine::new()
+        }
+    }
+
     /// Registers a font file under a family name. Returns its face index, or `None` if it isn't a font.
     pub fn add_face(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> Option<usize> {
         self.add_face_for(family, data, info, &[])

@@ -1,0 +1,1 @@
+A float after some text goes beside the line it's met in, as in browsers, in an inline element such as a `<b>` or a link too. It used to end the line, with the text after it on a new one, and in an inline element it wasn't floated at all. A box as wide as its content has room for the text and the floats beside it.
