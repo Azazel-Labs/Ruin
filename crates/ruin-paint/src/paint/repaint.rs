@@ -94,6 +94,9 @@ pub fn patch(
     // with it from outside it: they're patched with it.
     let held_nodes = inline_held(tree, layout, styles, nodes);
     let nodes = held_nodes.as_deref().unwrap_or(nodes);
+    // A table draws the borders its cells share.
+    let table_nodes = tables::bordered_tables(tree, layout, nodes);
+    let nodes = table_nodes.as_deref().unwrap_or(nodes);
     let changed = Changed {
         nodes,
         recolored,
@@ -554,7 +557,7 @@ pub(crate) fn patch_with(
         }
         // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
         if !b.patch_clip_path(list, bc, &outer, style, edits)
-            || bc.clip().is_some() != style.clips()
+            || bc.clip().is_some() != tables::clips(layout, &layout.boxes[i], style)
             || bc.clip().is_some_and(|c| {
                 // Along shaped corners that move, it's clipped to where they are now.
                 let clip = b.overflow_clip(&outer, style);

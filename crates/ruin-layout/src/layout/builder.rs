@@ -69,6 +69,7 @@ pub(crate) struct Replaced {
     pub(crate) button: Option<Atom>,
     pub(crate) select: Option<Atom>,
     pub(crate) ruin_text: Option<Atom>,
+    pub(crate) spans: SpanNames,
     /// The width of a classic scrollbar, which `overflow: scroll` boxes keep room for (see
     /// [`Layouter::set_scrollbar_width`](crate::layout::Layouter::set_scrollbar_width)).
     pub(crate) scrollbar: f32,
@@ -91,6 +92,7 @@ impl Replaced {
             button: atoms.get("button"),
             select: atoms.get("select"),
             ruin_text: atoms.get("ruin-text"),
+            spans: SpanNames::new(atoms),
             scrollbar,
         }
     }
@@ -272,6 +274,11 @@ impl Replaced {
             || self.control_width(tree, node).is_some()
     }
 
+    /// What part of a table `node` is, if it's one: not a replaced element or a field, whatever its display.
+    pub(crate) fn table_part(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<Part> {
+        part_of(tree, styles, node).filter(|_| !self.is(tree, node) && !self.is_input(tree, node))
+    }
+
     pub(crate) fn is(&self, tree: &Tree, node: NodeId) -> bool {
         tree.element(node).is_some_and(|e| {
             Some(e.tag) == self.canvas
@@ -432,12 +439,14 @@ impl Builder<'_> {
             self.built.marked.push(node.index() as u32);
         }
         let inline_runs = style.display.lays_out_text();
+        let part = self.replaced.table_part(self.tree, self.styles, node);
+        let holds_cells = part.is_some_and(Part::holds_parts);
         let place = flex_place(style).filter(|_| !self.built.plain_flex);
         let base = self.kids.len();
         let mut run: Option<(NodeId, NodeId)> = None;
         let mut blocks = false;
         for child in self.tree.rendered(node) {
-            if replaced {
+            if replaced || part == Some(Part::Column) {
                 break;
             }
             let child_style = self.styles.get(child);
@@ -447,7 +456,7 @@ impl Builder<'_> {
             let is_text = matches!(&self.tree.node(child).kind, NodeKind::Text(_));
             // A float is never part of a text run: floating makes a box block-level. A replaced element made
             // inline is, as an inline box.
-            let is_inline = child_style.is_some_and(joins_runs);
+            let is_inline = child_style.is_some_and(|s| self.replaced.joins_runs(self.tree, child, s));
             if is_text || (is_inline && inline_runs && !self.holds_blocks(child)) {
                 run = Some((run.map_or(child, |r| r.0), child));
                 continue;
@@ -485,6 +494,7 @@ impl Builder<'_> {
         let texts = true;
         if !blocks
             && texts
+            && !holds_cells
             && (inline_runs || place.is_some())
             && visible
             && frag.columns.is_none()
@@ -495,12 +505,13 @@ impl Builder<'_> {
             let samples = self.styles.layout_samples.of(node);
             // So has a form control's, whose width is its element's.
             let control = self.replaced.control_width(self.tree, node).is_some();
-            let (styled, key) = match self.liked(style).filter(|_| samples.is_empty() && !control) {
+            let (styled, key) = match self.liked(style, part).filter(|_| samples.is_empty() && !control) {
                 Some(like) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
                     self.replaced.gutters(style, &mut ts);
                     self.replaced.control_size(self.tree, node, style, &mut ts);
+                    self.fit_part(node, part, style, &ctx, &mut ts);
                     let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                     self.built
                         .boxes
@@ -520,6 +531,7 @@ impl Builder<'_> {
             }
             // Its inline boxes add leaves of their own after it.
             self.objects(n);
+            self.set_part(n, node, part, style, &ctx);
             if let Some(style) = key {
                 self.remember(style, n);
             }
@@ -528,7 +540,7 @@ impl Builder<'_> {
                 info.display = Some(style.display);
                 info.marker_position = style.marker;
                 info.white_space = Some(style.white_space);
-                info.floated = style.float != Float::None;
+                info.floated = lifted_out(style);
                 info.text_box_trim = style.text_box.trim;
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
                 self.built.vertical |= style.writing_mode.is_vertical();
@@ -543,6 +555,7 @@ impl Builder<'_> {
             return Some(n);
         }
         self.flush(node, run.take());
+        self.table_kids(style, part, base);
 
         let strut = self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
         // An empty field's text box is a line of its text tall, on that line's baseline, as with text in it: emptying
@@ -552,7 +565,7 @@ impl Builder<'_> {
         let strut = strut || blank_field;
         let sized =
             self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
-        let n = match self.liked(style).filter(|_| !sized) {
+        let n = match self.liked(style, part).filter(|_| !sized) {
             Some(like) => self
                 .built
                 .boxes
@@ -561,6 +574,7 @@ impl Builder<'_> {
                 let mut ts = self.replaced.style(self.tree, node, self.styles, style, &ctx, &mut rel);
                 self.replaced
                     .control_baseline(self.tree, node, style, self.engine, &mut ts);
+                self.fit_part(node, part, style, &ctx, &mut ts);
                 let above = strut
                     .then(|| markers::empty_strut(style, self.engine, &mut ts))
                     .flatten();
@@ -583,12 +597,13 @@ impl Builder<'_> {
             }
         };
         self.kids.truncate(base);
+        self.set_part(n, node, part, style, &ctx);
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.flow = Some(n);
             info.display = Some(style.display);
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
-            info.floated = style.float != Float::None;
+            info.floated = lifted_out(style);
             info.text_box_trim = style.text_box.trim;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             self.built.vertical |= style.writing_mode.is_vertical();
@@ -606,6 +621,10 @@ impl Builder<'_> {
     /// Turns a run of inline content into an anonymous text leaf, unless it is only collapsible whitespace.
     pub(crate) fn flush(&mut self, owner: NodeId, run: Option<(NodeId, NodeId)>) {
         let Some(run) = run else { return };
+        // Between a table's parts, white space is dropped however it's kept in text.
+        if self.styles.get(owner).is_some_and(|s| s.display.holds_cells()) && self.only_space(run) {
+            return;
+        }
         let Some(c) = self.leaf_content(owner, run) else {
             return;
         };
@@ -627,9 +646,12 @@ impl Builder<'_> {
         let mut objects = std::mem::take(&mut self.scratch.objects);
         let base = self.kids.len();
         for &o in &objects {
-            if let Some(k) = self.element(o) {
-                self.kids.push(k);
-            }
+            let k = if self.stray_part(o) {
+                self.inline_table(o)
+            } else {
+                self.element(o)
+            };
+            self.kids.extend(k);
         }
         self.built.boxes.set_children(n, &self.kids[base..]);
         self.kids.truncate(base);
@@ -637,10 +659,12 @@ impl Builder<'_> {
         self.scratch.objects = objects;
     }
 
-    /// A box styled from computed style `style` before, when its lengths were all absolute.
-    pub(crate) fn liked(&self, style: &ComputedStyle) -> Option<crate::flow::NodeId> {
+    /// A box styled from computed style `style` before, when its lengths were all absolute, that's the same `part` of a
+    /// table, if any.
+    pub(crate) fn liked(&self, style: &ComputedStyle, part: Option<Part>) -> Option<crate::flow::NodeId> {
         let key = std::ptr::from_ref(style) as usize;
-        self.like.iter().flatten().find(|(k, _)| *k == key).map(|&(_, n)| n)
+        let (_, n) = self.like.iter().flatten().find(|(k, _)| *k == key)?;
+        (self.built.boxes.part(*n) == part).then_some(*n)
     }
 
     /// Remembers that box `n` was styled from computed style `style` alone.
@@ -714,7 +738,8 @@ impl Builder<'_> {
             NodeKind::Text(_) => true,
             NodeKind::Element(_) => {
                 let inline_runs = self.styles.get(owner).is_some_and(|s| s.display.lays_out_text());
-                inline_runs && self.styles.get(node).is_some_and(joins_runs) && !self.holds_blocks(node)
+                let joins = |s| self.replaced.joins_runs(self.tree, node, s);
+                inline_runs && self.styles.get(node).is_some_and(joins) && !self.holds_blocks(node)
             }
             NodeKind::Document => false,
         }
@@ -734,7 +759,9 @@ impl Builder<'_> {
         self.tree.rendered(node).any(|child| match &self.tree.node(child).kind {
             NodeKind::Element(e) => match self.styles.get(child) {
                 Some(s) if s.display == Display::None || Some(e.tag) == self.br => false,
-                Some(s) if !joins_runs(s) => true,
+                // Those are in an inline table there.
+                Some(_) if self.stray_part(child) => false,
+                Some(s) if !self.replaced.joins_runs(self.tree, child, s) => true,
                 Some(_) => self.holds_blocks(child),
                 None => false,
             },
@@ -947,10 +974,11 @@ impl Builder<'_> {
             info.display = Some(style.display);
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
-            info.floated = style.float != Float::None;
+            info.floated = lifted_out(style);
         }
-        // What's in an inline box is its own, not the text's, as is a replaced element's.
+        // What's in an inline box is its own, not the text's, as is a replaced element's, and a table's part.
         if style.display == Display::None
+            || self.stray_part(node)
             || style.display.is_inline_box()
             || Some(e.tag) == self.br
             || self.replaced.is(self.tree, node)
@@ -1030,8 +1058,19 @@ impl Builder<'_> {
                 if before != 0.0 {
                     b.edge(false, before);
                 }
-                for child in self.tree.rendered(node) {
-                    self.inline(child, node, b);
+                let mut next = self.tree.rendered(node).next();
+                while let Some(child) = next {
+                    let mut last = child;
+                    if self.stray_part(child) {
+                        // An anonymous inline table, of these and those after them.
+                        last = self.strays_after(child);
+                        let mut s = self.run_style(node, style);
+                        s.0.align = b.align;
+                        b.inline_box(child, s);
+                    } else {
+                        self.inline(child, node, b);
+                    }
+                    next = self.tree.next_rendered(last);
                 }
                 if after != 0.0 {
                     b.edge(true, after);

@@ -216,6 +216,8 @@ pub(crate) fn determine_content_based_container_width(
             .margin
             .resolve_or_zero(Some(0.0), |val, basis| tree.calc(val, basis))
             .horizontal_axis_sum();
+        // A table is as wide as its columns need whatever width it has, which it works out itself.
+        let known_dimensions = if item.is_table { Size::NONE } else { known_dimensions };
         let width = known_dimensions.width.unwrap_or_else(|| {
             let item_available_width =
                 match resolve_sizing_keyword(item.size_style.width, None, None, |val, basis| tree.calc(val, basis)) {

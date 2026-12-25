@@ -19,6 +19,7 @@ mod rebase;
 mod ruby;
 mod snap;
 mod svg;
+mod table;
 mod text_box;
 mod text_spacing;
 mod transforms;
@@ -45,6 +46,7 @@ pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
     PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
+pub use table::{CaptionSide, TableStyle};
 pub use text_box::{TextBox, TextBoxEdge, TextBoxTrim, TextEdge};
 pub use text_spacing::{
     Hyphens, LineBreak, OverflowWrap, TabSize, TextAlignLast, TextJustify, TextSpacing, TextWrapStyle, WhiteSpace,
@@ -102,6 +104,23 @@ pub enum Display {
     /// `ruin::layout::custom`), named by [`ComputedStyle::layout_name`]. Each child is an item, as a flex
     /// container's are. Until a layout of that name is defined it lays them out as `flow-root` does.
     Layout,
+    /// `table`: a block that lays its rows' cells out in columns, as wide as they need.
+    Table,
+    /// `inline-table`: a table in a line of text, on its first row's baseline.
+    InlineTable,
+    TableRow,
+    /// `table-cell`: laid out inside as a `flow-root` is.
+    TableCell,
+    /// `table-row-group`, as `tbody` is.
+    TableRowGroup,
+    /// `table-header-group`, as `thead` is: the first is the table's first rows wherever it's written.
+    TableHeaderGroup,
+    /// `table-footer-group`, as `tfoot` is: the first is the table's last rows wherever it's written.
+    TableFooterGroup,
+    TableColumn,
+    TableColumnGroup,
+    /// `table-caption`: over or under its table (`caption-side`), laid out inside as a `flow-root` is.
+    TableCaption,
 }
 
 impl Display {
@@ -125,6 +144,22 @@ impl Display {
                 | Display::InlineListItemFlowRoot
                 | Display::Ruby
                 | Display::InlineMath
+                | Display::InlineTable
+        )
+    }
+
+    /// Whether it's a part of a table (`table-row`, `table-cell`, `table-caption` and the rest), and not a table itself.
+    pub fn is_table_part(self) -> bool {
+        matches!(
+            self,
+            Display::TableRow
+                | Display::TableCell
+                | Display::TableRowGroup
+                | Display::TableHeaderGroup
+                | Display::TableFooterGroup
+                | Display::TableColumn
+                | Display::TableColumnGroup
+                | Display::TableCaption
         )
     }
 
@@ -139,18 +174,32 @@ impl Display {
             Display::InlineListItem => Display::Inline,
             Display::RubyText => Display::FlowRoot,
             Display::InlineMath => Display::Math,
+            Display::InlineTable => Display::Table,
+            Display::TableCell | Display::TableCaption => Display::FlowRoot,
             d => d,
         }
     }
 
+    /// Whether it's a table, a row or a row group, which hold cells (or what they need for their children to be in one).
+    pub fn holds_cells(self) -> bool {
+        matches!(
+            self.inner(),
+            Display::Table
+                | Display::TableRow
+                | Display::TableRowGroup
+                | Display::TableHeaderGroup
+                | Display::TableFooterGroup
+        )
+    }
+
     /// Whether it lays its children out as lines of text, with its inline children in them: a block (or the
-    /// block an inline box is inside), an inline element, a ruby, whose bases are text, or an element of a formula,
-    /// whose text is an operator's or a word's.
+    /// block an inline box is inside), an inline element, a ruby, whose bases are text, an element of a formula,
+    /// whose text is an operator's or a word's, or a table, a row or a row group, which puts text in cells.
     pub fn lays_out_text(self) -> bool {
         matches!(
             self.inner(),
             Display::Block | Display::FlowRoot | Display::Inline | Display::Ruby | Display::Math
-        )
+        ) || self.holds_cells()
     }
 }
 
@@ -323,6 +372,10 @@ pub enum GridAutoFlow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BorderStyle {
     None,
+    /// As `None`, but in a table whose cells share borders it wins over the other borders on its edge. Only a
+    /// declaration has it: a computed style has `None`, and [`TableStyle::hidden_borders`] says which sides
+    /// were `hidden`.
+    Hidden,
     Solid,
     Dashed,
     /// Round dots as wide as the border, about a dot apart.
@@ -561,6 +614,8 @@ pub enum TextOverflow {
 pub enum Visibility {
     Visible,
     Hidden,
+    /// As `Hidden`, but a table's row, row group, column or column group takes no room either.
+    Collapse,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -912,6 +967,8 @@ pub struct ComputedStyle {
     pub user_select: UserSelect,
     /// `ruby-position`, `ruby-align` and `ruby-merge` (inherited).
     pub ruby: Ruby,
+    /// The table properties, once one is set: [`ComputedStyle::table`] has them.
+    pub table_style: Option<Arc<TableStyle>>,
     /// `math-style`, `math-shift` and `math-depth` (inherited).
     pub math: Math,
     /// `text-box-trim` (not inherited) and `text-box-edge` (inherited).
@@ -1225,6 +1282,7 @@ impl ComputedStyle {
             navigation_inherit: 0,
             user_select: UserSelect::Text,
             ruby: Ruby::default(),
+            table_style: None,
             math: Math::default(),
             spacing: None,
             text_box: TextBox::default(),
@@ -1296,6 +1354,7 @@ impl ComputedStyle {
             pointer_events: parent.pointer_events,
             user_select: parent.user_select,
             ruby: parent.ruby,
+            table_style: table::inherited(&parent.table_style),
             math: parent.math.inherited(),
             spacing: parent.spacing.clone(),
             text_box: parent.text_box.inherited(),

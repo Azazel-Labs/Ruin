@@ -155,7 +155,7 @@ impl<'a> Builder<'a> {
             );
             index.boxes[i] = bc;
         }
-        let clip = style.clips();
+        let clip = tables::clips(self.layout, b, style);
         if clip {
             if let Some(index) = &mut self.index {
                 let bc = &mut index.boxes[i];
@@ -497,6 +497,10 @@ impl<'a> Builder<'a> {
     /// What a box's overflow clips its contents to: its padding box.
     pub(crate) fn overflow_clip(&self, b: &BoxLayout, style: &ComputedStyle) -> Cmd {
         let axes = style.clip_axes();
+        if axes == [false; 2] {
+            // A cell of a table that's cut (see [`clips`]).
+            return RRect::new(b.padding_box(), [0.0; 4]);
+        }
         if axes != [true; 2] {
             // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
             return Cmd::PushClip(RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]));
@@ -521,6 +525,9 @@ impl<'a> Builder<'a> {
             // Most boxes (a paragraph, a row) draw none of it: told apart before their shape is worked out.
             if self.bare(b, style) {
                 return (false, 0);
+            }
+            if let Some(mark) = self.table_mark(b.node) {
+                return (false, self.table_decor(b, style, mark));
             }
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
@@ -625,7 +632,8 @@ impl<'a> Builder<'a> {
             return false;
         }
         if style.visibility != Visibility::Visible {
-            return true;
+            // A hidden table still draws the borders of the cells in it that show.
+            return self.table_mark(node).is_none();
         }
         #[cfg(feature = "math")]
         if let Some(i) = self.layout.box_index(node)
@@ -634,6 +642,7 @@ impl<'a> Builder<'a> {
             return false;
         }
         !by_kind
+            && self.table_mark(node).is_none()
             && column_rule(style, &self.ctx(style)).is_none()
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
             && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
@@ -937,11 +946,12 @@ impl<'a> Builder<'a> {
         tag.is_some() && (tag == self.svg_tag || tag == self.canvas_tag)
     }
 
-    /// A box's outline, if it's visible and has one, and then its effects.
+    /// The borders a table's cells share, a box's outline, if it's visible and has one, and then its effects.
     pub(crate) fn box_outline(&mut self, b: &BoxLayout, style: &ComputedStyle) {
+        self.table_lines(b);
         if style.visibility == Visibility::Visible && style.outline_style != BorderStyle::None {
             let ctx = self.ctx(style);
-            self.outline(style, &ctx, RRect::new(b.rect, radii(style, b.rect, &ctx)));
+            self.outline(style, &ctx, self.decor_shape(b, style, &ctx));
         }
         if style.effect.is_some() && style.visibility == Visibility::Visible && !self.media.effects.is_empty() {
             let ctx = self.ctx(style);
@@ -1097,6 +1107,7 @@ impl<'a> Builder<'a> {
         edges: &BgEdges,
     ) -> usize {
         let padding_shape = shape.inset(border);
+        let border = if edges.bordered { border } else { [0.0; 4] };
         let current = style.color;
         let (clip_out, fill) = self.edge_shapes(node, style, shape, border);
         let shadow_track = self.track(node, Animatable::BoxShadow);
@@ -1145,7 +1156,8 @@ impl<'a> Builder<'a> {
                 paint: Paint::Solid(bg),
             });
         }
-        self.bg_images(&mut plan, node, style, ctx, [shape, fill], now.as_deref());
+        let placed = edges.placed.is_some();
+        self.bg_images(&mut plan, node, style, ctx, ([shape, fill], placed), now.as_deref());
         self.bg_close(&mut plan, node);
         if let Some(k) = shadow_track {
             shadow::animated_shadows(
@@ -1176,6 +1188,9 @@ impl<'a> Builder<'a> {
             });
         }
         let radius_end = self.cmds.len();
+        if !edges.bordered {
+            return radius_end;
+        }
         if self.border_image(style, ctx, shape.rect, border) {
             return radius_end;
         }

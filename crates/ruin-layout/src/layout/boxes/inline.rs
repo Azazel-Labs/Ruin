@@ -53,6 +53,8 @@ impl<M: Measure> View<'_, M> {
             },
         );
         if inputs.run_mode == RunMode::PerformLayout {
+            // In a cell, its table moves them after.
+            self.boxes.forget_shift(n);
             let padding = style.padding.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
             let border = style.border.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
             let width = (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0);
@@ -234,8 +236,9 @@ impl<M: Measure> View<'_, M> {
                 Some((top + size.height - bottom) / 2.0 + below)
             } else if clips {
                 None
-            } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() {
-                // A ruby sits on its bases' baseline and a formula on its own, which their layouts give.
+            } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() || self.boxes.is_table(k) {
+                // A ruby sits on its bases' baseline, a table on its first row's and a formula on its own, which their
+                // layouts give.
                 out.baselines.first
             } else if leaf {
                 // Text in the box: its lines' baselines, past the box's padding and border.

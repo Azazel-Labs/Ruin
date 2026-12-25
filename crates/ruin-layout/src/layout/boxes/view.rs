@@ -22,12 +22,15 @@ impl Boxes {
             self.nodes[index(n)].widths = Widths::None;
             // While there are floats a block in another's formatting context isn't cached (see
             // [`View::child_layout`]), so an empty one says nothing of the boxes holding it; nor does a
-            // multi-column box, whose layouts aren't cached, or a box in a formula, whose root keeps them.
+            // multi-column box, whose layouts aren't cached, a box in a formula, whose root keeps them, or a table,
+            // whose layouts aren't cached when it goes by its cells' baselines.
             if matches!(self.clear_cache(index(n)), crate::flow::ClearState::AlreadyEmpty)
                 && !first
                 && self.floaters == 0
                 && self.multicol(n).is_none()
                 && !self.is_math(n)
+                && !self.placed_by_table(n)
+                && !self.is_table(n)
             {
                 break;
             }
@@ -292,6 +295,7 @@ where
             && inputs.axis == crate::flow::RequestedAxis::Horizontal
             && self.node(n).len == 0
             && self.boxes.style_at(n).display != crate::flow::Display::None
+            && !self.boxes.is_table(n)
         {
             self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
             let kind = self.boxes.nodes[index(n)].kind;
@@ -315,8 +319,10 @@ where
             return self.uncached_layout(n, inputs, block_ctx);
         }
         // A multi-column box lays its children out at other widths as it's measured: laid out, it lays them out
-        // again where they go.
-        if inputs.run_mode == RunMode::PerformLayout && self.boxes.multicol(n).is_some() {
+        // again where they go. So does a table that lays its cells out to find their baselines.
+        if inputs.run_mode == RunMode::PerformLayout
+            && (self.boxes.multicol(n).is_some() || self.boxes.lays_out_measured(n))
+        {
             return self.uncached_layout(n, inputs, block_ctx);
         }
         crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
@@ -341,6 +347,17 @@ where
                 crate::flow::compute_oof_layout(self, n, &mut output);
             }
             return output;
+        }
+        if self.boxes.is_table(n) && self.boxes.style_at(n).display != crate::flow::Display::None {
+            let mut output = self.table_layout(n, inputs);
+            if inputs.run_mode == RunMode::PerformLayout {
+                crate::flow::compute_oof_layout(self, n, &mut output);
+            }
+            return output;
+        }
+        // A cell laid out again has its content at its top until its table moves it.
+        if inputs.run_mode == RunMode::PerformLayout {
+            self.boxes.forget_shift(n);
         }
         let ruby = self.boxes.ruby(n);
         let custom = self.boxes.custom(n);

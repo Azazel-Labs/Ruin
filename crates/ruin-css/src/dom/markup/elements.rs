@@ -262,6 +262,25 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("semantics", "A formula and its annotations: shows its first child"),
     el("annotation", "A formula in another notation, as its TeX: not shown"),
     el("annotation-xml", "A formula in another markup: not shown"),
+    el(
+        "table",
+        "Rows of cells in columns as wide as what's in them (`display: table`). A `tr` right in a `table` stays there: no `tbody` is added around it",
+    ),
+    el("caption", "A `table`'s title, over it or under it (`caption-side`)"),
+    el(
+        "colgroup",
+        "A group of a `table`'s columns, for their widths, borders and backgrounds (`span`)",
+    ),
+    el(
+        "col",
+        "A `table`'s column, or `span` of them, for its width, borders and background",
+    ),
+    el("thead", "A `table`'s header rows, first wherever they're written"),
+    el("tbody", "A `table`'s rows"),
+    el("tfoot", "A `table`'s footer rows, last wherever they're written"),
+    el("tr", "A row of a `table`"),
+    el("th", "A header cell: a `td`, bold and centered"),
+    el("td", "A cell of a `tr` (`colspan`, `rowspan`)"),
     planned("scene", "A Speedline .pvs scene (`src`)", "M5"),
     el(
         "script",

@@ -134,6 +134,7 @@ mod svg_animation;
 mod svg_hit;
 mod svg_images;
 mod symbols;
+mod tables;
 mod text_box;
 mod text_decor;
 mod text_fill;

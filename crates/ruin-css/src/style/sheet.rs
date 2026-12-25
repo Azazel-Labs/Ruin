@@ -1256,7 +1256,7 @@ mod tests {
 
     #[test]
     fn keeps_going_past_mistakes() {
-        let css = "@media (x) { a { color: red } }\na { colr: red; width: banana; table-layout: fixed; color: blue !important }\np || q { color: red }\nb { margin: 0 }";
+        let css = "@media (x) { a { color: red } }\na { colr: red; width: banana; -webkit-box-orient: vertical; color: blue !important }\np || q { color: red }\nb { margin: 0 }";
         let (s, d) = sheet(css);
         assert_eq!(
             codes(&d),
@@ -1280,11 +1280,9 @@ mod tests {
     /// CSS that's right but that Ruin doesn't support yet is a warning, never called unknown or taken for a typo.
     #[test]
     fn css_ruin_doesnt_support_yet_isnt_unknown() {
-        let (s, d) =
-            sheet("a { border-spacing: 2px; shape-rendering: auto; font-synthesis-position: none; color: red }");
+        let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; font-synthesis-position: none; color: red }");
         assert_eq!(codes(&d), ["unsupported-property"; 3]);
         assert!(d.iter().all(|d| d.severity == crate::dom::Severity::Warning), "{d:?}");
-        assert!(d[0].help.as_deref().unwrap().contains("display: grid"), "{d:?}");
         assert!(
             !d.iter().any(|d| d.help.as_deref().unwrap().contains("did you mean")),
             "{d:?}"
@@ -1312,9 +1310,12 @@ mod tests {
             !d.iter().any(|d| d.help.as_deref().unwrap().contains("did you mean")),
             "{d:?}"
         );
-        let (_, d) = sheet("a { display: table-cell } b { display: contents } c { display: -moz-box }");
+        let (_, d) = sheet("a { display: block flex } b { display: contents } c { display: -moz-box }");
         assert_eq!(codes(&d), ["unsupported-value"; 3]);
-        assert_eq!(d[0].help.as_deref(), Some("tables aren't supported; use display: grid"));
+        assert_eq!(
+            d[0].help.as_deref(),
+            Some("this display combination is not implemented")
+        );
     }
 
     #[test]

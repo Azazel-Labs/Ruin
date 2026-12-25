@@ -591,6 +591,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let c = SHAPED_CORNERS.iter().position(|n| *n == name).unwrap_or(0);
             push(out, Decl::CornerShape(c, CornerShape::parse(i).ok_or(None)?));
         }
+        "border-collapse" | "border-spacing" | "caption-side" | "empty-cells" | "table-layout" => {
+            tables::parse(name, i, out)?
+        }
         _ if name.starts_with("border-") && name.ends_with("-radius") => {
             let corner = match &name[7..name.len() - 7] {
                 "top-left" => 0,
@@ -1143,6 +1146,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::LineHeight(v));
         }
+        // The user agent's, for a `th`.
+        "text-align" if i.eat_ident("-ruin-heading") => push(out, Decl::TextAlignHeading),
         "text-align" => push(
             out,
             Decl::TextAlign(
@@ -1465,7 +1470,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "visibility" => push(
             out,
             Decl::Visibility(
-                kw!("visible" => Visibility::Visible, "hidden" => Visibility::Hidden, "collapse" => Visibility::Hidden),
+                kw!("visible" => Visibility::Visible, "hidden" => Visibility::Hidden, "collapse" => Visibility::Collapse),
             ),
         ),
         "cursor" => push(out, Decl::Cursor(lowercase(i.ident().ok_or(None)?).to_string().into())),

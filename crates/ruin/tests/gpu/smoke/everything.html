@@ -750,5 +750,21 @@ html { view-transition-name: none; }
 <div class="t" id="lighter" data-color="4 4 #550033; c #552277"><i></i></div>
 <div class="t" id="travels" data-color="15 20 #00aa00; 65 50 #ffffff"><i></i></div>
 <!-- @starting-style, transition: layout, plus-lighter and view transitions: end -->
+<!-- tables: start -->
+<style>
+#table table { border-spacing: 4px; }
+#table td { padding: 0; background: #00aa00; }
+#table tr.away { visibility: collapse; }
+#table .away td { background: #f00; }
+#table i { display: block; height: 20px; }
+#table caption { caption-side: bottom; height: 10px; background: #0000ff; }
+#shared table { border-collapse: collapse; border: 4px solid #00aa00; }
+#shared td { padding: 0; border: 2px solid #f00; }
+#shared tr + tr td { border: 4px solid #0000ff; }
+#shared i { display: block; width: 30px; height: 20px; }
+</style>
+<div class="t" id="table"><table data-size="62 60" data-at="0 0" data-color="2 30 #ffffff; 26 10 #ffffff; 30 26 #ffffff"><caption data-size="62 10" data-at="0 50" data-color="c #0000ff"></caption><tr data-at="4 4"><td data-size="20 20" data-at="0 0" data-color="c #00aa00"><i style="width: 20px"></i></td><td data-size="30 20" data-at="24 0" data-color="c #00aa00"><i style="width: 30px"></i></td></tr><tr class="away"><td><i style="width: 10px"></i></td></tr><tr><td colspan="2" data-size="54 18" data-at="0 0" data-color="c #00aa00"><i style="height: 18px"></i></td></tr></table></div>
+<div class="t" id="shared"><table data-size="38 52" data-color="1 10 #00aa00; 19 1 #00aa00; 19 26 #0000ff; 1 38 #0000ff; 19 50 #0000ff; 19 14 #ffffff"><tr><td data-size="34 24" data-at="0 0"><i></i></td></tr><tr><td data-size="34 24" data-at="0 0"><i></i></td></tr></table></div>
+<!-- tables: end -->
 </body>
 </html>

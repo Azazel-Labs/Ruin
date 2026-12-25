@@ -5,7 +5,7 @@ use crate::style::transition::AnimatedValue;
 fn replacing_feature_queries_rebuilds_layers_animations_and_live_dependencies() {
     let mut doc = Document::from_html("supports.html", "<div id='c'></div>");
     let c = doc.element_by_id("c").unwrap();
-    doc.set_stylesheet("order", "@supports (display:table) {@layer theme, base;}");
+    doc.set_stylesheet("order", "@supports (display:run-in) {@layer theme, base;}");
     doc.set_stylesheet(
         "rules",
         r"
@@ -33,7 +33,7 @@ fn replacing_feature_queries_rebuilds_layers_animations_and_live_dependencies() 
     step(&mut doc, |d| {
         d.set_stylesheet(
             "rules",
-            "@supports (display:table) {#c.changed{width:90px}} #c{width:17px}",
+            "@supports (display:run-in) {#c.changed{width:90px}} #c{width:17px}",
         )
     });
     assert_eq!(doc.element_rect(c).unwrap().w, 17.0);

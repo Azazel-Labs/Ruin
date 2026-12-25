@@ -132,6 +132,7 @@ impl Built {
         }
         let kids = std::mem::take(&mut b.kids);
         built.boxes.set_children(doc, &kids);
+        built.boxes.collapse_tables();
         built.frames(styles);
         built
     }
@@ -149,7 +150,7 @@ impl Built {
                 let k = self.boxes.kids_of(n)[i];
                 let own = match self.boxes.kind(k) {
                     Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
-                    Kind::Text(_) | Kind::Document => f,
+                    Kind::Text(_) | Kind::Document | Kind::Anon => f,
                 };
                 self.boxes.set_frames(k, f, own);
                 stack.push((k, own));
@@ -202,6 +203,7 @@ impl Built {
             if let Some(f) = info.flow {
                 self.dead += 1;
                 self.boxes.forget_anchor(f);
+                self.boxes.set_table(f, None);
             }
             // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
             let (leaf, own_box) = match boxed {
@@ -305,7 +307,7 @@ impl Built {
                     continue;
                 }
                 let child_style = styles.get(child);
-                if inline_runs && child_style.is_some_and(joins_runs) {
+                if inline_runs && child_style.is_some_and(|s| b.replaced.joins_runs(tree, child, s)) {
                     ok = false;
                     break 'parents;
                 }
@@ -318,6 +320,11 @@ impl Built {
                 if let Some(f) = kept.or_else(|| b.element(child)) {
                     kids.push(f);
                 }
+            }
+            // One that needs an anonymous cell or table around its children is made again with the tree.
+            if !b.built.boxes.proper_kids(flow, &kids) {
+                ok = false;
+                break 'parents;
             }
             b.built.boxes.set_children(flow, &kids);
         }
@@ -332,6 +339,7 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
+        self.boxes.collapse_tables();
         self.frames(styles);
         ok
     }
@@ -402,6 +410,8 @@ impl Built {
                     }
                 }
                 self.boxes.set_default_anchor(n, t, style);
+                self.boxes
+                    .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                 self.boxes.set_style(t, ts);
             }
         }
@@ -431,7 +441,7 @@ impl Built {
                             != self.boxes.frag_of(n).columns.is_some()
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
-                        || info.floated != (style.float != Float::None)
+                        || info.floated != lifted_out(style)
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain
@@ -442,7 +452,20 @@ impl Built {
                     {
                         return false;
                     }
+                    let replaced = Replaced::new(atoms, self.scrollbar);
+                    if let Some(t) = info.flow
+                        && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
+                            // In a table it's in an anonymous cell, or out of flow in none.
+                            || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
+                                && self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())))
+                    {
+                        return false;
+                    }
                     if let Some(l) = info.leaf {
+                        // An anonymous table in the text has the direction of the element it's in, which isn't kept.
+                        if self.boxes.holds_anonymous(self.leaves[l as usize].node) {
+                            return false;
+                        }
                         dirty.push(l);
                     }
                     self.moved = true;
@@ -451,7 +474,6 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
-                        let replaced = Replaced::new(atoms, self.scrollbar);
                         let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                         replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
@@ -485,6 +507,8 @@ impl Built {
                             }
                         }
                         self.boxes.set_default_anchor(n, t, style);
+                        self.boxes
+                            .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
                         dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));
@@ -499,6 +523,7 @@ impl Built {
                 NodeKind::Document => return false,
             }
         }
+        self.boxes.collapse_tables();
         dirty.sort_unstable();
         dirty.dedup();
         let mut b = Builder {
@@ -746,6 +771,7 @@ impl Built {
         out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();
+        out.tables.clear();
         flow.clear();
         positioned.clear();
         lifted.clear();
@@ -767,6 +793,7 @@ impl Built {
             was: 0.0,
             depth: 0,
             clipped: false,
+            carried: false,
             cols: None,
             claims: Claims::default(),
             texts: 0,

@@ -25,7 +25,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **Tables:** `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`
 - **Forms:** `field-sizing`, `::file-selector-button`, `::placeholder`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
@@ -183,13 +182,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### Tables (4, 4 everywhere, 0 most, 0 half)
-
-- `border-collapse`: property, **everywhere**
-- `border-spacing`: property, **everywhere**
-- `caption-side`: property, **everywhere**
-- `empty-cells`: property, **everywhere**
 
 ### Forms (24, 3 everywhere, 3 most, 0 half)
 

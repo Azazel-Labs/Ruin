@@ -582,7 +582,19 @@ impl<'a> Builder<'a> {
                         line: line.glyphs.clone(),
                     });
                     let from = self.cmds.len();
-                    let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
+                    let radius_end = self.decorate(
+                        span.node,
+                        style,
+                        &ctx,
+                        shape,
+                        border,
+                        &BgEdges {
+                            padding,
+                            glyphs,
+                            bordered: true,
+                            placed: None,
+                        },
+                    );
                     if let Some(shaped) = Shaped::of(style, shape) {
                         let after = self.cmds.split_off(radius_end);
                         self.reshape(from, &shaped);

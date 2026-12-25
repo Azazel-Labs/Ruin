@@ -37,6 +37,7 @@ impl Builder<'_> {
             || Animatable::CORNER_SHAPES
                 .iter()
                 .any(|&p| self.media.track(b.node, p).is_some())
+            || self.table_mark(b.node).is_some()
             || !matches!(style.mask, MaskValue::None)
             || bc.transform().is_some()
             || self.media.translated(b.node)

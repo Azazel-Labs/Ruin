@@ -556,6 +556,8 @@ struct KnownAtoms {
     replaced: [Option<Atom>; 3],
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
+    /// Tables' attributes, in a document with any.
+    table_hints: Option<Arc<crate::style::table_hints::Names>>,
     /// MathML's, in a document with a `math`.
     math: Option<Arc<crate::style::math::Names>>,
     len: usize,

@@ -21,6 +21,10 @@ use crate::style::computed::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub(crate) struct BgEdges {
     pub(crate) padding: [f32; 4],
     pub(crate) glyphs: Option<SpanGlyphs>,
+    /// Whether it draws its border: a table's cells that share theirs don't.
+    pub(crate) bordered: bool,
+    /// Where its images are placed, when it isn't in the box they're drawn in: a table row's, behind each cell.
+    pub(crate) placed: Option<Rect>,
 }
 
 /// An inline element's glyphs on one line of a text: see [`BgEdges`].
@@ -37,6 +41,8 @@ impl BgEdges {
         BgEdges {
             padding: b.padding,
             glyphs: None,
+            bordered: true,
+            placed: None,
         }
     }
 }
@@ -46,6 +52,8 @@ pub(crate) struct BgPlan<'s> {
     layers: Option<&'s BackgroundLayers>,
     /// The border, padding and content boxes' shapes.
     shapes: [RRect; 3],
+    /// See [`BgEdges::placed`].
+    placed: Option<Rect>,
     /// Where `fixed` layers are placed: the viewport, in the coordinates being drawn in; `None` where they're
     /// placed as `scroll` ones are (under a transform).
     viewport: Option<Rect>,
@@ -91,6 +99,9 @@ impl<'s> BgPlan<'s> {
 
     /// The area layer `k` is placed in (its positioning area).
     pub(crate) fn area(&self, k: usize) -> Rect {
+        if let Some(area) = self.placed {
+            return area;
+        }
         let Some(layers) = self.layers else {
             return self.shapes[1].rect;
         };
@@ -259,6 +270,7 @@ impl<'a> Builder<'a> {
         let mut plan = BgPlan {
             layers,
             shapes: [shape, padding_shape, padding_shape.inset(edges.padding)],
+            placed: edges.placed,
             viewport: None,
             scrolled: None,
             count,

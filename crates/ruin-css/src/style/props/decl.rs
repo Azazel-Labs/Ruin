@@ -208,6 +208,8 @@ pub enum Decl {
     FontStyle(FontStyle),
     LineHeight(LineHeightValue),
     TextAlign(TextAlign),
+    /// A table heading's: centered, unless what it's in is aligned some way.
+    TextAlignHeading,
     Direction(TextDirection),
     WritingMode(WritingMode),
     TextOrientation(TextOrientation),
@@ -280,6 +282,15 @@ pub enum Decl {
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),
+    /// `border-collapse: collapse`.
+    BorderCollapse(bool),
+    /// `border-spacing`, across and down.
+    BorderSpacing(Length, Length),
+    CaptionSide(CaptionSide),
+    /// `empty-cells: hide`.
+    EmptyCells(bool),
+    /// `table-layout: fixed`.
+    TableLayout(bool),
     MathStyle(MathStyle),
     MathShift(MathShift),
     MathDepth(MathDepth),

@@ -14,6 +14,8 @@ pub(crate) enum Kind {
     /// inside the element's padding and border) instead of as a block holding it. Also a flex row whose only
     /// item would be that text (a button's label, say): see [`Place`].
     TextBox(NodeId, u32),
+    /// A cell or a table with no element, around what needs one (see [`boxes::TableBox`]).
+    Anon,
 }
 
 /// Where the text of a flex row with no other items goes in its content box, which is where flex layout would

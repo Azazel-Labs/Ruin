@@ -29,6 +29,9 @@ pub(crate) struct Walk<'a> {
     /// that they don't reach the page's bottom (see [`clips_page`]).
     pub(crate) depth: u32,
     pub(crate) clipped: bool,
+    /// Whether a box that moved holds what's being read out again (see [`Walk::reread`]): something in it that's
+    /// still where it was on the page is elsewhere in that box, which it may be drawn from the corner of.
+    pub(crate) carried: bool,
     /// The multi-column box whose content is being moved into its columns, if one is (see [`Walk::place_in_columns`]).
     pub(crate) cols: Option<Cols>,
     /// Where the next text read out goes in the result's texts. A whole readout writes over the last one's,
@@ -226,6 +229,10 @@ impl Walk<'_> {
         let hoisted = boxes.hoisted_of(node).iter().map(|&k| (k, Read::Hoisted));
         let mine = mine.into_iter().map(|(k, at)| (k, Read::Claimed(at)));
         for (child, from) in in_flow.chain(hoisted).chain(mine) {
+            // A cell of a collapsed column isn't there to be read.
+            if boxes.unseen(child) {
+                continue;
+            }
             let origin = match from {
                 Read::Flow | Read::Hoisted => origin,
                 Read::Claimed(at) => at,
@@ -261,6 +268,17 @@ impl Walk<'_> {
             let kind = boxes.kind(child);
             match kind {
                 Kind::Document => {}
+                // An anonymous cell or table draws nothing itself: what's in it is the box's it's in.
+                Kind::Anon => {
+                    self.cols = placed.cols;
+                    let r = self.collect(child, inner, Holds::Nothing);
+                    for k in r.clone() {
+                        let item = self.out.items[k as usize];
+                        self.flow.push(item);
+                    }
+                    self.out.items.truncate(r.start as usize);
+                    self.cols = outer;
+                }
                 Kind::Text(i) => {
                     self.leaves[i as usize].room = room;
                     // Its lines go into the columns they're in, and its inline boxes into theirs.
@@ -309,6 +327,9 @@ impl Walk<'_> {
                     #[cfg(feature = "math")]
                     if let Some(marks) = boxes.math_marks(child) {
                         self.out.math.push((index as u32, marks.clone()));
+                    }
+                    if let Some(mark) = boxes.table_mark(child) {
+                        self.out.tables.push((index as u32, mark.clone()));
                     }
                     let mut holds_page = false;
                     let items = if let Kind::TextBox(_, leaf) = kind {
@@ -546,7 +567,7 @@ impl Walk<'_> {
             self.reach(rect.bottom() + margin);
         }
         match boxes.kind(node) {
-            Kind::Document => false,
+            Kind::Document | Kind::Anon => false,
             Kind::Text(i) => {
                 let i = i as usize;
                 let Some((index, _)) = self.leaves[i].walked.get() else {
@@ -580,7 +601,8 @@ impl Walk<'_> {
                 if check && !self.clipped && !fixed {
                     self.was = self.was.max(b.rect.bottom() + margin);
                 }
-                if !check && (b.rect != rect || b.border != border || b.padding != padding) {
+                let carries = (b.rect.x, b.rect.y) != (rect.x, rect.y);
+                if !check && (self.carried || b.rect != rect || b.border != border || b.padding != padding) {
                     (b.rect, b.border, b.padding) = (rect, border, padding);
                     moved.push(dom);
                 }
@@ -597,8 +619,22 @@ impl Walk<'_> {
                     (None, None) => {}
                     _ => return false,
                 }
+                match (boxes.table_mark(node), self.out.table_mark_mut(index)) {
+                    (Some(new), Some(old)) => {
+                        if !check && old != new {
+                            *old = new.clone();
+                            if moved.last() != Some(&dom) {
+                                moved.push(dom);
+                            }
+                        }
+                    }
+                    (None, None) => {}
+                    _ => return false,
+                }
                 let back = self.enter(dom);
                 self.clipped |= fixed;
+                let carried = self.carried;
+                self.carried |= carries;
                 let ok = if let Kind::TextBox(_, leaf) = boxes.kind(node) {
                     let leaf = leaf as usize;
                     let at = self.out.boxes[index].children.start as usize;
@@ -627,6 +663,7 @@ impl Walk<'_> {
                         .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
                 };
                 (self.depth, self.clipped) = back;
+                self.carried = carried;
                 ok
             }
         }
@@ -667,7 +704,7 @@ impl Walk<'_> {
             new.align,
             new.align_width,
         );
-        if now != was {
+        if now != was || self.carried {
             texts.push(t);
         }
         true
@@ -821,6 +858,37 @@ pub fn same_nodes(a: &InlineText, b: &InlineText) -> bool {
 /// block-level whatever its display).
 pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
     (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
+}
+
+/// What makes an element a box out of the text it's in, whatever its display.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum LiftedOut {
+    #[default]
+    No,
+    Floated,
+    /// It's inline or floated, but out of flow.
+    Positioned,
+}
+
+/// Whether an element with style `s` is block-level whatever its display, and so in no text.
+pub(crate) fn lifted_out(s: &ComputedStyle) -> LiftedOut {
+    let floated = s.float != Float::None;
+    if s.position.out_of_flow() && (floated || s.display.is_inline() || s.display.is_inline_box()) {
+        LiftedOut::Positioned
+    } else if floated {
+        LiftedOut::Floated
+    } else {
+        LiftedOut::No
+    }
+}
+
+impl Replaced {
+    /// Whether element `node`, styled `s`, is inline content (see [`joins_runs`]): an image with a table part's
+    /// `display` is inline too.
+    pub(crate) fn joins_runs(&self, tree: &Tree, node: NodeId, s: &ComputedStyle) -> bool {
+        joins_runs(s)
+            || (s.display.is_table_part() && s.float == Float::None && !s.position.out_of_flow() && self.is(tree, node))
+    }
 }
 
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from

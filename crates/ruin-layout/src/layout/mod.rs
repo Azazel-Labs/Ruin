@@ -50,9 +50,13 @@ mod markers;
 mod sizing;
 mod small_caps;
 mod spacing;
+mod table;
 mod text_box;
 mod vertical;
 mod walk;
+
+#[doc(hidden)]
+pub use table::{TableLine, TableLines, TableMark};
 
 #[cfg(feature = "math")]
 #[doc(hidden)]
@@ -74,7 +78,7 @@ pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-use boxes::{Area, Boxes, Col, CustomBox, Frag, RubyRole, tries_of};
+use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, SpanNames, part_of, tries_of};
 use columns::Cols;
 
 /// A rectangle in page pixels.
@@ -593,6 +597,8 @@ pub struct LayoutResult {
     /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
     #[cfg(feature = "math")]
     math: Vec<(u32, Marks)>,
+    /// What drawing each table and part of one goes by, by box index (see [`LayoutResult::table_mark`]).
+    tables: Vec<(u32, TableMark)>,
     /// Which of its layouter's passes made it.
     pass: u64,
 }

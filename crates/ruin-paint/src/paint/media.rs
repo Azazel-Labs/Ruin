@@ -720,6 +720,12 @@ pub(crate) fn attach_tracks(
         // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
         // Visit the animated node's ranges only; other animations must not scan the entire display list.
         let mut shadow_tracks = Vec::new();
+        let cells_apart = layout.box_index(t.node).is_some_and(|i| {
+            matches!(
+                layout.table_mark(i),
+                Some(crate::layout::TableMark::Part { cells: Some(_) })
+            )
+        });
         for r in ranges {
             for c in r {
                 match (&cmds[c], t.property) {
@@ -745,7 +751,10 @@ pub(crate) fn attach_tracks(
                         Animatable::BackgroundColor,
                     ) if *color == style.background_color.resolve(style.color) => {
                         tie(&mut now, c, k);
-                        break;
+                        // Behind each of a table row's cells, one after another.
+                        if !cells_apart {
+                            break;
+                        }
                     }
                     (Cmd::Border { .. }, p) if p.border_side().is_some() && plain_border(style) => tie(&mut now, c, k),
                     _ => {}

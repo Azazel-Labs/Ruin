@@ -224,6 +224,14 @@ impl Document {
             self.queue_restyle(node, matches!(name, "accent" | "accentunder"));
             self.texts_changed.push(node);
         }
+        // A table's attributes are declarations, some of them of its cells', and others say which columns and rows a cell
+        // covers.
+        if crate::style::table_hints::ATTRIBUTES.contains(&name) {
+            self.queue_restyle(node, matches!(name, "cellpadding" | "border"));
+        }
+        if matches!(name, "colspan" | "rowspan" | "span") {
+            self.texts_changed.push(node);
+        }
         if let Some(svg) = svg_root(&self.tree, &self.atoms, node) {
             self.svgs_changed.push(svg);
             // An svg's size comes from these.

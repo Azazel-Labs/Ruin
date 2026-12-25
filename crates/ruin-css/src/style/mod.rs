@@ -33,6 +33,8 @@ pub mod quotes;
 mod recolor;
 pub mod selector;
 pub mod sheet;
+#[doc(hidden)]
+pub mod table_hints;
 pub mod token;
 pub mod transform3d;
 pub mod transition;
@@ -118,6 +120,20 @@ rp { display: none }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
 dd { margin-inline-start: 40px }
+table {
+  display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0;
+}
+caption { display: table-caption; text-align: center }
+colgroup { display: table-column-group }
+col { display: table-column }
+thead { display: table-header-group }
+tbody { display: table-row-group }
+tfoot { display: table-footer-group }
+tr { display: table-row; vertical-align: inherit }
+td, th { display: table-cell; padding: 1px; vertical-align: inherit }
+th { font-weight: bold; text-align: -ruin-heading }
+thead, tbody, tfoot, table > tr { vertical-align: middle }
+thead, tbody, tfoot, tr { border-color: inherit }
 hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }
 canvas { display: block; width: 300px; height: 150px }
 svg, lottie { display: block; overflow: hidden }
@@ -507,7 +523,8 @@ mod tests {
     // angle of an `oblique`.
     // 1552: `overlay`, with the bytes of `field-sizing`, `resize` and `scrollbar-gutter`.
     // 1560: `view-transition-name` and `view-transition-class`, in one group.
-    const SIZE_BOUND: usize = 1560;
+    // 1568: the table properties that are inherited, in one group.
+    const SIZE_BOUND: usize = 1568;
 
     #[test]
     fn user_agent_sheet_is_clean() {
@@ -545,6 +562,7 @@ mod tests {
         assert!(j.contains("\"name\":\"grid-template-columns\""));
         assert!(j.contains("\"status\":\"planned M"));
         assert!(j.contains("\":hover\""));
-        assert!(j.contains("{\"name\":\"table-layout\",\"instead\":\"tables aren't supported; use display: grid\"}"));
+        assert!(j.contains("\"name\":\"table-layout\""));
+        assert!(j.contains("{\"name\":\"-webkit-box-orient\",\"instead\":"));
     }
 }

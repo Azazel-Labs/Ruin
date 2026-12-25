@@ -24,6 +24,8 @@ struct Place<'a> {
     fill: RRect,
     /// Placed and shown as most are ([`BgPlan::plain`]).
     plain: bool,
+    /// Placed in another box than it's drawn in ([`BgEdges::placed`]).
+    placed: bool,
 }
 
 impl Builder<'_> {
@@ -43,7 +45,7 @@ impl Builder<'_> {
         node: NodeId,
         style: &ComputedStyle,
         ctx: &LengthCtx,
-        [shape, fill]: [RRect; 2],
+        ([shape, fill], placed): ([RRect; 2], bool),
         now: Option<&ImagesValue>,
     ) {
         let place = |plan: &BgPlan<'_>, k: usize| Place {
@@ -55,6 +57,7 @@ impl Builder<'_> {
             shape,
             fill,
             plain: plan.plain(k),
+            placed,
         };
         if let Some(now) = now {
             for (k, images) in now.layers().iter().enumerate().rev() {
@@ -172,6 +175,7 @@ impl Builder<'_> {
             shape,
             fill,
             plain,
+            placed,
         } = place;
         let Some((rect, tile)) = layer_tile(style, k, area, ctx, natural) else {
             return;
@@ -179,7 +183,7 @@ impl Builder<'_> {
         // Under a border that hides what's under it, the fill stops inside it ([`Builder::edge_shapes`]).
         let ring = fill.rect != shape.rect;
         // A gradient that fills the area it shows in is drawn without a tile.
-        let tile = (rect != area || !plain && !contains(area, clip.map_or(shape.rect, |c| c.rect))).then(|| {
+        let tile = (rect != area || !(plain && !placed) && !contains(area, clip.map_or(shape.rect, |c| c.rect))).then(|| {
             if ring && plain {
                 under_ring(tile, area, shape.rect)
             } else {
