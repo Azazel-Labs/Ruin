@@ -226,6 +226,8 @@ the engine reads them.
 - On Linux with X11, a window that Ruin draws on the CPU and that sleeps while nothing happens
   (`Options::event_driven`, `ruin view --event-driven`) shows its page at once. It stayed black until the page
   changed.
+- The CPU renderer no longer panics (`range end index out of range`) when something slides sideways past the page's
+  edge by whole pixels, such as an animated panel leaving the screen.
 - An absolute or fixed box fades with a faded box it's in that isn't positioned, and disappears with one at `opacity:
   0`, as in browsers, where it was drawn at full strength. The same goes for a `clip-path`, a mask and
   `mix-blend-mode`.
