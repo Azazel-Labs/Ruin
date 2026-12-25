@@ -7,17 +7,31 @@ use godot::classes::rendering_device::{DataFormat, TextureUsageBits, UniformType
 use godot::classes::{RdTextureView, RenderingDevice, RenderingServer, Texture2D};
 use godot::prelude::*;
 use ruin::image::{Format, Texels};
-use ruin::render::RenderCore;
+use ruin::render::{RenderCore, TextureWrite};
 
+use super::views::Drawn;
 use super::{Gpu, free_texture, make_texture, uniform};
 use crate::shader::Kind;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Picture {
     /// One made for a picture of the page's.
     Own(Rid),
+    /// One a 3D view was drawn into.
+    View(Drawn),
     /// The game's by its key, and the mip level it's read from.
     Game(u64, u32),
+}
+
+impl Picture {
+    /// Frees what's Ruin's of it.
+    fn free(self, rd: &mut Gd<RenderingDevice>) {
+        match self {
+            Picture::Own(rid) => free_texture(rd, rid),
+            Picture::View(drawn) => drawn.free(rd),
+            Picture::Game(..) => {}
+        }
+    }
 }
 
 /// A backend's pictures, by the ids the core's draws name.
@@ -105,38 +119,57 @@ impl Gpu {
         reads_blocks(&self.rd)
     }
 
-    /// Lets go of the textures nothing draws any more, and makes those that are new.
+    /// Lets go of the textures nothing draws any more, makes those that are new, and draws the 3D views that changed.
     pub(super) fn copy_pictures(&mut self, core: &RenderCore) {
         for id in core.texture_drops() {
-            if let Some(Picture::Own(rid)) = self.pictures.textures.remove(id) {
-                self.free_picture(rid);
-            }
-        }
-        for w in core.texture_writes() {
-            // A 3D view has a key too, which the game never gave: its pixels are Ruin's to upload.
-            let picture = match w.key.filter(|key| self.pictures.game.contains_key(key)) {
-                Some(key) => Picture::Game(key, w.level),
-                None => {
-                    let (format, size) = match w.format {
-                        Some(f) => (
-                            block_format(f),
-                            (w.width.next_multiple_of(4), w.height.next_multiple_of(4)),
-                        ),
-                        None => (DataFormat::R8G8B8A8_UNORM, (w.width, w.height)),
-                    };
-                    Picture::Own(make_texture(&mut self.rd, format, size, USAGE, Some(&w.bytes())))
-                }
-            };
-            if let Some(Picture::Own(old)) = self.pictures.textures.insert(w.id, picture) {
+            if let Some(old) = self.pictures.textures.remove(id) {
                 self.free_picture(old);
             }
         }
+        let games = |w: &TextureWrite<'_>, pictures: &Pictures| w.key.filter(|key| pictures.game.contains_key(key));
+        let views = core.texture_writes().filter(|w| games(w, &self.pictures).is_none());
+        self.views.update(&mut self.rd, core, views);
+        let mut drew = false;
+        for w in core.texture_writes() {
+            let old = self.pictures.textures.get(&w.id).copied();
+            let into = match old {
+                Some(Picture::View(drawn)) => Some(drawn),
+                _ => None,
+            };
+            let picture = if let Some(key) = games(&w, &self.pictures) {
+                Picture::Game(key, w.level)
+            } else if let Some(drawn) = self.views.draw(&mut self.rd, w.id, into) {
+                drew = true;
+                Picture::View(drawn)
+            } else {
+                let (format, size) = match w.format {
+                    Some(f) => (
+                        block_format(f),
+                        (w.width.next_multiple_of(4), w.height.next_multiple_of(4)),
+                    ),
+                    None => (DataFormat::R8G8B8A8_UNORM, (w.width, w.height)),
+                };
+                Picture::Own(make_texture(&mut self.rd, format, size, USAGE, Some(&w.bytes())))
+            };
+            if old != Some(picture) {
+                self.pictures.textures.insert(w.id, picture);
+                if let Some(old) = old {
+                    self.free_picture(old);
+                }
+            }
+        }
+        let views = self.pictures.textures.values().filter_map(|p| match p {
+            Picture::View(drawn) => Some(*drawn),
+            _ => None,
+        });
+        self.views.finish(&mut self.rd, drew, views);
     }
 
     /// The texture of id `id`: the 1x1 transparent one for a texture of the game's that's gone.
     pub(super) fn picture(&mut self, id: u32) -> Rid {
         let rid = match self.pictures.textures.get(&id) {
             Some(&Picture::Own(rid)) => rid,
+            Some(&Picture::View(drawn)) => drawn.texture,
             Some(&Picture::Game(key, level)) => match self.pictures.game.get(&key) {
                 Some(&rid) if self.rd.texture_is_valid(rid) => self.level_of(rid, level),
                 _ => self.empty,
@@ -180,7 +213,12 @@ impl Gpu {
         set
     }
 
-    fn free_picture(&mut self, rid: Rid) {
+    fn free_picture(&mut self, picture: Picture) {
+        let rid = match picture {
+            Picture::Own(rid) => rid,
+            Picture::View(drawn) => drawn.texture,
+            Picture::Game(..) => return,
+        };
         let rd = &mut self.rd;
         self.pictures.sets.retain(|&((_, of), set)| {
             if of == rid && rd.uniform_set_is_valid(set) {
@@ -188,7 +226,7 @@ impl Gpu {
             }
             of != rid
         });
-        free_texture(rd, rid);
+        picture.free(rd);
     }
 
     /// Frees all that's here, but the game's own textures.
@@ -201,12 +239,12 @@ impl Gpu {
                 self.rd.free_rid(set);
             }
         }
-        let own = textures.into_values().filter_map(|t| match t {
-            Picture::Own(rid) => Some(rid),
-            Picture::Game(..) => None,
-        });
-        for rid in own.chain(views.into_iter().map(|(_, view)| view)) {
-            free_texture(&mut self.rd, rid);
+        for picture in textures.into_values() {
+            picture.free(&mut self.rd);
         }
+        for (_, view) in views {
+            free_texture(&mut self.rd, view);
+        }
+        self.views.free(&mut self.rd);
     }
 }
