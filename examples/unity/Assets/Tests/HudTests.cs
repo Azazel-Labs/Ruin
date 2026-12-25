@@ -305,6 +305,26 @@ public sealed unsafe class HudTests
     unsafe uint KeyboardMode => RuinNative.ruin_document_keyboard_mode(overlay.Document.Raw, 1);
 
     [UnityTest]
+    public IEnumerator TouchControlsAreAGamepad()
+    {
+        var doc = overlay.Document;
+        doc.SetAttribute(Element("play"), "touch-control", "south");
+        yield return null;
+        var play = input.PointOf("play");
+        input.TouchDown(1, play);
+        yield return input.Done();
+        yield return null;
+        var pad = InputSystem.GetDevice<Gamepad>("Ruin touch controls");
+        Assert.IsNotNull(pad, "the first touch adds it");
+        Assert.IsTrue(pad.buttonSouth.isPressed);
+        Assert.AreEqual(RuinNative.RUIN_PAD_NONE, doc.PlayingWith(1), "it's no gamepad to the page");
+        input.TouchUp(1, play);
+        yield return input.Done();
+        yield return null;
+        Assert.IsFalse(pad.buttonSouth.isPressed);
+    }
+
+    [UnityTest]
     public IEnumerator AGamepadTypesOnRuinsKeyboard()
     {
         ClearName();
