@@ -101,6 +101,7 @@ mod preformatted;
 mod preserve3d;
 mod quiet_removal;
 mod quotes;
+mod radio_tab;
 mod radius_content;
 mod recolor;
 mod redraw;

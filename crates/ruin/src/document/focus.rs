@@ -4,6 +4,7 @@
 //! the second user's is; the same goes for `:active`, `:focus`, `:focus-visible` and `:focus-within`.
 
 use crate::dom::{ElementState, NodeId, NodeKind, USERS};
+use crate::hash::FastMap;
 use crate::layout::Rect;
 use crate::style::computed::{Display, Position, Visibility};
 
@@ -554,7 +555,9 @@ impl Document {
     /// Moves `user`'s focus along the Tab order from their focused element, or from the start (the end, `back`)
     /// when nothing is: elements with a positive `tabindex` first, lowest first, then those with 0 and the
     /// buttons, links and text fields, in document order, skipping what's disabled or not rendered. It wraps
-    /// around. The focus is shown, and the element scrolled into view. Returns the focused element.
+    /// around. A group of radio buttons is one stop: the one checked, or with none (or one that can't be focused)
+    /// the first, and the last going `back`; the arrow keys move in it. The focus is shown, and the element scrolled
+    /// into view. Returns the focused element.
     pub fn focus_next(&mut self, user: User, back: bool) -> Option<NodeId> {
         let t = self.tags();
         let root = self.tree.root();
@@ -567,6 +570,19 @@ impl Document {
         });
         let mut next: Option<(TabKey, NodeId)> = None;
         let mut wrap: Option<(TabKey, NodeId)> = None;
+        let mut offer = |key: TabKey, n: NodeId| {
+            if from.is_some_and(|f| f == key) {
+                return;
+            }
+            let ahead = from.is_none_or(|f| if back { key < f } else { key > f });
+            let best = if ahead && from.is_some() { &mut next } else { &mut wrap };
+            if best.is_none_or(|(b, _)| if back { key > b } else { key < b }) {
+                *best = Some((key, n));
+            }
+        };
+        let radios = self.grouped_radios();
+        // The stop of each group of radio buttons so far, and whether it's checked.
+        let mut stops: FastMap<_, (bool, TabKey, NodeId)> = FastMap::default();
         for (at, n) in self.tree.descendants(root).enumerate() {
             if !matches!(self.tree.node(n).kind, NodeKind::Element(_)) {
                 continue;
@@ -575,19 +591,20 @@ impl Document {
                 continue;
             };
             let key = if i > 0 { (false, i, at) } else { (true, 0, at) };
-            if from.is_some_and(|f| f == key) || !self.shown(n, &t) || !self.reachable(user, n) {
+            if !self.shown(n, &t) || !self.reachable(user, n) {
                 continue;
             }
-            let ahead = from.is_none_or(|f| if back { key < f } else { key > f });
-            let better =
-                |best: &Option<(TabKey, NodeId)>| best.is_none_or(|(b, _)| if back { key > b } else { key < b });
-            if ahead && from.is_some() {
-                if better(&next) {
-                    next = Some((key, n));
-                }
-            } else if better(&wrap) {
-                wrap = Some((key, n));
+            let Some(&(group, checked)) = radios.get(&n) else {
+                offer(key, n);
+                continue;
+            };
+            let stop = stops.entry(group).or_insert((checked, key, n));
+            if checked || (!stop.0 && if back { key > stop.1 } else { key < stop.1 }) {
+                *stop = (checked, key, n);
             }
+        }
+        for (_, key, n) in stops.into_values() {
+            offer(key, n);
         }
         let (_, n) = next.or(wrap)?;
         self.focus(user, Some(n), FocusFrom::Keyboard);

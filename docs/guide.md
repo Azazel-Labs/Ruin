@@ -525,7 +525,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Checkboxes, radio buttons and sliders:** `<input type="checkbox">`, `type="radio"` and `type="range"`
   (`checked`, `name`, `min`, `max`, `step`, `value`). A click, Space or a gamepad's press toggles a checkbox and
   checks a radio button, which unchecks the rest of its group (one `name` in one `form`), and the arrow keys move
-  the check through a group. A `<label>` activates the control it names with `for`, or holds. A slider follows
+  the check through a group. Tab stops once in a group, at the checked button. A `<label>` activates the control it names with `for`, or holds. A slider follows
   the pointer pressed or dragged on it (a touch moving along it, not across), its arrow keys move it by its
   `step`, Page Up and Down by a tenth, Home and End to its ends. Each change is `KeyOutcome::Edited`;
   `Document::checked`, `set_checked`, `value`, `set_value` and `range` read and set them, from C too. `:checked`

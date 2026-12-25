@@ -12,6 +12,7 @@
 //! and Home and End to its ends. Each change is a [`KeyOutcome::Edited`].
 
 use crate::dom::{ElementState, NodeId};
+use crate::hash::FastMap;
 
 use crate::document::Document;
 use crate::document::focus::{Key, KeyOutcome, User};
@@ -332,8 +333,6 @@ impl Document {
         }
     }
 
-    /// The radio buttons in `node`'s group, in document order, `node`'s own included: those with its `name` in
-    /// its `form` (or none). A radio button with no name is a group of its own.
     /// The checked radio button of `node`'s group, when `node` is a radio button and one of its group is.
     pub(crate) fn checked_radio(&self, node: NodeId) -> Option<NodeId> {
         if self.control_kind(node)? != Kind::Radio {
@@ -345,6 +344,19 @@ impl Document {
             .find(|&n| self.checked(n) == Some(true))
     }
 
+    /// Every radio button that has a name, with its group (its `form` and name) and whether it's checked.
+    pub(crate) fn grouped_radios(&self) -> FastMap<NodeId, ((Option<NodeId>, &str), bool)> {
+        (self.controls.list.iter())
+            .filter(|c| c.kind == Kind::Radio)
+            .filter_map(|c| {
+                let name = self.attr(c.node, "name").filter(|n| !n.is_empty())?;
+                Some((c.node, ((self.form_of(c.node), name), c.checked)))
+            })
+            .collect()
+    }
+
+    /// The radio buttons in `node`'s group, in document order, `node`'s own included: those with its `name` in
+    /// its `form` (or none). A radio button with no name is a group of its own.
     fn group_of(&self, node: NodeId) -> Vec<usize> {
         let name = self.attr(node, "name").filter(|n| !n.is_empty());
         let form = self.form_of(node);
