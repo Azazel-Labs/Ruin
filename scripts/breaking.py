@@ -103,15 +103,22 @@ def compare(crate, since):
     return found
 
 
+def is_patch(version, since, released, noted, branch):
+    """Whether what's checked goes out as a patch of `since`. While main waits for its patch release to go through, its
+    Cargo.toml has the patch's version, but a breaking note (`noted`) that landed since makes the next one a minor
+    release. A stable branch's are always patches."""
+    return version not in released and key(version)[:2] == key(since)[:2] and (branch.startswith("stable/") or not noted)
+
+
 def main():
     toml = open(os.path.join(ROOT, "Cargo.toml"), encoding="utf-8").read()
     version = re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', toml, re.M | re.S).group(1)
     on_crates_io = released("ruin")
-    releasing = version not in on_crates_io
     # Between releases, that's the version Cargo.toml still has.
     since = sys.argv[1] if len(sys.argv) > 1 else [v for v in on_crates_io if key(v) <= key(version)][-1]
-    lines = [text for _, text in breaking(since)] + waiting()
-    patch = releasing and key(version)[:2] == key(since)[:2]
+    noted = waiting()
+    lines = [text for _, text in breaking(since)] + noted
+    patch = is_patch(version, since, on_crates_io, noted, os.environ.get("GITHUB_REF_NAME", ""))
 
     found = {crate: compare(crate, since) for crate in CRATES if since in released(crate)}
     missing = [(crate, title, item) for crate, items in found.items() for title, item in items

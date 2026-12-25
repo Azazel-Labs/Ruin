@@ -1,7 +1,7 @@
 """Tests of scripts/breaking.py's reading of cargo-semver-checks and the changelog, as of cargo-semver-checks 0.52."""
 import unittest
 
-from breaking import findings, mentioned, names
+from breaking import findings, is_patch, mentioned, names
 
 OUTPUT = """\
     Checking ruin-css v0.215.0 -> v0.216.0 (assume minor change)
@@ -67,6 +67,16 @@ class Breaking(unittest.TestCase):
         self.assertFalse(mentioned("field Anchored.pinned", [line]))
         # In plain words it could be anything.
         self.assertFalse(mentioned("function ruin::gains", [line]))
+
+    def test_what_goes_out_as_a_patch(self):
+        out = ["0.6.0", "0.6.1"]
+        self.assertTrue(is_patch("0.6.2", "0.6.1", out, [], "main"))
+        self.assertFalse(is_patch("0.7.0", "0.6.1", out, [], "main"))
+        # Between releases Cargo.toml has the last one's version.
+        self.assertFalse(is_patch("0.6.1", "0.6.1", out, [], "main"))
+        # A breaking change that lands while 0.6.2 is on its way is for the one after.
+        self.assertFalse(is_patch("0.6.2", "0.6.1", out, ["- Breaking: `A` is gone."], "main"))
+        self.assertTrue(is_patch("0.6.2", "0.6.1", out, ["- Breaking: `A` is gone."], "stable/0.6"))
 
 
 if __name__ == "__main__":
