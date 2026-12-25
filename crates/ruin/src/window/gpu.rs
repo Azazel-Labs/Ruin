@@ -164,7 +164,7 @@ impl Gpu {
             // Timestamps where the GPU has them, to time frames when asked to, and the adapter's own format
             // features, so 3D views draw with every sample count it supports.
             required_features: crate::gpu::wanted_features(&adapter),
-            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            required_limits: crate::gpu::wanted_limits(&adapter),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         }))

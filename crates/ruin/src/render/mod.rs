@@ -121,7 +121,7 @@ use reuse::Reuse;
 pub use saves::SavedCapture;
 pub(crate) use saves::Saves;
 pub use stats::*;
-pub use textures::{ImageStats, TextureInfo, TextureWrite};
+pub use textures::{ImageStats, TEXTURES_AT_ONCE, TextureInfo, TextureWrite};
 pub(crate) use textures::{Sources, Textures};
 pub use view3d::*;
 
@@ -152,6 +152,7 @@ pub const SHADER: &str = concat!(
     include_str!("paint.wgsl"),
     include_str!("paths.wgsl"),
     include_str!("paint_wgpu.wgsl"),
+    include_str!("picture_one.wgsl"),
     include_str!("blend_srgb.wgsl")
 );
 /// [`SHADER`] for a target that blends in linear light: `ruin_linear_blend` says so.
@@ -159,6 +160,26 @@ pub const SHADER_LINEAR: &str = concat!(
     include_str!("paint.wgsl"),
     include_str!("paths.wgsl"),
     include_str!("paint_wgpu.wgsl"),
+    include_str!("picture_one.wgsl"),
+    include_str!("blend_linear.wgsl")
+);
+/// [`SHADER`] for a GPU that binds many pictures' textures at once ([`RenderCore::set_textures_at_once`]): group 2 is an
+/// array of [`TEXTURES_AT_ONCE`] of them.
+pub const SHADER_BINDLESS: &str = concat!(
+    "enable wgpu_binding_array;\n",
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("paint_wgpu.wgsl"),
+    include_str!("picture_many.wgsl"),
+    include_str!("blend_srgb.wgsl")
+);
+/// [`SHADER_BINDLESS`] for a target that blends in linear light.
+pub const SHADER_BINDLESS_LINEAR: &str = concat!(
+    "enable wgpu_binding_array;\n",
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("paint_wgpu.wgsl"),
+    include_str!("picture_many.wgsl"),
     include_str!("blend_linear.wgsl")
 );
 /// The paint math alone, without bindings or entry points: [`SHADER`] is it and the wgpu renderer's bindings.

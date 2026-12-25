@@ -1,10 +1,10 @@
-<title>Ruin CSS Compatibility and Layout Conformance</title>
+<title>Ruin and the Web's Standards</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: a proof sheet. Summary up top, then groups, blockers and compatibility, then a case browser whose
-   detail overlays Chrome's boxes (cyan) on Ruin's (magenta), as a print proof overlays plates. */
+/* Layout: a proof sheet. The standards' own tests up top, then coverage, layout and compatibility, then a case browser
+   whose detail overlays the expected boxes (cyan) on Ruin's (magenta), as a print proof overlays plates. */
 :root {
   --bg: #f4f6f8; --panel: #ffffff; --ink: #18202a; --muted: #5d6875; --line: #dde3ea;
   --cyan: #0a9bc4; --magenta: #c8287a;
@@ -112,10 +112,21 @@ a { color: var(--cyan); }
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">Ruin <span id="version"></span> · CSS compatibility</div>
-    <h1>How much of CSS Ruin supports, and how closely it lays pages out the way Chrome does</h1>
-    <nav><a href="#coverage">CSS coverage</a> · <a href="#layout">Layout conformance</a> · <a href="#compatibility">Every feature</a> · <a href="#additions">Ruin additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
+    <div class="eyebrow">Ruin <span id="version"></span> · Web standards</div>
+    <h1>How many of the web standards' own tests Ruin passes, and how much of CSS it supports</h1>
+    <nav><a href="#standards">Standards tests</a> · <a href="#coverage">CSS coverage</a> · <a href="#layout">Layout pages</a> · <a href="#compatibility">Every feature</a> · <a href="#additions">Ruin additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
   </header>
+
+  <section id="standards">
+    <h2>The standards' own tests</h2>
+    <p class="muted" style="max-width:72ch">Browser makers share one set of tests for the web's standards, <a href="https://github.com/web-platform-tests/wpt">web-platform-tests</a>. These are its CSS tests that need no JavaScript, video or second page. Each is a page that must look the same as another written with simpler CSS, or must not. Ruin draws both and compares every pixel, as far as the test itself allows a difference.</p>
+    <p style="max-width:72ch"><b>They cover all of CSS, and so also what Ruin lacks,</b> such as vertical text and page breaks. Some pass only because neither page shows what Ruin lacks, so a part's share isn't how much of it works: see the coverage below for that.</p>
+    <div id="std-results" style="display:grid;gap:12px">
+      <div class="headline"><div class="big" id="std-pct">–</div><div><div id="std-summary" class="num"></div><div class="muted" id="std-source"></div></div></div>
+      <div id="std-bar"></div>
+      <div class="panel scroll"><table id="std-parts"></table></div>
+    </div>
+  </section>
 
   <section id="coverage">
     <h2>CSS coverage</h2>
@@ -132,8 +143,8 @@ a { color: var(--cyan); }
   </section>
 
   <section id="layout">
-    <h2>Layout conformance</h2>
-    <p class="muted" style="max-width:68ch">Every case is a test page from Taffy's fixture suite, laid out by Chrome and by Ruin, with every element's border box compared to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
+    <h2>Layout pages</h2>
+    <p class="muted" style="max-width:68ch">A quicker check, on every push. Every case is a test page from Taffy's fixture suite, which comes with the boxes a browser measured, and every element's border box is compared with those to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
     <p><b>This percentage measures only these layout fixtures.</b> It does not measure CSS feature coverage (above), text shaping, paint, animation, interaction or full browser compatibility.</p>
     <div class="headline">
       <div class="big" id="pct">–</div>
@@ -191,7 +202,7 @@ a { color: var(--cyan); }
     </div>
     <div class="browser">
       <div class="panel list" id="list"></div>
-      <div class="panel detail" id="detail"><div class="empty">Pick a case to see Chrome's boxes over Ruin's.</div></div>
+      <div class="panel detail" id="detail"><div class="empty">Pick a case to see the expected boxes over Ruin's.</div></div>
     </div>
   </section>
 </div>
@@ -224,12 +235,28 @@ function heat(p) {
 
 /*COMPATIBILITY_JS*/
 
+/* The counts of a run of web-platform-tests: { revision, tests, pass, parts: [{ name, tests, pass }] }, or null. */
+function renderStandard(S) {
+  if (!S) {
+    $("std-results").innerHTML = `<p class="panel muted">This copy was made without running them. <a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/guide.md#conformance">How to run them</a></p>`;
+    return;
+  }
+  const share = (t) => bar({ cases: t.tests, pass: t.pass, near: 0, fail: 0, crash: 0 });
+  $("std-pct").textContent = fmt(pct(S.pass, S.tests));
+  $("std-summary").textContent = `${S.pass.toLocaleString()} of ${S.tests.toLocaleString()} tests pass`;
+  $("std-source").innerHTML = `The tests are <a href="https://github.com/web-platform-tests/wpt/tree/${esc(S.revision)}">those of commit ${esc(S.revision.slice(0, 10))}</a>.`;
+  $("std-bar").innerHTML = share(S);
+  $("std-parts").innerHTML = `<tr><th>Part of CSS</th><th class="r">Tests</th><th style="width:40%">Passing</th><th class="r">Pass</th><th class="r">Share</th></tr>` +
+    S.parts.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td class="r">${p.tests.toLocaleString()}</td><td>${share(p)}</td><td class="r">${p.pass.toLocaleString()}</td><td class="r">${fmt(pct(p.pass, p.tests))}</td></tr>`).join("");
+}
+
 function render(R) {
   const cases = R.cases;
   $("version").textContent = R.version;
+  renderStandard(R.standard);
   const all = tally(cases);
   $("pct").textContent = fmt(pct(all.pass, all.cases));
-  $("summary").textContent = `${all.pass.toLocaleString()} of ${all.cases.toLocaleString()} cases match Chrome exactly`;
+  $("summary").textContent = `${all.pass.toLocaleString()} of ${all.cases.toLocaleString()} cases have every box in its place`;
   $("legend").innerHTML = ORDER.map((o) => `<span style="--c:${COLORS[o]}">${LABELS[o]} ${all[o].toLocaleString()}</span>`).join("");
   $("allbar").outerHTML = bar(all, "tall");
 
@@ -306,15 +333,15 @@ function render(R) {
       const pad = Math.max(4, (maxX - minX) * 0.03);
       const off = (r) => r && (Math.abs(r.x - (byPath.get(r.path)?.x ?? NaN)) > 1 || Math.abs(r.y - (byPath.get(r.path)?.y ?? NaN)) > 1 || Math.abs(r.w - (byPath.get(r.path)?.w ?? NaN)) > 1 || Math.abs(r.h - (byPath.get(r.path)?.h ?? NaN)) > 1);
       const sw = Math.max(0.6, (maxX - minX) / 400);
-      body += `<svg class="proof" viewBox="${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}" role="img" aria-label="Chrome's boxes in cyan over Ruin's in magenta">` +
+      body += `<svg class="proof" viewBox="${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}" role="img" aria-label="The expected boxes in cyan over Ruin's in magenta">` +
         e.map((r) => `<rect class="e ${off(r) ? "bad" : ""}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${off(r) ? sw * 2.5 : sw}"></rect>`).join("") +
         a.map((r) => `<rect class="a" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${sw}"></rect>`).join("") + "</svg>";
-      body += `<div class="legend"><span style="--c:var(--cyan)">Chrome</span><span style="--c:var(--magenta)">Ruin (dashed)</span><span class="muted">Thick: more than a pixel off</span></div>`;
+      body += `<div class="legend"><span style="--c:var(--cyan)">Expected</span><span style="--c:var(--magenta)">Ruin (dashed)</span><span class="muted">Thick: more than a pixel off</span></div>`;
       const rowsOff = e.filter(off).slice(0, 12).map((r) => { const s = byPath.get(r.path);
         return `<tr><td class="mono">${r.path}</td><td class="r mono">${r.x},${r.y} ${r.w}×${r.h}</td><td class="r mono">${s ? `${s.x},${s.y} ${s.w}×${s.h}` : "none"}</td></tr>`; }).join("");
-      if (rowsOff) body += `<div class="scroll"><table><tr><th>Box</th><th class="r">Chrome</th><th class="r">Ruin</th></tr>${rowsOff}</table></div>`;
+      if (rowsOff) body += `<div class="scroll"><table><tr><th>Box</th><th class="r">Expected</th><th class="r">Ruin</th></tr>${rowsOff}</table></div>`;
       if (c.n) body += `<p class="muted">${esc(c.n)}</p>`;
-    } else body += `<p class="muted">Every box is where Chrome put it.</p>`;
+    } else body += `<p class="muted">Every box is where the test expects it.</p>`;
     if (c.d && c.d.length) body += `<div class="diags"><div class="eyebrow" style="background:none;padding:0">Ruin's warnings</div>${c.d.map((d) => `<div>${esc(R.diagnostics[d])}</div>`).join("")}</div>`;
     body += `<a href="${REPO}${c.g === "math" ? "math" : "taffy"}/test_fixtures/${encodeURIComponent(c.g)}/${encodeURIComponent(c.t)}.html" target="_blank" rel="noopener">Open the test page's source</a>`;
     $("detail").innerHTML = body;

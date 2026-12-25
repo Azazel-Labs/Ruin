@@ -3,4 +3,4 @@
 - `Platform::here()` tells which system and Linux desktop a page is on, `Platform::Kde` is new, and `--platform kde` tries it anywhere.
 - With `ruin:native` on Windows and the Mac, a drop-down's menu opens with the chosen option where the field shows it.
 
-<!-- allow: command dependencies -->
+<!-- allow: library dependencies -->

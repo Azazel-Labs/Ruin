@@ -9,25 +9,26 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::paint::Blend;
 use crate::render::shaders;
 
-/// The paint shader ([`crate::render::SHADER`]) for a target that blends as `blend` says.
-pub(crate) fn paint(blend: Blend) -> &'static Parsed {
+/// The paint shader ([`crate::render::SHADER`]) for a target that blends as `blend` says, and the one that chooses among
+/// many pictures' textures when `bindless` is.
+pub(crate) fn paint(blend: Blend, bindless: bool) -> &'static Parsed {
     static SRGB: Parsed = Parsed::new(shaders::PAINT.wgsl);
     static LINEAR: Parsed = Parsed::new(crate::render::SHADER_LINEAR);
-    match blend {
-        Blend::Srgb => &SRGB,
-        Blend::Linear => &LINEAR,
+    static MANY: Parsed = Parsed::new(crate::render::SHADER_BINDLESS);
+    static MANY_LINEAR: Parsed = Parsed::new(crate::render::SHADER_BINDLESS_LINEAR);
+    match (blend, bindless) {
+        (Blend::Srgb, false) => &SRGB,
+        (Blend::Linear, false) => &LINEAR,
+        (Blend::Srgb, true) => &MANY,
+        (Blend::Linear, true) => &MANY_LINEAR,
     }
 }
 
 /// The paint shader an HDR renderer draws with ([`shaders::hdr`]).
-pub(crate) fn hdr(blend: Blend) -> &'static Parsed {
-    static SRGB: OnceLock<Parsed> = OnceLock::new();
-    static LINEAR: OnceLock<Parsed> = OnceLock::new();
-    match blend {
-        Blend::Srgb => &SRGB,
-        Blend::Linear => &LINEAR,
-    }
-    .get_or_init(|| Parsed::new(shaders::hdr(blend)))
+pub(crate) fn hdr(blend: Blend, bindless: bool) -> &'static Parsed {
+    static MADE: [OnceLock<Parsed>; 4] = [const { OnceLock::new() }; 4];
+    MADE[usize::from(bindless) * 2 + usize::from(blend == Blend::Linear)]
+        .get_or_init(|| Parsed::new(shaders::hdr(blend, bindless)))
 }
 
 /// The effects' shader an HDR renderer draws with ([`shaders::hdr_fx`]).
@@ -122,7 +123,7 @@ mod tests {
                         (e.name.as_str(), stage)
                     })
                     .collect();
-                if set.name == "paint" {
+                if set.name.starts_with("paint") {
                     // For hosts' own pipelines: Ruin's renderer has none of it, so it's compiled for nothing.
                     let hosts = written.iter().position(|e| *e == ("fs", Stage::Fragment));
                     written.remove(hosts.expect("the paint shader has the entry point hosts are told of"));

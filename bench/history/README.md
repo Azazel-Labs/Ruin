@@ -148,10 +148,12 @@ may not come. A same-machine comparison takes `cpu` too.
 **Don't register a self-hosted runner with this repository.** It's public, so a stranger's pull request could bring
 a workflow that runs on that machine ([GitHub's advice](https://docs.github.com/en/actions/reference/security/secure-use)).
 Ruin's own profiling PC belongs to a private repository, `Azazel-Labs/ruin-profiling`, which measures only commits on
-`main`, on a real graphics card, each night or when asked:
+this repository's own branches, on a real graphics card: the newest release and `main` each night, and any branch when
+asked. Main's commits are built for it as they land. A branch is built first, on GitHub, measuring nothing there:
 
 ```sh
-gh workflow run profile.yml --repo Azazel-Labs/ruin-profiling -f refs="release main"
+gh workflow run profiling-build.yml -f ref=my-branch   # with --ref my-branch instead when the branch changes the bench
+gh workflow run profile.yml --repo Azazel-Labs/ruin-profiling -f refs="main my-branch"   # once that's built
 ```
 
 In a private copy of this repository, `runner` runs the measuring on another runner, such as a self-hosted one with a

@@ -38,7 +38,7 @@ bundle to wait for.
 
 | Branch | What runs | What it's for |
 |---|---|---|
-| `main` | [CI](.github/workflows/ci.yml) | Did this change break something? Formatting, lints, the smoke test, layout against Chrome, the web build, the C API. Breaking changes that no note names, and a C API that changed without its version. |
+| `main` | [CI](.github/workflows/ci.yml) | Did this change break something? Formatting, lints, the smoke test, the layout test pages, the web build, the C API. Breaking changes that no note names, and a C API that changed without its version. |
 | `next` | CI and the [Nightly](.github/workflows/nightly.yml) | Does all of it work everywhere? Every test on Windows, macOS and Linux, ARM, musl, phones' compilers, and in Godot, Bevy, macroquad and Rhai. |
 | `release` | The [careful checks](.github/workflows/careful.yml) | What will someone who upgrades run into? |
 | | The [careful review](docs/careful-review.md) | Is it any good, and is what we say about it true? |

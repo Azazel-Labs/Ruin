@@ -11,6 +11,7 @@ use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::{fx_layout, fx_pipeline};
 use crate::gpu::modules::Shaders;
+use crate::gpu::pictures;
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
 /// compiled once and shared by a renderer's siblings ([`crate::gpu::Renderer::sibling`]), since compiling the paint
@@ -28,8 +29,8 @@ pub(crate) struct Pipelines {
     later: std::sync::Mutex<Option<(wgpu::Device, wgpu::TextureFormat)>>,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
-    /// A picture's texture's.
-    pub layout2: wgpu::BindGroupLayout,
+    /// How a picture's texture is bound, or many are.
+    pub pictures: pictures::Binding,
     /// The layout of the effects' uniforms.
     pub fx_layout: wgpu::BindGroupLayout,
     /// How the targets they draw into blend.
@@ -230,10 +231,7 @@ impl Pipelines {
             later: Default::default(),
             layout0,
             layout1,
-            layout2: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("ruin picture"),
-                entries: &[texture(0)],
-            }),
+            pictures: pictures::Binding::new(device),
             fx_layout: fx_layout(device),
             blend,
             hdr,
@@ -283,20 +281,19 @@ impl Pipelines {
     fn paint(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> Paint {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ruin paint"),
-            bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1), Some(&self.layout2)],
+            bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1), Some(&self.pictures.layout)],
             immediate_size: 0,
         });
+        let set = match self.pictures.many {
+            true => &crate::render::shaders::PAINT_BINDLESS,
+            false => &crate::render::shaders::PAINT,
+        };
         Paint {
             #[cfg(not(target_arch = "wasm32"))]
             threads: on_threads(device),
             device: device.clone(),
             format,
-            shaders: Shaders::new(
-                device,
-                &crate::render::shaders::PAINT,
-                (self.blend, self.hdr),
-                &self.wgsl,
-            ),
+            shaders: Shaders::new(device, set, (self.blend, self.hdr), &self.wgsl),
             layout,
         }
     }

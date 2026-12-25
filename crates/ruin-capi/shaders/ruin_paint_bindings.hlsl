@@ -33,6 +33,8 @@ RUIN_VK_BINDING(0, 1) Texture2D<float4> ruin_layer_texture : register(t0, space1
 RUIN_VK_BINDING(1, 1) Texture2D<float4> ruin_mask_texture : register(t1, space1);
 // The one picture a draw's IMAGE instances read when they aren't the atlas's: RUIN_GROUP_PICTURE.
 RUIN_VK_BINDING(0, 2) Texture2D<float4> ruin_picture_texture : register(t0, space2);
+// Filters linearly and clamps at the edges.
+RUIN_VK_BINDING(1, 2) SamplerState ruin_picture_sampler : register(s1, space2);
 
 Globals ruin_globals() { return ruin_globals_record; }
 Clip ruin_clip(uint i) { return ruin_clips[i]; }
@@ -53,6 +55,16 @@ float4 ruin_image(int2 p, uint source)
 #if RUIN_HDR
 // 256 colors to a row (RUIN_LIGHTS_WIDTH).
 float4 ruin_light(uint i) { return ruin_lights_texture.Load(int3(i & 255, i >> 8, 0)); }
+#endif
+// The picture at p, in texels, blended between those around. With RUIN_PICTURE defined above both files, the GPU does it in
+// one read; without, the math has its own, of ruin_image.
+#ifdef RUIN_PICTURE
+float4 ruin_picture(float2 p, uint source)
+{
+    float2 size;
+    ruin_picture_texture.GetDimensions(size.x, size.y);
+    return ruin_picture_texture.SampleLevel(ruin_picture_sampler, p / size, 0);
+}
 #endif
 float4 ruin_layer(int2 p, uint source) { return ruin_layer_texture.Load(int3(p, 0)); }
 float4 ruin_mask_layer(int2 p) { return ruin_mask_texture.Load(int3(p, 0)); }
