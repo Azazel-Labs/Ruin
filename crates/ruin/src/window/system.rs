@@ -201,25 +201,17 @@ impl Heard {
     /// Nothing told yet, and from now on `proxy`'s event loop wakes when there may be news that no event brings.
     pub(crate) fn from(proxy: &EventLoopProxy<HostEvent>) -> Heard {
         #[cfg(target_os = "android")]
-        {
-            let proxy = proxy.clone();
-            Heard {
-                told: None,
-                watch: crate::window::android::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
-                settings: None,
-            }
-        }
-        #[cfg(not(target_os = "android"))]
-        {
-            let proxy = proxy.clone();
-            Heard {
-                told: None,
-                settings: crate::window::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
-                #[cfg(target_os = "macos")]
-                in_front: false,
-                #[cfg(target_os = "ios")]
-                marks: super::uikit::Marks::default(),
-            }
+        let reader = proxy.clone();
+        let proxy = proxy.clone();
+        Heard {
+            told: None,
+            #[cfg(target_os = "android")]
+            watch: crate::window::android::Watch::new(move || _ = reader.send_event(HostEvent::News)),
+            settings: crate::window::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
+            #[cfg(target_os = "macos")]
+            in_front: false,
+            #[cfg(target_os = "ios")]
+            marks: super::uikit::Marks::default(),
         }
     }
 
