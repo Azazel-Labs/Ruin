@@ -12,18 +12,20 @@ use std::process::{Command, ExitCode};
 const HELP: &str = "\
 cargo xtask TASK
 
-  android [--run] [--abi ABI] [APP]
+  android [--run] [--inspect] [--abi ABI] [APP]
       Builds an Android app drawn by Ruin into an APK, with the Android SDK's tools (its build-tools, platform and
       NDK), Java and Rust's target for the ABI. APP is a folder with a Cargo.toml, an AndroidManifest.xml and a res:
       examples/android when it isn't given.
         --run             install it on the phone or emulator that's connected, and open it
+        --inspect         build it with its feature `inspect`, for `ruin inspect` to look into over the USB cable
         --abi ABI         arm64-v8a (phones), armeabi-v7a (many watches) or x86_64 (the emulator on a PC); the
                           connected one's with --run
 
-  ios [--run] [APP]
+  ios [--run] [--inspect] [APP]
       Builds an iOS app drawn by Ruin for the simulator, on a Mac with Xcode and Rust's target for its simulator.
       APP is a folder with a Cargo.toml and an Info.plist: examples/ios when it isn't given.
         --run             install it in the simulator that's running, and open it
+        --inspect         build it with its feature `inspect`, for `ruin inspect` to look into
 
   tracy [--fetch | --capture FILE [--seconds N]] [PAGE [VIEW OPTIONS]]
       Opens Tracy, the profiler, downloading the version Ruin's markers talk to the first time (about 16 MB, from

@@ -12,6 +12,8 @@ const SAMPLE: &str = "examples/ios";
 #[derive(Debug, Default, PartialEq)]
 struct Args {
     run: bool,
+    /// Whether `ruin inspect` on this Mac can look into the app.
+    inspect: bool,
     app: Option<PathBuf>,
 }
 
@@ -20,6 +22,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     for arg in args {
         match arg.as_str() {
             "--run" => to.run = true,
+            "--inspect" => to.inspect = true,
             _ if arg.starts_with('-') => return Err(format!("no option {arg}")),
             _ if to.app.is_some() => return Err(format!("one app at a time: what's {arg}?")),
             _ => to.app = Some(arg.into()),
@@ -36,7 +39,7 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask isn't in a workspace")?;
-    let (bundle, id) = build(&args.app.unwrap_or_else(|| root.join(SAMPLE)))?;
+    let (bundle, id) = build(&args.app.unwrap_or_else(|| root.join(SAMPLE)), args.inspect)?;
     println!("{}", bundle.display());
     if args.run {
         let simctl = || {
@@ -47,12 +50,15 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         ran(simctl().args(["install", "booted"]).arg(&bundle))
             .map_err(|e| format!("{e}: is a simulator running? Open the Simulator app first"))?;
         ran(simctl().args(["launch", "--terminate-running-process", "booted", &id]))?;
+        if args.inspect {
+            println!("look into it with `ruin inspect 127.0.0.1:7878`");
+        }
     }
     Ok(())
 }
 
-/// Builds the app in `app` for the simulator on this Mac, and returns its bundle and the bundle's identifier.
-fn build(app: &Path) -> Result<(PathBuf, String), String> {
+/// Builds the app in `app` for the simulator on this Mac, with its feature `inspect` or not, and returns its bundle and the bundle's identifier.
+fn build(app: &Path, inspect: bool) -> Result<(PathBuf, String), String> {
     let plist = app.join("Info.plist");
     let xml = std::fs::read_to_string(&plist).map_err(|e| format!("can't read {}: {e}", plist.display()))?;
     let named = |key: &str| string(&xml, key).ok_or_else(|| format!("{} has no {key}", plist.display()));
@@ -64,6 +70,7 @@ fn build(app: &Path) -> Result<(PathBuf, String), String> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut build = Command::new(cargo);
     build.current_dir(app).args(["build", "--release", "--target", triple]);
+    build.args(inspect.then_some("--features=inspect"));
     if let Some(oldest) = string(&xml, "MinimumOSVersion") {
         build.env("IPHONEOS_DEPLOYMENT_TARGET", oldest);
     }
@@ -95,8 +102,8 @@ mod tests {
     #[test]
     fn reads_what_to_build() {
         let parse = |s: &str| parse(s.split_whitespace().map(str::to_owned));
-        let all = parse("--run my/app").unwrap();
-        assert_eq!((all.run, all.app), (true, Some("my/app".into())));
+        let all = parse("--run --inspect my/app").unwrap();
+        assert_eq!((all.run, all.inspect, all.app), (true, true, Some("my/app".into())));
         assert!(parse("--fast").is_err());
         assert!(parse("one two").is_err());
     }

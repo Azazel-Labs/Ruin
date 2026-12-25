@@ -12,6 +12,9 @@ const SAMPLE: &str = "examples/android";
 /// The Android a build is linked for, which is the sample's `minSdkVersion`.
 const API: u32 = 26;
 
+/// Where an app built with the feature `inspect` listens: `ruin::remote::PORT`.
+const INSPECT: &str = "tcp:7878";
+
 /// A kind of processor Android runs on: what Android calls it, and what Rust does.
 struct Abi {
     name: &'static str,
@@ -42,6 +45,8 @@ fn abi(name: &str) -> Result<&'static Abi, String> {
 #[derive(Debug, Default, PartialEq)]
 struct Args {
     run: bool,
+    /// Whether `ruin inspect` on this computer can look into the app.
+    inspect: bool,
     abi: Option<String>,
     app: Option<PathBuf>,
 }
@@ -51,6 +56,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--run" => to.run = true,
+            "--inspect" => to.inspect = true,
             "--abi" => to.abi = Some(args.next().ok_or("--abi needs arm64-v8a, armeabi-v7a or x86_64")?),
             _ if arg.starts_with('-') => return Err(format!("no option {arg}")),
             _ if to.app.is_some() => return Err(format!("one app at a time: what's {arg}?")),
@@ -73,7 +79,7 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         (None, true) => abi(said(sdk.adb().args(["shell", "getprop", "ro.product.cpu.abi"]))?.trim())?,
         (None, false) => &ABIS[0],
     };
-    let (apk, package) = build(&sdk, &app, abi)?;
+    let (apk, package) = build(&sdk, &app, abi, args.inspect)?;
     println!("{}", apk.display());
     if args.run {
         ran(sdk.adb().args(["install", "-r"]).arg(&apk))?;
@@ -87,6 +93,11 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             "1",
         ];
         said(sdk.adb().args(open))?;
+        if args.inspect {
+            // This computer's port leads to the phone's own, over the cable.
+            said(sdk.adb().args(["forward", INSPECT, INSPECT]))?;
+            println!("look into it with `ruin inspect 127.0.0.1:7878`");
+        }
     }
     Ok(())
 }
@@ -161,8 +172,18 @@ pub(crate) fn newest(dir: &Path) -> Option<PathBuf> {
         .max_by_key(|p| version(&p.file_name().unwrap_or_default().to_string_lossy()))
 }
 
-/// Builds the app in `app` for `abi`, and returns its APK and its package's name.
-fn build(sdk: &Sdk, app: &Path, abi: &Abi) -> Result<(PathBuf, String), String> {
+/// The manifest `xml` with the permission that Android wants of an app that listens, even on the phone alone.
+fn listening(xml: &str) -> String {
+    const NETWORK: &str = "android.permission.INTERNET";
+    if xml.contains(NETWORK) {
+        return xml.to_owned();
+    }
+    let with = format!("<uses-permission android:name=\"{NETWORK}\"/>\n  <application");
+    xml.replacen("<application", &with, 1)
+}
+
+/// Builds the app in `app` for `abi`, with its feature `inspect` or not, and returns its APK and its package's name.
+fn build(sdk: &Sdk, app: &Path, abi: &Abi, inspect: bool) -> Result<(PathBuf, String), String> {
     let manifest = app.join("AndroidManifest.xml");
     let xml = std::fs::read_to_string(&manifest).map_err(|e| format!("can't read {}: {e}", manifest.display()))?;
     let package = value(&xml, "package=").ok_or("the manifest has no package")?;
@@ -177,6 +198,7 @@ fn build(sdk: &Sdk, app: &Path, abi: &Abi) -> Result<(PathBuf, String), String> 
     ran(Command::new(cargo)
         .current_dir(app)
         .args(["build", "--release", "--target", abi.target])
+        .args(inspect.then_some("--features=inspect"))
         .env(format!("CARGO_TARGET_{variable}_LINKER"), &sdk.clang)
         .env(
             format!("CARGO_TARGET_{variable}_RUSTFLAGS"),
@@ -196,6 +218,13 @@ fn build(sdk: &Sdk, app: &Path, abi: &Abi) -> Result<(PathBuf, String), String> 
         out.join(&inside),
     )
     .map_err(failed)?;
+    let manifest = if inspect {
+        let listens = out.join("AndroidManifest.xml");
+        std::fs::write(&listens, listening(&xml)).map_err(failed)?;
+        listens
+    } else {
+        manifest
+    };
     let resources = out.join("resources.zip");
     ran(sdk
         .tool("aapt2")
@@ -277,8 +306,8 @@ mod tests {
     #[test]
     fn reads_what_to_build() {
         let parse = |s: &str| parse(s.split_whitespace().map(str::to_owned));
-        let all = parse("--run --abi x86_64 my/app").unwrap();
-        assert_eq!((all.run, all.abi.as_deref()), (true, Some("x86_64")));
+        let all = parse("--run --inspect --abi x86_64 my/app").unwrap();
+        assert_eq!((all.run, all.inspect, all.abi.as_deref()), (true, true, Some("x86_64")));
         assert_eq!(all.app, Some("my/app".into()));
         assert!(parse("--abi").is_err());
         assert!(parse("--fast").is_err());
@@ -294,5 +323,10 @@ mod tests {
         let (_, rest) = xml.split_once("\"android.app.lib_name\"").unwrap();
         assert_eq!(value(rest, "android:value="), Some("ruin_android"));
         assert!(xml.contains(&format!("minSdkVersion=\"{API}\"")));
+        // Only one to be looked into asks for the network.
+        assert!(!xml.contains("INTERNET"));
+        let listens = listening(&xml);
+        assert_eq!(listens.matches("android.permission.INTERNET").count(), 1);
+        assert_eq!(listening(&listens), listens);
     }
 }

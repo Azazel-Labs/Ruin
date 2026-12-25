@@ -39,7 +39,7 @@ the computer. The computer needs the HTML file the program was built from.
 
 - A real graphics card, and any system but Linux. `remote,reflector` type-checks for Windows, Android, iOS and
   WebAssembly, no more than that.
-- A phone, a console, or two computers on a real network: both ends were always on one machine.
+- A phone (the Android and iOS samples type-check with it, and no more), a console, or two computers on a real network: both ends were always on one machine.
 - A real Playdate: its program with the module builds for the chip, no more.
 - A real serial port. The packets that make up for a link that loses bytes were tested against a made-up bad link.
 - CI: no run was started for this branch.
@@ -47,7 +47,9 @@ the computer. The computer needs the HTML file the program was built from.
 ## What's next
 
 1. The renderer's own costs for a remote frame. What's shown is counted on the device as if the frame were drawn afresh.
-2. A phone app that shows the code (`AppFrame::remote().code()`): it's printed to stderr, which a phone doesn't show.
+2. A phone, over the cable, which needs no code: `cargo xtask android --run --inspect`, then `ruin inspect
+   127.0.0.1:7878`. On a network, an app has to show its code itself (`AppFrame::remote().code()`), as a phone shows
+   nobody what's printed.
 3. The small module (below) on a real Playdate, and in the other examples for small devices.
 
 ## Choices made, all easy to change

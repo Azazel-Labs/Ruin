@@ -12,6 +12,11 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# Lets `ruin inspect` on the computer look into the page: `cargo xtask android --run --inspect`. For builds that aren't
+# shipped.
+inspect = ["ruin/remote"]
+
 [dependencies]
 ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "system-clipboard", "android-native-activity"] }
 # Its `exit` ends the process at once.

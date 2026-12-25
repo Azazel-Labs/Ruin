@@ -9,6 +9,11 @@ publish = false
 # A workspace of its own, as it builds for iOS only.
 [workspace]
 
+[features]
+# Lets `ruin inspect` on the computer look into the page: `cargo xtask ios --run --inspect`. For builds that aren't
+# shipped.
+inspect = ["ruin/remote"]
+
 [dependencies]
 ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "system-clipboard"] }
 
