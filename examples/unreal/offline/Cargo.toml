@@ -1,0 +1,20 @@
+[package]
+name = "ruin-unreal-offline"
+description = "Runs the Unreal plugin's self-test without Unreal: its Rust, its render-graph C++ over a stand-in for the engine, and its shaders, with wgpu"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[workspace]
+
+[dependencies]
+ruin-unreal = { path = "../Plugins/RuinUnreal/Rust" }
+png = "0.18"
+wgpu = { version = "31.0.1", features = ["naga-ir", "spirv"] }
+
+[build-dependencies]
+cc = "1"
+
+[profile.dev]
+opt-level = 1

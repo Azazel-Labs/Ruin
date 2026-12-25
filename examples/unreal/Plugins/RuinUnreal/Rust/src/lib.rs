@@ -28,6 +28,7 @@ pub mod frame;
 #[cfg(feature = "inspector")]
 mod inspector;
 pub mod keys;
+mod scenes;
 pub mod selftest;
 mod textures;
 
@@ -64,6 +65,13 @@ pub trait ViewBase {
     fn write_picture(&self, id: u32, width: i32, height: i32, format: i32, key: u64, pixels: &[u8]);
     /// Lets go of the textures of pictures nothing draws any more.
     fn drop_pictures(&self, ids: &[u32]);
+    /// Copies `data` to `offset` in buffer `buffer` of the 3D views', made `size` bytes big the first time, of indices or of
+    /// vertices.
+    fn write_view_buffer(&self, buffer: u32, size: u32, index: bool, offset: u32, data: &[u8]);
+    /// The 3D views to draw (see [`frame::encode_views`]), their uniforms, and the buffers nothing draws with any more.
+    fn set_views(&self, drops: &[u32], uniforms: &[f32], views: &[u32]);
+    /// For the selftest: how many 3D views the graphics card has drawn for a slot.
+    fn views_drawn(&self, slot: i32) -> u32;
     /// Whether the graphics card reads BC1 to BC7, so that pictures made of them stay as they are.
     fn reads_blocks(&self) -> bool;
     /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
@@ -138,6 +146,7 @@ impl RuinView {
         match Document::open(path) {
             Ok(mut doc) => {
                 crate::effects::register(&mut doc);
+                doc.set_samples3d(scenes::SAMPLES);
                 #[cfg(feature = "inspector")]
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
@@ -199,6 +208,64 @@ impl RuinView {
         self.change(id, |doc, node| {
             doc.set_attr(node, name, Some(value));
         })
+    }
+
+    /// Shows a 3D scene in the element with `id`, in place of the one it had: `markup` is a `<scene>` of shapes, as Ruin's
+    /// guide describes. With none, the scene is taken away. What's wrong in it goes to the log, and the rest of it shows.
+    #[uoverride]
+    fn set_element_scene(&mut self, id: &str, markup: &str) -> bool {
+        self.change(id, |doc, node| {
+            if let Err(why) = scenes::set(doc, node, id, markup) {
+                ferreal::warn!("Ruin: {why}");
+            }
+        })
+    }
+
+    /// Looks at the scene in the element with `id` from `eye` toward `target`, `fov` degrees of it from the view's top to its
+    /// bottom. These are places in the scene, whose y is up.
+    #[uoverride]
+    fn set_element_camera(&mut self, id: &str, eye: Vector3, target: Vector3, fov: f32) -> bool {
+        self.change(id, |doc, node| scenes::look(doc, node, eye, target, fov))
+    }
+
+    /// Sets a property of the node named `node` of an element's scene, as in its markup: `fill`, `stroke`, `opacity`.
+    /// False, with the reason in the log, when that isn't one.
+    #[uoverride]
+    fn set_scene_property(&mut self, id: &str, node: &str, name: &str, value: &str) -> bool {
+        let mut set = Err("no such element".to_owned());
+        self.change(id, |doc, view| set = scenes::set_property(doc, view, node, name, value));
+        if let Err(why) = &set {
+            ferreal::warn!("Ruin: {name} of {node} in {id}: {why}");
+        }
+        set.is_ok()
+    }
+
+    /// Moves a node of an element's scene to `at` in its group, turned `degrees` round `axis` and scaled.
+    #[uoverride]
+    fn place_scene_node(
+        &mut self,
+        id: &str,
+        node: &str,
+        at: Vector3,
+        axis: Vector3,
+        degrees: f32,
+        scale: Vector3,
+    ) -> bool {
+        let mut placed = false;
+        self.change(id, |doc, view| {
+            placed = scenes::place_node(doc, view, node, at, (axis, degrees), scale);
+        });
+        placed
+    }
+
+    /// The name of the node drawn at (`x`, `y`) of the page, in CSS pixels, in an element's scene, or of the nearest group
+    /// around it that has one. Empty for none.
+    #[uoverride]
+    fn scene_node_at(&self, id: &str, x: f32, y: f32) -> String {
+        self.page
+            .as_ref()
+            .and_then(|p| scenes::node_at(&p.doc, p.doc.element_by_id(id)?, x, y))
+            .unwrap_or_default()
     }
 
     /// Gives the page's markup a value, as JSON: `{{gold}}` shows it, `data-if="gold &gt; 0"` tests it, and

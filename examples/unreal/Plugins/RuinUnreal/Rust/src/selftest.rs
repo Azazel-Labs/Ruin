@@ -1,7 +1,7 @@
 //! The selftest: Ruin's test pages drawn by Unreal's GPU, through the plugin's render-graph backend, and compared
 //! pixel by pixel with Ruin's CPU renderer, the reference every renderer is held to. A frame passes when no
 //! channel of more than [`MAX_OFF`] of its pixels differs by more than [`ROUNDING`], as Ruin's own wgpu tests
-//! hold it.
+//! hold it. 3D views are smoothed another way, so more pixels along their edges may differ.
 
 use std::fmt::Write as _;
 
@@ -10,6 +10,7 @@ use ruin::{Damage, Document, Image, NodeId, User, Viewport};
 mod canvases;
 mod effects;
 mod pictures;
+mod views;
 
 use crate::ViewBase;
 use crate::frame::Surface;
@@ -168,6 +169,8 @@ struct Outcome {
     size: (u32, u32),
     worst: u8,
     off: usize,
+    /// The share of pixels that may be off: [`MAX_OFF`], but for what's smoothed another way.
+    may: f64,
     upload: u64,
     /// Where the pixels off are, when some are: the first and last column and row, and the first such pixel's
     /// CPU and GPU colors, premultiplied.
@@ -182,7 +185,7 @@ struct OffAt {
 
 impl Outcome {
     fn passed(&self) -> bool {
-        self.off as f64 <= MAX_OFF * f64::from(self.size.0 * self.size.1).max(1.0) && self.size.0 > 0
+        self.off as f64 <= self.may * f64::from(self.size.0 * self.size.1).max(1.0) && self.size.0 > 0
     }
 }
 
@@ -226,6 +229,7 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
     base.release_slot(slot);
     outcomes.extend(canvases::run(base));
     outcomes.extend(pictures::run(base, slot + 1));
+    outcomes.extend(views::run(base, slot + 3));
     if let Some((doc, surface, size, scale)) = live {
         outcomes.push(live_frame(base, doc, surface, size, scale));
     }
@@ -233,7 +237,7 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
     let failed: Vec<&Outcome> = outcomes.iter().filter(|o| !o.passed()).collect();
     let mut line = String::from(if failed.is_empty() { "PASS" } else { "FAIL" });
     let worst = outcomes.iter().map(|o| o.worst).max().unwrap_or(0);
-    let off = outcomes.iter().map(|o| o.off).sum::<usize>();
+    let off = outcomes.iter().fold(0usize, |sum, o| sum.saturating_add(o.off));
     let _ = write!(
         line,
         " {} frames, {} failed; worst channel difference {worst}, {off} pixels off by more than {ROUNDING} in all:",
@@ -289,6 +293,7 @@ fn compare(base: &impl ViewBase, slot: i32, name: &str, surface: &mut Surface, c
         size,
         worst,
         off,
+        may: MAX_OFF,
         upload,
         off_at: if off > 0 && cpu.pixels.len() == gpu.len() {
             off_at(&cpu.pixels, &gpu, cpu.width)
@@ -309,6 +314,7 @@ fn failure(name: &str) -> Outcome {
         size: (0, 0),
         worst: 255,
         off: usize::MAX / 2,
+        may: 0.0,
         upload: 0,
         off_at: None,
     }

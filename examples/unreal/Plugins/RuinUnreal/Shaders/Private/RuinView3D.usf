@@ -1,0 +1,101 @@
+// Ruin's 3D views in Unreal: the entry points of its seven shaders, over Unreal's vertex attributes and parameters. The math
+// is Ruin's own: RuinView3DMath.ush is crates/ruin-capi/shaders/ruin_view3d.hlsl (naga's translation of the WGSL the wgpu
+// renderer runs), copied here by RuinRender.Build.cs. RuinViews.cpp has the attributes' layouts, at ruin.h's strides.
+
+#include "/Engine/Public/Platform.ush"
+#define RUIN_OWN_UNIFORMS
+#include "/Plugin/RuinUnreal/Private/RuinView3DMath.ush"
+
+float4 RuinCamera[10]; // a draw's camera, and where what it draws is
+
+void RuinSetCamera()
+{
+	cam.eye = RuinCamera[0];
+	cam.right = RuinCamera[1];
+	cam.up = RuinCamera[2];
+	cam.forward = RuinCamera[3];
+	cam.image = RuinCamera[4];
+	cam.at = RuinCamera[5];
+	cam.across = RuinCamera[6];
+	cam.rise = RuinCamera[7];
+	cam.deep = RuinCamera[8];
+	cam.turn = RuinCamera[9];
+}
+
+VertexOutput_vs_block BlockVS(float3 Corner : ATTRIBUTE0, float3 Face : ATTRIBUTE1, float4 CenterTaper : ATTRIBUTE2,
+	float4 Across : ATTRIBUTE3, float4 Up : ATTRIBUTE4, float4 Deep : ATTRIBUTE5, float4 Color : ATTRIBUTE6, float4 Light : ATTRIBUTE7)
+{
+	RuinSetCamera();
+	return vs_block(Corner, Face, CenterTaper, Across, Up, Deep, Color, Light);
+}
+
+VertexOutput_vs_round RoundVS(float4 Vertex : ATTRIBUTE0, float4 From : ATTRIBUTE1, float4 To : ATTRIBUTE2, float4 Color : ATTRIBUTE3,
+	float4 Light : ATTRIBUTE4)
+{
+	RuinSetCamera();
+	return vs_round(Vertex, From, To, Color, Light);
+}
+
+VertexOutput_vs_mesh MeshVS(float3 At : ATTRIBUTE0, float4 Color : ATTRIBUTE1, float4 Normal : ATTRIBUTE2, float4 Light : ATTRIBUTE3)
+{
+	RuinSetCamera();
+	return vs_mesh(At, Color, Normal, Light);
+}
+
+struct FRuinFlatVertex
+{
+	float4 Row0 : ATTRIBUTE0;
+	float4 Row1 : ATTRIBUTE1;
+	float4 Row2 : ATTRIBUTE2;
+	float4 Row3 : ATTRIBUTE3;
+	float4 Row4 : ATTRIBUTE4;
+	float4 Row5 : ATTRIBUTE5;
+	float4 Row6 : ATTRIBUTE6;
+	float4 Row7 : ATTRIBUTE7;
+	float4 Row8 : ATTRIBUTE8;
+	uint Word0 : ATTRIBUTE9;
+	uint Word1 : ATTRIBUTE10;
+	uint Word2 : ATTRIBUTE11;
+	uint Word3 : ATTRIBUTE12;
+};
+
+FlatIn RuinFlat(FRuinFlatVertex V)
+{
+	FlatIn F;
+	F.a_s = V.Row0;
+	F.u_unit = V.Row1;
+	F.v_width = V.Row2;
+	F.c_unit = V.Row3;
+	F.other_at = V.Row4;
+	F.beyond_total = V.Row5;
+	F.dash_side_hidden = V.Row6;
+	F.mid = V.Row7;
+	F.second_normal = V.Row8;
+	F.words = uint4(V.Word0, V.Word1, V.Word2, V.Word3);
+	return F;
+}
+
+VertexOutput_vs_flat FlatVS(FRuinFlatVertex V)
+{
+	RuinSetCamera();
+	return vs_flat(RuinFlat(V));
+}
+
+VertexOutput_vs_hidden HiddenVS(FRuinFlatVertex V)
+{
+	RuinSetCamera();
+	return vs_hidden(RuinFlat(V));
+}
+
+// Premultiplied, into a texture that isn't sRGB.
+float4 LitPS(FragmentInput_fs_lit V) : SV_Target0
+{
+	RuinSetCamera();
+	return fs_lit(V);
+}
+
+float4 FlatPS(FragmentInput_fs_flat V) : SV_Target0
+{
+	RuinSetCamera();
+	return fs_flat(V);
+}

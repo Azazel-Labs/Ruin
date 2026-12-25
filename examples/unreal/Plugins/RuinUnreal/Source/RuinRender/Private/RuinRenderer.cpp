@@ -9,6 +9,7 @@
 
 #include "RuinShaders.h"
 #include "RuinEffects.h"
+#include "RuinViews.h"
 
 void FRuinFrame::AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data)
 {
@@ -49,9 +50,18 @@ void FRuinFrame::AddPictureWrite(uint32 Id, FIntPoint Extent, EPixelFormat Forma
 	PictureWrites.Add({ Id, Extent, Format, Key, Taken, At });
 }
 
+void FRuinViewFrame::AddWrite(uint32 Buffer, uint32 BufferSize, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data)
+{
+	const uint32 Size = (uint32)Data.Num();
+	if (Size == 0 || (Size | Offset | BufferSize) % 4 != 0 || uint64(Offset) + Size > BufferSize) { return; }
+	const uint32 At = Bytes.Num();
+	Bytes.Append(Data.GetData(), Data.Num());
+	Writes.Add({ Buffer, BufferSize, bIndex, Offset, Size, At });
+}
+
 uint64 FRuinFrame::UploadBytes() const
 {
-	uint64 Total = 0;
+	uint64 Total = Views.Bytes.Num();
 	for (const FBufferWrite& W : BufferWrites)
 	{
 		Total += W.Size;
@@ -194,7 +204,8 @@ namespace
 		FIntRect Scissor;
 		FRDGTextureRef Layer;
 		FRDGTextureRef Mask;
-		/** A picture's texture, and the mip level read. The draw keeps it until the graph is done with it. */
+		/** The texture a 3D view was drawn into, or a picture's and the mip level read. The draw keeps that one until the graph is done with it. */
+		FRDGTextureRef View = nullptr;
 		FTextureRHIRef Picture;
 		uint32 PictureLevel = 0;
 	};
@@ -428,7 +439,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	for (const FRuinFrame::FPictureWrite& W : Frame->PictureWrites)
 	{
 		FPicture& Picture = Pictures.FindOrAdd(W.Id);
-		Picture = { nullptr, W.Key, W.Extent };
+		Picture = { nullptr, nullptr, W.Key, W.Extent };
 		if (W.Key != 0) { continue; }
 		const FRHITextureCreateDesc Desc = FRHITextureCreateDesc::Create2D(TEXT("Ruin.Picture"), W.Extent, W.Format)
 			.SetFlags(ETextureCreateFlags::ShaderResource)
@@ -443,6 +454,24 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			FMemory::Memcpy(static_cast<uint8*>(Into.Data) + Row * Into.Stride, Frame->Bytes.GetData() + W.At + Row * Pitch, Pitch);
 		}
 		Picture.Texture = Initializer.Finalize();
+	}
+
+	// The 3D views that changed, each into the texture its picture has: with the writes, so that they're drawn whether or not
+	// the page is this frame.
+	AddRuinViewCopies(GraphBuilder, Frame->Views, ViewBuffers);
+	for (FRuinViewPass& View : ReadRuinViews(Frame->Views))
+	{
+		FPicture& Picture = Pictures.FindOrAdd(View.Picture);
+		FRDGTextureRef Into;
+		if (Picture.View.IsValid() && Picture.Extent == View.Extent) { Into = GraphBuilder.RegisterExternalTexture(Picture.View); }
+		else
+		{
+			Into = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(View.Extent, PF_R8G8B8A8, FClearValueBinding::Transparent,
+				TexCreate_ShaderResource | TexCreate_RenderTargetable | TexCreate_ResolveTargetable), TEXT("Ruin.View"));
+			Picture = { nullptr, GraphBuilder.ConvertToExternalTexture(Into), 0, View.Extent };
+		}
+		AddRuinViewPass(GraphBuilder, Frame->Views, ViewBuffers, MoveTemp(View), Into);
+		++DrawnViews;
 	}
 
 	if (!Target) { return; }
@@ -536,7 +565,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		return Segment;
 	};
 	// Adds an instances, layer or masked item to Segment; false for any other kind.
-	auto AddItem = [&PassTexture, this, Frame](FSegment& Segment, const uint32* Item, uint32 GlobalsOffset, const FIntRect& Scissor)
+	auto AddItem = [&PassTexture, &GraphBuilder, this, Frame](FSegment& Segment, const uint32* Item, uint32 GlobalsOffset, const FIntRect& Scissor)
 	{
 		auto Reads = [&Segment](FRDGTextureRef Source)
 		{
@@ -562,6 +591,11 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 				if (const FPicture* Picture = Pictures.Find(Item[3]))
 				{
 					Draw.Picture = Picture->Texture;
+					if (Picture->View.IsValid())
+					{
+						Draw.View = GraphBuilder.RegisterExternalTexture(Picture->View);
+						Reads(Draw.View);
+					}
 					if (const FRuinFrame::FGameTexture* Game = Picture->Key != 0 ? Frame->GameTextures.Find(Picture->Key) : nullptr)
 					{
 						FRHITexture* Referenced = Game->Reference ? Game->Reference->GetReferencedTexture() : nullptr;
@@ -656,7 +690,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 					RHICmdList.SetScissorRect(true, Draw.Scissor.Min.X, Draw.Scissor.Min.Y, Draw.Scissor.Max.X, Draw.Scissor.Max.Y);
 					Shader.RuinLayer = Draw.Layer ? Draw.Layer->GetRHI() : Empty;
 					Shader.RuinMaskLayer = Draw.Mask ? Draw.Mask->GetRHI() : Empty;
-					Shader.RuinPicture = Draw.Picture ? Draw.Picture.GetReference() : Empty;
+					Shader.RuinPicture = Draw.View ? Draw.View->GetRHI() : Draw.Picture ? Draw.Picture.GetReference() : Empty;
 					Shader.RuinPictureLevel = Draw.PictureLevel;
 					Shader.RuinFirstInstance = Draw.First;
 					Shader.RuinGlobalsOffset = Draw.GlobalsOffset;
