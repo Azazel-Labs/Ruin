@@ -19,9 +19,14 @@
 //! Anything else (private items, impls, statics, other assertions) is Rust's alone. A type it doesn't know how to
 //! write in C is an error, not a guess.
 //!
-//! [`csharp`] reads the same items into C# P/Invoke bindings, `bindings/csharp/Ruin.g.cs`.
+//! [`abi`] reads the same items into a description of the API for generators, `include/ruin.abi.json`, and `csharp`
+//! and `lua` write their bindings from that: `bindings/csharp/Ruin.g.cs` and `bindings/lua/ruin_native.lua`.
 
-pub mod csharp;
+pub mod abi;
+mod csharp;
+mod json;
+mod lua;
+mod notes;
 pub mod shaders;
 
 use std::collections::HashSet;
@@ -75,13 +80,17 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         FX,
         "RUIN_FX_HLSL",
     )?;
-    let csharp = csharp::bindings(&crate_dir.join("src"))?;
+    let abi = abi::description(&crate_dir.join("src"))?;
+    let csharp = csharp::bindings(&abi)?;
+    let lua = lua::bindings(&abi)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
+        (crate_dir.join("include").join("ruin.abi.json"), abi.file()),
         (shaders.join("ruin_paint.hlsl"), paint),
         (shaders.join("ruin_fx.hlsl"), fx),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
+        (crate_dir.join("bindings").join("lua").join("ruin_native.lua"), lua),
     ])
 }
 
@@ -91,6 +100,8 @@ struct Module {
     name: String,
     /// Its `//!` docs.
     docs: Vec<String>,
+    /// Its `#![...]` attributes.
+    attrs: Vec<Attribute>,
     /// The feature it's declared under, if any.
     feature: Option<String>,
     items: Vec<Item>,
@@ -119,6 +130,7 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
             modules.push(Module {
                 name,
                 docs: docs(&file.attrs),
+                attrs: file.attrs,
                 feature: feature(&m.attrs)?,
                 items: file.items,
             });
@@ -129,6 +141,7 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
         Module {
             name: "lib".to_string(),
             docs: docs(&lib.attrs),
+            attrs: lib.attrs,
             feature: None,
             items: lib.items,
         },

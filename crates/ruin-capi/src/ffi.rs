@@ -264,12 +264,14 @@ pub(crate) fn keep(buffer: &mut String, s: &str) -> RuinStr {
 /// A program compares it with the `RUIN_ABI_VERSION` of the header it was compiled with, and stops when they
 /// differ.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never))]
 pub extern "C" fn ruin_abi_version() -> u32 {
     crate::RUIN_ABI_VERSION
 }
 
 /// Ruin's version, such as `0.60.0`. Valid for as long as the library is loaded.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never), returns(forever))]
 pub extern "C" fn ruin_version() -> RuinStr {
     const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");
     RuinStr::of_terminated(VERSION)
@@ -278,6 +280,7 @@ pub extern "C" fn ruin_version() -> RuinStr {
 /// The message of the last call on this thread that failed (empty if none has). Valid until the next call that
 /// fails on this thread.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never), returns(until_next_failure))]
 pub extern "C" fn ruin_last_error() -> RuinStr {
     LAST.with(|last| {
         let last = last.borrow();
@@ -292,6 +295,7 @@ pub extern "C" fn ruin_last_error() -> RuinStr {
 /// The status of the last call on this thread that failed ([`RUIN_OK`] if none has): for calls that return a
 /// handle or a value rather than a status.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never))]
 pub extern "C" fn ruin_last_status() -> RuinStatus {
     LAST.with(|last| last.borrow().0)
 }

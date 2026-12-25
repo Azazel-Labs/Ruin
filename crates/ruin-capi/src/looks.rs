@@ -3,6 +3,9 @@
 //! accessibility; the host draws it from what [`ruin_document_take_look_change`] says after each update, and says
 //! what its own pointer is on with [`ruin_document_point_on`]. See `ruin::Document::claim_look`.
 
+#![cfg_attr(abi, flags(RuinControlStates = RUIN_CONTROL_*))]
+#![cfg_attr(abi, values(RuinLookChange = RUIN_LOOK_*, RuinTrackKind = RUIN_TRACK_*))]
+
 use std::ffi::c_char;
 
 use crate::document::{FAILED, RuinDocument, RuinNode, RuinRect, RuinResponse, handle_of};
@@ -42,8 +45,10 @@ pub struct RuinControl {
     /// The look the page asks for, until the next call on the document.
     pub look: RuinStr,
     /// [`RUIN_LOOK_DRAWN`] or [`RUIN_LOOK_GONE`].
+    #[cfg_attr(abi, values(RuinLookChange))]
     pub change: u32,
     /// How it's being used: `RUIN_CONTROL_*`, added together.
+    #[cfg_attr(abi, values(RuinControlStates))]
     pub state: u32,
     /// Its value, from 0 at its lowest to 1 at its highest: a slider's, a gauge's `aria-valuenow`, 0 or 1 for a
     /// checkbox; -1 for one that has none.
@@ -149,6 +154,7 @@ pub unsafe extern "C" fn ruin_document_claim_look(
 ///
 /// `doc` is null or a live document, and `out` null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_take_look_change(doc: *mut RuinDocument, out: *mut RuinControl) -> bool {
     // SAFETY: the caller promises a live handle and writable output where non-null.
     unsafe {
@@ -215,6 +221,7 @@ pub unsafe extern "C" fn ruin_document_host_control(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(phase = RuinPhase, button = RuinButton))]
 pub unsafe extern "C" fn ruin_document_point_on(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -253,6 +260,7 @@ pub unsafe extern "C" fn ruin_document_point_on(
 ///
 /// `doc` is null or a live document; `rect` is null or readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(rect))]
 pub unsafe extern "C" fn ruin_document_place_control(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -341,6 +349,7 @@ pub const RUIN_TRACK_PAD: u32 = 2;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RuinControlTrack {
     /// [`RUIN_TRACK_LINE`], [`RUIN_TRACK_ARC`] or [`RUIN_TRACK_PAD`].
+    #[cfg_attr(abi, values(RuinTrackKind))]
     pub kind: u32,
     /// Zero.
     pub reserved: u32,
@@ -394,6 +403,7 @@ unsafe fn track_of(track: *const RuinControlTrack) -> Result<ControlTrack, Fail>
 /// `track` is null or readable, `origin` and `dir` are each null or readable for three numbers, and `at` is null or
 /// writable and initialized.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(at), count(origin = 3, dir = 3))]
 pub unsafe extern "C" fn ruin_control_track_at(
     track: *const RuinControlTrack,
     origin: *const f64,
@@ -420,6 +430,7 @@ pub unsafe extern "C" fn ruin_control_track_at(
 ///
 /// `track` is null or readable, and `out` is null or writable for three numbers.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out), count(out = 3))]
 pub unsafe extern "C" fn ruin_control_track_point(
     track: *const RuinControlTrack,
     at: RuinTrackPoint,

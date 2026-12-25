@@ -1,5 +1,7 @@
 //! Multi-selection, virtualized tables and logs. Table callbacks build only visible cells.
 
+#![cfg_attr(abi, values(RuinLogLevel = RUIN_LOG_*))]
+
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, run};
 use crate::immediate::{RuinUi, RuinUiResponse, invoke_with, with_ui};
 use crate::immediate_widgets::{finite, slice, string, strings, value};
@@ -27,6 +29,7 @@ pub struct RuinSort {
 }
 
 /// Builds one visible cell, with the same scoped-builder contract as RuinBuild.
+#[cfg_attr(abi, called(during))]
 pub type RuinCellBuild = Option<unsafe extern "C" fn(ui: *mut RuinUi, row: usize, column: usize, data: *mut c_void)>;
 
 unsafe fn slice_mut<'a, T>(items: *mut T, count: usize) -> Result<&'a mut [T], Fail> {
@@ -47,6 +50,7 @@ unsafe fn slice_mut<'a, T>(items: *mut T, count: usize) -> Result<&'a mut [T], F
 /// `ui` is the current callback's builder. Items and strings are readable and selections exclusively writable
 /// for count elements. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(selected), count(selected = count))]
 pub unsafe extern "C" fn ruin_ui_list_box_multi(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -73,6 +77,7 @@ pub unsafe extern "C" fn ruin_ui_list_box_multi(
 /// `ui` is scoped to the callback; columns are count readable/writable records with readable names; sort
 /// and selected are exclusively writable. The callback follows RuinBuild's rules and retains no pointers.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(columns, sort, selected))]
 pub unsafe extern "C" fn ruin_ui_table(
     ui: *mut RuinUi,
     id: RuinStr,
@@ -147,6 +152,7 @@ pub const RUIN_LOG_ERROR: u32 = 3;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinLogLine {
+    #[cfg_attr(abi, values(RuinLogLevel))]
     pub level: u32,
     pub text: RuinStr,
 }

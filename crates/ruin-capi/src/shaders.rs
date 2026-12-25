@@ -38,18 +38,21 @@ fn source(s: &'static str) -> RuinStr {
 /// The paint shader in WGSL, whole: its math and the wgpu renderer's bindings and entry points (`vs`, `fs`), as
 /// [`records`](crate::records) describes them.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_wgsl() -> RuinStr {
     source(SHADER.as_str())
 }
 
 /// The paint shader's math in WGSL, without bindings or entry points.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_wgsl_core() -> RuinStr {
     source(SHADER_CORE.as_str())
 }
 
 /// The paint shader's math in HLSL (`ruin_paint.hlsl`), without bindings or entry points.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_hlsl() -> RuinStr {
     source(SHADER_HLSL)
 }
@@ -57,24 +60,28 @@ pub extern "C" fn ruin_shader_hlsl() -> RuinStr {
 /// HLSL bindings for [`ruin_shader_hlsl`] (`ruin_paint_bindings.hlsl`): the records bound as the wgpu renderer
 /// binds them, a register's number the binding and its space the group, and the entry points `vs` and `fs`.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_hlsl_bindings() -> RuinStr {
     source(SHADER_HLSL_BINDINGS)
 }
 
 /// The effect shader in WGSL, whole, for [`RUIN_ITEM_EFFECT`](crate::records::RUIN_ITEM_EFFECT).
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_wgsl() -> RuinStr {
     source(FX_SHADER.as_str())
 }
 
 /// The effect shader's math in WGSL, without its binding or entry points.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_wgsl_core() -> RuinStr {
     source(FX_SHADER_CORE.as_str())
 }
 
 /// The effect shader's math in HLSL (`ruin_fx.hlsl`), without its binding or entry points.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_hlsl() -> RuinStr {
     source(FX_SHADER_HLSL)
 }
@@ -82,6 +89,7 @@ pub extern "C" fn ruin_fx_shader_hlsl() -> RuinStr {
 /// HLSL binding for [`ruin_fx_shader_hlsl`] (`ruin_fx_bindings.hlsl`): its uniform at register b0, and the
 /// entry points `vs` and `fs`.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_hlsl_bindings() -> RuinStr {
     source(FX_SHADER_HLSL_BINDINGS)
 }

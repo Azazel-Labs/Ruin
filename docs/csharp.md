@@ -8,7 +8,8 @@ itself. They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as 
 ## How they're made
 
 `cargo run -p ruin-capi-gen` writes `Ruin.g.cs` in the same run that writes `ruin.h`, from the same items in
-`crates/ruin-capi/src`, so the two can't drift. ruin-capi's tests and the `c-api` CI job fail when the committed file
+`crates/ruin-capi/src`, so the two can't drift. (It goes by way of `ruin.abi.json`, which
+[a wrapper for another language](other-languages.md) can be made from too.) ruin-capi's tests and the `c-api` CI job fail when the committed file
 isn't what the generator writes; commit it with the header after changing the C API.
 
 Its declarations are C's, with C's names, so the header's comments read the same in C#:

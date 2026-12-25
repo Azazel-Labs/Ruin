@@ -21,12 +21,14 @@ pub struct RuinTranslationArg {
 #[derive(Clone, Copy, Debug)]
 pub struct RuinTranslation {
     pub key: RuinStr,
+    #[cfg_attr(abi, optional)]
     pub attribute: RuinStr,
     pub args: *const RuinTranslationArg,
     pub arg_count: usize,
 }
 
 /// Borrowed formatter output, valid only during its callback. Never retain or free it.
+#[cfg_attr(abi, scoped)]
 pub struct RuinTranslationOutput {
     text: String,
     error: Option<Fail>,
@@ -43,6 +45,7 @@ impl Handle for RuinTranslationOutput {
 /// True means found, including an intentionally empty result; false means missing and discards any output.
 /// Missing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.
 /// No HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.
+#[cfg_attr(abi, called(later))]
 pub type RuinTranslate = Option<
     unsafe extern "C" fn(
         request: *const RuinTranslation,

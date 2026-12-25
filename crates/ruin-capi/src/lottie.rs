@@ -175,6 +175,7 @@ pub unsafe extern "C" fn ruin_document_lottie_play_marker(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(NAN))]
 pub unsafe extern "C" fn ruin_document_lottie_frame(doc: *mut RuinDocument, node: RuinNode) -> f32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

@@ -30,6 +30,7 @@ pub struct RuinCall {
 }
 
 /// Where a function puts its answer. It's valid only during its callback: never keep or free it.
+#[cfg_attr(abi, scoped)]
 pub struct RuinAnswer {
     result: Result<Value, String>,
     poisoned: bool,
@@ -45,6 +46,7 @@ impl Handle for RuinAnswer {
 /// A function markup calls. It gives its answer with `ruin_answer_set`, `ruin_answer_text` or `ruin_answer_fail`; one
 /// that gives none has failed. `call` and what it points to are borrowed until the callback returns. It works an answer
 /// out and changes nothing: do not call the model or the document from it, throw, or longjmp out of it.
+#[cfg_attr(abi, called(later))]
 pub type RuinFunction = Option<unsafe extern "C" fn(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void)>;
 
 /// A call's name and arguments, held where a `RuinCall` points.
@@ -231,6 +233,7 @@ pub unsafe extern "C" fn ruin_model_handler(model: *mut RuinModel, name: RuinStr
 /// # Safety
 /// `model` is null or live and exclusive on its owning thread; `call` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(call))]
 pub unsafe extern "C" fn ruin_model_next_call(model: *mut RuinModel, call: *mut RuinCall) -> bool {
     // SAFETY: the caller provides an exclusive handle and a writable output.
     unsafe {

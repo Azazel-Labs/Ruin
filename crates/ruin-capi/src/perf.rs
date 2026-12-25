@@ -210,6 +210,7 @@ pub unsafe extern "C" fn ruin_document_set_perf_overlay_budget(doc: *mut RuinDoc
 /// input. It may only be read, drawn on the CPU or given to `ruin_core_update`. Its borrow ends at the next call
 /// that changes the owner (input, update, showing or hiding, free). Fetch it again each frame.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(borrowed))]
 pub unsafe extern "C" fn ruin_document_perf_overlay(doc: *mut RuinDocument) -> *mut RuinDocument {
     // SAFETY: the caller promises a null or live document and respects the returned borrow.
     unsafe {

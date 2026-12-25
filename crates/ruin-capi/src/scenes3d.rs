@@ -12,6 +12,10 @@
 //! Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
 //! the scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.
 
+#![cfg_attr(abi, values(RuinShape3dKind = RUIN_SHAPE3D_*))]
+#![cfg_attr(abi, values(RuinSceneLayer = RUIN_SCENE_OWN RUIN_SCENE_OVERRIDES RUIN_SCENE_HOVER RUIN_SCENE_ACTIVE))]
+#![cfg_attr(abi, flags(RuinSceneStates = RUIN_SCENE_HOVERED RUIN_SCENE_PRESSED))]
+
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinStatus, put, utf8, with_status};
 use crate::immediate_widgets::slice;
@@ -71,6 +75,7 @@ pub const RUIN_SHAPE3D_TEXT: u32 = 13;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinShape3d {
+    #[cfg_attr(abi, values(RuinShape3dKind))]
     pub kind: u32,
     pub a: RuinVec3,
     pub b: RuinVec3,
@@ -78,6 +83,7 @@ pub struct RuinShape3d {
     pub size: RuinLength3d,
     pub from_deg: f32,
     pub sweep_deg: f32,
+    #[cfg_attr(abi, values(RuinOrient3d))]
     pub orient: u32,
     pub normal: RuinVec3,
     pub across: RuinVec3,
@@ -335,6 +341,7 @@ pub unsafe extern "C" fn ruin_scene_set_transform(
 /// `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
 /// `RUIN_NUL`).
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(layer = RuinSceneLayer))]
 pub unsafe extern "C" fn ruin_scene_set_property(
     doc: *mut RuinDocument,
     view: RuinNode,
@@ -538,6 +545,7 @@ pub unsafe extern "C" fn ruin_scene_pick(
 /// # Safety
 /// `doc` is null or live; `out_states` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(out_states = RuinSceneStates))]
 pub unsafe extern "C" fn ruin_scene_states(
     doc: *mut RuinDocument,
     view: RuinNode,

@@ -57,6 +57,7 @@ pub unsafe extern "C" fn ruin_document_set_media_input(doc: *mut RuinDocument, i
 /// # Safety
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails("the defaults"))]
 pub unsafe extern "C" fn ruin_document_media_input(doc: *mut RuinDocument) -> RuinMediaInput {
     // SAFETY: caller promises doc is null or live.
     unsafe {
@@ -111,6 +112,7 @@ pub unsafe extern "C" fn ruin_document_set_media_resolution(doc: *mut RuinDocume
 /// # Safety
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(1))]
 pub unsafe extern "C" fn ruin_document_media_resolution(doc: *mut RuinDocument) -> f32 {
     // SAFETY: caller promises doc is null or live.
     unsafe { with(doc, 1.0, |d| Ok(d.doc.media_resolution().value())) }

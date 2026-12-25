@@ -17,6 +17,7 @@ pub struct RuinSpinSpec {
 
 /// Default spin settings: increment one, unbounded, three decimal places.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never))]
 pub extern "C" fn ruin_ui_spin_defaults() -> RuinSpinSpec {
     let spec = SpinSpec::default();
     RuinSpinSpec {
@@ -35,6 +36,7 @@ pub extern "C" fn ruin_ui_spin_defaults() -> RuinSpinSpec {
 /// `ui` is the current callback's builder; `label` is readable UTF-8; `number` is null or aligned and
 /// exclusively writable for this call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(number))]
 pub unsafe extern "C" fn ruin_ui_spin(
     ui: *mut RuinUi,
     label: RuinStr,

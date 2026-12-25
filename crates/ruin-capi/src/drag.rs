@@ -1,6 +1,9 @@
 //! Drags: the system's (files from the desktop, text or a link from another program) coming over the target and
 //! dropped on it, and what the document's user dropped, from the system or dragged on the page.
 
+#![cfg_attr(abi, values(RuinDragPhase = RUIN_DRAG_ENTER RUIN_DRAG_OVER RUIN_DRAG_LEAVE RUIN_DRAG_DROP))]
+#![cfg_attr(abi, values(RuinDragKind = RUIN_DRAG_FILE RUIN_DRAG_TEXT RUIN_DRAG_URL RUIN_DRAG_OTHER))]
+
 use std::ffi::c_char;
 
 use ruin::{DragData, DragItem, DragKind, Input};
@@ -33,6 +36,7 @@ pub const RUIN_DRAG_OTHER: u32 = 3;
 #[derive(Clone, Copy, Debug)]
 pub struct RuinDragItem {
     /// [`RUIN_DRAG_FILE`] and the rest.
+    #[cfg_attr(abi, values(RuinDragKind))]
     pub kind: u32,
     /// Its MIME type (`image/png`): for a file given only a path, guessed from its extension when empty.
     pub mime: *const c_char,
@@ -95,6 +99,7 @@ impl RuinDragItem {
 /// `doc` is null or a live document; `items` is null or points to `count` readable items, whose strings are
 /// readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(phase = RuinDragPhase))]
 pub unsafe extern "C" fn ruin_document_drag(
     doc: *mut RuinDocument,
     phase: u32,
@@ -156,6 +161,7 @@ pub unsafe extern "C" fn ruin_document_dropped_count(doc: *mut RuinDocument) -> 
 ///
 /// `doc` is null or a live document; `item` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(item), required(item))]
 pub unsafe extern "C" fn ruin_document_dropped_item(
     doc: *mut RuinDocument,
     index: usize,

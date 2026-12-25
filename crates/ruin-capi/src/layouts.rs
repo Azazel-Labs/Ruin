@@ -4,6 +4,8 @@
 //! borrowed arguments, throw exceptions or longjmp across Rust. They may call ruin_layout_items_* on the items
 //! they're given, during the call.
 
+#![cfg_attr(abi, values(RuinAvailable = RUIN_LAYOUT_*))]
+
 use std::ffi::c_char;
 use std::ffi::c_void;
 
@@ -40,12 +42,15 @@ pub struct RuinLayoutRoom {
     pub height: f32,
     pub available_width: f32,
     pub available_height: f32,
+    #[cfg_attr(abi, values(RuinAvailable))]
     pub available_width_kind: u32,
+    #[cfg_attr(abi, values(RuinAvailable))]
     pub available_height_kind: u32,
 }
 
 /// Borrowed items of one layout call, valid only on the thread and inside the callback receiving them. Never
 /// free or retain it. The first failed call on it fails the rest.
+#[cfg_attr(abi, scoped)]
 pub struct RuinLayoutItems {
     raw: *mut c_void,
     error: RuinStatus,
@@ -55,6 +60,7 @@ pub struct RuinLayoutItems {
 /// ruin_layout_items_place (relative to the box's content box), and writes the content's size to `out`.
 /// Where `room` gives a width or height, that's the size. Returns RUIN_OK on success. Arguments are borrowed
 /// only for this callback.
+#[cfg_attr(abi, called(later, any_thread))]
 pub type RuinLayoutCallback = Option<
     unsafe extern "C" fn(
         items: *mut RuinLayoutItems,
@@ -65,6 +71,7 @@ pub type RuinLayoutCallback = Option<
 >;
 /// Optional final release of host data. Called once when the last reference to the layout dies, possibly on
 /// another thread, after all callbacks using it have returned. Never unwind through Rust.
+#[cfg_attr(abi, called(once, any_thread))]
 pub type RuinLayoutRelease = Option<unsafe extern "C" fn(data: *mut c_void)>;
 
 struct ForeignLayout {
@@ -194,6 +201,7 @@ pub unsafe extern "C" fn ruin_layout_items_count(items: *mut RuinLayoutItems) ->
 /// `items` is null or the current layout callback's items, exclusively used during the call; `out` is null
 /// or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_layout_items_input(
     items: *mut RuinLayoutItems,
     param: usize,
@@ -220,6 +228,7 @@ pub unsafe extern "C" fn ruin_layout_items_input(
 /// `items` is null or the current layout callback's items, exclusively used during the call; `out` is null
 /// or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_layout_items_item_input(
     items: *mut RuinLayoutItems,
     index: usize,
@@ -248,6 +257,7 @@ pub unsafe extern "C" fn ruin_layout_items_item_input(
 /// `items` is null or the current layout callback's items, exclusively used during the call; `out` is null
 /// or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_layout_items_measure(
     items: *mut RuinLayoutItems,
     index: usize,
@@ -310,6 +320,7 @@ pub unsafe extern "C" fn ruin_layout_items_place(
 /// doc is null or live and exclusive. Name and params are readable for their lengths. The callback and data
 /// remain live until release and obey this module's deterministic, concurrent, thread-safe callback contract.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(release))]
 pub unsafe extern "C" fn ruin_document_define_layout(
     doc: *mut RuinDocument,
     name: RuinStr,

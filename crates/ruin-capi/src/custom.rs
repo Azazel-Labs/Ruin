@@ -1,6 +1,8 @@
 //! Extending a document from a C host: events of its own on elements, custom states for `:state()`, custom
 //! properties it registers, and reading an element's computed custom property back.
 
+#![cfg_attr(abi, flags(RuinDefineFlags = RUIN_DEFINE_*))]
+
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinStatus, RuinStr, keep, utf8, with, with_status};
 use std::ffi::c_char;
@@ -112,6 +114,7 @@ fn valid_state(state: &str) -> bool {
 ///
 /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(optional))]
 pub unsafe extern "C" fn ruin_document_custom_property(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -149,6 +152,7 @@ pub unsafe extern "C" fn ruin_document_custom_property(
 /// `doc` is null or a live document; `name` and `syntax` are NUL-terminated; `initial` is null or
 /// NUL-terminated.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(initial))]
 pub unsafe extern "C" fn ruin_document_register_property(
     doc: *mut RuinDocument,
     name: *const c_char,
@@ -209,6 +213,7 @@ impl ruin::document::Behavior for Capture {
 /// `doc` is null or a live document; `name` is NUL-terminated; `markup` and `css` are each null or
 /// NUL-terminated.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(flags = RuinDefineFlags), optional(markup, css))]
 pub unsafe extern "C" fn ruin_document_define_element(
     doc: *mut RuinDocument,
     name: *const c_char,

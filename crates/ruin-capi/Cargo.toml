@@ -44,6 +44,8 @@ unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
 unused_qualifications = "warn"
+# `#[cfg_attr(abi, ...)]` is a note for ruin-capi-gen: nothing ever sets `abi`, so the compiler skips it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(abi)"] }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "deny"

@@ -1,6 +1,8 @@
 //! Docked panels in immediate mode: the layout is its saved text, in a string the host keeps, and what the user may
 //! do to it is the host's options, given each frame.
 
+#![cfg_attr(abi, flags(RuinDockFlags = RUIN_DOCK_*, RuinDockActions = RUIN_DOCK_ACTION_*))]
+
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::fmt::Write;
@@ -14,14 +16,17 @@ use crate::strings::RuinString;
 
 /// Builds one docked panel's content, with RuinBuild's scoped-builder contract. `name` is the panel's name, valid
 /// only during the call.
+#[cfg_attr(abi, called(during))]
 pub type RuinDockPanel = Option<unsafe extern "C" fn(ui: *mut RuinUi, name: RuinStr, data: *mut c_void)>;
 
 /// Builds the host's own items at the end of panel `name`'s tab menu while it's open (ruin_ui_menu_item and the
 /// like), with RuinBuild's scoped-builder contract. `name` is valid only during the call.
+#[cfg_attr(abi, called(during))]
 pub type RuinDockTabMenu = Option<unsafe extern "C" fn(ui: *mut RuinUi, name: RuinStr, data: *mut c_void)>;
 
 /// Whether panel `name`, which the user is closing (its tab's close button or menu), may close: false keeps it,
 /// to confirm unsaved work first. It builds nothing. `name` is valid only during the call.
+#[cfg_attr(abi, called(during))]
 pub type RuinDockMayClose = Option<unsafe extern "C" fn(name: RuinStr, data: *mut c_void) -> bool>;
 
 /// A panel has a close button on its tab and Close in its tab's menu.
@@ -59,6 +64,7 @@ pub const RUIN_DOCK_ACTION_AUTO_HIDE: u32 = 1 << 6;
 #[derive(Clone, Copy, Debug)]
 pub struct RuinDockPanelOptions {
     pub name: RuinStr,
+    #[cfg_attr(abi, values(RuinDockFlags))]
     pub flags: u32,
     pub groups: RuinStr,
 }
@@ -77,8 +83,11 @@ pub struct RuinDockOptions {
     pub panel_count: usize,
     pub locked: bool,
     pub no_tab_menu: bool,
+    #[cfg_attr(abi, values(RuinDockActions))]
     pub hidden_actions: u32,
+    #[cfg_attr(abi, optional)]
     pub tab_menu: RuinDockTabMenu,
+    #[cfg_attr(abi, optional)]
     pub may_close: RuinDockMayClose,
 }
 
@@ -216,6 +225,7 @@ pub unsafe extern "C" fn ruin_ui_dock(
 /// As ruin_ui_dock; `options` is null or readable, with `panel_count` readable panel records and readable
 /// string views, for the call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(options))]
 pub unsafe extern "C" fn ruin_ui_dock_with(
     ui: *mut RuinUi,
     id: RuinStr,
