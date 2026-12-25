@@ -732,14 +732,15 @@ pub fn mix_color(a: Color, b: Color, e: f32) -> Color {
         [a.r * a.a, a.g * a.a, a.b * a.a, a.a],
         [b.r * b.a, b.g * b.a, b.b * b.a, b.a],
     );
-    let m: [f32; 4] = std::array::from_fn(|k| (pa[k] + (pb[k] - pa[k]) * e).clamp(0.0, 1.0));
+    // An easing may go past its ends: a channel stops at white, or at the brighter end when that's past it.
+    let m: [f32; 4] = std::array::from_fn(|k| (pa[k] + (pb[k] - pa[k]) * e).clamp(0.0, pa[k].max(pb[k]).max(1.0)));
     if m[3] <= 0.0 {
         return Color::TRANSPARENT;
     }
     Color::rgba(
-        (m[0] / m[3]).min(1.0),
-        (m[1] / m[3]).min(1.0),
-        (m[2] / m[3]).min(1.0),
+        (m[0] / m[3]).min(a.r.max(b.r).max(1.0)),
+        (m[1] / m[3]).min(a.g.max(b.g).max(1.0)),
+        (m[2] / m[3]).min(a.b.max(b.b).max(1.0)),
         m[3],
     )
 }

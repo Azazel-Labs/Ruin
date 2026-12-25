@@ -396,6 +396,42 @@ fn colors_outside_srgb_are_gamut_mapped() {
     }
 }
 
+/// Light `v` times SDR's white as a channel of an sRGB color, on along the curve past 1.
+fn encoded(v: f32) -> f32 {
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+#[test]
+fn color_goes_past_white() {
+    near("color(srgb-linear 4 2 1)", [encoded(4.0), encoded(2.0), 1.0, 1.0], 1e-4);
+    near("color(srgb 2 0.5 0)", [2.0, 0.5, 0.0, 1.0], 1e-3);
+    near("color(rec2100-linear 1 1 1)", [1.0; 4], 1e-4);
+    let four = encoded(4.0);
+    near("color(rec2100-linear 4 4 4 / 0.5)", [four, four, four, 0.5], 1e-3);
+    // BT.2408's reference white: 203 cd/m² is 58% of PQ's signal, and 75% of HLG's.
+    near("color(rec2100-pq 0.5807 0.5807 0.5807)", [1.0; 4], 2e-3);
+    near("color(rec2100-hlg 0.75 0.75 0.75)", [1.0; 4], 2e-3);
+    // 1,000 cd/m² each: HLG's top, and 75.2% of PQ's.
+    let top = encoded(1000.0 / 203.0);
+    near("color(rec2100-hlg 1 1 1)", [top, top, top, 1.0], 1e-2);
+    near("color(rec2100-pq 0.7518 0.7518 0.7518)", [top, top, top, 1.0], 1e-2);
+    // A color four times as bright, as CSS writes one from another.
+    let red = rgba("color(from #ff4020 srgb-linear calc(r * 4) calc(g * 4) calc(b * 4))").unwrap();
+    let g = 4.0 * ((64.0f32 / 255.0 + 0.055) / 1.055).powf(2.4);
+    assert!((red[0] - encoded(4.0)).abs() < 1e-3 && (red[1] - encoded(g)).abs() < 1e-3, "{red:?}");
+    // Vivid isn't bright: a primary outside sRGB stays within it. Bright and vivid is that primary's sRGB, brighter.
+    let p3 = rgba("color(display-p3 1 0 0)").unwrap();
+    assert!(p3.iter().all(|v| *v <= 1.0), "{p3:?}");
+    let bright = rgba("color(display-p3 2 0 0)").unwrap();
+    assert!(bright[0] > 1.9 && bright.iter().all(|v| *v >= 0.0), "{bright:?}");
+    // The other functions clip as they always have.
+    near("rgb(600 300 0)", [1.0, 1.0, 0.0, 1.0], 0.0);
+    // Mixed, it's past white as far as the mix is.
+    near("color-mix(in srgb-linear, color(srgb-linear 4 4 4), black)", [encoded(2.0), encoded(2.0), encoded(2.0), 1.0], 1e-3);
+    assert_eq!(rgba("color-mix(in rec2100-pq, red, blue)"), None);
+    assert_eq!(rgba("color(rec2100-linear 1 1)"), None);
+}
+
 #[test]
 fn color_mix_mixes_in_the_space_asked() {
     near("color-mix(in srgb, red, blue)", [0.5, 0.0, 0.5, 1.0], 1e-6);

@@ -866,7 +866,8 @@ pub(crate) fn stops_color(stops: &[Stop], t: f32) -> [f32; 4] {
 }
 
 fn premul(c: Color) -> [f32; 4] {
-    [c.r * c.a, c.g * c.a, c.b * c.a, c.a]
+    // What's past white is clipped, as an 8-bit target clips it.
+    [c.r.min(1.0) * c.a, c.g.min(1.0) * c.a, c.b.min(1.0) * c.a, c.a]
 }
 
 pub(crate) struct Layer {
