@@ -7,7 +7,7 @@
 
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
-use super::{Abilities, Change, DeviceInfo, PageInfo, Refusal, Watch};
+use super::{Abilities, Change, DeviceInfo, Happened, PageInfo, Refusal, Watch};
 use crate::document::NodeId;
 use crate::outline::cascade::CascadeAsk;
 use crate::outline::wire::{
@@ -100,6 +100,12 @@ pub(crate) enum Tell {
         node: NodeId,
         text: String,
     },
+    /// What happened in a watched page, oldest first, and how much before that the link was too slow for.
+    Events {
+        page: u32,
+        missed: u32,
+        events: Vec<Happened>,
+    },
     /// What was to be changed, or put back, is.
     Changed {
         page: u32,
@@ -142,6 +148,7 @@ impl Ask {
                     w.str(&ask.property);
                 }
                 w.bool(watch.motion);
+                w.bool(watch.events);
             }
             Ask::Pick { page, at, painted } => {
                 start(&mut w, 4, number);
@@ -211,6 +218,7 @@ impl Ask {
                     None
                 },
                 motion: r.bool()?,
+                events: r.bool()?,
             }),
             4 => {
                 let page = r.u32()?;
@@ -311,6 +319,16 @@ impl Tell {
                 write_node(&mut w, Some(*node));
                 w.str(text);
             }
+            Tell::Events { page, missed, events } => {
+                start(&mut w, 13, number);
+                w.u32(*page);
+                w.u32(*missed);
+                w.len(events.len());
+                for e in events {
+                    write_node(&mut w, e.node);
+                    w.str(&e.text);
+                }
+            }
             Tell::Changed { page } => {
                 start(&mut w, 10, number);
                 w.u32(*page);
@@ -398,6 +416,18 @@ impl Tell {
                 node: some_node(&mut r)?,
                 text: r.str()?,
             },
+            13 => {
+                let (page, missed) = (r.u32()?, r.u32()?);
+                let n = r.len(12)?;
+                let one = |_| {
+                    Ok(Happened {
+                        node: read_node(&mut r)?,
+                        text: r.str()?,
+                    })
+                };
+                let events = (0..n).map(one).collect::<Result<_, CaptureError>>()?;
+                Tell::Events { page, missed, events }
+            }
             _ => return Ok((number, None)),
         };
         end(&r)?;

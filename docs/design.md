@@ -676,7 +676,7 @@ menu or a device without a keyboard; `ruin_core_update` reports the drawing by i
 Capture and inspect a frame of a page that runs somewhere else, from the computer you develop on: a console's
 development kit, a phone, a headset, a car's screen, a watch, or a Playdate on its USB cable. A panel over the page is
 no use there: there's no room for it, no keyboard to open it, or no `reflector` in the build. Two desktop programs do
-it over TCP ([how to](inspector.md#a-page-on-another-device)): all the steps below, but for the events of step 4. Not
+it over TCP ([how to](inspector.md#a-page-on-another-device)): all the steps below. Not
 tried yet on a phone, a console or a serial port, whose bytes that get lost only tests have.
 
 **The device's side** is a debug module, `ruin::remote::Device`, compiled in only when a build asks for it (the feature
@@ -703,11 +703,11 @@ What goes over the link, in the order to build it:
    bytes a frame, 11 KB a second. A viewer whose link is too slow for that is told how many it missed. What a frame cost,
    element by element, is counted on the device for one frame in twenty, as if drawn afresh: a renderer's own counts,
    which know what it kept, aren't sent.
-4. **The tree** (done, but for events). The outline, the page's problems, and the picked element's details, cascade and
+4. **The tree** (done). The outline, the page's problems, and the picked element's details, cascade and
    motion, sent again as they change, and picking by a point in the last captured frame, which finds what's there now. The
-   panel shows them as values and words, so it needed no page model to read either a document or a link through. Left: the
-   Events section, which reads an observer of the document and is left out of the window; and following the pointer while
-   Pick is on.
+   panel shows them as values and words, so it needed no page model to read either a document or a link through. While
+   Pick is on, the element under the pointer is asked for as it moves, one ask at a time. What happens in the page (input's
+   outcomes, animations, transitions) is told of from when the Events section is first shown until it's paused.
 5. **Pointing back** (done): outline an element on the device, and set a property, a class or an attribute there to try it,
    and put it all back. What the app changed itself since is left as it is. An app can turn this down
    (`Device::set_read_only`).
@@ -2848,7 +2848,7 @@ incremental path must match a fresh frame.
 | G22 | Prototype | Touch game controls: `touch-control` makes any element a stick, a button, a d-pad, or an area to look around or gesture in, for phone and tablet games. The page places, sizes and themes them, a game reads them as a gamepad, and players can move and resize them. [Touch game controls](touch-controls.md) has the design, and [what's left](touch-controls.md#where-it-stands): trying them on phones, and the engine integrations. |
 | G23 | Started: an HDR renderer, bloom and encodings for displays are in, untried on an HDR display ([hdr.md](hdr.md)) | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
 | G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are drawn through its camera with depth on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), built by code or read from a file of markup, from Rust and C. |
-| G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements, details and trying changes. Left: events, and trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
+| G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements, details, events and trying changes. Left: trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, the C API, and the Bevy, Godot, Lumina, macroquad, Unity and Unreal samples;

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::document::image::Image;
-use crate::document::{CodeSite, Document, EventCursor, EventKind, NodeId, Rect};
+use crate::document::{CodeSite, Document, EventCursor, EventKind, NodeId, Rect, User};
 use crate::reflector::{Reflector, sections, tidy_path};
 use crate::remote::{Abilities, Change, DeviceInfo, PageInfo, Refusal, Viewer, ViewerEvent, Watch};
 
@@ -84,6 +84,9 @@ pub struct RemoteInspector {
     /// What the device was last asked to go on sending, and the ask for the element at a point clicked.
     needs: Needs,
     picking: Option<u32>,
+    /// While Pick is on, where on the page the pointer was last, and the ask for the element there.
+    pointed: Option<(f32, f32)>,
+    pointing: Option<u32>,
     /// Whether the element picked is still to be scrolled to in the outline.
     revealing: bool,
     /// Frames of the page the link was too slow to tell of.
@@ -150,7 +153,7 @@ impl RemoteInspector {
     pub fn mount(doc: &mut Document, viewer: Viewer) -> RemoteInspector {
         let part = |doc: &Document, id: &str| doc.element_by_id(id).expect("the remote inspector's own document");
         let root = part(doc, "reflector");
-        let mut reflector = Reflector::mount_elsewhere(doc, root).expect("the inspector's root exists");
+        let mut reflector = Reflector::mount(doc, root).expect("the inspector's root exists");
         reflector.show_section(sections::DRAW);
         let parts = Parts {
             app: part(doc, "app"),
@@ -176,6 +179,8 @@ impl RemoteInspector {
             events: EventCursor::default(),
             needs: Needs::default(),
             picking: None,
+            pointed: None,
+            pointing: None,
             revealing: false,
             missed: 0,
             changing: None,
@@ -221,6 +226,7 @@ impl RemoteInspector {
         self.ended = None;
         self.asked = None;
         self.picking = None;
+        self.pointing = None;
         self.changing = None;
         self.wrong = None;
         self.needs = Needs::default();
@@ -288,6 +294,7 @@ impl RemoteInspector {
     /// its update.
     pub fn update(&mut self, doc: &mut Document) {
         self.input(doc);
+        self.point(doc);
         for event in self.viewer.poll() {
             self.hear(doc, event);
         }
@@ -319,6 +326,7 @@ impl RemoteInspector {
             mark: needs.mark,
             cascade: needs.cascade.clone(),
             motion: needs.motion,
+            events: needs.events,
         });
         self.needs = Needs {
             cost: crate::reflector::cost::CostWatch {
@@ -327,6 +335,33 @@ impl RemoteInspector {
             },
             ..needs
         };
+    }
+
+    /// While Pick is on, asks which element is under the pointer over the captured frame, one ask at a time.
+    fn point(&mut self, doc: &Document) {
+        if !self.reflector.picking() {
+            (self.pointed, self.pointing) = (None, None);
+            return;
+        }
+        let Some(page) = self.can(Abilities::WATCH).filter(|_| self.pointing.is_none()) else {
+            return;
+        };
+        let at = doc
+            .pointer(User::FIRST)
+            .filter(|_| {
+                doc.hovered(User::FIRST)
+                    .is_some_and(|n| doc.tree().is_inside(n, self.parts.frame))
+            })
+            .and_then(|p| self.on_page(doc, p.x, p.y));
+        if at.is_none() || at == self.pointed {
+            return;
+        }
+        self.pointed = at;
+        if let Some((x, y)) = at
+            && !self.reflector.hover_elsewhere(x, y)
+        {
+            self.pointing = Some(self.viewer.pick(page, x, y, self.reflector.picks_painted()));
+        }
     }
 
     fn input(&mut self, doc: &mut Document) {
@@ -354,6 +389,7 @@ impl RemoteInspector {
                     let Some((x, y)) = self.on_page(doc, x, y) else {
                         continue;
                     };
+                    self.pointing = None;
                     if self.reflector.pick_elsewhere(x, y) {
                         continue;
                     }
@@ -422,9 +458,19 @@ impl RemoteInspector {
                 links,
             } if self.is_shown(page) => self.reflector.show_cascade(node, text, links),
             ViewerEvent::Motion { page, node, text } if self.is_shown(page) => self.reflector.show_motion(node, text),
+            ViewerEvent::Events { page, missed, events } if self.is_shown(page) => {
+                self.reflector.show_events(missed, events);
+            }
             ViewerEvent::Picked { ask, node, .. } if self.picking == Some(ask) => {
                 self.picking = None;
                 if let Some(node) = node {
+                    self.reflector.picked(node);
+                    self.revealing = true;
+                }
+            }
+            ViewerEvent::Picked { ask, node, .. } if self.pointing == Some(ask) => {
+                self.pointing = None;
+                if let Some(node) = node.filter(|&n| self.reflector.selected() != Some(n)) {
                     self.reflector.picked(node);
                     self.revealing = true;
                 }
@@ -440,11 +486,13 @@ impl RemoteInspector {
             | ViewerEvent::Element { .. }
             | ViewerEvent::Cascade { .. }
             | ViewerEvent::Motion { .. }
+            | ViewerEvent::Events { .. }
             | ViewerEvent::Picked { .. } => {}
             ViewerEvent::Failed { ask, why } if self.changing == Some(ask) => {
                 self.changing = None;
                 self.wrong = Some(why);
             }
+            ViewerEvent::Failed { ask, .. } if self.pointing == Some(ask) => self.pointing = None,
             ViewerEvent::Failed { ask, why } => {
                 if self.asked == Some(ask) {
                     self.asked = None;

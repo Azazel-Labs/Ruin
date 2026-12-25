@@ -221,25 +221,76 @@ fn it_records_the_devices_frames() {
 }
 
 #[test]
-fn it_leaves_out_the_sections_that_read_a_page_here() {
-    for wide in [false, true] {
-        let all: Vec<_> = sections::ALL
-            .into_iter()
-            .filter(|n| sections::layout(wide, true).contains(n))
-            .collect();
-        assert_eq!(
-            all,
-            [
-                sections::ELEMENTS,
-                sections::PROPERTIES,
-                sections::CASCADE,
-                sections::MOTION,
-                sections::DRAW,
-                sections::COST,
-                sections::PROBLEMS
-            ]
-        );
-    }
+fn it_lists_what_happens_in_the_page_there() {
+    let mut both = Both::new(vec![("hud", page("teal"))]);
+    both.frames(10);
+    let click = |both: &mut Both| {
+        let page = &mut both.pages[0].1;
+        let pointer = Pointer::mouse(140.0, 70.0);
+        let button = crate::document::Button::Primary;
+        page.input(User::FIRST, Input::PointerDown { pointer, button });
+        page.input(User::FIRST, Input::PointerUp { pointer, button });
+        both.frames(4);
+    };
+    let said = |both: &Both| text_of(&both.doc, both.doc.element_by_id("reflector").unwrap());
+    // Nothing is asked for, or told, before the section is shown.
+    click(&mut both);
+    assert!(!both.inspector.needs.events);
+    both.inspector.reflector().show_section(sections::EVENTS);
+    both.frames(4);
+    assert!(
+        said(&both).contains("0 shown / 0 retained; 0 discarded"),
+        "{}",
+        said(&both)
+    );
+    click(&mut both);
+    assert!(said(&both).contains("user 1 Press"), "{}", said(&both));
+    assert!(said(&both).contains("div#box"), "{}", said(&both));
+    // It goes on while another section is shown.
+    let shown = |both: &mut Both| both.inspector.reflector().trace.listed();
+    let first = shown(&mut both);
+    both.inspector.reflector().show_section(sections::DRAW);
+    click(&mut both);
+    both.inspector.reflector().show_section(sections::EVENTS);
+    both.frames(2);
+    assert!(shown(&mut both) > first);
+    // Another page's history is its own.
+    both.inspector.reflector().page_gone();
+    both.frames(1);
+    assert_eq!(shown(&mut both), 0);
+}
+
+#[test]
+fn while_pick_is_on_what_is_under_the_pointer_is_picked() {
+    let mut both = Both::new(vec![(
+        "hud",
+        Document::from_html(
+            "hud.html",
+            r#"<body style="margin: 0"><p id="top" style="margin: 0; height: 40px"></p><div id="box" style="height: 60px"></div></body>"#,
+        ),
+    )]);
+    both.frames(10);
+    let r = both.doc.element_rect(both.doc.element_by_id("frame").unwrap()).unwrap();
+    let point = |both: &mut Both, x: f32, y: f32| {
+        let at = Pointer::mouse(r.x + x, r.y + y);
+        both.doc.input(User::FIRST, Input::PointerMove(at));
+        both.frames(6);
+        both.inspector.reflector().selected()
+    };
+    let there = |both: &Both, id: &str| both.pages[0].1.element_by_id(id);
+    assert_eq!(point(&mut both, 140.0, 70.0), None, "Pick is off");
+    both.inspector.reflector().start_picking();
+    let (page_box, top) = (there(&both, "box"), there(&both, "top"));
+    assert_eq!(point(&mut both, 141.0, 70.0), page_box);
+    assert_eq!(point(&mut both, 10.0, 10.0), top);
+    // Off the frame, what was picked stays.
+    assert_eq!(point(&mut both, -10.0, 10.0), top);
+    assert!(both.inspector.reflector().picking());
+    // A click keeps what's there.
+    both.click(r.x + 140.0, r.y + 70.0);
+    both.frames(6);
+    assert_eq!(point(&mut both, 10.0, 10.0), page_box);
+    assert!(!both.inspector.reflector().picking());
 }
 
 #[test]

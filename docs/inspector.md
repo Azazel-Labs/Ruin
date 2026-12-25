@@ -234,10 +234,11 @@ ruin view page.html --remote-network            # heard by other computers, with
 ruin inspect 192.168.1.20:7878 --code K7P-4QX
 ```
 
-The page's last captured frame is on the left: **Capture frame** takes another, and a click picks what's there. On the
-right are the inspector's sections: **Elements**, **Properties**, **Cascade** and **Motion** as the page changes,
-**Draw** for the captured frame, and **Cost**, whose **Record** keeps every frame while the app runs. It also has the
-last 240 frames from before it came. The window finds the app again when it's started again. Events isn't there yet.
+The page's last captured frame is on the left: **Capture frame** takes another, and a click picks what's there;
+with **Pick** on, what's under the pointer is picked as it moves, until a click or Escape. On the right are the inspector's
+sections: **Elements**, **Properties**, **Cascade** and **Motion** as the page changes, **Events** from when it's first
+shown, **Draw** for the captured frame, and **Cost**, whose **Record** keeps every frame while the app runs. It also has
+the last 240 frames from before it came. The window finds the app again when it's started again.
 
 The field under the frame changes the picked element in the running page: type `opacity: 0.5` for declarations, `.open`
 or `-.open` to put a class on or take it off, or `title=Hi` for an attribute, and press Enter. **Undo changes** puts it
@@ -256,7 +257,7 @@ let options = Options { remote: Some(ruin::remote::Listen::Here(ruin::remote::PO
 connected they do next to nothing. A link that isn't TCP is a `ruin::remote::Link`: bytes in and out, without waiting.
 On one that loses bytes, such as a serial port, say it isn't reliable and Ruin sends again what was lost.
 
-Whoever is on the link can read the page and change it (unless the app calls `Device::set_read_only(true)`), and what
+Whoever is on the link can read the page, and what input does in it, and change it (unless the app calls `Device::set_read_only(true)`), and what
 goes over it isn't encrypted: use it on a network you trust, and leave `remote` out of what ships. The device counts
 what a frame costs after its update was timed, one frame in twenty while the Cost section is open; that takes it time,
 but isn't in the times it reports.

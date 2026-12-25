@@ -171,11 +171,6 @@ pub struct Reflector {
 impl Reflector {
     /// Builds the panel into element `root` of document `panel`, adding its styles.
     pub fn mount(panel: &mut Document, root: NodeId) -> Result<Reflector, EditError> {
-        Reflector::mount_for(panel, root, false)
-    }
-
-    /// Builds it for a page here, or `elsewhere`: on another device.
-    fn mount_for(panel: &mut Document, root: NodeId, elsewhere: bool) -> Result<Reflector, EditError> {
         let mut ui = Ui::mount(panel, root)?;
         panel.set_stylesheet("ruin-reflector", STYLE_SHEET);
         let selected = ui.var(None::<NodeId>);
@@ -190,7 +185,7 @@ impl Reflector {
         let follow = ui.var(false);
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
-        let layout = ui.var(sections::layout(false, elsewhere));
+        let layout = ui.var(sections::layout(false));
         let attrs = ui.var(Vec::<Row>::new());
         let style = ui.var(Vec::<Row>::new());
         let rows = ui.var(Vec::<Problem>::new());
@@ -455,7 +450,7 @@ impl Reflector {
             cost,
             root,
             layout,
-            other: sections::layout(true, elsewhere),
+            other: sections::layout(true),
             wide: false,
             cycled: 1,
         })

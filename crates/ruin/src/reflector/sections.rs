@@ -16,18 +16,14 @@ pub(crate) const PROBLEMS: &str = "Problems";
 /// Every section.
 pub(crate) const ALL: [&str; 8] = [ELEMENTS, PROPERTIES, CASCADE, EVENTS, MOTION, DRAW, COST, PROBLEMS];
 
-/// The sections that can't show a page on another device yet.
-const HERE_ONLY: [&str; 1] = [EVENTS];
-
 /// From this wide (CSS pixels) the panel lays its sections out side by side; below [`NARROW_BELOW`] it stacks
 /// them again. The gap between keeps a width near the line from flipping back and forth.
 pub(crate) const WIDE_FROM: f32 = 900.0;
 pub(crate) const NARROW_BELOW: f32 = 840.0;
 
 /// The sections' first layout: narrow, the outline over a stack of the rest; wide, the outline down the left,
-/// what's picked in the middle and how it's drawn and what it did on the right. Of a page `elsewhere`, on another
-/// device, [`HERE_ONLY`] are left out.
-pub(crate) fn layout(wide: bool, elsewhere: bool) -> DockLayout {
+/// what's picked in the middle and how it's drawn and what it did on the right.
+pub(crate) fn layout(wide: bool) -> DockLayout {
     let stack = |names: &[&str]| Dock::stack(names.iter().copied());
     let root = if wide {
         Dock::h(
@@ -47,11 +43,7 @@ pub(crate) fn layout(wide: bool, elsewhere: bool) -> DockLayout {
         )
     };
     // Any section hides to the side for more room; none closes, as the panel has no way to bring it back.
-    let mut layout = DockLayout::new(root).with_defaults(PanelOptions::new().auto_hide(true));
-    for name in HERE_ONLY.iter().filter(|_| elsewhere) {
-        layout.remove(name);
-    }
-    layout
+    DockLayout::new(root).with_defaults(PanelOptions::new().auto_hide(true))
 }
 
 /// Whether section `name` is shown in `layout`: the tab shown in its stack, docked, floating or hidden to a side.

@@ -9,7 +9,7 @@ use crate::render::{FrameReport, render_name};
 use super::Change;
 use super::message::{Ask, PROTOCOL, Tell};
 use super::packet::{Channel, MOST_PIECE};
-use super::{DeviceInfo, Link, PageInfo, Refusal, Watch};
+use super::{DeviceInfo, Happened, Link, PageInfo, Refusal, Watch};
 
 /// The longest message a viewer takes: a page with big pictures is long.
 const MOST: usize = 512 << 20;
@@ -83,6 +83,13 @@ pub enum ViewerEvent {
     },
     /// What moves the watched element, in words ([`Watch::motion`]).
     Motion { page: u32, node: NodeId, text: String },
+    /// What happened in a watched page since it was last told of, oldest first ([`Watch::events`]), and how much before
+    /// that the link was too slow for.
+    Events {
+        page: u32,
+        missed: u32,
+        events: Vec<Happened>,
+    },
     /// What [`Viewer::change`] or [`Viewer::undo`] asked for with that number is done.
     Changed { ask: u32, page: u32 },
     /// The element at the point that [`Viewer::pick`] asked for, with that ask's number.
@@ -293,6 +300,15 @@ impl Viewer {
                 links,
             }),
             Tell::Motion { page, node, text } => events.push(ViewerEvent::Motion { page, node, text }),
+            Tell::Events {
+                page,
+                missed,
+                events: all,
+            } => events.push(ViewerEvent::Events {
+                page,
+                missed,
+                events: all,
+            }),
             Tell::Changed { page } => events.push(ViewerEvent::Changed { ask, page }),
             Tell::Picked { page, node } => events.push(ViewerEvent::Picked { ask, page, node }),
             Tell::Failed(why) => events.push(ViewerEvent::Failed { ask, why }),
