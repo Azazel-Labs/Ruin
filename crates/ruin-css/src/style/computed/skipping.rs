@@ -55,12 +55,14 @@ impl ComputedStyle {
         self.skipping.as_deref().unwrap_or(&INITIAL)
     }
 
-    /// Its `content-visibility`.
+    /// Its `content-visibility`, as it applies: `visible` for what size containment doesn't, an element inside a line
+    /// (`display: inline`, wherever it is) and the parts of rubies and formulas.
     #[inline]
     pub fn content_visibility(&self) -> ContentVisibility {
-        self.skipping
-            .as_deref()
-            .map_or(ContentVisibility::Visible, |s| s.content)
+        match self.skipping.as_deref() {
+            Some(s) if !self.display.is_inline() && !self.display.is_ruby_or_math() => s.content,
+            _ => ContentVisibility::Visible,
+        }
     }
 
     pub(crate) fn set_skipping(&mut self, change: impl FnOnce(&mut Skipping)) {

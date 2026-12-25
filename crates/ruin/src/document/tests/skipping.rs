@@ -174,6 +174,36 @@ fn hidden_content_is_left_out_wherever_it_is() {
     assert!(doc.is_focusable(button));
 }
 
+/// An inline element has no content of its own to leave out, and an inline box is made again with its line.
+#[test]
+fn what_is_in_a_line_of_text_is_left_out_with_its_box_alone() {
+    let mut doc = Document::from_html(
+        "inline.html",
+        "<style>body { margin: 0; font-size: 14px } .off { content-visibility: hidden } .auto { content-visibility: auto }
+        #box { display: inline-block; contain-intrinsic-size: 30px 10px } #row { display: flex }</style>
+        <p>Some <span id=span class=off>words <b id=b>here</b></span> and <span id=box>a box</span> in a line</p>
+        <p id=auto>And <i id=i class=auto>more</i></p><div id=row><span id=item class=off>An item</span></div>",
+    );
+    step(&mut doc, |_| {});
+    let text = |doc: &Document, s: &str| doc.tree().children(id(doc, s)).next().unwrap();
+    for s in ["span", "b", "i", "item"] {
+        let before = doc.element_rect(id(&doc, s)).unwrap_or_else(|| panic!("{s} is drawn"));
+        let t = text(&doc, s);
+        step(&mut doc, |d| {
+            d.set_text(t, "quite a few other words ");
+        });
+        assert!(doc.element_rect(id(&doc, s)).unwrap().w > before.w, "{s}");
+    }
+    let inner = id(&doc, "box");
+    for on in [true, false, true, false] {
+        step(&mut doc, |d| {
+            d.set_class(inner, "off", on);
+        });
+        let r = doc.element_rect(inner).unwrap();
+        assert_eq!((r.w, r.h) == (30.0, 10.0), on, "{r:?}");
+    }
+}
+
 /// A box that's been laid out keeps the size it had while its content is left out, and what's scrolled in it stays so.
 #[test]
 fn a_box_left_out_again_is_as_it_was() {

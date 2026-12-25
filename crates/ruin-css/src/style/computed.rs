@@ -100,6 +100,14 @@ pub enum Display {
 }
 
 impl Display {
+    /// Whether it's of a ruby or a formula, or a part of one.
+    pub fn is_ruby_or_math(self) -> bool {
+        matches!(
+            self,
+            Display::Ruby | Display::RubyText | Display::Math | Display::InlineMath
+        )
+    }
+
     pub fn is_list_item(self) -> bool {
         matches!(
             self,
