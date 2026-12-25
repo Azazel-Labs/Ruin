@@ -258,6 +258,11 @@ fn what_is_past_white_is_kept() {
     ] {
         near(light_of(&mut gpu, &body).at(50, 30), want, what);
     }
+    // The sides by it are as they were.
+    let sides = format!("width: 20px; height: 20px; border: 20px solid #f00; border-left-color: {lit}");
+    let sides = light_of(&mut gpu, &format!(r#"<div style="{sides}"></div>"#));
+    near(sides.at(5, 30), want, "one side of a border");
+    near(sides.at(55, 30), [1.0, 0.0, 0.0, 1.0], "the side across from it");
     // Half of it over black is half as much, encoded, as any color's half is.
     let half = light_of(&mut gpu, &boxed(&format!("background: {lit}; opacity: 0.5"))).at(50, 30);
     near(
@@ -406,9 +411,12 @@ fn changes_match_a_fresh_frame() {
 body { margin: 0; background: #000; font-size: 20px; color: #ccc }
 div { width: 90px; height: 24px; margin: 4px }
 .on { background: color(srgb-linear 6 3 1); color: color(srgb-linear 0 4 4) }
+.ring { border: 3px solid color(srgb-linear 1 3 7); border-top-color: #0f0 }
+#fade { border-left: 4px solid #400 }
+#fade.lit { border-left-color: color(srgb-linear 9 1 1) }
 .glow { box-shadow: 0 0 6px 2px color(srgb-linear 5 0 5 / 0.8) }
 .ramp { background: linear-gradient(90deg, #000, color(srgb-linear 1 5 1), #00f) }
-#fade { background: #222; transition: background-color 1s linear, box-shadow 1s linear }
+#fade { background: #222; transition: background-color 1s linear, box-shadow 1s linear, border-left-color 1s linear }
 #fade.lit { background: color(srgb-linear 8 8 2); box-shadow: 0 0 10px color(srgb-linear 8 8 2) }
 #pulse { background: #333; animation: pulse 2s linear infinite }
 @keyframes pulse { 50% { background: color(srgb-linear 2 9 9) } }
@@ -422,7 +430,9 @@ div { width: 90px; height: 24px; margin: 4px }
     let mut output = output(&gpu);
     let mut brightest = 0.0f32;
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
-    let steps: [Step; 12] = [
+    let steps: [Step; 14] = [
+        ("ring", Box::new(move |d| _ = d.set_class(a, "ring", true))),
+        ("ring off", Box::new(move |d| _ = d.set_class(a, "ring", false))),
         ("on", Box::new(move |d| _ = d.set_class(a, "on", true))),
         ("glow", Box::new(move |d| _ = d.set_class(a, "glow", true))),
         ("ramp", Box::new(move |d| _ = d.set_attr(a, "class", Some("ramp")))),

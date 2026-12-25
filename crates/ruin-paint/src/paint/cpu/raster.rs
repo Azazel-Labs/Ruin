@@ -594,6 +594,7 @@ impl Raster {
                 widths,
                 colors,
                 dash,
+                light: _,
             } => self.border(outer, *widths, colors.map(Rgba8::color), *dash),
             Cmd::SeamUnderlay(seam) => self.shadow(&seam.shape(), seam.color, 0.0, &seam.hole),
             Cmd::Shadow {

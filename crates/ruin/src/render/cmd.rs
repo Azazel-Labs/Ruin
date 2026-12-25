@@ -81,10 +81,11 @@ impl Build {
                 widths,
                 colors,
                 dash,
+                light,
             } => {
                 let r = outer.rect;
                 let mut flags = dash_flags(dash);
-                let (mut color, mut aux1) = (0, colors.map(|c| c.0));
+                let (mut color, mut aux1) = (0, self.lights.border(colors, light.as_deref()));
                 if aux1.iter().all(|&c| c == aux1[0]) {
                     (color, aux1) = (aux1[0], [0; 4]);
                     flags |= ONE_COLOR;
@@ -888,6 +889,7 @@ pub(crate) fn only_recolored(cmd: &Cmd, hot: &Hot, colds: &[Cold], lights: &mut 
             widths,
             colors,
             dash,
+            light: None,
         } if colors.iter().all(|c| *c == colors[0]) => (
             BORDER,
             rect4(outer),
@@ -897,7 +899,7 @@ pub(crate) fn only_recolored(cmd: &Cmd, hot: &Hot, colds: &[Cold], lights: &mut 
                 flags: dash_flags(dash) | ONE_COLOR,
                 ..Cold::default()
             },
-            colors[0].0,
+            lights.border(colors, None)[0],
         ),
         _ => return None,
     };

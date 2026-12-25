@@ -50,6 +50,18 @@ impl Lights {
         self.pack_light(c)
     }
 
+    /// The four colors of a border as the records hold them: `light` when one is past white, else `colors`.
+    #[inline]
+    pub(crate) fn border(&mut self, colors: &[Rgba8; 4], light: Option<&[Color; 4]>) -> [u32; 4] {
+        if !self.on {
+            return colors.map(|c| c.0);
+        }
+        match light {
+            Some(light) => light.map(|c| self.pack_light(c)),
+            None => colors.map(|c| self.pack_light(c.color())),
+        }
+    }
+
     fn pack_light(&mut self, c: Color) -> u32 {
         let word = pack(c);
         // A clear color is clear however bright.

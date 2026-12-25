@@ -1001,6 +1001,7 @@ impl<'a> Builder<'a> {
                     BorderStyle::Dotted => Dash::Dotted,
                     _ => Dash::Solid,
                 }),
+                light: border_light(&colors),
             });
         }
         if let Some((inner, colors)) = inner {
@@ -1014,6 +1015,7 @@ impl<'a> Builder<'a> {
                 widths: inner,
                 colors: Rgba8::pack4(colors),
                 dash: [Dash::Solid; 4],
+                light: border_light(&colors),
             });
         }
     }
