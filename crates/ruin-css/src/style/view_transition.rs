@@ -213,6 +213,8 @@ pub(crate) fn active_type(toks: &[Token<'_>], atoms: &mut Atoms) -> Option<Vec<S
             )],
             specificity: 1 << 10,
             element: PseudoElement::None,
+            control_part: false,
+            part: Vec::new(),
         });
         match toks.next().map(|t| t.tok) {
             None => return Some(out),

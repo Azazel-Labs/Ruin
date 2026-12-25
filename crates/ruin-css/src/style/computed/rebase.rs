@@ -30,8 +30,8 @@ macro_rules! inherited {
             font_variant_caps,
             font_variant_position,
             font_variant_east_asian,
-            font_variant_alternates,
             font_variant_numeric,
+            font_control,
             text_fit,
             text_shadow,
             letter_spacing,
@@ -56,7 +56,9 @@ macro_rules! inherited {
             list_style_position,
             list_style_image,
             cq,
-            multicol
+            multicol,
+            table_style,
+            measured
         )
     };
 }

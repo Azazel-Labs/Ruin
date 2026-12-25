@@ -13,7 +13,7 @@ pub(crate) fn cascade<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, S
     decls_of: impl Fn(u32) -> I,
     root: Root,
     viewport: (f32, f32),
-    work: &mut Work<'_, '_>,
+    work: &mut Work<'_, '_, '_>,
 ) {
     let mut own = style.decor().highlights.as_deref().cloned().unwrap_or_default();
     let first = PseudoElement::Selection.code();
@@ -43,7 +43,7 @@ fn one<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
     decls: impl Fn() -> I,
     root: Root,
     viewport: (f32, f32),
-    work: &mut Work<'_, '_>,
+    work: &mut Work<'_, '_, '_>,
 ) -> HighlightStyle {
     // A highlight's properties are all inherited, from the highlight; what they're measured in is the element's.
     let mut parent = ComputedStyle::inherit(style);

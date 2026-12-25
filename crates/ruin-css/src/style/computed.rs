@@ -546,7 +546,15 @@ impl Generated {
     pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
         fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 6] {
             g.map_or([None; 6], |g| {
-                [&g.before, &g.after, &g.marker, &g.first_letter, &g.first_line, &g.backdrop].map(Option::as_ref)
+                [
+                    &g.before,
+                    &g.after,
+                    &g.marker,
+                    &g.first_letter,
+                    &g.first_line,
+                    &g.backdrop,
+                ]
+                .map(Option::as_ref)
             })
         }
         inside(a) == inside(b)

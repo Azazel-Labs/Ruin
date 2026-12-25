@@ -87,6 +87,8 @@ mod computed {
         enum Display {
             None, Block, FlowRoot, Flex, Grid, Inline, InlineBlock, InlineFlex, InlineGrid, ListItem,
             ListItemFlowRoot, InlineListItem, InlineListItemFlowRoot, Ruby, RubyText, Math, InlineMath, Layout,
+            Table, InlineTable, TableRow, TableCell, TableRowGroup, TableHeaderGroup, TableFooterGroup, TableColumn,
+            TableColumnGroup, TableCaption,
         }
         enum Position { Static, Relative, Absolute, Fixed }
         enum BoxSizing { ContentBox, BorderBox }
@@ -99,11 +101,11 @@ mod computed {
         enum ContentAlign { Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
         enum ItemAlign { Start, End, SelfStart, SelfEnd, FlexStart, FlexEnd, Center, Baseline, Stretch, AnchorCenter }
         enum GridAutoFlow { Row, Column, RowDense, ColumnDense }
-        enum BorderStyle { None, Solid, Dashed, Dotted, Double, Groove, Ridge, Inset, Outset }
+        enum BorderStyle { None, Solid, Dashed, Dotted, Double, Groove, Ridge, Inset, Outset, Hidden }
         enum Isolation { Auto, Isolate }
         enum BackfaceVisibility { Visible, Hidden }
         enum TransformStyle { Flat, Preserve3d }
-        enum FontStyle { Normal, Italic }
+        enum FontStyle { Normal, Italic, Oblique(a) }
         enum TextAlign { Start, End, Left, Right, Center, LegacyLeft, LegacyRight, LegacyCenter, Justify }
         enum TextDirection { Ltr, Rtl }
         enum TextOverflow { Clip, Ellipsis }
@@ -111,7 +113,7 @@ mod computed {
         enum TextTransform { None, Uppercase, Lowercase, Capitalize, MathAuto }
         enum Content { Normal, None, Parts(a) }
         enum VerticalAlign { Baseline, Sub, Super, TextTop, TextBottom, Middle, Top, Bottom, Px(a), Percent(a) }
-        enum Visibility { Visible, Hidden }
+        enum Visibility { Visible, Hidden, Collapse }
         enum PointerEvents { Auto, None }
         struct TouchAction { pan_x, pan_y, pinch_zoom }
         enum ScrollbarWidth { Auto, Thin, None }
@@ -119,7 +121,7 @@ mod computed {
         enum AlignSafety { Default, Safe, Unsafe }
         enum FitMode { None, Grow, Shrink }
         enum FitLines { Consistent, PerLine, PerLineAll, Box }
-        enum ContentPart { Quote(a), Counter(a), Text(a), Attr(a) }
+        enum ContentPart { Quote(a), Counter(a), Text(a), Attr(a), Alt }
     }
 }
 
@@ -141,7 +143,7 @@ mod computed_blend {
     wire! {
         enum BlendMode {
             Normal, Multiply, Screen, Overlay, Darken, Lighten, ColorDodge, ColorBurn, HardLight, SoftLight,
-            Difference, Exclusion, Hue, Saturation, Color, Luminosity,
+            Difference, Exclusion, Hue, Saturation, Color, Luminosity, PlusLighter,
         }
     }
 }
@@ -177,11 +179,32 @@ mod computed_decor {
     }
 }
 
+mod computed_font_controls {
+    use super::wire;
+    use crate::style::computed::{
+        AlternateKind, FeatureValues, FontAlternates, FontMetric, FontPalette, FontSizeAdjust, FontVariantEmoji,
+        PaletteBase, PaletteValues, SynthesisStyle,
+    };
+
+    wire! {
+        enum SynthesisStyle { Auto, None, ObliqueOnly }
+        enum FontMetric { ExHeight, CapHeight, ChWidth, IcWidth, IcHeight }
+        enum FontSizeAdjust { None, To(a, b), FromFont(a) }
+        enum FontPalette { Normal, Light, Dark, Named(a, b) }
+        struct PaletteValues { families, base, colors }
+        enum PaletteBase { Index(a), Light, Dark }
+        enum FontVariantEmoji { Normal, Text, Emoji, Unicode }
+        struct FontAlternates { historical, named, values }
+        struct FeatureValues { families, kind, name, numbers }
+        enum AlternateKind { Stylistic, Styleset, CharacterVariant, Swash, Ornaments, Annotation }
+    }
+}
+
 mod computed_font_features {
     use super::wire;
     use crate::style::computed::{
-        FontKerning, FontVariantAlternates, FontVariantCaps, FontVariantEastAsian, FontVariantLigatures,
-        FontVariantNumeric, FontVariantPosition,
+        FontKerning, FontVariantCaps, FontVariantEastAsian, FontVariantLigatures, FontVariantNumeric,
+        FontVariantPosition,
     };
 
     wire! {
@@ -191,7 +214,17 @@ mod computed_font_features {
         struct FontVariantCaps(a)
         struct FontVariantPosition(a)
         struct FontVariantEastAsian(a)
-        struct FontVariantAlternates(a)
+    }
+}
+
+mod computed_form_box {
+    use super::wire;
+    use crate::style::computed::{FieldSizing, Resize, ScrollbarGutter};
+
+    wire! {
+        enum FieldSizing { Fixed, Content }
+        enum Resize { None, Both, Horizontal, Vertical, Block, Inline }
+        enum ScrollbarGutter { Auto, Stable, BothEdges }
     }
 }
 
@@ -251,11 +284,22 @@ mod computed_ruby {
 
 mod computed_snap {
     use super::wire;
-    use crate::style::computed::{SnapAlign, SnapAxis};
+    use crate::style::computed::{MarkerGroup, SnapAlign, SnapAxis};
 
     wire! {
+        enum MarkerGroup { None, Before, After }
         enum SnapAxis { None, X, Y, Both }
         enum SnapAlign { None, Start, End, Center }
+    }
+}
+
+mod computed_skipping {
+    use super::wire;
+    use crate::style::computed::{ContentVisibility, IntrinsicSize};
+
+    wire! {
+        enum ContentVisibility { Visible, Auto, Hidden }
+        struct IntrinsicSize { remembered, length }
     }
 }
 
@@ -284,6 +328,15 @@ mod computed_svg {
         }
         enum PaintLayer { Fill, Stroke, Markers }
         enum ShapeRadius { Length(a), ClosestSide, FarthestSide }
+    }
+}
+
+mod computed_table {
+    use super::wire;
+    use crate::style::computed::CaptionSide;
+
+    wire! {
+        enum CaptionSide { Top, Bottom }
     }
 }
 
@@ -364,6 +417,15 @@ mod container {
     }
 }
 
+mod corner {
+    use super::wire;
+    use crate::style::corner::CornerShape;
+
+    wire! {
+        struct CornerShape(a)
+    }
+}
+
 mod counters {
     use super::wire;
     use crate::style::counters::{Change, Reference, Reset, Start, Style};
@@ -391,12 +453,25 @@ mod counters_symbols {
 
 mod font_face {
     use super::wire;
-    use crate::style::font_face::{FontDisplay, FontFaceRule, FontSource};
+    use crate::style::font_face::{FaceSettings, FontDisplay, FontFaceRule, FontSource};
 
     wire! {
-        struct FontFaceRule { media, layer, family, sources, weight, italic, ranges, display, source, span }
+        struct FontFaceRule { media, layer, family, sources, weight, italic, ranges, display, source, span, settings }
+        struct FaceSettings {
+            width, slant, named_instance, variations, features, size_adjust, ascent, descent, line_gap,
+        }
         enum FontSource { Url(a), Local(a) }
         enum FontDisplay { Auto, Block, Swap, Fallback, Optional }
+    }
+}
+
+mod font_values {
+    use super::wire;
+    use crate::style::font_values::{FeatureRule, PaletteRule};
+
+    wire! {
+        struct PaletteRule { media, layer, name, values }
+        struct FeatureRule { media, layer, values }
     }
 }
 
@@ -481,55 +556,79 @@ mod props_decl {
     wire! {
         enum Decl {
             Wide(a, b), Logical(a, b), FontFeatureSettings(a), FontKerning(a), FontVariantLigatures(a),
-            FontVariantCaps(a), FontVariantPosition(a), FontVariantEastAsian(a), FontVariantAlternates(a),
-            FontVariantNumeric(a), Translate(a), Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a),
-            Position(a), ZIndex(a), Inset(a, b), Width(a), Height(a), MinWidth(a), MinHeight(a), MaxWidth(a),
-            MaxHeight(a), AspectRatio(a), BoxSizing(a), Float(a), Clear(a), Contain(a), ContainerType(a),
-            ContainerName(a), OverflowX(a), OverflowY(a), Margin(a, b), Padding(a, b), RowGap(a), ColumnGap(a),
-            FlexDirection(a), FlexWrap(a), FlexLineCount(a), FlexGrow(a), FlexShrink(a), FlexBasis(a), Order(a),
-            JustifyContent(a), AlignContent(a), AlignItems(a), AlignSelf(a), JustifyItems(a), JustifySelf(a),
-            GridTemplateColumns(a), GridTemplateRows(a), GridTemplateAreas(a), GridAutoColumns(a), GridAutoRows(a),
-            GridColumnStart(a), GridColumnEnd(a), GridRowStart(a), GridRowEnd(a), GridAutoFlow(a),
-            BackgroundColor(a), BackgroundImage(a), BackgroundPosition(a), BackgroundSize(a), BackgroundRepeat(a),
-            BackgroundPositionX(a), BackgroundPositionY(a), BackgroundClip(a), BackgroundOrigin(a),
-            BackgroundAttachment(a), BackgroundBlendMode(a), BorderWidth(a, b), BorderStyle(a, b), BorderColor(a, b),
-            OutlineWidth(a), OutlineStyle(a), OutlineColor(a), OutlineOffset(a), BorderRadius(a, b), BoxShadow(a),
-            TextShadow(a), Opacity(a), Isolation(a), AnchorName(a), PositionAnchor(a), AnchorScope(a),
-            PositionArea(a), PositionTryFallbacks(a), PositionTryOrder(a), PositionVisibility(a), MixBlendMode(a),
-            Filter(a), BackdropFilter(a), Effect(a), TransitionProperty(a), TransitionDuration(a),
-            TransitionDelay(a), TransitionTimingFunction(a), TransitionBehavior(a), AnimationName(a),
-            AnimationDuration(a), AnimationTimingFunction(a), AnimationDelay(a), AnimationIterationCount(a),
-            AnimationDirection(a), AnimationFillMode(a), AnimationPlayState(a), AnimationTimeline(a),
-            AnimationRangeStart(a), AnimationRangeEnd(a), AnimationComposition(a), ScrollTimelineName(a),
-            ScrollTimelineAxis(a), ViewTimelineName(a), ViewTimelineAxis(a), ViewTimelineInset(a), TimelineScope(a),
-            Transform(a), TransformOrigin(a, b), Perspective(a), PerspectiveOrigin(a, b), BackfaceVisibility(a),
-            TransformStyle(a), TransformBox(a), OffsetPath(a, b), OffsetDistance(a), OffsetRotate(a),
-            OffsetAnchor(a), OffsetPosition(a), Color(a), TextFillColor(a), TextStrokeColor(a), TextStrokeWidth(a),
-            FontFamily(a), FontSize(a), FontWeight(a), FontStyle(a), LineHeight(a), TextAlign(a), Direction(a),
-            WritingMode(a), TextOrientation(a), TextCombine(a), WhiteSpaceCollapse(a), TextWrapMode(a), Spacing(a),
-            OverflowWrap(a), WordBreak(a), TextOverflow(a), LineClamp(a), TextFit(a), TextTransform(a),
-            LetterSpacing(a), Content(a), ListStyleType(a), ListStylePosition(a), ListStyleImage(a), Quotes(a),
-            CounterSet(a), CounterIncrement(a), CounterReset(a), VerticalAlign(a), VerticalAlignLength(a),
-            TextDecorationLine(a), TextDecorationColor(a), TextDecorationStyle(a), TextDecorationThickness(a),
-            TextUnderlineOffset(a), TextUnderlinePosition(a), TextDecorationSkipInk(a), TextEmphasisStyle(a),
-            TextEmphasisColor(a), TextEmphasisPosition(a), CaretColor(a), Visibility(a), ObjectFit(a),
-            ObjectPosition(a), ImageRendering(a), ImageOrientation(a), ImageTint(a), ColorAdjust(a), Accent(a, b),
-            BorderImageSource(a), BorderImageSlice(a, b), BorderImageWidth(a), BorderImageOutset(a),
-            BorderImageRepeat(a), Cursor(a), PointerEvents(a), Navigation(a, b), UserSelect(a), RubyPosition(a),
-            RubyAlign(a), RubyMerge(a), MathStyle(a), MathShift(a), MathDepth(a), TextBoxTrim(a), TextBoxEdge(a),
-            TouchAction(a), ScrollbarWidth(a), Overscroll(a, b), ScrollbarColor(a), Fill(a), FillRule(a),
-            FillOpacity(a), Stroke(a), StopColor(a), StopOpacity(a), StrokeWidth(a), StrokeLinecap(a), TextAnchor(a),
-            DominantBaseline(a), StrokeLinejoin(a), StrokeMiterlimit(a), ClipRule(a), ClipPath(a), Mask(a),
-            MaskType(a), MaskPosition(a), MaskSize(a), MaskRepeat(a), MaskOrigin(a), MaskClip(a), MaskMode(a),
-            MaskComposite(a), StrokeDasharray(a), StrokeDashoffset(a), StrokeOpacity(a), PaintOrder(a),
-            SvgMarker(a, b), Geometry(a, b), ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a),
-            ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
-            CustomWide(a, b), Pending { name, value },
+            FontVariantCaps(a), FontVariantPosition(a), FontVariantEastAsian(a), FontVariantNumeric(a), Translate(a),
+            Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a), Position(a), ZIndex(a), Inset(a, b),
+            Width(a), Height(a), MinWidth(a), MinHeight(a), MaxWidth(a), MaxHeight(a), AspectRatio(a), BoxSizing(a),
+            Float(a), Clear(a), Contain(a), ContainerType(a), ContainerName(a), OverflowX(a), OverflowY(a),
+            Margin(a, b), Padding(a, b), RowGap(a), ColumnGap(a), FlexDirection(a), FlexWrap(a), FlexLineCount(a),
+            FlexGrow(a), FlexShrink(a), FlexBasis(a), Order(a), JustifyContent(a), AlignContent(a), AlignItems(a),
+            AlignSelf(a), JustifyItems(a), JustifySelf(a), GridTemplateColumns(a), GridTemplateRows(a),
+            GridTemplateAreas(a), GridAutoColumns(a), GridAutoRows(a), GridColumnStart(a), GridColumnEnd(a),
+            GridRowStart(a), GridRowEnd(a), GridAutoFlow(a), BackgroundColor(a), BackgroundImage(a),
+            BackgroundPosition(a), BackgroundSize(a), BackgroundRepeat(a), BackgroundPositionX(a),
+            BackgroundPositionY(a), BackgroundClip(a), BackgroundOrigin(a), BackgroundAttachment(a),
+            BackgroundBlendMode(a), BorderWidth(a, b), BorderStyle(a, b), BorderColor(a, b), OutlineWidth(a),
+            OutlineStyle(a), OutlineColor(a), OutlineOffset(a), BorderRadius(a, b), BoxShadow(a), TextShadow(a),
+            Opacity(a), Isolation(a), AnchorName(a), PositionAnchor(a), AnchorScope(a), PositionArea(a),
+            PositionTryFallbacks(a), PositionTryOrder(a), PositionVisibility(a), MixBlendMode(a), Filter(a),
+            BackdropFilter(a), Effect(a), TransitionProperty(a), TransitionDuration(a), TransitionDelay(a),
+            TransitionTimingFunction(a), TransitionBehavior(a), AnimationName(a), AnimationDuration(a),
+            AnimationTimingFunction(a), AnimationDelay(a), AnimationIterationCount(a), AnimationDirection(a),
+            AnimationFillMode(a), AnimationPlayState(a), AnimationTimeline(a), AnimationRangeStart(a),
+            AnimationRangeEnd(a), AnimationComposition(a), ScrollTimelineName(a), ScrollTimelineAxis(a),
+            ViewTimelineName(a), ViewTimelineAxis(a), ViewTimelineInset(a), TimelineScope(a), Transform(a),
+            TransformOrigin(a, b), Perspective(a), PerspectiveOrigin(a, b), BackfaceVisibility(a), TransformStyle(a),
+            TransformBox(a), OffsetPath(a, b), OffsetDistance(a), OffsetRotate(a), OffsetAnchor(a),
+            OffsetPosition(a), Color(a), TextFillColor(a), TextStrokeColor(a), TextStrokeWidth(a), FontFamily(a),
+            FontSize(a), FontWeight(a), FontStyle(a), LineHeight(a), TextAlign(a), Direction(a), WritingMode(a),
+            TextOrientation(a), TextCombine(a), WhiteSpaceCollapse(a), TextWrapMode(a), Spacing(a), OverflowWrap(a),
+            WordBreak(a), TextOverflow(a), LineClamp(a), TextFit(a), TextTransform(a), LetterSpacing(a), Content(a),
+            ListStyleType(a), ListStylePosition(a), ListStyleImage(a), Quotes(a), CounterSet(a), CounterIncrement(a),
+            CounterReset(a), VerticalAlign(a), VerticalAlignLength(a), TextDecorationLine(a), TextDecorationColor(a),
+            TextDecorationStyle(a), TextDecorationThickness(a), TextUnderlineOffset(a), TextUnderlinePosition(a),
+            TextDecorationSkipInk(a), TextEmphasisStyle(a), TextEmphasisColor(a), TextEmphasisPosition(a),
+            CaretColor(a), Visibility(a), ObjectFit(a), ObjectPosition(a), ImageRendering(a), ImageOrientation(a),
+            ImageTint(a), ColorAdjust(a), Accent(a, b), BorderImageSource(a), BorderImageSlice(a, b),
+            BorderImageWidth(a), BorderImageOutset(a), BorderImageRepeat(a), Cursor(a), PointerEvents(a),
+            Navigation(a, b), UserSelect(a), RubyPosition(a), RubyAlign(a), RubyMerge(a), MathStyle(a), MathShift(a),
+            MathDepth(a), TextBoxTrim(a), TextBoxEdge(a), TouchAction(a), ScrollbarWidth(a), Overscroll(a, b),
+            ScrollbarColor(a), Fill(a), FillRule(a), FillOpacity(a), Stroke(a), StopColor(a), StopOpacity(a),
+            StrokeWidth(a), StrokeLinecap(a), TextAnchor(a), DominantBaseline(a), StrokeLinejoin(a),
+            StrokeMiterlimit(a), ClipRule(a), ClipPath(a), Mask(a), MaskType(a), MaskPosition(a), MaskSize(a),
+            MaskRepeat(a), MaskOrigin(a), MaskClip(a), MaskMode(a), MaskComposite(a), StrokeDasharray(a),
+            StrokeDashoffset(a), StrokeOpacity(a), PaintOrder(a), SvgMarker(a, b), Geometry(a, b),
+            ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a), ScrollBehavior(a), ScrollPadding(a, b),
+            ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b), CustomWide(a, b), Pending { name, value },
+            ViewTransitionName(a), ViewTransitionClass(a), CornerShape(a, b), TextAlignHeading, FontControl(a),
+            FormBox(a), BorderCollapse(a), BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a),
+            ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a), ContentVisibility(a),
+            ContainIntrinsic(a, b), OverflowAnchor(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }
         enum FontWeightValue { Absolute(a), Bolder, Lighter }
         enum LineHeightValue { Normal, Number(a), Length(a) }
+    }
+}
+
+mod props_font_controls {
+    use super::wire;
+    use crate::style::props::FontControl;
+
+    wire! {
+        enum FontControl {
+            Variations(a), Width(a), OpticalSizing(a), SynthesisWeight(a), SynthesisStyle(a), SynthesisSmallCaps(a),
+            SizeAdjust(a), Palette(a), Alternates(a), Emoji(a),
+        }
+    }
+}
+
+mod props_form_box {
+    use super::wire;
+    use crate::style::props::FormBoxDecl;
+
+    wire! {
+        enum FormBoxDecl { Overlay(a), FieldSizing(a), Resize(a), ScrollbarGutter(a) }
     }
 }
 
@@ -582,16 +681,21 @@ mod selector {
     use crate::style::selector::{Combinator, Compound, Pseudo, PseudoElement, Selector};
 
     wire! {
-        struct Selector { parts, specificity, element }
+        struct Selector { parts, specificity, element, control_part, part }
         struct Compound { tag, id, classes, attrs, pseudos, logical, filtered_nth, languages, has, impossible }
         enum Combinator { Descendant, Child, AdjacentSibling, GeneralSibling }
-        enum PseudoElement { None, Before, After, Marker, BeforeMarker, AfterMarker }
+        enum PseudoElement {
+            None, Before, After, Marker, BeforeMarker, AfterMarker, FirstLetter, FirstLine, Backdrop,
+            ScrollMarkerGroup, ScrollMarker, ScrollButtonUp, ScrollButtonRight, ScrollButtonDown, ScrollButtonLeft,
+            ScrollButtonBlockStart, ScrollButtonInlineStart, ScrollButtonInlineEnd, ScrollButtonBlockEnd,
+            ScrollButtons, Selection, TargetText, SpellingError, GrammarError, Highlight(a),
+        }
         enum Pseudo {
             Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,
             PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
             Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
-            OutOfRange, Target, State(a),
+            OutOfRange, Target, State(a), Modal, PopoverOpen, TargetPlace(a),
         }
     }
 }
@@ -634,12 +738,21 @@ mod selector_logical {
     }
 }
 
+mod selector_part {
+    use super::wire;
+    use crate::style::selector::PartTest;
+
+    wire! {
+        enum PartTest { Is(a), IsNot(a), By(a, b), Any(a), None(a) }
+    }
+}
+
 mod sheet {
     use super::wire;
     use crate::style::sheet::{Declaration, Layer, LayerDeclaration, Rule};
 
     wire! {
-        struct Rule { media, container, layer, selectors, declarations, span }
+        struct Rule { media, container, layer, selectors, declarations, span, starting }
         struct Layer { parent, name }
         struct LayerDeclaration { layer, media }
         struct Declaration { decl, span, important }
@@ -662,8 +775,19 @@ mod transition {
             NavLeft, BackdropFilter, StrokeDashoffset, Cx, Cy, R, Rx, Ry, X, Y, OffsetDistance, OffsetRotate,
             ClipPath, Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, Top, Right, Bottom, Left, MarginTop,
             MarginRight, MarginBottom, MarginLeft, PaddingTop, PaddingRight, PaddingBottom, PaddingLeft, RowGap,
-            ColumnGap, FlexBasis, FlexGrow, FlexShrink,
+            ColumnGap, FlexBasis, FlexGrow, FlexShrink, BackgroundImage, CornerTopLeftShape, CornerTopRightShape,
+            CornerBottomRightShape, CornerBottomLeftShape, BackgroundPositionX, BackgroundPositionY, BackgroundSize,
+            MaskPosition, MaskSize, MaskImage, BorderImageSource, Place,
         }
+    }
+}
+
+mod view_transition {
+    use super::wire;
+    use crate::style::view_transition::ViewName;
+
+    wire! {
+        enum ViewName { None, Element, Named(a) }
     }
 }
 
@@ -701,7 +825,9 @@ mod values {
         enum Breadth { Length(a), Fr(a), Auto, MinContent, MaxContent }
         struct NamedLine { name, index, span }
         struct Gradient { kind, stops, repeating, mixing }
-        enum GradientKind { Linear { angle, to_corner }, Radial { circle, size, center }, Conic { from, center } }
+        enum GradientKind {
+            Radial { circle, size, center }, Conic { from, center }, Linear { angle, to_corner, keyword },
+        }
         struct GradientStop { color, position }
         enum RadialSize { ClosestSide, ClosestCorner, FarthestSide, FarthestCorner, Radii(a, b) }
     }
@@ -724,7 +850,7 @@ mod values_color_spaces {
     wire! {
         enum Space {
             Srgb, SrgbLinear, DisplayP3, A98Rgb, ProphotoRgb, Rec2020, XyzD50, XyzD65, Lab, Lch, Oklab, Oklch, Hsl,
-            Hwb,
+            Hwb, Rec2100Linear, Rec2100Pq, Rec2100Hlg,
         }
     }
 }

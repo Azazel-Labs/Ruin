@@ -222,6 +222,8 @@ impl Wire for StyleSheet {
             properties,
             position_tries,
             font_faces,
+            font_palettes,
+            font_features,
         } = self;
         condition.write(w);
         source.write(w);
@@ -236,6 +238,8 @@ impl Wire for StyleSheet {
         properties.write(w);
         position_tries.write(w);
         font_faces.write(w);
+        font_palettes.write(w);
+        font_features.write(w);
     }
 
     /// An author's, which [`CompiledSheet::read`] changes.
@@ -255,6 +259,8 @@ impl Wire for StyleSheet {
             properties: <_>::read(r),
             position_tries: <_>::read(r),
             font_faces: <_>::read(r),
+            font_palettes: <_>::read(r),
+            font_features: <_>::read(r),
         }
     }
 }

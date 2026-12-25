@@ -244,7 +244,7 @@ impl Definition {
 
 crate::style::compiled::wire::wire! {
     struct Rule { name, descriptors, layer, media }
-    struct Descriptors { system, symbols, additive, negative, prefix, suffix, range, fallback }
+    struct Descriptors { system, symbols, additive, negative, prefix, suffix, pad, range, fallback }
     enum System {
         Symbols(a, b), Additive, Extends(a), LeadingZero, Disclosure(a), Chinese { traditional, formal }, Ethiopic
     }

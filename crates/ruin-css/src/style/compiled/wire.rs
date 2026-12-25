@@ -274,7 +274,7 @@ macro_rules! signed {
         }
     )*};
 }
-signed! { i16 i32 }
+signed! { i8 i16 i32 }
 
 /// The fractions sheets have most, each with the byte that says a numerator follows: a color's channel, from its
 /// two digits, and two decimals.
