@@ -1,0 +1,30 @@
+tab
+Save push button.
+Idle.
+tab
+List name entry required.
+tab
+Volume slider 4.
+5
+tab
+Mute check box not checked.
+space
+checked
+tab
+Size combo box.
+Medium.
+space
+Medium.
+Large.
+not selected.
+return
+Size combo box.
+Large.
+Large.
+tab
+Tracks List with 3 items
+One.
+not selected.
+tab
+Two.
+not selected.

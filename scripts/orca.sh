@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What a real screen reader says of a page: opens it on a screen of its own (Xvfb) with Orca on, presses keys, and prints
-# what Orca said after each. It needs no display, speakers or desktop, so it runs on a server or in a container. It checks
-# nothing: read what it prints.
+# what Orca said after each (or just before the next: it can be behind). It needs no display, speakers or desktop, so it runs
+# on a server or in a container. It checks nothing: read what it prints. scripts/orca-check.sh compares it.
 #
 #   scripts/orca.sh page.html Tab Tab space               in Ruin's window (cargo build -p ruin --features cli,access,window-software)
 #   scripts/orca.sh --site site page.html Tab Up Return   in Chrome, drawn by the exported playground in `site`
@@ -107,4 +107,7 @@ for key in "$@"; do
   sleep 2
   echo "$key"; said
 done
+# Orca can be a few seconds behind.
+sleep 4
+echo "end"; said
 if [ -n "$RUN" ]; then cat "$WORK/$(basename "${RUN%% *}").log"; fi
