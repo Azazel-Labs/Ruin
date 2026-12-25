@@ -6942,6 +6942,27 @@ namespace Ruin
         public const uint RUIN_EVENT_CUSTOM = 19;
 
         /// <summary>
+        /// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+        /// </summary>
+        public const uint RUIN_EVENT_OPENED = 20;
+
+        /// <summary>
+        /// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+        /// </summary>
+        public const uint RUIN_EVENT_HIDDEN = 21;
+
+        /// <summary>
+        /// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+        /// `RUIN_EVENT_CLOSE` follows.
+        /// </summary>
+        public const uint RUIN_EVENT_CANCEL = 22;
+
+        /// <summary>
+        /// A dialog closed: `ruin_document_dialog_return_value` has what with.
+        /// </summary>
+        public const uint RUIN_EVENT_CLOSE = 23;
+
+        /// <summary>
         /// For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
         /// </summary>
         public const uint RUIN_SCENE_PRESS = 0;
@@ -7203,6 +7224,32 @@ namespace Ruin
         /// The element's `::first-letter` animates.
         /// </summary>
         public const uint RUIN_PSEUDO_FIRST_LETTER = 6;
+
+        /// <summary>
+        /// The `::backdrop` of a modal dialog or popover.
+        /// </summary>
+        public const uint RUIN_PSEUDO_BACKDROP = 8;
+
+        /// <summary>
+        /// A scroll container's `::scroll-marker-group`.
+        /// </summary>
+        public const uint RUIN_PSEUDO_SCROLL_MARKER_GROUP = 9;
+
+        /// <summary>
+        /// The element's `::scroll-marker`.
+        /// </summary>
+        public const uint RUIN_PSEUDO_SCROLL_MARKER = 10;
+
+        /// <summary>
+        /// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+        /// </summary>
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START = 15;
+
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START = 16;
+
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END = 17;
+
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 18;
 
         /// <summary>
         /// Turns the event log on or off. Turning it off drops what's logged.

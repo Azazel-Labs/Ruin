@@ -1183,7 +1183,7 @@ mod tests {
         let mut a = Atoms::default();
         assert!(sel("a + > b", &mut a).is_err());
         assert!(
-            sel("p::selection", &mut a)
+            sel("p::cue", &mut a)
                 .unwrap_err()
                 .message
                 .contains("isn't a pseudo-element")

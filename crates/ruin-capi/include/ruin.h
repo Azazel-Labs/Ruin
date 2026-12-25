@@ -3229,6 +3229,19 @@ bool ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // `name` says which, and `text` carries its detail.
 #define RUIN_EVENT_CUSTOM 19u
 
+// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+#define RUIN_EVENT_OPENED 20u
+
+// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+#define RUIN_EVENT_HIDDEN 21u
+
+// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+// `RUIN_EVENT_CLOSE` follows.
+#define RUIN_EVENT_CANCEL 22u
+
+// A dialog closed: `ruin_document_dialog_return_value` has what with.
+#define RUIN_EVENT_CLOSE 23u
+
 // For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
 #define RUIN_SCENE_PRESS 0u
 
@@ -3445,6 +3458,24 @@ bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransit
 
 // The element's `::first-letter` animates.
 #define RUIN_PSEUDO_FIRST_LETTER 6u
+
+// The `::backdrop` of a modal dialog or popover.
+#define RUIN_PSEUDO_BACKDROP 8u
+
+// A scroll container's `::scroll-marker-group`.
+#define RUIN_PSEUDO_SCROLL_MARKER_GROUP 9u
+
+// The element's `::scroll-marker`.
+#define RUIN_PSEUDO_SCROLL_MARKER 10u
+
+// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+#define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START 15u
+
+#define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START 16u
+
+#define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END 17u
+
+#define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END 18u
 
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.

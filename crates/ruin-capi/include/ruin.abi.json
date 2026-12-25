@@ -5381,6 +5381,34 @@
     },
     {
      "kind": "constant",
+     "name": "RUIN_EVENT_OPENED",
+     "type": "u32",
+     "value": 20,
+     "docs": "A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_HIDDEN",
+     "type": "u32",
+     "value": 21,
+     "docs": "A dialog or popover isn't open any more: by the same, Escape, or a press outside it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CANCEL",
+     "type": "u32",
+     "value": 22,
+     "docs": "A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A\n`RUIN_EVENT_CLOSE` follows."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CLOSE",
+     "type": "u32",
+     "value": 23,
+     "docs": "A dialog closed: `ruin_document_dialog_return_value` has what with."
+    },
+    {
+     "kind": "constant",
      "name": "RUIN_SCENE_PRESS",
      "type": "u32",
      "value": 0,
@@ -5878,6 +5906,37 @@
      "docs": "The element's `::first-letter` animates."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_BACKDROP",
+     "type": "u32",
+     "value": 8,
+     "docs": "The `::backdrop` of a modal dialog or popover."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_SCROLL_MARKER_GROUP",
+     "type": "u32",
+     "value": 9,
+     "docs": "A scroll container's `::scroll-marker-group`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_SCROLL_MARKER",
+     "type": "u32",
+     "value": 10,
+     "docs": "The element's `::scroll-marker`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START",
+     "type": "u32",
+     "value": 15,
+     "docs": "A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end."
+    },
+    {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START", "type": "u32", "value": 16, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END", "type": "u32", "value": 17, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END", "type": "u32", "value": 18, "docs": ""},
+    {
      "kind": "struct",
      "name": "RuinAnimationEvent",
      "docs": "Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and\n`animationcancel`.",
@@ -6023,6 +6082,10 @@
       "RUIN_EVENT_SCENE",
       "RUIN_EVENT_NAV_BLOCKED",
       "RUIN_EVENT_CUSTOM",
+      "RUIN_EVENT_OPENED",
+      "RUIN_EVENT_HIDDEN",
+      "RUIN_EVENT_CANCEL",
+      "RUIN_EVENT_CLOSE",
       "RUIN_EVENT_OTHER"
      ]
     },
@@ -6111,7 +6174,14 @@
       "RUIN_PSEUDO_MARKER",
       "RUIN_PSEUDO_BEFORE_MARKER",
       "RUIN_PSEUDO_AFTER_MARKER",
-      "RUIN_PSEUDO_FIRST_LETTER"
+      "RUIN_PSEUDO_FIRST_LETTER",
+      "RUIN_PSEUDO_BACKDROP",
+      "RUIN_PSEUDO_SCROLL_MARKER_GROUP",
+      "RUIN_PSEUDO_SCROLL_MARKER",
+      "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START",
+      "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START",
+      "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END",
+      "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END"
      ]
     }
    ]
