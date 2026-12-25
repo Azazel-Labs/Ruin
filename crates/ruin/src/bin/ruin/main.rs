@@ -14,6 +14,8 @@ mod capture;
 #[cfg(test)]
 mod carousel_tests;
 #[cfg(test)]
+mod city_tests;
+#[cfg(test)]
 mod combat_tests;
 #[cfg(test)]
 mod deck_tests;

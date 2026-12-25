@@ -216,32 +216,43 @@ fn the_hud_fits_a_phone() {
     }
 }
 
-/// The city map opens on the whole city on an upright phone, with its legend, zoom buttons and the waypoint a tap sets
-/// around it, and a button to clear that.
+/// The island map keeps its buttons, its legend and the picked place's card on a phone, apart from each other, and so
+/// does the drive.
 #[test]
-fn the_city_map_fits_a_phone() {
-    for size @ (w, h) in PHONES {
+fn the_island_map_fits_a_phone() {
+    for size @ (_, h) in PHONES {
         let mut page = Page::open_in("city.html", window(size));
         page.steps(3);
-        if w < h {
-            for k in 0..14 {
-                if let Some(r) = page.doc.drawn_rect(page.id(&format!("b-{k}"))) {
-                    assert!(r.x >= 0.0 && r.x + r.w <= w, "{size:?}: place {k} is at {r:?}");
-                }
-            }
-        }
-        page.click(page.middle("b-1"));
-        page.steps(3);
-        assert_eq!(page.text("w-name"), "Dell: Paper Trail", "{size:?}");
         panels_fit(
             &mut page,
             "city.html",
             Some(h),
-            &["title", "clock", "legend", "zoom", "route"],
+            &["#sorts", "#zoom-in", "#zoom-out", "#me", "#flat"],
         );
-        page.click(page.middle("clear"));
-        page.steps(3);
-        assert!(rect(&page, "route").is_none(), "{size:?}");
+        page.click(page.middle("me"));
+        page.steps(90);
+        let blip = drawn(&mut page, "blip").into_iter().find(|r| {
+            let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+            x > size.0 * 0.3 && x < size.0 * 0.7 && y > h * 0.25 && y < h * 0.7
+        });
+        let (x, y) = blip.map_or((size.0 / 2.0, h / 2.0), |r| (r.x + r.w / 2.0, r.y + r.h / 2.0));
+        page.click((x, y));
+        page.steps(60);
+        assert!(page.on("card"), "{size:?}");
+        panels_fit(
+            &mut page,
+            "city.html",
+            Some(h),
+            &["#card", "#zoom-in", "#zoom-out", "#me", "#flat"],
+        );
+        page.click(page.middle("go"));
+        page.steps(120);
+        panels_fit(
+            &mut page,
+            "city.html",
+            Some(h),
+            &["#next", "#mini", "#steer-left", "#stop", "#steer-right"],
+        );
     }
 }
 

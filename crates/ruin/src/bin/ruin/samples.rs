@@ -255,10 +255,60 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "orbits_demo.rs",
             include_str!("../../../../../examples/rust/orbits_demo.rs"),
         )],
-        "city.html" => &[(
-            "city_demo.rs",
-            include_str!("../../../../../examples/rust/city_demo.rs"),
-        )],
+        "city.html" => &[
+            (
+                "city_demo.rs",
+                include_str!("../../../../../examples/rust/city_demo.rs"),
+            ),
+            (
+                "city_demo/view.rs",
+                include_str!("../../../../../examples/rust/city_demo/view.rs"),
+            ),
+            (
+                "city_demo/tiles.rs",
+                include_str!("../../../../../examples/rust/city_demo/tiles.rs"),
+            ),
+            (
+                "city_demo/labels.rs",
+                include_str!("../../../../../examples/rust/city_demo/labels.rs"),
+            ),
+            (
+                "city_demo/nav.rs",
+                include_str!("../../../../../examples/rust/city_demo/nav.rs"),
+            ),
+            (
+                "city_demo/built.rs",
+                include_str!("../../../../../examples/rust/city_demo/built.rs"),
+            ),
+            (
+                "city_demo/land.rs",
+                include_str!("../../../../../examples/rust/city_demo/land.rs"),
+            ),
+            (
+                "city_demo/plan.rs",
+                include_str!("../../../../../examples/rust/city_demo/plan.rs"),
+            ),
+            (
+                "city_demo/roads.rs",
+                include_str!("../../../../../examples/rust/city_demo/roads.rs"),
+            ),
+            (
+                "city_demo/town.rs",
+                include_str!("../../../../../examples/rust/city_demo/town.rs"),
+            ),
+            (
+                "city_demo/trace.rs",
+                include_str!("../../../../../examples/rust/city_demo/trace.rs"),
+            ),
+            (
+                "city_demo/places.rs",
+                include_str!("../../../../../examples/rust/city_demo/places.rs"),
+            ),
+            (
+                "city_demo/hand.rs",
+                include_str!("../../../../../examples/rust/city_demo/hand.rs"),
+            ),
+        ],
         "loot.html" => &[
             (
                 "loot_labels.rs",

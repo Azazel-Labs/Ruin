@@ -1,0 +1,342 @@
+//! What stands on the ground, a square at a time: buildings and trees as one mesh with its light painted in, the
+//! shadows they cast, and the buildings' windows, which are only worth drawing from near.
+
+use ruin::view3d::{Color, Model3d, Vec3};
+
+use super::land::{P, dist, hash, lerp, step, to_lake, to_line};
+use super::plan::{Kind, QUARTERS};
+use super::roads::Class;
+use super::tiles::{Sheet, World, color, mix, times, woods};
+use super::town::{Part, SQUARE};
+
+/// The way to the sun: the west, a little south, so the walls a map tilted from the south shows aren't in the dark.
+const SUN: Vec3 = [-0.72, 1.0, 0.38];
+/// How tall a floor is.
+const FLOOR: f32 = 0.42;
+
+/// The models of a square of [`SQUARE`] units.
+pub struct Square {
+    pub solid: Model3d,
+    pub shadows: Model3d,
+    pub windows: Option<Model3d>,
+}
+
+fn unit(v: Vec3) -> Vec3 {
+    let l = v.iter().map(|c| c * c).sum::<f32>().sqrt().max(1e-9);
+    v.map(|c| c / l)
+}
+
+/// `c` on a face looking along `normal`: warm in the sun, a little blue out of it.
+fn lit(c: Color, normal: Vec3) -> Color {
+    let (n, s) = (unit(normal), unit(SUN));
+    let sun = (n[0] * s[0] + n[1] * s[1] + n[2] * s[2]).max(0.0);
+    let sky = 0.5 + 0.12 * n[1].max(0.0);
+    let k = [sky * 0.95 + sun * 0.56, sky + sun * 0.52, sky * 1.12 + sun * 0.42];
+    Color::rgba((c.r * k[0]).min(1.0), (c.g * k[1]).min(1.0), (c.b * k[2]).min(1.0), 1.0)
+}
+
+/// The four corners of `p` seen from above, going round, grown by `more` on every side.
+fn corners(p: &Part, more: f32) -> [P; 4] {
+    let (u, v) = (p.size[0] / 2.0 + more, p.size[1] / 2.0 + more);
+    [(-u, -v), (u, -v), (u, v), (-u, v)].map(|(u, v)| {
+        [
+            p.at[0] + p.way[0] * u - p.way[1] * v,
+            p.at[1] + p.way[1] * u + p.way[0] * v,
+        ]
+    })
+}
+
+impl Sheet {
+    fn quad(&mut self, points: [Vec3; 4], colors: [Color; 4]) {
+        let ring: Vec<u32> = points.into_iter().zip(colors).map(|(p, c)| self.point(p, c)).collect();
+        self.fan(&ring);
+    }
+
+    /// The walls and the roof of `p`.
+    fn block(&mut self, p: &Part) {
+        let c = color(p.color);
+        let (low, high) = (p.foot, p.foot + p.high);
+        let ring = corners(p, 0.0);
+        if p.taper > 0.0 {
+            return self.gable(p, ring);
+        }
+        // Darker toward the street, where less of the sky is seen.
+        let deep = 1.0 - 0.3 * (p.high / 2.0).min(1.0);
+        for k in 0..4 {
+            let (a, b) = (ring[k], ring[(k + 1) % 4]);
+            let out = [b[1] - a[1], 0.0, a[0] - b[0]];
+            let wall = lit(c, out);
+            let foot = times(wall, deep);
+            self.quad(
+                [
+                    [a[0], low, a[1]],
+                    [b[0], low, b[1]],
+                    [b[0], high, b[1]],
+                    [a[0], high, a[1]],
+                ],
+                [foot, foot, wall, wall],
+            );
+        }
+        // A rim round the roof, and the roof inside it.
+        let top = lit(c, [0.0, 1.0, 0.0]);
+        let roof = |s: &mut Sheet, ring: [P; 4], y: f32, c: Color| {
+            s.quad(ring.map(|q| [q[0], y, q[1]]), [c; 4]);
+        };
+        roof(self, ring, high, times(top, 1.06));
+        let rim = -0.07;
+        if p.size[0].min(p.size[1]) > 0.8 {
+            let grey = mix(top, color(0x9a9c98), 0.45);
+            roof(self, corners(p, rim), high + 0.012, grey);
+        }
+    }
+
+    /// A roof of two slopes, its ridge along the part's second side.
+    fn gable(&mut self, p: &Part, ring: [P; 4]) {
+        let c = color(p.color);
+        let (low, high) = (p.foot, p.foot + p.high);
+        let mid = |a: P, b: P| [(a[0] + b[0]) / 2.0, high, (a[1] + b[1]) / 2.0];
+        let (from, to) = (mid(ring[0], ring[1]), mid(ring[3], ring[2]));
+        let eave = |q: P| [q[0], low, q[1]];
+        let half = p.size[0] / 2.0;
+        for (side, a, b) in [(-1.0, ring[0], ring[3]), (1.0, ring[1], ring[2])] {
+            let out = [p.way[0] * side * p.high, half, p.way[1] * side * p.high];
+            let t = lit(c, out);
+            self.quad([eave(a), eave(b), to, from], [times(t, 0.93), times(t, 0.93), t, t]);
+        }
+        for (side, a, b, top) in [(-1.0, ring[0], ring[1], from), (1.0, ring[3], ring[2], to)] {
+            let t = lit(color(0xded6c6), [-p.way[1] * side, 0.0, p.way[0] * side]);
+            let three = [eave(a), eave(b), top].map(|q| self.point(q, t));
+            self.fan(&three);
+        }
+    }
+
+    /// A tree at `at`, its foot at `y`, `high` tall: a cone for a fir, a rounder one otherwise.
+    fn tree(&mut self, at: P, y: f32, high: f32, round: bool, c: Color, turn: f32) {
+        let n = 5;
+        let wide = high * if round { 0.42 } else { 0.27 };
+        let ring = |k: usize, r: f32| {
+            let a = turn + k as f32 / n as f32 * std::f32::consts::TAU;
+            [at[0] + a.cos() * r, at[1] + a.sin() * r]
+        };
+        for k in 0..n {
+            let (a, b) = (ring(k, wide), ring(k + 1, wide));
+            let out = [(a[0] + b[0]) / 2.0 - at[0], wide * 0.8, (a[1] + b[1]) / 2.0 - at[1]];
+            let t = lit(c, out);
+            let dark = times(t, 0.72);
+            if round {
+                let (e, f) = (ring(k, wide * 0.62), ring(k + 1, wide * 0.62));
+                self.quad(
+                    [
+                        [a[0], y + high * 0.38, a[1]],
+                        [b[0], y + high * 0.38, b[1]],
+                        [f[0], y + high * 0.8, f[1]],
+                        [e[0], y + high * 0.8, e[1]],
+                    ],
+                    [dark, dark, t, t],
+                );
+                let under = ring(k, wide * 0.5);
+                let next = ring(k + 1, wide * 0.5);
+                self.quad(
+                    [
+                        [under[0], y, under[1]],
+                        [next[0], y, next[1]],
+                        [b[0], y + high * 0.38, b[1]],
+                        [a[0], y + high * 0.38, a[1]],
+                    ],
+                    [times(dark, 0.7), times(dark, 0.7), dark, dark],
+                );
+                let top = times(t, 1.1);
+                let cap = [
+                    self.point([e[0], y + high * 0.8, e[1]], t),
+                    self.point([f[0], y + high * 0.8, f[1]], t),
+                    self.point([at[0], y + high, at[1]], top),
+                ];
+                self.fan(&cap);
+            } else {
+                let cone = [
+                    self.point([a[0], y, a[1]], dark),
+                    self.point([b[0], y, b[1]], dark),
+                    self.point([at[0], y + high, at[1]], t),
+                ];
+                self.fan(&cone);
+            }
+        }
+    }
+
+    /// Bands of windows round `p`, a row a floor.
+    fn windows(&mut self, p: &Part) {
+        if p.taper > 0.0 || p.high < 0.7 {
+            return;
+        }
+        // Tall ones have bigger bands, so there aren't too many.
+        let floor = if p.high > 5.0 { FLOOR * 1.7 } else { FLOOR };
+        let rows = ((p.high - 0.35) / floor) as usize;
+        let ring = corners(p, 0.012);
+        let glass = mix(color(0x3f5563), color(p.color), 0.18);
+        for k in 0..4 {
+            let (a, b) = (ring[k], ring[(k + 1) % 4]);
+            let c = lit(glass, [b[1] - a[1], 0.0, a[0] - b[0]]);
+            let at = |t: f32| [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+            let edge = (0.09 / dist(a, b)).min(0.2);
+            let (s, e) = (at(edge), at(1.0 - edge));
+            for r in 0..rows {
+                let y = p.foot + 0.42 + r as f32 * floor;
+                let up = y + floor * 0.5;
+                self.quad(
+                    [[s[0], y, s[1]], [e[0], y, e[1]], [e[0], up, e[1]], [s[0], up, s[1]]],
+                    [times(c, 0.9), times(c, 0.9), times(c, 1.12), times(c, 1.12)],
+                );
+            }
+        }
+    }
+}
+
+impl World {
+    /// What's built and what grows in the square at `key`: `None` where nothing does.
+    pub fn square(&self, key: (i32, i32)) -> Option<Square> {
+        let parts = self.town.parts.get(&key).map_or(&[][..], Vec::as_slice);
+        let (mut solid, mut shadows, mut windows) = (Sheet::default(), Sheet::default(), Sheet::default());
+        for p in parts {
+            solid.block(p);
+            self.shadow(&mut shadows, p);
+            windows.windows(p);
+        }
+        self.trees(key, &mut solid, &mut shadows);
+        let model = |sheet: Sheet| {
+            let mesh = sheet.mesh()?;
+            Some(Model3d::record(|d| {
+                d.no_stroke().fill(Color::WHITE).mesh(&mesh);
+            }))
+        };
+        Some(Square {
+            solid: model(solid)?,
+            shadows: model(shadows)?,
+            windows: model(windows),
+        })
+    }
+
+    /// The square's trees: woods where the ground is wooded, and here and there in parks and gardens.
+    fn trees(&self, key: (i32, i32), solid: &mut Sheet, shadows: &mut Sheet) {
+        const GAP: f32 = 2.1;
+        let n = (SQUARE / GAP) as i32;
+        let from = [key.0 as f32 * SQUARE, key.1 as f32 * SQUARE];
+        let among = self.quarters(from, from.map(|v| v + SQUARE));
+        let parts = self.town.parts.get(&key).map_or(&[][..], Vec::as_slice);
+        let ways: Vec<&[P]> = (self.ways_in(key).iter())
+            .map(|&w| self.roads.ways[w as usize].points.as_slice())
+            .collect();
+        for (i, j) in (0..n).flat_map(|i| (0..n).map(move |j| (i, j))) {
+            let (gi, gj) = (key.0 * n + i, key.1 * n + j);
+            let roll = |s: u32| hash(gi, gj, 500 + s);
+            let p = [
+                from[0] + (i as f32 + 0.15 + 0.7 * roll(0)) * GAP,
+                from[1] + (j as f32 + 0.15 + 0.7 * roll(1)) * GAP,
+            ];
+            let shore = self.land.shore(p);
+            if shore < 3.0 {
+                continue;
+            }
+            let quarter = self.quarter(p, &among);
+            let h = self.land.height(p);
+            let share = match quarter.map(|q| QUARTERS[q].kind) {
+                Some(Kind::Park) => park(p).2,
+                Some(Kind::Homes) => 0.2,
+                Some(Kind::Town) => 0.16,
+                Some(Kind::Resort) => 0.12,
+                Some(_) => 0.0,
+                None => {
+                    // Thinner at the wood's edge, and a few in the hedges.
+                    let w = woods(p, h);
+                    if w > 0.0 { 0.3 + 0.7 * step(0.0, 0.08, w) } else { 0.018 }
+                }
+            };
+            if roll(2) >= share || (quarter.is_none() && h > 34.0) {
+                continue;
+            }
+            let clear = |room: f32| {
+                parts
+                    .iter()
+                    .all(|q| dist(q.at, p) > q.size[0].max(q.size[1]) * 0.62 + room)
+                    && ways.iter().all(|w| to_line(p, w).0 > Class::Main.width() / 2.0 + room)
+            };
+            if to_lake(p) < 1.5 || self.stream(p).0 > -1.2 || !clear(0.35) {
+                continue;
+            }
+            let fir = quarter.is_none() && (h > 9.0 || roll(3) < 0.3);
+            let high = lerp(0.85, 1.6, roll(4)) * if quarter.is_some() { 0.8 } else { 1.0 };
+            let green = if fir {
+                mix(color(0x4c7050), color(0x5d7f4d), roll(5))
+            } else {
+                mix(color(0x6f9a4e), color(0x8fae58), roll(5))
+            };
+            solid.tree(p, h - 0.05, high, !fir, green, roll(6) * 6.0);
+            // Its shadow, a short way off to the side.
+            let l = high * 0.42;
+            let y = h + 0.1;
+            let dark = color(0x1f2a33);
+            let (r, way) = (high * 0.3, unit([-SUN[0], 0.0, -SUN[2]]));
+            let across = [-way[2] * r, way[0] * r];
+            let tip = [p[0] + way[0] * (l + r), p[1] + way[2] * (l + r)];
+            shadows.quad(
+                [
+                    [p[0] - way[0] * r, y, p[1] - way[2] * r],
+                    [p[0] + across[0], y, p[1] + across[1]],
+                    [tip[0], y, tip[1]],
+                    [p[0] - across[0], y, p[1] - across[1]],
+                ],
+                [dark; 4],
+            );
+        }
+    }
+
+    /// The shadow of `p` on the ground, as if the ground were level.
+    fn shadow(&self, sheet: &mut Sheet, p: &Part) {
+        let ground = self.land.height(p.at);
+        let top = p.foot + p.high - ground;
+        if top < 0.2 {
+            return;
+        }
+        let l = top.min(10.0) * 0.5;
+        let by = [-SUN[0] / SUN[1] * l, -SUN[2] / SUN[1] * l];
+        let foot = corners(p, 0.0);
+        let dark = color(0x1f2a33);
+        let y = ground + 0.12;
+        let at = |q: P| [q[0], y, q[1]];
+        let far = foot.map(|q| [q[0] + by[0], q[1] + by[1]]);
+        // Where its top's shadow falls, and the ground between that and its foot.
+        sheet.quad(far.map(at), [dark; 4]);
+        for k in 0..4 {
+            let m = (k + 1) % 4;
+            sheet.quad([at(foot[k]), at(foot[m]), at(far[m]), at(far[k])], [dark; 4]);
+        }
+    }
+}
+
+/// Mercer Park at `p`: how near it is to a path, how far into the pond (less than 0 outside), and how thick its
+/// trees are.
+pub fn park(p: P) -> (f32, f32, f32) {
+    let c = QUARTERS[2].at;
+    let (x, z) = (p[0] - c[0], p[1] - c[1]);
+    let r = x.hypot(z);
+    let a = z.atan2(x);
+    // A ring round the bandstand, a wandering one farther out, and paths from it to the gates.
+    let wander = 23.0 + 3.0 * (a * 3.0 + 0.6).sin();
+    let spokes = (0..5).map(|k| {
+        let b = k as f32 / 5.0 * std::f32::consts::TAU + 0.35 + 0.012 * r;
+        if (a - b).cos() > 0.0 && r > 5.0 {
+            (r * (a - b).sin()).abs()
+        } else {
+            9.0
+        }
+    });
+    let path = spokes.fold((r - 5.0).abs().min((r - wander).abs()), f32::min);
+    let (u, v) = ((x - 13.0) / 7.5, (z + 11.0) / 4.6);
+    let pond = 1.0 - u.hypot(v) - 0.12 * (3.0 * v.atan2(u)).sin();
+    let trees = if path < 1.1 || pond > -0.25 || r < 7.0 {
+        0.0
+    } else {
+        let lawn = super::land::noise(p[0] / 13.0, p[1] / 13.0, 431);
+        if lawn > 0.05 { 0.62 } else { 0.03 }
+    };
+    (path, pond, trees)
+}
