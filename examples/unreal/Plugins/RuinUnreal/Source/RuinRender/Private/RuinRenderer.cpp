@@ -35,6 +35,20 @@ void FRuinFrame::AddTexelWrite(bool bImage, uint32 Layer, uint32 X, uint32 Y, ui
 	TexelWrites.Add({ bImage, Layer, X, Y, Width, Height, At });
 }
 
+void FRuinFrame::AddPictureWrite(uint32 Id, FIntPoint Extent, EPixelFormat Format, uint64 Key, TConstArrayView<uint8> Pixels)
+{
+	const uint64 Expected = GPixelFormats[Format].Get2DImageSizeInBytes(Extent.X, Extent.Y);
+	if (Extent.X <= 0 || Extent.Y <= 0 || (Key == 0 && uint64(Pixels.Num()) < Expected))
+	{
+		return;
+	}
+	const uint32 Taken = Key == 0 ? (uint32)Expected : 0;
+	const uint32 At = Bytes.Num();
+	Bytes.Append(Pixels.GetData(), (int32)Taken);
+	Bytes.SetNumZeroed(Align(Bytes.Num(), 16));
+	PictureWrites.Add({ Id, Extent, Format, Key, Taken, At });
+}
+
 uint64 FRuinFrame::UploadBytes() const
 {
 	uint64 Total = 0;
@@ -45,6 +59,10 @@ uint64 FRuinFrame::UploadBytes() const
 	for (const FTexelWrite& W : TexelWrites)
 	{
 		Total += uint64(W.Width) * W.Height * (W.bImage ? 4 : 1);
+	}
+	for (const FPictureWrite& W : PictureWrites)
+	{
+		Total += W.Size;
 	}
 	return Total;
 }
@@ -176,7 +194,22 @@ namespace
 		FIntRect Scissor;
 		FRDGTextureRef Layer;
 		FRDGTextureRef Mask;
+		/** A picture's texture, and the mip level read. The draw keeps it until the graph is done with it. */
+		FTextureRHIRef Picture;
+		uint32 PictureLevel = 0;
 	};
+
+	/** The mip level of the game's Texture that's Extent big: none while it isn't streamed in, or before it's made. */
+	TOptional<uint32> LevelOf(const FRHITexture* Texture, FIntPoint Extent)
+	{
+		if (!Texture || Texture->GetDesc().Dimension != ETextureDimension::Texture2D) { return {}; }
+		for (uint32 Level = 0; Level < Texture->GetNumMips(); ++Level)
+		{
+			const FIntVector Size = Texture->GetMipDimensions(uint8(Level));
+			if (Size.X == Extent.X && Size.Y == Extent.Y) { return Level; }
+		}
+		return {};
+	}
 }
 
 BEGIN_SHADER_PARAMETER_STRUCT(FRuinCopyParameters, )
@@ -220,6 +253,7 @@ void FRuinRenderer::Upload(FRDGBuilder& GraphBuilder, FRuinFrame&& Frame)
 	Next.Targets = Frame.Targets;
 	Next.Passes = Frame.Passes;
 	Next.CanvasRenderer = Frame.CanvasRenderer;
+	Next.GameTextures = Frame.GameTextures;
 	Current = MoveTemp(Next);
 	Render(GraphBuilder, MoveTemp(Frame), nullptr);
 }
@@ -389,6 +423,28 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			});
 	}
 
+	// Pictures' own textures: those let go of, then the new ones, which nothing in the graph has used yet.
+	for (const uint32 Id : Frame->PictureDrops) { Pictures.Remove(Id); }
+	for (const FRuinFrame::FPictureWrite& W : Frame->PictureWrites)
+	{
+		FPicture& Picture = Pictures.FindOrAdd(W.Id);
+		Picture = { nullptr, W.Key, W.Extent };
+		if (W.Key != 0) { continue; }
+		const FRHITextureCreateDesc Desc = FRHITextureCreateDesc::Create2D(TEXT("Ruin.Picture"), W.Extent, W.Format)
+			.SetFlags(ETextureCreateFlags::ShaderResource)
+			.SetInitialState(ERHIAccess::SRVMask)
+			.SetInitActionInitializer();
+		FRHITextureInitializer Initializer = GraphBuilder.RHICmdList.CreateTextureInitializer(Desc);
+		const FRHITextureSubresourceInitializer Into = Initializer.GetTexture2DSubresource(0);
+		const uint32 Rows = GPixelFormats[W.Format].GetBlockCountForHeight(W.Extent.Y);
+		const uint32 Pitch = W.Size / Rows;
+		for (uint32 Row = 0; Row < Rows; ++Row)
+		{
+			FMemory::Memcpy(static_cast<uint8*>(Into.Data) + Row * Into.Stride, Frame->Bytes.GetData() + W.At + Row * Pitch, Pitch);
+		}
+		Picture.Texture = Initializer.Finalize();
+	}
+
 	if (!Target) { return; }
 	bSurfaceDrawn |= !Surface.bClear;
 	bTextureDrawn |= Surface.bClear;
@@ -480,7 +536,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		return Segment;
 	};
 	// Adds an instances, layer or masked item to Segment; false for any other kind.
-	auto AddItem = [&PassTexture](FSegment& Segment, const uint32* Item, uint32 GlobalsOffset, const FIntRect& Scissor)
+	auto AddItem = [&PassTexture, this, Frame](FSegment& Segment, const uint32* Item, uint32 GlobalsOffset, const FIntRect& Scissor)
 	{
 		auto Reads = [&Segment](FRDGTextureRef Source)
 		{
@@ -497,6 +553,30 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			if (Item[2] > Item[1])
 			{
 				Segment.Draws->Add({ Item[1], Item[2] - Item[1], GlobalsOffset, Scissor, nullptr, nullptr });
+			}
+			return true;
+		case RuinItem::Textured:
+			if (Item[2] > Item[1])
+			{
+				FRuinDraw Draw = { Item[1], Item[2] - Item[1], GlobalsOffset, Scissor, nullptr, nullptr };
+				if (const FPicture* Picture = Pictures.Find(Item[3]))
+				{
+					Draw.Picture = Picture->Texture;
+					if (const FRuinFrame::FGameTexture* Game = Picture->Key != 0 ? Frame->GameTextures.Find(Picture->Key) : nullptr)
+					{
+						FRHITexture* Referenced = Game->Reference ? Game->Reference->GetReferencedTexture() : nullptr;
+						for (FRHITexture* Texture : { Referenced, Game->Texture.GetReference() })
+						{
+							if (const TOptional<uint32> Level = LevelOf(Texture, Picture->Extent))
+							{
+								Draw.Picture = Texture;
+								Draw.PictureLevel = *Level;
+								break;
+							}
+						}
+					}
+				}
+				Segment.Draws->Add(MoveTemp(Draw));
 			}
 			return true;
 		case RuinItem::Layer:
@@ -576,6 +656,8 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 					RHICmdList.SetScissorRect(true, Draw.Scissor.Min.X, Draw.Scissor.Min.Y, Draw.Scissor.Max.X, Draw.Scissor.Max.Y);
 					Shader.RuinLayer = Draw.Layer ? Draw.Layer->GetRHI() : Empty;
 					Shader.RuinMaskLayer = Draw.Mask ? Draw.Mask->GetRHI() : Empty;
+					Shader.RuinPicture = Draw.Picture ? Draw.Picture.GetReference() : Empty;
+					Shader.RuinPictureLevel = Draw.PictureLevel;
 					Shader.RuinFirstInstance = Draw.First;
 					Shader.RuinGlobalsOffset = Draw.GlobalsOffset;
 					SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), Shader);

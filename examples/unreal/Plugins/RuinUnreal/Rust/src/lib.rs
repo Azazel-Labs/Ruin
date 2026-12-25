@@ -29,6 +29,7 @@ pub mod frame;
 mod inspector;
 pub mod keys;
 pub mod selftest;
+mod textures;
 
 use controls::Controls;
 use data::PageData;
@@ -58,6 +59,19 @@ pub trait ViewBase {
     /// Copies texels to layer `layer` of the atlas (`image` false, a byte each) or to the image atlas (four each).
     #[allow(clippy::too_many_arguments)]
     fn write_texels(&self, image: bool, layer: i32, x: i32, y: i32, width: i32, height: i32, pixels: &[u8]);
+    /// Makes picture `id` a texture of its own, of RGBA8 (`format` 0) or BC1 to BC7 blocks (their number). With a `key`,
+    /// it's the texture the game gave under that one instead: the mip level of it that's `width` by `height`.
+    fn write_picture(&self, id: u32, width: i32, height: i32, format: i32, key: u64, pixels: &[u8]);
+    /// Lets go of the textures of pictures nothing draws any more.
+    fn drop_pictures(&self, ids: &[u32]);
+    /// Whether the graphics card reads BC1 to BC7, so that pictures made of them stay as they are.
+    fn reads_blocks(&self) -> bool;
+    /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
+    /// of them: see [`textures::flush`].
+    fn image_textures(&self, all: bool) -> String;
+    /// For the selftest: gives the page a texture as the game would, of `pixels` (BGRA8, sRGB, with three mip levels) or,
+    /// with none, what a slot last drew; a `slot` below 0 and no pixels take it back.
+    fn test_texture(&self, src: &str, slot: i32, width: i32, height: i32, pixels: &[u8]);
     /// The frame's passes, flattened (see [`frame::encode_passes`]).
     fn set_passes(&self, passes: &[u32]);
     /// Hands the frame to the render thread, which draws it into the slot's render target.
@@ -111,6 +125,8 @@ struct Page {
     scale: f32,
     /// Presses of the page's `#add` button, the demo's counter.
     clicks: u32,
+    /// Whether the document has been told of the game's textures.
+    told: bool,
 }
 
 #[uclass_impl]
@@ -127,17 +143,20 @@ impl RuinView {
                     self.release_slot(inspector::SLOT);
                 }
                 self.data.close();
+                let mut surface = Surface::new();
+                surface.core.set_blocks(self.reads_blocks());
                 self.page = Some(Box::new(Page {
                     doc,
                     dir: Path::new(path).parent().unwrap_or(Path::new("")).to_owned(),
                     missing: HashSet::new(),
                     changed: false,
-                    surface: Surface::new(),
+                    surface,
                     #[cfg(feature = "inspector")]
                     inspector: Default::default(),
                     size: (0, 0),
                     scale: 1.0,
                     clicks: 0,
+                    told: false,
                 }));
                 ferreal::info!("Ruin: opened {path}");
                 true
@@ -333,6 +352,8 @@ impl RuinView {
         for problem in problems {
             ferreal::warn!("Ruin: {problem}");
         }
+        let all = !std::mem::replace(&mut page.told, true);
+        textures::flush(self, &mut page.doc, &mut page.surface.game, all);
         if std::mem::take(&mut page.changed) || wrote {
             page.load_images();
         }

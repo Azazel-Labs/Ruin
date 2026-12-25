@@ -9,6 +9,7 @@ use ruin::{Damage, Document, Image, NodeId, User, Viewport};
 
 mod canvases;
 mod effects;
+mod pictures;
 
 use crate::ViewBase;
 use crate::frame::Surface;
@@ -224,6 +225,7 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
     outcomes.extend(growing(base, slot));
     base.release_slot(slot);
     outcomes.extend(canvases::run(base));
+    outcomes.extend(pictures::run(base, slot + 1));
     if let Some((doc, surface, size, scale)) = live {
         outcomes.push(live_frame(base, doc, surface, size, scale));
     }

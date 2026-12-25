@@ -1,7 +1,9 @@
 //! A page's draw data, kept up to date by a `RenderCore` and sent to `URuinViewBase` a frame at a time.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
+use ruin::image::Format;
 use ruin::render::{Buffer, PassItem, RenderCore};
 use ruin::{Damage, DisplayList, Document, ListChange, ScaledList};
 
@@ -17,6 +19,7 @@ const ITEM_MASKED: u32 = 2;
 const ITEM_HOST: u32 = 3;
 const ITEM_EFFECT: u32 = 4;
 const ITEM_BACKDROP: u32 = 5;
+const ITEM_TEXTURED: u32 = 6;
 /// A pass header's flags: drawn at all, and drawn late (at a backdrop, not with its target).
 const PASS_COMPOSITED: u32 = 1;
 const PASS_LATE: u32 = 2;
@@ -27,6 +30,8 @@ const NO_PASS: u32 = u32::MAX;
 pub struct Surface {
     pub core: RenderCore,
     list: ScaledList,
+    /// The keys of the game's own textures that the page draws ([`crate::textures`]).
+    pub game: HashSet<u64>,
     /// Bytes sent to the GPU, ever, and by the last frame.
     pub uploaded: u64,
     pub last_upload: u64,
@@ -43,6 +48,7 @@ impl Surface {
         Surface {
             core: RenderCore::new(MAX_TEXTURE),
             list: ScaledList::new(),
+            game: HashSet::new(),
             uploaded: 0,
             last_upload: 0,
         }
@@ -130,6 +136,29 @@ impl Surface {
             );
             bytes += w.pixels.len() as u64;
         }
+        base.drop_pictures(core.texture_drops());
+        for w in core.texture_writes() {
+            // A 3D view has a key too, which the game never gave: its pixels are Ruin's to upload.
+            let key = w.key.filter(|key| self.game.contains(key));
+            let pixels = if key.is_none() { w.bytes() } else { Default::default() };
+            // A texture of blocks has whole ones.
+            let whole = |side: u32| {
+                if w.format.is_some() {
+                    side.next_multiple_of(4)
+                } else {
+                    side
+                }
+            };
+            base.write_picture(
+                w.id,
+                whole(w.width) as i32,
+                whole(w.height) as i32,
+                w.format.map_or(0, block_format),
+                key.unwrap_or(0),
+                &pixels,
+            );
+            bytes += pixels.len() as u64;
+        }
         let writes: Vec<(usize, u64, &[u8])> = core
             .writes()
             .map(|w| (buffer_index(w.buffer), w.offset, w.data))
@@ -143,6 +172,18 @@ impl Surface {
         self.core.clear_writes();
         self.uploaded += bytes;
         self.last_upload = bytes;
+    }
+}
+
+/// A block format's number, as `URuinViewBase::WritePicture` takes it: BC1 to BC7 by theirs.
+fn block_format(format: Format) -> i32 {
+    match format {
+        Format::Bc1 | Format::Bc1Opaque => 1,
+        Format::Bc2 => 2,
+        Format::Bc3 => 3,
+        Format::Bc4 => 4,
+        Format::Bc5 => 5,
+        Format::Bc7 => 7,
     }
 }
 
@@ -208,6 +249,7 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
         } else {
             (p.offset, p.size())
         };
+        let items: Vec<PassItem> = core.whole_draw_items(i).collect();
         out.extend([
             if i == 0 || p.composited { PASS_COMPOSITED } else { 0 } | if p.late { PASS_LATE } else { 0 },
             if i == 0 { 0 } else { p.target as u32 },
@@ -215,14 +257,14 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
             offset[1],
             size.0,
             size.1,
-            p.items.len() as u32,
+            items.len() as u32,
         ]);
-        for item in &p.items {
-            out.extend(match *item {
-                PassItem::Instances(ref r) => [ITEM_INSTANCES, r.start, r.end, 0],
-                // Only `RenderCore::draw_items` trims draws; a pass's own items are whole.
-                PassItem::Trimmed(..) => unreachable!("a pass's items have no trimmed draws"),
-                PassItem::Image(_, _) => panic!("Unreal's adapter has no external image registration; use decoded images or the wgpu/Lumina texture hook"),
+        for item in items {
+            out.extend(match item {
+                PassItem::Instances(r) => [ITEM_INSTANCES, r.start, r.end, 0],
+                PassItem::Textured(id, r) => [ITEM_TEXTURED, r.start, r.end, id],
+                // Only `RenderCore::draw_items` trims draws; these are whole.
+                PassItem::Trimmed(..) => unreachable!("these items have no trimmed draws"),
                 PassItem::Layer(pass, first) => [ITEM_LAYER, pass as u32, first, 0],
                 PassItem::Masked(pass, mask, first) => {
                     [ITEM_MASKED, pass as u32, mask.map_or(NO_PASS, |m| m as u32), first]
@@ -231,7 +273,12 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
                     let entry = core.host_place(i, index).map_or(NO_PASS, |place| {
                         let bits = place.node.to_bits();
                         let mut data = [0; 18];
-                        data[..4].copy_from_slice(&[bits as u32, (bits >> 32) as u32, place.target_size.0, place.target_size.1]);
+                        data[..4].copy_from_slice(&[
+                            bits as u32,
+                            (bits >> 32) as u32,
+                            place.target_size.0,
+                            place.target_size.1,
+                        ]);
                         data[4..6].copy_from_slice(&[place.origin.0.to_bits(), place.origin.1.to_bits()]);
                         data[6..10].copy_from_slice(&place.rect.map(f32::to_bits));
                         data[10..14].copy_from_slice(&place.radii.map(f32::to_bits));
@@ -240,15 +287,23 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
                         canvases.len() as u32 - 1
                     });
                     [ITEM_HOST, entry, 0, 0]
-                },
+                }
                 PassItem::Effect(index) => {
                     let entry = core.effect_place(i, index).map_or(NO_PASS, |place| {
                         let [x, y, w, h] = place.scissor;
-                        effects.push([place.instances.start, place.instances.end, place.globals as u32, x, y, w, h]);
+                        effects.push([
+                            place.instances.start,
+                            place.instances.end,
+                            place.globals as u32,
+                            x,
+                            y,
+                            w,
+                            h,
+                        ]);
                         effects.len() as u32 - 1
                     });
                     [ITEM_EFFECT, entry, 0, 0]
-                },
+                }
                 PassItem::Backdrop(index) => {
                     let late = core.backdrop_passes(index);
                     let copy_pass = late.start.checked_sub(1).map_or(NO_PASS, |c| c as u32);

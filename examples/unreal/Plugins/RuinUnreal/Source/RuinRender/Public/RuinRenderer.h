@@ -38,7 +38,8 @@ namespace RuinItem
 		Masked,
 		Host,
 		Effect,
-		Backdrop
+		Backdrop,
+		Textured
 	};
 
 	/** No pass: a masked item whose mask drew nothing. */
@@ -78,10 +79,35 @@ struct RUINRENDER_API FRuinFrame
 		uint32 At;
 	};
 	TArray<FTexelWrite> TexelWrites;
+	/**
+	 * A picture with a texture of its own to make (RenderCore::texture_writes): Size bytes at At in Bytes, rows tightly
+	 * packed. With a Key it's the texture the game gave under that one, at the mip level that's Extent big.
+	 */
+	struct FPictureWrite
+	{
+		uint32 Id;
+		FIntPoint Extent;
+		EPixelFormat Format;
+		uint64 Key;
+		uint32 Size;
+		uint32 At;
+	};
+	TArray<FPictureWrite> PictureWrites;
+	/** Pictures whose textures nothing draws any more, let go of before the writes (RenderCore::texture_drops). */
+	TArray<uint32> PictureDrops;
+	/** A texture of the game's: the reference follows it as it's made again, but shows a new one only some commands later. */
+	struct FGameTexture
+	{
+		FTextureReferenceRHIRef Reference;
+		FTextureRHIRef Texture;
+	};
+	/** The game's textures that pages draw from in place, by their keys. */
+	TMap<uint64, FGameTexture> GameTextures;
 
 	/**
 	 * The passes, flattened: their count, then for each pass `flags (composited 1, late 2), target, offset x,
 	 * offset y, width, height, item count`, and four numbers per item: `kind, a, b, c` (instances: first, end;
+	 * textured: first, end, picture;
 	 * layer: pass, instance; masked: pass, mask pass or NoPass, instance; host, effect and backdrop: index). Then
 	 * the backdrops: their count, and ten numbers each, `copies, x, y, width, height` of the target to copy,
 	 * `copy pass, x, y` where it goes, and the late passes `first, end` (RenderCore::backdrop_copy).
@@ -96,7 +122,8 @@ struct RUINRENDER_API FRuinFrame
 
 	void AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data);
 	void AddTexelWrite(bool bImage, uint32 Layer, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels);
-	/** The bytes of buffer and texel writes the frame copies. */
+	void AddPictureWrite(uint32 Id, FIntPoint Extent, EPixelFormat Format, uint64 Key, TConstArrayView<uint8> Pixels);
+	/** The bytes of buffer, texel and picture writes the frame copies. */
 	uint64 UploadBytes() const;
 };
 
@@ -138,7 +165,15 @@ private:
 	uint64 BufferSizes[RuinBuffer::Count] = {};
 	TRefCountPtr<IPooledRenderTarget> Atlas;
 	TRefCountPtr<IPooledRenderTarget> Images;
-	/** The 1 by 1 transparent texture an item without a layer or mask binds. */
+	/** A picture's own texture, or the key of the game's that it reads, and the size it's read at. */
+	struct FPicture
+	{
+		FTextureRHIRef Texture;
+		uint64 Key = 0;
+		FIntPoint Extent = FIntPoint::ZeroValue;
+	};
+	TMap<uint32, FPicture> Pictures;
+	/** The 1 by 1 transparent texture an item without a picture, layer or mask binds. */
 	TRefCountPtr<IPooledRenderTarget> Empty;
 	uint32 UnsupportedItems = 0;
 	bool bSurfaceDrawn = false;

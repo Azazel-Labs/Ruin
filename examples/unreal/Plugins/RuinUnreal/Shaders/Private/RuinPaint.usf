@@ -18,9 +18,11 @@ ByteAddressBuffer RuinStops;     // Stop: 8 bytes
 ByteAddressBuffer RuinXforms;    // Xform: 64 bytes
 ByteAddressBuffer RuinGlobals;   // Globals, one per pass, 256 bytes apart
 Texture2DArray RuinAtlas;        // R8 masks, 4096 of their rows to a layer (render::ATLAS_LAYER_ROWS)
-Texture2D RuinImages;            // RGBA8 images
+Texture2D RuinImages;            // RGBA8, small pictures
+Texture2D RuinPicture;           // a bigger picture's own texture, or one of the game's (a 1 by 1 one when none)
 Texture2D RuinLayer;             // the composited pass's texture (a 1 by 1 one when none)
 Texture2D RuinMaskLayer;         // the mask pass's texture (likewise)
+uint RuinPictureLevel;           // the mip level of it to read
 uint RuinFirstInstance;
 uint RuinGlobalsOffset;
 float4 RuinSurfaceTransform; // clip-space scale.xy and translation.zw
@@ -83,8 +85,12 @@ Cold ruin_cold(uint i)
 }
 
 float ruin_atlas(int2 p) { return RuinAtlas.Load(int4(p.x, p.y & 4095, p.y >> 12, 0)).r; }
-// This backend binds one image texture per draw; the shared source selector is unused.
-float4 ruin_image(int2 p, uint source) { return RuinImages.Load(int3(p, 0)); }
+// source 0 is the texture small pictures share; any other is the one picture a draw binds.
+float4 ruin_image(int2 p, uint source)
+{
+	if (source != 0) { return RuinPicture.Load(int3(p, RuinPictureLevel)); }
+	return RuinImages.Load(int3(p, 0));
+}
 float4 ruin_layer(int2 p, uint source) { return RuinLayer.Load(int3(p, 0)); }
 float4 ruin_mask_layer(int2 p) { return RuinMaskLayer.Load(int3(p, 0)); }
 

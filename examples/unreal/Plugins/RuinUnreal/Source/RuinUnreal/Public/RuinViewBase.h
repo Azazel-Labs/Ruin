@@ -22,6 +22,7 @@ class SRuinView;
 class SWidget;
 class UGameViewportClient;
 class FJsonValue;
+class UTexture;
 class UTextureRenderTarget2D;
 struct FRuinFrame;
 
@@ -73,6 +74,11 @@ public:
 		int32 ImageAtlasSize, TConstArrayView<uint32> LayerTargets);
 	void WriteBuffer(int32 Buffer, uint32 Offset, TConstArrayView<uint8> Data);
 	void WriteTexels(bool bImage, int32 Layer, int32 X, int32 Y, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
+	void WritePicture(uint32 Id, int32 Width, int32 Height, int32 Format, uint64 Key, TConstArrayView<uint8> Pixels);
+	void DropPictures(TConstArrayView<uint32> Ids);
+	bool ReadsBlocks();
+	FString ImageTextures(bool bAll);
+	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void SetPasses(TConstArrayView<uint32> Passes);
 	void SubmitFrame();
 	/** The slot's render target, RGBA (premultiplied, as drawn), rows top to bottom. Waits for the GPU. */
@@ -105,6 +111,13 @@ public:
 	bool SetRecord(const FString& Name, const StructType& Value) { return SetStruct(Name, StructType::StaticStruct(), &Value); }
 	bool SetStructs(const FString& Name, const UStruct* Type, TConstArrayView<const void*> Rows);
 	bool SetStruct(const FString& Name, const UStruct* Type, const void* Value);
+
+	/** Draws Texture wherever the page draws the picture Src: an `<img src>`, or a `url()` in its styles. Any 2D texture
+	 * does, such as a render target that a scene capture draws into: it's drawn from as it is, never copied, so what
+	 * changes in it shows on the page at the page's next frame, with its corners, fits and filters. Say bTransparent for a
+	 * render target with alpha of its own (premultiplied, as Ruin's own is). It stays for the pages opened after this one; null takes it
+	 * back. */
+	void SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent = false);
 
 	/** Runs Handler when an element calls it: `data-on-activated="buy(item.id)"`. It can change anything, the page too.
 	 * False for a name markup can't call. */
@@ -162,6 +175,19 @@ private:
 	TMap<int32, FIntPoint> FrameSizes;
 	bool bDirectSlate = false;
 	bool bMipmaps = false;
+
+	/** The game's textures by the page's names for them; what the page was told of each, and its key in a frame. */
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture>> GivenTextures;
+	struct FGiven
+	{
+		uint64 Key = 0;
+		bool bTransparent = false;
+		FString Told;
+	};
+	TMap<FString, FGiven> Given;
+	TArray<FString> TakenBack;
+	uint64 LastKey = 0;
 
 	TMap<FString, FRuinHandler> Handlers;
 	TArray<TPair<FString, FString>> Called;

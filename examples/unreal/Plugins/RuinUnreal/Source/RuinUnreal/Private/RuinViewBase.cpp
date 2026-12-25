@@ -1,12 +1,14 @@
 #include "RuinViewBase.h"
 
 #include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Dom/JsonObject.h"
 #include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/InputSettings.h"
 #include "GenerateMips.h"
 #include "JsonObjectConverter.h"
+#include "MaterialValueType.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderingThread.h"
@@ -108,6 +110,136 @@ void URuinViewBase::WriteTexels(bool bImage, int32 Layer, int32 X, int32 Y, int3
 	}
 }
 
+/** WritePicture's formats: 0 is RGBA8, the others BC1 to BC7 by their numbers. */
+static EPixelFormat PictureFormat(int32 Format)
+{
+	switch (Format)
+	{
+	case 0: return PF_R8G8B8A8;
+	case 1: return PF_DXT1;
+	case 2: return PF_DXT3;
+	case 3: return PF_DXT5;
+	case 4: return PF_BC4;
+	case 5: return PF_BC5;
+	case 7: return PF_BC7;
+	default: return PF_Unknown;
+	}
+}
+
+void URuinViewBase::WritePicture(uint32 Id, int32 Width, int32 Height, int32 Format, uint64 Key, TConstArrayView<uint8> Pixels)
+{
+	const EPixelFormat Pixel = PictureFormat(Format);
+	if (Pending && Pixel != PF_Unknown)
+	{
+		Pending->AddPictureWrite(Id, FIntPoint(Width, Height), Pixel, Key, Pixels);
+	}
+}
+
+void URuinViewBase::DropPictures(TConstArrayView<uint32> Ids)
+{
+	if (Pending) { Pending->PictureDrops.Append(Ids.GetData(), Ids.Num()); }
+}
+
+bool URuinViewBase::ReadsBlocks()
+{
+	for (const int32 Format : { 1, 2, 3, 4, 5, 7 })
+	{
+		if (!GPixelFormats[PictureFormat(Format)].Supported) { return false; }
+	}
+	return true;
+}
+
+void URuinViewBase::SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent)
+{
+	check(IsInGameThread());
+	if (!Texture)
+	{
+		if (GivenTextures.Remove(Src) > 0)
+		{
+			Given.Remove(Src);
+			TakenBack.Add(Src);
+		}
+		return;
+	}
+	if (Texture->IsCurrentlyVirtualTextured() || Texture->GetMaterialType() != MCT_Texture2D)
+	{
+		UE_LOG(LogRuin, Warning, TEXT("Ruin can't draw %s as the picture %s: it takes 2D textures that aren't virtual"), *Texture->GetName(), *Src);
+		return;
+	}
+	if (GivenTextures.FindRef(Src) == Texture && Given.FindChecked(Src).bTransparent == bTransparent) { return; }
+	GivenTextures.Add(Src, Texture);
+	Given.Add(Src, { ++LastKey, bTransparent, FString() });
+	TakenBack.Remove(Src);
+}
+
+FString URuinViewBase::ImageTextures(bool bAll)
+{
+	FString Lines;
+	for (const FString& Src : TakenBack) { Lines += FString::Printf(TEXT("0 0 0 0 0 %s\n"), *Src); }
+	TakenBack.Reset();
+	for (const TPair<FString, TObjectPtr<UTexture>>& Pair : GivenTextures)
+	{
+		UTexture* Texture = Pair.Value;
+		FGiven& Entry = Given.FindChecked(Pair.Key);
+		const FIntPoint Size((int32)Texture->GetSurfaceWidth(), (int32)Texture->GetSurfaceHeight());
+		if (Size.X <= 0 || Size.Y <= 0) { continue; }
+		int32 Levels = 1;
+		// As the hardware gives its texels to a shader: decoded from sRGB, or never encoded.
+		bool bLinear = Texture->SRGB;
+		bool bStraight = true;
+		bool bOpaque = !Entry.bTransparent;
+		if (UTexture2D* Still = Cast<UTexture2D>(Texture))
+		{
+			// The page reads one mip level, and the streamer can't tell which.
+			Still->SetForceMipLevelsToBeResident(30.0f);
+			Levels = Still->GetNumMips();
+			bLinear |= IsFloatFormat(Still->GetPixelFormat()) || Still->GetPixelFormat() == PF_BC6H;
+			bOpaque &= !Still->HasAlphaChannel();
+		}
+		else if (UTextureRenderTarget2D* Target = Cast<UTextureRenderTarget2D>(Texture))
+		{
+			Levels = Target->GetNumMips();
+			bLinear = Target->IsSRGB() || IsFloatFormat(Target->GetFormat());
+			bStraight = false;
+		}
+		const int32 Flags = (bLinear ? 1 : 0) + (bStraight ? 2 : 0) + (bOpaque ? 4 : 0);
+		FString Line = FString::Printf(TEXT("%llu %d %d %d %d %s\n"), Entry.Key, Size.X, Size.Y, FMath::Max(Levels, 1), Flags, *Pair.Key);
+		if (bAll || Line != Entry.Told) { Lines += Line; }
+		Entry.Told = MoveTemp(Line);
+	}
+	return Lines;
+}
+
+void URuinViewBase::TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels)
+{
+	if (Pixels.IsEmpty())
+	{
+		SetImageTexture(Src, Slot < 0 ? nullptr : PrepareTexture(Slot), true);
+		return;
+	}
+	UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
+	if (!Texture || Pixels.Num() != Width * Height * 4) { return; }
+	Texture->SRGB = true;
+	FTexturePlatformData* Data = Texture->GetPlatformData();
+	constexpr int32 Levels = 3;
+	for (int32 Mip = 1; Mip < Levels; ++Mip) { Data->Mips.Add(new FTexture2DMipMap(Width >> Mip, Height >> Mip, 1)); }
+	for (int32 Mip = 0; Mip < Levels; ++Mip)
+	{
+		const int32 W = Width >> Mip, H = Height >> Mip;
+		FByteBulkData& Bulk = Data->Mips[Mip].BulkData;
+		Bulk.Lock(LOCK_READ_WRITE);
+		uint32* Into = reinterpret_cast<uint32*>(Bulk.Realloc(W * H * 4));
+		for (int32 I = 0; I < W * H; ++I)
+		{
+			// The test's pixels are the same in fours, so every other one is the next level.
+			FMemory::Memcpy(Into + I, Pixels.GetData() + (((I / W) << Mip) * Width + ((I % W) << Mip)) * 4, 4);
+		}
+		Bulk.Unlock();
+	}
+	Texture->UpdateResource();
+	SetImageTexture(Src, Texture, true);
+}
+
 void URuinViewBase::SetPasses(TConstArrayView<uint32> Passes)
 {
 	if (Pending)
@@ -144,9 +276,19 @@ void URuinViewBase::SubmitFrame()
 		Renderer = MakeShared<FRuinRenderer, ESPMode::ThreadSafe>();
 	}
 	Pending->CanvasRenderer = CanvasRenderers.FindRef(PendingSlot);
+	// Read on the render thread, as a new texture has none here yet. A texture that goes waits for the commands before it.
+	TArray<TTuple<uint64, const FTextureReference*, const FTextureResource*>> Textures;
+	for (const TPair<FString, TObjectPtr<UTexture>>& Pair : GivenTextures)
+	{
+		Textures.Emplace(Given.FindChecked(Pair.Key).Key, &Pair.Value->TextureReference, Pair.Value->GetResource());
+	}
 	ENQUEUE_RENDER_COMMAND(RuinDraw)(
-		[Renderer = Renderer, Resource, Frame = MoveTemp(*Pending)](FRHICommandListImmediate& RHICmdList) mutable
+		[Renderer = Renderer, Resource, Frame = MoveTemp(*Pending), Textures = MoveTemp(Textures)](FRHICommandListImmediate& RHICmdList) mutable
 		{
+			for (const auto& [Key, Reference, Texture] : Textures)
+			{
+				Frame.GameTextures.Add(Key, { Reference->TextureReferenceRHI, Texture ? Texture->TextureRHI : nullptr });
+			}
 			FRDGBuilder GraphBuilder(RHICmdList);
 			const uint32 Before = Renderer->Unsupported();
 			Renderer->Upload(GraphBuilder, MoveTemp(Frame));

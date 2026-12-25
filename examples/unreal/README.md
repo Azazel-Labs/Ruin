@@ -150,6 +150,20 @@ in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
 `GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
 something of the game's there. `FocusElement` moves the focus.
 
+## The game's textures on the page
+
+Any 2D texture can be a picture on the page: a render target a scene capture draws into, a portrait, an icon from the game's
+content.
+
+```cpp
+Page->SetImageTexture(TEXT("minimap"), MinimapTarget);  // <img src="minimap">, or url(minimap) in the page's styles
+```
+
+The page draws from the texture itself, which is never copied, so what the game draws into it shows each frame, with the
+page's corners, fits, masks and filters. sRGB, float and block-compressed formats are read as they are, from the mip level
+that fits. Say `bTransparent` for a render target whose alpha counts, premultiplied. It stays for the pages opened after this
+one, and a null texture takes it back. Virtual textures, and those Unreal hasn't streamed in yet, show nothing.
+
 ## Cold Berth
 
 <img src="cold-berth.webp" width="100%" alt="Aboard a dark ship, the count of rounds hangs over the pilot's rifle in a fight with a drone. Then a store unfolds as a hologram: the pilot buys and sells by gamepad, dims it with a lever on the counter and buys with the big button beside it">
@@ -262,8 +276,8 @@ retains its provider for Slate replays until replaced or released. `ReleaseSlot`
 slot's provider; page reload requires resolving IDs again. Return `false` for an unhandled canvas (logged as
 a warning), or `true` when handled, including deliberately drawing nothing.
 
-This draws engine content inside a Ruin page, with either direct Slate or texture presentation. Engine texture
-registration is separate work and remains pending.
+This draws engine content inside a Ruin page, with either direct Slate or texture presentation. What the game has in a
+texture already needs none of it: see [the game's textures on the page](#the-games-textures-on-the-page).
 
 ## Development inspector
 
@@ -312,6 +326,8 @@ pages are:
 - custom effects at 1x and 1.5x, including lines, dashes, additive glow, discs, arcs, pies and rounded rectangles;
   transforms, clips, opacity, filters and backdrop ordering; clock-only changes, typed inputs, empty/growing/
   shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
+- a picture on a page in each way it can be there, from an RGBA file, BC1 to BC5 and BC7 ones, a texture of the game's with
+  mip levels, and a render target drawn again between two frames;
 - the live demo page, as the view last drew it;
 - native canvases at 1x and 1.5x, with rounded corners, transforms, clipping, masks, opacity, filters and
   backdrop ordering; movement and radius mutations match fresh cores (eight CPU/GPU comparisons). The native

@@ -16,6 +16,15 @@ impl ViewBase for Host {
     }
     fn write_buffer(&self, _: i32, _: u32, _: &[u8]) {}
     fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
+    fn write_picture(&self, _: u32, _: i32, _: i32, _: i32, _: u64, _: &[u8]) {}
+    fn drop_pictures(&self, _: &[u32]) {}
+    fn reads_blocks(&self) -> bool {
+        false
+    }
+    fn image_textures(&self, _: bool) -> String {
+        String::new()
+    }
+    fn test_texture(&self, _: &str, _: i32, _: i32, _: i32, _: &[u8]) {}
     fn set_passes(&self, _: &[u32]) {}
     fn submit_frame(&self) {}
     fn read_pixels(&self, _: i32) -> Vec<u8> {
@@ -45,6 +54,7 @@ fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
         size: (800, 600),
         scale: 1.0,
         clicks: 0,
+        told: false,
     };
     page.doc.update(Viewport {
         width: 800.0,
