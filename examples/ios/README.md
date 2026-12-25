@@ -5,7 +5,7 @@ style, [`ruin:native`](../../docs/guide.md#the-native-style), which is iOS's own
 [on Android](../android/README.md). It keeps clear of the phone's bars, and follows its dark appearance and text size. It
 runs in Apple's simulator, and hasn't run on a real iPhone yet.
 
-<img src="settings.webp" width="300" alt="The app in the simulator: a finger turns Skip silence on and Wi-Fi only off, and drags the volume down and up. The phone's dark appearance comes on, the page follows, and the settings go back">
+<img src="settings.webp" width="300" alt="The app in the simulator: a finger turns Skip silence on and Wi-Fi only off, and drags the volume down and up. The phone's dark appearance comes on, the page follows, the settings go back, and the phone's light one returns">
 
 ## Running it
 

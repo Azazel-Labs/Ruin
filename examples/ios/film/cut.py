@@ -75,4 +75,4 @@ for i in range(len(paths), last + 1):  # the recorder stops with the last change
     "".join("{} {} {}\n".format(i - first, *finger(images[i], row)) for i, row in sorted(down.items()))
 )
 subprocess.run([sys.executable, here.parents[2] / "scripts" / "webp-anim.py", frames, here.parent / "settings.webp",
-                "--fps", str(FPS), "--quality", "90", "--finger", "24", "--steady", "10"], check=True)  # fmt: skip
+                "--fps", str(FPS), "--quality", "90", "--finger", "24", "--steady", "4"], check=True)  # fmt: skip

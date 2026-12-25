@@ -1,8 +1,7 @@
 import XCTest
 
 /// Uses the sample for the README's animation: flips two settings, drags the volume, switches the phone to its dark
-/// appearance and flips them back. The clip starts again in the light one. It prints when each touch was, as seconds since
-/// 1970.
+/// appearance, flips them back and switches the phone back. It prints when each touch was, as seconds since 1970.
 final class Film: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "labs.azazel.ruin.sample")
 
@@ -48,6 +47,7 @@ final class Film: XCTestCase {
         look(true)
         tap(338, 320, "wifi")
         tap(338, 375, "skip")
+        look(false)
         sleep(1)
     }
 }
