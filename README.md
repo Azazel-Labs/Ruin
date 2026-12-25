@@ -280,7 +280,7 @@ In four engines, each with a page over one of its own demos. Ruin draws the page
 
 The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
 
-The small ones, the watches and the phones, each recorded in its emulator or simulator:
+The small ones, the phones, the watches and a car, each recorded in its emulator or simulator:
 
 <table>
 <tr><td width="53%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -290,16 +290,23 @@ The small ones, the watches and the phones, each recorded in its emulator or sim
 </tr>
 </table>
 <table>
-<tr><td width="32%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<tr><td width="40%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="21%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="28%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
-<td width="25%"><a href="examples/wear/README.md"><img src="examples/wear/clock.webp" width="100%" alt="A world clock in the emulator: the crown scrolls from the time down to Tokyo, a tap puts it under the time, another picks 24 hours, and the screen dims"></a><br>
-<b>Wear OS</b></td>
-<td width="11%"><a href="examples/ios/README.md"><img src="examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone's dark appearance"></a><br>
+<td width="16%"><a href="examples/ios/README.md"><img src="examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone's dark appearance"></a><br>
 <b>iPhone</b></td>
-<td width="11%"><a href="examples/android/README.md"><img src="examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<td width="16%"><a href="examples/android/README.md"><img src="examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="48%"><a href="examples/car/README.md"><img src="examples/car/rest-stop.webp" width="100%" alt="A game of pairs in the emulator: a finger finds two tents, the car's control knob finds two waves, and the game turns dark with the car"></a><br>
+<b>Android Automotive</b></td>
+<td width="28%"><a href="examples/wear/README.md"><img src="examples/wear/clock.webp" width="100%" alt="A world clock in the emulator: the crown scrolls from the time down to Tokyo, a tap puts it under the time, another picks 24 hours, and the screen dims"></a><br>
+<b>Wear OS</b></td>
+<td width="24%"><a href="examples/apple-watch/README.md"><img src="examples/apple-watch/clock.webp" width="100%" alt="The same clock in the simulator: the crown scrolls down to Sydney, a tap puts it under the time, and another picks 24 hours"></a><br>
+<b>Apple Watch</b></td>
 </tr>
 </table>
 
