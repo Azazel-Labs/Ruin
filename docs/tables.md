@@ -41,6 +41,8 @@ tbody tr:nth-child(even) { background: #0002 }
   the other columns again.
 - **HTML's own attributes** (`colspan`, `rowspan`, `span`, `border`, `cellpadding`, `cellspacing`, `width`, `height`,
   `align`, `valign`, `bgcolor`, `nowrap`) work, and any rule in a stylesheet overrides those that style.
+- **Screen readers** get each cell's row and column and how many it covers (`AccessNode::table`). A `th` beside data names
+  its row, and any other its column, unless its `scope` says. A table with `role="none"` is there for its layout alone.
 
 Ruin adds no `<tbody>` around rows put straight in a `<table>`, as an HTML parser does: write `table tr`, not
 `table > tbody > tr`, or write the `<tbody>`. The other differences from browsers are under Status in

@@ -971,7 +971,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   role (from its tag and `type`, or a `role` attribute naming one of ARIA's), its name (by ARIA's rules:
   `aria-labelledby`, `aria-label`, a `<label>`, `alt`, `title`, then its text), description, value, states
   (focused, checked, pressed, expanded, selected, disabled, required, invalid...), range, bounds and the actions it
-  takes. `role` and 35 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
+  takes. A table's cells say which row and column they're in and how many they cover, and a `th` whether it names its
+  row or its column. `role` and 41 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
   `-checked`, `-expanded`, `-live`, `-owns`, `-valuenow`...); the rest are warned as planned, and a role Ruin doesn't
   know is a warning. What `display: none` leaves out isn't in the tree, and what an element `aria-owns` is among its
   children there. `AccessTree::changes` says what differs between two trees and

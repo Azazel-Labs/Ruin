@@ -18,7 +18,8 @@ impl Document {
     pub(crate) fn access_hidden(&self, node: NodeId) -> bool {
         let frame = self.current.as_ref().map(|(f, _)| f);
         // A closed select's options aren't drawn, but they're what it has to choose from.
-        let choice = |n: NodeId| matches!(self.tag_name(n), Some("option" | "optgroup"));
+        let choice =
+            |n: NodeId| matches!(self.tag_name(n), Some("option" | "optgroup")) && self.attr(n, "hidden").is_none();
         let hides = |n: NodeId| {
             let style = frame.map(|f| f.styles.get(n));
             style.is_some_and(|s| s.is_some_and(|s| s.display == Display::None) && !choice(n))

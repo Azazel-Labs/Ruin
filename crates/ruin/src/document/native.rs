@@ -168,7 +168,12 @@ impl Document {
                 Origin::Author,
             );
         } else if link.href == TOUCH_STYLE {
-            self.put_stylesheet(TOUCH_STYLE, Css::Text(input::TOUCH_SHEET), Some(link.node), Origin::Author);
+            self.put_stylesheet(
+                TOUCH_STYLE,
+                Css::Text(input::TOUCH_SHEET),
+                Some(link.node),
+                Origin::Author,
+            );
         } else {
             self.parse_diagnostics.push(
                 Diagnostic::error(

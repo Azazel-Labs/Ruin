@@ -60,7 +60,9 @@ pub(crate) fn sync(
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
     owners.extend(restyled.iter().filter(|&&n| {
-        tree.generated(n) != [None; crate::dom::GENERATED] || tree.beside(n).is_some() || tree.scroll_marker(n).is_some()
+        tree.generated(n) != [None; crate::dom::GENERATED]
+            || tree.beside(n).is_some()
+            || tree.scroll_marker(n).is_some()
     }));
     owners.sort_unstable();
     owners.dedup();
