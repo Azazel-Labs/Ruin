@@ -23,6 +23,7 @@ mod shader;
 mod surface;
 mod sync;
 mod textures;
+mod touch;
 mod view;
 
 struct RuinExtension;

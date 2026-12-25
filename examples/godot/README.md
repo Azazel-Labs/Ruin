@@ -91,6 +91,8 @@ Add a `RuinView` to a scene and set its properties:
 | `gpu` | Draw on the `RenderingDevice` (the default). Off, or when the device can't be had (the Compatibility renderer), the page is drawn by Ruin's CPU renderer into an `ImageTexture`. |
 | `zoom` | CSS pixels to device pixels. The page is laid out at the node's size divided by it. |
 | `on_screen_keyboard` | Type on Ruin's on-screen keyboard, which opens on the page and a gamepad can type on: turn it on for a console or a TV. Off (the default), a text field opens the system's own keyboard on a phone or a tablet. |
+| `touch_device` | The gamepad that the page's [touch controls](#touch-controls) play as, by Godot's number for it: 0 unless you say, and -1 for none. |
+| `touch_haptics` | Tick a phone's motor as a finger presses a touch control (the default). An Android export needs the VIBRATE permission for it. |
 | `scene` | Optional: a SubViewport the page is drawn over. The node keeps it the node's size. On the GPU its picture is copied into the page's texture first (opaque), so `backdrop-filter` sees it. It's a frame behind, because the node draws before the viewport renders. |
 
 Its signals say what the user did, each with the element's `id`:
@@ -101,6 +103,7 @@ Its signals say what the user did, each with the element's `id`:
 | `value_changed(id, value)` | A field, slider, checkbox, radio button or select changed. |
 | `submitted(id, value)` | Enter in a text field. |
 | `element_focused(id)` | The page's focus moved. |
+| `tapped(id, at, count)`, `long_pressed(id, at)`, `swiped(id, speed)`, `pinched(id, pan, scale, degrees)` | What fingers did on a touch control that takes `gestures`. |
 | `page_loaded()` | The page opened, or opened again: write the game's state into it here. |
 
 Its methods read and change the page's elements, by `id`:
@@ -177,6 +180,22 @@ included. There's nothing to turn on: Godot does it while a reader runs, unless 
 settings say otherwise. To have it without one, for a tool that shows the elements, start Godot with
 `--accessibility always`. Godot has no headings and no landmarks: they're panels, which it names in words on Windows and
 macOS.
+
+### Touch controls
+
+Fingers reach the page as fingers, each its own, and the mouse that Godot makes of the first one is left out. An element with
+a `touch-control` is a stick, a d-pad or a button of a gamepad ([docs/touch-controls.md](../../docs/touch-controls.md)):
+
+```html
+<link rel="stylesheet" href="ruin:touch">
+<div id="move" touch-control="left-stick" touch-origin="floating"></div>
+<button id="jump" touch-control="south">Jump</button>
+<div id="look" touch-control="look gestures"></div>
+```
+
+The view sends what they hold as `InputEventJoypadButton`s and `InputEventJoypadMotion`s of gamepad `touch_device`, so the
+project's input actions work as they are, and so do `Input.get_joy_axis(0, JOY_AXIS_LEFT_X)` and the rest. What a camera turns
+by is `take_look()`, each frame. The controls hide while the player uses a gamepad or a keyboard, and come back at a touch.
 
 ## C#
 
@@ -325,6 +344,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [baked/export.rs](src/baked/export.rs) | The export plugin that puts them in the game |
 | [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
+| [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
 | [access.rs](src/access.rs) | The page for screen readers: Godot's accessibility elements, kept as the page is |
 | [inspector.rs](src/inspector.rs) | Optional inspector surface; uses the C API's shared input router |
