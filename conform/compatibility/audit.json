@@ -474,7 +474,7 @@
         "@keyframes"
       ],
       "status": "subset",
-      "note": "Keyframes use Ruin's supported animatable properties, including the layout properties (sizes, insets, margins, padding, gaps, flex-basis/grow/shrink), which lay out again each frame they move. background-image interpolates, but mask-image, border-image-source and list-style-image don't; font-size animates by restyling the element each frame; letter-spacing and other inherited text metrics are refused with a warning.",
+      "note": "Keyframes use Ruin's supported animatable properties, including the layout properties (sizes, insets, margins, padding, gaps, flex-basis/grow/shrink), which lay out again each frame they move. background-image, mask-image, border-image-source and the positions and sizes of backgrounds and masks interpolate, but list-style-image doesn't; font-size animates by restyling the element each frame; letter-spacing and other inherited text metrics are refused with a warning.",
       "evidence": "crates/ruin-css/src/style/animation.rs"
     },
     {
@@ -1862,7 +1862,7 @@
     },
     {
       "name": "Animation coverage",
-      "note": "Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; background-image interpolates as CSS Images 4 says, where browsers switch halfway; mask-image, border-image-source and list-style-image don't animate. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.",
+      "note": "Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; background-image, mask-image and border-image-source interpolate as CSS Images 4 says, where browsers switch gradients halfway; list-style-image doesn't animate. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.",
       "evidence": "crates/ruin-css/src/style/animation.rs"
     },
     {

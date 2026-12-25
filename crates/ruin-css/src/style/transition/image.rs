@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use super::clip::ClipLength;
 use super::mix_color;
+use crate::style::border_image::BorderImage;
+use crate::style::computed::MaskValue;
 use crate::style::values::{
     BgImage, Color, ColorValue, Gradient, GradientKind, GradientStop, Length, LengthCtx, Mixing, RadialSize,
 };
@@ -321,17 +323,9 @@ impl GradientValue {
                 let mut r = [radii[0].resolve(w), radii[1].resolve(h)];
                 for part in extents {
                     // A keyword's radii have no lengths to resolve.
-                    let ctx = LengthCtx {
-                        font_size: 0.0,
-                        line_height: 0.0,
-                        root_font_size: 0.0,
-                        root_line_height: 0.0,
-                        viewport: (0.0, 0.0),
-                        container: (0.0, 0.0),
-                        units: crate::style::values::FontUnits::DEFAULT,
-                        root_units: crate::style::values::FontUnits::DEFAULT,
-                    };
-                    let radii = part.size.radii(part.circle, at(&part.center), (w, h), &ctx);
+                    let radii = part
+                        .size
+                        .radii(part.circle, at(&part.center), (w, h), &super::clip::unitless());
                     r = [r[0] + radii[0] * part.weight, r[1] + radii[1] * part.weight];
                 }
                 let r = r.map(|r| r.max(0.0));
@@ -376,7 +370,7 @@ impl GradientValue {
 }
 
 /// How many stops two repeating gradients of `a` and `b` both come to: the least multiple of the two.
-fn together(a: usize, b: usize) -> usize {
+pub(super) fn together(a: usize, b: usize) -> usize {
     let (mut x, mut y) = (a.max(1), b.max(1));
     while y != 0 {
         (x, y) = (y, x % y);
@@ -544,6 +538,57 @@ impl ImagesValue {
     pub fn shows(&self, names: impl Fn(&str) -> bool) -> bool {
         let mut images = self.layers.iter().flatten();
         images.any(|i| matches!(&i.image, ImageValue::Url(u) if names(u)))
+    }
+}
+
+/// A single image that isn't always one that mixes: `mask-image` or `border-image-source`. Two gradients or pictures go
+/// from one to the other as a background's do; `none`, and an svg `mask`, switch halfway, as each draws another way.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SoleImage {
+    None,
+    /// `url(#id)`: the svg `mask` element with that id.
+    Mask(Arc<str>),
+    /// One layer.
+    Image(Arc<ImagesValue>),
+}
+
+impl SoleImage {
+    fn of(image: BgImage, current: Color, ctx: &LengthCtx) -> SoleImage {
+        SoleImage::Image(Arc::new(ImagesValue::of(&Some(Arc::new([image])), current, ctx)))
+    }
+
+    pub(super) fn of_mask(mask: &MaskValue, current: Color, ctx: &LengthCtx) -> SoleImage {
+        match mask {
+            MaskValue::None => SoleImage::None,
+            MaskValue::Url(id) => SoleImage::Mask(id.clone()),
+            MaskValue::Image(g) => SoleImage::of(BgImage::Gradient((**g).clone()), current, ctx),
+        }
+    }
+
+    pub(super) fn of_border(border: Option<&BorderImage>, current: Color, ctx: &LengthCtx) -> SoleImage {
+        match border.and_then(|b| b.source.clone()) {
+            None => SoleImage::None,
+            Some(image) => SoleImage::of(image, current, ctx),
+        }
+    }
+
+    pub fn interpolates(&self, to: &SoleImage) -> bool {
+        matches!((self, to), (SoleImage::Image(a), SoleImage::Image(b)) if a.interpolates(b))
+    }
+
+    pub(super) fn mix(self: &Arc<Self>, to: &Arc<Self>, e: f32) -> Arc<SoleImage> {
+        match (&**self, &**to) {
+            (SoleImage::Image(a), SoleImage::Image(b)) => Arc::new(SoleImage::Image(a.mix(b, e))),
+            _ => if e < 0.5 { self } else { to }.clone(),
+        }
+    }
+
+    /// The images it's made of, and how much of each: none for `none` and an svg `mask`.
+    pub fn images(&self) -> &[LayerImage] {
+        match self {
+            SoleImage::Image(v) => v.layers.first().map_or(&[], |l| l),
+            _ => &[],
+        }
     }
 }
 

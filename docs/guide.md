@@ -503,7 +503,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`,
-  `clip-path`, `background-image`, `box-shadow`, `border-radius`, `corner-shape`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
+  `clip-path`, `background-image`, `background-position`, `background-size`, `mask-image`, `mask-position`, `mask-size`,
+  `border-image-source`, `box-shadow`, `border-radius`, `corner-shape`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
   clocks, delays, keyframes and events; corner-radius longhands do too. Shorthands keep one timing-list position.
   Corners are sampled together before overlap reduction, each with its two radii.
   `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
@@ -517,7 +518,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `allow-discrete`.
   A `background-image` moves from one gradient to another of the same function with as many stops: its angle, center, size,
   stops and colors. Any other two images cross-fade, `none` included. Browsers switch gradients halfway instead, so a
-  page made for both shouldn't depend on it.
+  page made for both shouldn't depend on it. A gradient `mask-image` and a `border-image-source` move alike, but switch
+  halfway from and to `none`. Positions and sizes mix layer by layer, lengths with percentages too; `auto`, `cover` and
+  `contain` switch halfway. A mask that wipes a box in is `mask-size` or `mask-position` in a keyframe.
   Transforms with the same functions in the same order mix
   function by function (a turn of 720deg turns twice); others mix as matrices, turning the short way. One turned
   back halfway returns from where it is, as quickly as it came (CSS's reversing rules).

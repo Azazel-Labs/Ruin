@@ -211,24 +211,7 @@ pub(crate) fn transition(
             let allow_discrete = timing
                 .as_ref()
                 .is_some_and(|t| t.behavior == crate::style::transition::TransitionBehavior::AllowDiscrete);
-            let ends = ends.filter(|(a, b, _)| {
-                allow_discrete
-                    || match (a, b) {
-                        (AnimatedValue::Shadows(a), AnimatedValue::Shadows(b)) => {
-                            crate::style::transition::shadow::compatible(a, b)
-                        }
-                        (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => {
-                            crate::style::transition::filter::compatible(a, b)
-                        }
-                        // `auto`, a keyword or a nonlinear math function with a percentage, against anything else.
-                        (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => a.interpolates(b),
-                        (AnimatedValue::OffsetDistance(a), AnimatedValue::OffsetDistance(b)) => a.interpolates(b),
-                        (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => a.interpolates(b),
-                        (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => a.interpolates(b),
-                        (AnimatedValue::Images(a), AnimatedValue::Images(b)) => a.interpolates(b),
-                        _ => true,
-                    }
-            });
+            let ends = ends.filter(|(a, b, _)| allow_discrete || a.interpolates(b));
             let track = timing.zip(ends).map(|(tm, (start, to, back))| {
                 // Going back to where a running transition started takes as long as it took to get here (CSS's
                 // reversing shortening).

@@ -725,12 +725,18 @@ fn parse_keyframes(
                         continue;
                     }
                     ignored = Some(d.span);
-                    let message = if name.eq_ignore_ascii_case("background") {
-                        "of `background`, a keyframe sets only `background-color` and `background-image`: the rest \
-                         doesn't animate in Ruin"
-                            .to_owned()
-                    } else {
-                        format!("`{name}` doesn't animate in Ruin; a keyframe can't set it")
+                    // What a shorthand sets of it that does animate is kept.
+                    let parts = match name.to_ascii_lowercase().as_str() {
+                        "background" => Some("the color, images, positions and sizes"),
+                        "mask" => Some("the image, its position and its size"),
+                        "border-image" => Some("the source"),
+                        _ => None,
+                    };
+                    let message = match parts {
+                        Some(parts) => {
+                            format!("of `{name}`, a keyframe sets only {parts}: the rest doesn't animate in Ruin")
+                        }
+                        None => format!("`{name}` doesn't animate in Ruin; a keyframe can't set it"),
                     };
                     diags.push(Diagnostic::warning("not-animated", source, d.span, message).with_help(animated_help()));
                 }

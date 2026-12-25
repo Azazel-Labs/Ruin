@@ -52,6 +52,7 @@ mod text_decor;
 mod text_highlight;
 mod text_shadow;
 mod tile;
+mod tiling;
 mod transform;
 pub mod vector;
 pub mod view3d;
@@ -111,6 +112,8 @@ pub use seam::SeamUnderlay;
 pub use shadow::AnimatedShadow;
 use text::*;
 pub use tile::Tile;
+pub use tiling::{DECOR_IMAGES, MASK};
+use tiling::{Moved, Tiling};
 pub use transform::*;
 #[doc(hidden)]
 pub use view_transition::{Snapshot, ViewPicture, ViewTransition};

@@ -1,0 +1,1 @@
+**Backgrounds, masks and border images that move.** `background-position`, `background-size`, `mask-image`, `mask-position`, `mask-size` and `border-image-source` transition and animate: a mask can wipe a box in, a pattern can scroll, and a border's gradient can turn, all with no layout.

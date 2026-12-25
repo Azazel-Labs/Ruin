@@ -39,6 +39,8 @@ impl Builder<'_> {
                 .any(|&p| self.media.track(b.node, p).is_some())
             || self.table_mark(b.node).is_some()
             || !matches!(style.mask, MaskValue::None)
+            || self.media.track(b.node, Animatable::MaskImage).is_some()
+            || self.media.track(b.node, Animatable::BorderImageSource).is_some()
             || bc.transform().is_some()
             || self.media.translated(b.node)
             || self.track(b.node, Animatable::Transform).is_some()

@@ -21,6 +21,7 @@ mod bars;
 mod border_animation;
 mod border_gradient;
 mod border_space;
+mod placed_images;
 mod radius_longhands;
 
 mod animation;

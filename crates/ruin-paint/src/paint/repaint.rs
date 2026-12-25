@@ -521,13 +521,17 @@ pub(crate) fn patch_with(
             }
             _ => {}
         }
-        // Its style and box as they were, all else it draws is too, but for a clip path or a background that animates.
+        // Its style and box as they were, all else it draws is too, but for a clip path, a mask, a background or a
+        // border image that animates.
         if only_moved {
             if b.track(node, Animatable::ClipPath).is_some() && !b.patch_clip_path(list, bc, &outer, style, edits) {
                 redraw::queue(redraws, index, layout, i)?;
                 continue;
             }
-            if b.track(node, Animatable::BackgroundImage).is_some() {
+            if MASK.into_iter().any(|p| b.track(node, p).is_some()) {
+                b.patch_mask(list, bc, &outer, style, edits)?;
+            }
+            if DECOR_IMAGES.into_iter().any(|p| b.track(node, p).is_some()) {
                 if bc.group().is_some() {
                     b.origin = origins.of(layout, i as u32);
                 }
@@ -583,16 +587,7 @@ pub(crate) fn patch_with(
             None if !scrolls(style) => {}
             _ => return Err(Fallback::ScrollerChanged),
         }
-        // A mask whose region or drawing changed shape is a rebuild; what it draws can change in place.
-        let at = b.cmds.len();
-        let masked = !matches!(style.mask, MaskValue::None) && b.box_mask(&outer, style);
-        match bc.mask() {
-            None if !masked => {}
-            Some(r) if masked && b.cmds.len() - at == r.len() && list.cmds.get(r.start) == b.cmds.get(at) => {
-                edits.push(Edit::new(r.clone(), at));
-            }
-            _ => return Err(Fallback::MaskChanged),
-        }
+        let masked = b.patch_mask(list, bc, &outer, style, edits)?;
         // A filter that came or went is a pass more or less: drawn again whole. One that changed is rewritten.
         match (bc.filter(), b.box_filter(node, style)) {
             (None, None) => {}
