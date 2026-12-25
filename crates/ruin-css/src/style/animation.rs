@@ -3,6 +3,7 @@
 //! without style, layout or paint running again.
 
 mod important;
+mod parts;
 mod timeline;
 mod trigger;
 pub use important::Important;
@@ -387,8 +388,8 @@ impl PartialEq for Animation {
     }
 }
 
-/// The most stops one animated property has on the GPU; past it, the stops in between are dropped (reported).
-pub const MAX_STOPS: usize = 16;
+/// The most stops one animated property has: more than anyone writes. Past it, the ones before the last are dropped.
+pub const MAX_STOPS: usize = 1 << 16;
 
 impl Animation {
     /// How far through its keyframes it is (0 to 1, before easing), `elapsed` seconds after its start with
@@ -515,6 +516,7 @@ pub fn stops(
         let (own, stops) = frames(
             keyframes,
             property,
+            |_| true,
             easing,
             style,
             parent,
@@ -539,11 +541,25 @@ pub fn stops(
             relative,
         ));
     }
+    // `translate`, `rotate`, `scale` and `transform` each have keyframes of their own, and compose on their own.
+    if composite != Composite::Replace || parts::several(keyframes) {
+        return parts::stops(
+            keyframes,
+            easing,
+            composite,
+            style,
+            parent,
+            (root, viewport),
+            environment,
+            size,
+        );
+    }
     // A transform's are lined up with each other once they're all known, so each mixes with the next.
     let mut relative = false;
-    let (own, lists) = frames(
+    let (_, lists) = frames(
         keyframes,
         property,
+        |_| true,
         easing,
         style,
         parent,
@@ -551,23 +567,11 @@ pub fn stops(
         environment,
         |s| {
             let all = s.transforms();
-            relative |= all
-                .iter()
-                .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()));
+            relative |= percentages(&all);
             Some(Ops::of(&all, size, &s.length_ctx(root, viewport)))
         },
     )?;
-    let composed = |ops: &Ops, set: bool| match composite {
-        Composite::Add if set => own.added(ops),
-        Composite::Accumulate if set => own.accumulated(ops),
-        _ => *ops,
-    };
-    let values = transform_stops(
-        &lists
-            .iter()
-            .map(|(_, ops, _, set)| composed(ops, *set))
-            .collect::<Vec<_>>(),
-    );
+    let values = transform_stops(&lists.iter().map(|(_, ops, ..)| *ops).collect::<Vec<_>>());
     let stops = lists
         .iter()
         .zip(values)
@@ -580,14 +584,30 @@ pub fn stops(
     Some((stops, relative))
 }
 
+/// Whether a transform has lengths that are percentages of its box.
+fn percentages(list: &[TransformFn]) -> bool {
+    list.iter()
+        .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()))
+}
+
+/// `ops`, a stop's transform, on the element's `own` as `composite` says, if a keyframe `set` it.
+fn composed(own: &Ops, ops: &Ops, composite: Composite, set: bool) -> Ops {
+    match composite {
+        Composite::Add if set => own.added(ops),
+        Composite::Accumulate if set => own.accumulated(ops),
+        _ => *ops,
+    }
+}
+
 /// The element's own value, and each stop's offset, value, easing and whether a keyframe sets it.
 type Frames<V> = (V, Vec<(f32, V, Easing, bool)>);
 
-/// [`stops`]' work, with each style's value of the property from `value`.
+/// [`stops`]' work, with each style's value of the property from `value`, of the declarations `sets` takes.
 #[allow(clippy::too_many_arguments)]
 fn frames<V: Clone>(
     keyframes: &Keyframes,
     property: Animatable,
+    sets: impl Fn(&Decl) -> bool,
     easing: Easing,
     style: &ComputedStyle,
     parent: &ComputedStyle,
@@ -601,7 +621,7 @@ fn frames<V: Clone>(
         let set = frame
             .declarations
             .iter()
-            .filter(|d| !d.important && property.set_by(&d.decl));
+            .filter(|d| !d.important && property.set_by(&d.decl) && sets(&d.decl));
         let mut s = style.clone();
         let mut applied = false;
         for d in set {
@@ -650,7 +670,6 @@ fn frames<V: Clone>(
     if stops[stops.len() - 1].0 < 1.0 {
         stops.push((1.0, own.clone(), easing, false));
     }
-    // Past what the GPU holds, the ones in between go.
     if stops.len() > MAX_STOPS {
         let last = stops[stops.len() - 1].clone();
         stops.truncate(MAX_STOPS - 1);

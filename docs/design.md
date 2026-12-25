@@ -2365,7 +2365,13 @@ channel premultiplied, clamped; opacity, lengths (and their percentages), number
 shapes that mix add; a transform's
 functions follow the element's for `add` (one matrix past eight), and for `accumulate` combine one by one where
 the lists pair up (moves, turns and skews add, scales as `a + b - 1`), as matrices taken apart in the plane
-otherwise.
+otherwise. `translate`, `rotate`, `scale` and `transform` each combine with the element's own of the same property.
+
+**Transforms in keyframes.** `translate`, `rotate`, `scale` and `transform` are one track, but each goes by the
+keyframes that set it. When keyframes set more than one, their stops are put together: a stop wherever one has a
+keyframe, with where the others are by then. Between two stops one easing moves all that move, when it's the same for
+each and they all have both stops; otherwise the stretch is cut where their easings turn or jump (32 pieces for a
+curve) and goes straight between, so it needs nothing new of the renderers.
 
 With the event log on, each update reports where the page's animations got to since the last
 (`animation_events`, until the next update): an animation's start, each iteration after the first, its end and its cancel (its

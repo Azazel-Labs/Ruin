@@ -584,7 +584,7 @@ fn track_mix(k: u32) -> Mix {
     }
     // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
     let first = bitcast<u32>(tr.ease.z);
-    let n = tr.head.y & 0xffu;
+    let n = (tr.head.y & 0xffu) | ((tr.head.y >> 13u) << 8u);
     var at = 0u;
     for (var i = 1u; i + 1u < n; i++) {
         if bitcast<f32>(track(first + i).head.z) <= p {

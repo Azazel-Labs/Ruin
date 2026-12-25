@@ -942,58 +942,58 @@ Mix track_mix(uint k_3)
         return mix_1;
     }
     uint first_2 = asuint(_e1.ease.z);
-    uint n_12 = (_e1.head.y & 255u);
+    uint n_12 = ((_e1.head.y & 255u) | ((_e1.head.y >> 13u) << 8u));
     uint2 loop_bound_2 = uint2(4294967295u, 4294967295u);
     bool loop_init_1 = true;
     while(true) {
         if (all(loop_bound_2 == uint2(0u, 0u))) { break; }
         loop_bound_2 -= uint2(loop_bound_2.y == 0u, 1u);
         if (!loop_init_1) {
-            uint _e70 = i_3;
-            i_3 = (_e70 + 1u);
+            uint _e77 = i_3;
+            i_3 = (_e77 + 1u);
         }
         loop_init_1 = false;
-        uint _e57 = i_3;
-        if ((_e57 + 1u) < n_12) {
+        uint _e64 = i_3;
+        if ((_e64 + 1u) < n_12) {
         } else {
             break;
         }
         {
-            uint _e61 = i_3;
-            const Track _e63 = track((first_2 + _e61));
-            if (asfloat(_e63.head.z) <= _e34) {
-                uint _e68 = i_3;
-                at = _e68;
+            uint _e68 = i_3;
+            const Track _e70 = track((first_2 + _e68));
+            if (asfloat(_e70.head.z) <= _e34) {
+                uint _e75 = i_3;
+                at = _e75;
             }
         }
     }
-    uint _e72 = at;
-    const Track _e74 = track((first_2 + _e72));
-    uint _e75 = at;
-    const Track _e82 = track((first_2 + min((_e75 + 1u), (n_12 - 1u))));
-    float span = (asfloat(_e82.head.z) - asfloat(_e74.head.z));
+    uint _e79 = at;
+    const Track _e81 = track((first_2 + _e79));
+    uint _e82 = at;
+    const Track _e89 = track((first_2 + min((_e82 + 1u), (n_12 - 1u))));
+    float span = (asfloat(_e89.head.z) - asfloat(_e81.head.z));
     if (span > 0.0) {
-        t = ((_e34 - asfloat(_e74.head.z)) / span);
+        t = ((_e34 - asfloat(_e81.head.z)) / span);
     }
     if (shadow) {
-        uint _e99 = at;
-        const Cold _e101 = track_extra((first_2 + _e99));
-        xa = asuint(_e101.radii);
-        uint _e104 = at;
-        const Cold _e111 = track_extra((first_2 + min((_e104 + 1u), (n_12 - 1u))));
-        xb = asuint(_e111.radii);
+        uint _e106 = at;
+        const Cold _e108 = track_extra((first_2 + _e106));
+        xa = asuint(_e108.radii);
+        uint _e111 = at;
+        const Cold _e118 = track_extra((first_2 + min((_e111 + 1u), (n_12 - 1u))));
+        xb = asuint(_e118.radii);
     }
-    if ((_e74.head.x & 255u) != 0u) {
-        const bool _e122 = animation_before(_e1);
-        before_2 = _e122;
+    if ((_e81.head.x & 255u) != 0u) {
+        const bool _e129 = animation_before(_e1);
+        before_2 = _e129;
     }
-    float _e127 = t;
-    bool _e128 = before_2;
-    const float _e129 = ease(_e74, _e127, _e128);
-    const float _e130 = segment_ease(_e74.head.x, _e129);
-    uint4 _e131 = xa;
-    uint4 _e132 = xb;
-    const Mix mix_2 = ConstructMix(_e74.a, _e82.a, _e130, _e131, _e132);
+    float _e134 = t;
+    bool _e135 = before_2;
+    const float _e136 = ease(_e81, _e134, _e135);
+    const float _e137 = segment_ease(_e81.head.x, _e136);
+    uint4 _e138 = xa;
+    uint4 _e139 = xb;
+    const Mix mix_2 = ConstructMix(_e81.a, _e89.a, _e137, _e138, _e139);
     return mix_2;
 }
 
