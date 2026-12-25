@@ -347,6 +347,18 @@ impl Gfx {
         )
     }
 
+    /// Has the next frame shown by who `look` sends it to, the window's thread, which waits for it. A frame that asks the
+    /// window's scale as it's drawn (an app's canvases, or shaders still compiling) would wait for that thread in turn, so
+    /// it's shown at once.
+    #[cfg(all(target_os = "ios", feature = "window"))]
+    pub(crate) fn show_with(&mut self, look: std::sync::mpsc::Sender<crate::window::uikit::Ready>) {
+        if let Backend::Gpu(gpu) = &mut self.backend
+            && !gpu.asks_window()
+        {
+            gpu.look = Some(look);
+        }
+    }
+
     pub(crate) fn present(
         &mut self,
         list: &DisplayList,

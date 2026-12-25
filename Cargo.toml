@@ -93,6 +93,14 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
     "UIWindow",
     "UIWindowScene",
     "objc2-core-foundation",
+    "objc2-quartz-core",
+] }
+# The layer wgpu draws in there; the version wgpu has.
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CALayer",
+    "CAMetalLayer",
+    "objc2-core-foundation",
 ] }
 clipboard-rs = { version = "0.3.6", default-features = false }
 # The user's settings on Windows; the version wgpu has.

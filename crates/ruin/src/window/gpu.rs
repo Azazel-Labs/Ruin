@@ -38,6 +38,9 @@ pub(crate) struct Gpu {
     /// Whether nothing shows through the window.
     opaque: bool,
     canvases: Option<crate::window::SharedCanvases>,
+    /// Who shows the next frame, when that isn't this thread.
+    #[cfg(target_os = "ios")]
+    pub(crate) look: Option<std::sync::mpsc::Sender<crate::window::uikit::Ready>>,
     /// The perf overlay and the inspector over the page, each drawn by a renderer of its own.
     pub(crate) perf: Option<OverlayGpu>,
     #[cfg(feature = "inspector")]
@@ -239,10 +242,35 @@ impl Gpu {
             _asked: asked,
             opaque: !options.transparent,
             canvases: options.canvases.clone(),
+            #[cfg(target_os = "ios")]
+            look: None,
             perf: None,
             #[cfg(feature = "inspector")]
             inspector: None,
         })
+    }
+
+    /// Whether drawing a frame asks the window something.
+    #[cfg(target_os = "ios")]
+    pub(crate) fn asks_window(&self) -> bool {
+        self.start.is_some() || self.canvases.is_some()
+    }
+
+    fn show(&mut self, texture: wgpu::SurfaceTexture) {
+        #[cfg(target_os = "ios")]
+        if let Some(look) = self.look.take() {
+            let queue = self.queue.clone();
+            let (done, shown) = std::sync::mpsc::channel::<()>();
+            // If nobody waits for it any more, it's shown as the error drops it.
+            _ = look.send(crate::window::uikit::Ready::new(move || {
+                queue.present(texture);
+                drop(done);
+            }));
+            // The surface has no other texture to give until this one is shown.
+            _ = shown.recv();
+            return;
+        }
+        self.queue.present(texture);
     }
 
     /// Lets go of the window's surface, which the system is taking back; the device and everything drawn stay.
@@ -320,6 +348,8 @@ impl Gpu {
             surface.configure(&self.device, &self.config);
         }
         self.renderer.set_view(view.0, view.1);
+        #[cfg(target_os = "ios")]
+        super::uikit::before_frame();
         let acquired = {
             profiling::scope!("ruin wait for surface");
             surface.get_current_texture()
@@ -348,7 +378,7 @@ impl Gpu {
             start.draw(&self.queue, &texture.texture, (list, glyphs), view, scale);
             self.queue.submit([]);
             self.window.pre_present_notify();
-            self.queue.present(texture);
+            self.show(texture);
             return true;
         }
         let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
@@ -398,7 +428,7 @@ impl Gpu {
         }
         self.window.pre_present_notify();
         profiling::scope!("ruin present surface");
-        self.queue.present(texture);
+        self.show(texture);
         true
     }
 }

@@ -1162,6 +1162,10 @@ impl ApplicationHandler<HostEvent> for App {
         let Some(g) = &self.gfx else { return };
         let mut told = false;
         for input in self.heard.news(&g.window) {
+            #[cfg(all(target_os = "ios", feature = "window"))]
+            if matches!(input, Input::Scheme(_)) {
+                uikit::look_changed();
+            }
             self.page.input(input);
             told = true;
         }

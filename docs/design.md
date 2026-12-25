@@ -1103,6 +1103,8 @@ phones the window also sets the safe area insets and text scale below. It asks A
 (`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
 (`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
 find the app's window by asking the system for it, as the pointers winit has would take unsafe code to use.
+When an iPhone goes from light to dark or back, the first frame of the new look is shown along with UIKit's own changes
+(`window/uikit/look.rs`), as the system waits for those before it fades from the old look.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default), the screen's size, which `device-*` queries read (the viewport's when it's `None`), how often it updates

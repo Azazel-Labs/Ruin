@@ -8,6 +8,11 @@ use objc2_ui_kit::{UIApplication, UITraitCollection, UITraitEnvironment, UIUserI
 
 use crate::document::ColorScheme;
 
+#[cfg(feature = "window")]
+mod look;
+#[cfg(feature = "window")]
+pub(super) use look::{Ready, before_frame, look_changed, show_together};
+
 /// What UIKit says of the app's window now.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Reading {

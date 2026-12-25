@@ -43,7 +43,7 @@ precompiled = ["dep:ruin-precompiled"]
 precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
-window = ["wgpu", "window-software", "gamepads"]
+window = ["wgpu", "window-software", "gamepads", "dep:objc2-quartz-core"]
 # The window reads gamepads (`ruin::window::Gamepads`), with gilrs, on Windows, macOS and Linux with glibc. `window` has
 # it; add it to `window-software` for a device with one. Building it on Linux takes libudev's headers (Debian's
 # libudev-dev, Fedora's systemd-devel). It does nothing without a window feature, nor on other systems.
@@ -163,10 +163,12 @@ gilrs = { workspace = true, optional = true }
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { workspace = true, optional = true }
 
-# What iOS tells only through UIKit: dark mode, the text size, where the keyboard is, and the clipboard.
+# What iOS tells only through UIKit: dark mode, the text size, where the keyboard is, and the clipboard. And the layer a
+# frame is shown in, which wgpu has already.
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = { workspace = true, optional = true }
 objc2-ui-kit = { workspace = true, optional = true }
+objc2-quartz-core = { workspace = true, optional = true }
 clipboard-rs = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]

@@ -60,6 +60,9 @@ pub(crate) enum ToPage {
     /// again for it.
     #[cfg(feature = "window")]
     Gpu(Option<crate::window::GpuContext>, bool),
+    /// The phone's look changed: where the first frame of the new one goes to be shown.
+    #[cfg(all(target_os = "ios", feature = "window"))]
+    Look(Sender<crate::window::uikit::Ready>),
     #[cfg(feature = "inspector")]
     Inspector(crate::window::inspector::InspectorEvent),
     #[cfg(feature = "access")]
@@ -83,6 +86,9 @@ pub(crate) struct Frame {
     /// What the page wants of a host with no window to ask it of.
     #[cfg(feature = "linux-console-kms")]
     pub(crate) asks: crate::window::kms::Asks,
+    /// Where the frame goes to be shown, instead of at once: [`ToPage::Look`].
+    #[cfg(all(target_os = "ios", feature = "window"))]
+    pub(crate) look: Option<Sender<crate::window::uikit::Ready>>,
 }
 
 impl Frame {
@@ -355,10 +361,20 @@ impl ApplicationHandler<HostEvent> for Piped {
         let (Some(window), Some(inbox)) = (&self.window, &self.inbox) else {
             return;
         };
+        #[cfg(all(target_os = "ios", feature = "window"))]
+        let mut look = false;
         for input in self.heard.news(window) {
+            #[cfg(all(target_os = "ios", feature = "window"))]
+            {
+                look |= matches!(input, Input::Scheme(_));
+            }
             if inbox.send(ToPage::Input(input)).is_err() {
                 system::exit(event_loop, self.error.as_deref());
             }
+        }
+        #[cfg(all(target_os = "ios", feature = "window"))]
+        if look && !self.suspended {
+            crate::window::uikit::show_together(|drawn| inbox.send(ToPage::Look(drawn)).is_ok());
         }
     }
 
@@ -491,6 +507,8 @@ pub(crate) fn page_thread(
     // The scale the render thread last drew at.
     let mut sent: Option<f32> = None;
     let mut app = None;
+    #[cfg(all(target_os = "ios", feature = "window"))]
+    let mut look = None;
     #[cfg(feature = "inspector")]
     let mut wished = None;
     #[cfg(not(feature = "inspector"))]
@@ -520,6 +538,8 @@ pub(crate) fn page_thread(
                 ToPage::Rendered(frame, note) => page.perf_rendered(frame, note),
                 #[cfg(feature = "window")]
                 ToPage::Gpu(gpu, reopen) => page.gpu_changed(gpu, reopen),
+                #[cfg(all(target_os = "ios", feature = "window"))]
+                ToPage::Look(drawn) => look = Some(drawn),
                 #[cfg(feature = "inspector")]
                 ToPage::Inspector(event) => page.inspector_event(event),
                 #[cfg(feature = "access")]
@@ -544,12 +564,20 @@ pub(crate) fn page_thread(
             next_poll = Instant::now() + POLL;
         }
         if !page.needs_frame() {
+            #[cfg(all(target_os = "ios", feature = "window"))]
+            {
+                look = None;
+            }
             continue;
         }
         let Some(mut frame) = spares.pop() else { continue };
         page.redraw = false;
         let mut damage = page.update(&mut app);
         frame.view = page.view();
+        #[cfg(all(target_os = "ios", feature = "window"))]
+        {
+            frame.look = look.take();
+        }
         frame.fresh = std::mem::take(&mut page.reloaded);
         frame.textures.take_from(&mut page.app.textures);
         #[cfg(feature = "linux-console-kms")]
@@ -606,6 +634,10 @@ fn render_thread(
                 ToRender::Frame(mut frame) => {
                     if !take_in(&mut gfx, &mut mirror, &mut frame, back)? {
                         return Ok(());
+                    }
+                    #[cfg(all(target_os = "ios", feature = "window"))]
+                    if let Some(look) = frame.look.take() {
+                        gfx.show_with(look);
                     }
                     view = Some(frame.view);
                     done.push(frame);
