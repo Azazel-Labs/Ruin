@@ -1,6 +1,6 @@
 [package]
 name = "ruin-conform"
-description = "Lays out browser-measured test pages with Ruin and compares every box with what Chrome drew"
+description = "Runs the web standards' own CSS tests (web-platform-tests) in Ruin, and suites of its own for layout and Lottie"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

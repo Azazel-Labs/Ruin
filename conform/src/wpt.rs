@@ -26,6 +26,9 @@ use crate::VIEWPORT;
 /// The commit of web-platform-tests that `wpt/passing.txt` is for.
 const REVISION: &str = include_str!("../wpt/revision.txt");
 
+/// The row of every test, whatever part of CSS it's about.
+const ALL: &str = "(all)";
+
 /// Longer than this and a test is given up on.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -756,6 +759,26 @@ fn results_json(tests: &[Test], runs: &[Run]) -> String {
     out
 }
 
+/// The counts of a whole run as JSON, for the site's report and the README's badge: the tests' commit, how many there
+/// are and how many pass, and the same for each part of CSS (a directory of the tests), the largest first.
+fn standard_json(revision: &str, groups: &BTreeMap<&str, BTreeMap<Outcome, usize>>) -> String {
+    let count = |n: &BTreeMap<Outcome, usize>| (n.values().sum::<usize>(), n.get(&Outcome::Pass).copied().unwrap_or(0));
+    let (tests, pass) = groups.get(ALL).map(count).unwrap_or_default();
+    let mut parts: Vec<_> = (groups.iter())
+        .filter(|(g, _)| **g != ALL)
+        .map(|(g, n)| (*g, count(n)))
+        .collect();
+    parts.sort_by_key(|&(_, (tests, _))| std::cmp::Reverse(tests));
+    let parts: Vec<String> = (parts.iter())
+        .map(|(g, (tests, pass))| format!("{{\"name\":{},\"tests\":{tests},\"pass\":{pass}}}", json::string(g)))
+        .collect();
+    format!(
+        "{{\"revision\":{},\"tests\":{tests},\"pass\":{pass},\"parts\":[{}]}}\n",
+        json::string(revision),
+        parts.join(",")
+    )
+}
+
 /// The tests that `passing.txt` lists, or none when there's no such file.
 fn passing_list(home: &Path) -> BTreeSet<String> {
     let list = std::fs::read_to_string(home.join("passing.txt")).unwrap_or_default();
@@ -815,7 +838,8 @@ impl Args {
 
 /// `ruin-conform --wpt <checkout> [--filter <text>] [--list <file>] [--report <dir>] [--images] [--summary <file>]
 /// [--bless]`: runs the tests in a checkout of web-platform-tests, prints how many pass by directory, and writes
-/// `wpt.json`, with each test's outcome and what Ruin said of it, to `target/wpt` or the directory `--report` names.
+/// `wpt.json`, with each test's outcome and what Ruin said of it, to `target/wpt` or the directory `--report` names. A run
+/// of every test writes `standard.json` there too, the counts that `ruin-conform --standard` puts in the site's report.
 ///
 /// `--filter` runs the tests with a text in their path, and `--list` those a file lists, one a line. `--images` keeps
 /// pictures of the tests that fail and of their references, or of every test with one of those two. `--summary` appends
@@ -869,7 +893,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut groups: BTreeMap<&str, BTreeMap<Outcome, usize>> = BTreeMap::new();
     for (t, r) in tests.iter().zip(&runs) {
         let group = t.path.split('/').nth(1).unwrap_or_default();
-        for g in [group, "(all)"] {
+        for g in [group, ALL] {
             *groups.entry(g).or_default().entry(r.outcome).or_default() += 1;
         }
     }
@@ -886,6 +910,11 @@ fn run(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     std::fs::create_dir_all(&report)
         .and_then(|_| std::fs::write(&file, results_json(&tests, &runs)))
         .map_err(|e| format!("can't write {}: {e}", file.display()))?;
+    if !some {
+        let file = report.join("standard.json");
+        std::fs::write(&file, standard_json(revision, &groups))
+            .map_err(|e| format!("can't write {}: {e}", file.display()))?;
+    }
     println!("\nResults: {}", file.display());
 
     let mut passing = BTreeSet::new();
@@ -1006,6 +1035,19 @@ mod tests {
             let node = doc.element_by_id(id).unwrap();
             assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 70.0, "{id}");
         }
+    }
+
+    #[test]
+    fn a_whole_runs_counts_are_json() {
+        let grid = BTreeMap::from([(Outcome::Pass, 1), (Outcome::Near, 2)]);
+        let text = BTreeMap::from([(Outcome::Pass, 3), (Outcome::Fail, 4)]);
+        let all = BTreeMap::from([(Outcome::Pass, 4), (Outcome::Near, 2), (Outcome::Fail, 4)]);
+        let groups = BTreeMap::from([(ALL, all), ("css-grid", grid), ("css-text", text)]);
+        assert_eq!(
+            standard_json("abc", &groups),
+            "{\"revision\":\"abc\",\"tests\":10,\"pass\":4,\"parts\":[{\"name\":\"css-text\",\"tests\":7,\"pass\":3},\
+             {\"name\":\"css-grid\",\"tests\":3,\"pass\":1}]}\n"
+        );
     }
 
     #[test]

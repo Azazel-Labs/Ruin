@@ -14,9 +14,13 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   short showcase: it links to the compatibility report instead of listing support.
 - **Where Ruin supports a property, it means what CSS means.** Differences from browsers go in the Status section
   of design.md until they're fixed.
-- **Layout matches the browser.** `conform/` lays out pages Chrome measured and compares every box (see the
-  Conformance section of docs/guide.md). A change that makes a listed case fail breaks `cargo test`; when a change makes
-  more pass, run `cargo run -p ruin-conform --release -- --bless` and commit `conform/passing.txt` with it.
+- **The web's standards say what's right.** That's web-platform-tests, the tests browser makers share, and the
+  specification's text where no test exists: not what one browser does. `ruin-conform --wpt` runs them (see the
+  Conformance section of docs/guide.md), and the nightly fails when a listed one stops passing. What Ruin tells people is
+  how many of these it passes, out of how many: never that it matches a browser.
+- **Layout has a quicker check.** `conform/` also lays out pages that a browser measured and compares every box. A change
+  that makes a listed case fail breaks `cargo test`; when a change makes more pass, run
+  `cargo run -p ruin-conform --release -- --bless` and commit `conform/passing.txt` with it.
 - **[`llms.txt`](llms.txt) is for agents that use Ruin,** as this file is for those that work on it. A new engine
   integration, or a chapter of the guide they'd need, gets a line there. `scripts/llms.py` checks its links, commands and
   features in CI; Pages publishes it, and the crate carries a copy.
@@ -53,7 +57,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   Android's and RISC-V's own tools. A new dependency has to build for them, or be left out where it can't
   (`arboard` on phones).
 - **ARM without a GPU.** CI's `arm` job tests `ruin` with `window-software` and no GPU code on 64-bit ARM Linux, as an
-  embedded device runs it, and compares layout with Chrome's there. The nightly's `arm32` job does the same on 32-bit
+  embedded device runs it, and lays out the pages in `conform/` there. The nightly's `arm32` job does the same on 32-bit
   ARM, where a pointer is 4 bytes: a test of a type's size holds for 64-bit alone.
 - **The web build draws.** CI's `web` job opens the playground in headless Chrome (`scripts/web-draws.mjs`) and fails
   when a sample's canvas shows nothing.

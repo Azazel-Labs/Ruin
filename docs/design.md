@@ -2821,13 +2821,14 @@ input requirements.
 
 ## Status
 
-The pipeline, front ends and features marked implemented above exist in the local tree. The latest local
-conformance run at this snapshot has 6,800 fixtures: 6,490 pass, 8 are within a pixel, 302 fail and none crash.
+The pipeline, front ends and features marked implemented above exist in the local tree. How many of the
+web standards' own tests Ruin passes is in the [README](../README.md#web-standards), and
+[the guide](guide.md#conformance) says how they run.
 Filtered-position syntax follows Selectors 4: `of` is ASCII-insensitive and its selector list excludes
 pseudo-elements. Chrome 158.0.8127.108 differs in two captured queries: it rejects uppercase `OF` and accepts
 `of ::before` as a nonmatching filter. These are explicit exceptions in the browser comparison tests.
 
-Those fixture results do not measure the proportion of CSS implemented. The following are known limits and
+Those results do not measure the proportion of CSS implemented. The following are known limits and
 differences, not a claim of complete browser compatibility. The
 [compatibility audit](../conform/compatibility/audit.json) records these alongside the generated standard inventory.
 

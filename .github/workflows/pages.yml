@@ -3,7 +3,7 @@ name: Pages
 # Publishes the playground on GitHub Pages: the samples to edit, drawn by Ruin in the browser (ruin-web built
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
 # the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
-# index.html) beside the browser's own drawing of the same markup, the conformance report at conform/,
+# index.html) beside the browser's own drawing of the same markup, the web standards report at conform/,
 # the film about how Ruin works at film/ (one file that needs no other), the performance history at history/ (a static
 # page that reads the bench-data branch as it loads), and llms.txt, the index a coding agent reads, with `ruin spec` as
 # spec.json.
@@ -65,17 +65,32 @@ jobs:
           node examples/film/player/check.mjs site/film/index.html --cpu
           node examples/film/player/check.mjs site/film/index.html --cpu --phone
           node examples/film/player/check.mjs site/film/index.html --cpu --tall
-      - name: Write the conformance report
-        run: cargo run --release --locked -p ruin-conform -- --report site/conform
-      # The README's badge: how many of the layout cases match Chrome, in shields.io's endpoint format.
-      - name: Write the conformance badge
+      # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
+      - name: Get the web standards' tests
+        run: |
+          git init --quiet "$RUNNER_TEMP/wpt"
+          cd "$RUNNER_TEMP/wpt"
+          git remote add origin https://github.com/web-platform-tests/wpt
+          git sparse-checkout set css fonts images common support
+          git fetch --quiet --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/conform/wpt/revision.txt")"
+          git checkout --quiet FETCH_HEAD
+      # One that passed and no longer does fails the nightly, not this: the site says how many pass now.
+      - name: Run them
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --wpt "$RUNNER_TEMP/wpt" --report "$RUNNER_TEMP/results"
+          || test -s "$RUNNER_TEMP/results/standard.json"
+      - name: Write the web standards report
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --report site/conform
+          --standard "$RUNNER_TEMP/results/standard.json"
+      # The README's badge: how many of the tests Ruin passes, and of how many, in shields.io's endpoint format.
+      - name: Write the README's badge
         run: |
           python3 - <<'EOF'
           import json
-          cases = json.load(open("site/conform/results.json"))["cases"]
-          passed = sum(c["o"] == "pass" for c in cases)
-          badge = {"schemaVersion": 1, "label": "matches Chrome",
-                   "message": f"{passed:,} of {len(cases):,} layouts", "color": "2ea44f"}
+          standard = json.load(open("site/conform/results.json"))["standard"]
+          badge = {"schemaVersion": 1, "label": "web standards tests",
+                   "message": f"{standard['pass']:,} of {standard['tests']:,} pass", "color": "005a9c"}
           json.dump(badge, open("site/conform/badge.json", "w"))
           EOF
       - name: Add the performance history page

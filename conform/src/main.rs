@@ -1,8 +1,10 @@
-//! `cargo run -p ruin-conform --release -- [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]`
+//! `cargo run -p ruin-conform --release -- [--filter <text>] [--report <dir>] [--standard <file>] [--summary <file>]
+//! [--bless] [--fails]`
 //!
 //! Runs the conformance suite and prints how much of it passes, by group and by variant, with the diagnostics
 //! that come with the most failures. `--report` writes `index.html` (a page to browse the results in) and
-//! `results.json` to a directory, `target/conform` by default; `--bless` writes every passing case to
+//! `results.json` to a directory, `target/conform` by default; `--standard` puts the counts of a whole `--wpt` run (its
+//! `standard.json`) at the top of that page; `--bless` writes every passing case to
 //! `conform/passing.txt`; `--fails` lists every case that doesn't pass; `--summary` appends the tables, in Markdown,
 //! to a file (such as a CI job's summary). It exits with an error when a case in
 //! `passing.txt` doesn't pass.
@@ -20,6 +22,7 @@ const REPORT: &str = include_str!("../report.html");
 fn main() -> ExitCode {
     let mut filter = None;
     let mut report = None;
+    let mut standard = None;
     let mut summary = None;
     let mut bless = false;
     let mut fails = false;
@@ -36,11 +39,15 @@ fn main() -> ExitCode {
         match a.as_str() {
             "--filter" => filter = args.next(),
             "--report" => report = args.next().map(PathBuf::from),
+            "--standard" => standard = args.next().map(PathBuf::from),
             "--summary" => summary = args.next().map(PathBuf::from),
             "--bless" => bless = true,
             "--fails" => fails = true,
             "-h" | "--help" => {
-                println!("ruin-conform [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]");
+                println!(
+                    "ruin-conform [--filter <text>] [--report <dir>] [--standard <file>] [--summary <file>] \
+                     [--bless] [--fails]"
+                );
                 println!(
                     "ruin-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless] \\
                      [--references <dir>] [--bless-references <dir>]"
@@ -57,6 +64,13 @@ fn main() -> ExitCode {
             }
         }
     }
+    let standard = match standard.as_ref().map(std::fs::read_to_string).transpose() {
+        Ok(s) => s.unwrap_or_else(|| "null".into()),
+        Err(e) => {
+            eprintln!("error: --standard: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let home = ruin_conform::home();
     let report = report.unwrap_or_else(|| home.join("..").join("target").join("conform"));
     let run = || -> Result<_, String> {
@@ -186,7 +200,7 @@ fn main() -> ExitCode {
 
     if std::fs::create_dir_all(&report).is_ok() {
         let spec = ruin::spec_json();
-        let json = ruin_conform::results_json(&cases, &results, &spec, env!("CARGO_PKG_VERSION"));
+        let json = ruin_conform::results_json(&cases, &results, &spec, env!("CARGO_PKG_VERSION"), standard.trim());
         // `</` can't appear in a script element's text.
         let page = format!(
             "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n\
