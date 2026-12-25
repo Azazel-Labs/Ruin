@@ -445,6 +445,26 @@ pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::
     }
 }
 
+/// An `<opacity-value>`: a number or a percentage, from 0 to 1.
+pub(crate) fn opacity_value(i: &mut Input<'_, '_>) -> Option<f32> {
+    let v = match i.peek()? {
+        _ if i.at_math() => match crate::style::calc::number_or_percentage(i)? {
+            (true, p) => p / 100.0,
+            (false, v) => v,
+        },
+        Tok::Number(v) => {
+            i.next();
+            v
+        }
+        Tok::Percentage(p) => {
+            i.next();
+            p / 100.0
+        }
+        _ => return None,
+    };
+    Some(v.clamp(0.0, 1.0))
+}
+
 /// A `clip-path` value.
 pub(crate) fn clip_path(i: &mut Input<'_, '_>) -> Option<ClipPathValue> {
     if i.eat_ident("none") {
@@ -453,62 +473,7 @@ pub(crate) fn clip_path(i: &mut Input<'_, '_>) -> Option<ClipPathValue> {
     if let Some(url) = take_url(i) {
         return Some(ClipPathValue::Url(url.ok()?.strip_prefix('#')?.into()));
     }
-    let Some(Tok::Function(f)) = i.next() else {
-        return None;
-    };
-    let mut a = i.args()?;
-    let shape = match lowercase(f).as_str() {
-        "inset" => {
-            let insets = up_to_four(&mut a, true)?;
-            let radii = if a.eat_ident("round") {
-                corner_pairs(&mut a)?
-            } else {
-                [[Length::ZERO; 2]; 4]
-            };
-            BasicShape::Inset { insets, radii }
-        }
-        "circle" => BasicShape::Circle {
-            radius: shape_radius(&mut a).unwrap_or(ShapeRadius::ClosestSide),
-            at: at_position(&mut a)?,
-        },
-        "ellipse" => {
-            let (rx, ry) = match shape_radius(&mut a) {
-                Some(rx) => (rx, shape_radius(&mut a)?),
-                None => (ShapeRadius::ClosestSide, ShapeRadius::ClosestSide),
-            };
-            BasicShape::Ellipse {
-                rx,
-                ry,
-                at: at_position(&mut a)?,
-            }
-        }
-        "polygon" => {
-            let rule = shape_rule(&mut a)?;
-            let mut points = Vec::new();
-            loop {
-                points.push((a.length()?, a.length()?));
-                if !a.eat(Tok::Comma) {
-                    break;
-                }
-            }
-            BasicShape::Polygon {
-                rule,
-                points: points.into(),
-            }
-        }
-        "path" => {
-            let rule = shape_rule(&mut a)?;
-            let Some(Tok::Str(d)) = a.next() else {
-                return None;
-            };
-            BasicShape::Path {
-                rule,
-                d: unescape(d).into(),
-            }
-        }
-        _ => return None,
-    };
-    a.at_end().then(|| ClipPathValue::Shape(Arc::new(shape)))
+    basic_shape(i).map(|s| ClipPathValue::Shape(Arc::new(s)))
 }
 
 /// A basic shape's radius, if one is next.
@@ -620,7 +585,7 @@ pub(crate) fn four<'t, 'a, T: Copy>(
 
 /// One to four lengths, as many as there are before something else, for the sides or corners as CSS spreads them;
 /// `negative` says whether they may be below 0.
-fn up_to_four(i: &mut Input<'_, '_>, negative: bool) -> Option<[Length; 4]> {
+pub(crate) fn up_to_four(i: &mut Input<'_, '_>, negative: bool) -> Option<[Length; 4]> {
     let mut v = Vec::with_capacity(4);
     while v.len() < 4 {
         let math = i.at_math();

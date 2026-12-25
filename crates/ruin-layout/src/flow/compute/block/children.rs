@@ -160,6 +160,14 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                     committed_y_offset + active_collapsible_margin_set.resolve()
                 };
 
+                let area = tree.float_area(
+                    item.node_id,
+                    margin_box,
+                    item_non_auto_margin,
+                    item.border,
+                    item.padding,
+                    container_inner_width,
+                );
                 let mut location = block_ctx.place_floated_box(
                     item.node_id.into(),
                     margin_box,
@@ -167,6 +175,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                     float_direction,
                     item.clear,
                     adjoins_unresolved_strut,
+                    area,
                 );
 
                 // Convert the margin-box location returned by float placement into a border-box location

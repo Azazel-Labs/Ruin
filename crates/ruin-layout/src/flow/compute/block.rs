@@ -27,6 +27,7 @@ use crate::flow::{
     LayoutBlockContainer, RequestedAxis, TextAlign,
 };
 
+use super::float::FloatArea;
 use super::float::{BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator};
 use crate::flow::{Clear, Float, FloatDirection};
 
@@ -159,7 +160,9 @@ impl BlockContext<'_> {
         self.bfc.float_context.has_active_floats(min_y + self.y_offset)
     }
 
-    /// Position a floated box with the context. `id` identifies the box in [`Self::floats_placed_since`].
+    /// Position a floated box with the context. `id` identifies the box in [`Self::floats_placed_since`], and `area`
+    /// is what lines beside it keep clear of, if that isn't all of it.
+    #[allow(clippy::too_many_arguments)]
     pub fn place_floated_box(
         &mut self,
         id: u64,
@@ -168,6 +171,7 @@ impl BlockContext<'_> {
         direction: FloatDirection,
         clear: Clear,
         adjoins_unresolved_strut: bool,
+        area: Option<std::sync::Arc<FloatArea>>,
     ) -> Point<f32> {
         if adjoins_unresolved_strut {
             self.adjoining_floats[direction as usize] = true;
@@ -179,6 +183,7 @@ impl BlockContext<'_> {
             self.content_box_insets,
             direction,
             clear,
+            area,
         );
         pos.y -= self.y_offset;
         pos.x -= self.insets.left;
@@ -236,11 +241,12 @@ impl BlockContext<'_> {
 
     /// Where floats narrow the lines of this block's content: the stretches from `y` (down from the block's
     /// border top) beside floats, each down from `y`, with how far floats reach in past the content's edges,
-    /// `content` in from the block's border box edges. Into `out`, replacing what it held.
-    pub fn float_bands(&self, y: f32, content: FloatInsets, out: &mut Vec<FloatBand>) {
+    /// `content` in from the block's border box edges. Into `out`, replacing what it held. `line` is how tall the
+    /// content's lines are: where a float has a shape, the stretches are parts of them.
+    pub fn float_bands(&self, y: f32, content: FloatInsets, line: f32, out: &mut Vec<FloatBand>) {
         self.bfc
             .float_context
-            .bands(y + self.y_offset, self.insets + content, out);
+            .bands(y + self.y_offset, self.insets + content, line, out);
     }
 
     /// Search for a space suitable for laying out a box that establishes an independent

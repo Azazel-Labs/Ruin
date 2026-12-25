@@ -13,7 +13,7 @@ impl Built {
         viewport: Viewport,
         // Whether flex is laid out the plain way, a classic scrollbar's width (0 for overlay ones), and the
         // custom layouts it lays out with.
-        (plain_flex, scrollbar, layouts): (bool, f32, &custom::Layouts),
+        (plain_flex, scrollbar, layouts, gradients): (bool, f32, &custom::Layouts, Option<GradientRows>),
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -88,6 +88,7 @@ impl Built {
             plain_flex,
             scrollbar,
             layouts: layouts.clone(),
+            gradients,
             undefined_layouts: Vec::new(),
             dirty,
             replay,
@@ -154,6 +155,16 @@ impl Built {
                 stack.push((k, own));
             }
         }
+    }
+
+    /// Keeps the shape lines go around beside element `n`, if it floats and has one. Its lengths may be in viewport
+    /// units.
+    pub(crate) fn set_float_shape(&mut self, n: NodeId, style: &ComputedStyle, ctx: &LengthCtx) {
+        let spec = ShapeSpec::of(style, ctx, self.gradients);
+        if spec.is_some() {
+            self.uses_viewport(n);
+        }
+        self.boxes.set_float_shape(n.index(), spec);
     }
 
     /// Notes that element `n`'s `ruin::flow` style has a length in viewport units.
@@ -391,6 +402,8 @@ impl Built {
                 let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                 self.boxes.set_custom(n.index(), c);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
+                self.boxes
+                    .set_float_shape(n.index(), ShapeSpec::of(style, &ctx, self.gradients));
                 #[cfg(feature = "math")]
                 if let Some(names) = &math {
                     let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -474,6 +487,9 @@ impl Built {
                         let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                         self.boxes.set_custom(n.index(), c);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
+                        let shape = ShapeSpec::of(style, &ctx, self.gradients);
+                        let shaped = shape.is_some();
+                        self.boxes.set_float_shape(n.index(), shape);
                         #[cfg(feature = "math")]
                         if let Some(names) = &math {
                             let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -483,7 +499,7 @@ impl Built {
                         }
                         self.boxes.set_default_anchor(n, t, style);
                         self.boxes.set_style(t, ts);
-                        viewport_lengths = rel.viewport;
+                        viewport_lengths = rel.viewport || shaped;
                         dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));
                     }
                     if info.leaf.is_none() && info.flow.is_none() {
@@ -872,6 +888,15 @@ impl boxes::Measure for Measurer<'_> {
             leaf.bands = (!bands.is_empty()).then(|| bands.into());
             leaf.places(engine, width, out);
         }
+    }
+
+    fn line_height(&mut self, kind: Kind) -> f32 {
+        let Some((leaf, engine)) = self.of(kind) else {
+            return 0.0;
+        };
+        leaf.content.runs.first().map_or(0.0, |run| {
+            run.line_height.unwrap_or_else(|| engine.metrics(run.font).2 * run.size)
+        })
     }
 
     fn clear_bands(&mut self, kind: Kind) {

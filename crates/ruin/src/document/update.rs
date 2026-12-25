@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// Lays a document out: with what of a gradient is opaque, which a float's shape can be.
+pub(super) fn layouter() -> Layouter {
+    let mut l = Layouter::default();
+    l.set_gradient_rows(crate::paint::gradient_rows);
+    l
+}
+
 impl Document {
     /// Computes styles, lays out and paints, from scratch.
     pub fn frame(&mut self, viewport: Viewport) -> Frame {
@@ -1110,7 +1117,7 @@ impl Document {
             &mut aside_index
         };
         index.set_registered(sheets, self.registered.clone());
-        let mut aside = Layouter::default();
+        let mut aside = layouter();
         aside.set_scrollbar_width(self.layouter.scrollbar_width());
         aside.set_layouts(self.layouter.layouts().clone());
         // Custom properties' transitions and animations at the clock's time, live or fresh.

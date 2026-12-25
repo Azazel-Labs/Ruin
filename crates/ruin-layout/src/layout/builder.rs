@@ -396,6 +396,7 @@ impl Builder<'_> {
         let frag = Frag::of(style, &ctx);
         self.built.multicol |= frag.columns.is_some();
         self.built.boxes.set_frag(node.index(), frag);
+        self.built.set_float_shape(node, style, &ctx);
         // Text alone in a formula is a box of its parts only where MathML has text: in an `mi`, an `mo`.
         #[cfg(feature = "math")]
         let texts = {

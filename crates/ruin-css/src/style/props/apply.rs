@@ -446,6 +446,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Geometry(g, v) => s.set_geometry(*g, *v),
         Decl::VectorEffect(on) => s.set_non_scaling_stroke(*on),
         Decl::Column(c) => c.apply(s),
+        Decl::FloatShape(c) => c.apply(s),
         Decl::ScrollSnapType(axis, mandatory) => s.set_snap(|n| (n.axis, n.mandatory) = (*axis, *mandatory)),
         Decl::ScrollSnapAlign(v) => s.set_snap(|n| n.align = *v),
         Decl::ScrollSnapStop(v) => s.set_snap(|n| n.always = *v),

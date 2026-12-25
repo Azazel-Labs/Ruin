@@ -11,6 +11,7 @@ pub use anchored::Anchored;
 pub(crate) use anchors::Area;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
+mod float_shapes;
 mod frames;
 mod inline;
 #[cfg(feature = "math")]
@@ -18,6 +19,8 @@ mod math;
 mod multicol;
 mod ruby;
 pub(crate) use custom::CustomBox;
+pub use float_shapes::GradientRows;
+pub(crate) use float_shapes::ShapeSpec;
 #[cfg(feature = "math")]
 pub use math::Marks;
 #[cfg(feature = "math")]
@@ -408,6 +411,8 @@ pub(crate) struct Boxes {
     customs: Vec<CustomBox>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
+    /// By DOM node index: the shape lines go around beside the element (see [`ShapeSpec`]).
+    float_shapes: Vec<Option<Box<ShapeSpec>>>,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
@@ -488,6 +493,7 @@ impl Default for Boxes {
             maths: Vec::new(),
             customs: Vec::new(),
             frags: Vec::new(),
+            float_shapes: Vec::new(),
             plans: Vec::new(),
             relayout: Vec::new(),
             track: false,
@@ -637,6 +643,7 @@ impl Boxes {
         self.maths.clear();
         self.customs.clear();
         self.frags.clear();
+        self.float_shapes.clear();
         self.plans.clear();
     }
 

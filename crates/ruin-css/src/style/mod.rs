@@ -29,6 +29,7 @@ pub mod props;
 pub mod quotes;
 mod recolor;
 pub mod selector;
+pub mod shape;
 pub mod sheet;
 pub mod token;
 pub mod transform3d;
@@ -445,7 +446,8 @@ mod tests {
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
-    const SIZE_BOUND: usize = 1520;
+    // 1528: the shape lines wrap around beside a float, in one group.
+    const SIZE_BOUND: usize = 1528;
 
     #[test]
     fn user_agent_sheet_is_clean() {

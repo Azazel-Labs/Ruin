@@ -274,6 +274,7 @@ impl Decl {
             ][*side],
             Self::VectorEffect(..) => "vector-effect",
             Self::Column(c) => c.name(),
+            Self::FloatShape(c) => c.name(),
             Self::Geometry(g, _) => g.name(),
             Self::StrokeOpacity(..) => "stroke-opacity",
         }

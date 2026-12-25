@@ -366,6 +366,29 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
     }
 }
 
+/// For [`crate::layout::Layouter::set_gradient_rows`]: the first and the last places in each row of pixels, in a box
+/// `w` by `h`, where `g` is more opaque than `threshold` at a pixel's middle.
+#[doc(hidden)]
+pub fn gradient_rows(
+    g: &Gradient,
+    [w, h]: [f32; 2],
+    current: Color,
+    ctx: &LengthCtx,
+    threshold: f32,
+) -> Vec<Option<[f32; 2]>> {
+    let paint = gradient(g, Rect::new(0.0, 0.0, w, h), current, ctx, None);
+    let ready = cpu::gradient::Prepared::new(&paint);
+    let columns = w.ceil() as usize;
+    (0..h.ceil() as usize)
+        .map(|y| {
+            let opaque = |&x: &usize| ready.at(x as f32 + 0.5, y as f32 + 0.5, 0.0)[3] > threshold;
+            let first = (0..columns).find(opaque)?;
+            let last = (first..columns).rev().find(opaque)?;
+            Some([first as f32, (last + 1) as f32])
+        })
+        .collect()
+}
+
 /// The narrowest span, in pixels, a repeating gradient's stops repeat over; any finer and it's one color.
 pub(crate) const FINEST_REPEAT: f32 = 0.5;
 

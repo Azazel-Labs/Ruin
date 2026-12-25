@@ -1,0 +1,1 @@
+`clip-path`, `offset-path` and `shape-outside` take `shape()`, `xywh()` and `rect()`: `shape()` is a path in lengths and percentages, and mixes with another, or with a `path()`, in transitions and keyframes.

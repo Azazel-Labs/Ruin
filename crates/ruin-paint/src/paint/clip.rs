@@ -9,13 +9,13 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
+use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
 use crate::layout::{BoxLayout, Rect};
-use crate::style::computed::{
-    self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue, ShapeRadius,
-};
-use crate::style::corner;
+use crate::style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue};
+use crate::style::path::PathNumbers;
+use crate::style::shape::ShapePath;
 use crate::style::transition::{Animatable, AnimatedValue};
-use crate::style::values::{Length, LengthCtx};
+use crate::style::values::LengthCtx;
 
 use crate::paint::index::{BoxCmds, Edit};
 use crate::paint::vector::{self, FillRule, IDENTITY, Point};
@@ -41,55 +41,22 @@ pub(crate) fn fill_rule(r: computed::FillRule) -> FillRule {
     }
 }
 
-/// An `inset()`'s box in `r`: x0, y0, x1, y1. Insets that cross meet.
-pub(crate) fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32; 4] {
-    let x0 = r.x + insets[3].resolve(r.w, ctx);
-    let y0 = r.y + insets[0].resolve(r.h, ctx);
-    let x1 = (r.x + r.w - insets[1].resolve(r.w, ctx)).max(x0);
-    let y1 = (r.y + r.h - insets[2].resolve(r.h, ctx)).max(y0);
-    [x0, y0, x1, y1]
+/// `shape()`'s path in a reference box as big as `r`, from the box's corner.
+pub(crate) fn shape_path(path: &ShapePath, r: Rect, ctx: &LengthCtx) -> vector::Path {
+    let p = path.resolve(r.w, r.h, ctx);
+    vector::parse_path_data(&PathNumbers::text(&p.commands, &p.numbers)).0
 }
 
-/// Corner radii (top left on) of a `w` by `h` box in reference box `of`, which percentages are of, scaled down
-/// together where neighbors would overlap, as CSS does.
-pub(crate) fn corner_radii(radii: &[[Length; 2]; 4], of: Rect, w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
-    let radii = radii.map(|[x, y]| corner::animated([x.resolve(of.w, ctx), y.resolve(of.h, ctx)]));
-    corner::fit(radii, (w, h))
-}
-
-/// A circle's center and radius in `r`.
-pub(crate) fn circle(radius: ShapeRadius, at: (Length, Length), r: Rect, ctx: &LengthCtx) -> (Point, f32) {
-    let c = [r.x + at.0.resolve(r.w, ctx), r.y + at.1.resolve(r.h, ctx)];
-    let sides = [c[0] - r.x, r.x + r.w - c[0], c[1] - r.y, r.y + r.h - c[1]].map(f32::abs);
-    let radius = match radius {
-        ShapeRadius::ClosestSide => sides.into_iter().fold(f32::INFINITY, f32::min),
-        ShapeRadius::FarthestSide => sides.into_iter().fold(0.0, f32::max),
-        ShapeRadius::Length(l) => l.resolve(r.w.hypot(r.h) / std::f32::consts::SQRT_2, ctx),
-    };
-    (c, radius.max(0.0))
-}
-
-/// An ellipse's center and radii in `r`.
-pub(crate) fn ellipse(
-    rx: ShapeRadius,
-    ry: ShapeRadius,
-    at: (Length, Length),
-    r: Rect,
-    ctx: &LengthCtx,
-) -> (Point, f32, f32) {
-    let c = [r.x + at.0.resolve(r.w, ctx), r.y + at.1.resolve(r.h, ctx)];
-    let one = |radius: ShapeRadius, near: f32, far: f32, basis: f32| match radius {
-        ShapeRadius::ClosestSide => near.abs().min(far.abs()),
-        ShapeRadius::FarthestSide => near.abs().max(far.abs()),
-        ShapeRadius::Length(l) => l.resolve(basis, ctx).max(0.0),
-    };
-    let rx = one(rx, c[0] - r.x, r.x + r.w - c[0], r.w);
-    let ry = one(ry, c[1] - r.y, r.y + r.h - c[1], r.h);
-    (c, rx, ry)
+/// A clip's part that's `path`, drawn from `r`'s corner.
+fn path_part(path: vector::Path, rule: computed::FillRule, r: Rect) -> ClipPart {
+    ClipPart::new(
+        Arc::new(path.transformed(&[1.0, 0.0, 0.0, 1.0, r.x, r.y])),
+        fill_rule(rule),
+    )
 }
 
 /// A basic shape in the coordinates its reference box `r` is in, as a clip's part: one renderers cover exactly
-/// (see [`ExactShape`]), or `path()`'s path.
+/// (see [`ExactShape`]), or `path()`'s or `shape()`'s path.
 pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPart {
     let exact = match shape {
         BasicShape::Inset { insets, radii } => {
@@ -118,13 +85,8 @@ pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPa
                 .collect();
             return ClipPart::exact(ExactShape::Polygon(pts.into()), fill_rule(*rule));
         }
-        BasicShape::Path { rule, d } => {
-            let path = vector::parse_path_data(d).0;
-            return ClipPart::new(
-                Arc::new(path.transformed(&[1.0, 0.0, 0.0, 1.0, r.x, r.y])),
-                fill_rule(*rule),
-            );
-        }
+        BasicShape::Path { rule, d } => return path_part(vector::parse_path_data(d).0, *rule, r),
+        BasicShape::Shape { rule, path } => return path_part(shape_path(path, r, ctx), *rule, r),
     };
     ClipPart::exact(exact, FillRule::NonZero)
 }
