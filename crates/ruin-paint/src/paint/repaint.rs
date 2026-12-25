@@ -469,8 +469,11 @@ pub(crate) fn patch_with(
             }
             _ => {}
         }
-        // Its style and box as they were, all else it draws is too.
+        // Its style and box as they were, all else it draws is too, but for a clip path that animates.
         if only_moved {
+            if b.track(node, Animatable::ClipPath).is_some() && !b.patch_clip_path(list, bc, &outer, style, edits) {
+                redraw::queue(redraws, index, layout, i)?;
+            }
             continue;
         }
         if let Some(l) = bc.layer() {
@@ -490,16 +493,8 @@ pub(crate) fn patch_with(
             edits.push(Edit::new(l..l + 1, b.cmds.len()));
             b.cmds.push(cmd);
         }
-        // Clips aren't patched (on the GPU, everything inside refers to them): one that changed is drawn again
-        // whole. (Most boxes have none, before or now.)
-        let clip_path = !matches!(style.clip_path, ClipPathValue::None);
-        let clip_path_holds = !(clip_path || bc.clip_path().is_some())
-            || match (bc.clip_path(), b.box_clip(&outer, style)) {
-                (None, None) => true,
-                (Some(at), Some(c)) => list.cmds.get(at) == Some(&c),
-                _ => false,
-            };
-        if !clip_path_holds
+        // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
+        if !b.patch_clip_path(list, bc, &outer, style, edits)
             || bc.clip().is_some() != style.clips()
             || bc
                 .clip()

@@ -1002,3 +1002,50 @@ fn lottie_effects_patch_their_parameters_in_place() {
     // The blur grows past its room now and then; everything else fits.
     assert!(patched >= 9, "patched {patched} of 12, built at {built:?}");
 }
+
+/// A clip path that animates changes in place frame after frame, each kind of shape, over text, a border, a
+/// gradient and a turned box, and what a renderer that kept its records draws is what the CPU does.
+#[test]
+fn animated_clip_paths_match_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>body { margin: 0; background: white; font-size: 14px }
+        div { width: 90px; height: 60px; margin: 5px; background: linear-gradient(90deg, #c33, #36c); color: white;
+              border: 2px solid #222; box-sizing: border-box; animation: inset 1s linear infinite alternate }
+        #circle { animation-name: circle }
+        #ellipse { animation-name: ellipse; transform: rotate(12deg) }
+        #polygon { animation-name: polygon }
+        #path { animation-name: path }
+        @keyframes inset { from { clip-path: inset(0 80% 0 0) } to { clip-path: inset(4px round 20px 0) } }
+        @keyframes circle { from { clip-path: circle(4px at 0 0) } to { clip-path: circle(70% at 60% 50%) } }
+        @keyframes ellipse { from { clip-path: ellipse(8px 60%) } to { clip-path: ellipse(60% 8px at 30% 50%) } }
+        @keyframes polygon { from { clip-path: polygon(0 0, 100% 0, 50% 100%) } to { clip-path: polygon(50% 0, 100% 100%, 0 100%) } }
+        @keyframes path { from { clip-path: path('M0 0 Q40 10 90 0 L45 60 Z') } to { clip-path: path('M0 20 Q40 60 90 20 L45 0 Z') } }
+        </style></head><body><div id="inset">inset</div><div id="circle">circle</div><div id="ellipse">ellipse</div>
+        <div id="polygon">polygon</div><div id="path">path</div></body></html>"#;
+    let mut doc = Document::from_html("clip-animation.html", html);
+    let viewport = Viewport {
+        width: 100.0,
+        height: 330.0,
+        auto_height: false,
+    };
+    assert_eq!(doc.update(viewport), Damage::Full);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let mut list = doc.current().unwrap().display_list.clone();
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for step in 1..=20 {
+        doc.set_time(f64::from(step) * 0.0817);
+        let Damage::Paint(ranges) = doc.update(viewport) else {
+            panic!("step {step}: expected a paint-only update")
+        };
+        list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+        let patched = gpu
+            .renderer
+            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+        assert!(patched, "step {step} was built again");
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, 1.0);
+        check(&format!("clip-animation-{step}"), &cpu, &gpu_image, 1.0);
+    }
+}

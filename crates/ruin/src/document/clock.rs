@@ -66,8 +66,8 @@ impl Document {
             }
         }
         if seconds != before {
-            // Paint samples these and rewrites the box: a text stroke's width, and where on its motion path a box
-            // is (an svg element's is painted again above).
+            // Paint samples these and rewrites the box: a text stroke's width, where on its motion path a box is,
+            // and its clip path (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
             self.translated.extend(
                 self.media
@@ -75,7 +75,7 @@ impl Document {
                     .iter()
                     .filter(|t| match t.property {
                         Animatable::TextStrokeWidth => true,
-                        Animatable::OffsetDistance | Animatable::OffsetRotate => {
+                        Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => {
                             layout.is_some_and(|l| l.box_index(t.node).is_some())
                         }
                         _ => false,

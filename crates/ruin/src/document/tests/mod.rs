@@ -30,6 +30,7 @@ mod backdrop_animation;
 mod bidi;
 mod children_splice;
 mod classes;
+mod clip_path_animation;
 mod containers;
 mod containment;
 mod counters;

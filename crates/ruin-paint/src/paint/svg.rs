@@ -1045,7 +1045,17 @@ impl Builder<'_> {
         basis: [f32; 2],
         depth: u32,
     ) -> bool {
-        let clip = match &style.clip_path {
+        if matches!(style.clip_path, ClipPathValue::None) && self.track(node, Animatable::ClipPath).is_none() {
+            return false;
+        }
+        // Percentages are resolved here only while it animates, against its bounds.
+        let [w, h] = match self.track(node, Animatable::ClipPath) {
+            Some(_) => self
+                .svg_bbox(root, node, p, basis, depth)
+                .map_or([0.0; 2], |[x0, y0, x1, y1]| [x1 - x0, y1 - y0]),
+            None => [0.0; 2],
+        };
+        let clip = match &*self.clip_path_now(node, style, w, h).0 {
             ClipPathValue::None => return false,
             ClipPathValue::Url(id) => {
                 let bbox = self.svg_bbox(root, node, p, basis, depth);

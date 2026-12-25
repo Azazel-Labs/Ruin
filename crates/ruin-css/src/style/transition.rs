@@ -13,6 +13,7 @@ use crate::style::values::{Color, Length, LengthCtx, TransformFn};
 
 #[cfg(test)]
 mod border;
+pub mod clip;
 mod compose;
 pub mod filter;
 pub mod layout;
@@ -71,6 +72,8 @@ pub enum Animatable {
     /// Paint samples them each frame and rewrites the box's transform.
     OffsetDistance,
     OffsetRotate,
+    /// `clip-path`, two shapes of a kind mixed length by length ([`clip::ClipValue`]). Paint samples it each frame.
+    ClipPath,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -98,7 +101,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 56] = [
+    pub const ALL: [Animatable; 57] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -132,6 +135,7 @@ impl Animatable {
         Animatable::Y,
         Animatable::OffsetDistance,
         Animatable::OffsetRotate,
+        Animatable::ClipPath,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -286,6 +290,7 @@ impl Animatable {
             Decl::Geometry(g, _) => Some(Animatable::of_geometry(*g)),
             Decl::OffsetDistance(_) => Some(Animatable::OffsetDistance),
             Decl::OffsetRotate(_) => Some(Animatable::OffsetRotate),
+            Decl::ClipPath(_) => Some(Animatable::ClipPath),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -324,6 +329,7 @@ impl Animatable {
             "y" => Animatable::Y,
             "offset-distance" => Animatable::OffsetDistance,
             "offset-rotate" => Animatable::OffsetRotate,
+            "clip-path" => Animatable::ClipPath,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -360,6 +366,7 @@ impl Animatable {
             Animatable::StrokeDashoffset => "stroke-dashoffset",
             Animatable::OffsetDistance => "offset-distance",
             Animatable::OffsetRotate => "offset-rotate",
+            Animatable::ClipPath => "clip-path",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -652,6 +659,8 @@ pub enum AnimatedValue {
     OffsetDistance(LayoutValue),
     /// `offset-rotate`: see [`OffsetRotate::mix`](crate::style::computed::OffsetRotate::mix).
     OffsetRotate(crate::style::computed::OffsetRotate),
+    /// `clip-path`, its percentages left for paint, which knows the box.
+    ClipPath(Arc<clip::ClipValue>),
 }
 
 impl AnimatedValue {
@@ -709,6 +718,7 @@ impl AnimatedValue {
             (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => {
                 AnimatedValue::OffsetRotate(a.mix(b, e))
             }
+            (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
             _ => to.clone(),
         }
     }
@@ -900,6 +910,7 @@ pub struct AnimatedValues {
     pub stroke_dashoffset: Length,
     pub offset_distance: Length,
     pub offset_rotate: crate::style::computed::OffsetRotate,
+    pub clip_path: crate::style::computed::ClipPathValue,
     /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
     pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
@@ -945,6 +956,7 @@ impl AnimatedValues {
             stroke_dashoffset: style.svg.stroke_dashoffset,
             offset_distance: style.motion().distance,
             offset_rotate: style.motion().rotate,
+            clip_path: style.clip_path.clone(),
             geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
@@ -1026,6 +1038,7 @@ impl AnimatedValues {
             p if p.is_layout() => self.layout.unchanged(&to.layout, p),
             Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
             Animatable::OffsetDistance => self.offset_distance == to.offset_distance,
+            Animatable::ClipPath => self.clip_path == to.clip_path,
             p if p.geometry().is_some() => {
                 let g = p.geometry().unwrap();
                 self.geometry_of(g) == to.geometry_of(g)
@@ -1051,6 +1064,12 @@ impl AnimatedValues {
                 self.offset_distance,
                 ctx,
             )));
+        }
+        if p == Animatable::ClipPath {
+            return Some(AnimatedValue::ClipPath(Arc::new(clip::ClipValue::of(
+                &self.clip_path,
+                ctx,
+            ))));
         }
         if p == Animatable::StrokeDashoffset {
             return Some(AnimatedValue::SvgLength(LayoutValue::of_length(

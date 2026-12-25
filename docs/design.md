@@ -1780,7 +1780,8 @@ place. Any other part (`path()`, an svg `clipPath`'s children, a Lottie mask's p
 covered from its edges when the clip is drawn through a transform that magnifies it, or in perspective, by the
 program a shape's fill is, made at the clip's scale: in the clip program, it
 follows its part's header, padded to an eighth of its size's power of two, so a mask that changes a little keeps
-its program's length and is written over in place. A clip of more parts, with a part too busy for its tiles, or
+its program's length and is written over in place. A `clip-path` that animates is always a `PushClipPath`, a box's
+`inset()` and `circle()` too, so that each frame rewrites one clip record. A clip of more parts, with a part too busy for its tiles, or
 with such a part not magnified (where a mask is as sharp and cheaper), is a mask: the CPU rasterizes the parts into one coverage mask, cached by content like a shape's, and multiplies
 it into everything inside; the GPU puts the same mask in the atlas, and a clip record that points at it, sampled
 the way the CPU samples it. A `clipPath`'s shapes are in the user space of what it clips (a box's is its border box,
@@ -2174,7 +2175,8 @@ The clock doesn't run for scroll-driven tracks (`is_animating` passes over them)
 
 **Composition.** `animation-composition: add` and `accumulate` combine each keyframe's value with the element's
 own when the stops are worked out (the missing `0%` and `100%` stay the element's own): colors add channel by
-channel premultiplied, clamped; opacity, lengths (and their percentages), numbers and radii add; a transform's
+channel premultiplied, clamped; opacity, lengths (and their percentages), numbers, radii and the lengths of two clip
+shapes that mix add; a transform's
 functions follow the element's for `add` (one matrix past eight), and for `accumulate` combine one by one where
 the lists pair up (moves, turns and skews add, scales as `a + b - 1`), as matrices taken apart in the plane
 otherwise.
@@ -2200,7 +2202,8 @@ canvas (the root's or body's) changes at once. Instances can name up to
 
 **What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
-`border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter` and `border-radius`.
+`border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`, `border-radius`, `offset-distance`,
+`offset-rotate` and `clip-path`.
 Gradient/image interpolation remains planned as described above.
 Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
 `padding-*`, `row-gap`, `column-gap`, `flex-basis`, `flex-grow` and `flex-shrink`, with their shorthands and logical

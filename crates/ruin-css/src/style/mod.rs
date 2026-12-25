@@ -19,6 +19,8 @@ pub mod lists;
 pub mod math;
 pub mod media;
 pub mod navigation;
+#[doc(hidden)]
+pub mod path;
 mod position;
 pub mod property;
 pub mod props;

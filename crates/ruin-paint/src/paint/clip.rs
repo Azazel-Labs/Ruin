@@ -2,18 +2,23 @@
 //!
 //! On a box, `inset()` and `circle()` are rounded-rectangle clips, exact and as cheap as `overflow: hidden`; the
 //! other shapes and `url(#id)` are [`Cmd::PushClipPath`]s. Basic shapes keep their [`ExactShape`], so renderers
-//! evaluate them per pixel; paths are masks. A box's `mask` opens here too.
+//! evaluate them per pixel; paths are masks. An animated one is always a [`Cmd::PushClipPath`], which renderers
+//! change in place. A box's `mask` opens here too.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
+use crate::dom::NodeId;
 use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{
     self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue, ShapeRadius,
 };
+use crate::style::transition::{Animatable, AnimatedValue};
 use crate::style::values::{Length, LengthCtx};
 
+use crate::paint::index::{BoxCmds, Edit};
 use crate::paint::vector::{self, FillRule, IDENTITY, Point};
-use crate::paint::{Builder, ClipPart, ClipPath, Cmd, ExactShape, RRect};
+use crate::paint::{Builder, ClipPart, ClipPath, Cmd, DisplayList, ExactShape, RRect};
 
 /// How far past its box a `mask-clip: no-clip` mask reaches.
 const NO_CLIP: f32 = 1.0e5;
@@ -44,9 +49,10 @@ pub(crate) fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32;
     [x0, y0, x1, y1]
 }
 
-/// Corner radii (top left on) of a `w` by `h` box, scaled down together where neighbors would overlap, as CSS does.
-pub(crate) fn corner_radii(radii: &[Length; 4], w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
-    let r = radii.map(|l| l.resolve(w, ctx).max(0.0));
+/// Corner radii (top left on) of a `w` by `h` box in a reference box `of` wide, which percentages are of, scaled down
+/// together where neighbors would overlap, as CSS does.
+pub(crate) fn corner_radii(radii: &[Length; 4], of: f32, w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
+    let r = radii.map(|l| l.resolve(of, ctx).max(0.0));
     let mut f: f32 = 1.0;
     for (sum, side) in [(r[0] + r[1], w), (r[1] + r[2], h), (r[2] + r[3], w), (r[3] + r[0], h)] {
         if sum > side && sum > 0.0 {
@@ -94,7 +100,7 @@ pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPa
         BasicShape::Inset { insets, radii } => {
             let [x0, y0, x1, y1] = inset_box(insets, r, ctx);
             let (w, h) = (x1 - x0, y1 - y0);
-            ExactShape::Rounded(RRect::new(Rect::new(x0, y0, w, h), corner_radii(radii, w, h, ctx)))
+            ExactShape::Rounded(RRect::new(Rect::new(x0, y0, w, h), corner_radii(radii, r.w, w, h, ctx)))
         }
         BasicShape::Circle { radius, at } => {
             let (center, radius) = circle(*radius, *at, r, ctx);
@@ -184,17 +190,75 @@ impl Builder<'_> {
         }
     }
 
+    /// Queues what a painted box's `clip-path` changed: nothing, or its one command when it's a clip path still,
+    /// which renderers change in place. `false` when it clips another way now, or came or went, so that the box is
+    /// drawn again whole (on the GPU, everything inside refers to a clip). Most boxes have none, before or now.
+    pub(crate) fn patch_clip_path(
+        &mut self,
+        list: &DisplayList,
+        bc: &BoxCmds,
+        b: &BoxLayout,
+        style: &ComputedStyle,
+        edits: &mut Vec<Edit>,
+    ) -> bool {
+        if matches!(style.clip_path, ClipPathValue::None)
+            && bc.clip_path().is_none()
+            && self.track(b.node, Animatable::ClipPath).is_none()
+        {
+            return true;
+        }
+        let (at, clip) = match (bc.clip_path(), self.box_clip(b, style)) {
+            (None, None) => return true,
+            (Some(at), Some(clip)) => (at, clip),
+            _ => return false,
+        };
+        match (list.cmds.get(at), &clip) {
+            (Some(was), clip) if was == clip => true,
+            (Some(Cmd::PushClipPath(_)), Cmd::PushClipPath(_)) => {
+                edits.push(Edit::new(at..at + 1, self.cmds.len()));
+                self.cmds.push(clip);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `node`'s `clip-path` at the clock's time, in a reference box `w` by `h`, and whether it animates.
+    pub(crate) fn clip_path_now<'s>(
+        &self,
+        node: NodeId,
+        style: &'s ComputedStyle,
+        w: f32,
+        h: f32,
+    ) -> (Cow<'s, ClipPathValue>, bool) {
+        match self
+            .track(node, Animatable::ClipPath)
+            .map(|k| self.media.tracks[k].at(self.media.time))
+        {
+            Some(AnimatedValue::ClipPath(v)) => (Cow::Owned(v.resolve(w, h)), true),
+            _ => (Cow::Borrowed(&style.clip_path), false),
+        }
+    }
+
     pub(crate) fn box_clip(&mut self, b: &BoxLayout, style: &ComputedStyle) -> Option<Cmd> {
         let r = b.rect;
-        match &style.clip_path {
+        let (clip_path, animated) = self.clip_path_now(b.node, style, r.w, r.h);
+        match &*clip_path {
             ClipPathValue::None => None,
             ClipPathValue::Shape(shape) => {
                 let ctx = self.ctx(style);
                 Some(match &**shape {
+                    shape if animated => Cmd::PushClipPath(ClipPath {
+                        parts: Arc::from([shape_part(shape, r, &ctx)]),
+                        transform: IDENTITY,
+                    }),
                     BasicShape::Inset { insets, radii } => {
                         let [x0, y0, x1, y1] = inset_box(insets, r, &ctx);
                         let (w, h) = (x1 - x0, y1 - y0);
-                        Cmd::PushClip(RRect::new(Rect { x: x0, y: y0, w, h }, corner_radii(radii, w, h, &ctx)))
+                        Cmd::PushClip(RRect::new(
+                            Rect { x: x0, y: y0, w, h },
+                            corner_radii(radii, r.w, w, h, &ctx),
+                        ))
                     }
                     BasicShape::Circle { radius, at } => {
                         let (c, radius) = circle(*radius, *at, r, &ctx);

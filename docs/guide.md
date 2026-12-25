@@ -453,7 +453,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`,
-  `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
+  `clip-path`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
   clocks, delays, keyframes and events; corner-radius longhands do too. Shorthands keep one timing-list position.
   Corners are sampled together before overlap reduction; elliptical radius pairs remain unsupported.
   `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
@@ -462,6 +462,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   that moved. Filters retain their passes; color matrices and combined blur functions also update their parameter
   records. The same properties animate with keyframes, including on `::before` and `::after`.
   Animated corners also update clipped images, border seam fills, host canvases and custom effects.
+  A `clip-path` morphs into another of the same shape: `inset()`, `circle()`, `ellipse()`, a `polygon()` with as many
+  points, or a `path()` with the same commands. Any other pair switches halfway, in transitions only with
+  `allow-discrete`.
   Transforms with the same functions in the same order mix
   function by function (a turn of 720deg turns twice); others mix as matrices, turning the short way. One turned
   back halfway returns from where it is, as quickly as it came (CSS's reversing rules).
@@ -495,7 +498,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Scrolling only moves the tracks' holds, so it costs no restyle and the clock doesn't run for them. The page's
   own scrolling is the host's, so `scroll(root)` follows the root element only when it's a scroll container
   itself (see the Status section of design.md). `animation-composition: add` and `accumulate` combine
-  keyframes with the element's own value (colors, opacity, lengths, radii, transforms). See
+  keyframes with the element's own value (colors, opacity, lengths, radii, clip shapes, transforms). See
   `crates/ruin/tests/gpu/smoke/everything.html`'s `scroll-anim` tiles.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in

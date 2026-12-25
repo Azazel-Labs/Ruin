@@ -216,7 +216,7 @@ fn path_geometry(
                 }
                 BasicShape::Inset { insets, radii } => {
                     let [x0, y0, x1, y1] = inset_box(insets, cb, ctx);
-                    let radii = corner_radii(radii, x1 - x0, y1 - y0, ctx);
+                    let radii = corner_radii(radii, cb.w, x1 - x0, y1 - y0, ctx);
                     rounded(&mut p, Rect::new(x0, y0, x1 - x0, y1 - y0), radii);
                 }
                 BasicShape::Polygon { points, .. } => {

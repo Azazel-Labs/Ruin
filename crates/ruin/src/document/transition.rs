@@ -220,6 +220,7 @@ pub(crate) fn transition(
                         (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => a.interpolates(b),
                         (AnimatedValue::OffsetDistance(a), AnimatedValue::OffsetDistance(b)) => a.interpolates(b),
                         (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => a.interpolates(b),
+                        (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => a.interpolates(b),
                         _ => true,
                     }
             });

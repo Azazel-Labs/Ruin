@@ -466,6 +466,11 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #motion-anim b { left: 92px; top: 44px; width: 8px; height: 8px; }
 #motion-anim i { width: 16px; height: 16px; offset-path: path('M16 48 H96'); animation: motion-along 1s linear forwards; }
 @keyframes motion-along { from { offset-distance: 0% } to { offset-distance: 100% } }
+#clip-anim b, #clip-mix b { position: absolute; left: 16px; top: 8px; width: 80px; height: 80px; }
+#clip-anim b { background: linear-gradient(90deg, #00aa00 50%, #f00 50%); animation: clip-wipe 1s linear forwards; }
+@keyframes clip-wipe { from { clip-path: inset(0 0 0 50%) } to { clip-path: inset(0 50% 0 0) } }
+#clip-mix b { background: #00aa00; animation: clip-mix 1s linear -.5s paused; }
+@keyframes clip-mix { from { clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%) } to { clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%) } }
 #motion-box svg { display: block; }
 #motion-box .turned { transform-box: fill-box; transform-origin: center; transform: rotate(90deg); }
 </style>
@@ -473,6 +478,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="motion-ray" data-color="92 48 #00aa00"><b></b><i></i></div>
 <div class="t" id="motion-rotate" data-color="56 36 #00aa00; 56 60 #00aa00; 40 48 #ffffff"><b></b><i></i></div>
 <div class="t" id="motion-anim" data-color="96 48 #00aa00"><b></b><i></i></div>
+<div class="t" id="clip-anim" data-color="24 48 #00aa00; 48 48 #00aa00; 72 48 #ffffff"><b></b></div>
+<div class="t" id="clip-mix" data-color="24 48 #ffffff; 56 48 #00aa00; 88 48 #ffffff"><b></b></div>
 <div class="t" id="motion-box" data-color="80 28 #00aa00; 80 14 #00aa00; 76 72 #ffffff">
   <svg width="112" height="96"><rect x="76" y="12" width="8" height="32" fill="#f00"/><rect class="turned" x="60" y="20" width="40" height="16" fill="#00aa00"/></svg>
 </div>

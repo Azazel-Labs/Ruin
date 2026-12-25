@@ -1,5 +1,6 @@
 //! `animation-composition`: a keyframe's value combined with the element's own, the value under it.
 
+use super::clip::ClipValue;
 use super::{AnimatedValue, LayoutValue};
 use crate::style::animation::Composite;
 use crate::style::values::Color;
@@ -22,6 +23,7 @@ pub fn compose(under: &AnimatedValue, over: &AnimatedValue, composite: Composite
         }
         (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(add_layout(a, b)),
         (AnimatedValue::SvgLength(a), AnimatedValue::SvgLength(b)) => AnimatedValue::SvgLength(add_layout(a, b)),
+        (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(ClipValue::add(a, b)),
         _ => over.clone(),
     }
 }
