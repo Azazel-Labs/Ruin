@@ -98,6 +98,14 @@ typedef struct RuinStyle3d RuinStyle3d;
 typedef struct RuinRound3d RuinRound3d;
 typedef struct RuinShape3d RuinShape3d;
 typedef struct RuinTransform3d RuinTransform3d;
+typedef struct RuinMesh3d RuinMesh3d;
+typedef struct RuinModel3d RuinModel3d;
+typedef struct RuinMeshData3d RuinMeshData3d;
+typedef struct RuinModelInfo3d RuinModelInfo3d;
+typedef struct RuinVoxels RuinVoxels;
+typedef struct RuinVoxelGrid3d RuinVoxelGrid3d;
+typedef struct RuinVoxelBox3d RuinVoxelBox3d;
+typedef struct RuinVoxelHit3d RuinVoxelHit3d;
 typedef struct RuinCore RuinCore;
 typedef struct RuinSize RuinSize;
 typedef struct RuinBufferWrite RuinBufferWrite;
@@ -970,6 +978,7 @@ RuinStatus ruin_view3d_grid(RuinDocument *doc, RuinVec3 origin, RuinVec3 u, Ruin
 RuinStatus ruin_view3d_light(RuinDocument *doc, RuinVec3 toward);
 RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d radius);
 RuinStatus ruin_view3d_hidden_lines(RuinDocument *doc, float share);
+RuinStatus ruin_view3d_least_width(RuinDocument *doc, float px);
 RuinStatus ruin_view3d_text(RuinDocument *doc, RuinVec3 at, const char *text, size_t len, RuinLength3d size, RuinVec3 across, RuinVec3 up);
 RuinStatus ruin_view3d_capsule(RuinDocument *doc, RuinVec3 a, RuinVec3 b, RuinLength3d radius);
 RuinStatus ruin_view3d_block(RuinDocument *doc, RuinVec3 center, RuinVec3 size, RuinVec3 across, RuinVec3 up, float taper);
@@ -977,7 +986,12 @@ RuinStatus ruin_view3d_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, Ruin
 RuinStatus ruin_view3d_end(RuinDocument *doc, bool *out_changed);
 RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, uint64_t *out_pick);
+RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
+RuinStatus ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
+RuinStatus ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
 RuinStatus ruin_view3d_pin(RuinDocument *doc, RuinNode label, RuinNode view, RuinVec3 point, float anchor_x, float anchor_y);
+RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
+RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
 RuinStatus ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
 
 struct RuinShape3d {
@@ -1021,6 +1035,61 @@ RuinStatus ruin_scene_pick(RuinDocument *doc, RuinNode view, float x, float y, u
 RuinStatus ruin_scene_states(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t *out_states);
 RuinStatus ruin_scene_pin(RuinDocument *doc, RuinNode label, RuinNode view, uint64_t node, RuinVec3 point, float anchor_x, float anchor_y);
 RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
+
+struct RuinMeshData3d {
+    const RuinVec3 *points;
+    size_t point_count;
+    const uint32_t *indices;
+    size_t index_count;
+    const uint32_t *colors;
+    const RuinVec3 *normals;
+    bool matte;
+};
+struct RuinModelInfo3d {
+    RuinVec3 min;
+    RuinVec3 max;
+    uint64_t bytes;
+};
+RuinMesh3d *ruin_mesh3d_new(const RuinMeshData3d *data);
+void ruin_mesh3d_free(RuinMesh3d *mesh);
+RuinStatus ruin_view3d_mesh(RuinDocument *doc, const RuinMesh3d *mesh);
+RuinStatus ruin_model3d_begin(RuinDocument *doc, RuinNode node);
+RuinModel3d *ruin_model3d_end(RuinDocument *doc);
+void ruin_model3d_free(RuinModel3d *model);
+RuinStatus ruin_model3d_info(const RuinModel3d *model, RuinModelInfo3d *out);
+RuinStatus ruin_view3d_model(RuinDocument *doc, const RuinModel3d *model, RuinTransform3d transform, float opacity);
+RuinStatus ruin_scene_add_mesh(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinMesh3d *mesh, uint64_t *out_node);
+RuinStatus ruin_scene_add_model(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinModel3d *model, uint64_t *out_node);
+RuinStatus ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
+RuinStatus ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
+
+struct RuinVoxelGrid3d {
+    uint32_t cells[3];
+    float cell;
+    RuinVec3 origin;
+    bool walls;
+};
+struct RuinVoxelBox3d {
+    uint32_t first[3];
+    uint32_t size[3];
+};
+struct RuinVoxelHit3d {
+    bool hit;
+    RuinVec3 at;
+    RuinVec3 normal;
+    float far;
+};
+RuinVoxels *ruin_voxels_new(const RuinVoxelGrid3d *grid);
+void ruin_voxels_free(RuinVoxels *voxels);
+RuinStatus ruin_voxels_write(RuinVoxels *voxels, RuinVoxelBox3d corners, const float *depths, const uint32_t *colors, size_t count);
+RuinStatus ruin_voxels_read(RuinVoxels *voxels, RuinVoxelBox3d corners, float *out_depths, uint32_t *out_colors, size_t count);
+RuinStatus ruin_voxels_dig(RuinVoxels *voxels, RuinVec3 center, float radius);
+RuinStatus ruin_voxels_build(RuinVoxels *voxels, RuinVec3 center, float radius, uint32_t color);
+RuinStatus ruin_voxels_smooth(RuinVoxels *voxels, RuinVec3 center, float radius, float share);
+RuinStatus ruin_voxels_at(RuinVoxels *voxels, RuinVec3 point, float *out_depth, uint32_t *out_color);
+RuinStatus ruin_voxels_hit(RuinVoxels *voxels, RuinVec3 from, RuinVec3 way, RuinVoxelHit3d *out);
+RuinStatus ruin_view3d_voxels(RuinDocument *doc, RuinVoxels *voxels, RuinTransform3d transform, float opacity);
+RuinModel3d *ruin_voxels_model(RuinVoxels *voxels);
 
 struct RuinSize {
     uint32_t width;
@@ -1723,6 +1792,11 @@ return {
         RuinRound3d = { 48, 48 },
         RuinShape3d = { 136, 120 },
         RuinTransform3d = { 40, 40 },
+        RuinMeshData3d = { 56, 28 },
+        RuinModelInfo3d = { 32, 32 },
+        RuinVoxelGrid3d = { 32, 32 },
+        RuinVoxelBox3d = { 24, 24 },
+        RuinVoxelHit3d = { 32, 32 },
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },
         RuinAtlasWrite = { 40, 28 },

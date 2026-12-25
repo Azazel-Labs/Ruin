@@ -132,6 +132,10 @@ pub mod views3d;
 
 pub mod scenes3d;
 
+pub mod models3d;
+
+pub mod voxels3d;
+
 pub mod render;
 
 pub mod frames;

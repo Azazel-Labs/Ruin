@@ -5513,7 +5513,8 @@ RuinStatus ruin_control_track_point(const RuinControlTrack *track, RuinTrackPoin
 // sectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
 // camera with `ruin_view3d_set_camera`, then record a frame's shapes between `ruin_view3d_begin` and
 // `ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the
-// last repaints nothing.
+// last repaints nothing. What doesn't change from frame to frame is kept as a model instead (`ruin_model3d_begin`),
+// and terrain is a mesh (`ruin_mesh3d_new`) or voxels (`ruin_voxels_new`).
 
 // A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
 #define RUIN_LENGTH3D_PX 0u
@@ -5734,6 +5735,15 @@ RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d r
 // `doc` is null or live.
 RuinStatus ruin_view3d_hidden_lines(RuinDocument *doc, float share);
 
+// Draws the lines added after it no thinner than `px` pixels, however far off they are: a width in scene units
+// (`RUIN_LENGTH3D_WORLD`) shrinks with distance down to that, so a road is as wide as its lanes from near by and still
+// a line from high above. It starts at 0 each frame. A width that isn't finite, or is under 0, returns
+// `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_least_width(RuinDocument *doc, float px);
+
 // Adds the `len` bytes of UTF-8 `text` (`RUIN_NUL` up to its NUL) at `at`, set in the
 // view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,
 // the first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in
@@ -5802,6 +5812,30 @@ RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 // `doc` is null or live; `out_pick` is null or writable.
 RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, uint64_t *out_pick);
 
+// Writes to `out_from` and `out_way` the ray of 3D view `node` under point (`x`, `y`) (in target pixels, as input is):
+// the camera's eye, and the way from it through the point, a unit long, both in the scene's units. It's what a pointer
+// is over where there's no shape to pick: where on the ground a click lands (`ruin_voxels_hit`), or where a drag
+// crosses a plane. A node that isn't a 3D view, or isn't laid out yet, returns `RUIN_ERROR_STATE`.
+//
+// Safety:
+// `doc` is null or live; `out_from` and `out_way` are null or writable.
+RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
+
+// Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to
+// what the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost memory
+// and time. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
+
+// Draws the document's 3D views with `samples` samples a pixel, as `ruin_view3d_set_samples` takes them, unless a view
+// says otherwise. It starts at 1.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
+
 // Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor
 // (`anchor_x`, `anchor_y`, shares of its border box: 0.5, 1 is the middle of its bottom edge) is where the point
 // is seen. The label should be an absolutely positioned child of the view; a point behind the camera puts it
@@ -5816,6 +5850,20 @@ RuinStatus ruin_view3d_pin(
     RuinVec3 point,
     float anchor_x,
     float anchor_y);
+
+// Has pinned label `label` make room for the others pinned in its view, as the names on a map do: it's
+// `:state(crowded)` while its box, with `room` CSS pixels more on every side, is over that of a label with a higher
+// `rank` that's shown, and the page's CSS says what that does (`opacity: 0`, say). Labels without a rank take no part.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
+
+// Takes `label`'s rank away (`ruin_view3d_rank_pin`): it's shown whatever is under it.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
 
 // Unpins `label`, putting it back where it's laid out.
 //
@@ -5838,6 +5886,8 @@ RuinStatus ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
 //
 // Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
 // the scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.
+//
+// Meshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.
 
 // A group: nothing of its own, a place and a look for what it holds.
 #define RUIN_SHAPE3D_GROUP 0u
@@ -6078,6 +6128,300 @@ RuinStatus ruin_scene_pin(
 // Safety:
 // `doc` is null or live.
 RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
+
+// models3d ------------------------------------------------------------------------------------------------------------
+//
+// Meshes and models: triangles, and drawings kept to draw again. A 3D view records its shapes afresh each frame, which
+// is cheap for a gizmo and dear for a town. A mesh (`ruin_mesh3d_new`) is triangles handed over once, and a model
+// (`ruin_model3d_begin`) is any shapes recorded once, drawn from then on for the cost of a line, wherever it's put, in
+// as many views and documents as want it.
+//
+//     RuinMesh3d *hills = ruin_mesh3d_new(&data);
+//     ruin_model3d_begin(doc, view);              // the ruin_view3d_ shapes go to the model until it's ended
+//     ruin_view3d_style(doc, white);
+//     ruin_view3d_mesh(doc, hills);
+//     RuinModel3d *tile = ruin_model3d_end(doc);
+//     ruin_mesh3d_free(hills);                    // the model keeps what it draws
+//     // Each frame:
+//     ruin_view3d_begin(doc, view);
+//     ruin_view3d_model(doc, tile, where, 1.0f);
+//     ruin_view3d_end(doc, NULL);
+//
+// Neither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what
+// already draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.
+//
+// The scene's axes are right-handed, y up. A left-handed, y-up engine (Unity) gives (x, y, -z) for its points, normals
+// and places, and (-x, -y, z, w) for its quaternions. A left-handed, z-up one (Unreal) gives (y, z, -x) and
+// (-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs
+// no change.
+
+// Triangles, kept to draw. Any thread may use it, and several at once.
+typedef struct RuinMesh3d RuinMesh3d;
+
+// A drawing, kept to draw again. Any thread may use it, and several at once.
+typedef struct RuinModel3d RuinModel3d;
+
+// What a mesh is made of (`ruin_mesh3d_new`), read during the call. `points` holds `point_count` points, and `indices`
+// `index_count` numbers of them, three a triangle. `colors`, one a point (straight-alpha RGBA8, red in the low byte),
+// are blended between them and tinted by the fill it's drawn with; null is white. `normals`, one a point, have it lit
+// by the light; with null it's drawn in its plain colors. `matte` leaves the light's highlight out, as earth, cloth and
+// plaster have none.
+typedef struct RuinMeshData3d {
+    const RuinVec3 *points;
+    size_t point_count;
+    const uint32_t *indices;
+    size_t index_count;
+    const uint32_t *colors;
+    const RuinVec3 *normals;
+    bool matte;
+} RuinMeshData3d;
+
+// What's in a model: the box round it, from `min` to `max` (`min` over `max` when it draws nothing), and how many
+// bytes its geometry takes, in memory and again on a GPU that draws it.
+typedef struct RuinModelInfo3d {
+    RuinVec3 min;
+    RuinVec3 max;
+    uint64_t bytes;
+} RuinModelInfo3d;
+
+// Makes a mesh of the triangles in `data`, copying them. An `index_count` that isn't three a triangle, or an index past
+// the last point, fails with `RUIN_ERROR_RANGE`; a triangle with a point that isn't finite is left out. Free it with
+// `ruin_mesh3d_free`. Null on a failure.
+//
+// Safety:
+// `data` is null or points to a mesh's data whose arrays are readable as it says.
+RuinMesh3d *ruin_mesh3d_new(const RuinMeshData3d *data);
+
+// Frees a mesh. Null does nothing. What draws it goes on drawing it.
+//
+// Safety:
+// `mesh` is null or a mesh from this library that isn't used again.
+void ruin_mesh3d_free(RuinMesh3d *mesh);
+
+// Adds a mesh to what's being recorded, its colors tinted by the style's fill (white leaves them as they are; without
+// a fill it draws nothing) and lit by `ruin_view3d_light` where it has normals. An opaque one hides what's behind it,
+// as a block does. It has no stroke.
+//
+// Safety:
+// `doc` is null or live; `mesh` is null or live.
+RuinStatus ruin_view3d_mesh(RuinDocument *doc, const RuinMesh3d *mesh);
+
+// Starts recording a model: the shapes the `ruin_view3d_` functions add go to it, in the starting style, until
+// `ruin_model3d_end`, and what was being recorded goes on after that where it was. Its text is set in the font of
+// element `node`, which needn't be a 3D view. Models may hold others.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_model3d_begin(RuinDocument *doc, RuinNode node);
+
+// Ends the model `ruin_model3d_begin` started, and returns it: free it with `ruin_model3d_free`. Null on a failure,
+// with `RUIN_ERROR_STATE` when none is being recorded.
+//
+// Safety:
+// `doc` is null or live.
+RuinModel3d *ruin_model3d_end(RuinDocument *doc);
+
+// Frees a model. Null does nothing. What draws it goes on drawing it, and its memory goes when nothing does.
+//
+// Safety:
+// `model` is null or a model from this library that isn't used again.
+void ruin_model3d_free(RuinModel3d *model);
+
+// Writes what's in `model` to `out`.
+//
+// Safety:
+// `model` is null or live; `out` is null or writable.
+RuinStatus ruin_model3d_info(const RuinModel3d *model, RuinModelInfo3d *out);
+
+// Adds `model` to what's being recorded, in the colors it was recorded in, placed by `transform` (scaled, turned, then
+// moved) and faded to `opacity`, from 0 to 1. The light stays where it is as the model turns. With the style's pick id
+// it's picked whole; with 0, its shapes are picked by the ids they were recorded with. A scale that mirrors leaves it
+// unmirrored, and one of 0 on an axis flattens it. A transform or an opacity that isn't finite returns
+// `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live; `model` is null or live.
+RuinStatus ruin_view3d_model(RuinDocument *doc, const RuinModel3d *model, RuinTransform3d transform, float opacity);
+
+// Adds a node that draws `mesh` to 3D view `view`'s scene, as `ruin_scene_add` adds a shape: its material's `fill`
+// tints it, and the scene's light lights it.
+//
+// Safety:
+// `doc` is null or live; `mesh` is null or live; `out_node` is null or writable.
+RuinStatus ruin_scene_add_mesh(
+    RuinDocument *doc,
+    RuinNode view,
+    uint64_t parent,
+    const RuinMesh3d *mesh,
+    uint64_t *out_node);
+
+// Adds a node that draws `model` to 3D view `view`'s scene, as `ruin_scene_add` adds a shape. It's in its own colors
+// and light, `opacity` fades it, and it's picked whole, as its node.
+//
+// Safety:
+// `doc` is null or live; `model` is null or live; `out_node` is null or writable.
+RuinStatus ruin_scene_add_model(
+    RuinDocument *doc,
+    RuinNode view,
+    uint64_t parent,
+    const RuinModel3d *model,
+    uint64_t *out_node);
+
+// Makes node `node` of 3D view `view`'s scene draw `mesh`, as `ruin_scene_set_shape` gives it a shape: terrain made again.
+//
+// Safety:
+// `doc` is null or live; `mesh` is null or live.
+RuinStatus ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
+
+// Makes node `node` of 3D view `view`'s scene draw `model`, as `ruin_scene_set_shape` gives it a shape: another level of detail, or voxels that were dug.
+//
+// Safety:
+// `doc` is null or live; `model` is null or live.
+RuinStatus ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
+
+// voxels3d ------------------------------------------------------------------------------------------------------------
+//
+// Voxel terrain: ground with caves and overhangs that can be dug into and built on. A `RuinVoxels` is a box of cells
+// with, at each of their corners, how deep inside the solid that point is (over 0 inside, under 0 in the air) and what
+// color it is there. Ruin finds the surface between them by marching cubes, smooth however coarse the cells are, and
+// keeps it in chunks, so an edit makes and sends only the part it touched.
+//
+//     RuinVoxelBox3d all = {{0, 0, 0}, {97, 33, 97}};          // a corner more than cells each way
+//     RuinVoxels *ground = ruin_voxels_new(&grid);             // 96 by 32 by 96 cells
+//     ruin_voxels_write(ground, all, depths, colors, 97 * 33 * 97); // x fastest, then y, then z
+//     // Each frame, between ruin_view3d_begin and _end:
+//     ruin_view3d_voxels(doc, ground, where, 1.0f);
+//     // A click digs where it lands:
+//     ruin_view3d_ray(doc, view, x, y, &eye, &way);
+//     ruin_voxels_hit(ground, eye, way, &hit);
+//     if (hit.hit) ruin_voxels_dig(ground, hit.at, 4.0f);
+//
+// Voxels aren't a document's: any thread may work on them, one at a time, and any document's views draw them.
+
+// Terrain made of voxels.
+typedef struct RuinVoxels RuinVoxels;
+
+// The cells a `RuinVoxels` has (`ruin_voxels_new`): `cells` across (x), high (y) and deep (z), each `cell` scene units
+// wide, the least corner of them all at `origin`. With `walls`, it's closed where its box cuts through the solid, as a
+// block of ground shows its layers; without, it's open there, for boxes set side by side, which meet with no gap where
+// they hold the same.
+typedef struct RuinVoxelGrid3d {
+    uint32_t cells[3];
+    float cell;
+    RuinVec3 origin;
+    bool walls;
+} RuinVoxelGrid3d;
+
+// Some of a `RuinVoxels`' corners: `size` of them along x, y and z from corner `first`. There's a corner more along each
+// axis than there are cells.
+typedef struct RuinVoxelBox3d {
+    uint32_t first[3];
+    uint32_t size[3];
+} RuinVoxelBox3d;
+
+// Where a ray meets voxels (`ruin_voxels_hit`): whether it does, and then the point, the way the surface faces there, a
+// unit long, and how far along the ray it is, in lengths of its direction.
+typedef struct RuinVoxelHit3d {
+    bool hit;
+    RuinVec3 at;
+    RuinVec3 normal;
+    float far;
+} RuinVoxelHit3d;
+
+// Makes voxels with the cells `grid` says, all air. No cells along an axis, a cell that isn't wider than 0, an origin
+// that isn't finite, or more than 2^28 corners fail with `RUIN_ERROR_RANGE`. Each corner takes 8 bytes. Free them with
+// `ruin_voxels_free`. Null on a failure.
+//
+// Safety:
+// `grid` is null or points to a readable struct.
+RuinVoxels *ruin_voxels_new(const RuinVoxelGrid3d *grid);
+
+// Frees voxels. Null does nothing. A view goes on drawing them as they were.
+//
+// Safety:
+// `voxels` is null or voxels from this library that aren't used again.
+void ruin_voxels_free(RuinVoxels *voxels);
+
+// Sets the corners in `corners`: `depths` has how deep inside the solid each is, in scene units, over 0 inside and under
+// 0 in the air, and `colors` its color there (RGBA8, red in the low byte; it's drawn opaque), or is null to leave them
+// as they are. Both are in order along x first, then y, then z. The depths needn't be exact: what counts is where they
+// pass 0, and that they change evenly there, so give what's just outside the surface one too. Only the chunks round the
+// corners that changed are made again. Corners there aren't, or a `count` that isn't how many `corners` has, return
+// `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `voxels` is null or live; `depths` holds `count` numbers, and `colors` is null or holds as many.
+RuinStatus ruin_voxels_write(
+    RuinVoxels *voxels,
+    RuinVoxelBox3d corners,
+    const float *depths,
+    const uint32_t *colors,
+    size_t count);
+
+// Reads the corners in `corners` into `out_depths` and `out_colors`, in the order `ruin_voxels_write` takes them: to
+// save them, or to change them and write them back. Either may be null. Corners there aren't, or a `count` that isn't how
+// many `corners` has, return `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `voxels` is null or live; `out_depths` and `out_colors` are null or have room for `count` numbers.
+RuinStatus ruin_voxels_read(
+    RuinVoxels *voxels,
+    RuinVoxelBox3d corners,
+    float *out_depths,
+    uint32_t *out_colors,
+    size_t count);
+
+// Takes the ball `radius` round `center` away. A ball that isn't finite, or has no size, returns `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `voxels` is null or live.
+RuinStatus ruin_voxels_dig(RuinVoxels *voxels, RuinVec3 center, float radius);
+
+// Adds the ball `radius` round `center`, in `color` (RGBA8, red in the low byte). What's solid already keeps its color.
+// A ball that isn't finite, or has no size, returns `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `voxels` is null or live.
+RuinStatus ruin_voxels_build(RuinVoxels *voxels, RuinVec3 center, float radius, uint32_t color);
+
+// Wears down the bumps in the ball `radius` round `center` by `share`, held to 0 to 1, the most in its middle. A ball
+// that isn't finite, or has no size, or a share that isn't a number, returns `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `voxels` is null or live.
+RuinStatus ruin_voxels_smooth(RuinVoxels *voxels, RuinVec3 center, float radius, float share);
+
+// Writes to `out_depth` how deep inside the solid `point` is, blended between the corners round it (under 0 in the air),
+// and to `out_color` the color of the nearest solid one: for what mustn't walk into a wall. A point outside the cells
+// returns `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `voxels` is null or live; `out_depth` and `out_color` are null or writable.
+RuinStatus ruin_voxels_at(RuinVoxels *voxels, RuinVec3 point, float *out_depth, uint32_t *out_color);
+
+// Writes to `out` where a ray from `from` toward `way` first meets the surface or the walls: what a click is on
+// (`ruin_view3d_ray` gives its ray), how high the ground is under something, what a shot hits. The ray is in the
+// voxels' own space: when they're drawn moved, turned or scaled, it's to be taken back through that first.
+//
+// Safety:
+// `voxels` is null or live; `out` is null or writable.
+RuinStatus ruin_voxels_hit(RuinVoxels *voxels, RuinVec3 from, RuinVec3 way, RuinVoxelHit3d *out);
+
+// Adds `voxels` as they are now to what's being recorded, in their own colors, placed and faded as `ruin_view3d_model`
+// does a model and picked by the style's pick id. They're lit by `ruin_view3d_light`: keep it still, as a new one makes
+// every chunk again.
+//
+// Safety:
+// `doc` and `voxels` are null or live.
+RuinStatus ruin_view3d_voxels(RuinDocument *doc, RuinVoxels *voxels, RuinTransform3d transform, float opacity);
+
+// `voxels` as a model, lit by the light views start with: for a scene (`ruin_scene_add_model`), or for another thread to
+// draw. It stays as they are now when they change; ask again after, and only the chunks that changed are made again.
+// Free it with `ruin_model3d_free`. Null on a failure.
+//
+// Safety:
+// `voxels` is null or live.
+RuinModel3d *ruin_voxels_model(RuinVoxels *voxels);
 
 // render --------------------------------------------------------------------------------------------------------------
 //

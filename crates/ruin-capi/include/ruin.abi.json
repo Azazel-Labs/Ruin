@@ -9646,7 +9646,7 @@
   },
   {
    "name": "views3d",
-   "docs": "3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,\nsectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a\ncamera with `ruin_view3d_set_camera`, then record a frame's shapes between `ruin_view3d_begin` and\n`ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the\nlast repaints nothing.",
+   "docs": "3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,\nsectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a\ncamera with `ruin_view3d_set_camera`, then record a frame's shapes between `ruin_view3d_begin` and\n`ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the\nlast repaints nothing. What doesn't change from frame to frame is kept as a model instead (`ruin_model3d_begin`),\nand terrain is a mesh (`ruin_mesh3d_new`) or voxels (`ruin_voxels_new`).",
    "items": [
     {
      "kind": "constant",
@@ -9997,6 +9997,16 @@
     },
     {
      "kind": "function",
+     "name": "ruin_view3d_least_width",
+     "docs": "Draws the lines added after it no thinner than `px` pixels, however far off they are: a width in scene units\n(`RUIN_LENGTH3D_WORLD`) shrinks with distance down to that, so a road is as wide as its lanes from near by and still\na line from high above. It starts at 0 each frame. A width that isn't finite, or is under 0, returns\n`RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "px", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_view3d_text",
      "docs": "Adds the `len` bytes of UTF-8 `text` (`RUIN_NUL` up to its NUL) at `at`, set in the\nview element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,\nthe first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in\nit, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the\nground). A click anywhere in its box picks it. Text that isn't UTF-8 returns `RUIN_ERROR_UTF8`, and a unit out\nof range `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `text` points to `len` readable bytes, or is null when `len` is 0.",
      "params": [
@@ -10083,6 +10093,41 @@
     },
     {
      "kind": "function",
+     "name": "ruin_view3d_ray",
+     "docs": "Writes to `out_from` and `out_way` the ray of 3D view `node` under point (`x`, `y`) (in target pixels, as input is):\nthe camera's eye, and the way from it through the point, a unit long, both in the scene's units. It's what a pointer\nis over where there's no shape to pick: where on the ground a click lands (`ruin_voxels_hit`), or where a drag\ncrosses a plane. A node that isn't a 3D view, or isn't laid out yet, returns `RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live; `out_from` and `out_way` are null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "x", "type": "f32"},
+      {"name": "y", "type": "f32"},
+      {"name": "out_from", "type": {"pointer": "RuinVec3"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "out_way", "type": {"pointer": "RuinVec3"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_set_samples",
+     "docs": "Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to\nwhat the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost memory\nand time. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "samples", "type": "u32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_samples3d",
+     "docs": "Draws the document's 3D views with `samples` samples a pixel, as `ruin_view3d_set_samples` takes them, unless a view\nsays otherwise. It starts at 1.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "samples", "type": "u32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_view3d_pin",
      "docs": "Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor\n(`anchor_x`, `anchor_y`, shares of its border box: 0.5, 1 is the middle of its bottom edge) is where the point\nis seen. The label should be an absolutely positioned child of the view; a point behind the camera puts it\njust off the view's top left corner, which `overflow: clip` on the view hides.\n\n# Safety\n`doc` is null or live.",
      "params": [
@@ -10092,6 +10137,28 @@
       {"name": "point", "type": "RuinVec3"},
       {"name": "anchor_x", "type": "f32"},
       {"name": "anchor_y", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_rank_pin",
+     "docs": "Has pinned label `label` make room for the others pinned in its view, as the names on a map do: it's\n`:state(crowded)` while its box, with `room` CSS pixels more on every side, is over that of a label with a higher\n`rank` that's shown, and the page's CSS says what that does (`opacity: 0`, say). Labels without a rank take no part.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "label", "type": "RuinNode"},
+      {"name": "rank", "type": "i32"},
+      {"name": "room", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_unrank_pin",
+     "docs": "Takes `label`'s rank away (`ruin_view3d_rank_pin`): it's shown whatever is under it.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "label", "type": "RuinNode"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -10137,7 +10204,7 @@
   },
   {
    "name": "scenes3d",
-   "docs": "Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again\neach frame between `ruin_view3d_begin` and `ruin_view3d_end`. Each node is a group or a shape\n(`RuinShape3d`), placed by its transform in its parent's space, with a name, classes and properties written\nas CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, \"stroke-width\", RUIN_NUL,\n\"2px\", RUIN_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view\nat each update it changed; what `ruin_view3d_begin` records in a view with a scene is drawn over it.\n\nThe view's pointer events go to the node under the pointer, as `RUIN_EVENT_SCENE` events in the event log:\na press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has\nvalues of its own while a pointer is on it or presses it (`RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`).\n\nNodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of\nthe scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.",
+   "docs": "Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again\neach frame between `ruin_view3d_begin` and `ruin_view3d_end`. Each node is a group or a shape\n(`RuinShape3d`), placed by its transform in its parent's space, with a name, classes and properties written\nas CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, \"stroke-width\", RUIN_NUL,\n\"2px\", RUIN_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view\nat each update it changed; what `ruin_view3d_begin` records in a view with a scene is drawn over it.\n\nThe view's pointer events go to the node under the pointer, as `RUIN_EVENT_SCENE` events in the event log:\na press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has\nvalues of its own while a pointer is on it or presses it (`RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`).\n\nNodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of\nthe scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.\n\nMeshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.",
    "items": [
     {
      "kind": "constant",
@@ -10622,6 +10689,409 @@
      "type": "u32",
      "in_c": false,
      "constants": ["RUIN_SCENE_HOVERED", "RUIN_SCENE_PRESSED"]
+    }
+   ]
+  },
+  {
+   "name": "models3d",
+   "docs": "Meshes and models: triangles, and drawings kept to draw again. A 3D view records its shapes afresh each frame, which\nis cheap for a gizmo and dear for a town. A mesh (`ruin_mesh3d_new`) is triangles handed over once, and a model\n(`ruin_model3d_begin`) is any shapes recorded once, drawn from then on for the cost of a line, wherever it's put, in\nas many views and documents as want it.\n\n```c\nRuinMesh3d *hills = ruin_mesh3d_new(&data);\nruin_model3d_begin(doc, view);              // the ruin_view3d_ shapes go to the model until it's ended\nruin_view3d_style(doc, white);\nruin_view3d_mesh(doc, hills);\nRuinModel3d *tile = ruin_model3d_end(doc);\nruin_mesh3d_free(hills);                    // the model keeps what it draws\n// Each frame:\nruin_view3d_begin(doc, view);\nruin_view3d_model(doc, tile, where, 1.0f);\nruin_view3d_end(doc, NULL);\n```\n\nNeither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what\nalready draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.\n\nThe scene's axes are right-handed, y up. A left-handed, y-up engine (Unity) gives (x, y, -z) for its points, normals\nand places, and (-x, -y, z, w) for its quaternions. A left-handed, z-up one (Unreal) gives (y, z, -x) and\n(-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs\nno change.",
+   "items": [
+    {
+     "kind": "handle",
+     "name": "RuinMesh3d",
+     "docs": "Triangles, kept to draw. Any thread may use it, and several at once.",
+     "free": "ruin_mesh3d_free",
+     "threads": "any"
+    },
+    {
+     "kind": "handle",
+     "name": "RuinModel3d",
+     "docs": "A drawing, kept to draw again. Any thread may use it, and several at once.",
+     "free": "ruin_model3d_free",
+     "threads": "any"
+    },
+    {
+     "kind": "struct",
+     "name": "RuinMeshData3d",
+     "docs": "What a mesh is made of (`ruin_mesh3d_new`), read during the call. `points` holds `point_count` points, and `indices`\n`index_count` numbers of them, three a triangle. `colors`, one a point (straight-alpha RGBA8, red in the low byte),\nare blended between them and tinted by the fill it's drawn with; null is white. `normals`, one a point, have it lit\nby the light; with null it's drawn in its plain colors. `matte` leaves the light's highlight out, as earth, cloth and\nplaster have none.",
+     "size": {"64": 56, "32": 28},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "point_count",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0}
+      },
+      {"name": "point_count", "type": "usize", "is": "count", "of": ["points"], "offset": {"64": 8, "32": 4}},
+      {
+       "name": "indices",
+       "type": {"pointer": "u32", "const": true},
+       "is": "array",
+       "count": "index_count",
+       "null": "empty",
+       "offset": {"64": 16, "32": 8}
+      },
+      {"name": "index_count", "type": "usize", "is": "count", "of": ["indices"], "offset": {"64": 24, "32": 12}},
+      {
+       "name": "colors",
+       "type": {"pointer": "u32", "const": true},
+       "is": "value",
+       "null": "none",
+       "offset": {"64": 32, "32": 16}
+      },
+      {
+       "name": "normals",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "value",
+       "null": "none",
+       "offset": {"64": 40, "32": 20}
+      },
+      {"name": "matte", "type": "bool", "offset": {"64": 48, "32": 24}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinModelInfo3d",
+     "docs": "What's in a model: the box round it, from `min` to `max` (`min` over `max` when it draws nothing), and how many\nbytes its geometry takes, in memory and again on a GPU that draws it.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "min", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
+      {"name": "max", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
+      {"name": "bytes", "type": "u64", "offset": {"64": 24, "32": 24}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_mesh3d_new",
+     "docs": "Makes a mesh of the triangles in `data`, copying them. An `index_count` that isn't three a triangle, or an index past\nthe last point, fails with `RUIN_ERROR_RANGE`; a triangle with a point that isn't finite is left out. Free it with\n`ruin_mesh3d_free`. Null on a failure.\n\n# Safety\n`data` is null or points to a mesh's data whose arrays are readable as it says.",
+     "params": [
+      {
+       "name": "data",
+       "type": {"pointer": "RuinMeshData3d", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
+     ],
+     "returns": {"type": {"pointer": "RuinMesh3d"}, "is": "handle", "free": "ruin_mesh3d_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_mesh3d_free",
+     "docs": "Frees a mesh. Null does nothing. What draws it goes on drawing it.\n\n# Safety\n`mesh` is null or a mesh from this library that isn't used again.",
+     "params": [{"name": "mesh", "type": {"pointer": "RuinMesh3d"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_mesh",
+     "docs": "Adds a mesh to what's being recorded, its colors tinted by the style's fill (white leaves them as they are; without\na fill it draws nothing) and lit by `ruin_view3d_light` where it has normals. An opaque one hides what's behind it,\nas a block does. It has no stroke.\n\n# Safety\n`doc` is null or live; `mesh` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "mesh", "type": {"pointer": "RuinMesh3d", "const": true}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model3d_begin",
+     "docs": "Starts recording a model: the shapes the `ruin_view3d_` functions add go to it, in the starting style, until\n`ruin_model3d_end`, and what was being recorded goes on after that where it was. Its text is set in the font of\nelement `node`, which needn't be a 3D view. Models may hold others.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model3d_end",
+     "docs": "Ends the model `ruin_model3d_begin` started, and returns it: free it with `ruin_model3d_free`. Null on a failure,\nwith `RUIN_ERROR_STATE` when none is being recorded.\n\n# Safety\n`doc` is null or live.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": {"pointer": "RuinModel3d"}, "is": "handle", "free": "ruin_model3d_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model3d_free",
+     "docs": "Frees a model. Null does nothing. What draws it goes on drawing it, and its memory goes when nothing does.\n\n# Safety\n`model` is null or a model from this library that isn't used again.",
+     "params": [{"name": "model", "type": {"pointer": "RuinModel3d"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model3d_info",
+     "docs": "Writes what's in `model` to `out`.\n\n# Safety\n`model` is null or live; `out` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel3d", "const": true}, "is": "handle", "null": "refused"},
+      {"name": "out", "type": {"pointer": "RuinModelInfo3d"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_model",
+     "docs": "Adds `model` to what's being recorded, in the colors it was recorded in, placed by `transform` (scaled, turned, then\nmoved) and faded to `opacity`, from 0 to 1. The light stays where it is as the model turns. With the style's pick id\nit's picked whole; with 0, its shapes are picked by the ids they were recorded with. A scale that mirrors leaves it\nunmirrored, and one of 0 on an axis flattens it. A transform or an opacity that isn't finite returns\n`RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `model` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "model", "type": {"pointer": "RuinModel3d", "const": true}, "is": "handle", "null": "refused"},
+      {"name": "transform", "type": "RuinTransform3d"},
+      {"name": "opacity", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_scene_add_mesh",
+     "docs": "Adds a node that draws `mesh` to 3D view `view`'s scene, as `ruin_scene_add` adds a shape: its material's `fill`\ntints it, and the scene's light lights it.\n\n# Safety\n`doc` is null or live; `mesh` is null or live; `out_node` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "view", "type": "RuinNode"},
+      {"name": "parent", "type": "u64"},
+      {"name": "mesh", "type": {"pointer": "RuinMesh3d", "const": true}, "is": "handle", "null": "refused"},
+      {"name": "out_node", "type": {"pointer": "u64"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_scene_add_model",
+     "docs": "Adds a node that draws `model` to 3D view `view`'s scene, as `ruin_scene_add` adds a shape. It's in its own colors\nand light, `opacity` fades it, and it's picked whole, as its node.\n\n# Safety\n`doc` is null or live; `model` is null or live; `out_node` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "view", "type": "RuinNode"},
+      {"name": "parent", "type": "u64"},
+      {"name": "model", "type": {"pointer": "RuinModel3d", "const": true}, "is": "handle", "null": "refused"},
+      {"name": "out_node", "type": {"pointer": "u64"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_scene_set_mesh",
+     "docs": "Makes node `node` of 3D view `view`'s scene draw `mesh`, as `ruin_scene_set_shape` gives it a shape: terrain made again.\n\n# Safety\n`doc` is null or live; `mesh` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "view", "type": "RuinNode"},
+      {"name": "node", "type": "u64"},
+      {"name": "mesh", "type": {"pointer": "RuinMesh3d", "const": true}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_scene_set_model",
+     "docs": "Makes node `node` of 3D view `view`'s scene draw `model`, as `ruin_scene_set_shape` gives it a shape: another level of detail, or voxels that were dug.\n\n# Safety\n`doc` is null or live; `model` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "view", "type": "RuinNode"},
+      {"name": "node", "type": "u64"},
+      {"name": "model", "type": {"pointer": "RuinModel3d", "const": true}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
+   "name": "voxels3d",
+   "docs": "Voxel terrain: ground with caves and overhangs that can be dug into and built on. A `RuinVoxels` is a box of cells\nwith, at each of their corners, how deep inside the solid that point is (over 0 inside, under 0 in the air) and what\ncolor it is there. Ruin finds the surface between them by marching cubes, smooth however coarse the cells are, and\nkeeps it in chunks, so an edit makes and sends only the part it touched.\n\n```c\nRuinVoxelBox3d all = {{0, 0, 0}, {97, 33, 97}};          // a corner more than cells each way\nRuinVoxels *ground = ruin_voxels_new(&grid);             // 96 by 32 by 96 cells\nruin_voxels_write(ground, all, depths, colors, 97 * 33 * 97); // x fastest, then y, then z\n// Each frame, between ruin_view3d_begin and _end:\nruin_view3d_voxels(doc, ground, where, 1.0f);\n// A click digs where it lands:\nruin_view3d_ray(doc, view, x, y, &eye, &way);\nruin_voxels_hit(ground, eye, way, &hit);\nif (hit.hit) ruin_voxels_dig(ground, hit.at, 4.0f);\n```\n\nVoxels aren't a document's: any thread may work on them, one at a time, and any document's views draw them.",
+   "items": [
+    {
+     "kind": "handle",
+     "name": "RuinVoxels",
+     "docs": "Terrain made of voxels.",
+     "free": "ruin_voxels_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "struct",
+     "name": "RuinVoxelGrid3d",
+     "docs": "The cells a `RuinVoxels` has (`ruin_voxels_new`): `cells` across (x), high (y) and deep (z), each `cell` scene units\nwide, the least corner of them all at `origin`. With `walls`, it's closed where its box cuts through the solid, as a\nblock of ground shows its layers; without, it's open there, for boxes set side by side, which meet with no gap where\nthey hold the same.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "cells", "type": {"array": "u32", "length": 3}, "offset": {"64": 0, "32": 0}},
+      {"name": "cell", "type": "f32", "offset": {"64": 12, "32": 12}},
+      {"name": "origin", "type": "RuinVec3", "offset": {"64": 16, "32": 16}},
+      {"name": "walls", "type": "bool", "offset": {"64": 28, "32": 28}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinVoxelBox3d",
+     "docs": "Some of a `RuinVoxels`' corners: `size` of them along x, y and z from corner `first`. There's a corner more along each\naxis than there are cells.",
+     "size": {"64": 24, "32": 24},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "first", "type": {"array": "u32", "length": 3}, "offset": {"64": 0, "32": 0}},
+      {"name": "size", "type": {"array": "u32", "length": 3}, "offset": {"64": 12, "32": 12}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinVoxelHit3d",
+     "docs": "Where a ray meets voxels (`ruin_voxels_hit`): whether it does, and then the point, the way the surface faces there, a\nunit long, and how far along the ray it is, in lengths of its direction.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "hit", "type": "bool", "offset": {"64": 0, "32": 0}},
+      {"name": "at", "type": "RuinVec3", "offset": {"64": 4, "32": 4}},
+      {"name": "normal", "type": "RuinVec3", "offset": {"64": 16, "32": 16}},
+      {"name": "far", "type": "f32", "offset": {"64": 28, "32": 28}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_new",
+     "docs": "Makes voxels with the cells `grid` says, all air. No cells along an axis, a cell that isn't wider than 0, an origin\nthat isn't finite, or more than 2^28 corners fail with `RUIN_ERROR_RANGE`. Each corner takes 8 bytes. Free them with\n`ruin_voxels_free`. Null on a failure.\n\n# Safety\n`grid` is null or points to a readable struct.",
+     "params": [
+      {
+       "name": "grid",
+       "type": {"pointer": "RuinVoxelGrid3d", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
+     ],
+     "returns": {"type": {"pointer": "RuinVoxels"}, "is": "handle", "free": "ruin_voxels_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_free",
+     "docs": "Frees voxels. Null does nothing. A view goes on drawing them as they were.\n\n# Safety\n`voxels` is null or voxels from this library that aren't used again.",
+     "params": [{"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_write",
+     "docs": "Sets the corners in `corners`: `depths` has how deep inside the solid each is, in scene units, over 0 inside and under\n0 in the air, and `colors` its color there (RGBA8, red in the low byte; it's drawn opaque), or is null to leave them\nas they are. Both are in order along x first, then y, then z. The depths needn't be exact: what counts is where they\npass 0, and that they change evenly there, so give what's just outside the surface one too. Only the chunks round the\ncorners that changed are made again. Corners there aren't, or a `count` that isn't how many `corners` has, return\n`RUIN_ERROR_RANGE`.\n\n# Safety\n`voxels` is null or live; `depths` holds `count` numbers, and `colors` is null or holds as many.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "corners", "type": "RuinVoxelBox3d"},
+      {
+       "name": "depths",
+       "type": {"pointer": "f32", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {
+       "name": "colors",
+       "type": {"pointer": "u32", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "none"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["depths", "colors"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_read",
+     "docs": "Reads the corners in `corners` into `out_depths` and `out_colors`, in the order `ruin_voxels_write` takes them: to\nsave them, or to change them and write them back. Either may be null. Corners there aren't, or a `count` that isn't how\nmany `corners` has, return `RUIN_ERROR_RANGE`.\n\n# Safety\n`voxels` is null or live; `out_depths` and `out_colors` are null or have room for `count` numbers.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "corners", "type": "RuinVoxelBox3d"},
+      {
+       "name": "out_depths",
+       "type": {"pointer": "f32"},
+       "is": "array",
+       "count": "count",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {
+       "name": "out_colors",
+       "type": {"pointer": "u32"},
+       "is": "array",
+       "count": "count",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["out_depths", "out_colors"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_dig",
+     "docs": "Takes the ball `radius` round `center` away. A ball that isn't finite, or has no size, returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`voxels` is null or live.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "center", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_build",
+     "docs": "Adds the ball `radius` round `center`, in `color` (RGBA8, red in the low byte). What's solid already keeps its color.\nA ball that isn't finite, or has no size, returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`voxels` is null or live.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "center", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"},
+      {"name": "color", "type": "u32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_smooth",
+     "docs": "Wears down the bumps in the ball `radius` round `center` by `share`, held to 0 to 1, the most in its middle. A ball\nthat isn't finite, or has no size, or a share that isn't a number, returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`voxels` is null or live.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "center", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"},
+      {"name": "share", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_at",
+     "docs": "Writes to `out_depth` how deep inside the solid `point` is, blended between the corners round it (under 0 in the air),\nand to `out_color` the color of the nearest solid one: for what mustn't walk into a wall. A point outside the cells\nreturns `RUIN_ERROR_RANGE`.\n\n# Safety\n`voxels` is null or live; `out_depth` and `out_color` are null or writable.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "point", "type": "RuinVec3"},
+      {"name": "out_depth", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "out_color", "type": {"pointer": "u32"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_hit",
+     "docs": "Writes to `out` where a ray from `from` toward `way` first meets the surface or the walls: what a click is on\n(`ruin_view3d_ray` gives its ray), how high the ground is under something, what a shot hits. The ray is in the\nvoxels' own space: when they're drawn moved, turned or scaled, it's to be taken back through that first.\n\n# Safety\n`voxels` is null or live; `out` is null or writable.",
+     "params": [
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "from", "type": "RuinVec3"},
+      {"name": "way", "type": "RuinVec3"},
+      {"name": "out", "type": {"pointer": "RuinVoxelHit3d"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_voxels",
+     "docs": "Adds `voxels` as they are now to what's being recorded, in their own colors, placed and faded as `ruin_view3d_model`\ndoes a model and picked by the style's pick id. They're lit by `ruin_view3d_light`: keep it still, as a new one makes\nevery chunk again.\n\n# Safety\n`doc` and `voxels` are null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"},
+      {"name": "transform", "type": "RuinTransform3d"},
+      {"name": "opacity", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_voxels_model",
+     "docs": "`voxels` as a model, lit by the light views start with: for a scene (`ruin_scene_add_model`), or for another thread to\ndraw. It stays as they are now when they change; ask again after, and only the chunks that changed are made again.\nFree it with `ruin_model3d_free`. Null on a failure.\n\n# Safety\n`voxels` is null or live.",
+     "params": [{"name": "voxels", "type": {"pointer": "RuinVoxels"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": {"pointer": "RuinModel3d"}, "is": "handle", "free": "ruin_model3d_free", "failure": null}
     }
    ]
   },
