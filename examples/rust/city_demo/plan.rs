@@ -57,7 +57,7 @@ const fn town(name: &'static str, at: P, turn: f32, reach: f32) -> Quarter {
 }
 
 /// The quarters of Saltmere, then the island's towns.
-pub const QUARTERS: [Quarter; 37] = [
+pub const QUARTERS: [Quarter; 32] = [
     quarter("Glass Quarter", [136.0, 26.0], 6.0, [9.0, 6.6], Kind::Center),
     quarter("Exchange", [128.0, -24.0], 6.0, [9.0, 6.6], Kind::Center),
     quarter("Mercer Park", [92.0, 2.0], 6.0, [12.0, 12.0], Kind::Park),
@@ -68,22 +68,12 @@ pub const QUARTERS: [Quarter; 37] = [
     quarter("Drydock", [306.0, -26.0], -20.0, [14.0, 10.0], Kind::Works),
     quarter("Kestrel Heights", [226.0, -104.0], 20.0, [9.4, 6.2], Kind::Homes),
     quarter("Larkfield", [160.0, -126.0], 11.0, [9.4, 6.2], Kind::Homes),
-    quarter("Easterly", [290.0, -92.0], -9.0, [9.4, 6.2], Kind::Homes),
-    quarter("Headland", [352.0, -46.0], 30.0, [9.4, 6.4], Kind::Homes),
     quarter("Millrace", [74.0, 42.0], -8.0, [8.0, 5.4], Kind::Mid),
     quarter("Wendside", [112.0, 88.0], 14.0, [8.0, 5.4], Kind::Mid),
     quarter("Southbank", [158.0, 104.0], -18.0, [8.0, 5.4], Kind::Mid),
-    quarter("Brine Street", [196.0, 144.0], 4.0, [7.0, 5.0], Kind::Old),
-    quarter("Halyard Marina", [250.0, 148.0], -5.0, [8.4, 5.6], Kind::Mid),
-    quarter("Lantern Point", [318.0, 150.0], 12.0, [10.0, 7.0], Kind::Resort),
-    quarter("Saint Orsa", [148.0, 156.0], -10.0, [8.8, 5.8], Kind::Homes),
-    quarter("Copper Fields", [206.0, 196.0], 2.0, [9.4, 6.2], Kind::Homes),
-    quarter("Tannery", [92.0, 132.0], 24.0, [9.0, 6.0], Kind::Homes),
-    quarter("Seagrass", [270.0, 194.0], -14.0, [9.4, 6.4], Kind::Homes),
     quarter("Westmoor", [34.0, -8.0], -6.0, [9.4, 6.2], Kind::Homes),
     quarter("Fairview", [52.0, -56.0], 15.0, [9.4, 6.2], Kind::Homes),
     quarter("Tern Lanes", [32.0, 92.0], -20.0, [9.4, 6.2], Kind::Homes),
-    quarter("Orchard Hill", [96.0, -126.0], -14.0, [9.4, 6.2], Kind::Homes),
     town("Fennick", [38.0, -316.0], 12.0, 26.0),
     town("Port Olwen", [-390.0, 122.0], 38.0, 24.0),
     town("Marram", [-62.0, 276.0], -4.0, 28.0),
@@ -93,12 +83,21 @@ pub const QUARTERS: [Quarter; 37] = [
     town("Wickery", [2.0, -188.0], -12.0, 17.0),
     town("Upper Wend", [-34.0, 74.0], 21.0, 13.0),
     town("Ashlow", [44.0, 222.0], 31.0, 15.0),
-    town("Halesfoot", [-128.0, -256.0], 8.0, 14.0),
+    town("Halesfoot", [-104.0, -246.0], 8.0, 14.0),
     town("Stack", [-404.0, -54.0], -24.0, 13.0),
+    town("Halyard", [246.0, 152.0], -5.0, 22.0),
+    Quarter {
+        kind: Kind::Resort,
+        block: [8.4, 6.4],
+        ..town("Lantern Beach", [300.0, 196.0], -14.0, 27.0)
+    },
+    town("Saint Orsa", [150.0, 186.0], -10.0, 17.0),
+    town("Pelican Key", [457.0, 289.0], 42.0, 13.0),
+    town("Holmsay", [-544.0, 84.0], 14.0, 15.0),
 ];
 
 /// How many of [`QUARTERS`] are the city's.
-pub const CITY: usize = 26;
+pub const CITY: usize = 16;
 
 impl Quarter {
     /// The point `u` blocks along and `v` across from its middle, where its streets run: a little bent among houses.
@@ -124,34 +123,38 @@ impl Quarter {
 }
 
 /// What the city's outer quarters reach to.
-pub const BOUNDS: [P; 12] = [
-    [20.0, -112.0],
-    [76.0, -152.0],
-    [168.0, -156.0],
-    [262.0, -134.0],
-    [346.0, -104.0],
-    [396.0, -44.0],
-    [396.0, 110.0],
-    [348.0, 196.0],
-    [270.0, 226.0],
-    [150.0, 222.0],
-    [46.0, 158.0],
-    [4.0, 60.0],
+pub const BOUNDS: [P; 11] = [
+    [28.0, -96.0],
+    [78.0, -136.0],
+    [160.0, -146.0],
+    [236.0, -128.0],
+    [330.0, -70.0],
+    [344.0, 0.0],
+    [300.0, 60.0],
+    [214.0, 124.0],
+    [150.0, 134.0],
+    [60.0, 120.0],
+    [10.0, 50.0],
 ];
 
 /// The highway round the island, over the mouth of the bay, and its branch through the city.
-pub const RING: [P; 30] = [
-    [352.0, 66.0],
-    [356.0, 14.0],
-    [366.0, -46.0],
-    [338.0, -110.0],
+pub const RING: [P; 33] = [
+    [304.0, 164.0],
+    [336.0, 152.0],
+    [349.0, 127.0],
+    [351.0, 98.0],
+    [353.0, 66.0],
+    [355.0, 34.0],
+    [357.0, 2.0],
+    [364.0, -46.0],
+    [336.0, -108.0],
     [270.0, -152.0],
     [190.0, -178.0],
     [120.0, -188.0],
     [60.0, -228.0],
     [-20.0, -256.0],
-    [-90.0, -262.0],
-    [-160.0, -272.0],
+    [-90.0, -268.0],
+    [-151.0, -276.0],
     [-240.0, -300.0],
     [-330.0, -286.0],
     [-396.0, -226.0],
@@ -165,12 +168,10 @@ pub const RING: [P; 30] = [
     [-262.0, 236.0],
     [-196.0, 288.0],
     [-110.0, 272.0],
-    [-30.0, 254.0],
     [40.0, 262.0],
-    [120.0, 262.0],
-    [200.0, 226.0],
-    [290.0, 208.0],
-    [338.0, 130.0],
+    [120.0, 246.0],
+    [190.0, 210.0],
+    [244.0, 180.0],
 ];
 pub const SPUR: [P; 8] = [
     [120.0, -188.0],
@@ -180,38 +181,111 @@ pub const SPUR: [P; 8] = [
     [58.0, 14.0],
     [56.0, 80.0],
     [70.0, 150.0],
-    [120.0, 262.0],
+    [120.0, 246.0],
+];
+
+/// Roads that go where the ground alone wouldn't take one: over the keys, and to the western isle.
+pub const CROSSINGS: [(&str, &[P]); 2] = [
+    (
+        "Overseas Road",
+        &[
+            [336.0, 152.0],
+            [353.0, 180.0],
+            [374.0, 210.0],
+            [404.0, 240.0],
+            [430.0, 266.0],
+            [457.0, 289.0],
+            [484.0, 313.0],
+            [508.0, 334.0],
+            [534.0, 360.0],
+            [560.0, 386.0],
+        ],
+    ),
+    (
+        "Holm Road",
+        &[
+            [-352.0, 134.0],
+            [-390.0, 122.0],
+            [-424.0, 111.0],
+            [-462.0, 98.0],
+            [-500.0, 88.0],
+            [-544.0, 84.0],
+        ],
+    ),
+];
+
+/// How a bridge is built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// Hung from cables over two towers.
+    Hung,
+    /// On one stone arch.
+    Arch,
+    /// Held by straight cables from its pylons.
+    Stayed,
+    /// Low, on piers.
+    Causeway,
+}
+
+/// A bridge worth a name: a point it goes over, and how far its middle rises over its ends.
+pub struct Bridge {
+    pub at: P,
+    pub style: Style,
+    pub high: f32,
+}
+
+pub const BRIDGES: [Bridge; 3] = [
+    Bridge {
+        at: [353.0, 66.0],
+        style: Style::Hung,
+        high: 5.0,
+    },
+    Bridge {
+        at: [-151.0, -276.0],
+        style: Style::Arch,
+        high: 1.2,
+    },
+    Bridge {
+        at: [-462.0, 98.0],
+        style: Style::Stayed,
+        high: 3.6,
+    },
 ];
 
 /// The country roads: from and to where.
-pub const LINKS: [(P, P); 27] = [
+pub const LINKS: [(P, P); 32] = [
     ([38.0, -316.0], [60.0, -228.0]),
     ([38.0, -316.0], [190.0, -178.0]),
     ([2.0, -188.0], [-20.0, -256.0]),
     ([2.0, -188.0], [52.0, -100.0]),
-    ([-128.0, -256.0], [2.0, -188.0]),
+    ([-104.0, -246.0], [2.0, -188.0]),
     ([326.0, -240.0], [270.0, -152.0]),
-    ([326.0, -240.0], [410.0, -130.0]),
-    ([410.0, -130.0], [366.0, -46.0]),
+    ([326.0, -240.0], [394.0, -112.0]),
+    ([394.0, -112.0], [364.0, -46.0]),
     ([-116.0, 52.0], [-34.0, 74.0]),
     ([-34.0, 74.0], [12.0, 66.0]),
     ([-116.0, 52.0], [-318.0, 76.0]),
-    ([-390.0, 122.0], [-352.0, 134.0]),
     ([-404.0, -54.0], [-394.0, -84.0]),
     ([-404.0, -54.0], [-372.0, -24.0]),
-    ([-62.0, 276.0], [-30.0, 254.0]),
+    ([-62.0, 276.0], [-30.0, 266.0]),
     ([-62.0, 276.0], [-236.0, 262.0]),
     ([44.0, 222.0], [40.0, 262.0]),
     ([44.0, 222.0], [-34.0, 74.0]),
     ([30.0, 400.0], [40.0, 262.0]),
-    ([44.0, 222.0], [56.0, 150.0]),
+    ([44.0, 222.0], [56.0, 118.0]),
     ([-236.0, 262.0], [-116.0, 52.0]),
     ([-116.0, 52.0], [-92.0, -30.0]),
     ([-92.0, -30.0], [2.0, -188.0]),
     ([-92.0, -30.0], [6.0, -20.0]),
-    ([-128.0, -256.0], [-92.0, -30.0]),
+    ([-104.0, -246.0], [-92.0, -30.0]),
     ([-330.0, -250.0], [-372.0, -24.0]),
     ([-262.0, 236.0], [-390.0, 122.0]),
+    ([-104.0, -246.0], [-90.0, -268.0]),
+    ([150.0, 186.0], [120.0, 246.0]),
+    ([150.0, 186.0], [112.0, 118.0]),
+    ([150.0, 186.0], [246.0, 152.0]),
+    ([246.0, 152.0], [244.0, 180.0]),
+    ([300.0, 196.0], [304.0, 164.0]),
 ];
 
 /// The words streets are named from.

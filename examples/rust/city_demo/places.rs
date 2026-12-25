@@ -38,7 +38,7 @@ const fn place(sort: usize, name: &'static str, at: P, about: &'static str) -> P
     Place { name, sort, at, about }
 }
 
-pub const PLACES: [Place; 48] = [
+pub const PLACES: [Place; 55] = [
     place(
         0,
         "Paper Trail",
@@ -75,17 +75,17 @@ pub const PLACES: [Place; 48] = [
     place(
         1,
         "The Surveyor's Bet",
-        [-128.0, -254.0],
+        [-106.0, -244.0],
         "The top of the Stacks, by road, in one go.",
     ),
     place(2, "Harbor Loft", [184.0, -36.0], "Your place over the chandler's."),
     place(2, "Boathouse", [-122.0, 44.0], "Quiet, damp, and nobody knows."),
-    place(2, "Room Nine", [322.0, 156.0], "Weekly rates, sea view, no names."),
+    place(2, "Room Nine", [298.0, 188.0], "Weekly rates, sea view, no names."),
     place(3, "Kettle & Crab", [189.0, -46.0], "Chowder until it runs out."),
     place(3, "Mill Café", [78.0, 38.0], "Second cup's free on market days."),
     place(3, "The Tilting Table", [168.0, 100.0], "Order anything but the eel."),
-    place(3, "Brine Street Fry", [201.0, 140.0], "Open late, loud, worth it."),
-    place(3, "Orsa's", [150.0, 150.0], "Everyone's grandmother cooks here."),
+    place(3, "Brine Street Fry", [252.0, 160.0], "Open late, loud, worth it."),
+    place(3, "Orsa's", [154.0, 182.0], "Everyone's grandmother cooks here."),
     place(3, "Last Orders", [-60.0, 280.0], "Marram's only bar with a view."),
     place(3, "Wickery Arms", [4.0, -186.0], "Pies, and a fire in winter."),
     place(
@@ -97,7 +97,7 @@ pub const PLACES: [Place; 48] = [
     place(
         4,
         "Brine Street Market",
-        [192.0, 150.0],
+        [240.0, 158.0],
         "If it's lost, it's for sale here.",
     ),
     place(
@@ -119,12 +119,12 @@ pub const PLACES: [Place; 48] = [
     place(
         5,
         "Ring Road Services",
-        [118.0, 254.0],
+        [122.0, 247.5],
         "The last fuel before the west.",
     ),
     place(5, "Lakeside Garage", [-110.0, 58.0], "Tow truck on call."),
-    place(5, "Tern Lanes Fuel", [36.0, 88.0], "Air's free."),
-    place(6, "Saint Orsa General", [142.0, 160.0], "The island's biggest."),
+    place(5, "Tern Lanes Fuel", [38.0, 86.0], "Air's free."),
+    place(6, "Saint Orsa General", [144.0, 190.0], "The island's biggest."),
     place(6, "Northgate Clinic", [101.0, -73.0], "Walk in, or be carried."),
     place(
         6,
@@ -147,8 +147,20 @@ pub const PLACES: [Place; 48] = [
     place(8, "Spit Light", [32.0, 404.0], "Lit since the wreck of the Dunlin."),
     place(8, "Stackhead", [-300.0, -190.0], "The top of the island."),
     place(8, "Hallow Water", [-92.0, 26.0], "Deeper than anyone's measured."),
+    place(
+        5,
+        "Last Chance Fuel",
+        [322.0, -230.0],
+        "It really is, if you're going into the red.",
+    ),
+    place(7, "Kestrel Field", [394.0, -110.0], "Two flights a day, wind allowing."),
     place(8, "Drowned Bell", [390.0, 48.0], "You can hear it at low tide."),
-    place(8, "Bay Bridge", [354.0, 60.0], "The whole city, from the middle."),
+    place(8, "The Gate", [353.0, 66.0], "The whole city, from the middle."),
+    place(8, "Skald Arch", [-151.0, -276.0], "One arch, and a long way down."),
+    place(8, "Holm Crossing", [-462.0, 98.0], "Closed when the wind sings in it."),
+    place(8, "The Kilns", [286.0, -206.0], "Red rock, and no shade at all."),
+    place(8, "The Big Wheel", [312.0, 212.0], "Best at dusk."),
+    place(8, "Last Light", [564.0, 388.0], "Where the road runs out."),
     place(
         8,
         "Ashlow Stones",
@@ -160,20 +172,27 @@ pub const PLACES: [Place; 48] = [
 ];
 
 /// A stretch of country or water: its name, where the name's laid, and its class on the page.
-pub const REGIONS: [(&str, P, &str); 13] = [
-    ("Saltmere", [150.0, -8.0], "city-name"),
+pub const REGIONS: [(&str, P, &str); 20] = [
+    ("Saltmere", [150.0, -34.0], "city-name"),
     ("The Stacks", [-262.0, -150.0], "region"),
     ("Hallow Fells", [-180.0, 118.0], "region"),
-    ("Kestrel Head", [330.0, -176.0], "region"),
+    ("The Redlands", [292.0, -196.0], "region"),
+    ("Kestrel Head", [420.0, -160.0], "region"),
+    ("Halden Wood", [-356.0, 186.0], "region"),
+    ("Skerry Fen", [-164.0, 348.0], "region"),
+    ("Orsa Vale", [118.0, 206.0], "region"),
+    ("Lantern Keys", [494.0, 296.0], "region"),
+    ("Cinder Isle", [196.0, -376.0], "region"),
     ("The Levels", [-36.0, -90.0], "region"),
-    ("Marram Shore", [-130.0, 226.0], "region"),
+    ("Marram Down", [-130.0, 206.0], "region"),
     ("The Spit", [36.0, 352.0], "region"),
     ("Gull Bay", [252.0, 50.0], "water"),
     ("Hallow Water", [-92.0, 12.0], "water small"),
-    ("Northern Sound", [-120.0, -420.0], "water"),
+    ("Northern Sound", [-60.0, -430.0], "water"),
     ("Saint Orsa's Sea", [250.0, 380.0], "water"),
-    ("The Westerly", [-540.0, -60.0], "water"),
-    ("Outer Holms", [-498.0, 84.0], "water small"),
+    ("The Westerly", [-540.0, -90.0], "water"),
+    ("Outer Holms", [-546.0, 56.0], "region"),
+    ("Skald Fjord", [-150.0, -300.0], "water small"),
 ];
 
 /// Where the player's car starts.

@@ -9,6 +9,7 @@ use super::land::{P, dist};
 use super::nav::{Route, spoken};
 use super::places::{PLACES, REGIONS, SORTS};
 use super::plan::{CITY, Kind, QUARTERS};
+use super::regions::climate;
 use super::tiles::World;
 use super::view::Look;
 
@@ -61,7 +62,8 @@ pub fn district(world: &World, at: P) -> &'static str {
     if let Some(q) = world.quarter_at(at) {
         return QUARTERS[q].name;
     }
-    let sea = world.land.shore(at) < 0.0;
+    // The marsh's channels are the marsh's.
+    let sea = world.land.shore(at) < 0.0 && climate(at).fen < 0.5;
     (REGIONS.iter())
         .filter(|r| r.2 != "city-name" && r.2.starts_with("water") == sea)
         .min_by(|a, b| dist(a.1, at).total_cmp(&dist(b.1, at)))
@@ -75,9 +77,8 @@ pub fn ground(world: &World, at: P) -> &'static str {
         Some(q) if q >= CITY => "Town",
         Some(q) if QUARTERS[q].kind == Kind::Park => "City park",
         Some(_) => "City of Saltmere",
-        None if world.land.shore(at) < 0.0 => "Open water",
-        None if h > 24.0 => "High ground",
-        None => "Countryside",
+        None if world.land.shore(at) < 0.0 && climate(at).fen < 0.5 => "Open water",
+        None => climate(at).name(h),
     }
 }
 
@@ -138,7 +139,7 @@ fn clear(doc: &mut Document, node: NodeId) {
 
 impl Labels {
     /// Puts the names and icons on `map`, and the legend's rows on the page.
-    pub fn new(doc: &mut Document, map: Option<NodeId>, car: P) -> Labels {
+    pub fn new(doc: &mut Document, map: Option<NodeId>, world: &World, car: P) -> Labels {
         let mut labels = Labels {
             pins: Vec::new(),
             icons: Vec::new(),
@@ -210,7 +211,12 @@ impl Labels {
         let first = labels.pins.len().saturating_sub(PLACES.len());
         for (label, p) in labels.pins[first..].iter_mut().zip(&PLACES) {
             label.sort = Some(p.sort);
-            label.up = 1.2;
+            // One on a bridge stands on its deck.
+            let deck = (world.roads.spans.iter().flat_map(|s| &s.points))
+                .filter(|b| dist([b[0], b[2]], p.at) < 3.0)
+                .map(|b| b[1] - world.land.height(p.at).max(0.0))
+                .fold(0.0, f32::max);
+            label.up = 1.2 + deck;
             labels.icons.push(label.node);
         }
         // A town's name is under it, clear of the icon of what's in its middle.

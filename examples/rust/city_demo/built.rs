@@ -6,9 +6,11 @@ use std::f32::consts::TAU;
 use ruin::view3d::{Color, Model3d, Vec3};
 
 use super::land::{P, dist, hash, lerp, noise, step, to_lake, to_line};
+use super::marks::Beam;
 use super::plan::{Kind, QUARTERS};
-use super::roads::Class;
-use super::tiles::{Sheet, World, color, mix, times, woods};
+use super::regions::{climate, to_runway};
+use super::roads::Way;
+use super::tiles::{Sheet, World, color, field, mix, orchard, times, woods};
 use super::town::{Part, SQUARE};
 
 /// The way to the sun: the west, a little south, so the walls a map tilted from the south shows aren't in the dark.
@@ -19,7 +21,7 @@ const FLOOR: f32 = 0.42;
 /// The models of a square of [`SQUARE`] units.
 pub struct Square {
     pub solid: Model3d,
-    pub shadows: Model3d,
+    pub shadows: Option<Model3d>,
     pub windows: Option<Model3d>,
 }
 
@@ -165,6 +167,70 @@ impl Sheet {
         }
     }
 
+    /// A palm at `at`, its foot at `y`: a trunk, and leaves that hang from its top.
+    fn palm(&mut self, at: P, y: f32, high: f32, turn: f32) {
+        let trunk = color(0x9a8262);
+        let lean = [at[0] + 0.16 * turn.cos(), at[1] + 0.16 * turn.sin()];
+        for (dx, dz) in [(0.05, 0.0), (0.0, 0.05)] {
+            self.quad(
+                [
+                    [at[0] - dx, y, at[1] - dz],
+                    [at[0] + dx, y, at[1] + dz],
+                    [lean[0] + dx, y + high, lean[1] + dz],
+                    [lean[0] - dx, y + high, lean[1] - dz],
+                ],
+                [times(trunk, 0.7), times(trunk, 0.7), trunk, trunk],
+            );
+        }
+        let top = y + high;
+        for k in 0..6 {
+            let (s, c) = (turn + k as f32 / 6.0 * TAU).sin_cos();
+            let out = |r: f32, w: f32, h: f32| [lean[0] + c * r - s * w, top + h, lean[1] + s * r + c * w];
+            let green = lit(
+                mix(color(0x6fa348), color(0x8fbd55), (k % 3) as f32 / 2.0),
+                [c * 0.5, 1.0, s * 0.5],
+            );
+            self.quad(
+                [
+                    [lean[0], top, lean[1]],
+                    out(0.38, 0.13, 0.1),
+                    out(0.78, 0.0, -0.22),
+                    out(0.38, -0.13, 0.1),
+                ],
+                [green, green, times(green, 0.75), green],
+            );
+        }
+    }
+
+    /// A straight beam, its light its own.
+    fn beam(&mut self, b: &Beam) {
+        let sub = |a: Vec3, b: Vec3| [0, 1, 2].map(|k| a[k] - b[k]);
+        let cross = |a: Vec3, b: Vec3| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let way = unit(sub(b.ends[1], b.ends[0]));
+        let deep = unit(cross(way, b.side));
+        let side = unit(cross(deep, way));
+        let at = |end: usize, u: f32, v: f32| {
+            let (w, h) = (b.size[0] / 2.0 * u, b.size[1] / 2.0 * v);
+            [0, 1, 2].map(|k| b.ends[end][k] + side[k] * w + deep[k] * h)
+        };
+        let c = color(b.color);
+        let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        for k in 0..4 {
+            let ((u, v), (s, t)) = (ring[k], ring[(k + 1) % 4]);
+            let out = [0, 1, 2].map(|i| side[i] * (u + s) + deep[i] * (v + t));
+            self.quad([at(0, u, v), at(0, s, t), at(1, s, t), at(1, u, v)], [lit(c, out); 4]);
+        }
+        for (end, sign) in [(0, -1.0), (1, 1.0)] {
+            self.quad(ring.map(|(u, v)| at(end, u, v)), [lit(c, way.map(|v| v * sign)); 4]);
+        }
+    }
+
     /// Bands of windows round `p`, a row a floor.
     fn windows(&mut self, p: &Part) {
         if p.taper > 0.0 || p.high < 0.7 {
@@ -203,6 +269,9 @@ impl World {
             self.shadow(&mut shadows, p);
             windows.windows(p);
         }
+        for b in self.marks.get(&key).into_iter().flatten() {
+            if b.fine { windows.beam(b) } else { solid.beam(b) }
+        }
         self.trees(key, &mut solid, &mut shadows);
         let model = |sheet: Sheet| {
             let mesh = sheet.mesh()?;
@@ -212,7 +281,7 @@ impl World {
         };
         Some(Square {
             solid: model(solid)?,
-            shadows: model(shadows)?,
+            shadows: model(shadows),
             windows: model(windows),
         })
     }
@@ -224,13 +293,14 @@ impl World {
         let from = [key.0 as f32 * SQUARE, key.1 as f32 * SQUARE];
         let among = self.quarters(from, from.map(|v| v + SQUARE));
         let parts = self.town.parts.get(&key).map_or(&[][..], Vec::as_slice);
-        let ways: Vec<&[P]> = (self.ways_in(key).iter())
-            .map(|&w| self.roads.ways[w as usize].points.as_slice())
+        let ways: Vec<&Way> = (self.ways_in(key).iter())
+            .map(|&w| &self.roads.ways[w as usize])
             .collect();
         for (i, j) in (0..n).flat_map(|i| (0..n).map(move |j| (i, j))) {
             let (gi, gj) = (key.0 * n + i, key.1 * n + j);
             let roll = |s: u32| hash(gi, gj, 500 + s);
-            let p = [
+            let even = [from[0] + (i as f32 + 0.5) * GAP, from[1] + (j as f32 + 0.5) * GAP];
+            let mut p = [
                 from[0] + (i as f32 + 0.15 + 0.7 * roll(0)) * GAP,
                 from[1] + (j as f32 + 0.15 + 0.7 * roll(1)) * GAP,
             ];
@@ -239,39 +309,76 @@ impl World {
                 continue;
             }
             let quarter = self.quarter(p, &among);
-            let h = self.land.height(p);
+            let mut h = self.land.height(p);
+            let at = climate(p);
+            let mut rows = false;
             let share = match quarter.map(|q| QUARTERS[q].kind) {
                 Some(Kind::Park) => park(p),
                 Some(Kind::Homes) => 0.2,
                 Some(Kind::Town) => 0.16,
-                Some(Kind::Resort) => 0.12,
+                Some(Kind::Resort) => 0.3,
                 Some(_) => 0.0,
                 None => {
                     // Thinner at the wood's edge, and a few in the hedges.
-                    let w = woods(p, h);
-                    if w > 0.0 { 0.3 + 0.7 * step(0.0, 0.08, w) } else { 0.018 }
+                    let w = woods(p, h, &at);
+                    let (crop, edge) = field(even);
+                    if w > 0.0 {
+                        0.3 + 0.7 * step(0.0, 0.08, w)
+                    } else if at.farm > 0.6 && orchard(crop) && edge > 1.0 && h < 9.0 {
+                        rows = true;
+                        0.95
+                    } else {
+                        (0.018 + 0.14 * at.warm + 0.03 * at.dry) * (1.0 - at.fen) * (1.0 - at.ash)
+                    }
                 }
             };
-            if roll(2) >= share || (quarter.is_none() && h > 34.0) {
+            if roll(2) >= share || (quarter.is_none() && h > 40.0) {
                 continue;
+            }
+            if rows {
+                p = even;
+                h = self.land.height(p);
             }
             let clear = |room: f32| {
                 parts
                     .iter()
                     .all(|q| dist(q.at, p) > q.size[0].max(q.size[1]) * 0.62 + room)
-                    && ways.iter().all(|w| to_line(p, w).0 > Class::Main.width() / 2.0 + room)
+                    && ways
+                        .iter()
+                        .all(|w| to_line(p, &w.points).0 > w.class.width() / 2.0 + room)
             };
-            if to_lake(p) < 1.5 || self.stream(p).0 > -1.2 || !clear(0.35) {
+            if to_lake(p) < 1.5 || self.stream(p).0 > -1.2 || to_runway(p) < 5.0 || !clear(0.35) {
                 continue;
             }
-            let fir = quarter.is_none() && (h > 9.0 || roll(3) < 0.3);
-            let high = lerp(0.85, 1.6, roll(4)) * if quarter.is_some() { 0.8 } else { 1.0 };
-            let green = if fir {
-                mix(color(0x4c7050), color(0x5d7f4d), roll(5))
+            let palm = at.warm > 0.5;
+            let scrub = at.dry > 0.5;
+            let fir = !rows && !palm && !scrub && quarter.is_none() && (h > 9.0 || roll(3) < 0.3 + at.pine);
+            let mut high = lerp(0.85, 1.6, roll(4)) * if quarter.is_some() { 0.8 } else { 1.0 };
+            if rows {
+                high = 0.8;
+            } else if scrub {
+                high *= 0.45;
+            } else if fir {
+                high *= 1.0 + 0.4 * at.pine;
+            }
+            let green = if scrub {
+                mix(color(0x8c8a4f), color(0x6f8250), roll(5))
+            } else if fir {
+                // Snow lies on the high ones.
+                let green = mix(color(0x4c7050), color(0x5d7f4d), roll(5));
+                mix(
+                    mix(green, color(0x3f6348), at.pine),
+                    color(0xe9eef0),
+                    step(28.0, 38.0, h) * 0.8,
+                )
             } else {
                 mix(color(0x6f9a4e), color(0x8fae58), roll(5))
             };
-            solid.tree(p, h - 0.05, high, !fir, green, roll(6) * 6.0);
+            if palm {
+                solid.palm(p, h - 0.05, high, roll(6) * 6.0);
+            } else {
+                solid.tree(p, h - 0.05, high, !fir, green, roll(6) * 6.0);
+            }
             // Its shadow, a short way off to the side.
             let l = high * 0.42;
             let y = h + 0.3;

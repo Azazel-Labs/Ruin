@@ -12,8 +12,10 @@ use super::built::{grove, park_paths, pond};
 use super::land::{
     HALF, LAKE_HEIGHT, Land, P, RIVER_HALF, fbm, hash, inside, lerp, noise, step, to_lake, to_line, to_segment,
 };
+use super::marks::{Marks, marks};
 use super::nav::Route;
 use super::plan::{Kind, QUARTERS};
+use super::regions::{Climate, climate, edge, tinted, to_runway, watery};
 use super::roads::{Class, Roads};
 use super::town::{SQUARE, Town};
 use super::trace::{between, dense, simplify};
@@ -56,6 +58,18 @@ pub fn times(c: Color, k: f32) -> Color {
     Color::rgba((c.r * k).min(1.0), (c.g * k).min(1.0), (c.b * k).min(1.0), 1.0)
 }
 
+/// `c` lit `k` as much as level ground is: a little blue where that's less, as the sky lights it.
+fn shaded(c: Color, k: f32) -> Color {
+    let c = times(c, k);
+    let sky = 0.16 * (1.0 - k).max(0.0);
+    Color::rgba(
+        c.r,
+        (c.g + sky * 0.4 * c.g).min(1.0),
+        (c.b + sky * c.b + sky * 0.2).min(1.0),
+        1.0,
+    )
+}
+
 /// Triangles as they're gathered.
 #[derive(Default)]
 pub struct Sheet {
@@ -90,14 +104,20 @@ pub fn sea(h: f32) -> Color {
     mix(near, color(0x14495f), step(0.8, 9.5, d))
 }
 
-/// Woods stand where this is over 0.
-pub fn woods(p: P, h: f32) -> f32 {
+/// Woods stand where this is over 0; `at` is what the country there is like.
+pub fn woods(p: P, h: f32, at: &Climate) -> f32 {
     let n = fbm(p[0] / 62.0, p[1] / 62.0, 4, 401);
-    n - 0.1 + 0.1 * step(4.0, 14.0, h) - 0.5 * step(26.0, 40.0, h)
+    let kind = 0.42 * at.pine - 0.14 * at.farm - 0.2 * at.warm - at.dry - at.fen - at.ash;
+    n - 0.1 + kind + 0.1 * step(4.0, 14.0, h) - 0.7 * step(30.0, 44.0, h)
+}
+
+/// Whether the field numbered `crop` is an orchard, its trees in rows.
+pub fn orchard(crop: f32) -> bool {
+    (0.3..0.42).contains(&crop)
 }
 
 /// The field `p` is in: a number for its crop and how far in from its edge it is.
-fn field(p: P) -> (f32, f32) {
+pub fn field(p: P) -> (f32, f32) {
     let bend = [
         p[0] + 9.0 * noise(p[0] / 70.0, p[1] / 70.0, 411),
         p[1] + 9.0 * noise(p[0] / 70.0, p[1] / 70.0, 412),
@@ -116,6 +136,7 @@ pub struct World {
     pub land: Land,
     pub roads: Roads,
     pub town: Town,
+    pub marks: Marks,
     /// The river's line, thinned.
     river: Vec<P>,
     /// The ways that pass through each square of [`SQUARE`] units.
@@ -233,6 +254,7 @@ impl World {
             .collect();
         World {
             river: simplify(&land.river, 0.4),
+            marks: marks(&land, &roads),
             land,
             roads,
             town,
@@ -299,11 +321,12 @@ impl World {
     /// tile's squares, `cell` wide, is blended away.
     fn tone(&self, p: P, h: f32, slope: f32, among: &[usize], cell: f32) -> Color {
         let fine = 1.0 - step(2.0, 11.0, cell);
+        let at = climate(p);
         if let Some(i) = self.quarter(p, among) {
             if QUARTERS[i].kind == Kind::Park && cell < 2.0 {
                 return park_tone(p);
             }
-            return color(match QUARTERS[i].kind {
+            let built = color(match QUARTERS[i].kind {
                 Kind::Center => 0xa9aca6,
                 Kind::Mid => 0xa6a698,
                 Kind::Old => 0xaba391,
@@ -313,6 +336,13 @@ impl World {
                 Kind::Town => 0x95996f,
                 Kind::Park => 0x6f9a5a,
             });
+            // A town's ground is half its country's.
+            let town = QUARTERS[i].reach > 0.0;
+            return if town {
+                mix(built, tinted(built, &at, p, h, 0.0), 0.6)
+            } else {
+                built
+            };
         }
         let shore = self.land.shore(p);
         let grass = mix(
@@ -324,38 +354,58 @@ impl World {
         // Fields on the level ground, hedges round them.
         if h < 11.0 && shore > 9.0 {
             let (crop, edge) = field(p);
-            let tone = match (crop * 8.0) as u32 {
-                0 => 0xb5a76a,
-                1 => 0xa3a063,
-                2 => 0x74905a,
-                3 => 0x98a868,
-                4 => 0x86794f,
+            let tone = match (crop * 12.0) as u32 {
+                _ if orchard(crop) => 0x7f9a55,
+                0 => 0xc4b06a,
+                1 => 0xdcc24e,
+                2 => 0xb7a765,
+                3 => 0x6f9450,
+                6 => 0x9a8a5a,
+                7 => 0xa08cb4,
+                8 => 0x8a6f4c,
+                9 => 0xa9b567,
                 _ => 0x829659,
             };
             let level = (1.0 - step(0.10, 0.2, slope)) * (1.0 - step(8.0, 11.0, h)) * step(9.0, 14.0, shore);
-            c = mix(c, mix(color(0x93a064), color(tone), 0.35 + 0.65 * fine), level * 0.85);
+            // Few outside farm country.
+            let level = level * lerp(0.3, 1.0, at.farm);
+            c = mix(c, mix(color(0x93a064), color(tone), 0.35 + 0.65 * fine), level * 0.9);
             c = mix(
                 c,
                 color(0x5d7447),
                 level * 0.7 * fine * (1.0 - step(0.3, 1.2 + cell, edge)),
             );
         }
-        let w = woods(p, h);
+        let w = woods(p, h, &at);
         c = mix(
             c,
-            color(0x55703f),
+            mix(color(0x55703f), color(0x3e5f41), at.pine),
             step(-0.012 * cell, 0.05 + 0.012 * cell, w) * step(3.0, 7.0, shore),
         );
         // Moor, then rock.
         c = mix(c, color(0x8b8a68), step(15.0, 26.0, h) * 0.8);
         c = mix(c, color(0x9b968a), step(0.55, 1.1, slope));
+        c = tinted(c, &at, p, h, slope);
         c = mix(c, color(0xb9b5aa), step(36.0, 54.0, h) * 0.8);
-        // Sand along the low shores.
-        if h < 1.1 {
+        // Snow, down to where it's too warm or too steep.
+        let line = 38.0 + 7.0 * noise(p[0] / 17.0, p[1] / 17.0, 422);
+        c = mix(
+            c,
+            color(0xf4f7fa),
+            step(line, line + 7.0, h) * (1.0 - 0.55 * step(1.1, 1.8, slope)),
+        );
+        let runway = to_runway(p);
+        if runway < 6.0 {
+            c = mix(color(0x5d6367), c, step(2.2, 2.5 + 0.7 * cell, runway));
+        }
+        // Sand along the low shores, wide where it's warm.
+        if h < 1.1 && at.ash < 0.5 {
             c = mix(
                 c,
                 color(0xdfcf9f),
-                (1.0 - step(1.4, 3.2, shore)) * (1.0 - step(0.5, 1.1, h)),
+                (1.0 - step(1.4 + 3.0 * at.warm, 3.2 + 4.0 * at.warm, shore))
+                    * (1.0 - step(0.5, 1.1, h))
+                    * (1.0 - at.fen),
             );
         }
         c
@@ -440,15 +490,20 @@ impl World {
                 let dz = (high[k + wide] - high[k - wide]) / (2.0 * g.cell);
                 let l = (dx * dx + dz * dz + 1.0).sqrt();
                 // How bright, against level ground: a little more than it would be, so hills read.
-                let lit = ((-dx * sun[0] + sun[1] - dz * sun[2]) / l / sun[1]).max(0.0);
-                let shade = lerp(0.5, 1.0, lit).min(1.24);
+                let lit = (-dx * sun[0] + sun[1] - dz * sun[2]) / l / sun[1];
+                let shade = if lit > 0.0 {
+                    lerp(0.56, 1.0, lit)
+                } else {
+                    0.56 + 0.2 * lit
+                }
+                .min(1.24);
                 let shore = self.land.shore(p);
                 let ground = if shore > 0.0 {
-                    times(self.tone(p, h, dx.hypot(dz), &among, g.cell), shade)
+                    shaded(self.tone(p, h, dx.hypot(dz), &among, g.cell), shade)
                 } else {
                     color(0xdfcf9f)
                 };
-                (p, h, shore, ground, sea(h.min(0.0)))
+                (p, h, shore, ground, watery(sea(h.min(0.0)), p, -h))
             })
             .collect();
         let mut land: Vec<Option<u32>> = vec![None; corners.len()];
@@ -474,7 +529,7 @@ impl World {
                         if (ca.2 > 0.0) != (cb.2 > 0.0) {
                             let t = (ca.2 / (ca.2 - cb.2)).clamp(0.01, 0.99);
                             let p = between(ca.0, cb.0, t);
-                            let c = if dry { color(0xe4d6aa) } else { sea(0.0) };
+                            let c = if dry { edge(p) } else { watery(sea(0.0), p, 0.0) };
                             ring.push(sheet.point([p[0], if dry { 0.02 } else { 0.0 }, p[1]], c));
                         }
                     }

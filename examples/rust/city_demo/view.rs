@@ -227,7 +227,7 @@ impl Models {
             };
             for key in span(0).flat_map(|i| span(1).map(move |j| (i, j))) {
                 let lo = [key.0 as f32 * SQUARE, 0.0, key.1 as f32 * SQUARE];
-                let hi = [lo[0] + SQUARE, 30.0 * sight.rise, lo[2] + SQUARE];
+                let hi = [lo[0] + SQUARE, 60.0 * sight.rise, lo[2] + SQUARE];
                 let scale = sight.scale(lo, hi);
                 let fade = step(BUILT[0], BUILT[1], scale);
                 if fade <= 0.0 || !sight.sees(lo, hi) {
@@ -248,7 +248,7 @@ impl Models {
     /// Adds the tiles that show `key`'s square, itself or finer. Whether they cover it.
     fn visit(&mut self, sight: &Sight, key: Key, out: &mut Vec<Key>) -> bool {
         let [lo, hi] = bounds(key);
-        let hi = [hi[0], 72.0 * sight.rise, hi[2]];
+        let hi = [hi[0], 100.0 * sight.rise, hi[2]];
         if !sight.sees(lo, hi) {
             return true;
         }
@@ -340,9 +340,9 @@ impl Models {
             || (shown.built.iter()).filter_map(|(k, fade, near)| Some((self.built.get(k)?.0.as_ref()?, *fade, *near)));
         let up = [1.0, sight.rise, 1.0];
         for (s, fade, _) in squares() {
-            d.model(&s.shadows)
-                .stretch(up)
-                .fade(0.36 * fade * lerp(0.5, 1.0, sight.rise));
+            if let Some(m) = &s.shadows {
+                d.model(m).stretch(up).fade(0.36 * fade * lerp(0.5, 1.0, sight.rise));
+            }
         }
         for (s, fade, near) in squares() {
             d.model(&s.solid).stretch(up).fade(fade);

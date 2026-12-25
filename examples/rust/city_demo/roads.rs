@@ -5,8 +5,10 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
+use ruin::view3d::Vec3;
+
 use super::land::{HALF, Land, P, RIVER_HALF, curve, dist, hash, inside, lerp, to_lake, to_line, to_segment};
-use super::plan::{BOUNDS, CITY, Kind, LINKS, QUARTERS, Quarter, RING, SPUR, WORDS};
+use super::plan::{BOUNDS, BRIDGES, CITY, CROSSINGS, Kind, LINKS, QUARTERS, Quarter, RING, SPUR, Style, WORDS};
 use super::trace::{between, contours, crossing, cut, dense, long, simplify, stretches};
 
 /// What kind of road it is, the smallest first.
@@ -64,8 +66,15 @@ pub struct Edge {
     pub length: f32,
 }
 
+/// A long bridge: which of [`BRIDGES`] it is, if any, and its deck.
+pub struct Span {
+    pub bridge: Option<usize>,
+    pub points: Vec<Vec3>,
+}
+
 pub struct Roads {
     pub ways: Vec<Way>,
+    pub spans: Vec<Span>,
     pub nodes: Vec<P>,
     pub edges: Vec<Edge>,
     /// The edges at each node: none at one the highway doesn't reach.
@@ -218,9 +227,6 @@ impl Trail {
     }
 }
 
-/// How high the bridge over the bay arches.
-pub const BRIDGE_HIGH: f32 = 5.0;
-
 /// The ways as they're laid out.
 #[derive(Default)]
 struct Ways {
@@ -256,6 +262,9 @@ impl Ways {
         ring.push(ring[0]);
         self.add(Class::Highway, Some("Island Highway"), ring);
         self.add(Class::Highway, Some("Saltmere Freeway"), curve(&SPUR, 8, false));
+        for (name, points) in CROSSINGS {
+            self.add(Class::Main, Some(name), curve(points, 6, false));
+        }
         let mut trail = Trail::new(land, river);
         for p in self.list.iter().flat_map(|w| dense(&w.points, 3.0)) {
             let k = trail.nearest(p);
@@ -387,8 +396,9 @@ fn gaps(line: &[P], q: &Quarter, along: bool) -> Vec<Vec<P>> {
     out
 }
 
-/// Gives way `w` a deck where it's a bridge: over the river and the bay, from bank to bank.
-fn deck(land: &Land, river: &[P], w: &mut Way) {
+/// Gives way `w` a deck where it's a bridge: over the river and the sea, from bank to bank. The long ones are added to
+/// `spans`.
+fn deck(land: &Land, river: &[P], w: &mut Way, spans: &mut Vec<Span>) {
     let over = |p: P| land.shore(p) < 0.6 || to_line(p, river).0 < RIVER_HALF + 0.8;
     let points = dense(&w.points, 2.0);
     let wet: Vec<bool> = points.iter().map(|&p| over(p)).collect();
@@ -411,17 +421,30 @@ fn deck(land: &Land, river: &[P], w: &mut Way) {
         }
         from = from.saturating_sub(1);
         let mut arch = 0.5;
-        if long(&points[from..=to]) > 40.0 {
-            // The big one climbs over land to its towers.
-            arch = BRIDGE_HIGH;
-            from = from.saturating_sub(8);
-            to = (to + 8).min(points.len() - 1);
+        let over = &points[from..=to];
+        let bridge = BRIDGES.iter().position(|b| over.iter().any(|&p| dist(p, b.at) < 4.0));
+        let big = bridge.is_some() || (w.class >= Class::Main && long(over) > 14.0);
+        if let Some(b) = bridge {
+            // It climbs over land to its ends.
+            arch = BRIDGES[b].high;
+            let more = if BRIDGES[b].style == Style::Arch { 3 } else { 7 };
+            from = from.saturating_sub(more);
+            to = (to + more).min(points.len() - 1);
+        } else if big {
+            arch = 0.7;
         }
         let (a, b) = (high[from].max(0.4), high[to].max(0.4));
         for (k, h) in high[from..=to].iter_mut().enumerate() {
             let t = k as f32 / (to - from).max(1) as f32;
             let deck = lerp(a, b, t) + arch * (1.0 - (2.0 * t - 1.0).powi(2));
-            *h = if arch > 1.0 { h.max(deck) } else { deck };
+            *h = if bridge.is_some() { h.max(deck) } else { deck };
+        }
+        if big {
+            let deck = (points[from..=to].iter().zip(&high[from..=to])).map(|(p, h)| [p[0], *h, p[1]]);
+            spans.push(Span {
+                bridge,
+                points: deck.collect(),
+            });
         }
     }
     w.points = points;
@@ -440,11 +463,13 @@ impl Roads {
         for (i, poly) in ground.iter().enumerate() {
             ways.streets(i, poly, &dry);
         }
+        let mut spans = Vec::new();
         for w in &mut ways.list {
-            deck(land, &river, w);
+            deck(land, &river, w, &mut spans);
         }
         let mut roads = Roads {
             ways: ways.list,
+            spans,
             nodes: Vec::new(),
             edges: Vec::new(),
             at: Vec::new(),
