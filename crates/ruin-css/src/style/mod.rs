@@ -30,6 +30,8 @@ pub mod quotes;
 mod recolor;
 pub mod selector;
 pub mod sheet;
+#[doc(hidden)]
+pub mod table_hints;
 pub mod token;
 pub mod transform3d;
 pub mod transition;

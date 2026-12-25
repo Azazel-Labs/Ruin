@@ -21,6 +21,8 @@ pub(crate) struct Cascader<'a> {
     /// A field's caret's tag, `ruin-caret`: its `currentColor` is its field's `caret-color`.
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
+    /// Tables' attributes, in a document with any.
+    table_hints: Option<Arc<crate::style::table_hints::Names>>,
     /// What formulas' elements start from, in a document with any.
     math: Option<Arc<crate::style::math::Names>>,
     /// Its lists: `svg_tags`, the svg elements, whose presentation attributes are declarations (see
@@ -65,17 +67,19 @@ impl<'a> Cascader<'a> {
                     replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
                     caret: atoms.get("ruin-caret"),
                     list_hints,
+                    table_hints: crate::style::table_hints::Names::new(atoms).map(Arc::new),
                     math: crate::style::math::Names::new(atoms).map(Arc::new),
                     len: atoms.len(),
                 }
             }
         };
-        let (ma, style_attr, replaced, caret, list_hints, math) = (
+        let (ma, style_attr, replaced, caret, list_hints, table_hints, math) = (
             MatchAtoms::with(known.forms.clone()),
             known.style,
             known.replaced,
             known.caret,
             known.list_hints,
+            known.table_hints.clone(),
             known.math.clone(),
         );
         scratch.known = Some(known);
@@ -114,6 +118,7 @@ impl<'a> Cascader<'a> {
             replaced,
             caret,
             list_hints,
+            table_hints,
             math,
             scratch,
         }
@@ -353,12 +358,21 @@ impl<'a> Cascader<'a> {
         self.styled(node, parent, own, set, copied, styles, diags)
     }
 
+    /// Whether HTML attributes of `node`, `element`, are declarations: a list's, or a table's or its cell's.
+    fn hinted(&self, node: NodeId, element: &crate::dom::Element) -> bool {
+        self.list_hints.applies(element)
+            || self
+                .table_hints
+                .as_ref()
+                .is_some_and(|t| t.applies(self.tree, node, element))
+    }
+
     /// Whether an element has declarations of its own (see [`Matched::own`]).
-    pub(crate) fn own_declarations(&self, element: &crate::dom::Element) -> bool {
+    pub(crate) fn own_declarations(&self, node: NodeId, element: &crate::dom::Element) -> bool {
         let s = &self.scratch;
         (!s.svg_tags.is_empty() && s.svg_tags.contains(&element.tag))
             || element.attr(self.style_attr).is_some()
-            || self.list_hints.applies(element)
+            || self.hinted(node, element)
             || element.namespace == Namespace::MathMl
     }
 
@@ -367,7 +381,7 @@ impl<'a> Cascader<'a> {
     pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
         let (tree, sheets, index) = (self.tree, self.sheets, self.index);
         let element = tree.element(node).expect("an element");
-        let own = self.own_declarations(element);
+        let own = self.own_declarations(node, element);
         let s = &mut self.scratch;
         s.candidates.clear();
         if let Some(id) = element.id
@@ -466,6 +480,7 @@ impl<'a> Cascader<'a> {
     ) -> Styled {
         let (tree, sheets) = (self.tree, self.sheets);
         let element = if own { tree.element(node) } else { None };
+        let hinted = element.is_some_and(|e| self.hinted(node, e));
         let s = &mut self.scratch;
         // What else the style comes from: inline declarations, and an svg element's presentation attributes.
         let svg = element.is_some_and(|e| !s.svg_tags.is_empty() && s.svg_tags.contains(&e.tag));
@@ -479,7 +494,7 @@ impl<'a> Cascader<'a> {
         // An element's own declarations from a `style` attribute alone are part of what a shared style is found
         // by; an svg element's presentation attributes aren't, so it never shares.
         let inline = match element {
-            Some(e) if !svg && e.namespace != Namespace::MathMl && !self.list_hints.applies(e) => {
+            Some(e) if !svg && e.namespace != Namespace::MathMl && !hinted => {
                 Some(e.attr(self.style_attr).map_or("", |a| &*a.value))
             }
             Some(_) => None,
@@ -673,6 +688,9 @@ impl<'a> Cascader<'a> {
         let mut presentation_decls = Vec::new();
         if let Some(e) = element {
             self.list_hints.append(e, &mut presentation_decls);
+            if let Some(tables) = &self.table_hints {
+                tables.append(tree, node, e, &mut presentation_decls);
+            }
             if let Some(math) = &self.math {
                 math.append(tree, node, e, &mut presentation_decls);
             }

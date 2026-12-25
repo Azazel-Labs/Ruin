@@ -182,11 +182,11 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "width",
-        "Width of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
+        "Width of an svg or lottie (when CSS leaves it auto), a table, a cell or a column, an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
     ),
     (
         "height",
-        "Height of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
+        "Height of an svg or lottie (when CSS leaves it auto), a table, a row or a cell, an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
     ),
     (
         "fill",
@@ -421,6 +421,34 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "How many rows an `mtd`, `td` or `th` covers; `0` in a table for the rest of its row group",
     ),
     ("colspan", "How many columns a `td` or `th` covers"),
+    (
+        "cellpadding",
+        "The padding of a table's cells, in pixels: `padding` on them says it in CSS",
+    ),
+    (
+        "cellspacing",
+        "The space between a table's cells, in pixels: `border-spacing` says it in CSS",
+    ),
+    (
+        "border",
+        "How wide a table's border is, in pixels, with a thin one around each cell: `border` says it in CSS",
+    ),
+    (
+        "align",
+        "Where a table goes, or the text of its parts: `margin`, `float` and `text-align` say it in CSS",
+    ),
+    (
+        "valign",
+        "Where a cell's content goes in a taller row: `vertical-align` says it in CSS",
+    ),
+    (
+        "bgcolor",
+        "The background of a table or a part of one: `background-color` says it in CSS",
+    ),
+    (
+        "nowrap",
+        "Keeps a cell's text on one line: `white-space: nowrap` says it in CSS",
+    ),
     ("span", "How many columns a `col` or an empty `colgroup` stands for"),
     ("encoding", "Language of an `annotation`; ignored"),
     (
