@@ -115,6 +115,12 @@ public:
 	/** A key, with a gamepad's buttons and sticks among them, by Unreal's names. Returns whether the page took it. */
 	bool KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods);
 	bool StickInput(const FKey& Key, float Value);
+	/**
+	 * The player has a gamepad in their hands, for a page that isn't sent all they press on it: a HUD, or a menu whose game
+	 * keeps some buttons for itself. Its pictures of buttons (`pad:south`) are that gamepad's until the page gets a key or
+	 * the mouse. Device is a name for it, "DualSense" say; without one it's the gamepad Unreal had input from last.
+	 */
+	void UseGamepad(const FString& Device = FString());
 
 	/** Where an element was drawn in the last frame, in CSS pixels: something of the game's can go there. False when it isn't shown. */
 	bool GetElementRect(const FString& Id, FBox2D& OutRect);

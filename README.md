@@ -88,7 +88,8 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
   text caret and an on-screen keyboard, and `ruin check --deck` finds text too small for a Steam Deck. In your engine, Ruin
   can use your job system and your renderer. In Unreal, a page can hang [in the 3D
   world](examples/unreal/README.md#pages-in-the-world), and its lever or gauge can be
-  [a real one there](examples/unreal/README.md#controls-the-game-draws).
+  [a real one there](examples/unreal/README.md#controls-the-game-draws): [Cold Berth](examples/unreal/README.md#cold-berth) is
+  a game with no other HUD.
 - 🏠 **At home on every system.** One style, `ruin:native`, looks like Windows 11, macOS, GNOME, KDE, iOS or Android,
   whichever it's on, and follows the user's dark mode. On computers, screen readers read the page in Ruin's window.
   Or ignore the system and make it look like nothing else.

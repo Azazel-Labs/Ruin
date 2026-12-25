@@ -60,7 +60,8 @@ keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and o
 
 While the view has the keyboard's focus, a gamepad moves the page's focus, activates and scrolls, and
 `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its
-key for the keyboard and mouse. A panel in the world shows them too.
+key for the keyboard and mouse. A panel in the world shows them too. When your game keeps some buttons for itself, the shoulder
+buttons say, the page isn't sent those: call the view's `UseGamepad()` when the player takes up the gamepad.
 
 ## Pages in the world
 
@@ -148,6 +149,31 @@ in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
 
 `GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
 something of the game's there. `FocusElement` moves the focus.
+
+## Cold Berth
+
+<img src="cold-berth.webp" width="100%" alt="Aboard a dark ship, the count of rounds hangs over the pilot's rifle in a fight with a drone. Then a store unfolds as a hologram: the pilot buys and sells by gamepad, dims it with a lever on the counter and buys with the big button beside it">
+
+A game with no HUD on the screen, in [`ColdBerth`](ColdBerth): every reading is a Ruin page in its world. Health is down the
+suit's spine, the charge on its shoulder, and the rounds over the rifle while it's aimed. The store is a curved hologram,
+with a lever and a button on its counter that are the page's own slider and button. Each gamepad button is shown on what it
+presses.
+
+```sh
+python examples/unreal/ColdBerth/Scripts/setup.py
+```
+
+That copies Epic's Manny, rifle and animations from the templates that come with your engine, as they aren't in this
+repository. Then build `ColdBerthEditor` with `ColdBerth/ColdBerth.uproject`, as [above](#building), and run it with `-game`.
+Hold the left trigger to aim and pull the right one to fire (or the mouse's buttons), X or R to reload, and A or E at the store.
+
+- [`Pages`](ColdBerth/Pages) has everything the pages look like and do; [`BerthKiosk.cpp`](ColdBerth/Source/ColdBerth/BerthKiosk.cpp)
+  has what the store sells, and gives it to them.
+- Both projects here build the plugin, each a copy of its own, and Unreal stops when it finds two. Building Cold Berth deletes
+  the copy that `RuinUnreal.uproject` made, in `Plugins/RuinUnreal/Binaries`. Build that one again to go back to it, and
+  Cold Berth again after that.
+
+Manny, the rifle and their animations are Epic Games', under the [Unreal Engine EULA](https://www.unrealengine.com/eula).
 
 ## A HUD for the Third Person template
 

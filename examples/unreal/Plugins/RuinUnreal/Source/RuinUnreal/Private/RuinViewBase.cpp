@@ -329,12 +329,16 @@ bool URuinViewBase::SetStruct(const FString& Name, const UStruct* Type, const vo
 	return SetData(Name, JsonText(StructValue(Type, Value)));
 }
 
-/** What Unreal's input plugin calls the gamepad in use, such as "DualSense" or "XboxOne": the page shows its buttons. */
+/**
+ * What Unreal's input plugin calls the gamepad in use, such as "DualSense" or "XboxOne": the page shows its buttons. Empty
+ * when what was used last isn't one, as when a game or a test presses the buttons itself: the page keeps the one it knows.
+ */
 static FString DeviceInUse()
 {
 	const UInputDeviceSubsystem* Devices = UInputDeviceSubsystem::Get();
 	if (!Devices) { return FString(); }
 	const FHardwareDeviceIdentifier Id = Devices->GetMostRecentlyUsedHardwareDevice(FPlatformMisc::GetPlatformUserForUserIndex(0));
+	if (Id.PrimaryDeviceType != EHardwareDevicePrimaryType::Gamepad) { return FString(); }
 	return Id.InputClassName.ToString() + TEXT(" ") + Id.HardwareDeviceIdentifier.ToString();
 }
 
@@ -370,6 +374,11 @@ bool URuinViewBase::StickInput(const FKey& Key, float Value)
 		: Key == EKeys::Gamepad_RightX ? AxisInput(2, Value)
 		: Key == EKeys::Gamepad_RightY ? AxisInput(3, -Value)
 		: false;
+}
+
+void URuinViewBase::UseGamepad(const FString& Device)
+{
+	PadDevice(Device.IsEmpty() ? DeviceInUse() : Device);
 }
 
 TSharedRef<SWidget> URuinViewBase::TakeWidget()

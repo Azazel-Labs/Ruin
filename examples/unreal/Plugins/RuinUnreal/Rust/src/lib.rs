@@ -443,12 +443,12 @@ impl RuinView {
         response.is_none_or(|r| r.taken)
     }
 
-    /// What Unreal calls the gamepad in use: the page's pictures of buttons (`pad:south`) are that kind's.
+    /// The player uses a gamepad, and what Unreal calls it: the page's pictures of buttons (`pad:south`) are that kind's.
+    /// With no name, they're the kind's that was named last.
     #[uoverride]
     fn pad_device(&mut self, device: &str) {
         if let Some(page) = &mut self.page {
-            page.doc
-                .set_pad(User::FIRST, Some(PadKind::identify(0, 0, device)));
+            use_gamepad(&mut page.doc, device);
         }
     }
 
@@ -512,6 +512,16 @@ fn button_of(button: i32) -> Button {
         4 => Button::Forward,
         _ => Button::Primary,
     }
+}
+
+/// The page's player uses the gamepad called `device`, or the one that was named last when that's empty.
+fn use_gamepad(doc: &mut Document, device: &str) {
+    let mut playing = doc.playing(User::FIRST);
+    if !device.is_empty() {
+        playing.set_pad(Some(PadKind::identify(0, 0, device)));
+    }
+    playing.use_pad();
+    doc.set_playing(User::FIRST, playing);
 }
 
 /// Sets an element's text, giving it some when it had none.
@@ -601,7 +611,28 @@ pub fn cursor_shape(css: &str) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use ruin::{Document, Viewport};
+    use ruin::{Document, Input, KeyEvent, PadKind, User, Viewport};
+
+    #[test]
+    fn a_page_told_of_a_gamepad_shows_its_buttons_until_a_key_is_pressed() {
+        let mut doc = Document::new();
+        super::use_gamepad(&mut doc, "");
+        assert_eq!(
+            doc.playing_with(User::FIRST),
+            Some(PadKind::Generic),
+            "one nobody named"
+        );
+        super::use_gamepad(&mut doc, "WinDualShock DualSense");
+        assert_eq!(doc.playing_with(User::FIRST), Some(PadKind::PlayStation));
+        doc.input(User::FIRST, Input::Key(KeyEvent::down("a", "KeyA")));
+        assert_eq!(doc.playing_with(User::FIRST), None);
+        super::use_gamepad(&mut doc, "");
+        assert_eq!(
+            doc.playing_with(User::FIRST),
+            Some(PadKind::PlayStation),
+            "the one named last"
+        );
+    }
 
     /// The demo page the example opens parses with no diagnostics and draws something.
     #[test]
