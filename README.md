@@ -57,7 +57,7 @@ So - here we are.  I'm going to try and build the last UI system you need for yo
 ## Why Ruin
 
 - ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
-  keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes 0.2 µs.
+  keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes 0.4 µs.
 - 📐 **Layout that matches the browser.** Flexbox, grid, floats, positioning and inline text are checked box by
   box against Chrome on 6,800 cases, on every push.
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
@@ -351,18 +351,18 @@ phone's browser.
 ## Fast and measured
 
 Each scene is built the same way in Ruin, Dear ImGui and egui, and timed on CI for every release: the CPU time
-of a frame, including handing it to the GPU. These are medians for v0.103.3 on a GitHub-hosted Linux runner
-(AMD EPYC 9V74), losses included:
+of a frame, including handing it to the GPU. These are medians for `main` on December 25, 2026 (afa0df68) on a
+GitHub-hosted Linux runner (AMD EPYC 9V45), losses included:
 
 | Scene | Ruin | Dear ImGui | egui |
 |---|---:|---:|---:|
-| Idle dashboard | **0.2 µs** | 1,568 µs | 12,700 µs |
-| Hovering a button | **30 µs** | 257 µs | 2,471 µs |
-| Scrolling a long list | **11 µs** | 23 µs | 94 µs |
-| A grid of animated spinners | **30 µs** | 64 µs | 156 µs |
-| Switching the theme | **1.2 ms** | 1.6 ms | 34.4 ms |
-| Live numbers ticking | 322 µs | **287 µs** | 8,646 µs |
-| Resizing the window | 1.9 ms | **1.7 ms** | 15.6 ms |
+| Idle dashboard | **0.4 µs** | 1,013 µs | 11,507 µs |
+| Hovering a button | **16 µs** | 184 µs | 1,300 µs |
+| Scrolling a long list | **10 µs** | 13 µs | 78 µs |
+| A grid of animated spinners | **30 µs** | 36 µs | 92 µs |
+| Switching the theme | **0.9 ms** | 1.0 ms | 20.5 ms |
+| Live numbers ticking | 233 µs | **207 µs** | 4,067 µs |
+| Resizing the window | 1.6 ms | **1.0 ms** | 11.0 ms |
 
 The [performance history](https://azazel-labs.github.io/Ruin/history/) has every release on every runner,
 stage by stage, and [`bench/`](bench/README.md) explains how each scene is measured.
