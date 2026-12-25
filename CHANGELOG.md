@@ -27,6 +27,10 @@ elements, as in a browser. A frame changes the clip alone: no layout, and nothin
 
 **Every kind of color font is drawn.** Fonts with only `SVG ` glyphs work, on the CPU and the GPU: gradients, masks, strokes, style sheets and the text's own color. So do the iPhone's own emoji, which are in a format of Apple's, and the Mac's emoji that face the other way.
 
+**Ruin on Apple Vision Pro.** An iPad app made with Ruin opens there as it is, and the control the user looks at lights
+up, though visionOS never tells an app which that is: the window tells the system where the page's controls are. An
+iPad's pointer lights them up the same way. It has run in Apple's simulator, but not on a real Vision Pro yet.
+
 **Your engine can draw a page's controls in its own world.** Style a control `appearance: host(brass-lever)`, and an app
 that claims `brass-lever` draws it as a mesh of its own, with its own renderer. The page keeps the rest: the control's
 value, hover, press and focus, keys and gamepad, events, bindings and accessibility.
@@ -54,13 +58,22 @@ can open it from a debug menu: `RuinPage::show_inspector` in Bevy and macroquad,
 `RuinView.show_inspector` in Godot, `ruin_document_open_inspector` in C.
 [How to turn it on in each](docs/inspector.md#in-a-game-engine).
 
+**The City sample is a whole island.** One map goes from the coast and the highways down to the streets, where it tilts and the buildings rise, with no loading in between. Round the city are a red desert, snowy mountains with a fjord, farmland, pine woods, a salt marsh, a beach resort and a chain of keys, joined by a suspension bridge, a cable-stayed one, a stone arch and a causeway. It has a sat nav that finds another way after a wrong turn, waypoints, a legend that filters the icons, and a small map, by mouse, touch or gamepad.
+
 **Pages run on Linux without a desktop.** With the new feature `linux-console-kms`, `ruin::window::run` and `run_app` need no X11 or Wayland: the page goes straight on the screen, drawn by the CPU, and Ruin reads the keyboard, mouse, touchpad and touch screen itself, with every keyboard layout and its accents. It's for installers, kiosks and control panels. An ordinary user can run it, Ctrl+Alt+F2 still shows another console, and the same program opens a window where there's a desktop. `examples/installer` is a whole one, and the guide's "On Linux without a desktop" says how.
+
+**A 3D view can show a whole world.** `Model3d::record` keeps a drawing on the GPU, and `Draw3d::model` draws it again for almost nothing, moved (`.at`), turned (`.turn`), stretched (`.stretch`) or faded (`.fade`), in as many views as show it. A click picks a model whole, or the shapes in it by their own ids. `Draw3d::mesh` draws triangles with a color a point, for terrain.
 
 **A property grid worth building an inspector on**: every row parts at one divider you drag, however deep it is, and the
 stripes follow the rows shown, through groups and nested rows. Rows can span the grid, open to show rows of their own, go
 back to their default with an arrow, be turned on by a checkbox, and edit several objects at once. Lists are added to,
 reordered and trimmed, a search finds a property by name, and a filter leaves only what's changed.
 [Property grids](docs/properties.md) has all of it.
+
+**Ruin works from Python.** [A page](docs/python.md) shows ordinary values (lists, dicts, dataclasses, objects of your own)
+and follows them when they change, calls the functions you mark with `@page.function` and `@page.handler`, and opens in a
+window with `page.run()` or draws to an image. The package is built from the repository for now. The crate under it,
+`ruin-app`, is a small API for apps that Swift, Kotlin and Ruby can be given too.
 
 **Pages run in a terminal,** over SSH too. With the new feature `terminal`, `ruin::terminal::run` and `run_app` lay a page out on the terminal's grid and draw it in text, box-drawing borders and block characters, with the mouse, the keyboard, animations and scrolling as in a window. Terminals that show images, such as Kitty and Windows Terminal, can have it in real pixels instead. The terminal is put back as it was when the page closes, and when the program crashes. `examples/terminal` is a noodle counter that takes orders, and the guide's "In a terminal" says how it works.
 
@@ -120,6 +133,11 @@ the engine reads them.
 - Breaking: with the new feature `linux-console-kms` on, `ruin::window::Options` has another field, `kms`. Code that
   turns the feature on and writes out every field of `Options` adds `kms: Kms::default()`, or ends in
   `..Options::default()`, as the guide's examples do. Without the feature nothing changes.
+- Breaking: what a renderer of your own reads of 3D views has more in it. `Geometry` gains `Mesh` and `Model`, and
+  `Piece` the same, so a `match` on either needs arms for them (draw nothing if you have none). `Stroke` gains
+  `least_px`: build one with `Stroke::px` or `Stroke::world`. `Frame3d` gains `place`, `Frame3dJob` gains `models`,
+  `Scene3d` gains `meshes`, `mesh_draws`, `models` and `model_keys`, `FlatArena` is now an `Arena3d`, and `LODS` has
+  five levels where it had fewer.
 - Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `update` and `round`. Code that writes out every field
   adds `..MediaScreen::default()`.
 - Breaking: `ruin::script::Cx` is no longer `Send`, as it has the page's values. It's only ever lent to a runtime
@@ -148,6 +166,8 @@ the engine reads them.
 - A car's control knob works in Ruin's window on Android Automotive OS. Turned, it goes from one control of the page
   to the next, and pushed to a side, to the one there. Pressed, it presses it. The car's Back button lets go of the
   page first, so the knob can reach the car's own bars, and then closes the app.
+- `Document::tap_areas` is where the page's controls are and how round their corners are, for an app that shows a page
+  in a view of its own.
 - `Document::claim_look` and `take_look_changes` say what to draw: each control's value from 0 to 1, its states and where
   it is, only when something changed. `custom_number` and `custom_color` read its custom properties part way through their
   transitions, for a material's glow.
@@ -161,6 +181,9 @@ the engine reads them.
 - Ruin's window follows the accent color, Reduce Motion and Increase Contrast on a Mac, and the accent color, light or dark, text size, contrast and animation setting on Linux. That takes `zbus` there: about 50 more crates to build, and 1 MB more in a program without the feature `access`, which has it already.
 - `Platform::here()` tells which system and Linux desktop a page is on, `Platform::Kde` is new, and `--platform kde` tries it anywhere.
 - With `ruin:native` on Windows and the Mac, a drop-down's menu opens with the chosen option where the field shows it.
+- With `ruin:native`, a right click in a text field opens the system's Cut, Copy, Paste and Select all menu, and so does the Context Menu key. A password never offers Cut or Copy.
+- A page turns that menu off with `ruin-edit-menu.context { display: none }`, and a host with `Document::set_edit_menu` (`ruin_document_set_edit_menu` in C). An app that opens a menu of its own calls `Document::close_edit_menu` (`ruin_document_close_edit_menu`). `ruin::im`'s and `ruin::widgets`' context menus already do.
+- A page says the menu's words in its own language, on touch screens too, with `--ruin-edit-cut`, `--ruin-edit-copy`, `--ruin-edit-paste` and `--ruin-edit-select-all` on `html`, and the Ctrl key's name with `--ruin-edit-ctrl`.
 - `ruin render page.html --paper bw` shows a page as an e-paper panel would, and a page can style itself for one with
   `@media (monochrome)`, which a program that draws Ruin itself sets with `MediaScreen`.
 - Corners can have two radii, one across and one down, as in CSS: `border-radius: 40px / 10px`, `border-radius: 50% /
@@ -176,14 +199,20 @@ the engine reads them.
   page as that player does.
 - The C API has `ruin_pad_identify`, `ruin_document_set_pad`, `ruin_document_playing_with` and
   `ruin_document_set_playing_with`.
+- A page hears two fingers: `EventKind::Gesture` has how far they panned, spread and turned, on a touch screen or a
+  touchpad, for a map to zoom and turn by.
 - An engine of your own connects it with one type, `ruin::reflector::PageInspector`.
 - A keyframe's `animation-timing-function` can be a variable (`var(--ease)`) or a keyword such as `inherit`, worked
   out for each element. It was ignored before, without a word. Browsers ignore a variable there, so set it on the
   element too if the page also runs in one.
+- `Stroke::at_least(px)` keeps a line of a 3D view from getting thinner than that many pixels, so a map's roads still
+  show from far off.
 - Coding agents that build with Ruin have an index to start from,
   [llms.txt](https://azazel-labs.github.io/Ruin/llms.txt): how to check a page, and links to the guide, the samples
   and each engine's integration. The `ruin` crate has a copy whose links are to its own version. What `ruin spec`
   prints is also [on the web](https://azazel-labs.github.io/Ruin/spec.json).
+- Labels pinned in a 3D view can make room for each other: `Document::rank_pin` gives one a rank, and one that's over
+  a higher one is `:state(crowded)`, for the page's CSS to fade out.
 - `#[derive(Inspect)]` builds the rows from a struct's fields and a picker from an enum's variants, with ranges, sliders,
   colors, groups and tooltips from attributes and doc comments.
 - The retained widgets have `props_with`, `props_bar`, `prop_or`, `prop_when`, `prop_wide` and `prop_node`, and C has
@@ -261,6 +290,8 @@ the engine reads them.
   compile one after another there, on the thread that draws.
 - A later animation of a property no longer hides an earlier one while it waits out its delay, or once it is over: of
   several animations of one property, the last with an effect at the time is drawn, as in browsers.
+- Where one solid of a 3D view is in front of another, `View3d::pick` and `Document::pick3d` give the one in front.
+  They gave the one recorded last, even when it was hidden.
 - A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
   last ones were left out before.
 - Tab stops once in a group of radio buttons, at the checked one, as in browsers: with none checked, at the first, or
