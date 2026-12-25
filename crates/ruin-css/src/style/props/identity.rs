@@ -164,7 +164,7 @@ impl Decl {
             Self::FontWeight(..) => "font-weight",
             Self::FontStyle(..) => "font-style",
             Self::LineHeight(..) => "line-height",
-            Self::TextAlign(..) => "text-align",
+            Self::TextAlign(..) | Self::TextAlignHeading => "text-align",
             Self::Direction(..) => "direction",
             Self::WritingMode(..) => "writing-mode",
             Self::TextOrientation(..) => "text-orientation",

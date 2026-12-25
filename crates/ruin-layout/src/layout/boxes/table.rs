@@ -463,7 +463,8 @@ impl<M: Measure> View<'_, M> {
         let left = padding.left + border.left;
         // Cells are as tall as they'd be with every column there: collapsed ones, worked out with the rest, take
         // their room away with them.
-        let table = width;
+        // What percentages of the cells' padding are of: the columns and the gaps between them.
+        let table = (width - pb.width - if taking == 0 { 0.0 } else { 2.0 * gap_x }).max(0.0);
         let full = Tracks::of(widths.clone(), |i| !columns[i].merged, left, gap_x);
         for (w, c) in widths.iter_mut().zip(&columns) {
             if c.gone {
@@ -538,11 +539,8 @@ impl<M: Measure> View<'_, M> {
         };
         let mut candidates = OofCandidates::new();
         let place = Place {
-            table: Size {
-                width,
-                height: grid_height,
-            },
             percents,
+            columns: table,
             definite,
         };
         self.place_captions(captions, width, over + grid_height, &mut candidates);
@@ -737,7 +735,8 @@ impl<M: Measure> View<'_, M> {
                 t.gone |= gone;
                 if !b.is_group || grid.column_boxes.iter().all(|c| c.group != Some(b.node)) {
                     t.take(need);
-                    t.merged = false;
+                    // One that asks for no room, and has no cell of its own, has none, nor a gap beside it.
+                    t.merged &= !fixed && need.max <= 0.0 && need.percent.is_none();
                 }
             }
         }
@@ -910,7 +909,8 @@ impl<M: Measure> View<'_, M> {
             if p.cell.down == 1 {
                 r.height = r.height.max(height);
                 if let Some(b) = p.baseline {
-                    r.below = r.below.max(height - b);
+                    // A height of its own holds it moved down to the baseline.
+                    r.below = r.below.max(p.natural - b);
                 }
             } else {
                 r.starts_span = true;

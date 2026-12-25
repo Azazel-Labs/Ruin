@@ -595,6 +595,7 @@ impl<'a> Builder<'a> {
                             padding,
                             glyphs,
                             bordered: true,
+                            placed: None,
                         },
                     );
                     if Animatable::RADII.iter().any(|&p| self.track(span.node, p).is_some()) {

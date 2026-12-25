@@ -218,6 +218,49 @@ impl Builder<'_> {
         self.kids.extend(kids);
     }
 
+    /// Whether `node` is part of a table and not one, in flow: outside a table, there's an anonymous one around it.
+    pub(crate) fn stray_part(&self, node: NodeId) -> bool {
+        self.styles
+            .get(node)
+            .is_some_and(|s| s.display.is_table_part() && s.float == Float::None && !s.position.out_of_flow())
+            && self
+                .replaced
+                .table_part(self.tree, self.styles, node)
+                .is_some_and(|p| p != Part::Table)
+    }
+
+    /// The last of the parts in the anonymous table that `first`, in an inline element, is in: with nothing but white
+    /// space between them.
+    pub(crate) fn strays_after(&self, first: NodeId) -> NodeId {
+        let (mut last, mut next) = (first, self.tree.next_rendered(first));
+        while let Some(n) = next {
+            if self.stray_part(n) {
+                last = n;
+            } else if !self.only_space((n, n)) {
+                break;
+            }
+            next = self.tree.next_rendered(n);
+        }
+        last
+    }
+
+    /// The anonymous table around `first`, in an inline element, and the parts after it.
+    pub(crate) fn inline_table(&mut self, first: NodeId) -> Option<crate::flow::NodeId> {
+        let last = self.strays_after(first);
+        let style = self.styles.get(self.tree.get(first)?.parent()?)?;
+        let base = self.kids.len();
+        let mut next = Some(first);
+        while let Some(n) = next {
+            if self.stray_part(n) {
+                let k = self.element(n);
+                self.kids.extend(k);
+            }
+            next = (n != last).then(|| self.tree.next_rendered(n)).flatten();
+        }
+        let kids = self.kids.split_off(base);
+        Some(self.anonymous_part(style, Part::Table, &kids))
+    }
+
     /// `kids` of a box that isn't part of a table, with tables around the parts among them.
     fn strays(&mut self, style: &ComputedStyle, kids: Vec<crate::flow::NodeId>) -> Vec<crate::flow::NodeId> {
         let stray = |b: &Self, k| b.built.boxes.part(k).is_some_and(|p| p != Part::Table);

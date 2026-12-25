@@ -3,11 +3,12 @@
 use super::grid::Section;
 use super::*;
 
-/// What placing the parts of a table goes by: its size without its captions, what its cells' percentages are of, and
+/// What placing the parts of a table goes by: what its cells' percentages are of, and
 /// whether its height is one it was given.
 pub(super) struct Place {
-    pub(super) table: Size<f32>,
     pub(super) percents: Size<Option<f32>>,
+    /// How wide its columns are with the gaps between them, before any collapsed: what percentages of padding are of.
+    pub(super) columns: f32,
     pub(super) definite: bool,
 }
 
@@ -384,7 +385,7 @@ impl<M: Measure> View<'_, M> {
             })
         };
         self.boxes.mark_table(k, mark);
-        let table = place.table.width;
+        let table = place.columns;
         let own_height = matches!(asked(self.boxes.style_at(k).size.height), Asked::Px(_));
         let definite = place.definite || row.fixed || own_height;
         let leaf = self.node(k).len == 0;

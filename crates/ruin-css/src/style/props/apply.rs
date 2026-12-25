@@ -316,6 +316,12 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             }
         }
         Decl::TextAlign(v) => s.text_align = *v,
+        Decl::TextAlignHeading => {
+            s.text_align = match parent.text_align {
+                TextAlign::Start => TextAlign::Center,
+                a => a,
+            }
+        }
         Decl::Direction(v) => s.direction = *v,
         Decl::WritingMode(v) => s.writing_mode = *v,
         Decl::TextOrientation(v) => s.text_orientation = *v,

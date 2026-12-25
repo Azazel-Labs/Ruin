@@ -1121,14 +1121,16 @@ impl<'a> Builder<'a> {
                         };
                         // A gradient that fills the area it shows in is drawn without a tile.
                         let plain = plan.plain(k);
-                        let tile = (rect != area || !plain && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
-                            .then(|| {
-                                if ring && plain {
-                                    under_ring(tile, area, shape.rect)
-                                } else {
-                                    tile
-                                }
-                            });
+                        let tile = (rect != area
+                            || !(plain && edges.placed.is_none())
+                                && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
+                        .then(|| {
+                            if ring && plain {
+                                under_ring(tile, area, shape.rect)
+                            } else {
+                                tile
+                            }
+                        });
                         self.cmds.push(Cmd::Fill {
                             joins: [false; 4],
                             shape: clip.unwrap_or(fill),

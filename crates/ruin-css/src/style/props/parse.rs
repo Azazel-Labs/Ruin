@@ -1099,6 +1099,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::LineHeight(v));
         }
+        // The user agent's, for a `th`.
+        "text-align" if i.eat_ident("-ruin-heading") => push(out, Decl::TextAlignHeading),
         "text-align" => push(
             out,
             Decl::TextAlign(

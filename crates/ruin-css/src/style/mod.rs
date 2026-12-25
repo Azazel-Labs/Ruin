@@ -106,7 +106,7 @@ tbody { display: table-row-group }
 tfoot { display: table-footer-group }
 tr { display: table-row; vertical-align: inherit }
 td, th { display: table-cell; padding: 1px; vertical-align: inherit }
-th { font-weight: bold; text-align: center }
+th { font-weight: bold; text-align: -ruin-heading }
 thead, tbody, tfoot, table > tr { vertical-align: middle }
 thead, tbody, tfoot, tr { border-color: inherit }
 hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }

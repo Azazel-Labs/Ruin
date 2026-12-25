@@ -848,6 +848,15 @@ pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
     (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
 }
 
+impl Replaced {
+    /// Whether element `node`, styled `s`, is inline content (see [`joins_runs`]): an image with a table part's
+    /// `display` is inline too.
+    pub(crate) fn joins_runs(&self, tree: &Tree, node: NodeId, s: &ComputedStyle) -> bool {
+        joins_runs(s)
+            || (s.display.is_table_part() && s.float == Float::None && !s.position.out_of_flow() && self.is(tree, node))
+    }
+}
+
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
 /// where the last went, further each time, so a few among thousands compare with few of them.
 fn merge(boxes: &Boxes, a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {

@@ -68,10 +68,11 @@ impl<'a> Builder<'a> {
                         [0.0; 4],
                     );
                     if image {
-                        // Placed in its whole box, shown behind the cell.
-                        self.cmds.push(Cmd::PushClip(at));
-                        self.decorate(b.node, style, &ctx, shape, b.border, &edges(false));
-                        self.cmds.push(Cmd::PopClip);
+                        let placed = BgEdges {
+                            placed: Some(shape.rect),
+                            ..edges(false)
+                        };
+                        self.decorate(b.node, style, &ctx, at, [0.0; 4], &placed);
                     } else if let Some(color) = color {
                         self.cmds.push(Cmd::Fill {
                             joins: [false; 4],

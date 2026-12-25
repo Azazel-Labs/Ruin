@@ -116,6 +116,18 @@ impl Collapsed {
                 c[usize::from(b.is_group)] = Some(b.node);
             }
         }
+        // The edges within a cell, whatever else covers what's there: none is drawn over it.
+        let (mut within_across, mut within_down) =
+            (vec![false; columns * (rows + 1)], vec![false; (columns + 1) * rows]);
+        for c in grid.cells.iter().filter(|c| c.down > 1 || c.across > 1) {
+            for r in c.row..c.row + c.down {
+                if r > c.row {
+                    within_across[r * columns + c.col..r * columns + c.col + c.across].fill(true);
+                }
+                let at = r * (columns + 1) + c.col;
+                within_down[at + 1..at + c.across].fill(true);
+            }
+        }
         // What's asked in turn: the first asked wins what's alike.
         let ask = |won: &mut Winner, node: Option<NodeId>, side: u8| {
             let Some(node) = node else { return };
@@ -139,7 +151,7 @@ impl Collapsed {
                 let below = (r < rows).then_some(r);
                 let (over, under) = (above.and_then(|r| cell(r, c)), below.and_then(|r| cell(r, c)));
                 // Inside a cell there's none.
-                if over.is_some() && over == under {
+                if within_across[r * columns + c] {
                     across.push(won);
                     continue;
                 }
@@ -172,7 +184,7 @@ impl Collapsed {
                 let before = c.checked_sub(1);
                 let after = (c < columns).then_some(c);
                 let (b, a) = (before.and_then(|c| cell(r, c)), after.and_then(|c| cell(r, c)));
-                if b.is_some() && b == a {
+                if within_down[r * (columns + 1) + c] {
                     down.push(won);
                     continue;
                 }
@@ -382,13 +394,12 @@ impl Boxes {
                 );
                 self.set_border(cell.node, half);
             }
-            // The table's own: the widest over its top and under its bottom, and its first row's at its sides.
-            let first = 0..c.rows.min(1);
+            // The table's own: the widest at each side of it.
             let half = sides(
                 c.widest_across(0, 0..c.columns),
                 c.widest_across(c.rows, 0..c.columns),
-                c.widest_down(0, first.clone()),
-                c.widest_down(c.columns, first),
+                c.widest_down(0, 0..c.rows),
+                c.widest_down(c.columns, 0..c.rows),
             );
             self.set_border(n, half);
             if self.collapsed.get(&n).is_none_or(|old| **old != c) {

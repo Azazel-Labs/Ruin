@@ -206,6 +206,8 @@ pub enum Decl {
     FontStyle(FontStyle),
     LineHeight(LineHeightValue),
     TextAlign(TextAlign),
+    /// A table heading's: centered, unless what it's in is aligned some way.
+    TextAlignHeading,
     Direction(TextDirection),
     WritingMode(WritingMode),
     TextOrientation(TextOrientation),

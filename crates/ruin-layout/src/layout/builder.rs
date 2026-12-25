@@ -382,7 +382,7 @@ impl Builder<'_> {
             let is_text = matches!(&self.tree.node(child).kind, NodeKind::Text(_));
             // A float is never part of a text run: floating makes a box block-level. A replaced element made
             // inline is, as an inline box.
-            let is_inline = child_style.is_some_and(joins_runs);
+            let is_inline = child_style.is_some_and(|s| self.replaced.joins_runs(self.tree, child, s));
             if is_text || (is_inline && inline_runs && !self.holds_blocks(child)) {
                 run = Some((run.map_or(child, |r| r.0), child));
                 continue;
@@ -572,9 +572,12 @@ impl Builder<'_> {
         let mut objects = std::mem::take(&mut self.scratch.objects);
         let base = self.kids.len();
         for &o in &objects {
-            if let Some(k) = self.element(o) {
-                self.kids.push(k);
-            }
+            let k = if self.stray_part(o) {
+                self.inline_table(o)
+            } else {
+                self.element(o)
+            };
+            self.kids.extend(k);
         }
         self.built.boxes.set_children(n, &self.kids[base..]);
         self.kids.truncate(base);
@@ -657,7 +660,8 @@ impl Builder<'_> {
             NodeKind::Text(_) => true,
             NodeKind::Element(_) => {
                 let inline_runs = self.styles.get(owner).is_some_and(|s| s.display.lays_out_text());
-                inline_runs && self.styles.get(node).is_some_and(joins_runs) && !self.holds_blocks(node)
+                let joins = |s| self.replaced.joins_runs(self.tree, node, s);
+                inline_runs && self.styles.get(node).is_some_and(joins) && !self.holds_blocks(node)
             }
             NodeKind::Document => false,
         }
@@ -677,7 +681,9 @@ impl Builder<'_> {
         self.tree.rendered(node).any(|child| match &self.tree.node(child).kind {
             NodeKind::Element(e) => match self.styles.get(child) {
                 Some(s) if s.display == Display::None || Some(e.tag) == self.br => false,
-                Some(s) if !joins_runs(s) => true,
+                // Those are in an inline table there.
+                Some(_) if self.stray_part(child) => false,
+                Some(s) if !self.replaced.joins_runs(self.tree, child, s) => true,
                 Some(_) => self.holds_blocks(child),
                 None => false,
             },
@@ -864,8 +870,9 @@ impl Builder<'_> {
             info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
         }
-        // What's in an inline box is its own, not the text's, as is a replaced element's.
+        // What's in an inline box is its own, not the text's, as is a replaced element's, and a table's part.
         if style.display == Display::None
+            || self.stray_part(node)
             || style.display.is_inline_box()
             || Some(e.tag) == self.br
             || self.replaced.is(self.tree, node)
@@ -916,8 +923,19 @@ impl Builder<'_> {
                 if before != 0.0 {
                     b.edge(false, before);
                 }
-                for child in self.tree.rendered(node) {
-                    self.inline(child, node, b);
+                let mut next = self.tree.rendered(node).next();
+                while let Some(child) = next {
+                    let mut last = child;
+                    if self.stray_part(child) {
+                        // An anonymous inline table, of these and those after them.
+                        last = self.strays_after(child);
+                        let mut s = self.run_style(node, style);
+                        s.0.align = b.align;
+                        b.inline_box(child, s);
+                    } else {
+                        self.inline(child, node, b);
+                    }
+                    next = self.tree.next_rendered(last);
                 }
                 if after != 0.0 {
                     b.edge(true, after);
