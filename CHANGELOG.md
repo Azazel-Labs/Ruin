@@ -182,6 +182,10 @@ the engine reads them.
   `raw-window-handle`: an audio plugin's, or one of SDL's, GLFW's or your own.
 - [Values in markup](docs/binding.md) is a guide to all of it: every operator, what counts as true, when things run
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
+- Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to
+  pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can
+  play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player,
+  packs into one HTML file (`examples/film`).
 - C and C# programs say whether the screen is round and how often it's redrawn, for `@media (shape)` and `(update)`,
   with `ruin_document_set_screen_kind`.
 - A car's control knob works in Ruin's window on Android Automotive OS. Turned, it goes from one control of the page
