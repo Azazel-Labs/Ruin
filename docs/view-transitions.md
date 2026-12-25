@@ -95,7 +95,8 @@ What works, with tests:
   all three.
 
 It turned up two faults of the GPU renderer, fixed in a commit of its own that main can take by itself
-("The GPU draws what moves in a layer wherever it goes, and fades what's blended").
+("The GPU draws what moves in a layer wherever it goes, and fades what's blended"; run `cargo run -p ruin-capi-gen` after
+it, for the shader's HLSL).
 
 Not tested: a real GPU (all of the above ran on lavapipe, on Linux), Windows, macOS and phones, the web build, the engine
 integrations, how long a transition takes on a big page, and how it looks next to Chrome's.
@@ -121,14 +122,14 @@ Known limits of view transitions:
 - A canvas or an effect in an old picture draws as it is now. The page's scrollbar is under it all.
 - Not there: `view-transition-group` and `-scope`, nested groups, `@view-transition` (Ruin doesn't navigate), a promise or an event
   at its end (`animationend` on its boxes, and `Document::in_view_transition`), and a diagnostic for a name used twice.
-- Only Rust has `start_view_transition`. The C API, the bindings, `ruin::im`, `ruin::bind` and `ruin record`'s script don't.
+- Rust, C, C# and Lua have `start_view_transition` (`ruin_document_start_view_transition`). Python, `ruin::im`, `ruin::bind` and
+  `ruin record`'s script don't.
 
 ## What's next
 
 In order of what it would give:
 
-1. `ruin_document_start_view_transition` in C, and with it in every binding, and a front end's shorthand (`data-view-transition`
-   on a button of `ruin::bind`, a step of `ruin record`).
+1. A front end's shorthand: `data-view-transition` on a button of `ruin::bind`, a step of `ruin record`, Python's `Page`.
 2. Patch the page's part of the list while one runs, then measure it on the stress page in CI.
 3. Bound the layers by what moves in them.
 4. **Things that leave.** `@starting-style` has things come in; what's taken out is gone at once. In CSS that's `transition: display

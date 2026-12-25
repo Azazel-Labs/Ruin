@@ -910,6 +910,10 @@ bool ruin_document_custom_color(RuinDocument *doc, RuinNode node, const char *na
 RuinStatus ruin_control_track_at(const RuinControlTrack *track, const double *origin, const double *dir, RuinTrackPoint *at);
 RuinStatus ruin_control_track_point(const RuinControlTrack *track, RuinTrackPoint at, double *out);
 
+bool ruin_document_start_view_transition(RuinDocument *doc, const char *types, size_t len);
+bool ruin_document_skip_view_transition(RuinDocument *doc);
+bool ruin_document_in_view_transition(RuinDocument *doc);
+
 struct RuinVec3 {
     float x;
     float y;
