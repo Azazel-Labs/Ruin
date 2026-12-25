@@ -147,7 +147,7 @@ impl<'a> Builder<'a> {
             );
             index.boxes[i] = bc;
         }
-        let clip = self.cuts_content(b.node, style);
+        let clip = style.clips();
         if clip {
             if let Some(index) = &mut self.index {
                 let bc = &mut index.boxes[i];
@@ -470,17 +470,6 @@ impl<'a> Builder<'a> {
             h: anim.height * s,
         };
         Some((anim, frame, to_page, frame_rect))
-    }
-
-    /// Whether box `node`'s content is drawn cut to its padding box: when it clips, but for one whose content is left
-    /// out (`content-visibility`), as a long page has many, with nothing in them to cut. A scroll container keeps its
-    /// window, and what isn't laid out as boxes is drawn all the same.
-    pub(crate) fn cuts_content(&self, node: NodeId, style: &ComputedStyle) -> bool {
-        style.clips()
-            && !(self.styles.skipping
-                && self.styles.skips.skips(node, style)
-                && !scrolls(style)
-                && !self.draws_by_kind(node))
     }
 
     /// What a box's overflow clips its contents to: its padding box.

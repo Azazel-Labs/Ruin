@@ -499,7 +499,7 @@ pub(crate) fn patch_with(
         }
         // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
         if !b.patch_clip_path(list, bc, &outer, style, edits)
-            || bc.clip().is_some() != b.cuts_content(node, style)
+            || bc.clip().is_some() != style.clips()
             || bc
                 .clip()
                 .is_some_and(|c| list.cmds.get(c) != Some(&Cmd::PushClip(b.clip_shape(&outer, style))))

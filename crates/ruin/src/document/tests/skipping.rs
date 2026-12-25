@@ -20,10 +20,12 @@ fn id(doc: &Document, s: &str) -> NodeId {
     doc.element_by_id(s).unwrap_or_else(|| panic!("no {s}"))
 }
 
-/// How many boxes and texts the live frame laid out, and how many commands it draws with.
+/// How many boxes and texts the live frame laid out, and how many commands it draws with, but for the clips,
+/// transforms and layers around them (a box whose content is left out still has its clip, with nothing in it).
 fn work(doc: &Document) -> (usize, usize, usize) {
     let f = doc.current().unwrap();
-    (f.layout.boxes.len(), f.layout.texts.len(), f.display_list.cmds.len())
+    let draws = f.display_list.cmds.iter().filter(|c| c.draws_only()).count();
+    (f.layout.boxes.len(), f.layout.texts.len(), draws)
 }
 
 /// Whether what's in section `i` is laid out.
