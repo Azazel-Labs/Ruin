@@ -107,6 +107,7 @@ pub use shadow::AnimatedShadow;
 use text::*;
 pub use tile::Tile;
 pub use transform::*;
+#[doc(hidden)]
 pub use view_transition::{Snapshot, ViewPicture, ViewTransition};
 pub use windows::*;
 

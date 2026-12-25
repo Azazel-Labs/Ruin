@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 74% of the 552 at least half of them ship, and 54% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -20,7 +20,6 @@ those engines, and the standard spelling of each is listed instead. The report s
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
 - **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
-- **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
@@ -40,6 +39,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
+- **View transitions:** `@view-transition`
 - **Position:** `::backdrop`
 - **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
@@ -48,7 +48,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Namespaces:** `@namespace`
 - **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
-- **Transitions:** `@starting-style`
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
 - **Masking:** `clip`, `rect()`
@@ -65,7 +64,6 @@ The gaps only 2 of the four major browsers ship, almost all of them Chromium's (
 the ones above, as Chromium alone is most of the browsers in use.
 
 - **Fonts:** `font-width` (Firefox and Safari)
-- **View transitions:** `view-transition-scope`
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
@@ -76,6 +74,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Images:** `object-view-box`, `type()`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
+- **View transitions:** `view-transition-scope`
 - **Position:** `overlay`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Color hdr:** `dynamic-range-limit-mix()`
@@ -145,24 +144,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `subscript-size-override`: descriptor in @font-face
 - `superscript-position-override`: descriptor in @font-face
 - `superscript-size-override`: descriptor in @font-face
-
-### View transitions (15, 10 everywhere, 0 most, 1 half)
-
-- `view-transition-class`: property, **everywhere**
-- `view-transition-name`: property, **everywhere**
-- `::view-transition`: selector, **everywhere**
-- `::view-transition-group()`: selector, **everywhere**
-- `::view-transition-image-pair()`: selector, **everywhere**
-- `::view-transition-new()`: selector, **everywhere**
-- `::view-transition-old()`: selector, **everywhere**
-- `:active-view-transition`: selector, **everywhere**
-- `:active-view-transition-type()`: selector, **everywhere**
-- `@view-transition`: at-rule, **everywhere**
-- `view-transition-scope`: property, **half** (Chrome and Edge)
-- `view-transition-group`: property
-- `::view-transition-group-children()`: selector
-- `navigation`: descriptor in @view-transition
-- `types`: descriptor in @view-transition
 
 ### Selectors (26, 9 everywhere, 5 most, 4 half)
 
@@ -447,6 +428,15 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `wrap-after`: property
 - `wrap-before`: property
 
+### View transitions (6, 1 everywhere, 0 most, 1 half)
+
+- `@view-transition`: at-rule, **everywhere**
+- `view-transition-scope`: property, **half** (Chrome and Edge)
+- `view-transition-group`: property
+- `::view-transition-group-children()`: selector
+- `navigation`: descriptor in @view-transition
+- `types`: descriptor in @view-transition
+
 ### Position (2, 1 everywhere, 0 most, 1 half)
 
 - `::backdrop`: selector, **everywhere**
@@ -481,10 +471,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Syntax (1, 1 everywhere, 0 most, 0 half)
 
 - `@charset`: at-rule, **everywhere**
-
-### Transitions (1, 1 everywhere, 0 most, 0 half)
-
-- `@starting-style`: at-rule, **everywhere**
 
 ### Viewport (1, 1 everywhere, 0 most, 0 half)
 
@@ -992,7 +978,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - **Predefined counter ranges and glyphs.** Chrome 158 extends Armenian, Hebrew and some longhand CJK styles beyond Ruin's published-standard ranges. Ruin uses the standard square string and selects an RTL disclosure glyph; Chrome captures differ. 322 of 5066 captured strings document these cases; the other 4744 match. Five further captures show Chrome keeps built-in aliases/fallbacks pinned while Ruin follows their live standard definition graph.
 - **Registered custom property animation.** Transitions and keyframe animations of @property values restyle each animated element (and what inherits from it) every update instead of running as GPU tracks; nothing restyles once they stop. A length and a percentage switch halfway rather than mixing as calc(). Registered relative lengths resolve after the element's font size, so font-size: var(--x) with --x: 2em uses the parent's font size where browsers detect a cycle. Unregistered custom properties animate with keyframes (switching halfway) but transition only as effect inputs, even with allow-discrete.
 - **Motion paths and transform animations.** While transform transitions or animates on a box on a motion path, the path's move goes before the whole running value (translate, rotate and scale included) where CSS puts it after those three, and the box is painted again each frame instead of moved by a GPU track.
-- **Blend modes.** mix-blend-mode supports all sixteen separable and non-separable modes on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-lighter and plus-darker are missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.
+- **Blend modes.** mix-blend-mode supports all sixteen separable and non-separable modes and plus-lighter on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-darker is missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.
 - **Color schemes and forced colors.** color-scheme chooses light-dark()'s branch, but the user agent's own colors (canvas, controls, scrollbars) stay light. forced-colors answers queries as the host says, but Ruin never forces colors, and the scripting media feature answers enabled.
 
 ## Deliberately unsupported

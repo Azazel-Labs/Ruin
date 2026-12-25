@@ -218,6 +218,10 @@ required-features = ["cli"]
 doc = false
 
 [[example]]
+name = "armory"
+path = "examples/document/armory.rs"
+
+[[example]]
 name = "fx_lightning"
 path = "examples/fx/lightning.rs"
 required-features = ["wgpu"]

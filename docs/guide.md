@@ -418,7 +418,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
   composites it as one layer instead, as a browser does. `mix-blend-mode` (all sixteen modes, from `multiply` to
-  `luminosity`) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
+  `luminosity`, and `plus-lighter`, the sum of the two) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
   (`examples/blend.html` shows every mode). On an inline element (a `span` in a paragraph) it fades
   its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
   such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
@@ -790,6 +790,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   it stops being `display: none`, and on the page's first frame, with no class to set a frame later. Its rules cascade
   with the others by specificity and order, so write them after what they change, and percentages are of the box the
   element is laid out in.
+  View transitions show one page becoming another: call `Document::start_view_transition(&[])`, change the page, and update
+  as ever, and the page as it was fades into what it is. An element with a `view-transition-name` travels apart from the
+  page, from where the element with its name was, and as big, to where the one with it is, the same element or not (a
+  card's picture into its screen's). `match-element` names an element by itself. `::view-transition-group(name)`,
+  `::view-transition-image-pair()`, `::view-transition-old()` and `::view-transition-new()` style and animate the way, by
+  a name, `*` or a `view-transition-class` (`::view-transition-group(.card)`), and
+  `html:active-view-transition-type(back)` tells apart the kinds of change the call names (`&["back"]`).
+  `html { view-transition-name: none }` leaves the page as it is under what travels. The page is what it has become from
+  the first frame: input goes to it, and one transition interrupts another from where everything is seen. What was is kept
+  as the commands that drew it, not as a picture of pixels, so it's sharp at any size. `Document::skip_view_transition`
+  ends one (`cargo run -p ruin --release --example armory` writes the frames of one, and [view transitions](view-transitions.md)
+  has the design).
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.
