@@ -94,3 +94,144 @@ fn says_what_it_cant_do() {
     let d = doc(LIST, "@keyframes k { to { opacity: random(0, 1) } }");
     assert_eq!(d.diags[0].code, "unsupported-value");
 }
+
+/// What web-platform-tests' `random-item-computed`, `-nested`, `-attr-taint` and `-unresolvable-argument` ask, a color
+/// from `#010000` to `#030000` being the first to the third item.
+#[test]
+fn an_item_is_picked_by_its_key() {
+    let html = "<div id='p'><div id='a' data-idx='0' data-url='url(x.png)'></div></div>";
+    let abc = "#010000, #020000, #030000";
+    for (key, expected) in [
+        ("fixed 0", 1),
+        ("fixed 0.5", 2),
+        ("fixed 0.999", 3),
+        ("fixed 1", 3),
+        ("fixed calc(0.5)", 2),
+        ("fixed calc(1 / 4)", 1),
+        ("{fixed 0}", 1),
+        ("var(--key)", 1),
+        ("{ var(--key) }", 1),
+        ("fixed attr(data-idx type(<number>))", 1),
+    ] {
+        let css = format!("#p {{ --key: fixed 0 }} #a {{ color: random-item({key}, {abc}) }}");
+        let d = doc(html, &css);
+        assert_eq!(d.diags, [], "{key}");
+        assert_eq!(d.by_id("a").color, Color::from_hex(expected << 16), "{key}");
+    }
+    for (value, expected) in [
+        ("random-item(auto, #010000)", 1),
+        ("random-item(fixed 1, #010000)", 1),
+        ("random-item(fixed 0, random-item(fixed 0.999, red, #010000), blue)", 1),
+        ("var(--missing, random-item(fixed 0, #010000, blue))", 1),
+        ("random-item(fixed 0.999, var(--missing), #010000)", 1),
+        ("random-item(fixed 0, var(--missing, #010000), blue)", 1),
+        ("var(--list)", 1),
+        ("--pick(#010000)", 1),
+    ] {
+        let css = format!(
+            "@function --pick(--c) {{ result: random-item(fixed 0, var(--c), blue) }}
+             #a {{ --list: random-item(fixed 0, #010000, blue); color: {value} }}"
+        );
+        let d = doc(html, &css);
+        assert_eq!(d.diags, [], "{value}");
+        assert_eq!(d.by_id("a").color, Color::from_hex(expected << 16), "{value}");
+    }
+    let d = doc(html, "#a { margin: random-item(fixed 0, 1px 2px, 3px 4px) }");
+    assert_eq!(d.by_id("a").margin[1], LengthAuto::Length(Length::Px(2.0)));
+    // What's wrong once it's picked. An attribute doesn't choose a URL either.
+    for (value, code) in [
+        ("color: random-item(fixed 0.5, red, , blue)", "invalid-value"),
+        (
+            "color: random-item(fixed 0, var(--missing), blue)",
+            "undefined-variable",
+        ),
+        ("color: random-item(foo, red, blue)", "invalid-value"),
+        ("color: random-item(fixed -0.5, red, blue)", "invalid-value"),
+        (
+            "background-image: random-item(fixed attr(data-idx type(<number>)), url(a.png), none)",
+            "attribute-url",
+        ),
+    ] {
+        let d = doc(html, &format!("#a {{ {value} }}"));
+        assert_eq!(d.diags.iter().map(|d| d.code).collect::<Vec<_>>(), [code], "{value}");
+    }
+}
+
+/// What `random-item-valid` and `-invalid` ask: only how it's written is checked before an element is at hand.
+#[test]
+fn an_items_list_is_checked_as_written() {
+    for valid in [
+        "auto, serif",
+        "auto ,serif ,sans-serif",
+        "auto, serif,",
+        "auto, , serif",
+        "auto, {Times, serif}, sans-serif, { monospace }",
+        "auto, {Times, serif} ",
+        "{--x}, serif, sans-serif",
+        "foo, serif",
+        "var(--key), serif",
+    ] {
+        let d = doc(LIST, &format!("#none {{ font-family: random-item({valid}) }}"));
+        assert_eq!(d.diags, [], "{valid}");
+    }
+    for invalid in [
+        "",
+        " ",
+        "auto",
+        ", serif, sans-serif",
+        "auto, !",
+        "auto, ;",
+        "auto, ]",
+        "auto, {Times, serif} extra",
+        "auto, extra {Times, serif}",
+    ] {
+        let d = doc(LIST, &format!("#none {{ font-family: random-item({invalid}) }}"));
+        assert_ne!(d.diags, [], "{invalid}");
+    }
+}
+
+/// What `random-item-in-shorthand` and the end of `random-item-computed` ask of twelve elements and eight items.
+#[test]
+fn items_are_shared_as_the_key_says() {
+    let html: String = (0..12).map(|i| format!("<i id='e{i}'></i>")).collect();
+    let picked = |value: &str| -> Vec<[f32; 4]> {
+        let d = doc(&html, &format!("i {{ {value} }}"));
+        assert_eq!(d.diags, [], "{value}");
+        (0..12)
+            .map(|i| {
+                d.by_id(&format!("e{i}")).padding.map(|l| match l {
+                    Length::Px(v) => v,
+                    _ => panic!("{l:?}"),
+                })
+            })
+            .collect()
+    };
+    let items = "1px, 2px, 3px, 4px, 5px, 6px, 7px, 8px";
+    let differ = |all: &[[f32; 4]], side: usize| all.iter().any(|p| p[side] != all[0][side]);
+    for (key, each) in [
+        ("auto", true),
+        ("--x", false),
+        ("property-scoped", false),
+        ("element-scoped", true),
+        ("--x element-scoped", true),
+    ] {
+        let all = picked(&format!("padding: random-item({key}, {items})"));
+        assert!(all.iter().all(|p| p.iter().all(|v| *v == p[0])), "{key}: {all:?}");
+        assert_eq!(differ(&all, 0), each, "{key}: {all:?}");
+    }
+    // Two in a value are two choices, and so are the one inside another and the one it's in.
+    let all = picked(&format!(
+        "padding: random-item(auto, {items}) random-item(auto, {items})"
+    ));
+    assert!(all.iter().any(|p| p[0] != p[1]));
+    let all = picked("padding: random-item(auto, random-item(auto, 1px, 2px), random-item(auto, 2px, 1px))");
+    assert!(differ(&all, 0), "{all:?}");
+    // A custom property's choice is its own, and the same from wherever it's read.
+    let a = picked(&format!(
+        "--b: random-item(auto, {items}); --a: var(--b) var(--b); padding: var(--b)"
+    ));
+    let b = picked(&format!(
+        "--c: if(style(--b: 0): 1; else: 2); --b: random-item(auto, {items}); padding: var(--b)"
+    ));
+    assert_eq!(a, b);
+}

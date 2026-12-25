@@ -46,17 +46,17 @@ impl Key {
     /// Reads what's before a `random()`'s first comma, `toks`; `None` when that's no key.
     fn parse(toks: &[Token<'_>]) -> Option<Key> {
         let mut key = Key::default();
-        let mut words = toks.iter().filter(|t| t.tok != Tok::Whitespace);
+        let words = toks.iter().filter(|t| t.tok != Tok::Whitespace);
         let first = words.clone().next()?;
         if matches!(first.tok, Tok::Ident(w) if name_eq(w, "auto")) {
             return (words.count() == 1).then_some(AUTO);
         }
         if matches!(first.tok, Tok::Ident(w) if name_eq(w, "fixed")) {
-            let Some(Tok::Number(n)) = words.nth(1).map(|t| t.tok) else {
-                return None;
-            };
-            key.fixed = Some(n).filter(|n| (0.0..=1.0).contains(n));
-            return (words.next().is_none() && key.fixed.is_some()).then_some(key);
+            let at = toks.iter().position(|t| t.tok == first.tok)?;
+            let mut input = crate::style::values::Input::new(&toks[at + 1..]);
+            let n = input.number()?;
+            key.fixed = Some(n).filter(|n| input.at_end() && (0.0..=1.0).contains(n));
+            return key.fixed.is_some().then_some(key);
         }
         for t in words {
             let Tok::Ident(w) = t.tok else { return None };
@@ -118,6 +118,15 @@ pub(crate) fn hash(text: &str) -> u64 {
     mix(text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     }))
+}
+
+/// Which of `count` items a `random-item()` with the key `key` is, and whether that's the element's own: `None` when
+/// it's no key. `place` is moved on past it.
+pub(crate) fn item(key: &str, count: usize, place: &mut Place) -> Option<(usize, bool)> {
+    let key = Key::parse(&tokenize(key))?;
+    let at = (key.base(*place) * count as f64) as usize;
+    place.index += 1;
+    Some((at.min(count - 1), key.element))
 }
 
 /// Whether `text` calls `random()`.

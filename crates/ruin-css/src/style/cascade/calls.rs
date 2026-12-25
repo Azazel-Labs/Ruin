@@ -68,6 +68,8 @@ pub(crate) enum Failure {
     Unsupported(String),
     /// A URL that an attribute gave or chose.
     Url(String),
+    /// What `random-item()` starts with, which doesn't say what shares its choice.
+    Key(String),
     Cycle(String),
     /// It takes too much work, or nests too deep.
     TooLong,
@@ -117,6 +119,13 @@ impl Failure {
                 format!("`{name}` has a URL that the attribute `{a}` gives or chooses, which CSS doesn't allow"),
             )
             .with_help("whoever is at the address would learn what the attribute says; choose the URL by a class"),
+            Failure::Key(key) => error(
+                "invalid-value",
+                format!(
+                    "`{name}` has a `random-item()` that starts with `{key}`, which doesn't say what shares its choice"
+                ),
+            )
+            .with_help("start with `auto` for one of its own for each element, or a `--name` to share it"),
             Failure::Cycle(v) => error("cyclic-value", format!("`{name}` needs `{v}`, which needs itself")),
             Failure::TooLong => error(
                 "value-too-long",
@@ -399,6 +408,8 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                 self.condition(text, &toks, &ends, inside, frame)?
             } else if name_eq(f, "attr") {
                 self.attribute(text, &toks, &ends, inside, frame)?
+            } else if name_eq(f, "random-item") {
+                self.item(text, &toks, &ends, inside, frame)?
             } else if dashed(f) {
                 self.call(&name_value(f), text, &toks, &ends, inside, frame)?
             } else {
@@ -469,6 +480,33 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             span_text(text, fallback)
         };
         self.substitute(fallback, frame)
+    }
+
+    /// `random-item(key, first, second, ...)`: one of its items, the only one worked out.
+    fn item(
+        &mut self,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        inside: std::ops::Range<usize>,
+        frame: usize,
+    ) -> Option<String> {
+        let mut parts = split(toks, ends, inside.start, inside.end, Tok::Comma)
+            .into_iter()
+            .map(|(a, b)| argument(text, trim(&toks[a..b])));
+        let key = self.substitute(parts.next()?, frame)?;
+        let items: Vec<&str> = parts.collect();
+        if items.is_empty() {
+            return None;
+        }
+        let Some((at, own)) = crate::style::calc::random::item(&key, items.len(), &mut self.siblings.place) else {
+            self.fail(Failure::Key(key));
+            return None;
+        };
+        self.own |= own;
+        self.siblings.asked |= own;
+        self.siblings.alone |= own;
+        self.substitute(items[at], frame)
     }
 
     /// `attr(name type, fallback)`.
@@ -607,7 +645,12 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             return initial();
         };
         let mut found = self.guarded(Guard::Property(name.clone()), |s| {
-            let text = s.substitute(written, 0)?;
+            // What's random in it is its own, whichever value reads it first.
+            let place = s.siblings.place;
+            s.siblings.start(name);
+            let text = s.substitute(written, 0);
+            s.siblings.place = place;
+            let text = text?;
             // Computed already but for its `var()`s, unless its custom properties are what's being worked out.
             if s.element.declares.is_none() {
                 return Some(text);

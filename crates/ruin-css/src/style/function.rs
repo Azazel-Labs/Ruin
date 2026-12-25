@@ -268,10 +268,11 @@ fn parameter(
 }
 
 /// The functions that a value's text is put in place of.
-const SUBSTITUTED: [&str; 9] = [
+const SUBSTITUTED: [&str; 10] = [
     "var",
     "attr",
     "random",
+    "random-item",
     "env",
     "light-dark",
     "if",
@@ -470,7 +471,8 @@ pub(crate) fn in_value(toks: &[Token<'_>], ends: &[usize]) -> Option<bool> {
     for (i, t) in toks.iter().enumerate() {
         let Tok::Function(f) = t.tok else { continue };
         let (is_if, is_inherit, is_attr) = (name_eq(f, "if"), name_eq(f, "inherit"), name_eq(f, "attr"));
-        if !is_if && !is_inherit && !is_attr && !dashed(f) {
+        let is_item = name_eq(f, "random-item");
+        if !is_if && !is_inherit && !is_attr && !is_item && !dashed(f) {
             continue;
         }
         found = true;
@@ -513,6 +515,12 @@ pub(crate) fn in_value(toks: &[Token<'_>], ends: &[usize]) -> Option<bool> {
             }
             if let Some(c) = comma {
                 braces(toks, ends, c + 1, close, true)?;
+            }
+        } else if is_item {
+            let comma = top_level(toks, ends, i + 1, close, Tok::Comma)?;
+            braces(toks, ends, i + 1, comma, false)?;
+            for (a, b) in split(toks, ends, comma + 1, close, Tok::Comma) {
+                braces(toks, ends, a, b, true)?;
             }
         } else if !trim(&toks[i + 1..close]).is_empty() {
             for (a, b) in split(toks, ends, i + 1, close, Tok::Comma) {
@@ -614,14 +622,14 @@ pub(crate) fn argument<'t>(text: &'t str, toks: &[Token<'_>]) -> &'t str {
     span_text(text, toks)
 }
 
-/// Whether `text` calls `if()`, `inherit()`, `attr()` or a function of the author's (`--name()`): a quick look, which
+/// Whether `text` calls `if()`, `inherit()`, `attr()`, `random-item()` or a function of the author's (`--name()`): a quick look, which
 /// a string with such a call in it passes too.
 pub(crate) fn calls(text: &str) -> bool {
     let b = text.as_bytes();
     if text.contains('\\') {
         return crate::style::token::tokenize(text)
             .iter()
-            .any(|t| matches!(t.tok, Tok::Function(f) if dashed(f) || ["if", "inherit", "attr"].iter().any(|n| name_eq(f, n))));
+            .any(|t| matches!(t.tok, Tok::Function(f) if dashed(f) || ["if", "inherit", "attr", "random-item"].iter().any(|n| name_eq(f, n))));
     }
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || !c.is_ascii();
     b.iter().enumerate().filter(|&(_, &c)| c == b'(').any(|(i, _)| {
@@ -631,6 +639,7 @@ pub(crate) fn calls(text: &str) -> bool {
             || name.eq_ignore_ascii_case(b"if")
             || name.eq_ignore_ascii_case(b"inherit")
             || name.eq_ignore_ascii_case(b"attr")
+            || name.eq_ignore_ascii_case(b"random-item")
     })
 }
 
