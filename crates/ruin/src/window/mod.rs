@@ -330,7 +330,7 @@ fn run_page(page: Page) -> Result<(), String> {
         app.error.map_or(Ok(()), Err)
     } else {
         let mut app = App {
-            #[cfg(feature = "access")]
+            #[cfg(any(feature = "access", target_os = "ios"))]
             proxy: event_loop.create_proxy(),
             #[cfg(feature = "access")]
             access: None,
@@ -444,6 +444,9 @@ struct Page {
     /// The accessibility tree update the last frame made, for the window's thread.
     #[cfg(feature = "access")]
     access_update: Option<accesskit::TreeUpdate>,
+    /// The controls the system was told of, to light up the one the user looks at.
+    #[cfg(target_os = "ios")]
+    hover: hover::Told,
 }
 
 impl Page {
@@ -505,6 +508,8 @@ impl Page {
             access: access::PageAccess::default(),
             #[cfg(feature = "access")]
             access_update: None,
+            #[cfg(target_os = "ios")]
+            hover: hover::Told::default(),
             #[cfg(feature = "script")]
             scripts: Default::default(),
             app: app::AppState {
@@ -620,6 +625,8 @@ impl Page {
         {
             self.access_update = self.access.update(&self.doc, &damage, self.scale, self.scroll);
         }
+        #[cfg(target_os = "ios")]
+        self.tell_controls(&damage);
         damage
     }
 
@@ -938,7 +945,7 @@ struct App {
     /// Screen readers: the window's AccessKit adapter, and how its handlers reach the event loop.
     #[cfg(feature = "access")]
     access: Option<access::Adapter>,
-    #[cfg(feature = "access")]
+    #[cfg(any(feature = "access", target_os = "ios"))]
     proxy: winit::event_loop::EventLoopProxy<HostEvent>,
 }
 
@@ -1083,6 +1090,8 @@ impl ApplicationHandler<HostEvent> for App {
             }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}
+            #[cfg(target_os = "ios")]
+            HostEvent::Controls(controls) => self.heard.controls(&controls),
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(_) => {}
@@ -1127,6 +1136,8 @@ impl ApplicationHandler<HostEvent> for App {
                     self.access = access::Adapter::open(event_loop, &g.window, &self.proxy);
                 }
                 self.page.window = Some(g.window.clone());
+                #[cfg(target_os = "ios")]
+                self.page.hover.send_to(&self.proxy);
                 #[cfg(feature = "window")]
                 {
                     self.page.app.gpu = g.gpu_context();
@@ -1228,6 +1239,8 @@ mod gfx;
 #[cfg(feature = "window")]
 mod gpu;
 mod hands;
+#[cfg(any(target_os = "ios", test))]
+mod hover;
 mod icon;
 mod input;
 #[cfg(feature = "inspector")]

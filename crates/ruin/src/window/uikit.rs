@@ -1,12 +1,17 @@
 //! What UIKit knows that winit doesn't pass on: whether the app is shown dark, how much of it the keyboard covers, and
-//! the user's text size. It's asked through `objc2-ui-kit`, with only the calls that crate has as safe, on the window's
-//! thread, which is the one UIKit answers on.
+//! the user's text size; and what winit doesn't tell UIKit: where the page's controls are. It's asked through
+//! `objc2-ui-kit`, with only the calls that crate has as safe, on the window's thread, which is the one UIKit answers on.
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, available};
-use objc2_ui_kit::{UIApplication, UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIView, UIWindowScene};
+use objc2_ui_kit::{
+    UIApplication, UIDevice, UIHoverStyle, UIShape, UITraitCollection, UITraitEnvironment, UIUserInterfaceIdiom,
+    UIUserInterfaceStyle, UIView, UIWindowScene,
+};
 
 use crate::document::ColorScheme;
+
+use super::hover::Control;
 
 #[cfg(feature = "window")]
 mod look;
@@ -76,4 +81,66 @@ fn scheme(traits: &UITraitCollection) -> Option<ColorScheme> {
     } else {
         None
     }
+}
+
+/// Whether this device lights up what the user looks at or points at: an iPad, which an Apple Vision Pro running an
+/// iPad app says it is, or a Vision Pro.
+pub(super) fn lights_up() -> bool {
+    let Some(main) = MainThreadMarker::new() else {
+        return false;
+    };
+    let idiom = UIDevice::currentDevice(main).userInterfaceIdiom();
+    available!(ios = 17.0) && matches!(idiom, UIUserInterfaceIdiom::Pad | UIUserInterfaceIdiom::Vision)
+}
+
+/// The clear views over the page's controls, which UIKit lights up. A touch on one goes on to the view under it,
+/// winit's, as a view that doesn't take touches itself passes them up.
+#[derive(Debug, Default)]
+pub(super) struct Marks(Vec<(Retained<UIView>, Control)>);
+
+impl Marks {
+    /// Puts a view over each of `controls`, and takes away those there are too many of.
+    pub(super) fn place(&mut self, controls: &[Control]) {
+        let Some(main) = MainThreadMarker::new() else { return };
+        for (gone, _) in self.0.drain(controls.len().min(self.0.len())..) {
+            gone.removeFromSuperview();
+        }
+        for ((view, was), now) in self.0.iter_mut().zip(controls) {
+            if was != now {
+                cover(view, now);
+                if was.radius != now.radius {
+                    view.setHoverStyle(Some(&style(now, main)));
+                }
+                *was = *now;
+            }
+        }
+        if self.0.len() == controls.len() {
+            return;
+        }
+        let Some(page) = view(&UIApplication::sharedApplication(main)) else {
+            return;
+        };
+        for now in &controls[self.0.len()..] {
+            let view = UIView::new(main);
+            cover(&view, now);
+            view.setHoverStyle(Some(&style(now, main)));
+            // Two fingers on one control are two touches, as they are beside it.
+            view.setMultipleTouchEnabled(true);
+            page.addSubview(&view);
+            self.0.push((view, *now));
+        }
+    }
+}
+
+fn cover(view: &UIView, c: &Control) {
+    let mut frame = view.frame();
+    (frame.origin.x, frame.origin.y) = (c.x.into(), c.y.into());
+    (frame.size.width, frame.size.height) = (c.w.into(), c.h.into());
+    view.setFrame(frame);
+}
+
+/// The system's own highlight, as round as the control.
+fn style(c: &Control, main: MainThreadMarker) -> Retained<UIHoverStyle> {
+    let shape = UIShape::rectShapeWithCornerRadius(c.radius.into());
+    UIHoverStyle::styleWithShape(Some(&shape), main)
 }

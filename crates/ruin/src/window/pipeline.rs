@@ -30,6 +30,9 @@ pub(crate) enum HostEvent {
     Input(Input),
     /// The system has news of the window that [`Heard`](crate::window::system::Heard) has yet to pass on.
     News,
+    /// Where the page's controls are now, for UIKit, which only the window's thread may ask.
+    #[cfg(target_os = "ios")]
+    Controls(Vec<crate::window::hover::Control>),
     /// Which opening of a window of its own the inspector wants, if any: see
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
@@ -236,6 +239,12 @@ impl Piped {
         let wishes = self.proxy.clone();
         #[cfg(feature = "access")]
         let access = self.proxy.clone();
+        #[cfg(target_os = "ios")]
+        let hover = {
+            let mut hover = crate::window::hover::Told::default();
+            hover.send_to(&self.proxy);
+            hover
+        };
         let page = std::thread::Builder::new()
             .name("ruin page".into())
             .spawn(move || {
@@ -251,6 +260,10 @@ impl Piped {
                 page.window = Some(window);
                 #[cfg(feature = "access")]
                 page.access.send_to(access);
+                #[cfg(target_os = "ios")]
+                {
+                    page.hover = hover;
+                }
                 page.input(opened);
                 if let Some(scheme) = scheme {
                     page.input(scheme);
@@ -419,6 +432,8 @@ impl ApplicationHandler<HostEvent> for Piped {
                     *surfaces = now;
                 }
             }
+            #[cfg(target_os = "ios")]
+            HostEvent::Controls(controls) => self.heard.controls(&controls),
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {
                 let told = crate::window::inspector::window::settle(

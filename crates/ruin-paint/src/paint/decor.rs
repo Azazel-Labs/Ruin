@@ -135,7 +135,7 @@ pub(crate) fn px(l: Length, ctx: &LengthCtx) -> f32 {
 
 /// Used corner radii: percentages of the width across and the height down, scaled down together when neighbors would
 /// overlap.
-pub(crate) fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
+pub fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
     // Square corners (most boxes) are the same in any box.
     if style.border_radius_down.is_none()
         && style

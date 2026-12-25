@@ -165,7 +165,9 @@ Pass the system's touchpad gestures, if it has them, as `Input::Gesture` (a pan,
 point), and the wheel as `Input::Wheel` in CSS pixels, positive down. The pointer's cursor is `doc.cursor(user)`,
 a CSS cursor name (`default`, `pointer`, `text`, `grab`, …) to show. `doc.hovered_control(user)` is what a press
 there would act on (a button, a link, a field), or `None`, for a host with a cursor of its own: a laser pointer's dot
-in a headset, or a controller that ticks as it moves onto a button.
+in a headset, or a controller that ticks as it moves onto a button. `doc.tap_areas(user, within)` is where all such
+controls are and how round their corners are, for a system that lights up what the user looks at and never says what
+that is, as visionOS does.
 
 ## Selecting list-box ranges
 

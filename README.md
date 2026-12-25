@@ -65,7 +65,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
-| 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head |
+| 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](docs/guide.md#an-ios-app), by eyes and a pinch |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Pebble](examples/pebble/README.md) and [electronic paper](examples/epaper/README.md): the page is compiled ahead of time, and the whole program is 53 to 130 KB |
@@ -305,7 +305,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
   compiles. Ruin can draw a whole app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
   in the phone's own look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own
-  screen](examples/car/README.md).
+  screen](examples/car/README.md). The iPhone's app opens on the iPad and in a window on [Apple Vision
+  Pro](docs/guide.md#an-ios-app) too. It has run there in Apple's simulator, but not on a real Vision Pro yet.
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 

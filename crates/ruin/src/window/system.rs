@@ -190,6 +190,8 @@ pub(crate) struct Heard {
     #[cfg(target_os = "android")]
     watch: Option<crate::window::android::Watch>,
     settings: Option<crate::window::settings::Watch>,
+    #[cfg(target_os = "ios")]
+    marks: super::uikit::Marks,
     /// Whether the window was in front when it was last asked about.
     #[cfg(target_os = "macos")]
     in_front: bool,
@@ -215,8 +217,16 @@ impl Heard {
                 settings: crate::window::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
                 #[cfg(target_os = "macos")]
                 in_front: false,
+                #[cfg(target_os = "ios")]
+                marks: super::uikit::Marks::default(),
             }
         }
+    }
+
+    /// Tells UIKit where the page's controls are.
+    #[cfg(target_os = "ios")]
+    pub(crate) fn controls(&mut self, controls: &[super::hover::Control]) {
+        self.marks.place(controls);
     }
 
     /// What changed about `window` since the last call that the system's events don't say.

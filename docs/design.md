@@ -1105,6 +1105,9 @@ phones the window also sets the safe area insets and text scale below. It asks A
 find the app's window by asking the system for it, as the pointers winit has would take unsafe code to use.
 When an iPhone goes from light to dark or back, the first frame of the new look is shown along with UIKit's own changes
 (`window/uikit/look.rs`), as the system waits for those before it fades from the old look.
+On an iPad and an Apple Vision Pro it also tells UIKit where the controls are (`window/hover.rs`, from
+`Document::tap_areas`), after each frame that moved any: a clear view with a hover style over each, as only the system
+knows where the user looks. UIKit passes a touch on one up to winit's view, so input is as it was.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default), the screen's size, which `device-*` queries read (the viewport's when it's `None`), how often it updates

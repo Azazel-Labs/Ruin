@@ -38,6 +38,8 @@ mod pointer;
 #[cfg(test)]
 mod tests;
 
+pub use adjust::TapArea;
+
 use crate::dom::USERS;
 use crate::layout::Rect;
 

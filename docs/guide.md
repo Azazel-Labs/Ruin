@@ -1264,12 +1264,24 @@ developer's signature, which Xcode gives it.
 - With `system_fonts`, `sans-serif`, `system-ui` and the rest are the phone's own fonts.
 - The page stops drawing while the app is hidden and carries on when it's shown again.
 - `UILaunchScreen` in the `Info.plist`, even an empty one, is what lets the app fill the screen.
+- On an iPad, and on an Apple Vision Pro, the page's controls light up under the pointer or the user's eyes, as below.
 - Build with Xcode 26. iOS 27 doesn't open an app built with Xcode 27 unless it has UIKit's scene life cycle, which the
   winit Ruin uses doesn't.
 
 Not there yet: the keyboard a field asks for: it's always the plain one, without corrections. The phone's own emoji are
 blank, so bring a color font for them. So are the Chinese characters that Japanese doesn't share: the phone's Chinese
 font keeps its outlines in a table of Apple's own.
+
+**On an Apple Vision Pro** an app for the iPad opens in a window of its own, unchanged: a pinch is a tap where the user
+looks, and a pinch that moves is a drag. It has run in Apple's simulator, but not on a real Vision Pro yet.
+
+- visionOS never tells an app where the user looks, so `:hover` doesn't match while they do. The system draws its own
+  highlight over the control instead, as round as the control's corners. Ruin's window tells it where the controls are:
+  whatever takes a tap, such as a button, a link, a field, or anything with a `tabindex`.
+- Apple asks for 60 points from the middle of one control to the middle of the next, as eyes are less exact than a finger.
+- An app that isn't an iPad's, with visionOS's glass behind it, waits for winit's next version.
+- In a UIKit app that shows a page in a view of its own, `Document::tap_areas` is where the controls are: give each a
+  clear `UIView` with a `hoverStyle`.
 
 ### On Linux without a desktop
 

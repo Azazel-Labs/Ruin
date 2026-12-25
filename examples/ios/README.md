@@ -16,6 +16,9 @@ rustup target add aarch64-apple-ios-sim     # x86_64-apple-ios on a Mac with an 
 cargo xtask ios --run
 ```
 
+It opens in Apple's Vision Pro simulator as it is, too: `xcrun simctl install` the bundle it names there. The Mac's pointer
+over the simulator is where the user looks, which lights up the control there, and a click is a pinch.
+
 ## How it's made
 
 [`src/main.rs`](src/main.rs) is all there is to the app: it opens the page, uses the phone's own fonts, and draws only

@@ -178,6 +178,62 @@ impl Document {
     }
 }
 
+/// A control as the user sees it: where, and how round. From [`Document::tap_areas`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TapArea {
+    /// The element a tap there acts on.
+    pub node: NodeId,
+    /// The part of it that shows, in page pixels: cut to the scroll containers it's in.
+    pub rect: Rect,
+    /// Its corners' radii, across and down, in page pixels: top left, top right, bottom right, bottom left.
+    pub radii: [[f32; 2]; 4],
+}
+
+impl Document {
+    /// The controls that show in `within` (page pixels), in document order: what a tap by `user` acts on, as touch
+    /// adjustment finds it. A system that lights up what the user looks at or points at without telling the app, as
+    /// visionOS does, is given these: it draws its own highlight over them.
+    ///
+    /// A checkbox in its `<label>` is left out, as the label is the bigger of the two, and so is a control that
+    /// something else covers.
+    pub fn tap_areas(&self, user: User, within: Rect) -> Vec<TapArea> {
+        let Some((frame, _)) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        let t = self.tags();
+        let viewport = (frame.viewport.width, frame.viewport.height);
+        let mut areas = Vec::new();
+        let mut labeled: Vec<NodeId> = Vec::new();
+        for n in self.tree.descendants(self.tree.root()) {
+            if self.tree.element(n).is_none() || !self.takes_taps(user, n, &t) || labeled.contains(&n) {
+                continue;
+            }
+            let Some(all) = self.drawn_rect(n) else {
+                continue;
+            };
+            let Some(rect) = overlap(all, within).and_then(|r| self.shown_within(n, r)) else {
+                continue;
+            };
+            // Something in it may be on top, a label's text or a card's own button, and it's still there around that.
+            let shows = |(across, down): (f32, f32)| {
+                self.hit_test(rect.x + rect.w * across, rect.y + rect.h * down)
+                    .is_some_and(|h| self.tree.ancestors(h).any(|a| a == n) || h == n)
+            };
+            let around = [(0.5, 0.5), (0.1, 0.5), (0.9, 0.5), (0.5, 0.1), (0.5, 0.9)];
+            if !around.into_iter().any(shows) {
+                continue;
+            }
+            labeled.extend(self.label_target(n).filter(|&c| self.tree.ancestors(c).any(|a| a == n)));
+            let radii = frame.styles.get(n).map_or([[0.0; 2]; 4], |s| {
+                let packed = crate::paint::radii(s, all, &s.length_ctx(frame.styles.root, viewport));
+                packed.map(crate::style::corner::radii)
+            });
+            areas.push(TapArea { node: n, rect, radii });
+        }
+        areas
+    }
+}
+
 /// Where two rectangles overlap; `None` when they don't, or only along an edge.
 fn overlap(a: Rect, b: Rect) -> Option<Rect> {
     let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));

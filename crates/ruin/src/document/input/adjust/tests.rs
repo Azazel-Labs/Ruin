@@ -3,6 +3,7 @@ use crate::dom::ElementState;
 use crate::document::focus::{KeyOutcome, User};
 use crate::document::input::{Button, Input, Pointer};
 use crate::document::{Document, EventKind, NodeId, ScreenDensity, Viewport};
+use crate::layout::Rect;
 
 const U: User = User::FIRST;
 
@@ -330,4 +331,34 @@ fn the_hovered_control_is_what_a_press_acts_on() {
     assert_eq!(at(&mut doc, 50.0, 30.0), Some(id(&doc, "a")));
     assert_eq!(at(&mut doc, 150.0, 30.0), None);
     assert_eq!(at(&mut doc, 50.0, 150.0), None);
+}
+
+/// What a page's controls look like to a system that lights up the one looked at.
+#[test]
+fn tap_areas_are_the_controls_that_show() {
+    let doc = page(
+        "<button id=a style='left: 10px; top: 10px; width: 80px; height: 40px; border-radius: 12px'>Play</button>\
+         <button id=off disabled style='left: 10px; top: 60px'></button>\
+         <label id=wifi class=t style='left: 100px; top: 10px; width: 100px; height: 40px'>\
+         <input id=box type=checkbox>Wi-Fi</label>\
+         <button id=under style='left: 10px; top: 100px'></button>\
+         <div class=t style='left: 0; top: 90px; width: 50px; height: 50px'></div>\
+         <div style='position: absolute; left: 200px; top: 100px; width: 100px; height: 50px; overflow: hidden'>\
+         <button id=cut style='left: 10px; top: 30px; width: 40px; height: 40px'></button>\
+         <button id=gone style='left: 10px; top: 80px; width: 40px; height: 40px'></button></div>\
+         <button id=below style='left: 10px; top: 290px; width: 40px; height: 40px'></button>\
+         <button id=oval style='left: 300px; top: 10px; width: 80px; height: 40px; border-radius: 50%'></button>",
+    );
+    let areas = doc.tap_areas(U, Rect::new(0.0, 0.0, 400.0, 300.0));
+    // A button is a little round without being told.
+    let expected = [
+        ("a", Rect::new(10.0, 10.0, 80.0, 40.0), [12.0, 12.0]),
+        ("wifi", Rect::new(100.0, 10.0, 100.0, 40.0), [0.0, 0.0]),
+        ("cut", Rect::new(210.0, 130.0, 40.0, 20.0), [3.0, 3.0]),
+        ("below", Rect::new(10.0, 290.0, 40.0, 10.0), [3.0, 3.0]),
+        ("oval", Rect::new(300.0, 10.0, 80.0, 40.0), [40.0, 20.0]),
+    ];
+    let found: Vec<_> = areas.iter().map(|a| (a.node, a.rect, a.radii)).collect();
+    let expected: Vec<_> = expected.iter().map(|&(n, r, c)| (id(&doc, n), r, [c; 4])).collect();
+    assert_eq!(found, expected);
 }
