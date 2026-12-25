@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use crate::dom::{NodeId, NodeKind};
 use crate::hash::FastMap;
 use crate::layout::Rect;
-use crate::style::computed::Visibility;
+use crate::style::computed::{ContentVisibility, Visibility};
 
 use crate::document::{Document, FocusFrom, KeyOutcome, User};
 
@@ -437,6 +437,11 @@ impl Document {
 
     /// Adds what's in `node` to `tree`, under the node at `parent`, and lists what it added at the top in `out`.
     fn access_children(&self, walk: &Walk, node: NodeId, parent: usize, tree: &mut AccessTree, out: &mut Vec<NodeId>) {
+        // What `content-visibility: hidden` leaves out isn't there; what `auto` does is, though nobody sees it yet.
+        let style = self.current.as_ref().and_then(|(f, _)| f.styles.get(node));
+        if style.is_some_and(|s| s.content_visibility() == ContentVisibility::Hidden) {
+            return;
+        }
         let select = self.select_shape(node).is_some();
         for c in self.tree.children(node) {
             if select && !matches!(self.tag_name(c), Some("option" | "optgroup")) {
@@ -717,7 +722,8 @@ impl Document {
                 a.set(if open { Actions::COLLAPSE } else { Actions::EXPAND }, true);
             }
         }
-        n.actions.set(Actions::SCROLL_INTO_VIEW, n.bounds.is_some());
+        n.actions
+            .set(Actions::SCROLL_INTO_VIEW, n.bounds.is_some() || self.left_out(node));
         n
     }
 

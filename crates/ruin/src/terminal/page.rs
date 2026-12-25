@@ -152,7 +152,8 @@ impl Page {
             auto_height: true,
         });
         self.height = self.doc.current().map_or(0.0, |f| f.layout.size.1);
-        // It may be shorter now, or longer than when it was asked to scroll.
+        // It may be shorter now, or longer than when it was asked to scroll, or what's above the view another size.
+        let wanted = wanted + self.doc.take_page_shift();
         self.scroll = wanted;
         self.clamp();
         self.redraw = self.doc.page_scroll().1 != self.shown_scroll();

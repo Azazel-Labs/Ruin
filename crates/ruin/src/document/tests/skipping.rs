@@ -297,3 +297,74 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
         }
     }
 }
+
+#[test]
+fn a_screen_reader_hears_what_is_left_out_until_it_is_seen_but_not_what_is_hidden() {
+    let mut doc = Document::from_html("access.html", &long_page(50, AUTO));
+    step(&mut doc, |_| {});
+    let link = id(&doc, "a40");
+    let tree = doc.access_tree(User::FIRST);
+    assert_eq!(
+        tree.snapshot().matches("link \"More\"").count(),
+        50,
+        "{}",
+        tree.snapshot()
+    );
+    // It can ask for one to be shown.
+    step(&mut doc, |d| {
+        d.access_action(User::FIRST, link, AccessAction::ScrollIntoView);
+    });
+    let (r, view) = (
+        doc.element_rect(link).unwrap(),
+        doc.element_rect(id(&doc, "list")).unwrap(),
+    );
+    assert!(r.y >= view.y && r.bottom() <= view.bottom(), "{r:?} in {view:?}");
+    step(&mut doc, |d| {
+        d.set_attr(id(d, "s40"), "style", Some("content-visibility: hidden"));
+    });
+    let tree = doc.access_tree(User::FIRST);
+    assert_eq!(tree.snapshot().matches("link \"More\"").count(), 49);
+}
+
+/// What's selected is laid out from end to end, so that it's copied whole.
+#[test]
+fn a_selection_keeps_what_it_covers() {
+    let css = "<style>p { user-select: text }</style>";
+    let mut doc = Document::from_html("select.html", &(css.to_owned() + &long_page(60, AUTO)));
+    step(&mut doc, |_| {});
+    let list = id(&doc, "list");
+    let at = |doc: &Document, i: usize| {
+        let r = doc.element_rect(id(doc, &format!("p{i}"))).unwrap();
+        Pointer::mouse(r.x + 1.0, r.y + 4.0)
+    };
+    let p = at(&doc, 1);
+    step(&mut doc, |d| {
+        d.input(
+            User::FIRST,
+            Input::PointerDown {
+                pointer: p,
+                button: Button::Primary,
+            },
+        );
+        d.input(User::FIRST, Input::PointerMove(Pointer::mouse(p.x + 40.0, p.y)));
+        d.scroll_to(list, (0.0, 60.0 * 30.0));
+    });
+    let p = at(&doc, 31);
+    step(&mut doc, |d| {
+        d.input(User::FIRST, Input::PointerMove(p));
+        d.input(
+            User::FIRST,
+            Input::PointerUp {
+                pointer: p,
+                button: Button::Primary,
+            },
+        );
+    });
+    step(&mut doc, |_| {});
+    let text = doc.page_selection(User::FIRST).expect("a selection");
+    assert_eq!(text.matches("words").count(), 30, "{text}");
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, 0.0));
+    });
+    assert_eq!(doc.page_selection(User::FIRST), Some(text));
+}

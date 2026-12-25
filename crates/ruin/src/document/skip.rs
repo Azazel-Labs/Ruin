@@ -314,6 +314,13 @@ impl Document {
         }
     }
 
+    /// Whether `node` is in content the live frame leaves out.
+    pub(crate) fn left_out(&self, node: NodeId) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|(f, _)| f.styles.in_skipped(&self.tree, node))
+    }
+
     /// What to scroll to for `node`: itself, or, while it's in content left out, the box it's in that has a place, and
     /// it once the next update has laid it out.
     pub(crate) fn reveal_later(&mut self, node: NodeId) -> Option<NodeId> {
