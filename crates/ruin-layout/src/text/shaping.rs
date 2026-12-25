@@ -505,6 +505,7 @@ impl TextEngine {
             self.push_spans(&mut spans, text, r, span);
         }
         self.split_emoji(text, &mut ids, &mut spans);
+        self.stand_spans(text, runs, &ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {

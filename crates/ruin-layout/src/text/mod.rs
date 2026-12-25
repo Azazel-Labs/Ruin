@@ -34,7 +34,9 @@ mod ink;
 #[cfg(feature = "math")]
 mod math;
 mod shaping;
+mod standing;
 mod system;
+mod tables;
 mod trim;
 mod woff2;
 
@@ -49,6 +51,8 @@ pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandlin
 pub use ink::{Crossings, crossings};
 #[cfg(feature = "math")]
 pub(crate) use math::{MathConstants, MathShape};
+pub use standing::Standing;
+pub(crate) use standing::{Form, joins};
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
@@ -528,7 +532,8 @@ fn ascii_line(
     metrics: LineMetrics,
     out: &mut Paragraph,
 ) -> bool {
-    if !run.features.is_empty() || run.spacing.word != 0.0 || run.spacing.tab.is_some() {
+    let spacing = &run.spacing;
+    if !run.features.is_empty() || spacing.word != 0.0 || spacing.tab.is_some() || spacing.standing != Standing::Along {
         return false;
     }
     // The standalone Glyphux shortcut hangs trailing spaces. Other policies use paragraph layout.
@@ -761,6 +766,7 @@ impl SharedFonts<'_> {
             || run.edges != [0.0; 2]
             || run.spacing.word != 0.0
             || run.spacing.tab.is_some()
+            || run.spacing.standing != Standing::Along
             || self.own_way.get(run.font.0 as usize).copied().unwrap_or(true)
             || metrics.trim.inks()
         {
@@ -891,6 +897,10 @@ pub struct TextEngine {
     inks: FastMap<(FontId, u32), [f32; 2]>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
     ink: FastMap<(FontId, u32, i32, i32), Crossings>,
+    /// Characters' forms in vertical lines, and where each font's vertical metrics are, as they're asked for (see
+    /// [`TextEngine::formed`] and [`TextEngine::standing_metrics`]).
+    forms: FastMap<(FontId, char, Form), standing::Formed>,
+    vertical_tables: FastMap<FontId, Option<standing::VerticalTables>>,
     /// What each font says of setting math, as it's asked for (see [`TextEngine::font_math`]).
     #[cfg(feature = "math")]
     maths: FastMap<FontId, Arc<math::FontMath>>,
@@ -1283,6 +1293,8 @@ impl TextEngine {
             edges: FastMap::default(),
             inks: FastMap::default(),
             ink: FastMap::default(),
+            forms: FastMap::default(),
+            vertical_tables: FastMap::default(),
             #[cfg(feature = "math")]
             maths: FastMap::default(),
         };

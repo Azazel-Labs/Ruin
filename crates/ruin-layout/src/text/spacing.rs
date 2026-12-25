@@ -17,6 +17,9 @@ pub struct RunSpacing {
     /// What a line broken at one of its soft hyphens (U+00AD) ends with, shown in the font of the character
     /// before: `None` for nothing (CSS `hyphenate-character`, and `hyphens` that break at them).
     pub hyphen: Option<char>,
+    /// How its characters stand, in a line that's turned down the page (CSS `text-orientation` and
+    /// `text-combine-upright`): those upright take their height along it.
+    pub standing: Standing,
 }
 
 /// How far apart tab stops are.
@@ -52,6 +55,7 @@ impl RunSpacing {
             Some(TabSize::Px(px)) => (2u8, px.to_bits()).hash(h),
         }
         self.hyphen.hash(h);
+        self.standing.hash(h);
     }
 }
 

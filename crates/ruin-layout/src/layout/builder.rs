@@ -736,6 +736,13 @@ impl Builder<'_> {
                 self.inline(n, owner, &mut b);
             }
         }
+        if style.writing_mode.is_vertical() {
+            for s in &mut b.styles {
+                if let Some(own) = self.styles.get(s.node) {
+                    s.spacing.standing = spacing::standing(own, style.writing_mode);
+                }
+            }
+        }
         // Copied into a spare content: the builder keeps its buffers for the next leaf.
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");

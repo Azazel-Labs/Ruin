@@ -2,7 +2,10 @@
 //! tabs are spaced and where it hyphenates (its runs' [`crate::text::RunSpacing`]), and its first line's indent.
 
 use super::*;
-use crate::style::computed::{Hyphens, TabSize, TextAlignLast, TextJustify, TextWrapStyle};
+use crate::style::computed::WritingMode;
+use crate::style::computed::{
+    Hyphens, TabSize, TextAlignLast, TextCombine, TextJustify, TextOrientation, TextWrapStyle,
+};
 use crate::text::{Justify, JustifyBy, LineAlign};
 
 /// How a block with `style` aligns its lines (`text-align`, `text-align-last` and `text-justify`), its sides
@@ -82,6 +85,22 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
             // Without dictionaries, `auto` breaks only where `manual` does.
             Hyphens::Manual | Hyphens::Auto => Some(spacing.hyphenate_character.unwrap_or('\u{2010}')),
         },
+        standing: Default::default(),
+    }
+}
+
+/// How the characters of an element with `style` stand, in a block whose writing mode is `mode`: an inline element's
+/// lines are its block's.
+pub(crate) fn standing(style: &ComputedStyle, mode: WritingMode) -> crate::text::Standing {
+    use crate::text::Standing;
+    if !mode.is_vertical() || mode.is_sideways() {
+        return Standing::Along;
+    }
+    match (style.text_combine, style.text_orientation) {
+        (TextCombine::All, _) => Standing::Combined,
+        (_, TextOrientation::Mixed) => Standing::Mixed,
+        (_, TextOrientation::Upright) => Standing::Upright,
+        (_, TextOrientation::Sideways) => Standing::Along,
     }
 }
 

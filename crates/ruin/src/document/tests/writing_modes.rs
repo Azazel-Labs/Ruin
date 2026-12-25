@@ -7,10 +7,11 @@ const VERTICAL: &str = r#"<html><head><style>
     .h { writing-mode: horizontal-tb }
     .tcu { text-combine-upright: all }
     .tall { height: 200px }
+    .up { text-orientation: upright; letter-spacing: 2px }
     .row { display: flex; gap: 4px }
 </style></head><body>
     <p id="p">Across the page</p>
-    <div class="v" id="v">縦書きの<span id="s">文章</span>、<span class="tcu">12</span>月 and words</div>
+    <div class="v" id="v">縦書きの<span id="s">文章</span>、<span class="tcu" id="n">12</span>月 and words</div>
     <div class="row"><div class="v" id="f">flex item</div><div id="g">beside</div></div>
 </body></html>"#;
 
@@ -23,7 +24,8 @@ fn vertical_text_updates_as_a_fresh_frame() {
     let f = doc.element_by_id("f").unwrap();
     let s = doc.element_by_id("s").unwrap();
     let p = doc.element_by_id("p").unwrap();
-    for action in 0..9 {
+    let n = doc.element_by_id("n").unwrap();
+    for action in 0..13 {
         step(&mut doc, |d| match action {
             1 => {
                 d.set_attr(v, "class", Some("v tall"));
@@ -48,6 +50,18 @@ fn vertical_text_updates_as_a_fresh_frame() {
             }
             8 => {
                 d.set_attr(v, "class", Some("v"));
+            }
+            9 => {
+                d.set_attr(v, "class", Some("v up"));
+            }
+            10 => {
+                assert!(d.set_text(d.tree().children(n).next().unwrap(), "100"));
+            }
+            11 => {
+                d.set_attr(n, "class", None);
+            }
+            12 => {
+                assert!(d.set_text(d.tree().children(n).next().unwrap(), "7"));
             }
             _ => {}
         });

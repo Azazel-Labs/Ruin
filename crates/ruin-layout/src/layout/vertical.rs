@@ -1,7 +1,7 @@
 //! Vertical text: a leaf's lines laid out across its frame, as any are, then turned onto the page (see
 //! [`TextLayout::turn`]), with the glyphs that stand upright placed on the page as they are.
 
-use crate::style::computed::{TextCombine, TextOrientation};
+use crate::text::{Form, Glyph, Standing, joins};
 
 use super::*;
 
@@ -48,11 +48,7 @@ impl Walk<'_> {
             frame,
             upright: Vec::new(),
         };
-        // Sideways writing modes turn every glyph.
-        let sideways = self.styles.get(t.owner).is_some_and(|s| s.writing_mode.is_sideways());
-        if !sideways {
-            t.upright = self.upright(&t);
-        }
+        t.upright = self.upright(&t);
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,
             None => self.out.texts.push(t),
@@ -60,116 +56,100 @@ impl Walk<'_> {
         index
     }
 
-    /// The glyphs of vertical text `t` that stand upright, and where: by their run's `text-orientation`
-    /// (`mixed` stands those of scripts written upright, such as Han, kana and Hangul), and the runs of
-    /// `text-combine-upright: all` together in one em. An upright glyph is centered across its line, on its
-    /// central baseline, and down the room its advance takes.
-    fn upright(&self, t: &TextLayout) -> Vec<Upright> {
+    /// The glyphs of vertical text `t` that stand upright, and where, by how their run's characters stand
+    /// ([`Standing`](crate::text::Standing)): each centered across its line, down the room its height takes, and the
+    /// combined runs' together in one em.
+    fn upright(&mut self, t: &TextLayout) -> Vec<Upright> {
         let p = &*t.paragraph;
-        let text = &t.content.text;
+        let content = &*t.content;
         let mut out = Vec::new();
+        if content.run_styles.iter().all(|r| r.spacing.standing == Standing::Along) {
+            return out;
+        }
         for line in &p.lines {
             let shift = t.shift(line);
-            let glyphs = line.glyphs.clone();
-            let mut k = glyphs.start;
-            while k < glyphs.end {
+            let end = line.glyphs.end;
+            let mut k = line.glyphs.start;
+            while k < end {
                 let g = p.glyphs[k];
-                let Some(style) = t
-                    .content
-                    .run_styles
-                    .get(g.style as usize)
-                    .and_then(|r| self.styles.get(r.node))
-                else {
-                    k += 1;
+                // The glyphs of its cluster: a letter and its marks.
+                let cluster = |k: usize| {
+                    let c = p.glyphs[k].cluster;
+                    p.glyphs[k..end].iter().take_while(|h| h.cluster == c).count()
+                };
+                let first = k;
+                k += cluster(k);
+                let char_at = |g: &Glyph| content.text.get(g.cluster as usize..).and_then(|s| s.chars().next());
+                let (Some(run), Some(c)) = (content.run_styles.get(g.style as usize), char_at(&g)) else {
                     continue;
                 };
-                // Combined text: every glyph of the run on this line, one cell.
-                let combined = style.text_combine == TextCombine::All;
-                let ch = text.get(g.cluster as usize..).and_then(|s| s.chars().next());
-                let end = if combined {
-                    k + p.glyphs[k..glyphs.end]
-                        .iter()
-                        .take_while(|h| h.style == g.style)
-                        .count()
-                } else {
-                    let upright = match style.text_orientation {
-                        TextOrientation::Upright => true,
-                        TextOrientation::Sideways => false,
-                        TextOrientation::Mixed => ch.is_some_and(stands_upright),
-                    };
-                    if !upright {
-                        k += 1;
-                        continue;
+                let standing = run.spacing.standing;
+                if g.glyph == crate::text::INLINE_BOX || !self.engine.stands(g.font, c, standing) {
+                    continue;
+                }
+                // The line's middle, its central baseline: halfway between its font's ascent and descent, whichever
+                // font draws the character.
+                let (ascent, descent, _) = self.engine.metrics(run.font);
+                let central = g.y - 0.5 * (ascent - descent) * g.size;
+                if standing != Standing::Combined {
+                    let f = self.engine.formed(g.font, c, Form::Vertical);
+                    let (_, origin) = self.engine.standing_metrics(g.font, g.glyph);
+                    let (cx, top) = t.to_page(g.x + shift, central);
+                    let (mut x, mut y) = (cx - 0.5 * f.wide * g.size, top + origin * g.size);
+                    // Without a form of the font's, the comma and full stop that sit at the bottom left of their cell
+                    // across sit at its top right down.
+                    if !f.own && matches!(c, '\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF0E}') {
+                        x += 0.5 * g.size;
+                        y -= 0.5 * g.size;
                     }
-                    k + 1
-                };
-                let first = p.glyphs[k];
-                let last = p.glyphs[end - 1];
-                let (start, stop) = (first.x.min(last.x), first.x.max(last.x) + last.advance);
-                let width = stop - start;
-                let (ascent, descent, _) = self.engine.metrics(first.font);
-                let em = first.size;
-                let scale = if combined && width > em { em / width } else { 1.0 };
-                // The column's middle, on the page: the central baseline, between the em box's top and bottom.
-                let central = first.y - 0.5 * (ascent - descent) * em;
-                let (cx, cy) = t.to_page(start + shift + 0.5 * width, central);
-                let mut baseline = cy + 0.5 * (ascent - descent) * em * scale;
-                // Without the font's vertical forms, the comma and full stop that sit at the bottom left of
-                // their cell across sit at its top right down.
-                let mut cx = cx;
-                if !combined && ch.is_some_and(|c| matches!(c, '\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF0E}')) {
-                    cx += 0.5 * em;
-                    baseline -= 0.5 * em;
+                    out.extend((first..k).map(|j| {
+                        let h = p.glyphs[j];
+                        Upright {
+                            glyph: j as u32,
+                            x: x + h.x - g.x,
+                            y: y + h.y - g.y,
+                            scale: 1.0,
+                        }
+                    }));
+                    continue;
                 }
-                for (j, h) in p.glyphs[k..end].iter().enumerate() {
-                    out.push(Upright {
-                        glyph: (k + j) as u32,
-                        x: cx + (h.x - start - 0.5 * width) * scale,
-                        y: baseline,
-                        scale,
-                    });
+                // Combined text: every glyph of the run on this line, one cell.
+                while k < end && p.glyphs[k].style == g.style {
+                    k += cluster(k);
                 }
-                k = end;
+                let in_cell = || content.text[g.cluster as usize..].chars();
+                let count = content
+                    .runs
+                    .iter()
+                    .find(|r| r.range.contains(&(g.cluster as usize)))
+                    .and_then(|r| content.text.get(r.range.clone()))
+                    .map_or_else(|| in_cell().count(), |s| s.chars().filter(|&c| !joins(c)).count());
+                let form = Form::combined(count);
+                // As wide as they are across the page, side by side.
+                let mut pen = 0.0;
+                let mut places = Vec::with_capacity(k - first);
+                let mut j = first;
+                while j < k {
+                    let h = p.glyphs[j];
+                    let n = cluster(j);
+                    places.extend((j..j + n).map(|m| (m, pen + p.glyphs[m].x - h.x, p.glyphs[m].y - h.y)));
+                    pen += char_at(&h).map_or(0.0, |c| self.engine.formed(h.font, c, form).wide) * h.size;
+                    j += n;
+                }
+                let em = g.size;
+                let scale = if pen > em { em / pen } else { 1.0 };
+                let (cx, cy) = t.to_page(g.x + shift + 0.5 * em, central);
+                let (ascent, descent, _) = self.engine.metrics(g.font);
+                let baseline = cy + 0.5 * (ascent - descent) * em * scale;
+                out.extend(places.into_iter().map(|(j, x, y)| Upright {
+                    glyph: j as u32,
+                    x: cx + (x - 0.5 * pen) * scale,
+                    y: baseline + y * scale,
+                    scale,
+                }));
             }
         }
         out.sort_unstable_by_key(|u| u.glyph);
         out
-    }
-}
-
-/// Whether `text-orientation: mixed` stands character `c` upright: those Unicode gives a vertical orientation
-/// of upright (`U`, and `Tu`, upright with a vertical form where a font has one), as their scripts are written
-/// (Han, kana, Hangul, Bopomofo, Yi and their symbols, fullwidth forms, emoji). The brackets, dashes and long
-/// vowel mark among them turn with the line (`Tr`).
-pub(crate) fn stands_upright(c: char) -> bool {
-    let c = c as u32;
-    match c {
-        // CJK brackets, the wave dash and the like, which turn.
-        0x3008..=0x3011 | 0x3014..=0x301F | 0x3030 | 0x30A0 | 0x30FC => false,
-        0xFF08 | 0xFF09 | 0xFF0D | 0xFF1A | 0xFF1B | 0xFF1C..=0xFF1E | 0xFF3B | 0xFF3D | 0xFF3F => false,
-        0xFF5B..=0xFF60 | 0xFFE3 => false,
-        // Halfwidth forms turn.
-        0xFF61..=0xFFDF => false,
-        0x00A7 | 0x00A9 | 0x00AE | 0x00B1 | 0x00BC..=0x00BE | 0x00D7 | 0x00F7 => true,
-        0x1100..=0x11FF
-        | 0x2E80..=0x2FFF
-        | 0x3000..=0x303F
-        | 0x3040..=0x30FF
-        | 0x3100..=0x318F
-        | 0x3190..=0x31FF
-        | 0x3200..=0x33FF
-        | 0x3400..=0x4DBF
-        | 0x4DC0..=0x4DFF
-        | 0x4E00..=0x9FFF
-        | 0xA000..=0xA4CF
-        | 0xA960..=0xA97F
-        | 0xAC00..=0xD7FF
-        | 0xF900..=0xFAFF
-        | 0xFE10..=0xFE1F
-        | 0xFE30..=0xFE4F
-        | 0xFF00..=0xFFEF
-        | 0x1F000..=0x1FAFF
-        | 0x20000..=0x3FFFF => true,
-        _ => false,
     }
 }
