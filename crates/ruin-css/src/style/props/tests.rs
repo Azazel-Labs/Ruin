@@ -143,6 +143,9 @@ fn every_supported_property_parses_something() {
         ("appearance", "host(brass-lever)"),
         ("text-box-edge", "ex alphabetic"),
         ("text-emphasis-position", "under left"),
+        ("border-collapse", "collapse"),
+        ("caption-side", "bottom"),
+        ("empty-cells", "hide"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);
@@ -919,7 +922,7 @@ fn explains_what_it_refuses() {
         })
     );
     assert!(matches!(
-        parse_str("table-layout", "fixed"),
+        parse_str("-webkit-box-orient", "vertical"),
         Err(DeclError::Unsupported { .. })
     ));
     assert!(matches!(
@@ -1017,8 +1020,16 @@ fn explains_what_it_refuses() {
         parse_str("display", "inline-grid").unwrap(),
         [Decl::Display(Display::InlineGrid)]
     );
+    assert_eq!(
+        parse_str("display", "inline table").unwrap(),
+        [Decl::Display(Display::InlineTable)]
+    );
+    assert_eq!(
+        parse_str("display", "table block").unwrap(),
+        [Decl::Display(Display::Table)]
+    );
     assert!(matches!(
-        parse_str("display", "table"),
+        parse_str("display", "table flow-root"),
         Err(DeclError::UnsupportedValue { .. })
     ));
     assert!(matches!(parse_str("width", "red"), Err(DeclError::Invalid { .. })));
@@ -1249,4 +1260,42 @@ fn translate_rotate_and_scale_parse() {
     assert_eq!(fns("scale", "1 2 3"), [T::Scale(1.0, 2.0), T::ScaleZ(3.0)]);
     assert_eq!(fns("scale", "none"), []);
     assert!(parse_str("scale", "1 2 3 4").is_err());
+}
+
+/// CSS Tables' properties: their keywords, and a spacing of one length or two, never negative or a percentage.
+#[test]
+fn table_properties() {
+    let px = Length::Px;
+    assert_eq!(
+        parse_str("border-collapse", "collapse").unwrap(),
+        [Decl::BorderCollapse(true)]
+    );
+    assert_eq!(
+        parse_str("border-spacing", "3px").unwrap(),
+        [Decl::BorderSpacing(px(3.0), px(3.0))]
+    );
+    assert_eq!(
+        parse_str("border-spacing", "0 5px").unwrap(),
+        [Decl::BorderSpacing(px(0.0), px(5.0))]
+    );
+    for bad in ["-1px", "10%", "1px 2px 3px", "calc(1px + 2%)", "auto"] {
+        assert!(
+            matches!(parse_str("border-spacing", bad), Err(DeclError::Invalid { .. })),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        parse_str("caption-side", "bottom").unwrap(),
+        [Decl::CaptionSide(CaptionSide::Bottom)]
+    );
+    assert!(matches!(
+        parse_str("caption-side", "left"),
+        Err(DeclError::Invalid { .. })
+    ));
+    assert_eq!(parse_str("empty-cells", "hide").unwrap(), [Decl::EmptyCells(true)]);
+    assert_eq!(parse_str("table-layout", "fixed").unwrap(), [Decl::TableLayout(true)]);
+    assert_eq!(
+        parse_str("visibility", "collapse").unwrap(),
+        [Decl::Visibility(Visibility::Collapse)]
+    );
 }

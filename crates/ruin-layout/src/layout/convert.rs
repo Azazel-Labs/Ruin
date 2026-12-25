@@ -501,6 +501,15 @@ pub(crate) fn style_to_flow(
             Display::Layout => crate::flow::Display::FlowRoot,
             // And a formula, which `View::math_layout` lays out.
             Display::Math => crate::flow::Display::FlowRoot,
+            // And a table with its parts, which `View::table_layout` lays out. A part outside a table (floated, say)
+            // is a block.
+            Display::Table
+            | Display::TableRow
+            | Display::TableRowGroup
+            | Display::TableHeaderGroup
+            | Display::TableFooterGroup
+            | Display::TableColumn
+            | Display::TableColumnGroup => crate::flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => crate::flow::Display::Flex,
             Display::Grid | Display::InlineGrid => crate::flow::Display::Grid,
             Display::ListItem
@@ -508,8 +517,12 @@ pub(crate) fn style_to_flow(
             | Display::InlineListItem
             | Display::InlineListItemFlowRoot
             | Display::InlineMath
-            | Display::RubyText => unreachable!("inner display strips list-item, ruby-text and inline math"),
+            | Display::InlineTable
+            | Display::TableCell
+            | Display::TableCaption
+            | Display::RubyText => unreachable!("inner display strips what a box is outside"),
         },
+        item_is_table: s.display.inner() == Display::Table,
         text_align: match s.text_align {
             TextAlign::LegacyLeft => crate::flow::TextAlign::LegacyLeft,
             TextAlign::LegacyRight => crate::flow::TextAlign::LegacyRight,

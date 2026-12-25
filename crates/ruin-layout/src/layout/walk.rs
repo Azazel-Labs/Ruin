@@ -225,6 +225,10 @@ impl Walk<'_> {
         let hoisted = boxes.hoisted_of(node).iter().map(|&k| (k, Read::Hoisted));
         let mine = mine.into_iter().map(|(k, at)| (k, Read::Claimed(at)));
         for (child, from) in in_flow.chain(hoisted).chain(mine) {
+            // A cell of a collapsed column isn't there to be read.
+            if boxes.unseen(child) {
+                continue;
+            }
             let origin = match from {
                 Read::Flow | Read::Hoisted => origin,
                 Read::Claimed(at) => at,
@@ -260,6 +264,17 @@ impl Walk<'_> {
             let kind = boxes.kind(child);
             match kind {
                 Kind::Document => {}
+                // An anonymous cell or table draws nothing itself: what's in it is the box's it's in.
+                Kind::Anon => {
+                    self.cols = placed.cols;
+                    let r = self.collect(child, inner, Holds::Nothing);
+                    for k in r.clone() {
+                        let item = self.out.items[k as usize];
+                        self.flow.push(item);
+                    }
+                    self.out.items.truncate(r.start as usize);
+                    self.cols = outer;
+                }
                 Kind::Text(i) => {
                     self.leaves[i as usize].room = room;
                     // Its lines go into the columns they're in, and its inline boxes into theirs.
@@ -308,6 +323,9 @@ impl Walk<'_> {
                     #[cfg(feature = "math")]
                     if let Some(marks) = boxes.math_marks(child) {
                         self.out.math.push((index as u32, marks.clone()));
+                    }
+                    if let Some(mark) = boxes.table_mark(child) {
+                        self.out.tables.push((index as u32, mark.clone()));
                     }
                     let mut holds_page = false;
                     let items = if let Kind::TextBox(_, leaf) = kind {
@@ -541,7 +559,7 @@ impl Walk<'_> {
             self.reach(rect.bottom() + margin);
         }
         match boxes.kind(node) {
-            Kind::Document => false,
+            Kind::Document | Kind::Anon => false,
             Kind::Text(i) => {
                 let i = i as usize;
                 let Some((index, _)) = self.leaves[i].walked.get() else {
@@ -583,6 +601,18 @@ impl Walk<'_> {
                 match (boxes.math_marks(node), self.out.math_marks_mut(index)) {
                     (Some(new), Some(old)) => {
                         if !check && !old.same(new) {
+                            *old = new.clone();
+                            if moved.last() != Some(&dom) {
+                                moved.push(dom);
+                            }
+                        }
+                    }
+                    (None, None) => {}
+                    _ => return false,
+                }
+                match (boxes.table_mark(node), self.out.table_mark_mut(index)) {
+                    (Some(new), Some(old)) => {
+                        if !check && old != new {
                             *old = new.clone();
                             if moved.last() != Some(&dom) {
                                 moved.push(dom);

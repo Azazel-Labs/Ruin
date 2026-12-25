@@ -416,7 +416,12 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("depth", "How far an `mspace` or `mpadded` reaches below its line"),
     ("voffset", "How far an `mpadded`'s content is raised"),
     ("columnspan", "How many columns an `mtd` covers"),
-    ("rowspan", "How many rows an `mtd` covers"),
+    (
+        "rowspan",
+        "How many rows an `mtd`, `td` or `th` covers; `0` in a table for the rest of its row group",
+    ),
+    ("colspan", "How many columns a `td` or `th` covers"),
+    ("span", "How many columns a `col` or an empty `colgroup` stands for"),
     ("encoding", "Language of an `annotation`; ignored"),
     (
         "intent",

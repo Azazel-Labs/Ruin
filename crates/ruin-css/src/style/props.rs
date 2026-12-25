@@ -22,6 +22,7 @@ mod parse;
 mod ruby;
 mod snap;
 mod table;
+mod tables;
 mod text_box;
 mod text_spacing;
 mod timeline;

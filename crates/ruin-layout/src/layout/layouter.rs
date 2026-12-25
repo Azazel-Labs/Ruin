@@ -513,7 +513,7 @@ impl Layouter {
             let origin = b.boxes.holder(n).and_then(|p| match b.boxes.kind(p) {
                 Kind::Document => Some((0.0, 0.0)),
                 Kind::Element(dom) | Kind::TextBox(dom, _) => last.box_of(dom).map(|r| (r.rect.x, r.rect.y)),
-                Kind::Text(_) => None,
+                Kind::Text(_) | Kind::Anon => None,
             });
             match origin {
                 Some(origin) => {

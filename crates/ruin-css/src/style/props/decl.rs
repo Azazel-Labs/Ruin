@@ -274,6 +274,15 @@ pub enum Decl {
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),
+    /// `border-collapse: collapse`.
+    BorderCollapse(bool),
+    /// `border-spacing`, across and down.
+    BorderSpacing(Length, Length),
+    CaptionSide(CaptionSide),
+    /// `empty-cells: hide`.
+    EmptyCells(bool),
+    /// `table-layout: fixed`.
+    TableLayout(bool),
     MathStyle(MathStyle),
     MathShift(MathShift),
     MathDepth(MathDepth),

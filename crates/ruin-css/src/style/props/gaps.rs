@@ -7,10 +7,7 @@ pub const NOT_YET: &[&str] = &[
     "alignment-baseline",
     "baseline-shift",
     "baseline-source",
-    "border-collapse",
     "border-shape",
-    "border-spacing",
-    "caption-side",
     "caret-shape",
     "clip",
     "color-adjust",
@@ -54,7 +51,6 @@ pub const NOT_YET: &[&str] = &[
     "corner-top-shape",
     "d",
     "dynamic-range-limit",
-    "empty-cells",
     "field-sizing",
     "fit-tolerance",
     "flood-color",
@@ -171,9 +167,6 @@ pub fn not_yet(name: &str) -> bool {
 /// What to do in place of the `name`d property, one of [`NOT_YET`].
 pub(crate) fn instead(name: &str) -> &'static str {
     match name {
-        "border-collapse" | "border-spacing" | "caption-side" | "empty-cells" => {
-            "tables aren't supported; use display: grid, with gap for the space between its cells"
-        }
         "grid" => "set grid-template and the grid-auto-* properties by name",
         "clip" => "use clip-path",
         "will-change" => "it only hints to a browser what to get ready: leave it out",

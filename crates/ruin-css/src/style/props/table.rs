@@ -45,7 +45,8 @@ pub(crate) const BREAK: &str =
     "auto | avoid | avoid-column | column | always | all | avoid-page | page | left | right | recto | verso";
 pub(crate) const LINE_WIDTH: &str = "thin | medium | thick | <length>";
 pub(crate) const BORDER: &str = "[thin | medium | thick | <length>] || <border-style> || <color>";
-pub(crate) const BORDER_STYLE: &str = "none | solid | dashed | dotted | double | groove | ridge | inset | outset";
+pub(crate) const BORDER_STYLE: &str =
+    "none | hidden | solid | dashed | dotted | double | groove | ridge | inset | outset";
 pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>)";
 pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
@@ -57,7 +58,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -665,6 +666,12 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("ruby-align", "ruby", "start | center | space-between | space-around"),
     inh("ruby-merge", "ruby", "separate | merge | auto"),
+    // Tables.
+    p("table-layout", "tables", "auto | fixed"),
+    inh("border-collapse", "tables", "separate | collapse"),
+    inh("border-spacing", "tables", "<length [0,∞]>{1,2}"),
+    inh("caption-side", "tables", "top | bottom"),
+    inh("empty-cells", "tables", "show | hide"),
     // Math.
     inh("math-style", "math", "normal | compact"),
     inh("math-shift", "math", "normal | compact"),
@@ -755,7 +762,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[stretch | repeat | round | space]{1,2}",
     ),
     // Interaction.
-    inh("visibility", "interaction", "visible | hidden"),
+    inh("visibility", "interaction", "visible | hidden | collapse"),
     inh(
         "cursor",
         "interaction",
@@ -903,7 +910,6 @@ pub const PROPERTIES: &[PropSpec] = &[
 
 /// Properties Ruin deliberately leaves out, and what to use instead.
 pub const UNSUPPORTED: &[(&str, &str)] = &[
-    ("table-layout", "tables aren't supported; use display: grid"),
     (
         "-webkit-box-orient",
         "legacy box layout isn't supported; line-clamp works on a block without it",

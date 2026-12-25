@@ -427,6 +427,7 @@ pub(super) fn apply(
         "border-top-style" | "border-right-style" | "border-bottom-style" | "border-left-style" => {
             let i = side(name);
             s.border_style[i] = p.border_style[i];
+            s.set_border_hidden(i, p.table().hidden_borders & (1 << i) != 0);
         }
         "border-top-color" | "border-right-color" | "border-bottom-color" | "border-left-color" => {
             let i = side(name);
@@ -587,6 +588,11 @@ pub(super) fn apply(
         "ruby-position" => s.ruby.position = p.ruby.position,
         "ruby-align" => s.ruby.align = p.ruby.align,
         "ruby-merge" => s.ruby.merge = p.ruby.merge,
+        "border-collapse" => s.set_table(|t| t.collapse = p.table().collapse),
+        "border-spacing" => s.set_table(|t| t.spacing = p.table().spacing),
+        "caption-side" => s.set_table(|t| t.caption_side = p.table().caption_side),
+        "empty-cells" => s.set_table(|t| t.hide_empty = p.table().hide_empty),
+        "table-layout" => s.set_table(|t| t.fixed = p.table().fixed),
         "math-style" => s.math.set_style(p.math.style()),
         "math-shift" => s.math.set_shift(p.math.shift()),
         "math-depth" => math::set_depth(s, parent, p.math.depth().into()),

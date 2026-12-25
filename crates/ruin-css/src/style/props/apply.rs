@@ -62,6 +62,7 @@ pub fn uses_viewport(d: &Decl) -> bool {
         | Decl::TextStrokeWidth(l)
         | Decl::LetterSpacing(l)
         | Decl::VerticalAlignLength(l) => l.uses_viewport(),
+        Decl::BorderSpacing(x, y) => x.uses_viewport() || y.uses_viewport(),
         Decl::TextDecorationThickness(DecorationThickness::Length(l)) | Decl::TextUnderlineOffset(Some(l)) => {
             l.uses_viewport()
         }
@@ -173,7 +174,11 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             s.background_layers = BackgroundLayers::edited(&s.background_layers, |l| l.blend.clone_from(v))
         }
         Decl::BorderWidth(i, v) => s.border_width[*i] = *v,
-        Decl::BorderStyle(i, v) => s.border_style[*i] = *v,
+        Decl::BorderStyle(i, v) => {
+            let hidden = *v == BorderStyle::Hidden;
+            s.border_style[*i] = if hidden { BorderStyle::None } else { *v };
+            s.set_border_hidden(*i, hidden);
+        }
         Decl::BorderColor(i, v) => s.border_color[*i] = *v,
         Decl::OutlineWidth(v) => s.outline_width = *v,
         Decl::OutlineStyle(v) => s.outline_style = *v,
@@ -389,6 +394,16 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::RubyPosition(v) => s.ruby.position = *v,
         Decl::RubyAlign(v) => s.ruby.align = *v,
         Decl::RubyMerge(v) => s.ruby.merge = *v,
+        Decl::BorderCollapse(v) => s.set_table(|t| t.collapse = *v),
+        Decl::BorderSpacing(x, y) => {
+            // In pixels here, as text that inherits a length in ems keeps it.
+            let ctx = s.length_ctx(root, viewport);
+            let spacing = [x, y].map(|l| l.resolve(0.0, &ctx).max(0.0));
+            s.set_table(|t| t.spacing = spacing);
+        }
+        Decl::CaptionSide(v) => s.set_table(|t| t.caption_side = *v),
+        Decl::EmptyCells(v) => s.set_table(|t| t.hide_empty = *v),
+        Decl::TableLayout(v) => s.set_table(|t| t.fixed = *v),
         Decl::MathStyle(v) => s.math.set_style(*v),
         Decl::MathShift(v) => s.math.set_shift(*v),
         Decl::MathDepth(v) => v.apply(s, parent),

@@ -131,6 +131,7 @@ impl Built {
         }
         let kids = std::mem::take(&mut b.kids);
         built.boxes.set_children(doc, &kids);
+        built.boxes.collapse_tables();
         built.frames(styles);
         built
     }
@@ -148,7 +149,7 @@ impl Built {
                 let k = self.boxes.kids_of(n)[i];
                 let own = match self.boxes.kind(k) {
                     Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
-                    Kind::Text(_) | Kind::Document => f,
+                    Kind::Text(_) | Kind::Document | Kind::Anon => f,
                 };
                 self.boxes.set_frames(k, f, own);
                 stack.push((k, own));
@@ -201,6 +202,7 @@ impl Built {
             if let Some(f) = info.flow {
                 self.dead += 1;
                 self.boxes.forget_anchor(f);
+                self.boxes.set_table(f, None);
             }
             // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
             let (leaf, own_box) = match boxed {
@@ -316,6 +318,11 @@ impl Built {
                     kids.push(f);
                 }
             }
+            // One that needs an anonymous cell or table around its children is made again with the tree.
+            if !b.built.boxes.proper_kids(flow, &kids) {
+                ok = false;
+                break 'parents;
+            }
             b.built.boxes.set_children(flow, &kids);
         }
         // A new box named as another is, whose order between them a splice can't keep.
@@ -329,6 +336,7 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
+        self.boxes.collapse_tables();
         self.frames(styles);
         ok
     }
@@ -399,6 +407,8 @@ impl Built {
                     }
                 }
                 self.boxes.set_default_anchor(n, t, style);
+                self.boxes
+                    .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                 self.boxes.set_style(t, ts);
             }
         }
@@ -439,6 +449,12 @@ impl Built {
                     {
                         return false;
                     }
+                    let replaced = Replaced::new(atoms, self.scrollbar);
+                    if let Some(t) = info.flow
+                        && replaced.table_part(tree, styles, n) != self.boxes.part(t)
+                    {
+                        return false;
+                    }
                     if let Some(l) = info.leaf {
                         dirty.push(l);
                     }
@@ -448,7 +464,6 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
-                        let replaced = Replaced::new(atoms, self.scrollbar);
                         let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                         replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
@@ -482,6 +497,8 @@ impl Built {
                             }
                         }
                         self.boxes.set_default_anchor(n, t, style);
+                        self.boxes
+                            .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
                         dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));
@@ -496,6 +513,7 @@ impl Built {
                 NodeKind::Document => return false,
             }
         }
+        self.boxes.collapse_tables();
         dirty.sort_unstable();
         dirty.dedup();
         let mut b = Builder {
@@ -742,6 +760,7 @@ impl Built {
         out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();
+        out.tables.clear();
         flow.clear();
         positioned.clear();
         lifted.clear();
