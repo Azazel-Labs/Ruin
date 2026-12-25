@@ -88,7 +88,7 @@
 
 /* A player who picked up a gamepad or a keyboard has the screen to themselves, until they touch it again: then what
    they touched works at once, and shows. */
-:where(:root:state(touch-away) [touch-control]:not(:state(editing))) { opacity: 0; transition: opacity 200ms }
+:where(:root:state(touch-away) [touch-control]:not(:state(editing)), [touch-control]:state(touch-away):not(:state(editing))) { opacity: 0; transition: opacity 200ms }
 
 /* What can't be used now isn't there to be missed. */
 :where([touch-control][disabled]) { opacity: 0.35 }
