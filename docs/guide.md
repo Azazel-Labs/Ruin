@@ -2335,6 +2335,10 @@ in a browser; solid colors, gradients, blend modes and the filters that change c
 you clear to and what you draw into a canvas are linear light too. On the CPU, `ruin::paint::cpu::render_blended`
 draws the same.
 
+When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_features(&adapter)` gives and the limits
+`ruin::gpu::wanted_limits(&adapter)` gives, or at least as much. Ruin then binds many pictures at once where the GPU can,
+so a page with thousands of them takes a few draws. Without them each picture is a draw of its own, which looks the same.
+
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 
 ```sh

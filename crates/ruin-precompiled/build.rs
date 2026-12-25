@@ -60,9 +60,9 @@ fn main() {
 fn compile(out: &Path) -> Result<Vec<Shader>> {
     let dxc = dxc().ok_or("there's no dxc.exe. It comes with the Windows SDK, or name one in RUIN_DXC")?;
     let count = if std::env::var_os("CARGO_FEATURE_LINEAR").is_some() {
-        4
+        6
     } else {
-        2
+        3
     };
     let mut shaders = Vec::new();
     for source in &SOURCES[..count] {
@@ -135,30 +135,61 @@ fn translate(source: &Source, dir: &Path, out: &mut Vec<Shader>) -> Result<()> {
 
 /// The registers wgpu gives `module`'s bindings (wgpu-hal's `create_pipeline_layout` for Direct3D 12), for bind groups
 /// laid out as Ruin's: in order across the groups, uniforms, bound at dynamic offsets, are b0, b1..., and textures and
-/// read-only buffers t0, t1.... The constant buffer that says a draw's first vertex and instance comes after the
-/// uniforms.
+/// read-only buffers t0, t1..., an array taking as many as it has. Samplers are picked from one heap of them all: a group
+/// with any has a buffer of their places there, after its textures. The constant buffer that says a draw's first vertex
+/// and instance comes after the uniforms.
 fn options(module: &naga::Module) -> hlsl::Options {
     let mut bindings: Vec<_> = module
         .global_variables
         .iter()
-        .filter_map(|(_, v)| Some((v.binding?, v.space == naga::AddressSpace::Uniform)))
+        .filter_map(|(_, v)| Some((v.binding?, v)))
         .collect();
     bindings.sort_by_key(|(at, _)| (at.group, at.binding));
     let (mut uniforms, mut views) = (0, 0);
     let mut binding_map = hlsl::BindingMap::default();
-    for (at, uniform) in bindings {
-        let next = if uniform { &mut uniforms } else { &mut views };
-        let target = hlsl::BindTarget {
-            register: *next,
-            restrict_indexing: uniform,
-            ..Default::default()
-        };
-        *next += 1;
-        binding_map.insert(at, target);
+    let mut sampler_buffer_binding_map = hlsl::SamplerIndexBufferBindingMap::default();
+    for group in bindings.chunk_by(|(a, _), (b, _)| a.group == b.group) {
+        let mut samplers = 0;
+        for &(at, var) in group {
+            let uniform = var.space == naga::AddressSpace::Uniform;
+            let (next, count) = match module.types[var.ty].inner {
+                naga::TypeInner::Sampler { .. } => (&mut samplers, 1),
+                naga::TypeInner::BindingArray {
+                    size: naga::ArraySize::Constant(n),
+                    ..
+                } => (&mut views, n.get()),
+                _ if uniform => (&mut uniforms, 1),
+                _ => (&mut views, 1),
+            };
+            let target = hlsl::BindTarget {
+                register: *next,
+                restrict_indexing: uniform,
+                ..Default::default()
+            };
+            *next += count;
+            binding_map.insert(at, target);
+        }
+        if samplers > 0 {
+            let places = hlsl::BindTarget {
+                register: views,
+                ..Default::default()
+            };
+            views += 1;
+            let group = group[0].0.group;
+            sampler_buffer_binding_map.insert(hlsl::SamplerIndexBufferKey { group }, places);
+        }
     }
     hlsl::Options {
         shader_model: MODEL.0,
         binding_map,
+        sampler_buffer_binding_map,
+        sampler_heap_target: hlsl::SamplerHeapBindTargets {
+            comparison_samplers: hlsl::BindTarget {
+                register: 2048,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
         fake_missing_bindings: false,
         special_constants_binding: Some(hlsl::BindTarget {
             register: uniforms,

@@ -429,13 +429,14 @@ fn the_contract_matches_the_shaders() {
         ("layer", RUIN_GROUP_LAYER, RUIN_BINDING_LAYER),
         ("mask_layer", RUIN_GROUP_LAYER, RUIN_BINDING_MASK_LAYER),
         ("picture", RUIN_GROUP_PICTURE, RUIN_BINDING_PICTURE),
+        ("smooth_sampler", RUIN_GROUP_PICTURE, RUIN_BINDING_PICTURE_SAMPLER),
     ] {
         assert!(
             bindings.contains(&(group, binding, name.to_string())),
             "{name} isn't at {group}/{binding}: {bindings:?}"
         );
     }
-    assert_eq!(bindings.len(), 10, "{bindings:?}");
+    assert_eq!(bindings.len(), 11, "{bindings:?}");
     for (location, field) in [
         (RUIN_LOCATION_RECT, "rect"),
         (RUIN_LOCATION_HEAD, "head"),

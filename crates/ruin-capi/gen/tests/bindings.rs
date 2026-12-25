@@ -13,6 +13,7 @@ fn shared_math_validates_with_portable_and_godot_bindings() {
             paint,
             concat!(
                 include_str!("../../../ruin/src/render/paint_wgpu.wgsl"),
+                include_str!("../../../ruin/src/render/picture_one.wgsl"),
                 include_str!("../../../ruin/src/render/blend_srgb.wgsl")
             ),
         ),
