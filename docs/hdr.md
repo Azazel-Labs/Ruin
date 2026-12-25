@@ -66,8 +66,9 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
 
 ## What it costs a page that doesn't use it
 
-Nothing that can be measured here. Each of the 74 other examples was drawn by the `ruin` from before and after: the
-images are the same to the byte on the CPU and on the GPU, and so are the passes, draws, instances and fragments. A
+Nothing that can be measured here. Each of the 74 other examples was drawn by main's `ruin` and this one: the images are
+the same to the byte on the CPU and on the GPU, and so are the passes, draws, instances and fragments, but in
+`combat-text.html`, whose numbers are random and differ from run to run. A
 display list's border has one pointer more in it, within the size a command had. CPU and GPU time weren't measured:
 that takes CI's bench.
 
