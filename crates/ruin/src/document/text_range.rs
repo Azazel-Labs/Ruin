@@ -330,7 +330,7 @@ impl<'a> Placer<'a> {
 
     /// The document's places that bytes `range` of laid-out text `text` come from, when it's the document's own
     /// text rather than generated.
-    fn source(&mut self, text: usize, range: Range<usize>) -> Option<TextRange> {
+    pub(crate) fn source(&mut self, text: usize, range: Range<usize>) -> Option<TextRange> {
         let owner = self.layout.texts[text].owner;
         let r = self.flow(owner).source(text, range)?;
         let own = |n| self.tree.outside_generated(n) == n;
@@ -338,8 +338,23 @@ impl<'a> Placer<'a> {
     }
 }
 
+/// Which ends of a match have to be at a word's edge.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Edges {
+    pub(crate) start: bool,
+    pub(crate) end: bool,
+}
+
+/// Whether `c` is of a script written without spaces between words: Thai, Lao, Burmese, Khmer, kana or Han.
+fn unspaced(c: char) -> bool {
+    matches!(c, '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}'
+        | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}'
+        | '\u{20000}'..='\u{3ffff}')
+}
+
 /// Text to look in: its letters folded to one case and each run of white space one space, with the byte each came
 /// from.
+#[derive(Debug, Default)]
 pub(crate) struct Folded {
     chars: Vec<char>,
     at: Vec<usize>,
@@ -377,26 +392,42 @@ impl Folded {
         Folded::new(text.trim())
     }
 
-    /// Where `query` is, in order and not overlapping, from character `from` on: whole words alone when `words`.
-    pub(crate) fn matches(&self, query: &Folded, from: usize, words: bool) -> Vec<Range<usize>> {
-        let (n, q) = (self.chars.len(), &query.chars[..]);
-        let mut out = Vec::new();
-        if q.is_empty() {
-            return out;
-        }
-        let word = |i: usize| self.chars.get(i).is_some_and(|c| c.is_alphanumeric());
-        let mut i = from;
-        while i + q.len() <= n {
-            let end = i + q.len();
-            let bounded = |k: usize| k == 0 || !(word(k - 1) && word(k));
-            if self.chars[i..end] == *q && (!words || bounded(i) && bounded(end)) {
-                out.push(i..end);
-                i = end;
-            } else {
-                i += 1;
-            }
-        }
-        out
+    pub(crate) fn is_empty(&self) -> bool {
+        self.chars.is_empty()
+    }
+
+    /// Whether character `i` starts a word, or anything but goes on with one: as one goes on through letters and
+    /// digits, but in writing that has no spaces between its words, whose every letter may start one.
+    fn edge(&self, i: usize) -> bool {
+        let word = |i: usize| self.chars.get(i).is_some_and(|&c| c.is_alphanumeric() && !unspaced(c));
+        i == 0 || !(word(i - 1) && word(i))
+    }
+
+    /// Where `query` ends when it's at character `i`.
+    pub(crate) fn at(&self, query: &Folded, i: usize, edges: Edges) -> Option<Range<usize>> {
+        let end = i + query.chars.len();
+        let here = !query.is_empty() && self.chars.get(i..end)? == &query.chars[..];
+        (here && (!edges.start || self.edge(i)) && (!edges.end || self.edge(end))).then_some(i..end)
+    }
+
+    /// Where `query` first is, from character `from` on.
+    pub(crate) fn find(&self, query: &Folded, from: usize, edges: Edges) -> Option<Range<usize>> {
+        (from..self.chars.len()).find_map(|i| self.at(query, i, edges))
+    }
+
+    /// Where `query` is, in order and not overlapping.
+    fn matches<'a>(&'a self, query: &'a Folded) -> impl Iterator<Item = Range<usize>> + 'a {
+        let mut from = 0;
+        std::iter::from_fn(move || {
+            let m = self.find(query, from, Edges::default())?;
+            from = m.end;
+            Some(m)
+        })
+    }
+
+    /// The first character from `from` on that isn't white space.
+    pub(crate) fn word(&self, from: usize) -> Option<usize> {
+        (from..self.chars.len()).find(|&i| self.chars[i] != ' ')
     }
 
     /// The bytes characters `range` came from.
@@ -406,7 +437,7 @@ impl Folded {
 }
 
 /// Whether the user can see any of text `t`.
-fn visible(styles: &Styles, t: &TextLayout) -> bool {
+pub(crate) fn visible(styles: &Styles, t: &TextLayout) -> bool {
     t.content
         .run_styles
         .iter()
@@ -429,7 +460,7 @@ impl Document {
                 continue;
             }
             let folded = Folded::new(&t.content.text);
-            for m in folded.matches(&query, 0, false) {
+            for m in folded.matches(&query) {
                 out.extend(placer.source(i, folded.bytes(&m)));
             }
         }

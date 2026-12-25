@@ -9,6 +9,7 @@ use crate::layout::Rect;
 use crate::style::computed::{Display, Position, Visibility};
 
 use crate::document::Document;
+use crate::document::text_range::TextRange;
 
 /// One of the users a document tells apart, numbered from 1 up to 8. A page used by one person needs only
 /// [`User::FIRST`].
@@ -732,7 +733,17 @@ impl Document {
     /// don't move it. Returns where it is then (once any `scroll-behavior: smooth` glide is over), as
     /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
-        let mut rect = self.element_rect(node)?;
+        self.scroll_to_show(node, |doc| doc.element_rect(node))
+    }
+
+    /// [`Document::scroll_into_view`], of the first line of `range` of the page's text.
+    pub fn scroll_text_into_view(&mut self, range: &TextRange) -> Option<Rect> {
+        self.scroll_to_show(range.start.node, |doc| doc.text_rects(range).first().copied())
+    }
+
+    /// [`Document::scroll_into_view`], of what `place` finds the place of, in `node`.
+    fn scroll_to_show(&mut self, node: NodeId, place: impl Fn(&Document) -> Option<Rect>) -> Option<Rect> {
+        let mut rect = place(self)?;
         let fixed = |doc: &Document, n: NodeId| {
             doc.current
                 .as_ref()
@@ -782,7 +793,7 @@ impl Document {
             let dy = by(rect.y, rect.bottom(), view.y, view.bottom());
             if (dx != 0.0 || dy != 0.0) && self.scroll_by(a, (dx, dy)) {
                 (lx, ly) = left(self, a);
-                rect = self.element_rect(node)?;
+                rect = place(self)?;
                 rect.x -= owed.0 + lx;
                 rect.y -= owed.1 + ly;
             }

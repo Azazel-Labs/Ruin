@@ -127,6 +127,7 @@ pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, Trace
 mod extent;
 mod field;
 mod focus;
+mod fragment;
 mod generated;
 mod highlight;
 mod history;
