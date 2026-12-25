@@ -273,6 +273,7 @@ impl Document {
                     index: &index,
                     source: self.page,
                     viewport: (viewport.width, viewport.height),
+                    fonts: Some(&mut |s| self.measured(s)),
                 },
                 node,
             ) else {

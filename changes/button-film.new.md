@@ -1,0 +1,1 @@
+Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player, packs into one HTML file (`examples/film`).

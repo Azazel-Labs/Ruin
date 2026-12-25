@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: the same picture</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 24 seconds. Scrolling on the CPU moves the pixels it has and draws the new strip; and both renderers do the same sums, so the
+     tests draw every example both ways and compare. */
+  body { background: #bfe9d3; }
+  .a { position: absolute; inset: 0; animation: gone .3s linear 9.2s forwards; }
+  .phone { position: absolute; left: 440px; top: 110px; width: 400px; height: 480px; box-sizing: border-box; border: 8px solid var(--ink); border-radius: 36px; background: var(--paper); box-shadow: 9px 9px 0 var(--ink); overflow: hidden; animation: pop-in .45s var(--boing) .4s both; }
+  .roll { position: absolute; left: 0; right: 0; top: 0; animation: roll 24s linear both; }
+  @keyframes roll { 0%, 12.08% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .3, 1) } 18.33%, 100% { translate: 0 -116px } }
+  .it { height: 116px; box-sizing: border-box; border-bottom: 4px solid var(--ink); display: flex; align-items: center; gap: 22px; padding-left: 28px; }
+  .it i { width: 64px; height: 64px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 18px; } .it u { height: 18px; border-radius: 9px; background: #cfc5b2; }
+  .kept { position: absolute; left: 0; right: 0; top: 0; height: 348px; background: rgba(31, 197, 142, .28); animation: show .3s linear 4.5s both, gone .3s linear 6.2s forwards; }
+  .fresh { position: absolute; left: 0; right: 0; bottom: 0; height: 116px; background: var(--mint); overflow: hidden; }
+  .strip { position: absolute; left: 0; right: 0; top: 464px; height: 116px; background: #bfe9d3; animation: show .01s linear 0s both, uncover .8s linear 6.8s forwards; }
+  @keyframes uncover { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+  .lab { left: 880px; }
+  .two { position: absolute; inset: 0; animation: show .01s linear 9.5s both; }
+  .side { position: absolute; top: 200px; width: 420px; height: 280px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 26px; background: var(--cream); box-shadow: 9px 9px 0 var(--ink); }
+  .side.l { left: 150px; } .side.r { left: 710px; }
+  .side.l { animation: pop-in .4s var(--boing) 9.6s both, meetl .8s cubic-bezier(.5, 0, .3, 1) 16.6s forwards; } .side.r { animation: pop-in .4s var(--boing) 9.9s both, meetr .8s cubic-bezier(.5, 0, .3, 1) 16.6s forwards; }
+  @keyframes meetl { to { translate: 280px 0; } } @keyframes meetr { to { translate: -280px 0; } }
+  .side .play.body { position: absolute; left: 94px; top: 86px; width: 220px; height: 92px; display: flex; align-items: center; justify-content: center; font-size: 38px; }
+  .side .cov { position: absolute; inset: 0; border-radius: 20px; background: var(--cream); }
+  .side.l .cov { animation: dots 1s linear 10.4s both; } @keyframes dots { from { opacity: 1; } to { opacity: 0; } }
+  .side.r .cov { animation: uncover2 1.4s linear 10.4s both; } @keyframes uncover2 { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(100% 0 0 0); } }
+  .name { position: absolute; left: 0; right: 0; top: -58px; text-align: center; font-size: 36px; font-weight: 900; animation: gone .3s linear 16.5s forwards; }
+  .sums { position: absolute; left: 0; right: 0; top: 520px; text-align: center; }
+  .sums span { display: inline-block; margin: 0 6px; padding: 8px 18px 10px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); font-size: 26px; font-weight: 800; animation: pop-in .35s var(--boing) var(--at) both; }
+  .ok { position: absolute; left: 790px; top: 130px; width: 130px; height: 130px; border-radius: 50%; background: var(--tomato); border: 6px solid var(--ink); box-sizing: border-box; animation: pop-in .45s var(--boing) 17.6s both; }
+  .ok svg { position: absolute; left: 24px; top: 26px; width: 70px; height: 66px; } .ok path { fill: none; stroke: var(--paper); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
+  @keyframes show { from { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="a"><div class="phone"><div class="roll"><div class="it"><i style="background: #ffc531"></i><u style="width: 210px"></u></div><div class="it"><i style="background: #ff4f2b"></i><u style="width: 160px"></u></div><div class="it"><i style="background: #2348ff"></i><u style="width: 230px"></u></div><div class="it"><i style="background: #1fc58e"></i><u style="width: 180px"></u></div><div class="it"><i style="background: #ffc531"></i><u style="width: 210px"></u></div><div class="it"><i style="background: #ff4f2b"></i><u style="width: 160px"></u></div><div class="strip"></div></div><div class="kept"></div></div>
+      <div class="chip lab pop gone" style="--at: 4.6s; --end: 9s; top: 250px">moved</div><div class="chip lab pop gone" style="--at: 6.9s; --end: 9s; top: 500px">new</div></div>
+    <div class="two"><div class="side l"><div class="name">GPU</div><div class="play body">Play</div><div class="cov"></div></div><div class="side r"><div class="name">CPU</div><div class="play body">Play</div><div class="cov"></div></div><div class="sums"><span style="--at: 13.3s">the same list</span><span style="--at: 13.6s">the same edges</span><span style="--at: 13.9s">the same shadows</span><span style="--at: 14.2s">the same letters</span></div><div class="ok"><svg viewBox="0 0 100 94"><path d="M12 50 L40 78 L88 16"/></svg></div></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw, on the CPU</b><p>the same picture, either way</p></div>
+    <div class="say" style="--at: .7s; --for: 2.1s"><span>And when a page scrolls?</span></div>
+    <div class="say" style="--at: 3.1s; --for: 3.1s"><span>It slides over the pixels it already has,</span></div>
+    <div class="say" style="--at: 6.6s; --for: 2.4s"><span>and draws only the new strip.</span></div>
+    <div class="say" style="--at: 9.7s; --for: 2.9s"><span>Two ways to draw a button,</span></div>
+    <div class="say" style="--at: 13s; --for: 3.2s"><span>but one list, and the same sums.</span></div>
+    <div class="say" style="--at: 16.7s; --for: 2.7s"><span>So the two pictures match,</span></div>
+    <div class="say" style="--at: 19.7s; --for: 3.5s"><span>on a gaming PC, or a tiny board with no GPU.</span></div>
+    <div class="wipe open" style="background: #bfe9d3"></div>
+    <div class="wipe shut" style="background: #171a2e; --at: 23.65s"></div>
+  </div>
+</body>
+</html>

@@ -767,7 +767,13 @@ pub struct CascadeInput<'a> {
     /// The page the tree came from (for `style` attribute diagnostics).
     pub source: SourceId,
     pub viewport: (f32, f32),
+    /// Measures the font a style chooses, for `ex`, `ch`, `cap` and `ic`: asked once for each element whose font
+    /// isn't its parent's. With none, they're [`FontUnits::DEFAULT`](crate::style::values::FontUnits::DEFAULT).
+    pub fonts: Option<&'a mut MeasureFont<'a>>,
 }
+
+/// See [`CascadeInput::fonts`].
+pub type MeasureFont<'a> = dyn FnMut(&ComputedStyle) -> crate::style::values::FontUnits + 'a;
 
 /// An element whose style changed in [`restyle`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

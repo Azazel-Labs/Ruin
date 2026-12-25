@@ -1,7 +1,7 @@
 use super::*;
 use crate::style::props::{self, CssWide};
 use crate::style::token::tokenize;
-use crate::style::values::{LengthCtx, Root};
+use crate::style::values::{FontUnits, LengthCtx, Root};
 
 #[test]
 fn every_supported_property_accepts_whole_css_wide_keywords() {
@@ -109,6 +109,8 @@ fn inherited_mixed_math_retains_percentages_but_freezes_parent_units() {
         root_line_height: 19.2,
         viewport: (800.0, 600.0),
         container: (800.0, 600.0),
+        units: FontUnits::DEFAULT,
+        root_units: FontUnits::DEFAULT,
     };
     let Size::Length(w) = c.width else { panic!() };
     let Size::Length(h) = c.height else { panic!() };

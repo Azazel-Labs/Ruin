@@ -35,6 +35,7 @@ fn elements_join_and_leave_counters_as_restyles_change_them() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &roots,
@@ -48,6 +49,7 @@ fn elements_join_and_leave_counters_as_restyles_change_them() {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.diags,
         );

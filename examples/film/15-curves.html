@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: icons</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 21.8 seconds. Icons, charts and maps. Small, a shape has a picture like a letter's; big or zoomed, each pixel works its curves out,
+     from the ones in its own 16-pixel square (crates/ruin/src/render/paths.wgsl). heart.png is the heart at 24 pixels. */
+  body { background: #1fc58e; }
+  .trio { position: absolute; inset: 0; animation: gone .3s linear 7.05s forwards; }
+  .trio > * { position: absolute; top: 260px; width: 200px; height: 200px; overflow: visible; }
+  .trio path { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+  .small { position: absolute; left: 616px; top: 312px; width: 48px; height: 48px; transform-origin: 50% 50%; animation: near 21.8s linear both, gone .4s linear 10.11s forwards; }
+  @keyframes near { 0%, 18.35% { transform: scale(0); animation-timing-function: cubic-bezier(.3, 1.7, .5, 1) } 20.58%, 34.03% { transform: scale(1); animation-timing-function: cubic-bezier(.5, 0, .3, 1) } 42.62%, 100% { transform: scale(10) } }
+  .tray { position: absolute; left: 540px; top: 236px; width: 200px; height: 200px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 30px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); animation: pop-in .4s var(--boing) 3.86s both, gone .3s linear 7.42s forwards; }
+  .true { position: absolute; left: 400px; top: 96px; width: 480px; height: 480px; overflow: visible; animation: show .4s linear 10.32s both, close 2.6s cubic-bezier(.5, 0, .3, 1) 18.72s forwards; transform-origin: 78% 12%; }
+  .true path { fill: var(--tomato); stroke: var(--ink); stroke-width: .8; }
+  @keyframes close { to { transform: scale(9); } }
+  .tiles { position: absolute; left: 400px; top: 96px; width: 480px; height: 480px; background: linear-gradient(rgba(20, 20, 20, .4) 2px, transparent 2px) 0 0 / 80px 80px, linear-gradient(90deg, rgba(20, 20, 20, .4) 2px, transparent 2px) 0 0 / 80px 80px; border-right: 2px solid rgba(20, 20, 20, .4); border-bottom: 2px solid rgba(20, 20, 20, .4); animation: show .3s linear 14.35s both, gone .3s linear 18.32s forwards; }
+  .tile { position: absolute; width: 80px; height: 80px; overflow: hidden; outline: 5px solid var(--ink); background: rgba(255, 250, 242, .85); animation: pop-in .35s var(--boing) var(--at) both, gone .2s linear calc(var(--at) + .95s) forwards; z-index: 3; }
+  .tile svg { position: absolute; width: 480px; height: 480px; overflow: visible; } .tile path { fill: rgba(255, 79, 43, .45); stroke: var(--cobalt); stroke-width: 2.4; }
+  @keyframes show { from { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="trio"><svg class="pop" viewBox="0 0 100 100" style="--at: .5s; left: 260px"><path d="M50 90 C18 66 8 50 8 33 C8 19 18 10 30 10 C40 10 47 16 50 24 C53 16 60 10 70 10 C82 10 92 19 92 33 C92 50 82 66 50 90 Z"/></svg><svg class="pop gone" viewBox="0 0 100 100" style="--at: .84s; --end: 3.43s; left: 540px"><path d="M8 84 C24 84 26 30 42 30 C56 30 54 66 68 66 C80 66 82 20 94 14"/></svg><svg class="pop" viewBox="0 0 100 100" style="--at: 1.27s; left: 820px"><path d="M50 92 C24 62 18 50 18 38 C18 20 32 8 50 8 C68 8 82 20 82 38 C82 50 76 62 50 92 Z M50 26 C57 26 62 31 62 38 C62 45 57 50 50 50 C43 50 38 45 38 38 C38 31 43 26 50 26 Z"/></svg></div>
+    <div class="tray"></div><img class="small" src="heart.png" alt="">
+    <svg class="true" viewBox="0 0 100 100"><path d="M50 90 C18 66 8 50 8 33 C8 19 18 10 30 10 C40 10 47 16 50 24 C53 16 60 10 70 10 C82 10 92 19 92 33 C92 50 82 66 50 90 Z"/></svg><div class="tiles"></div><div class="tile" style="--at: 14.82s; left: 400px; top: 176px"><svg viewBox="0 0 100 100" style="left: 0px; top: -80px"><path d="M50 90 C18 66 8 50 8 33 C8 19 18 10 30 10 C40 10 47 16 50 24 C53 16 60 10 70 10 C82 10 92 19 92 33 C92 50 82 66 50 90 Z"/></svg></div><div class="tile" style="--at: 15.77s; left: 560px; top: 96px"><svg viewBox="0 0 100 100" style="left: -160px; top: 0px"><path d="M50 90 C18 66 8 50 8 33 C8 19 18 10 30 10 C40 10 47 16 50 24 C53 16 60 10 70 10 C82 10 92 19 92 33 C92 50 82 66 50 90 Z"/></svg></div><div class="tile" style="--at: 16.72s; left: 720px; top: 336px"><svg viewBox="0 0 100 100" style="left: -320px; top: -240px"><path d="M50 90 C18 66 8 50 8 33 C8 19 18 10 30 10 C40 10 47 16 50 24 C53 16 60 10 70 10 C82 10 92 19 92 33 C92 50 82 66 50 90 Z"/></svg></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw</b><p>icons, charts and maps</p></div>
+    <div class="say" style="--at: .7s; --for: 3.25s"><span>Icons and charts are curves, too.</span></div>
+    <div class="say" style="--at: 4s; --for: 3.49s"><span>Small, an icon gets a picture, like a letter.</span></div>
+    <div class="say" style="--at: 7.54s; --for: 2.73s"><span>Zoomed in, a picture would go soft again,</span></div>
+    <div class="say" style="--at: 10.32s; --for: 4.25s"><span>so big, zoomed or changing shapes use their curves.</span></div>
+    <div class="say" style="--at: 14.62s; --for: 4.05s"><span>Sorted into squares, so each pixel checks only a few.</span></div>
+    <div class="say" style="--at: 18.72s; --for: 2.5s"><span>You can zoom in all the way.</span></div>
+    <div class="wipe open" style="background: #1fc58e"></div>
+    <div class="wipe shut" style="background: #cfe0ff; --at: 21.45s"></div>
+  </div>
+</body>
+</html>
