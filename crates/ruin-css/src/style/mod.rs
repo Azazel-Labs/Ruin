@@ -110,6 +110,10 @@ rt { display: ruby-text; font-size: 50%; line-height: normal }
 rp { display: none }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
+fieldset {
+  display: block; min-width: min-content; margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #c0c0c0;
+}
+legend { display: block; width: fit-content; padding: 0 2px }
 dd { margin-inline-start: 40px }
 hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }
 canvas { display: block; width: 300px; height: 150px }
@@ -130,6 +134,20 @@ input {
 }
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
+input[type="hidden"] { display: none }
+input[type="submit"], input[type="reset"], input[type="button"], ruin-file-button {
+  display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; padding: 1px 6px;
+  border: 1px solid #767676; border-radius: 3px; background-color: #efefef; line-height: normal; white-space: pre;
+  cursor: default;
+}
+input[type="file"], input[type="image"] {
+  display: inline-flex; align-items: center; padding: 0; border: none; background-color: transparent; cursor: default;
+}
+ruin-file-button { flex: none; color: #000 }
+ruin-file-name { flex: 0 1 auto; margin-inline-start: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled,
+input:disabled > ruin-file-button { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
+input[type="file"]:disabled, input[type="image"]:disabled { background-color: transparent }
 textarea {
   display: inline-block; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
@@ -181,8 +199,12 @@ ruin-thumb {
   border: 2px solid #fff; background-color: -ruin-accent-color; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
 }
 input[type="range"]:disabled ruin-fill, input[type="range"]:disabled ruin-thumb { background-color: #a0a0a0 }
-input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus { outline: none }
-input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible {
+input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus,
+input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus,
+input[type="file"]:focus, input[type="image"]:focus { outline: none }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible,
+input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
+input[type="file"]:focus-visible, input[type="image"]:focus-visible {
   outline: 2px solid #2f6fdf; outline-offset: 1px;
 }
 select {
@@ -298,10 +320,19 @@ ruin-key:focus { background-color: #2f6fdf }
   button, select, input, textarea { border: none; border-radius: 0; padding: 0 1ch }
   input, textarea, select { min-width: 8ch }
   button:focus-visible, select:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
+  ruin-file-button { border: none; border-radius: 0; padding: 0 1ch }
+  ruin-file-name { margin-inline-start: 1ch }
+  input[type="file"], input[type="image"] { padding: 0 }
   input:focus, textarea:focus { outline: none; background-color: #dbe6fb }
   input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus {
     background-color: transparent;
   }
+  input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus { background-color: #efefef }
+  input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
+  input[type="file"]:focus-visible > ruin-file-button {
+    outline: none; background-color: #2f6fdf; color: #fff;
+  }
+  input[type="file"]:focus { background-color: transparent }
   ruin-caret { background-color: transparent }
   ruin-caret.on { animation: none }
   ruin-shown, ruin-text, ruin-option, ruin-group { min-height: 1em }

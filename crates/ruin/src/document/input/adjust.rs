@@ -168,7 +168,7 @@ impl Document {
     /// an `href`, a field, a select, anything with a `tabindex`), it's a `<label>` for a checkbox or radio
     /// button, an open select's option, or `draggable`. A drop zone doesn't: it takes drags, not taps.
     fn takes_taps(&self, user: User, node: NodeId, t: &Tags) -> bool {
-        let enabled = |n: NodeId| self.attr(n, "disabled").is_none();
+        let enabled = |n: NodeId| !self.is_disabled(n);
         (self.tab_index(node, t).is_some() && self.may_focus(user, node))
             || self.label_target(node).is_some_and(enabled)
             || (self.is_picker_option(node) && enabled(node))

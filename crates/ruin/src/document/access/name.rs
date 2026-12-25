@@ -142,6 +142,16 @@ impl Document {
                     _ => None,
                 })
             }
+            "input" if kind == "image" => {
+                let own = self.attr(node, "alt").map(collapse).filter(|a| !a.is_empty());
+                own.or_else(|| self.label_text(node, depth))
+            }
+            // What it's for, and what was chosen.
+            "input" if kind == "file" => {
+                let mut name = self.label_text(node, depth).unwrap_or_default();
+                push_words(&mut name, &self.text_of(node));
+                Some(name)
+            }
             "input" | "select" | "textarea" | "button" => self.label_text(node, depth),
             "fieldset" => self.first_child_text(node, "legend", depth),
             "figure" => self.first_child_text(node, "figcaption", depth),

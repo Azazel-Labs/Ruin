@@ -23,7 +23,7 @@ impl Document {
 
     /// An explicit route can focus an ordinary element, but never a disabled or unrendered one.
     pub(crate) fn navigation_eligible(&self, node: NodeId) -> bool {
-        self.tree.element(node).is_some() && self.attr(node, "disabled").is_none() && self.focus_shown(node)
+        self.tree.element(node).is_some() && !self.is_disabled(node) && self.focus_shown(node)
     }
 
     /// The nearest `navscope` element at or above `node`: arrows from inside it stay inside.

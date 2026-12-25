@@ -70,7 +70,7 @@ pub use event_names::{EVENTS, event_name, is_event_name};
 pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
 };
-pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
+pub use field::{Capitalize, EnterKey, InputMode, Invalid, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
@@ -100,6 +100,7 @@ mod bars;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
 pub(crate) use capture::{read_record, write_record};
+mod buttons;
 mod classes;
 mod clock;
 mod containers;
@@ -125,6 +126,7 @@ pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, Trace
 mod extent;
 mod field;
 mod focus;
+mod forms;
 mod generated;
 mod history;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
@@ -310,6 +312,8 @@ pub struct Document {
     fields: field::Fields,
     /// The checkboxes, radio buttons and sliders.
     controls: controls::Controls,
+    /// The inputs a user presses: `type="submit"`, `"file"` and their kin.
+    buttons: buttons::InputButtons,
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,

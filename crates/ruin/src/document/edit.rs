@@ -247,16 +247,14 @@ impl Document {
         // the fragment rather than to unrelated bytes in the original page.
         let source = self.sources.add(name, html);
         let markup = crate::dom::markup::parse_in(source, html, &mut self.atoms, context);
-        let type_name = self.atoms.intern("type");
+        let [type_name, pattern] = ["type", "pattern"].map(|n| self.atoms.intern(n));
         let input = self.atoms.get("input");
         let mut found: Vec<Diagnostic> = markup.diagnostics;
         let tree = &markup.tree;
         if let Some(input) = input {
             for n in tree.descendants(tree.root()) {
-                if tree.element(n).is_some_and(|e| e.tag == input)
-                    && let Some(d) = crate::document::field::planned_type(tree, n, type_name, source)
-                {
-                    found.push(d);
+                if tree.element(n).is_some_and(|e| e.tag == input) {
+                    crate::document::field::input_problems(tree, n, type_name, pattern, source, &mut found);
                 }
             }
         }

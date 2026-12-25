@@ -6,8 +6,8 @@
 //! defined, focused, has the buttons and sticks first (`Behavior::pad`, `Behavior::stick`).
 
 use super::{PadAxis, PadButton, Response, Stick};
+use crate::document::Document;
 use crate::document::focus::{Key, KeyOutcome, User};
-use crate::document::{Document, NodeId};
 
 /// How long a held direction waits before it repeats, and then between repeats.
 const FIRST_REPEAT: f64 = 0.4;
@@ -81,7 +81,7 @@ impl Document {
         }
         match button {
             PadButton::South if down => {
-                if self.focused(user).is_some_and(|n| self.is_button(n)) {
+                if self.focused(user).is_some_and(|n| self.is_pressed(n)) {
                     self.input.pads[u].south = true;
                     return self.nav(user, Key::Space, true, false, false);
                 }
@@ -108,12 +108,6 @@ impl Document {
             PadButton::RightTrigger if down => self.nav(user, Key::PageDown, true, false, false),
             _ => Response::IGNORED,
         }
-    }
-
-    /// Whether `node` is a `button`, which South presses as Space does.
-    fn is_button(&self, node: NodeId) -> bool {
-        let button = self.atoms.get("button");
-        self.tree.element(node).is_some_and(|e| Some(e.tag) == button)
     }
 
     pub(super) fn pad_axis(&mut self, user: User, axis: PadAxis, value: f32) -> Response {

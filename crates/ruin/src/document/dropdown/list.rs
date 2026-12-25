@@ -137,7 +137,7 @@ impl Document {
     pub(super) fn list_click(&mut self, user: User, i: usize, option: NodeId) -> KeyOutcome {
         let s = &self.selects.list[i];
         let node = s.node;
-        if self.attr(node, "disabled").is_some() {
+        if self.is_disabled(node) {
             return KeyOutcome::Ignored;
         }
         let mods = self.modifiers(user);

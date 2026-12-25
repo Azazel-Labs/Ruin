@@ -5,6 +5,7 @@
 //! HTML has one user; Ruin has several. Whoever opens an overlay has their focus moved into it. A modal dialog holds
 //! every user, since the page under it is out of reach, and gives each the focus they had when it closes.
 
+use super::buttons::ButtonKind;
 use super::*;
 use crate::dom::{ElementState, USERS};
 use crate::style::cascade::Feature;
@@ -538,7 +539,10 @@ impl Document {
             let Some(form) = self.form_of(button).filter(|&f| self.dialog_form(f)) else {
                 return;
             };
-            let first = self.tree.descendants(form).find(|&n| self.submits(n));
+            let first = self
+                .tree
+                .descendants(form)
+                .find(|&n| self.is_form_button(n, ButtonKind::Submit));
             self.submit_to_dialog(user, form, first);
             return;
         }
@@ -572,8 +576,11 @@ impl Document {
             }
             return;
         }
+        if self.reset_by(user, button) {
+            return;
+        }
         if let Some(form) = self.form_of(button)
-            && self.submits(button)
+            && self.is_form_button(button, ButtonKind::Submit)
         {
             let own = self.attr(button, "formmethod").map(str::trim);
             if own.map_or_else(|| self.dialog_form(form), |m| m.eq_ignore_ascii_case("dialog")) {
@@ -588,16 +595,6 @@ impl Document {
             .is_some_and(|m| m.trim().eq_ignore_ascii_case("dialog"))
     }
 
-    /// Whether `node` is a button that submits the form it's in.
-    fn submits(&self, node: NodeId) -> bool {
-        self.tag_name(node) == Some("button")
-            && self.attr(node, "disabled").is_none()
-            && !self.attr(node, "type").is_some_and(|t| {
-                let t = t.trim();
-                t.eq_ignore_ascii_case("button") || t.eq_ignore_ascii_case("reset")
-            })
-    }
-
     /// Closes the dialog `form` is in, with `button`'s value. An invalid form doesn't: its first invalid control
     /// takes the focus instead, and they all show it.
     fn submit_to_dialog(&mut self, user: User, form: NodeId, button: Option<NodeId>) {
@@ -608,19 +605,7 @@ impl Document {
         let Some(dialog) = dialog else { return };
         let unchecked =
             self.attr(form, "novalidate").is_some() || button.is_some_and(|b| self.attr(b, "formnovalidate").is_some());
-        if !unchecked && self.is_valid(form) == Some(false) {
-            let invalid: Vec<NodeId> = self
-                .tree
-                .descendants(form)
-                .filter(|&n| n != form && self.is_valid(n) == Some(false))
-                .collect();
-            for &n in &invalid {
-                self.set_state(n, ElementState::USER_INTERACTED, true);
-            }
-            if let Some(&first) = invalid.iter().find(|&&n| self.is_focusable(n)) {
-                self.focus(user, Some(first), FocusFrom::Keyboard);
-                self.scroll_into_view(first);
-            }
+        if !unchecked && !self.report_validity(user, form) {
             return;
         }
         let value = button.map(|b| self.attr(b, "value").unwrap_or("").to_string());

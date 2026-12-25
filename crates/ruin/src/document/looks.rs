@@ -239,7 +239,7 @@ impl Document {
             node,
             look,
             state: self.tree.node(node).state,
-            disabled: self.attr(node, "disabled").is_some(),
+            disabled: self.is_disabled(node),
             value: self.control_share(node),
             rect,
             shown,

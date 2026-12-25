@@ -56,13 +56,13 @@
   .native-choice label { border-radius: 6px }
   .native-choice label:has(:checked) { background: var(--native-surface); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2) }
 
-  button { min-height: 32px; padding: 0 14px; border: 1px solid var(--native-line); border-radius: 6px; background: var(--native-surface); color: var(--native-text); font-size: 0.875rem }
-  button:hover { background: var(--native-pressed) }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"])) { min-height: 32px; padding: 0 14px; border: 1px solid var(--native-line); border-radius: 6px; background: var(--native-surface); color: var(--native-text); font-size: 0.875rem }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"])):hover { background: var(--native-pressed) }
   .native-primary { width: fit-content; margin: 20px 0 0; border: none; background: var(--native-accent); color: var(--native-on-accent); font-weight: 600 }
   .native-primary:hover { background: color-mix(in srgb, var(--native-accent) 88%, var(--native-text)) }
-  button:disabled { opacity: 0.5 }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"])):disabled { opacity: 0.5 }
 
-  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]), textarea, select {
     box-sizing: border-box; min-height: 32px; padding: 5px 10px; border: 1px solid var(--native-line); border-radius: 6px;
     background: var(--native-surface); color: var(--native-text); font-size: 0.875rem; line-height: 1.25rem;
   }

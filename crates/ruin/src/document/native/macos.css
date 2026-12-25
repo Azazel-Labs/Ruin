@@ -113,23 +113,23 @@
   .native-choice label:has(:checked) { background: var(--native-accent); color: white }
   .native-choice label:not(:has(:checked)) + label:not(:has(:checked))::before { content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 1px; background: var(--native-divider) }
 
-  button, select {
+  button, input:where([type="submit"], [type="reset"], [type="button"]), select {
     min-height: 24px; padding: 4px 12px; border: none; border-radius: 6px; background: var(--native-control); color: var(--native-text); font-size: 0.8125rem; line-height: 1rem;
   }
-  button:active { background: var(--native-pressed) }
-  :is(button, select):disabled { background: light-dark(rgb(0 0 0 / 0.039), rgb(255 255 255 / 0.039)); color: var(--native-off) }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"])):active { background: var(--native-pressed) }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"]), select):disabled { background: light-dark(rgb(0 0 0 / 0.039), rgb(255 255 255 / 0.039)); color: var(--native-off) }
   .native-primary { width: fit-content; margin: 24px 0 0; background: var(--native-accent); color: white }
   .native-primary:active { background: var(--native-accent-pressed) }
 
-  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]), textarea {
     box-sizing: border-box; min-height: 24px; padding: 3px 5px; border: 1px solid var(--native-line); border-radius: 6px;
     background: light-dark(#ffffff, rgb(255 255 255 / 0.02)); color: var(--native-text); font-size: 0.8125rem; line-height: 1rem;
   }
-  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus { border-color: transparent; outline: 3px solid var(--native-focus); outline-offset: -1px }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]), textarea):focus { border-color: transparent; outline: 3px solid var(--native-focus); outline-offset: -1px }
   :is(input, textarea):disabled { color: var(--native-off) }
   :is(input, textarea)::placeholder { color: var(--native-dim) }
   ruin-selection { background-color: light-dark(color-mix(in srgb, var(--native-accent) 30%, white), color-mix(in srgb, var(--native-accent) 35%, #606060)) }
-  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) {
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]) {
     flex: none; width: 200px; margin-left: auto; border: 1px solid var(--native-line); background: light-dark(#ffffff, rgb(255 255 255 / 0.02)); text-align: left;
   }
 

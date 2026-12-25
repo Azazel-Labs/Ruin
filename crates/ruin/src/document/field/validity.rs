@@ -1,15 +1,42 @@
 //! Constraint validation: whether a form control's value meets what its attributes ask, kept in its element's
 //! states for `:valid`, `:invalid`, `:in-range`, `:out-of-range`, `:user-valid` and `:user-invalid` to read.
 //!
-//! The constraints checked are `required`; a text field's `type="email"` and `type="url"` and its `minlength`
-//! (once a user edits it, as HTML has it); a number field's value being a number, and its `min`, `max` and
-//! `step`. `pattern` isn't checked.
+//! The constraints checked are `required`; a text field's `type="email"` and `type="url"`, its `pattern` and its
+//! `minlength` (once a user edits it, as HTML has it); a number or date field's value being one, and its `min`, `max`
+//! and `step`; and what the app says of any of them ([`Document::set_custom_validity`]).
 
 use crate::dom::{ElementState, Namespace, NodeId};
 use crate::style::cascade::Feature;
+use crate::style::selector::dates::DateKind;
 
 use crate::document::Document;
+use crate::document::field::pattern::Pattern;
 use crate::document::focus::KeyOutcome;
+
+/// What's wrong with a form control's value: see [`Document::why_invalid`]. The names are those of HTML's
+/// `ValidityState`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Invalid {
+    /// It's `required`, and empty, unchecked or not chosen.
+    ValueMissing,
+    /// It isn't a number, or a date or time as `type` has them.
+    BadInput,
+    /// It isn't an e-mail address, or a URL.
+    TypeMismatch,
+    /// It doesn't match its `pattern`.
+    PatternMismatch,
+    /// It's shorter than its `minlength`.
+    TooShort,
+    /// It's under its `min`.
+    RangeUnderflow,
+    /// It's over its `max`.
+    RangeOverflow,
+    /// It isn't one of its `step`s.
+    StepMismatch,
+    /// The app says so: [`Document::set_custom_validity`].
+    Custom,
+}
 
 impl Document {
     /// Whether a form control, or a form with all its controls, is filled in as it asks: false where `:invalid`
@@ -34,20 +61,89 @@ impl Document {
         crate::style::selector::validity(&self.tree, node, &self.atoms)
     }
 
+    /// What's wrong with form control `node`'s value, for the app to say in its own words; `None` when nothing is, or
+    /// it isn't a control that's validated. When several things are, this is the first of them as [`Invalid`] lists
+    /// them.
+    ///
+    /// ```
+    /// use ruin::{Document, Invalid};
+    ///
+    /// let mut doc = Document::from_html("code.html", r#"<input id="code" pattern="[A-Z]{3}-\d+" required>"#);
+    /// let code = doc.element_by_id("code").unwrap();
+    /// assert_eq!(doc.why_invalid(code), Some(Invalid::ValueMissing));
+    /// doc.set_value(code, "abc");
+    /// assert_eq!(doc.why_invalid(code), Some(Invalid::PatternMismatch));
+    /// doc.set_value(code, "ABC-42");
+    /// assert_eq!(doc.why_invalid(code), None);
+    /// doc.set_custom_validity(code, "That code was used already");
+    /// assert_eq!(doc.why_invalid(code), Some(Invalid::Custom));
+    /// ```
+    pub fn why_invalid(&self, node: NodeId) -> Option<Invalid> {
+        if self.is_valid(node) != Some(false) || self.tag_name(node) == Some("form") {
+            return None;
+        }
+        self.broken(node).or(Some(Invalid::Custom))
+    }
+
+    /// Says that form control `node` is invalid, whatever its value, with `message` to tell why
+    /// ([`Document::custom_validity`]); an empty one takes that back. For what the page's attributes can't ask: a name
+    /// that's taken, or a second password that isn't the first. Returns whether it changed.
+    pub fn set_custom_validity(&mut self, node: NodeId, message: &str) -> bool {
+        let custom = &mut self.fields.custom;
+        let at = custom.iter().position(|(n, _)| *n == node);
+        match at {
+            Some(i) if custom[i].1 == message => return false,
+            Some(i) if message.is_empty() => {
+                custom.swap_remove(i);
+            }
+            Some(i) => custom[i].1 = message.to_string(),
+            None if message.is_empty() || self.tag_name(node) == Some("form") || self.is_valid(node).is_none() => {
+                return false;
+            }
+            None => self.fields.custom.push((node, message.to_string())),
+        }
+        self.check_validity(node);
+        true
+    }
+
+    /// What the app last said is wrong with form control `node` ([`Document::set_custom_validity`]); empty when it
+    /// said nothing.
+    pub fn custom_validity(&self, node: NodeId) -> &str {
+        (self.fields.custom.iter())
+            .find(|(n, _)| *n == node)
+            .map_or("", |(_, m)| m.as_str())
+    }
+
+    /// What's wrong with control `node`'s value by its attributes.
+    fn broken(&self, node: NodeId) -> Option<Invalid> {
+        if let Some(i) = self.field_index(node) {
+            return self.field_validity(i);
+        }
+        let missing = (self.control_validity(node).map(|(missing, _)| missing))
+            .or_else(|| self.select_invalid(node))
+            .or_else(|| self.input_button_missing(node))?;
+        missing.then_some(Invalid::ValueMissing)
+    }
+
     /// Re-reads whether form control `node` (a text field, checkbox, radio button, slider or select) meets its
     /// constraints, and shows it in its states; a form with `:valid` or `:invalid` rules is restyled when it
     /// changes.
     pub(crate) fn check_validity(&mut self, node: NodeId) {
-        let (invalid, out_of_range, indeterminate) = if let Some(i) = self.field_index(node) {
-            let (invalid, out) = self.field_validity(i);
-            (invalid, out, false)
-        } else if let Some((invalid, indeterminate)) = self.control_validity(node) {
-            (invalid, false, indeterminate)
-        } else if let Some(invalid) = self.select_invalid(node) {
-            (invalid, false, false)
-        } else {
+        if let Some(i) = self.field_index(node) {
+            self.read_pattern(i);
+        }
+        let known = self.tag_name(node) == Some("button")
+            || self.field_index(node).is_some()
+            || self.control_kind(node).is_some()
+            || self.select_shape(node).is_some()
+            || self.input_button_kind(node).is_some();
+        if !known {
             return;
-        };
+        }
+        let broken = self.broken(node);
+        let invalid = broken.is_some() || !self.custom_validity(node).is_empty();
+        let out_of_range = matches!(broken, Some(Invalid::RangeUnderflow | Invalid::RangeOverflow));
+        let indeterminate = self.control_validity(node).is_some_and(|(_, between)| between);
         self.set_state(node, ElementState::OUT_OF_RANGE, out_of_range);
         self.set_state(node, ElementState::INDETERMINATE, indeterminate);
         if self.set_state(node, ElementState::INVALID, invalid) {
@@ -110,6 +206,11 @@ impl Document {
             // A radio button's group is by its name.
             "name" => self.check_radios(),
             "disabled" | "readonly" | "type" => self.form_changed(node, true),
+            "pattern" => {
+                if let Some(i) = self.field_index(node) {
+                    self.fields.list[i].pattern = None;
+                }
+            }
             _ => {}
         }
         self.check_validity(node);
@@ -125,40 +226,45 @@ impl Document {
         }
     }
 
-    /// Whether text field `i`'s value breaks a constraint, and whether it's a number out of its range.
-    fn field_validity(&self, i: usize) -> (bool, bool) {
+    /// Reads field `i`'s `pattern`, when it has one that isn't read yet.
+    fn read_pattern(&mut self, i: usize) {
+        let f = &self.fields.list[i];
+        if f.pattern.is_some() || f.multiline {
+            return;
+        }
+        let Some(source) = self.attr(f.node, "pattern") else {
+            return;
+        };
+        // One that can't be read checks nothing, and is a diagnostic where the page has it.
+        let read = Pattern::new(source).ok();
+        self.fields.list[i].pattern = Some(read);
+    }
+
+    /// What's wrong with text field `i`'s value.
+    fn field_validity(&self, i: usize) -> Option<Invalid> {
         let f = &self.fields.list[i];
         let (node, value) = (f.node, f.value.as_str());
         if value.is_empty() {
-            return (self.attr(node, "required").is_some(), false);
+            return self.attr(node, "required").map(|_| Invalid::ValueMissing);
         }
         let short = f.by_user
             && self
                 .attr(node, "minlength")
                 .and_then(|m| m.trim().parse::<usize>().ok())
                 .is_some_and(|m| value.encode_utf16().count() < m);
+        let short = short.then_some(Invalid::TooShort);
         if f.multiline {
-            return (short, false);
+            return short;
         }
         let kind = self.attr(node, "type").map_or("", str::trim);
         let is = |t: &str| kind.eq_ignore_ascii_case(t);
         if is("number") {
-            let num = |n: &str| self.attr(node, n).and_then(parse_number);
-            let Some(v) = parse_number(value) else {
-                return (true, false);
-            };
-            let (min, max) = (num("min"), num("max"));
-            let out = min.is_some_and(|m| v < m) || max.is_some_and(|m| v > m);
-            let step = match self.attr(node, "step").map(str::trim) {
-                Some(s) if s.eq_ignore_ascii_case("any") => None,
-                s => Some(s.and_then(parse_number).filter(|&s| s > 0.0).unwrap_or(1.0)),
-            };
-            let mismatch = step.is_some_and(|step| {
-                let base = min.or_else(|| num("value")).unwrap_or(0.0);
-                let n = (v - base) / step;
-                (n - n.round()).abs() > 1e-9 * n.abs().max(1.0)
-            });
-            return (out || mismatch || short, out);
+            return self
+                .number_validity(node, value, parse_number, (1.0, 1.0), 0.0)
+                .or(short);
+        }
+        if let Some(date) = DateKind::of(kind) {
+            return self.number_validity(node, value, |v| date.number(v), date.step(), date.base());
         }
         let bad = if is("email") {
             let multiple = self.attr(node, "multiple").is_some();
@@ -172,7 +278,54 @@ impl Document {
         } else {
             false
         };
-        (bad || short, false)
+        // Of an e-mail field with `multiple`, each address.
+        let fits = |p: &Pattern| match is("email") && self.attr(node, "multiple").is_some() {
+            true => value.split(',').all(|e| p.matches(e.trim_matches(ascii_space))),
+            false => p.matches(value),
+        };
+        if bad {
+            Some(Invalid::TypeMismatch)
+        } else if f.pattern.as_ref().and_then(Option::as_ref).is_some_and(|p| !fits(p)) {
+            Some(Invalid::PatternMismatch)
+        } else {
+            short
+        }
+    }
+
+    /// What's wrong with `value`, of a field `node` that takes a number `read` reads: being one, and its `min`, `max`
+    /// and `step`, whose default and unit `step` has, counted from `base` when the page doesn't say from where.
+    fn number_validity(
+        &self,
+        node: NodeId,
+        value: &str,
+        read: impl Fn(&str) -> Option<f64>,
+        step: (f64, f64),
+        base: f64,
+    ) -> Option<Invalid> {
+        let num = |n: &str| self.attr(node, n).and_then(|v| read(v.trim_matches(ascii_space)));
+        let Some(v) = read(value) else {
+            return Some(Invalid::BadInput);
+        };
+        let (min, max) = (num("min"), num("max"));
+        let (under, over) = (min.is_some_and(|m| v < m), max.is_some_and(|m| v > m));
+        // From ten at night to six in the morning: a time's range goes around midnight.
+        let around = matches!((min, max), (Some(a), Some(b)) if a > b)
+            && self.attr(node, "type").and_then(DateKind::of) == Some(DateKind::Time);
+        if under && (!around || over) {
+            return Some(Invalid::RangeUnderflow);
+        }
+        if over && !around {
+            return Some(Invalid::RangeOverflow);
+        }
+        let step = match self.attr(node, "step").map(str::trim) {
+            Some(s) if s.eq_ignore_ascii_case("any") => return None,
+            s => s
+                .and_then(parse_number)
+                .filter(|&s| s > 0.0)
+                .map_or(step.0, |s| s * step.1),
+        };
+        let n = (v - min.or_else(|| num("value")).unwrap_or(base)) / step;
+        ((n - n.round()).abs() > 1e-9 * n.abs().max(1.0)).then_some(Invalid::StepMismatch)
     }
 }
 

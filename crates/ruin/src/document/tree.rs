@@ -232,7 +232,17 @@ impl Document {
         }
         if matches!(
             name,
-            "value" | "placeholder" | "type" | "checked" | "min" | "max" | "step"
+            "value"
+                | "placeholder"
+                | "type"
+                | "checked"
+                | "min"
+                | "max"
+                | "step"
+                | "src"
+                | "alt"
+                | "multiple"
+                | "pattern"
         ) {
             self.field_attr_changed(node, name);
         }
@@ -244,9 +254,22 @@ impl Document {
         }
         if matches!(
             name,
-            "required" | "min" | "max" | "step" | "minlength" | "multiple" | "type" | "name" | "disabled" | "readonly"
+            "required"
+                | "min"
+                | "max"
+                | "step"
+                | "minlength"
+                | "pattern"
+                | "multiple"
+                | "type"
+                | "name"
+                | "disabled"
+                | "readonly"
         ) {
             self.constraint_attr_changed(node, name);
+        }
+        if name == "disabled" && self.tag_name(node) == Some("fieldset") {
+            self.fieldset_changed(node);
         }
         true
     }

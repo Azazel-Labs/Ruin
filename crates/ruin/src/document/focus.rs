@@ -204,7 +204,6 @@ pub(crate) struct Tags {
     select: Option<crate::dom::Atom>,
     href: Option<crate::dom::Atom>,
     tabindex: Option<crate::dom::Atom>,
-    disabled: Option<crate::dom::Atom>,
     /// Elements whose children aren't rendered as boxes: fallback content, or an svg's drawing.
     replaced: [Option<crate::dom::Atom>; 3],
 }
@@ -224,7 +223,6 @@ impl Document {
             select: a.get("select"),
             href: a.get("href"),
             tabindex: a.get("tabindex"),
-            disabled: a.get("disabled"),
             replaced: [a.get("canvas"), a.svg(), a.get("lottie")],
         }
     }
@@ -301,7 +299,7 @@ impl Document {
     pub(crate) fn tab_index(&self, node: NodeId, t: &Tags) -> Option<i32> {
         let e = self.tree.element(node)?;
         let attr = |name: Option<crate::dom::Atom>| name.and_then(|n| e.attr(n));
-        if attr(t.disabled).is_some() {
+        if self.is_disabled(node) {
             return None;
         }
         if let Some(i) = attr(t.tabindex) {
@@ -853,7 +851,7 @@ impl Document {
         if matches!(key, Key::Left | Key::Right)
             && let Some(n) = self.focused(user)
             && self.nav_keys(n) == NavKeys::Dpad
-            && self.attr(n, "disabled").is_none()
+            && !self.is_disabled(n)
             && self.control_kind(n) == Some(crate::document::controls::Kind::Check)
         {
             return if self.set_checked(n, key == Key::Right) {
@@ -925,14 +923,14 @@ impl Document {
             },
             // Inside `navkeys="dpad"`, Enter (a pad's confirm button) toggles a checkbox or radio button.
             Key::Enter => match focused {
-                Some(n) if focused_tag == Some(t.button) || focused_tag == Some(t.a) => KeyOutcome::Activated(n),
+                Some(n) if focused_tag == Some(t.a) || self.is_pressed(n) => KeyOutcome::Activated(n),
                 Some(n) if self.is_check(n) && self.nav_keys(n) == NavKeys::Dpad => {
                     self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
                 }
                 _ => KeyOutcome::Ignored,
             },
             Key::Space => match focused {
-                Some(n) if focused_tag == Some(t.button) || self.is_check(n) => {
+                Some(n) if self.is_pressed(n) || self.is_check(n) => {
                     let u = &mut self.users[user.index()];
                     if u.space_pressed != Some(n) {
                         u.space_pressed = Some(n);
@@ -1026,7 +1024,7 @@ impl Document {
     /// Whether Up and Down pass over `user`'s focused `node` to move the focus: it's in `navkeys="dpad"`, and
     /// a one-line text field (with no on-screen keyboard open), a slider, a closed drop-down or a radio button.
     fn dpad_passes(&self, user: User, node: NodeId) -> bool {
-        if self.nav_keys(node) != NavKeys::Dpad || self.attr(node, "disabled").is_some() {
+        if self.nav_keys(node) != NavKeys::Dpad || self.is_disabled(node) {
             return false;
         }
         if self.is_text_field(node) {
