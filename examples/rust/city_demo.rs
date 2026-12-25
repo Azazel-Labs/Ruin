@@ -93,6 +93,7 @@ struct Page {
     you: Option<NodeId>,
     flag: Option<NodeId>,
     mini_you: Option<NodeId>,
+    north: Option<NodeId>,
 }
 
 pub struct CityDemo {
@@ -115,6 +116,9 @@ pub struct CityDemo {
     /// The ground kept under a point of the view while it zooms.
     hold: Option<([f32; 2], P)>,
     press: Option<Press>,
+    /// Where the pointer was last while it turns the map, and how far it's gone since its press.
+    turning: Option<f32>,
+    turned: f32,
     /// Which way it's steered by the page's buttons or the arrow keys, and until when.
     steer: (f32, f64),
     /// Since when the car's been off the route.
@@ -178,6 +182,7 @@ impl CityDemo {
             you: id("you"),
             flag: id("flag"),
             mini_you: id("mini-you"),
+            north: id("north"),
         };
         // The page can say where it opens: x, z, how far off and which way it looks.
         let given: Vec<f32> = (page.map)
@@ -215,6 +220,8 @@ impl CityDemo {
             driving: false,
             hold: None,
             press: None,
+            turning: None,
+            turned: 0.0,
             steer: (0.0, 0.0),
             lost: None,
             farthest: 1900.0,
@@ -380,6 +387,18 @@ impl CityDemo {
                 continue;
             }
             match e.kind {
+                // The compass turns the map as it's dragged, and so does the map with Shift held.
+                EventKind::Press { x, .. } if !self.driving && self.turns(doc, e.node) => {
+                    (self.turning, self.turned) = (Some(x), 0.0);
+                }
+                EventKind::Drag { x, .. } if self.turning.is_some() => {
+                    let by = x - self.turning.replace(x).unwrap_or(x);
+                    self.turned += by.abs();
+                    self.hold = None;
+                    self.look.yaw += by * 0.5;
+                    self.goal.yaw = self.look.yaw;
+                }
+                EventKind::Release if self.turning.is_some() => self.turning = None,
                 EventKind::Press { x, y } if Some(e.node) == self.page.map && !self.driving => {
                     self.with_pad = false;
                     if let Some(at) = self.in_map(doc, x, y)
@@ -432,15 +451,26 @@ impl CityDemo {
                     }
                 }
                 EventKind::ContextMenu { .. } => self.clear_waypoint(doc),
-                EventKind::Key { key, .. } if Some(e.node) == self.page.map => self.key(key),
+                EventKind::Key { key, shift } if Some(e.node) == self.page.map => self.key(key, shift),
                 EventKind::Activated => self.activated(doc, e.node),
                 _ => {}
             }
         }
+        if self.turning.is_none() {
+            self.turned = 0.0;
+        }
     }
 
-    fn key(&mut self, key: Key) {
+    /// Whether a drag that starts on `node` turns the map.
+    fn turns(&self, doc: &Document, node: NodeId) -> bool {
+        let compass = [Some(node), doc.tree().node(node).parent()].contains(&self.page.north);
+        compass || (Some(node) == self.page.map && doc.modifiers(User::FIRST).shift)
+    }
+
+    fn key(&mut self, key: Key, shift: bool) {
         let to = match key {
+            Key::Left if shift && !self.driving => return self.goal.yaw += 15.0,
+            Key::Right if shift && !self.driving => return self.goal.yaw -= 15.0,
             Key::Left => [-1.0, 0.0],
             Key::Right => [1.0, 0.0],
             Key::Up => [0.0, -1.0],
@@ -485,6 +515,8 @@ impl CityDemo {
         match id.as_str() {
             "zoom-in" => self.zoom_by(0.6, None),
             "zoom-out" => self.zoom_by(1.0 / 0.6, None),
+            // Let go of after a turn, it's no click.
+            "north" if self.turned > SLOP => {}
             "north" => self.goal.yaw = 0.0,
             "flat" => self.raise(doc),
             "me" => self.go_to(self.car.at, 160.0),
@@ -899,6 +931,10 @@ impl crate::samples::App for CityDemo {
         if let (Some(n), Some(t)) = (self.page.flag, &self.trip) {
             let high = self.world.land.height(t.at).max(0.0) * rise;
             doc.pin3d(n, map, [t.at[0], high, t.at[1]], (0.5, 1.0));
+        }
+        // The compass points north.
+        if let Some(n) = doc.element_by_id("needle") {
+            doc.set_attr(n, "style", Some(&format!("transform: rotate({:.0}deg)", self.look.yaw)));
         }
         if let Some(b) = self.page.body {
             doc.set_class(b, "with-pad", self.with_pad);

@@ -26,6 +26,12 @@ fn aim(page: &Page) -> ([f32; 3], f32, f32) {
     (c.target, far, (d[1] / far).asin().to_degrees())
 }
 
+/// Which way round the camera's turned, in degrees.
+fn yaw(page: &Page) -> f32 {
+    let c = page.doc.view3d(page.id("map")).unwrap().camera;
+    (c.eye[0] - c.target[0]).atan2(c.eye[2] - c.target[2]).to_degrees()
+}
+
 /// How many models the map draws.
 fn models(page: &Page) -> usize {
     let view = page.doc.view3d(page.id("map")).unwrap();
@@ -90,6 +96,19 @@ fn one_map_goes_from_the_whole_island_to_the_street() {
     let (_, near, tilted) = aim(&page);
     assert!(near < 120.0 && tilted < 65.0, "{near} {tilted}");
     assert!(models(&page) > at_first, "buildings and finer ground");
+    // The compass turns it as it's dragged, on or off the button, and points north again at a click.
+    let north = page.middle("north");
+    for by in [60.0, -10.0] {
+        let was = yaw(&page);
+        page.input(north.0, north.1, Some(true));
+        page.input(north.0 + by, north.1, None);
+        page.input(north.0 + by, north.1, Some(false));
+        page.steps(60);
+        assert!((yaw(&page) - was - by / 2.0).abs() < 1.0, "{was} {}", yaw(&page));
+    }
+    page.click(north);
+    page.steps(120);
+    assert!(yaw(&page).abs() < 1.0, "{}", yaw(&page));
     // Flat again, at the press of a button.
     let flat = page.middle("flat");
     page.click(flat);
