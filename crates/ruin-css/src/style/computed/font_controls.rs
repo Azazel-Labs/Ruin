@@ -220,6 +220,10 @@ pub struct FontControls {
     /// `font-variant-alternates`.
     pub alternates: FontAlternates,
     pub emoji: FontVariantEmoji,
+    /// The language of the text (HTML's `lang`), whose forms of the letters a font may have; `None` where it isn't said.
+    pub language: Option<Arc<str>>,
+    /// `font-language-override`: an OpenType language system in its place.
+    pub language_override: Option<[u8; 4]>,
 }
 
 impl Default for FontControls {
@@ -235,6 +239,8 @@ impl Default for FontControls {
             palette: FontPalette::Normal,
             alternates: FontAlternates::default(),
             emoji: FontVariantEmoji::Normal,
+            language: None,
+            language_override: None,
         }
     }
 }

@@ -10,6 +10,8 @@ ones.
   `font-synthesis` turns either off, and made italics too.
 - `font-palette` picks a color font's palette: `light`, `dark`, or one an `@font-palette-values` rule names, with colors of
   the page's own in it.
+- Text with a `lang` takes the forms its font has for that language, such as Romanian's ș, and `font-language-override`
+  names another, for an element or in `@font-face`.
 - `font-variant-emoji` draws the characters that can be either as text or as emoji.
 - `@font-feature-values` names a font's alternates, stylistic sets, swashes and ornaments, and `font-variant-alternates`
   uses them by those names.

@@ -45,6 +45,8 @@ pub struct FaceSettings {
     pub named_instance: Option<Arc<str>>,
     pub variations: FontVariations,
     pub features: FontFeatureSettings,
+    /// `font-language-override`: the OpenType language system its text is set in, but where the text says another.
+    pub language: Option<[u8; 4]>,
     /// `size-adjust`: its glyphs' size, 1 for as they are.
     pub size_adjust: Option<f32>,
     /// `ascent-override`, `descent-override` and `line-gap-override`, of the font size; `None` for the font's own.
@@ -183,18 +185,17 @@ pub(crate) fn rule(
             "unicode-range" => ranges(value).map(|r| face.ranges = r.into()),
             "font-display" => display(value).map(|d| face.display = d),
             "font-language-override" => {
-                diags.push(
-                    Diagnostic::warning(
-                        "unsupported-font-descriptor",
-                        source,
-                        at(whole),
-                        format!("`@font-face` doesn't take `{name}` yet; it's ignored"),
-                    )
-                    .with_help(
-                        "name the language's forms with `font-feature-settings`, if the font has them there too",
-                    ),
-                );
-                Ok(())
+                let toks = tokenize(value);
+                let mut i = Input::new(&toks);
+                match props::font_language(&mut i).filter(|_| i.at_end()) {
+                    Some(v) => {
+                        face.settings.language = v;
+                        Ok(())
+                    }
+                    None => Err(format!(
+                        "`{value}` isn't `normal` or an OpenType language system's tag in quotes, such as 'TRK'"
+                    )),
+                }
             }
             _ => Err(format!("`{name}` isn't an `@font-face` descriptor")),
         };

@@ -385,3 +385,29 @@ fn a_live_change_of_what_a_font_lacks_matches_a_fresh_frame() {
         });
     }
 }
+
+#[test]
+fn a_live_change_of_language_matches_a_fresh_frame() {
+    let mut doc = document("", "font-family: I", "<b id='b'>\u{15f}</b> \u{163}");
+    doc.update(viewport());
+    let of = |d: &Document, id| d.element_by_id(id).unwrap();
+    let (t, b) = (of(&doc, "t"), of(&doc, "b"));
+    let glyphs = |d: &Document| -> Vec<u32> {
+        let list = &d.current().unwrap().display_list;
+        list.glyphs.iter().map(|g| g.glyph).collect()
+    };
+    let cedillas = glyphs(&doc);
+    let mut set = |node, name, value, romanian: bool| {
+        step(&mut doc, |d| {
+            d.set_attr(node, name, value);
+        });
+        assert_eq!(glyphs(&doc) != cedillas, romanian, "{name} {value:?}");
+    };
+    set(t, "lang", Some("ro"), true);
+    set(t, "lang", Some("en"), false);
+    set(b, "lang", Some("ro-MD"), true);
+    set(b, "style", Some("font-language-override: 'TRK'"), false);
+    set(b, "style", None, true);
+    set(b, "lang", None, false);
+    set(t, "style", Some("font-language-override: 'ROM'"), true);
+}

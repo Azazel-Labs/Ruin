@@ -865,7 +865,7 @@ impl SharedFonts<'_> {
         let has = |f: &ShapingFont, c| f.has_glyph(c);
         run.features.append_to(&mut worker.shaper, run.range.clone());
         paragraph::layout_into(&mut worker.shaper, text, &spans, &[list], &style, has, &mut worker.laid);
-        worker.shaper.features.clear();
+        FontFeatures::clear(&mut worker.shaper);
         if self.falls_back && worker.laid.glyphs.iter().any(|g| g.glyph == 0) {
             return false;
         }
@@ -1188,7 +1188,7 @@ fn line_bits(line_height: Option<f32>) -> u32 {
     }
 }
 
-const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 184);
+const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 176);
 
 fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();

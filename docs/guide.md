@@ -683,6 +683,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   a fallback's lowercase as tall as the first choice's; `font-synthesis` turns off the bold, italic and small capitals made
   for fonts that lack them; and `font-palette` picks a color font's palette, `light`, `dark` or one an
   `@font-palette-values` rule names, with colors of your own in it.
+- **A language's letters:** text in an element with a `lang` is drawn with the forms its font has for that language, such as
+  Romanian's ș for ş, and `font-language-override: 'SRB'` asks for an OpenType language system's instead.
 - **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
   (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
   `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,

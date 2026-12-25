@@ -545,7 +545,7 @@ impl TextEngine {
                 distribute(&mut glyphs[line.glyphs.clone()], line, text, width, params.align);
             }
             (self.ids, self.spans) = (ids, spans);
-            self.shaper.features.clear();
+            FontFeatures::clear(&mut self.shaper);
             return (rtl, fitted);
         }
         for line in &mut out.lines {
@@ -566,7 +566,7 @@ impl TextEngine {
             }
         }
         (self.ids, self.spans) = (ids, spans);
-        self.shaper.features.clear();
+        FontFeatures::clear(&mut self.shaper);
         (rtl, fitted)
     }
 

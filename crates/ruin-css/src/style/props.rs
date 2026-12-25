@@ -40,7 +40,7 @@ pub(crate) use color_adjust::user_agent;
 pub use color_adjust::{AccentTarget, ColorAdjustDecl};
 pub use decl::*;
 pub use font_controls::FontControl;
-pub(crate) use font_controls::{variations, width_keyword};
+pub(crate) use font_controls::{language as font_language, variations, width_keyword};
 pub(crate) use font_features::feature_settings;
 pub(crate) use gaps::instead;
 pub use gaps::{NOT_YET, not_yet};

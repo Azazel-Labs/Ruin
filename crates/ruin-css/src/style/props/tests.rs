@@ -1066,7 +1066,9 @@ fn transitions() {
     );
     assert_eq!(
         parse_str("transition-property", "Font-Size").unwrap(),
-        vec![Decl::TransitionProperty(Arc::from([TP::FontSize]))]
+        vec![Decl::TransitionProperty(Arc::from([TP::Font(&[
+            crate::style::transition::AnimatedFont::Size
+        ])]))]
     );
     // Custom properties keep their case; `all` covers them.
     let t = parse_str("transition", "--Glow-Size 2s linear, opacity 1s").unwrap();

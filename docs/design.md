@@ -1051,6 +1051,10 @@ and the axis allow; the rule's `font-named-instance` and `font-variation-setting
 `font-optical-sizing` is `none`; and the element's `font-variation-settings`. The size is rounded to whole pixels, so text
 that grows makes one instance a pixel at most.
 
+The `lang` attribute is a presentation hint that sets a part of the inherited font controls (`FontControls::language`). A
+run is shaped in it only where its font's `GSUB` or `GPOS` table has a language system that could be its, so that text
+in the usual fonts and languages keeps the shorter way through shaping that text without features has.
+
 `font-variant-alternates` and `font-palette` name what the page's `@font-feature-values` and `@font-palette-values` rules
 say. The cascade gives a style the rules of its names, and the text engine picks the one for the family of the font it
 chose. `crates/ruin/fonts/axes` and `palettes` are fonts of boxes whose edges and colors tell which of all this happened,
@@ -3019,8 +3023,10 @@ differences, not a claim of complete browser compatibility. The
 - **Font features:** HTML and SVG text apply inherited feature settings to each run. `font-variant-caps` makes small
   capitals a font lacks of its capitals, at 0.7 of the size, looking for the feature in any script of the font.
   `font-variant-position` applies `subs`/`sups` without synthetic scaling or baseline shifts, and a font without another
-  feature keeps its default glyphs. `font-synthesis-position` and `font-language-override` remain outside this
-  subset.
+  feature keeps its default glyphs. `font-synthesis-position` remains outside this
+  subset. A font's forms for the text's `lang`, or for what `font-language-override` says, are
+  of one language a paragraph: its first run's whose font has any. `lang` doesn't choose fallback fonts, so Chinese,
+  Japanese and Korean text take the same one.
 - **Font controls:** an `oblique` angle is kept in whole degrees, and the slant made for a font with no italic is of one
   angle, for those of 14 degrees and over, as in Chrome. A bold made for a font without one thickens its outlines by a
   64th to a 48th of an em each side, without widening its letters. `font-size-adjust` sizes a run by the font chosen for it:

@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 92% of the 432 every major browser ships are supported, 90% of the 460 most of them ship, 75% of the 552 at least half of them ship, and 55% of all 774.
+Properties: 92% of the 432 every major browser ships are supported, 90% of the 460 most of them ship, 76% of the 552 at least half of them ship, and 55% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -36,11 +36,11 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
 - **Images:** `image-set()`, `image()`
-- **Fonts:** `font-display` (@font-face), `font-language-override`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **Position:** `::backdrop`
+- **Fonts:** `font-display` (@font-face)
 - **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
 - **Cascade:** `@scope`
@@ -355,19 +355,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `image-resolution`: property
 - `stripes()`: function
 
-### Fonts (10, 1 everywhere, 1 most, 0 half)
-
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-language-override`: property, **most** (not Safari)
-- `font-synthesis-position`: property
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
-
 ### Counter styles (2, 1 everywhere, 1 most, 0 half)
 
 - `pad`: descriptor in @counter-style, **everywhere**, planned
@@ -413,6 +400,17 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `::backdrop`: selector, **everywhere**
 - `overlay`: property, **half** (Chrome and Edge)
+
+### Fonts (8, 1 everywhere, 0 most, 0 half)
+
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-synthesis-position`: property
+- `font-display`: descriptor in @font-feature-values
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Grid (2, 1 everywhere, 0 most, 0 half)
 
@@ -946,7 +944,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - **Select and menu type-ahead.** Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization.
 - **List-box range selection.** Mouse/pen range drags use per-user anchors, captured Shift/Ctrl/Command modifiers and edge autoscroll on the host clock. Disabled options/groups and hidden rows are skipped. Clicks commit on release; a drag starts beyond the configured threshold and does not click again on release. Cancellation keeps the last selection. Shared selected values follow input order. These are Ruin gestures and Edited events, not identical native-browser gesture/event timing. Touch keeps tap selection and scrolling.
 - **Control state.** The host supplies interaction state. :enabled means the disabled attribute is absent, including on non-form elements; it does not use the browser's form-control applicability rules. Validity (:valid, :invalid, :in-range and the rest) is the document's, from the constraints it checks: see those selectors.
-- **Animation coverage.** Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.
+- **Animation coverage.** Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size, font-weight, font-style, font-width and font-variation-settings animate by restyling the element and what inherits from it each frame they move; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.
 - **Resource loading.** Images, fonts, sheets and URLs use the host's resource APIs. There is no browser networking, document navigation, or web origin model behind CSS URLs.
 - **Whitespace modes.** pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.
 - **Media device environment.** Hosts explicitly report primary/aggregate pointing capabilities; the core defaults to no pointer. C/window/web use output scale for resolution; core defaults 1dppx. OS capability detection is not automatic. Negative resolution queries and infinite follow Media Queries 4; checked Chrome rejects their syntax.

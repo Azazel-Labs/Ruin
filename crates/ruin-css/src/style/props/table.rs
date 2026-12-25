@@ -634,6 +634,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "none | [ex-height | cap-height | ch-width | ic-width | ic-height]? [from-font | <number [0,∞]>]",
     ),
+    inh("font-language-override", "text", "normal | <string>"),
     inh("font-palette", "text", "normal | light | dark | <dashed-ident>"),
     inh(
         "font-variant-ligatures",
