@@ -226,6 +226,9 @@ RuinStatus ruin_last_status(void);
 //   `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The
 //   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
 //   the fragment stage.
+//   A core that keeps colors past white (`ruin_core_keep_light`) has one more, `RUIN_BINDING_LIGHTS`: a word whose alpha
+//   is 1 names a color of that texture by its other 24 bits, and `ruin_light(i)` reads it, straight and sRGB-encoded, on
+//   past 1 along its curve.
 // - Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.
 // - Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture.
 //
@@ -372,6 +375,13 @@ typedef uint32_t RuinBuffer;
 
 // The image atlas' binding: a 2D float texture (RGBA8 unorm), read with `textureLoad`.
 #define RUIN_BINDING_IMAGES 6u
+
+// The binding of the colors past white (`ruin_core_lights`), for a core that keeps them: a 2D float texture (RGBA32
+// float, unfilterable), `RUIN_LIGHTS_WIDTH` texels wide, read with `textureLoad` by both stages.
+#define RUIN_BINDING_LIGHTS 7u
+
+// The colors in a row of the texture at `RUIN_BINDING_LIGHTS`.
+#define RUIN_LIGHTS_WIDTH 256u
 
 // In `RUIN_GROUP_LAYER`: the texture a composite draws (a layer's, what a mask masks, a rounded canvas').
 #define RUIN_BINDING_LAYER 0u
@@ -2163,6 +2173,14 @@ RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
 // Safety:
 // `doc` is null or a live document.
 RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
+
+// Says whether the screen shows colors brighter than white, for `@media (dynamic-range: high)`: at first it doesn't. Say
+// so too where they only glow, as the page may then use them. See
+// `ruin_core_keep_light`.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_high_dynamic_range(RuinDocument *doc, bool on);
 
 // Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
 // isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.
@@ -6247,6 +6265,15 @@ typedef struct RuinColor {
     float a;
 } RuinColor;
 
+// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
+// past 1 along its curve.
+typedef struct RuinLight {
+    float r;
+    float g;
+    float b;
+    float a;
+} RuinLight;
+
 // The root target's size and the page pixel at its top-left corner.
 typedef struct RuinView {
     uint32_t width;
@@ -6280,6 +6307,7 @@ RUIN_STATIC_ASSERT(sizeof(RuinPass) == 64, RuinPass_is_64_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinHostPlace) == 80, RuinHostPlace_is_80_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinEffectPlace) == 32, RuinEffectPlace_is_32_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinColor) == 16, RuinColor_is_16_bytes);
+RUIN_STATIC_ASSERT(sizeof(RuinLight) == 16, RuinLight_is_16_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinView) == 16, RuinView_is_16_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinAtlasStats) == 48, RuinAtlasStats_is_48_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinImageStats) == 48, RuinImageStats_is_48_bytes);
@@ -6594,6 +6622,34 @@ RuinAtlasStats ruin_core_image_atlas_stats(RuinCore *core);
 // `core` is null or a live core.
 RuinImageStats ruin_core_image_stats(RuinCore *core);
 
+// Keeps colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, for a float target, rather than clip them
+// to it, which it does at first. The page is then drawn with the HDR shaders
+// (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and
+// `ruin_core_lights` in a texture at `RUIN_BINDING_LIGHTS`. What the target holds is
+// for the host to bloom, tone map and show. The next `ruin_core_update` builds the frame again. It doesn't change what
+// `@media (dynamic-range: high)` answers: `ruin_document_set_high_dynamic_range` does.
+//
+// Safety:
+// `core` is null or a live core.
+RuinStatus ruin_core_keep_light(RuinCore *core, bool on);
+
+// Whether anything drawn is brighter than white, so there's something to bloom: only a core that keeps light says so
+// (`ruin_core_keep_light`). A host's own canvases and textures may be all the same.
+//
+// Safety:
+// `core` is null or a live core.
+bool ruin_core_has_light(RuinCore *core);
+
+// The colors brighter than white, their count at `count`, and at `changed` the first that changed since
+// `ruin_core_clear_writes`: copy it and those after it to the texture at
+// `RUIN_BINDING_LIGHTS`, color `i` to texel (`i % 256`, `i / 256`); it's `count` when none did.
+// There are at most 65536, so a texture 256 texels square holds all there can be. One that's replaced for a bigger is
+// written whole. They're valid until the core changes, or it's cleared.
+//
+// Safety:
+// `core` is null or a live core; `count` and `changed` are null or writable.
+const RuinLight *ruin_core_lights(RuinCore *core, size_t *count, size_t *changed);
+
 // Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document
 // does this by itself.
 //
@@ -6695,11 +6751,18 @@ RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 //   the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry
 //   point, or flips the viewport.
 //
+// A core that keeps colors past white (`ruin_core_keep_light`) is drawn with shaders of its own, into float targets: the
+// WGSL that ends with `_hdr`, or the HLSL compiled with `RUIN_HDR` defined as 1.
+//
 // Every string here is valid for as long as the library is loaded, and NUL-terminated.
 
 // The paint shader in WGSL, whole: its math and the wgpu renderer's bindings and entry points (`vs`, `fs`), as
 // `records` describes them.
 RuinStr ruin_shader_wgsl(void);
+
+// `ruin_shader_wgsl` for a core that keeps colors past white (`ruin_core_keep_light`),
+// into a float target: with the palette of them at `RUIN_BINDING_LIGHTS`.
+RuinStr ruin_shader_wgsl_hdr(void);
 
 // The paint shader's math in WGSL, without bindings or entry points.
 RuinStr ruin_shader_wgsl_core(void);
@@ -6713,6 +6776,10 @@ RuinStr ruin_shader_hlsl_bindings(void);
 
 // The effect shader in WGSL, whole, for `RUIN_ITEM_EFFECT`.
 RuinStr ruin_fx_shader_wgsl(void);
+
+// `ruin_fx_shader_wgsl` for a core that keeps colors past white
+// (`ruin_core_keep_light`), into a float target.
+RuinStr ruin_fx_shader_wgsl_hdr(void);
 
 // The effect shader's math in WGSL, without its binding or entry points.
 RuinStr ruin_fx_shader_wgsl_core(void);

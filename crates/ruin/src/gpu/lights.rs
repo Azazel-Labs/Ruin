@@ -101,7 +101,7 @@ impl Renderer {
         if palette.queue.is_none() {
             palette.queue = Some(queue.clone());
         }
-        let Some(mut from) = self.core.take_lights_changed() else {
+        let Some(mut from) = self.core.lights_changed() else {
             return false;
         };
         let rows = (self.core.lights().len() as u32).div_ceil(LIGHTS_WIDTH);
@@ -120,7 +120,7 @@ impl Renderer {
     /// Writes the colors past white that moved with the clock: there's room for them already.
     pub(crate) fn move_lights(&mut self) {
         if let Some(palette) = &self.lights
-            && let Some(from) = self.core.take_lights_changed()
+            && let Some(from) = self.core.lights_changed()
         {
             palette.write(self.core.lights(), from);
         }

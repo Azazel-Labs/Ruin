@@ -74,6 +74,11 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         PAINT,
         "RUIN_PAINT_HLSL",
     )?;
+    if !paint.contains(" = ruin_light(") {
+        return Err(
+            "the paint shader's HLSL reads no color past white: does naga write unpack4x8unorm another way?".into(),
+        );
+    }
     let fx = shaders::core_hlsl(
         &read("ruin-layout/src/fx/fx.wgsl")?,
         &(read("ruin-layout/src/fx/fx_wgpu.wgsl")? + &blend),

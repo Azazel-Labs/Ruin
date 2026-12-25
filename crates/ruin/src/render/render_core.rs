@@ -409,6 +409,7 @@ impl RenderCore {
     pub fn clear_writes(&mut self) {
         self.note_atlas_writes();
         self.writes.clear();
+        self.lights.clear_writes();
         self.atlas.pending.clear();
         self.atlas.pixels.clear();
         self.atlas.images.pending.clear();

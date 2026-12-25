@@ -109,6 +109,7 @@ typedef struct RuinHostPlace RuinHostPlace;
 typedef struct RuinEffectPlace RuinEffectPlace;
 typedef struct RuinBackdropCopy RuinBackdropCopy;
 typedef struct RuinColor RuinColor;
+typedef struct RuinLight RuinLight;
 typedef struct RuinView RuinView;
 typedef struct RuinAtlasStats RuinAtlasStats;
 typedef struct RuinFrame RuinFrame;
@@ -394,6 +395,7 @@ struct RuinEnvVariables {
 RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
 RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
 RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
+RuinStatus ruin_document_set_high_dynamic_range(RuinDocument *doc, bool on);
 RuinStatus ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
 RuinEnvVariables ruin_document_env_variables(RuinDocument *doc);
 
@@ -1104,6 +1106,12 @@ struct RuinColor {
     float b;
     float a;
 };
+struct RuinLight {
+    float r;
+    float g;
+    float b;
+    float a;
+};
 struct RuinView {
     uint32_t width;
     uint32_t height;
@@ -1161,6 +1169,9 @@ RuinStatus ruin_core_set_layer_budget(RuinCore *core, uint64_t texels);
 RuinAtlasStats ruin_core_atlas_stats(RuinCore *core);
 RuinAtlasStats ruin_core_image_atlas_stats(RuinCore *core);
 RuinImageStats ruin_core_image_stats(RuinCore *core);
+RuinStatus ruin_core_keep_light(RuinCore *core, bool on);
+bool ruin_core_has_light(RuinCore *core);
+const RuinLight *ruin_core_lights(RuinCore *core, size_t *count, size_t *changed);
 RuinStatus ruin_core_forget_glyphs(RuinCore *core);
 uint64_t ruin_core_uploaded(RuinCore *core);
 
@@ -1183,10 +1194,12 @@ RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *reco
 RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 
 RuinStr ruin_shader_wgsl(void);
+RuinStr ruin_shader_wgsl_hdr(void);
 RuinStr ruin_shader_wgsl_core(void);
 RuinStr ruin_shader_hlsl(void);
 RuinStr ruin_shader_hlsl_bindings(void);
 RuinStr ruin_fx_shader_wgsl(void);
+RuinStr ruin_fx_shader_wgsl_hdr(void);
 RuinStr ruin_fx_shader_wgsl_core(void);
 RuinStr ruin_fx_shader_hlsl(void);
 RuinStr ruin_fx_shader_hlsl_bindings(void);
@@ -1281,6 +1294,8 @@ return {
     RUIN_BINDING_XFORMS = 4,
     RUIN_BINDING_COLDS = 5,
     RUIN_BINDING_IMAGES = 6,
+    RUIN_BINDING_LIGHTS = 7,
+    RUIN_LIGHTS_WIDTH = 256,
     RUIN_BINDING_LAYER = 0,
     RUIN_BINDING_MASK_LAYER = 1,
     RUIN_BINDING_PICTURE = 0,
@@ -1732,6 +1747,7 @@ return {
         RuinEffectPlace = { 32, 32 },
         RuinBackdropCopy = { 40, 40 },
         RuinColor = { 16, 16 },
+        RuinLight = { 16, 16 },
         RuinView = { 16, 16 },
         RuinAtlasStats = { 48, 48 },
         RuinFrameInfo = { 48, 48 },

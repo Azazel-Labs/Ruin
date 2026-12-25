@@ -25,6 +25,10 @@ RUIN_VK_BINDING(3, 0) Texture2DArray<float4> ruin_atlas_texture : register(t3, s
 RUIN_VK_BINDING(4, 0) StructuredBuffer<Xform> ruin_xforms : register(t4, space0);
 RUIN_VK_BINDING(5, 0) StructuredBuffer<Cold> ruin_colds : register(t5, space0);
 RUIN_VK_BINDING(6, 0) Texture2D<float4> ruin_image_texture : register(t6, space0);
+#if RUIN_HDR
+// The colors past white: RUIN_BINDING_LIGHTS.
+RUIN_VK_BINDING(7, 0) Texture2D<float4> ruin_lights_texture : register(t7, space0);
+#endif
 RUIN_VK_BINDING(0, 1) Texture2D<float4> ruin_layer_texture : register(t0, space1);
 RUIN_VK_BINDING(1, 1) Texture2D<float4> ruin_mask_texture : register(t1, space1);
 // The one picture a draw's IMAGE instances read when they aren't the atlas's: RUIN_GROUP_PICTURE.
@@ -46,6 +50,10 @@ float4 ruin_image(int2 p, uint source)
     }
     return ruin_image_texture.Load(int3(p, 0));
 }
+#if RUIN_HDR
+// 256 colors to a row (RUIN_LIGHTS_WIDTH).
+float4 ruin_light(uint i) { return ruin_lights_texture.Load(int3(i & 255, i >> 8, 0)); }
+#endif
 float4 ruin_layer(int2 p, uint source) { return ruin_layer_texture.Load(int3(p, 0)); }
 float4 ruin_mask_layer(int2 p) { return ruin_mask_texture.Load(int3(p, 0)); }
 

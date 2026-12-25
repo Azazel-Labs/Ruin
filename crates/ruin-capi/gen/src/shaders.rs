@@ -19,6 +19,34 @@ const LINEAR_BLEND_HLSL: &str = "\
 #endif
 bool ruin_linear_blend() { return RUIN_LINEAR_BLEND != 0; }";
 
+/// The switch that says whether colors may be past white, as naga writes it and as HLSL has it.
+const HDR: &str = "static const bool HDR = false;";
+const HDR_HLSL: &str = "\
+// Whether colors go past white, for a core that keeps them (ruin_core_keep_light): define RUIN_HDR as 1 before this file
+// if it does.
+#ifndef RUIN_HDR
+#define RUIN_HDR 0
+#endif
+static const bool HDR = RUIN_HDR != 0;";
+
+/// What follows `line` where it reads a color from its word, as the paint shader does in one place: a word whose alpha is
+/// a 255th names a color past white (`ruin::render`'s lights.wgsl).
+fn light_hlsl(line: &str) -> Option<String> {
+    let (color, read) = line.trim().strip_prefix("float4 ")?.split_once(" = (float4(")?;
+    let (word, rest) = read.split_once(" & 0xFF, ")?;
+    rest.ends_with("/ 255.0);").then(|| {
+        format!(
+            "\n#if RUIN_HDR\n    if ({word} >> 24 == 1u) {{\n        {color} = ruin_light({word} & 0xFFFFFFu);\n    \
+             }}\n#endif"
+        )
+    })
+}
+/// The prototype of what that calls, among the other records'.
+const LIGHT_PROTOTYPE: &str = "
+#if RUIN_HDR
+float4 ruin_light(uint i);
+#endif";
+
 /// naga's HLSL for the WGSL module `wgsl`, whole.
 fn hlsl(wgsl: &str) -> Result<String, String> {
     let module = naga::front::wgsl::parse_str(wgsl).map_err(|e| e.emit_to_string(wgsl))?;
@@ -177,9 +205,19 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
     prototypes.sort_by_key(|(n, _)| defined.iter().position(|d| d == n));
     let prototypes: Vec<String> = prototypes.into_iter().map(|(_, p)| p).collect();
     let at = first_function.unwrap_or(kept.len());
+    let mut lit = false;
+    for item in &mut kept {
+        *item = item.replace(HDR, HDR_HLSL);
+        let light = item.lines().find_map(|l| Some((l.to_owned(), light_hlsl(l)?)));
+        if let Some((line, light)) = light {
+            *item = item.replacen(&line, &format!("{line}{light}"), 1);
+            lit = true;
+        }
+    }
     let declared = format!(
-        "// What the bindings define: each record or texel the math reads, by its index or position.\n{}",
-        prototypes.join("\n")
+        "// What the bindings define: each record or texel the math reads, by its index or position.\n{}{}",
+        prototypes.join("\n"),
+        if lit { LIGHT_PROTOTYPE } else { "" }
     );
     kept.insert(at, declared);
     if defined.contains(&LINEAR_BLEND) {
