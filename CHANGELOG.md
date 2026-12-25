@@ -26,6 +26,12 @@ elements, as in a browser. A frame changes the clip alone: no layout, and nothin
 that claims `brass-lever` draws it as a mesh of its own, with its own renderer. The page keeps the rest: the control's
 value, hover, press and focus, keys and gamepad, events, bindings and accessibility.
 
+**Ruin draws on electronic paper.** `ruin::epaper` turns a page's picture into a panel's few inks (black and white, grays,
+or with red and yellow, or Spectra 6's six), with text that stays sharp, and says how to refresh the panel: only the part
+that changed, or all of it once its ghosts need clearing. The new sample `examples/epaper` is a home dashboard for a 7.5
+inch panel on a battery-powered ESP32-C3. It has run in simulators, but not on a real panel yet. The guide's "Electronic
+paper" says how.
+
 **Ruin over games you know.** Each engine's example now puts a page over one of the engine's own demos, and its README
 shows it playing: a fighting game's HUD over [Unreal's Third Person template](examples/unreal/README.md), a race's over
 [Unity's Boat Attack](examples/unity/README.md), a shooter's over
@@ -83,6 +89,12 @@ emulator only.
   its value.
 - Breaking: in ruin-css, `ComputedStyle` gains `host_look` and `Decl` gains `Appearance`. Code that builds a
   `ComputedStyle` field by field names it too (`None`), and a `match` on every `Decl` needs another arm.
+- Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `monochrome`. Code that writes out every field adds
+  `..MediaScreen::default()`.
+- Breaking: a percentage in `border-radius` is of the box's width across and of its height down, as in browsers, where it was of the width both ways. `border-radius: 50%` on a box that isn't square is now an ellipse: for a pill's ends write a length longer than the box, such as `999px`.
+- Breaking: the inner edge of a rounded border whose sides differ in width curves as CSS says, with two radii, and a corner longer than half its box isn't cut short when its neighbors leave it room.
+- Breaking: `RRect::radii` and the C API's `RuinCold` and `RuinClip` `radii` can hold a negative number, an ellipse's two radii, which `ruin::style::corner::radii` and `ruin.h` say how to read. A renderer of your own that reads them needs it to draw such corners, and tells a clip path by a `radii[3]` of exactly -1 or -2, not by one below 0. `RUIN_ABI_VERSION` is 23. The renderers Ruin comes with, and its HLSL, are done.
+- Breaking: `ComputedStyle::border_radius` is the radii across; `ComputedStyle::border_radius_down` has the ones down where they differ. `BasicShape::Inset` has two lengths a corner in `radii`, and `Decl::BorderRadius` two.
 - Breaking: `RunStyle::line_height` in `ruin-layout` is an `Option<f32>`, `None` for `line-height: normal`. Code that
   reads it takes the font's own line height for `None`.
 - Breaking: with the new feature `linux-console-kms` on, `ruin::window::Options` has another field, `kms`. Code that
@@ -123,6 +135,11 @@ emulator only.
 - Ruin's window follows the accent color, Reduce Motion and Increase Contrast on a Mac, and the accent color, light or dark, text size, contrast and animation setting on Linux.
 - `Platform::here()` tells which system and Linux desktop a page is on, `Platform::Kde` is new, and `--platform kde` tries it anywhere.
 - With `ruin:native` on Windows and the Mac, a drop-down's menu opens with the chosen option where the field shows it.
+- `ruin render page.html --paper bw` shows a page as an e-paper panel would, and a page can style itself for one with
+  `@media (monochrome)`, which a program that draws Ruin itself sets with `MediaScreen`.
+- Corners can have two radii, one across and one down, as in CSS: `border-radius: 40px / 10px`, `border-radius: 50% /
+  60% 60% 40% 40%` for an egg, `border-top-left-radius: 60px 20px`, and the same in `clip-path: inset(... round ...)`.
+  They animate, clip what's inside, and take borders, outlines and shadows.
 - In Unreal, `URuinView` changes a page by its elements' ids: `SetElementText`, `SetElementClass` and
   `SetElementAttribute`.
 - In C#, `Document` has `SetClass` and `SetAttribute`.
