@@ -17,6 +17,9 @@ pub enum FontControl {
     Palette(FontPalette),
     Alternates(FontAlternates),
     Emoji(FontVariantEmoji),
+    LanguageOverride(Option<[u8; 4]>),
+    /// No property's: what the `lang` attribute says, a presentation hint.
+    Language(Option<Arc<str>>),
 }
 
 /// The width keywords, in percent.
@@ -50,6 +53,8 @@ impl FontControl {
             FontControl::Palette(_) => "font-palette",
             FontControl::Alternates(_) => "font-variant-alternates",
             FontControl::Emoji(_) => "font-variant-emoji",
+            FontControl::LanguageOverride(_) => "font-language-override",
+            FontControl::Language(_) => "lang",
         }
     }
 
@@ -70,6 +75,8 @@ impl FontControl {
             FontControl::Palette(v) => c.palette = v,
             FontControl::Alternates(v) => c.alternates = v,
             FontControl::Emoji(v) => c.emoji = v,
+            FontControl::LanguageOverride(v) => c.language_override = v,
+            FontControl::Language(v) => c.language = v,
         });
     }
 
@@ -83,6 +90,8 @@ impl FontControl {
             FontControl::Palette(v) => *v == FontPalette::Normal,
             FontControl::Alternates(v) => *v == FontAlternates::default(),
             FontControl::Emoji(v) => *v == FontVariantEmoji::Normal,
+            FontControl::LanguageOverride(v) => v.is_none(),
+            FontControl::Language(v) => v.is_none(),
         }
     }
 }
@@ -100,6 +109,7 @@ fn copier(name: &str) -> Option<fn(&mut FontControls, &FontControls)> {
         "font-palette" => |c, p| c.palette.clone_from(&p.palette),
         "font-variant-alternates" => |c, p| c.alternates.clone_from(&p.alternates),
         "font-variant-emoji" => |c, p| c.emoji = p.emoji,
+        "font-language-override" => |c, p| c.language_override = p.language_override,
         _ => return None,
     })
 }
@@ -140,6 +150,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             };
             push(FontControl::Width(v));
         }
+        "font-language-override" => push(FontControl::LanguageOverride(language(i).ok_or(None)?)),
         "font-optical-sizing" => push(FontControl::OpticalSizing(auto(i)?)),
         "font-synthesis-weight" => push(FontControl::SynthesisWeight(auto(i)?)),
         "font-synthesis-small-caps" => push(FontControl::SynthesisSmallCaps(auto(i)?)),
@@ -259,6 +270,24 @@ pub(crate) fn variations(i: &mut Input<'_, '_>) -> Option<FontVariations> {
     Some(Some(settings.into()))
 }
 
+/// `normal`, or an OpenType language system's tag, of up to four letters: what `font-language-override` takes, here and
+/// in `@font-face`.
+pub(crate) fn language(i: &mut Input<'_, '_>) -> Option<Option<[u8; 4]>> {
+    if i.eat_ident("normal") {
+        return Some(None);
+    }
+    let Some(Tok::Str(name)) = i.next() else {
+        return None;
+    };
+    let name = unescape(name);
+    let mut tag = [b' '; 4];
+    tag.get_mut(..name.len())?.copy_from_slice(name.as_bytes());
+    // A tag has letters first, and spaces after them alone.
+    let letters = name.trim_end_matches(' ');
+    let valid = !letters.is_empty() && letters.bytes().all(|b| (0x21..=0x7e).contains(&b));
+    valid.then_some(Some(tag))
+}
+
 /// `font-style`: `normal`, `italic`, or `oblique` with the angle it leans.
 pub(crate) fn style(i: &mut Input<'_, '_>) -> Option<FontStyle> {
     match lowercase(i.ident()?).as_ref() {
@@ -290,6 +319,7 @@ pub(super) fn reset(width: f32, out: &mut Vec<Decl>) {
             FontControl::OpticalSizing(true),
             FontControl::SizeAdjust(FontSizeAdjust::None),
             FontControl::Palette(FontPalette::Normal),
+            FontControl::LanguageOverride(None),
         ]
         .map(Decl::FontControl),
     );

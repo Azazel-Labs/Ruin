@@ -34,12 +34,12 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Webvtt:** `::cue`, `::cue()`
 - **CSS 2:** `:first`, `:left`, `:right`
 - **Images:** `image-set()`, `image()`
-- **Fonts:** `font-display` (@font-face), `font-language-override`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
+- **Fonts:** `font-display` (@font-face)
 - **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
 - **Cascade:** `@scope`
@@ -331,19 +331,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `image-resolution`: property
 - `stripes()`: function
 
-### Fonts (10, 1 everywhere, 1 most, 0 half)
-
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-language-override`: property, **most** (not Safari)
-- `font-synthesis-position`: property
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
-
 ### Counter styles (2, 1 everywhere, 1 most, 0 half)
 
 - `pad`: descriptor in @counter-style, **everywhere**, planned
@@ -395,6 +382,17 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `::backdrop`: selector, **everywhere**
 - `overlay`: property, **half** (Chrome and Edge)
+
+### Fonts (8, 1 everywhere, 0 most, 0 half)
+
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-synthesis-position`: property
+- `font-display`: descriptor in @font-feature-values
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Grid (2, 1 everywhere, 0 most, 0 half)
 

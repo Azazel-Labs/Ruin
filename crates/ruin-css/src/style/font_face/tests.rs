@@ -72,10 +72,10 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
 }
 
 #[test]
-fn bad_and_unsupported_font_face_descriptors_are_reported() {
+fn bad_font_face_descriptors_are_reported() {
     let (f, diags) = faces(
         "@font-face { font-family: a; src: url(a.ttf); font-weight: heavy; unicode-range: U+zz; color: red;
-            size-adjust: -90%; font-language-override: 'TRK'; font-display: fast }",
+            size-adjust: -90%; font-language-override: TRK; font-display: fast }",
     );
     assert_eq!(f.len(), 1, "the rule stands with what's valid");
     let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
@@ -86,7 +86,7 @@ fn bad_and_unsupported_font_face_descriptors_are_reported() {
             "invalid-font-descriptor",
             "invalid-font-descriptor",
             "invalid-font-descriptor",
-            "unsupported-font-descriptor",
+            "invalid-font-descriptor",
             "invalid-font-descriptor"
         ]
     );
@@ -133,6 +133,7 @@ fn a_font_face_says_how_its_file_is_drawn() {
             font-named-instance: "Heavy Wide";
             font-variation-settings: "GRAD" 50, "opsz" 20;
             font-feature-settings: "ss01", "liga" off;
+            font-language-override: "SRB";
             size-adjust: 90%;
             ascent-override: 95.5%;
             descent-override: normal;
@@ -150,6 +151,7 @@ fn a_font_face_says_how_its_file_is_drawn() {
             named_instance: Some("Heavy Wide".into()),
             variations: Some([(*b"GRAD", 50.0), (*b"opsz", 20.0)].into()),
             features: Some([(*b"liga", 0), (*b"ss01", 1)].into()),
+            language: Some(*b"SRB "),
             size_adjust: Some(0.9),
             ascent: Some(0.955),
             descent: None,

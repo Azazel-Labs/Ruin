@@ -34,6 +34,8 @@ pub(crate) struct Traits {
     pub width: f32,
     /// Its substitution features, sorted.
     pub features: Box<[Tag]>,
+    /// The language systems its substitutions and positions have, in any script, sorted.
+    pub languages: Box<[Tag]>,
     pub palettes: Box<[PaletteFor]>,
 }
 
@@ -371,6 +373,14 @@ impl Traits {
             named,
             width: WIDTHS[usize::from(class.clamp(1, 9)) - 1],
             features: table(data, index, b"GSUB").and_then(features).unwrap_or_default(),
+            languages: {
+                let of = |tag| table(data, index, tag).and_then(languages).unwrap_or_default();
+                let mut tags = of(b"GSUB");
+                tags.extend(of(b"GPOS"));
+                tags.sort_unstable();
+                tags.dedup();
+                tags.into()
+            },
             palettes: table(data, index, b"CPAL").and_then(palettes).unwrap_or_default(),
         }
     }
@@ -460,6 +470,22 @@ fn features(gsub: &[u8]) -> Option<Box<[Tag]>> {
     tags.sort_unstable();
     tags.dedup();
     Some(tags.into())
+}
+
+/// The language systems of a `GSUB` or `GPOS` table's scripts.
+fn languages(layout: &[u8]) -> Option<Vec<Tag>> {
+    let list = usize::from(u16_at(layout, 4)?);
+    let scripts = usize::from(u16_at(layout, list)?);
+    let mut tags = Vec::new();
+    for k in 0..scripts {
+        let script = list + usize::from(u16_at(layout, list + 2 + k * 6 + 4)?);
+        let count = usize::from(u16_at(layout, script + 2)?);
+        for i in 0..count {
+            let at = script + 4 + i * 6;
+            tags.push(layout.get(at..at + 4)?.try_into().ok()?);
+        }
+    }
+    Some(tags)
 }
 
 /// What each of a `CPAL` table's palettes is for.

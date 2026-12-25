@@ -628,6 +628,7 @@
         "font-feature-settings",
         "font-variation-settings",
         "font-named-instance",
+        "font-language-override",
         "size-adjust",
         "ascent-override",
         "descent-override",
@@ -635,17 +636,7 @@
       ],
       "module": "descdef-font-face-",
       "status": "subset",
-      "note": "font-width, also as font-stretch, is one or two widths, auto (the default) the wdth axis's range. The metric overrides take one value, not one for each writing mode. Metrics are rounded to the font's own units. Chrome has no font-named-instance.",
-      "evidence": "crates/ruin-css/src/style/font_face.rs"
-    },
-    {
-      "kind": "descriptor",
-      "names": [
-        "font-language-override"
-      ],
-      "module": "descdef-font-face-",
-      "status": "planned",
-      "note": "Reported with a warning and ignored.",
+      "note": "font-width, also as font-stretch, is one or two widths, auto (the default) the wdth axis's range. The metric overrides take one value, not one for each writing mode. Metrics are rounded to the font's own units. Chrome has no font-named-instance and no font-language-override.",
       "evidence": "crates/ruin-css/src/style/font_face.rs"
     },
     {

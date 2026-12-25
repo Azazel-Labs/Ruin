@@ -173,3 +173,14 @@ fn controls_are_kept_only_where_theyre_set() {
     control("font-variation-settings", "normal").apply(&mut child);
     assert!(child.font_control.is_none());
 }
+
+#[test]
+fn font_language_override_takes_a_language_systems_tag() {
+    let v = |s| control("font-language-override", s);
+    assert_eq!(v("normal"), FontControl::LanguageOverride(None));
+    assert_eq!(v("'SRB'"), FontControl::LanguageOverride(Some(*b"SRB ")));
+    assert_eq!(v("\"IPPH\""), FontControl::LanguageOverride(Some(*b"IPPH")));
+    for bad in ["SRB", "''", "'  '", "'SERBIAN'", "'\u{440}'", "'SRB' 'TRK'"] {
+        assert!(parse_str("font-language-override", bad).is_err(), "{bad}");
+    }
+}

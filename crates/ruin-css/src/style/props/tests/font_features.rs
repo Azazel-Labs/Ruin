@@ -150,7 +150,7 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
     }
     assert!(parse_str("font", "small-caps small-caps 16px serif").is_err());
     assert_eq!(parse_str("font-variant", "inherit").unwrap().len(), 7);
-    assert_eq!(parse_str("font", "inherit").unwrap().len(), 19);
+    assert_eq!(parse_str("font", "inherit").unwrap().len(), 20);
 }
 
 fn alternates(historical: bool, named: &[(AlternateKind, &str)]) -> Decl {

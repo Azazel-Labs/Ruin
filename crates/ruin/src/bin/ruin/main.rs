@@ -668,6 +668,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             if args.command == "check" {
                 diagnostics.extend(doc.lints());
                 diagnostics.extend(doc.mark_lints(args.viewport));
+                diagnostics.extend(doc.font_axis_lints(args.viewport));
             }
             if args.access {
                 doc.update(args.viewport);

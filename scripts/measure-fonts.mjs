@@ -84,7 +84,7 @@ const suites = [
     cases: "axes/cases.txt",
     font: "axes/Axes.ttf",
     page: (src, [descriptors, style, text]) => `<!doctype html><style>
-      @font-face { font-family: F; src: ${src}; ${descriptors} }
+      @font-face { font-family: F; src: ${src}; ${descriptors.replace("url(inter.ttf)", url("InterVariable.ttf"))} }
       @font-face { font-family: G; src: ${url("emoji/Plain.ttf")} }
       @font-face { font-family: H; src: ${src} }
       @font-face { font-family: I; src: ${/family:(F,)?I/.test(style) ? url("InterVariable.ttf") : "local(none)"} }

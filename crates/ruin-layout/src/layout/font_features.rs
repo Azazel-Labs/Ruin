@@ -55,5 +55,6 @@ pub fn font_features(style: &ComputedStyle, font: FontId, engine: &TextEngine) -
     if let Some(explicit) = &style.font_feature_settings {
         settings.extend(explicit.iter().copied());
     }
-    FontFeatures::new(settings)
+    let language = engine.language(font, style.font_controls());
+    FontFeatures::in_language(settings, language)
 }

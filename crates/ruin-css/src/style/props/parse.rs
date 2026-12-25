@@ -1301,7 +1301,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-synthesis-style"
         | "font-synthesis-small-caps"
         | "font-size-adjust"
-        | "font-palette" => font_controls::parse(name, i, out)?,
+        | "font-palette"
+        | "font-language-override" => font_controls::parse(name, i, out)?,
         "ruby-position" | "ruby-align" | "ruby-merge" => ruby::parse(name, i, out)?,
         "math-style" | "math-shift" | "math-depth" => math::parse(name, i, out)?,
         "text-box" | "text-box-trim" | "text-box-edge" => text_box::parse(name, i, out)?,

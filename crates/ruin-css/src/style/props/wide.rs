@@ -238,6 +238,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-optical-sizing",
             "font-size-adjust",
             "font-palette",
+            "font-language-override",
         ],
         "font-synthesis" => &[
             "font-synthesis-weight",

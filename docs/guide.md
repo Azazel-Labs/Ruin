@@ -810,6 +810,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   a fallback's lowercase as tall as the first choice's; `font-synthesis` turns off the bold, italic and small capitals made
   for fonts that lack them; and `font-palette` picks a color font's palette, `light`, `dark` or one an
   `@font-palette-values` rule names, with colors of your own in it.
+- **A language's letters:** text in an element with a `lang` is drawn with the forms its font has for that language, such as
+  Romanian's ș for ş, and `font-language-override: 'SRB'` asks for an OpenType language system's instead.
 - **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
   (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
   `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
@@ -1004,6 +1006,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
   (`unseen-mark`): its mark is too close to the color the page put behind it, or has no room. It judges each as if it were
   checked, and leaves out those that show it another way. An app asks with `Document::mark_lints`.
+- **Axes a font doesn't have:** `ruin check` warns about an axis in `font-variation-settings` that no font of the text it's
+  for has (`unknown-font-axis`), and says which there are. An app asks with `Document::font_axis_lints`.
 - **Text on a Steam Deck:** `ruin check --deck` lays the page out on a Deck's screen, 1280 by 800, and warns about text whose
   capital letters are under 9 pixels high there (`small-text`), the least Valve's review of a game for the Deck takes: 12px
   text, in Inter. It counts transforms and zoom, and says which size would do. `--scale 1.5` checks the page as a game that

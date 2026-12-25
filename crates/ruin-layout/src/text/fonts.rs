@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::style::ComputedStyle;
-use crate::style::computed::FontSizeAdjust;
+use crate::style::computed::{FontControls, FontSizeAdjust};
 
 /// The size installed fonts that draw each size its own way are drawn for where the size of their text isn't known, as
 /// for those that stand in for a character: the body text of a phone's apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
@@ -507,10 +507,49 @@ impl TextEngine {
         self.faces[face].settings.features.as_deref().unwrap_or_default()
     }
 
+    /// The language `font` shapes text of `controls` in, as HarfBuzz reads one: what `font-language-override` or the
+    /// font's `@font-face` rule says, or the text's own. `None` where the font has nothing for it, so that its text is
+    /// shaped as text of no language is.
+    pub(crate) fn language(&self, font: FontId, controls: &FontControls) -> Option<Arc<str>> {
+        let (face, _) = self.instance_of[font.0 as usize];
+        let face = &self.faces[face];
+        let has = |tag: &[u8; 4]| face.traits.languages.binary_search(tag).is_ok();
+        if let Some(tag) = controls.language_override.or(face.settings.language) {
+            return has(&tag).then(|| format!("x-hbot-{:08x}", u32::from_be_bytes(tag)).into());
+        }
+        let language = controls.language.as_ref()?;
+        let tell = !face.traits.languages.is_empty() && usual(language).is_none_or(has);
+        tell.then(|| language.clone())
+    }
+
     /// The family `font` is of, as it was added or installed.
     pub fn family(&self, font: FontId) -> &str {
         let (face, _) = self.instance_of[font.0 as usize];
         &self.faces[face].family
+    }
+
+    /// The axes of the fonts text of `style` may be drawn in, by their names, with the least and most each goes to: of
+    /// every family of its list that's here, or of the font it has instead.
+    #[doc(hidden)]
+    pub fn list_axes(&mut self, style: &ComputedStyle) -> Vec<([u8; 4], [f32; 2])> {
+        let ask = FontAsk::of(style);
+        let mut fonts = vec![self.choose_as(&style.font_family, &ask).font];
+        for family in style.font_family.iter() {
+            let family = std::slice::from_ref(family);
+            if self.has_family(family) {
+                fonts.push(self.choose_as(family, &ask).font);
+            }
+        }
+        let mut axes: Vec<([u8; 4], [f32; 2])> = Vec::new();
+        for font in fonts {
+            let (face, _) = self.instance_of[font.0 as usize];
+            for a in &self.faces[face].traits.axes {
+                if axes.iter().all(|&(tag, _)| tag != a.tag) {
+                    axes.push((a.tag, [a.min, a.max]));
+                }
+            }
+        }
+        axes
     }
 
     /// Whether `font` has substitution feature `tag`, in any script.
@@ -552,4 +591,30 @@ impl TextEngine {
         let m = self.fonts[font.0 as usize].metrics();
         (m.underline_y as f32, m.underline_thickness as f32)
     }
+}
+
+/// The one OpenType language system of text in `language`, for those most text is in, which few fonts have anything for.
+/// HarfBuzz knows every language's; this only spares fonts that others are in from being asked.
+fn usual(language: &str) -> Option<&'static [u8; 4]> {
+    let mut parts = language.split(['-', '_']);
+    let first = parts.next()?;
+    // A region changes none of these. Anything more might.
+    if parts.next().is_some_and(|region| region.len() != 2) || parts.next().is_some() {
+        return None;
+    }
+    let of: [(&str, &[u8; 4]); 12] = [
+        ("en", b"ENG "),
+        ("es", b"ESP "),
+        ("fr", b"FRA "),
+        ("de", b"DEU "),
+        ("it", b"ITA "),
+        ("pt", b"PTG "),
+        ("ru", b"RUS "),
+        ("pl", b"PLK "),
+        ("nl", b"NLD "),
+        ("sv", b"SVE "),
+        ("ar", b"ARA "),
+        ("ja", b"JAN "),
+    ];
+    of.iter().find(|(l, _)| l.eq_ignore_ascii_case(first)).map(|(_, t)| *t)
 }
