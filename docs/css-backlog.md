@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 76% of the 552 at least half of them ship, and 55% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -70,7 +70,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
-- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
+- **Overflow:** `scroll-axis-lock`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`
 - **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
 - **Images:** `object-view-box`, `type()`
@@ -81,11 +81,9 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
-- **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
 - **Mixins:** `type()`, `@function`, `result` (@function)
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
-- **Scroll snap:** `scroll-initial-target`
 - **Navigation:** `:navigation-source`
 - **Color adjust:** `color-adjust` (Firefox and Safari)
 - **Paint api:** `paint()`
@@ -325,20 +323,15 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `d`: property, **most** (not Safari)
 - `path-length`: property
 
-### Overflow (28, 3 everywhere, 0 most, 9 half)
+### Overflow (23, 3 everywhere, 0 most, 4 half)
 
 - `overflow-block`: property, **everywhere**
 - `overflow-inline`: property, **everywhere**
 - `scrollbar-gutter`: property, **everywhere**
 - `scroll-axis-lock`: property, **half** (Chrome and Edge)
-- `scroll-marker-group`: property, **half** (Chrome and Edge)
-- `scroll-target-group`: property, **half** (Chrome and Edge)
 - `::scroll-button()`: selector, **half** (Chrome and Edge)
 - `::scroll-marker`: selector, **half** (Chrome and Edge)
 - `::scroll-marker-group`: selector, **half** (Chrome and Edge)
-- `:target-after`: selector, **half** (Chrome and Edge)
-- `:target-before`: selector, **half** (Chrome and Edge)
-- `:target-current`: selector, **half** (Chrome and Edge)
 - `overflow-clip-margin`: property
 - `block-ellipsis`: property
 - `continue`: property
@@ -666,35 +659,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
 
-### Animation triggers (26, 0 everywhere, 0 most, 11 half)
-
-- `animation-trigger`: property, **half** (Chrome and Edge), planned
-- `timeline-trigger`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range-end`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range-start`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range-end`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range-start`: property, **half** (Chrome and Edge)
-- `timeline-trigger-name`: property, **half** (Chrome and Edge)
-- `timeline-trigger-source`: property, **half** (Chrome and Edge)
-- `trigger-scope`: property, **half** (Chrome and Edge)
-- `event-trigger`: property
-- `event-trigger-name`: property
-- `event-trigger-source`: property
-- `timeline-trigger-range`: property
-- `change()`: function
-- `click()`: function
-- `dblclick()`: function
-- `focusin()`: function
-- `focusout()`: function
-- `input()`: function
-- `keypress()`: function
-- `pointerdown()`: function
-- `pointerenter()`: function
-- `pointerleave()`: function
-- `pointerup()`: function
-
 ### Mixins (7, 0 everywhere, 0 most, 3 half)
 
 - `type()`: function, **half** (Chrome and Edge)
@@ -716,15 +680,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `column-height`: property, **half** (Chrome and Edge)
 - `column-wrap`: property, **half** (Chrome and Edge)
 - `::column`: selector
-
-### Scroll snap (6, 0 everywhere, 0 most, 1 half)
-
-- `scroll-initial-target`: property, **half** (Chrome and Edge)
-- `:snapped`: selector
-- `:snapped-block`: selector
-- `:snapped-inline`: selector
-- `:snapped-x`: selector
-- `:snapped-y`: selector
 
 ### Navigation (5, 0 everywhere, 0 most, 1 half)
 
@@ -817,6 +772,24 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `stroke-repeat`: property
 - `stroke-size`: property
 
+### Animation triggers (15, 0 everywhere, 0 most, 0 half)
+
+- `event-trigger`: property
+- `event-trigger-name`: property
+- `event-trigger-source`: property
+- `timeline-trigger-range`: property
+- `change()`: function
+- `click()`: function
+- `dblclick()`: function
+- `focusin()`: function
+- `focusout()`: function
+- `input()`: function
+- `keypress()`: function
+- `pointerdown()`: function
+- `pointerenter()`: function
+- `pointerleave()`: function
+- `pointerup()`: function
+
 ### Conditional (15, 0 everywhere, 0 most, 0 half)
 
 - `media()`: function
@@ -883,6 +856,14 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `float-reference`: property
 - `snap-block()`: function
 - `snap-inline()`: function
+
+### Scroll snap (5, 0 everywhere, 0 most, 0 half)
+
+- `:snapped`: selector
+- `:snapped-block`: selector
+- `:snapped-inline`: selector
+- `:snapped-x`: selector
+- `:snapped-y`: selector
 
 ### Pointer animations (5, 0 everywhere, 0 most, 0 half)
 

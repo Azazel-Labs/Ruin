@@ -52,6 +52,58 @@
     {
       "kind": "selector",
       "names": [
+        "::scroll-button()",
+        "::scroll-marker",
+        "::scroll-marker-group"
+      ],
+      "status": "subset",
+      "note": "The physical and logical directions and *, not prev and next. Boxes beside a scroll container (overflow auto or scroll; the root element makes none, as the page's own scrolling is the host's), worked by mouse, touch, keyboard and gamepad. Focus stays on a pressed marker. No ::column::scroll-marker and no pseudo-elements inside them.",
+      "evidence": "crates/ruin/src/document/carousel.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":target-current",
+        ":target-before",
+        ":target-after"
+      ],
+      "status": "subset",
+      "note": "On scroll markers, and on the links of a scroll-target-group.",
+      "evidence": "crates/ruin/src/document/carousel.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "scroll-marker-group",
+        "scroll-target-group",
+        "scroll-initial-target"
+      ],
+      "status": "subset",
+      "note": "For scroll containers with overflow auto or scroll, not the page, whose scrolling is the host's. scroll-initial-target moves the nearest scroll container only.",
+      "evidence": "crates/ruin/src/document/carousel.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "animation-trigger",
+        "timeline-trigger",
+        "timeline-trigger-name",
+        "timeline-trigger-source",
+        "timeline-trigger-activation-range",
+        "timeline-trigger-activation-range-start",
+        "timeline-trigger-activation-range-end",
+        "timeline-trigger-active-range",
+        "timeline-trigger-active-range-start",
+        "timeline-trigger-active-range-end",
+        "trigger-scope"
+      ],
+      "status": "subset",
+      "note": "One timeline a trigger, not a list. A view() trigger with no scroll container around it, on a page its host scrolls, is always active. Event triggers are missing.",
+      "evidence": "crates/ruin/src/document/animate/trigger.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "::marker"
       ],
       "status": "subset",
