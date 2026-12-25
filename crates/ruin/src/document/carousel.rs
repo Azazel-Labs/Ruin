@@ -23,6 +23,11 @@ const PAGE: f32 = 0.875;
 /// Nearer an end than this, in pixels, there's nothing more to scroll to.
 const END: f32 = 0.5;
 
+/// Which way each scroll container was last scrolled, across and down.
+pub(crate) type Ways = FastMap<NodeId, [Option<Side>; 2]>;
+/// Where every scroll container is, where those that glide are going, and which way each last went.
+pub(crate) type Scrolls = (FastMap<NodeId, (f32, f32)>, Vec<(NodeId, [f32; 2])>, Ways);
+
 /// What scroll navigation keeps between updates.
 #[derive(Debug, Default)]
 pub(crate) struct Carousels {
@@ -39,16 +44,19 @@ pub(crate) struct Carousels {
     /// Where everything was scrolled when the states were last worked out and nothing changed; `None` once something is
     /// styled or laid out. What's painted on its own, as an animation is, leaves the states as they are.
     settled: Option<FastMap<NodeId, (f32, f32)>>,
+    /// What the scroll-state queries last answered were asked of ([`Scrolls`], empty when there are none); `None` once
+    /// something is styled or laid out, as with `settled`.
+    pub answered: Option<Scrolls>,
     /// Which way each scroll container was last scrolled by an amount, across and down: what `@container
     /// scroll-state(scrolled)` asks. Being sent somewhere, as `scroll_to` does, leaves it.
-    pub scrolled: FastMap<NodeId, [Option<Side>; 2]>,
+    pub scrolled: Ways,
 }
 
 impl Carousels {
     /// Takes in the styles of `nodes`, which changed: which of them group links, and which are initial targets.
     pub(crate) fn styled(&mut self, tree: &Tree, styles: &Styles, nodes: impl Iterator<Item = NodeId>) {
         for n in nodes {
-            self.settled = None;
+            (self.settled, self.answered) = (None, None);
             let Some(s) = styles.get(n) else { continue };
             let snap = s.snap();
             if !(snap.target_group || snap.initial_target) || tree.element(n).is_none() {
@@ -65,7 +73,7 @@ impl Carousels {
 
     /// Something was laid out: where things scroll to may differ.
     pub(crate) fn laid_out(&mut self) {
-        self.settled = None;
+        (self.settled, self.answered) = (None, None);
     }
 }
 

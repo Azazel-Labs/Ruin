@@ -47,6 +47,11 @@ impl Snapping {
         !self.settling.is_empty() || !self.glides.is_empty()
     }
 
+    /// Where each glide goes.
+    pub(crate) fn headings(&self) -> Vec<(NodeId, [f32; 2])> {
+        self.glides.iter().map(|g| (g.node, g.to)).collect()
+    }
+
     /// `node`'s glide, while it has one.
     pub(crate) fn glide(&self, node: NodeId) -> Option<Glide> {
         self.glides.iter().find(|g| g.node == node).copied()

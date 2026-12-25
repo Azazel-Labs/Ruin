@@ -167,7 +167,7 @@ fn snapped_is_what_the_scroll_container_rests_on() {
     step(&mut doc, |d| _ = d.scroll_to(s, (200.0, 0.0)));
     assert_eq!(snapped(&mut doc), on(2));
     for i in 1..=90 {
-        step(&mut doc, |d| _ = d.set_time(f64::from(i) / 60.0));
+        step(&mut doc, |d| d.set_time(f64::from(i) / 60.0));
         assert_eq!(snapped(&mut doc), on(2));
     }
     assert_eq!(doc.scroll_offset(s), (200.0, 0.0));

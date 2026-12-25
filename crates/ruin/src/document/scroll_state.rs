@@ -15,7 +15,7 @@ pub(crate) struct Scrolling<'a> {
     pub tree: &'a Tree,
     pub media: &'a Media,
     pub snapping: &'a snap::Snapping,
-    pub scrolled: &'a FastMap<NodeId, [Option<Side>; 2]>,
+    pub scrolled: &'a carousel::Ways,
     pub viewport: (f32, f32),
 }
 

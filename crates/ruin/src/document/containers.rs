@@ -60,8 +60,20 @@ impl Document {
         let Some(index) = self.index.as_mut().filter(|i| i.container_queries() || units) else {
             return false;
         };
+        // With nothing styled, laid out or scrolled since they last answered the same, they still do.
+        let mut scrolls = carousel::Scrolls::default();
+        if index.scroll_queries() {
+            scrolls = (
+                self.media.scroll.clone(),
+                self.input.snapping.headings(),
+                self.carousels.scrolled.clone(),
+            );
+        }
+        if self.carousels.answered.as_ref() == Some(&scrolls) {
+            return false;
+        }
         let mut changed = Vec::new();
-        let scrolling = index.scroll_queries().then(|| scroll_state::Scrolling {
+        let scrolling = index.scroll_queries().then_some(scroll_state::Scrolling {
             tree: &self.tree,
             media: &self.media,
             snapping: &self.input.snapping,
@@ -70,8 +82,10 @@ impl Document {
         });
         let next = of(&frame.styles, &frame.layout, scrolling);
         if !index.set_containers(&self.sheets, next, units, &mut changed) {
+            self.carousels.answered = Some(scrolls);
             return false;
         }
+        self.carousels.answered = None;
         let mut queued = false;
         for node in changed {
             if self.tree.get(node).is_some() && self.tree.element(node).is_some() {

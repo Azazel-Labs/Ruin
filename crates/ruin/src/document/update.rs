@@ -1156,7 +1156,7 @@ impl Document {
             if !(index.container_queries() || units) || passes >= containers::PASSES {
                 break (styles, layout, diagnostics);
             }
-            let scrolling = index.scroll_queries().then(|| scroll_state::Scrolling {
+            let scrolling = index.scroll_queries().then_some(scroll_state::Scrolling {
                 tree: &self.tree,
                 media: &self.media,
                 snapping: &self.input.snapping,

@@ -61,4 +61,5 @@ the guide, the design and the change notes say what stays true.
 - The whole GPU comparison suite: only the smoke test was drawn on a (software) GPU here. No drawing code changed.
 - macOS and Windows, and how fast it is on a CI runner. In a rough try here, scrolling a carousel with 100 markers took
   0.02 ms an update and one with 1,000 took 0.35 ms, against 0.002 and 0.006 ms without markers.
+  A strip of 1,000 items that each ask whether they're snapped to took 0.27 ms, against 0.04 ms, and one of 100 took 0.04 ms.
 - Virtual lists with markers: only the rows that are there have one, so a group would show markers for those alone.

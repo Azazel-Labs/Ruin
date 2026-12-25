@@ -1222,7 +1222,8 @@ the containers a layout left are given what they answer too: which ways they can
 which way they last went (`Carousels::scrolled`: a wheel, a drag, a key, a scroll button or `scroll_by`, not
 `scroll_to`, the focus or a marker, which send one somewhere); and which areas a scroll container is snapped to, or would be from
 where it is or is gliding to, found once for each scroll container. Each keyword is a bit of `ScrollState`, so a query
-is a mask, and only a container whose answers to the sheets' groups changed is styled again.
+is a mask, and only a container whose answers to the sheets' groups changed is styled again. Queries of any kind aren't
+asked again until something is styled, laid out or scrolled.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
