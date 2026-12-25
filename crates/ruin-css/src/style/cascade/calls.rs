@@ -21,6 +21,7 @@ use crate::style::computed::ComputedStyle;
 use crate::style::function::{
     Function, Functions, argument, calls, dashed, media_test, span_text, split, top_level, trim,
 };
+use crate::style::layers::Placement;
 use crate::style::media::{Environment, Truth};
 use crate::style::property::{Invalid, Item, Registry, Syntax, Value};
 use crate::style::props::{CssWide, Decl};
@@ -188,10 +189,11 @@ pub(crate) fn value(
         &mut ctx.siblings,
     );
     let found = r.substitute(value, 0);
-    let (own, viewport, reads_environment) = (r.own, r.viewport, r.reads_environment);
+    let (own, viewport, reads_environment, media) = (r.own, r.viewport, r.reads_environment, r.media);
     *failure = r.failure;
     ctx.own |= own;
     ctx.called = true;
+    ctx.media |= media;
     ctx.viewport_dependent |= viewport;
     ctx.reads_environment |= reads_environment;
     found
@@ -242,6 +244,10 @@ pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, S
     let known = std::mem::take(&mut r.known);
     ctx.viewport_dependent |= r.viewport;
     ctx.reads_environment |= r.reads_environment;
+    let inline = |d: &ScopedDecl| d.scope.placement == Placement::Inline;
+    if r.media && declared.iter().any(inline) {
+        ctx.asks_inline();
+    }
     for (name, found) in known {
         match found {
             // One with only `var()`s in it is worked out when it's read.
@@ -291,24 +297,36 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         self.failure.get_or_insert(failure);
     }
 
+    /// Goes back to `failure`, that from before something that may come to nothing and isn't needed. Too much work
+    /// is too much all the same.
+    fn forgive(&mut self, failure: Option<Failure>) {
+        if self.failure != Some(Failure::TooLong) {
+            self.failure = failure;
+        }
+    }
+
     /// Runs `work` with `guard` up: `None` when it's up already, or something in `work` came back to it.
     fn guarded(&mut self, guard: Guard, work: impl FnOnce(&mut Self) -> Option<String>) -> Option<String> {
         if let Some(at) = self.guards.iter().position(|(g, _)| *g == guard) {
             for (_, cyclic) in &mut self.guards[at..] {
                 *cyclic = true;
             }
-            let name = match &guard {
-                Guard::Property(n) => n.to_string(),
-                Guard::Function(n) => format!("{n}()"),
-                Guard::Local(f, v) => self.frames[f - 1].variables[*v].name.to_owned(),
-            };
-            self.fail(Failure::Cycle(name));
             return None;
         }
         self.guards.push((guard, false));
         let found = work(self);
-        let (_, cyclic) = self.guards.pop().expect("the guard put up");
-        found.filter(|_| !cyclic)
+        let (guard, cyclic) = self.guards.pop().expect("the guard put up");
+        if !cyclic {
+            return found;
+        }
+        if self.failure != Some(Failure::TooLong) {
+            self.failure = Some(Failure::Cycle(match guard {
+                Guard::Property(n) => n.to_string(),
+                Guard::Function(n) => format!("{n}()"),
+                Guard::Local(f, v) => self.frames[f - 1].variables[v].name.to_owned(),
+            }));
+        }
+        None
     }
 
     /// `text` with its `var()`s, `inherit()`s, `if()`s and calls replaced, as frame `frame` has them.
@@ -384,7 +402,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             },
             _ => return None,
         };
-        let failed = self.failure.is_some();
+        let failure = self.failure.clone();
         let found = if inherit {
             self.inherited(&name, frame)
         } else {
@@ -398,9 +416,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             return None;
         };
         // The fallback stands in, so why it was needed is no failure.
-        if !failed {
-            self.failure = None;
-        }
+        self.forgive(failure);
         let fallback = trim(&toks[c + 1..inside.end]);
         let fallback = if inherit {
             argument(text, fallback)
@@ -608,7 +624,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             .iter()
             .map(|&(a, b)| self.substitute(argument(text, trim(&toks[a..b])), caller))
             .collect();
-        self.failure = failure;
+        self.forgive(failure);
         self.guarded(Guard::Function(f.name.clone()), |s| s.evaluate(f, arguments, caller))
     }
 
@@ -675,9 +691,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         for v in 0..count {
             self.variable(frame, v);
         }
-        if !matches!(self.failure, Some(Failure::Cycle(_))) {
-            self.failure = failure;
-        }
+        self.forgive(failure);
         self.frames.truncate(frame - 1);
         result
     }
@@ -696,13 +710,14 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                 continue;
             };
             let failure = self.failure.clone();
-            let holds = self
-                .substitute(span_text(text, trim(&toks[a..colon])), frame)
-                .is_some_and(|condition| self.holds(&condition, frame));
-            // A test of what isn't there doesn't hold, and that's no failure. A cycle is.
-            if !matches!(self.failure, Some(Failure::Cycle(_))) {
-                self.failure = failure;
-            }
+            let condition = span_text(text, trim(&toks[a..colon]));
+            let holds = match self.substitute(condition, frame) {
+                Some(condition) => self.holds(&condition, frame),
+                // What's invalid makes the test it's in false, which `not` may make true.
+                None => self.holds(condition, frame),
+            };
+            // A test of what isn't there doesn't hold, and that's no failure.
+            self.forgive(failure);
             if holds {
                 return self.substitute(span_text(text, trim(&toks[colon + 1..b])), frame);
             }
@@ -846,7 +861,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             if value.iter().any(|t| t.tok == Tok::Delim('!')) {
                 return Truth::Unknown;
             }
-            return truth(self.equals(name, span_text(text, value), frame));
+            // Substituted already, unless something in the condition is invalid.
+            let value = self.substitute(span_text(text, value), frame);
+            return truth(value.is_some_and(|v| self.equals(name, &v, frame)));
         }
         self.range(text, toks, ends, (a, b), frame).unwrap_or(Truth::Unknown)
     }
@@ -963,7 +980,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                     let Tok::Ident(n) = t.tok else { return None };
                     self.lookup(&name_value(n), frame)
                 }
-                _ => Some(span_text(text, part).to_owned()),
+                _ => self.substitute(span_text(text, part), frame),
             };
             values.push(value.and_then(|v| self.quantity(&v)));
         }

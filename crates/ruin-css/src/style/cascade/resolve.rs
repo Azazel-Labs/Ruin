@@ -166,8 +166,11 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
                 let reads_environment = ctx.reads_environment;
                 ctx.reads_environment = false;
-                (ctx.siblings.asked, ctx.own, ctx.called) = (false, false, false);
+                (ctx.siblings.asked, ctx.own, ctx.called, ctx.media) = (false, false, false, false);
                 let decls = resolve_var(name, value, style, against, around, src, d, ctx);
+                if ctx.media && !kept {
+                    ctx.asks_inline();
+                }
                 let reads = ctx.reads_environment;
                 ctx.reads_environment |= reads_environment;
                 // What's of the element's place among its siblings is the element's alone.

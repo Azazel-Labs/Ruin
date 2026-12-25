@@ -626,6 +626,7 @@ impl<'a> Cascader<'a> {
             reads_environment: false,
             own: false,
             called: false,
+            media: false,
             reported: false,
             siblings: crate::style::calc::tree::Siblings {
                 tree,
@@ -957,6 +958,8 @@ pub(crate) struct Ctx<'a> {
     pub(crate) own: bool,
     /// Whether one was worked out with an `if()`, an `inherit()` or an `@function`.
     pub(crate) called: bool,
+    /// Whether an `if()` asked a media query.
+    pub(crate) media: bool,
     /// Whether anything was reported, seen before or not.
     pub(crate) reported: bool,
     /// Where the element is among its siblings, for `sibling-index()` and `sibling-count()`.
@@ -964,6 +967,13 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// An `if()` in a `style` attribute asked a media query. Those in sheets are kept with their `@media` groups, whose
+    /// answers changing restyles the page; this one's element is restyled when the viewport or the scheme changes.
+    pub(crate) fn asks_inline(&mut self) {
+        self.viewport_dependent = true;
+        self.reads_environment = true;
+    }
+
     pub(crate) fn report(&mut self, d: Diagnostic) {
         self.reported = true;
         if self.seen.insert((d.source, d.span.start, d.code)) {

@@ -109,6 +109,13 @@ fn check(reads: &[Vec<&str>]) -> Result<bool, String> {
         let (a, b) = (style, said.styles.get(at(&said, path)).unwrap());
         let mut b = b.clone();
         b.important = a.important.clone();
+        // Lengths of the element's own font size are kept as they're written.
+        let lengths = |s: &ComputedStyle| s.length_ctx(d.styles.root, (800.0, 600.0));
+        for (side, width) in b.border_width.iter_mut().enumerate() {
+            if a.border_width[side].resolve(0.0, &lengths(a)) == width.resolve(0.0, &lengths(a)) {
+                *width = a.border_width[side];
+            }
+        }
         if *a != b {
             return Err(format!("`{prop}` isn't `{value}` {:?}", codes(&d.diags)));
         }
