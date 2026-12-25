@@ -75,7 +75,22 @@ fn kind(platform: Option<Platform>) -> Option<Kind> {
             stay: 0.3,
             ..PLAIN
         }),
-        Platform::MacOs | Platform::Linux => None,
+        // AppKit's overlay scrollers, measured on macOS 26, as it publishes no numbers for them. The wide one is as thick
+        // as those that always show, and how long one takes to widen under the mouse is an estimate.
+        Platform::MacOs => Some(Kind {
+            look: ScrollbarLook {
+                thin: 6.0,
+                wide: 11.0,
+                inset: 3.0,
+            },
+            on_move: false,
+            stay: 1.0,
+            fade: 0.25,
+            widen_after: 0.0,
+            narrow_after: 0.0,
+            widen: 0.15,
+        }),
+        Platform::Linux => None,
     }
 }
 

@@ -913,6 +913,17 @@ fn windows_tells_its_settings_once_until_one_changes() {
 }
 
 /// A Mac's are read as the window opens, and again once it's back in front.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_macs_settings_are_read_again_once_its_window_is_back() {
+    let watch = settings::Watch::new(|| ()).expect("every Mac has them");
+    let now = watch.news().expect("not read yet");
+    assert!(now.accent.is_some() && now.reduced_motion.is_some());
+    assert_eq!(watch.news(), None);
+    watch.back();
+    assert_eq!(watch.news(), Some(now));
+}
+
 #[test]
 fn modifiers_are_told_from_their_keys() {
     let key = |key: &str, down| Input::Key {

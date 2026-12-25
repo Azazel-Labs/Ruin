@@ -66,7 +66,7 @@ impl Platform {
             Platform::Ios => (0x0088ff, 0x0091ff),
             Platform::Android => (0x6750a4, 0xd0bcff),
             Platform::Windows => (0x0067c0, 0x4cc2ff),
-            Platform::MacOs => (0x0088ff, 0x0091ff),
+            Platform::MacOs => (0x007aff, 0x007aff),
             Platform::Linux => (0x3584e4, 0x3584e4),
         };
         SystemAccent {
@@ -88,7 +88,8 @@ fn sheet(platform: Option<Platform>) -> &'static str {
         Some(Platform::Ios) => concat!(include_str!("native/base.css"), include_str!("native/ios.css")),
         Some(Platform::Android) => concat!(include_str!("native/base.css"), include_str!("native/material.css")),
         Some(Platform::Windows) => concat!(include_str!("native/base.css"), include_str!("native/windows.css")),
-        Some(Platform::MacOs | Platform::Linux) | None => {
+        Some(Platform::MacOs) => concat!(include_str!("native/base.css"), include_str!("native/macos.css")),
+        Some(Platform::Linux) | None => {
             concat!(include_str!("native/base.css"), include_str!("native/plain.css"))
         }
     }

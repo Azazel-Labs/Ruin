@@ -41,7 +41,7 @@ precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
 window = ["wgpu", "window-software"]
 # A window drawn only by the CPU renderer, with no GPU dependency.
-window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows"]
+window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit"]
 # The window copies and pastes through the system's clipboard, with arboard, or on phones JNI (Android) and
 # clipboard-rs (iOS). Without it the window keeps a clipboard of its own, unless you give it yours
 # (`ruin::window::Options::clipboard`). Does nothing without a window feature.
@@ -145,6 +145,10 @@ windows-sys = { version = "0.52", optional = true, features = [
     "Win32_System_Registry",
     "Win32_UI_HiDpi",
 ] }
+
+# The same on a Mac. arboard has it already.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { workspace = true, optional = true }
 
 [package.metadata.docs.rs]
 all-features = true

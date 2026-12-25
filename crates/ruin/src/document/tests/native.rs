@@ -27,7 +27,7 @@ fn the_link_gets_the_look_of_the_system_without_reading_a_file() {
         (Some(Platform::Ios), (64.0, 28.0)),
         (Some(Platform::Android), (52.0, 32.0)),
         (Some(Platform::Windows), (40.0, 20.0)),
-        (Some(Platform::MacOs), (40.0, 20.0)),
+        (Some(Platform::MacOs), (36.0, 16.0)),
         (Some(Platform::Linux), (40.0, 20.0)),
         (None, (40.0, 20.0)),
     ];

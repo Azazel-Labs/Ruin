@@ -172,6 +172,9 @@ pub(crate) struct Heard {
     #[cfg(target_os = "android")]
     watch: Option<crate::window::android::Watch>,
     settings: Option<crate::window::settings::Watch>,
+    /// Whether the window was in front when it was last asked about.
+    #[cfg(target_os = "macos")]
+    in_front: bool,
 }
 
 impl Heard {
@@ -192,6 +195,8 @@ impl Heard {
             Heard {
                 told: None,
                 settings: crate::window::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
+                #[cfg(target_os = "macos")]
+                in_front: false,
             }
         }
     }
@@ -204,6 +209,13 @@ impl Heard {
         let now = now(window);
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let now = None;
+        #[cfg(target_os = "macos")]
+        if window.has_focus() != std::mem::replace(&mut self.in_front, window.has_focus())
+            && self.in_front
+            && let Some(settings) = &self.settings
+        {
+            settings.back();
+        }
         let settings = self.settings.as_ref().and_then(|s| s.news());
         now.map(|now| self.changes(now, density::of_window(window)))
             .into_iter()

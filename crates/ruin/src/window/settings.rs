@@ -2,7 +2,7 @@
 //! winit tells of light and dark alone, and Android tells these its own way (`window/android.rs`).
 
 use crate::document::{ColorScheme, SystemAccent};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use crate::style::values::Color;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,6 +55,13 @@ impl Watch {
     pub(crate) fn news(&self) -> Option<Settings> {
         self.changed.swap(false, Ordering::Acquire).then(|| self.system.read())
     }
+
+    /// The user is back from another window, which may have been the system's settings: they're read again,
+    /// as the Mac doesn't tell of a change.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn back(&self) {
+        self.changed.store(true, Ordering::Release);
+    }
 }
 
 /// Windows' settings, through its `UISettings`, which tells of changes for as long as it's kept.
@@ -104,11 +111,40 @@ impl System {
     }
 }
 
+/// The Mac's, through AppKit. It has no text size of its own, and a window hears of a change when it's back in front:
+/// see [`Watch::back`].
+#[cfg(target_os = "macos")]
+struct System;
+
+#[cfg(target_os = "macos")]
+impl System {
+    fn new(_: Arc<dyn Fn() + Send + Sync>) -> Option<System> {
+        Some(System)
+    }
+
+    fn read(&self) -> Settings {
+        use objc2_app_kit::{NSColor, NSColorSpace, NSWorkspace};
+        let accent = NSColor::controlAccentColor()
+            .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+            .map(|c| {
+                let [r, g, b] = [c.redComponent(), c.greenComponent(), c.blueComponent()].map(|v| v as f32);
+                SystemAccent::both(Color::rgba(r, g, b, 1.0))
+            });
+        let workspace = NSWorkspace::sharedWorkspace();
+        Settings {
+            accent,
+            reduced_motion: Some(workspace.accessibilityDisplayShouldReduceMotion()),
+            more_contrast: Some(workspace.accessibilityDisplayShouldIncreaseContrast()),
+            ..Settings::default()
+        }
+    }
+}
+
 /// The systems that aren't asked.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 enum System {}
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl System {
     fn new(_: Arc<dyn Fn() + Send + Sync>) -> Option<System> {
         None
