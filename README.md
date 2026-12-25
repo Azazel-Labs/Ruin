@@ -266,6 +266,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **C# and Unity:** P/Invoke bindings of the whole C API, generated with the header and tested in CI
   ([docs](docs/csharp.md)), and a Unity component that shows a page ([example](examples/unity/README.md)).
 - **Lua:** a page that shows a plain Lua table, for LuaJIT and LÖVE, over the whole C API ([docs](docs/lua.md)).
+- **Python:** windows and images whose values are ordinary lists, dicts and dataclasses, with decorators for what the
+  page calls ([docs](docs/python.md)).
 - **Any other language:** the C API is described in one JSON file, made to generate a wrapper from
   ([guide](docs/other-languages.md)).
 - **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene, and

@@ -2,7 +2,7 @@
 
 A page can say what it shows of the program behind it: `{{gold}}` in its text, `data-if="gold > 10"` on an element.
 The program gives each value a name, and changes it whenever it likes; the page follows. It works the same whoever has
-the values: Rust, C, C#, [Lua](lua.md), Godot or a script.
+the values: Rust, C, C#, [Lua](lua.md), [Python](python.md), Godot or a script.
 
 - [How it works](#how-it-works)
 - [One page, three programs](#one-page-three-programs): the same shop in Rust, C and a script

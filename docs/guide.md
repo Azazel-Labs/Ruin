@@ -2355,8 +2355,9 @@ feature `precompiled` alone.
 | `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
 
 Not published, in the same repository:
-`ruin-web`, the playground's renderer for the browser, and `ruin-capi`, Ruin's C API (documents, input and the
-render core behind a C ABI, with the generated `include/ruin.h`).
+`ruin-web`, the playground's renderer for the browser, `ruin-capi`, Ruin's C API (documents, input and the
+render core behind a C ABI, with the generated `include/ruin.h`), and `ruin-app`, a small API for apps in
+[Python](python.md) and other languages.
 
 ## Embedding from C
 

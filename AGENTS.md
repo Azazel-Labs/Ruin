@@ -32,7 +32,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `access`), profiling (the markers in Ruin's stages, nothing without a profiler), tracy-client (Tracy's GPU zones,
   feature `tracy`), softbuffer (the CPU's pixels into a window) with raw-window-handle (feature `surface`), termina and signal-hook (a terminal's modes and signals, feature `terminal`), and drm, input, libseat, xkbcommon and rustix (Linux with no window system, feature
   `linux-console-kms`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
-  it, the library never does. Ask before adding another: CI's `dependencies` job fails on a known security hole or a license
+  it, the library never does. uniffi, under the MPL-2.0, is `ruin-app`'s alone (the app API for Python and other
+  languages). Ask before adding another: CI's `dependencies` job fails on a known security hole or a license
   [`deny.toml`](deny.toml) doesn't allow. Work split across threads goes through
   `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
   it on a pool of several threads against a fresh frame. `ruin::flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
@@ -80,7 +81,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `epaper`, `image` and `paint`. What another crate needs from one but users don't is
   `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
   of the crate it serves, and checks what it's given with `ruin-css`. `ruin-precompiled` holds the shaders compiled
-  ahead for Direct3D 12, apart so that nothing else has its `unsafe`. The C API, the web renderer, conformance and the
+  ahead for Direct3D 12, apart so that nothing else has its `unsafe`. The C API, `ruin-app`, the web renderer, conformance and the
   bench depend on `ruin` alone, as a user would.
 - **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
   builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the

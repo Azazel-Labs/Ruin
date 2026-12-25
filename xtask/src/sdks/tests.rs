@@ -128,6 +128,7 @@ fn every_sample_with_a_folder_is_in_the_list() {
         "lua",
         "lumina",
         "novel",
+        "python",
         "rhai",
         "rust",
         "small",
