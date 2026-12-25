@@ -126,5 +126,7 @@ pub mod components;
 pub mod fx;
 #[cfg(feature = "reflector")]
 pub mod reflector;
+#[cfg(feature = "remote")]
+pub mod remote;
 #[cfg(feature = "widgets")]
 pub mod widgets;
