@@ -235,13 +235,14 @@ ruin inspect 192.168.1.20:7878 --code K7P-4QX
 ```
 
 The page's last captured frame is on the left: **Capture frame** takes another, and a click picks what's there. On the
-right are the inspector's sections: **Elements** and **Properties** as the page changes, **Draw** for the captured frame, and
-**Cost**, whose **Record** keeps every frame while the app runs. It also has the last 240 frames from before it came. The
-window finds the app again when it's started again. Cascade, Events and Motion aren't there yet.
+right are the inspector's sections: **Elements**, **Properties**, **Cascade** and **Motion** as the page changes,
+**Draw** for the captured frame, and **Cost**, whose **Record** keeps every frame while the app runs. It also has the
+last 240 frames from before it came. The window finds the app again when it's started again. Events isn't there yet.
 
-The field under the frame changes the picked element in the running page: type `opacity: 0.5` for declarations, `.open` or
-`-.open` to put a class on or take it off, or `title=Hi` for an attribute, and press Enter. **Undo changes** puts it all
-back, and **Outline on device** shows on the device's own screen which element is picked. The page's files stay as they are.
+The field under the frame changes the picked element in the running page: type `opacity: 0.5` for declarations, `.open`
+or `-.open` to put a class on or take it off, or `title=Hi` for an attribute, and press Enter. **Undo changes** puts it
+all back, and **Outline on device** shows on the device's own screen which element is picked. The page's files stay as
+they are.
 
 An app of your own says where to listen, in the window's options:
 
@@ -252,12 +253,13 @@ let options = Options { remote: Some(ruin::remote::Listen::Here(ruin::remote::PO
 `Listen::Network` is heard by other computers. `AppFrame::remote()` then has the code for the app to show
 (`Device::code`): on a phone nobody sees what's printed. An engine, or an app that draws its pages itself, keeps a
 `ruin::remote::Device` and calls `follow` for each page after its update and `poll` once a frame; while no viewer is
-connected they do next to nothing. A link that isn't TCP is a `ruin::remote::Link`: bytes in and out, without waiting. On
-one that loses bytes, such as a serial port, say it isn't reliable and Ruin sends again what was lost.
+connected they do next to nothing. A link that isn't TCP is a `ruin::remote::Link`: bytes in and out, without waiting.
+On one that loses bytes, such as a serial port, say it isn't reliable and Ruin sends again what was lost.
 
-Whoever is on the link can read the page and change it (unless the app calls `Device::set_read_only(true)`), and what goes over it isn't encrypted: use it on a network you trust, and leave
-`remote` out of what ships. The device counts what a frame costs after its update was timed, one frame in twenty while the
-Cost section is open; that takes it time, but isn't in the times it reports.
+Whoever is on the link can read the page and change it (unless the app calls `Device::set_read_only(true)`), and what
+goes over it isn't encrypted: use it on a network you trust, and leave `remote` out of what ships. The device counts
+what a frame costs after its update was timed, one frame in twenty while the Cost section is open; that takes it time,
+but isn't in the times it reports.
 
 ## Report API and shipping builds
 

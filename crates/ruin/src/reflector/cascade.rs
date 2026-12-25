@@ -1,19 +1,13 @@
 //! A lazy, explicitly refreshable view of the base cascade, shared by all inspector hosts.
-use crate::document::inspect::PseudoElement;
-use crate::document::{CascadeReport, CascadeStatus, DeclarationSite, Document, NodeId, Origin, PropertyTrace};
+use crate::document::{Document, NodeId};
+use crate::outline::cascade::{self, CascadeAsk, Link};
 use crate::widgets::{Ui, Var, ui};
-use std::fmt::Write as _;
-
-mod inheritance;
-use inheritance::Link;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Request {
     node: Option<NodeId>,
-    ancestors: bool,
-    defaults: bool,
     refresh: u64,
-    property: String,
+    ask: CascadeAsk,
 }
 
 #[derive(Debug)]
@@ -76,157 +70,56 @@ impl CascadeView {
         }
     }
 
+    fn request(&self) -> Request {
+        Request {
+            node: self.selected.peek(),
+            refresh: self.refresh.peek(),
+            ask: CascadeAsk {
+                ancestors: self.ancestors.peek(),
+                defaults: self.defaults.peek(),
+                property: self.property.peek(),
+            },
+        }
+    }
+
+    /// What to ask of a page on another device: nothing while the section's hidden.
+    #[cfg(feature = "remote")]
+    pub(crate) fn needs(&mut self) -> Option<CascadeAsk> {
+        if !self.open.peek() {
+            return None;
+        }
+        let request = self.request();
+        if request.node.is_none() {
+            self.show_text("Select an element to inspect its cascade.".to_owned(), Vec::new());
+        }
+        request.node.map(|_| request.ask)
+    }
+
+    /// Shows what the device says of the cascade.
+    #[cfg(feature = "remote")]
+    pub(crate) fn show_text(&mut self, text: String, links: Vec<Link>) {
+        self.links.set(links);
+        self.text.set(text);
+    }
+
     pub(crate) fn sync(&mut self, page: &Document, changed: bool) -> bool {
         if !self.open.peek() {
             self.last = None;
             return false;
         }
-        let request = Request {
-            node: self.selected.peek(),
-            ancestors: self.ancestors.peek(),
-            defaults: self.defaults.peek(),
-            refresh: self.refresh.peek(),
-            property: self.property.peek(),
-        };
+        let request = self.request();
         if !changed && self.last.as_ref() == Some(&request) {
             return false;
         }
-        self.links.set(Vec::new());
-        let text = match (request.node, page.current()) {
-            (None, _) => "Select an element to inspect its cascade.".to_owned(),
-            (_, None) => "Update the page first to establish its viewport.".to_owned(),
-            (Some(node), Some(frame)) => page
-                .inspect_cascade(node, frame.viewport)
-                .map(|report| {
-                    let trace = report.property(&request.property);
-                    if let Some(trace) = &trace {
-                        self.links.set(inheritance::links(page, trace));
-                    }
-                    describe(page, &report, &request, trace.as_ref())
-                })
-                .unwrap_or_else(|| "The selected element no longer has a base style.".to_owned()),
+        let (text, links) = match request.node {
+            None => ("Select an element to inspect its cascade.".to_owned(), Vec::new()),
+            Some(node) => cascade::text(page, node, &request.ask),
         };
+        self.links.set(links);
         self.text.set(text);
         self.last = Some(request);
         true
     }
-}
-
-fn describe(page: &Document, report: &CascadeReport, request: &Request, trace: Option<&PropertyTrace>) -> String {
-    if !request.property.trim().is_empty() && trace.is_none() {
-        return "Enter a supported longhand such as color or width, or a custom property such as --accent. Multi-property shorthands are not a single inheritance path.".to_owned();
-    }
-    let mut entries: Vec<_> = report
-        .declarations
-        .iter()
-        .filter(|d| {
-            if let Some(trace) = trace {
-                return d.resolved.longhand_name() == trace.name
-                    && trace
-                        .steps
-                        .iter()
-                        .any(|s| s.target.node == d.node && s.target.pseudo == d.pseudo);
-            }
-            let own = d.node == report.owner && d.pseudo == report.pseudo;
-            // Ancestor pseudo boxes unrelated to this selection cannot contribute inheritance.
-            let ancestry = request.ancestors
-                && (d.pseudo == PseudoElement::None
-                    || d.node == report.owner
-                        && matches!(
-                            (report.pseudo, d.pseudo),
-                            (PseudoElement::BeforeMarker, PseudoElement::Before)
-                                | (PseudoElement::AfterMarker, PseudoElement::After)
-                        ));
-            (own || ancestry) && (request.defaults || d.origin != Origin::UserAgent)
-        })
-        .collect();
-    entries.sort_by(|a, b| {
-        a.resolved
-            .longhand_name()
-            .cmp(b.resolved.longhand_name())
-            .then_with(|| b.order.cmp(&a.order))
-    });
-    let mut out = String::new();
-    if let Some(trace) = trace {
-        inheritance::describe(&mut out, report, trace);
-    }
-    for d in entries.iter().take(200) {
-        let status = match d.status {
-            CascadeStatus::Selected => "selected",
-            CascadeStatus::Overridden => "overridden",
-            CascadeStatus::Rollback => "rollback resolution",
-        };
-        let _ = writeln!(
-            out,
-            "{}: {status} · {:?}{}",
-            d.resolved.longhand_name(),
-            d.origin,
-            if d.important { " !important" } else { "" }
-        );
-        if request.ancestors || trace.is_some() {
-            let _ = writeln!(out, "  {} {:?}", super::clip(&page.selector(d.node), 100), d.pseudo);
-        }
-        if let Some([ids, classes, types]) = d.specificity {
-            let _ = writeln!(out, "  specificity {ids},{classes},{types}");
-        }
-        match &d.site {
-            DeclarationSite::Sheet {
-                source,
-                span,
-                rule,
-                layer,
-            } => {
-                let src = page.sources().get(*source);
-                let (line, column) = src.line_col(span.start);
-                let _ = writeln!(out, "  {}:{line}:{column}", super::clip(&src.name, 120));
-                if !layer.is_empty() {
-                    let names: Vec<_> = layer.iter().map(|n| n.as_deref().unwrap_or("(anonymous)")).collect();
-                    let _ = writeln!(out, "  layer {}", super::clip(&names.join("."), 120));
-                }
-                let header = src
-                    .text
-                    .get(rule.start as usize..span.start as usize)
-                    .unwrap_or_default();
-                let _ = writeln!(out, "  rule {}", super::clip(header.trim(), 120));
-                let raw = src.text.get(span.start as usize..span.end as usize).unwrap_or_default();
-                let _ = writeln!(out, "  {}", super::clip(raw, 200));
-            }
-            DeclarationSite::Inline => {
-                let _ = writeln!(
-                    out,
-                    "  current inline style: {}",
-                    super::clip(&format!("{:?}", d.authored), 200)
-                );
-            }
-            DeclarationSite::Presentation => {
-                let _ = writeln!(
-                    out,
-                    "  current presentation hint: {}",
-                    super::clip(&format!("{:?}", d.authored), 200)
-                );
-            }
-        }
-        let _ = writeln!(out, "  → {}\n", super::clip(&format!("{:?}", d.resolved), 200));
-    }
-    if entries.len() > 200 {
-        let _ = writeln!(
-            out,
-            "Showing 200 of {} declarations. The report API returns all.",
-            entries.len()
-        );
-    }
-    if entries.is_empty() && trace.is_none() {
-        out.push_str(
-            "No matching declarations in this view. Check ancestors and defaults for inherited/initial values.\n",
-        );
-    }
-    if !report.diagnostics.is_empty() {
-        let _ = writeln!(out, "{} cascade diagnostics:", report.diagnostics.len());
-        for d in report.diagnostics.iter().take(20) {
-            let _ = writeln!(out, "{}: {}", d.code, super::clip(&d.message, 200));
-        }
-    }
-    out
 }
 
 #[cfg(test)]

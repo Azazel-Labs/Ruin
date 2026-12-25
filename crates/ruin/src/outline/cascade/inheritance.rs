@@ -2,9 +2,9 @@ use super::*;
 use crate::document::{CascadeTarget, PropertySource};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Link {
-    pub node: NodeId,
-    pub label: String,
+pub(crate) struct Link {
+    pub(crate) node: NodeId,
+    pub(crate) label: String,
 }
 
 fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {

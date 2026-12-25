@@ -7,7 +7,9 @@ use std::fmt::Write as _;
 use crate::document::{Document, NodeId, Rect, User};
 use crate::style::computed::{Display, PointerEvents, Visibility};
 
+pub(crate) mod cascade;
 mod css;
+pub(crate) mod motion;
 mod source;
 #[cfg(feature = "remote")]
 pub(crate) mod wire;

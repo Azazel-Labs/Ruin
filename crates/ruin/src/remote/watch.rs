@@ -6,9 +6,11 @@ use std::time::Duration;
 
 use crate::document::{Document, HISTORY_CAPACITY, NodeId, User};
 use crate::outline;
+use crate::outline::cascade::{self, CascadeAsk};
+use crate::outline::motion::Motion;
 use crate::render::{FrameCosts, FrameReport, RenderCore};
 
-use super::message;
+use super::message::{self, Tell};
 use super::packet::{Channel, crc32, tick};
 
 /// How many of the costliest elements a frame's costs come with.
@@ -22,6 +24,7 @@ const MOST_KEPT: usize = 2 * HISTORY_CAPACITY;
 /// How long after the elements, or the element picked, were sent they're looked at again.
 const ELEMENTS_EVERY: Duration = Duration::from_millis(250);
 const ELEMENT_EVERY: Duration = Duration::from_millis(100);
+const WORDS_EVERY: Duration = Duration::from_millis(250);
 
 /// What a viewer looks at in a page, for the device to go on sending ([`super::Viewer::watch`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -39,6 +42,10 @@ pub struct Watch {
     pub element: Option<NodeId>,
     /// Outlines that element on the device's own screen too.
     pub mark: bool,
+    /// Which declarations that element's styles come from, in words, whenever that changes.
+    pub cascade: Option<CascadeAsk>,
+    /// What moves that element, in words, a few times a second while it does.
+    pub motion: bool,
 }
 
 /// A [`Watch`] on the device.
@@ -55,6 +62,9 @@ pub(super) struct Watching {
     missed: u32,
     elements: Told,
     element: Told,
+    cascade: Told,
+    motion: Told,
+    moves: Motion,
 }
 
 /// Something sent again when it's another than before.
@@ -103,6 +113,9 @@ impl Watching {
                 missed: 0,
                 elements: Told::new(),
                 element: Told::new(),
+                cascade: Told::new(),
+                motion: Told::new(),
+                moves: Motion::default(),
             },
         };
         if !what.frames {
@@ -121,6 +134,15 @@ impl Watching {
         if what.element != watching.what.element {
             watching.element = Told::new();
         }
+        if (what.element, &what.cascade) != (watching.what.element, &watching.what.cascade) {
+            watching.cascade = Told::new();
+        }
+        if (what.element, what.motion) != (watching.what.element, watching.what.motion) {
+            watching.motion = Told::new();
+        }
+        if !what.motion {
+            watching.moves = Motion::default();
+        }
         watching.number = number;
         watching.what = what;
         watching
@@ -130,6 +152,9 @@ impl Watching {
     pub(super) fn wants_frame(&self) -> bool {
         (self.what.elements && self.elements.due(ELEMENTS_EVERY))
             || (self.what.element.is_some() && self.element.due(ELEMENT_EVERY))
+            || (self.what.element.is_some()
+                && ((self.what.cascade.is_some() && self.cascade.due(WORDS_EVERY))
+                    || (self.what.motion && self.motion.due(WORDS_EVERY))))
             || (self.what.costs > 0 && self.since == u32::MAX)
     }
 
@@ -139,6 +164,11 @@ impl Watching {
         let changed = changed || page.frame_history().last().is_some_and(|r| r.restyled > 0);
         self.elements.stale |= changed;
         self.element.stale |= changed;
+        self.cascade.stale |= changed;
+        self.motion.stale |= changed;
+        if self.what.motion && self.moves.look_at(page, self.what.element) {
+            self.motion.stale = true;
+        }
         if self.what.frames {
             self.record(page);
         }
@@ -163,6 +193,43 @@ impl Watching {
             let details = super::change::details(page, node);
             let bytes = message::element(self.number, self.what.page, Some(node), &details);
             if self.element.news(&bytes) {
+                channel.push(bytes);
+            }
+        }
+        // Of an element that's gone its details say so.
+        let there = self.what.element.filter(|&n| page.tree().element(n).is_some());
+        match there {
+            Some(node) => self.words(page, node, channel),
+            None => (self.cascade.stale, self.motion.stale) = (false, false),
+        }
+    }
+
+    /// Sends the cascade and the motion of `node`.
+    fn words(&mut self, page: &Document, node: NodeId, channel: &mut Channel) {
+        let (number, page_id) = (self.number, self.what.page);
+        if let Some(ask) = self.what.cascade.as_ref().filter(|_| self.cascade.due(WORDS_EVERY)) {
+            let (text, links) = cascade::text(page, node, ask);
+            let links = links.into_iter().map(|l| (l.node, l.label)).collect();
+            let bytes = Tell::Cascade {
+                page: page_id,
+                node,
+                text,
+                links,
+            }
+            .write(number);
+            if self.cascade.news(&bytes) {
+                channel.push(bytes);
+            }
+        }
+        if self.what.motion && self.motion.due(WORDS_EVERY) {
+            let text = self.moves.text(page, node);
+            let bytes = Tell::Motion {
+                page: page_id,
+                node,
+                text,
+            }
+            .write(number);
+            if self.motion.news(&bytes) {
                 channel.push(bytes);
             }
         }

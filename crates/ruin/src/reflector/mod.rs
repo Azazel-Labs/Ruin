@@ -60,7 +60,6 @@ mod sections;
 mod trace;
 mod tree;
 
-pub(crate) use crate::outline::clip;
 pub use crate::outline::{
     BuiltBy, Details, Line, SourceLocation, built_by, details, full_site, outline, problems, short_site,
     source_location, tidy_path,

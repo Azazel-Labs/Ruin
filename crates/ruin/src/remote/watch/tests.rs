@@ -251,3 +251,58 @@ fn a_page_that_isnt_there_cant_be_watched() {
         "{said:?}"
     );
 }
+
+#[test]
+fn where_a_style_comes_from_and_what_moves_it_are_said_in_words() {
+    let mut both = Both::new();
+    both.page.set_stylesheet(
+        "more.css",
+        "body { color: teal } p { opacity: 1; transition: opacity 5s linear } p.gone { opacity: 0 }",
+    );
+    let p = both
+        .page
+        .tree()
+        .descendants(both.page.tree().root())
+        .find(|&n| both.page.selector(n) == "p")
+        .unwrap();
+    both.watch(Watch {
+        element: Some(p),
+        cascade: Some(CascadeAsk {
+            property: "color".to_owned(),
+            ..CascadeAsk::default()
+        }),
+        motion: true,
+        ..Watch::default()
+    });
+    let said = |events: Vec<ViewerEvent>| {
+        let (mut cascade, mut motion) = (None, None);
+        for e in events {
+            match e {
+                ViewerEvent::Cascade { node, text, links, .. } if node == p => cascade = Some((text, links)),
+                ViewerEvent::Motion { node, text, .. } if node == p => motion = Some(text),
+                _ => {}
+            }
+        }
+        (cascade, motion)
+    };
+    let (cascade, motion) = said(both.frames(8));
+    let (text, links) = cascade.unwrap();
+    assert!(text.contains("more.css:1"), "{text}");
+    let body = both.page.body().unwrap();
+    assert!(
+        links.iter().any(|(n, how)| *n == body && how.contains("declared here")),
+        "{links:?}"
+    );
+    assert!(motion.is_some());
+    // A transition it starts is told of with what started it, as it is in the inspector over the page.
+    both.page.set_class(p, "gone", true);
+    std::thread::sleep(WORDS_EVERY);
+    let (_, motion) = said(both.frames(4));
+    assert!(motion.as_deref().is_some_and(|m| m.contains("opacity")), "{motion:?}");
+    // The element gone, nothing's said of it, or asked for.
+    both.page.remove(p).unwrap();
+    both.frames(3);
+    std::thread::sleep(WORDS_EVERY);
+    both.frames(4);
+    assert!(!both.device.wants_frame());
+}

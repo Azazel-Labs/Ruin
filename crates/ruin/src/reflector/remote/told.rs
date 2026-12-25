@@ -2,6 +2,7 @@
 //! read.
 
 use super::super::*;
+use crate::outline::cascade::{CascadeAsk, Link};
 use crate::reflector::cost::CostWatch;
 use crate::render::FrameReport;
 
@@ -13,6 +14,8 @@ pub(super) struct Needs {
     pub(super) element: Option<NodeId>,
     /// Whether that element is outlined on the device.
     pub(super) mark: bool,
+    pub(super) cascade: Option<CascadeAsk>,
+    pub(super) motion: bool,
 }
 
 impl Reflector {
@@ -29,6 +32,8 @@ impl Reflector {
             element: self.selected.peek(),
             cost: self.cost.watch(),
             mark: false,
+            cascade: self.cascade.needs(),
+            motion: self.motion.needs(),
         }
     }
 
@@ -63,6 +68,21 @@ impl Reflector {
             self.selected.set(None);
         }
         self.shown.set(details);
+    }
+
+    /// Shows the cascade of element `node`, in words, with the elements a value of it comes through.
+    pub(super) fn show_cascade(&mut self, node: NodeId, text: String, links: Vec<(NodeId, String)>) {
+        if self.selected.peek() == Some(node) {
+            let links = links.into_iter().map(|(node, label)| Link { node, label }).collect();
+            self.cascade.show_text(text, links);
+        }
+    }
+
+    /// Shows what moves element `node`, in words.
+    pub(super) fn show_motion(&mut self, node: NodeId, text: String) {
+        if self.selected.peek() == Some(node) {
+            self.motion.show_text(text);
+        }
     }
 
     /// Takes in the reports of the page's frames.
