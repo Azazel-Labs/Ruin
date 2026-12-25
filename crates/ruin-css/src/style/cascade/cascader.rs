@@ -186,6 +186,17 @@ impl<'a> Cascader<'a> {
                     styles.transition_from.push((node, from));
                 }
             }
+            // What wasn't drawn before starts from its `@starting-style`.
+            let enters = if self.index.starting.is_empty() || hidden {
+                [false; 3]
+            } else {
+                let new = match styled {
+                    Styled::Fresh(_) => self.scratch.fresh.as_ref().expect("a fresh style"),
+                    Styled::Shared(id) => styles.style(id),
+                };
+                let was = old.map(|o| styles.style(o)).filter(|o| o.display != Display::None);
+                enters(was, new)
+            };
             // Children inherit from this element, so they're restyled when it changed; a subtree that was hidden
             // has no styles yet and is styled whole.
             let was_hidden = old.is_none_or(|o| styles.style(o).display == Display::None);
@@ -214,6 +225,9 @@ impl<'a> Cascader<'a> {
             styles.set(node, Some(new));
             if styles.style(new).generated.is_some() {
                 styles.generated.push(node);
+            }
+            if enters != [false; 3] {
+                self.starting(node, parent, enters, styles, diags);
             }
             if let Some(changes) = changes.as_deref_mut() {
                 if !same {
@@ -353,6 +367,44 @@ impl<'a> Cascader<'a> {
         self.styled(node, parent, own, set, copied, styles, diags)
     }
 
+    /// Adds what `node`, just styled and not drawn before, starts from, if a rule in `@starting-style` matches it:
+    /// its style with those rules too, for the element itself and its `::before` and `::after` as `enters` says.
+    fn starting(
+        &mut self,
+        node: NodeId,
+        parent: StyleId,
+        enters: [bool; 3],
+        styles: &mut Styles,
+        diags: &mut Vec<Diagnostic>,
+    ) {
+        let own = self.match_starting(node);
+        let sheets = self.sheets;
+        let starts = |&(s, r): &(u32, u32)| sheets[s as usize].rules[(r & RULE_BITS) as usize].starting;
+        if !self.scratch.matched.iter().any(starts) {
+            return;
+        }
+        let styled = self.styled(node, parent, own, NO_SET, true, styles, diags);
+        let style = match styled {
+            Styled::Fresh(_) => self.scratch.fresh.as_ref().expect("a fresh style"),
+            Styled::Shared(id) => styles.style(id),
+        };
+        let values = crate::style::transition::AnimatedValues::of;
+        let whole = enters[0].then(|| values(style));
+        let generated = [0, 1].map(|which| {
+            let g = style.generated.as_deref().filter(|_| enters[which + 1])?;
+            let pseudo = if which == 0 { &g.before } else { &g.after };
+            pseudo.as_ref().map(values)
+        });
+        if let Styled::Fresh(Some(slot)) = styled {
+            let style = self.scratch.fresh.take().expect("a fresh style");
+            self.scratch.shared[slot].style = Some(styles.add(style));
+        }
+        styles.transition_from.extend(whole.map(|v| (node, v)));
+        for (which, v) in generated.into_iter().enumerate() {
+            styles.generated_from.extend(v.map(|v| (node, which, v)));
+        }
+    }
+
     /// Whether an element has declarations of its own (see [`Matched::own`]).
     pub(crate) fn own_declarations(&self, element: &crate::dom::Element) -> bool {
         let s = &self.scratch;
@@ -365,6 +417,16 @@ impl<'a> Cascader<'a> {
     /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
     /// whether it has declarations of its own.
     pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
+        self.match_with(node, false)
+    }
+
+    /// [`Cascader::match_rules`] with the rules in `@starting-style` too. They aren't kept for a restyle: they're
+    /// not what the element's style is made of.
+    fn match_starting(&mut self, node: NodeId) -> bool {
+        self.match_with(node, true)
+    }
+
+    fn match_with(&mut self, node: NodeId, starting: bool) -> bool {
         let (tree, sheets, index) = (self.tree, self.sheets, self.index);
         let element = tree.element(node).expect("an element");
         let own = self.own_declarations(element);
@@ -384,6 +446,9 @@ impl<'a> Cascader<'a> {
             s.candidates.extend_from_slice(v);
         }
         s.candidates.extend_from_slice(&index.universal);
+        if starting {
+            s.candidates.extend_from_slice(&index.starting);
+        }
         s.candidates.sort_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
 
@@ -430,6 +495,9 @@ impl<'a> Cascader<'a> {
                     s.matched.push((e.sheet, rule));
                 }
             }
+        }
+        if starting {
+            return own;
         }
         // Kept for the next restyle, as one of the sets elements have.
         let set = match s.matched_ids.get(&s.matched[..]) {
@@ -930,6 +998,19 @@ impl<'a> Cascader<'a> {
         self.scratch.fresh = Some(style);
         Styled::Fresh(slot)
     }
+}
+
+/// Whether an element, and its `::before` and `::after`, are drawn now with transitions and weren't before: `was` is
+/// its style if it was drawn.
+fn enters(was: Option<&ComputedStyle>, now: &ComputedStyle) -> [bool; 3] {
+    let some = |s: &ComputedStyle| s.transitions.as_ref().is_some_and(|t| !t.property.is_empty());
+    let pseudo = |s: &'_ ComputedStyle, which: usize| -> Option<bool> {
+        let g = s.generated.as_deref()?;
+        let p = if which == 0 { &g.before } else { &g.after };
+        p.as_ref().map(some)
+    };
+    let of = |which| pseudo(now, which) == Some(true) && was.is_none_or(|w| pseudo(w, which).is_none());
+    [was.is_none() && some(now), of(0), of(1)]
 }
 
 pub(crate) struct Ctx<'a> {

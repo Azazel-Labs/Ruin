@@ -79,6 +79,7 @@ pub(crate) fn sync(
     }
     owners.clear();
     styles.generated = owners;
+    styles.generated_from.clear();
 }
 
 struct Sync<'a, 'b> {
@@ -164,6 +165,13 @@ impl Sync<'_, '_> {
             );
             children::sync(tree, atoms, styles, e, &text, image.as_ref(), changed);
             tree.set_generated(owner, which, e);
+            // What it starts from, if `@starting-style` says (a marker inside a box has none).
+            if owner == origin
+                && let Some(k) = (styles.generated_from.iter()).position(|(n, w, _)| (*n, *w) == (owner, which))
+            {
+                let (_, _, from) = styles.generated_from.swap_remove(k);
+                styles.transition_from.push((e, from));
+            }
             styles.set_own(e, style);
             if let Some(c) = changed.as_mut() {
                 c.splices.parent(owner);

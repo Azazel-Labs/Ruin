@@ -178,6 +178,7 @@ impl Document {
             texts,
             changes,
             path,
+            entering,
             tied: _,
         } = work;
         let environment = self.media_environment(viewport);
@@ -508,6 +509,7 @@ impl Document {
                 &mut from,
                 !changes.is_empty(),
                 translated,
+                entering,
             );
         frame.styles.transition_from = from;
         watch.lap(Stage::Animate);
@@ -678,6 +680,7 @@ impl Document {
                 Some(layout) => {
                     replaced = true;
                     let old = std::mem::replace(&mut frame.layout, layout);
+                    enter(&mut self.media, &frame.styles, &frame.layout, size, entering);
                     let (restyled, laid_out) = (nodes.len(), texts.len());
                     patchable = layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
                     if !patchable {
@@ -1240,6 +1243,14 @@ impl Document {
                     .collect(),
                 None => Vec::new(),
             };
+            // But for what `@starting-style` has them start from: what was drawn has its style before instead.
+            let before = self.current.as_ref().map(|(before, _)| &before.styles);
+            from.extend(
+                styles
+                    .transition_from
+                    .drain(..)
+                    .filter(|(n, _)| before.is_none_or(|b| b.get(*n).is_none() || !rendered(tree, b, *n))),
+            );
             from.sort_unstable_by_key(|(node, _)| *node);
             from.dedup_by_key(|(node, _)| *node);
             // The custom properties this restyle started transitions or animations of: their elements are restyled
@@ -1289,6 +1300,7 @@ impl Document {
                 animated.extend(changes.iter().filter(|c| c.layout).map(|c| c.node));
             }
             let tree = &self.tree;
+            let mut entering = Vec::new();
             transition(
                 &mut self.media,
                 TransitionCtx {
@@ -1301,6 +1313,7 @@ impl Document {
                 &mut from,
                 true,
                 &mut Vec::new(),
+                &mut entering,
             );
             let tree = &self.tree;
             // Layout tracks this restyle started, turned or stopped: their boxes are laid out again at the values
@@ -1344,7 +1357,15 @@ impl Document {
                     &mut Vec::new(),
                 );
             }
+            enter(
+                &mut self.media,
+                &styles,
+                &layout,
+                (viewport.width, viewport.height),
+                &mut entering,
+            );
         }
+        styles.transition_from.clear();
         watch.lap(Stage::Animate);
         if live {
             clamp_scrolls(

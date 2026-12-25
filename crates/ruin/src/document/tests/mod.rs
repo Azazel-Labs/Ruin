@@ -118,6 +118,7 @@ mod siblings;
 mod source_locations;
 mod stacked_out_of_flow;
 mod standard;
+mod starting_style;
 mod stylesheet_media;
 mod supports;
 mod svg_animation;

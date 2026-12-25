@@ -489,6 +489,15 @@
     {
       "kind": "at-rule",
       "names": [
+        "@starting-style"
+      ],
+      "status": "supported",
+      "note": "At the top level, in groups and nested in style rules. An element first drawn (the page's first frame, added, or shown with what it's in) transitions from its style with these rules too, cascaded by the usual order; ::before and ::after boxes that appear do as well. Percentages in a transform are of the box it's laid out in.",
+      "evidence": "crates/ruin/src/document/tests/starting_style.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
         "@container"
       ],
       "status": "subset",

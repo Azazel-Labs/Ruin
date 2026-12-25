@@ -42,6 +42,9 @@ pub struct Rule {
     pub container: Option<u32>,
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
+    /// Whether it's in `@starting-style`: it applies only to what an element that wasn't drawn before transitions
+    /// from (see [`Styles::transition_from`](crate::style::Styles::transition_from)), never to its style.
+    pub starting: bool,
     pub selectors: Vec<Selector>,
     /// Shared with the copies of this rule other documents have of a sheet they share (see
     /// [`parse_sheet_shared`]).
@@ -137,12 +140,13 @@ fn parse_any_sheet(
     let mut layer = None;
     let mut media = None;
     let mut container = None;
+    let mut starting = false;
     let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
     loop {
         if i >= limit {
-            let Some((next, end, parent, parent_media, parent_container)) = stack.pop() else {
+            let Some((next, end, parent, parent_media, parent_container, parent_starting)) = stack.pop() else {
                 break;
             };
             i = next;
@@ -150,6 +154,7 @@ fn parse_any_sheet(
             layer = parent;
             media = parent_media;
             container = parent_container;
+            starting = parent_starting;
             continue;
         }
         match toks[i].tok {
@@ -194,7 +199,7 @@ fn parse_any_sheet(
                     }
                     let id = media_groups.len() as u32;
                     media_groups.push(crate::style::media::Group { parent: media, query });
-                    stack.push((end, limit, layer, media, container));
+                    stack.push((end, limit, layer, media, container, starting));
                     media = Some(id);
                     limit = close;
                     i = open + 1;
@@ -254,7 +259,7 @@ fn parse_any_sheet(
                     }
                     let id = container_groups.len() as u32;
                     container_groups.push(group);
-                    stack.push((end, limit, layer, media, container));
+                    stack.push((end, limit, layer, media, container, starting));
                     container = Some(id);
                     limit = close;
                     i = open + 1;
@@ -278,7 +283,7 @@ fn parse_any_sheet(
                                     "`{` is never closed",
                                 ));
                             }
-                            stack.push((end, limit, layer, media, container));
+                            stack.push((end, limit, layer, media, container, starting));
                             limit = close;
                             i = open + 1;
                             continue;
@@ -292,6 +297,36 @@ fn parse_any_sheet(
                         )),
                     }
                     i = end;
+                    continue;
+                }
+                if lower == "starting-style" {
+                    let block = header < end && matches!(toks[header].tok, Tok::LBrace);
+                    if !block || toks[i + 1..header].iter().any(|t| !matches!(t.tok, Tok::Whitespace)) {
+                        diags.push(
+                            Diagnostic::error(
+                                "invalid-starting-style",
+                                source,
+                                at(span),
+                                "`@starting-style` takes a block and nothing before it",
+                            )
+                            .with_help("write `@starting-style { .toast { opacity: 0 } }`"),
+                        );
+                        i = end;
+                        continue;
+                    }
+                    let close = block_close.unwrap_or(limit);
+                    if close == limit {
+                        diags.push(Diagnostic::error(
+                            "unclosed-block",
+                            source,
+                            at(toks[header].span),
+                            "`{` is never closed",
+                        ));
+                    }
+                    stack.push((end, limit, layer, media, container, starting));
+                    starting = true;
+                    limit = close;
+                    i = header + 1;
                     continue;
                 }
                 if lower == "layer" {
@@ -326,7 +361,7 @@ fn parse_any_sheet(
                                         "`{` is never closed",
                                     ));
                                 }
-                                stack.push((end, limit, layer, media, container));
+                                stack.push((end, limit, layer, media, container, starting));
                                 layer = nested;
                                 limit = close;
                                 i = open + 1;
@@ -401,7 +436,7 @@ fn parse_any_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes, @position-try or @font-face",
+                        "use supported style rules, @layer, @supports, @media, @container, @starting-style, @counter-style, @property, @keyframes, @position-try or @font-face",
                     ),
                 };
                 diags.push(
@@ -453,6 +488,7 @@ fn parse_any_sheet(
                             media,
                             container,
                             layer,
+                            starting,
                             selectors,
                             declarations,
                             span: at(span),

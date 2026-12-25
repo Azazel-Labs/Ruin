@@ -772,8 +772,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
-  to the parent, and `@media`, `@container`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
+  to the parent, and `@media`, `@container`, `@supports`, `@starting-style` and named `@layer` blocks inside a rule
+  applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
+  `@starting-style` says what an element that wasn't drawn before transitions from: `.toast { transition: opacity 0.2s,
+  transform 0.2s; @starting-style { opacity: 0; transform: translateY(100%) } }` slides a toast in when it's added, when
+  it stops being `display: none`, and on the page's first frame, with no class to set a frame later. Its rules cascade
+  with the others by specificity and order, so write them after what they change, and percentages are of the box the
+  element is laid out in.
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.

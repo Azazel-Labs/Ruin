@@ -361,6 +361,9 @@ pub(crate) struct UpdateWork {
     changes: Vec<crate::style::StyleChange>,
     /// For [`svg_roots`].
     path: Vec<(NodeId, Option<NodeId>)>,
+    /// The elements whose transforms transition from where `@starting-style` puts them, with those transforms: their
+    /// percentages are of boxes the coming layout makes.
+    entering: Vec<(NodeId, Arc<[crate::style::values::TransformFn]>)>,
     /// For [`Document::set_time`]: which of the display list's tracks a painted command draws with.
     tied: Vec<bool>,
 }
@@ -379,6 +382,7 @@ impl UpdateWork {
         self.recolored.clear();
         self.only_moved.clear();
         self.texts.clear();
+        self.entering.clear();
     }
 }
 
