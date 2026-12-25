@@ -198,14 +198,15 @@ most of it: `ruin view examples/touch-controls.html` plays it with a mouse, one 
 - Android, a tablet, and an app of Ruin's own on either phone. The code compiles for both. Whether the vibration feels
   right needs a phone: iPhones have it in an app only, as Safari gives pages none.
 - A real gamepad picked up in the middle of a game, for the controls that go away. Tests send its presses.
-- Windows, macOS and the GPU, other than what the smoke test draws.
+- Windows, macOS and a real graphics card. The smoke test draws the same on the CPU and on a software Vulkan driver.
 
 **Next, roughly in order:**
 
 1. Play the new parts on a phone: is `touch-curve="1.4"` better than none, does the run lock when it shouldn't, and is a
    tick for each press too many?
 2. Run the Unity test in Unity, and write Unreal's.
-3. Turn the camera from a phone's gyroscope. Several games offer it beside `look`.
+3. Turn the camera from a phone's gyroscope. Several games offer it beside `look`. Android has it through `jni`, which Ruin
+   uses already; iOS needs Core Motion's crate, a new dependency to agree on first. Browsers ask the player for it.
 
 ### Unreal
 
