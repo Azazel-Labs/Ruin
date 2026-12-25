@@ -244,7 +244,8 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         && let Some(px) = s.value.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
         && px.is_finite()
     {
-        style.font_size_base = Some(style.font_size).filter(|&own| own != px.max(0.0));
+        let own = Some(style.font_size).filter(|&own| own != px.max(0.0));
+        style.set_own(|o| o.font_size = own);
         style.font_size = px.max(0.0);
     }
     if environment.screen.grid {
@@ -258,6 +259,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     }
     style.animation_origin = (style.animations.is_some() && !animation_origin.is_empty())
         .then(|| animation_origin.into_iter().map(|d| d.decl).collect());
+    if let Some(samples) = samples {
+        style.sample_shown(samples);
+    }
     // Registered values in relative lengths are the element's: its children inherit them in pixels.
     registered::finish(style, parent, late, root, viewport, &matched, work);
 }

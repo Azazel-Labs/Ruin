@@ -64,6 +64,8 @@ pub(crate) fn transition_property(name: &str) -> Option<TransitionProperty> {
     Some(match name.as_ref() {
         "all" => TransitionProperty::All,
         "font-size" => TransitionProperty::FontSize,
+        "display" => TransitionProperty::Display,
+        "visibility" => TransitionProperty::Visibility,
         n if !Animatable::shorthand(n).is_empty() => TransitionProperty::Many(Arc::from(Animatable::shorthand(n))),
         n => match Animatable::from_name(n) {
             Some(a) => TransitionProperty::One(a),

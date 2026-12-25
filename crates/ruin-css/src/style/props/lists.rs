@@ -6,6 +6,10 @@ pub(super) fn kind(i: &mut Input<'_, '_>) -> Result<crate::style::lists::Type, O
     }
     counters::style(i).map(crate::style::lists::Type::Counter)
 }
+/// The `display` that CSS text `s` is.
+pub(crate) fn display_named(s: &str) -> Option<Display> {
+    display(&mut Input::new(&crate::style::token::tokenize(s))).ok()
+}
 pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError>> {
     let first = i.ident().ok_or(None)?;
     let first = lowercase(first);

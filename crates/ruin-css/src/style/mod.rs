@@ -30,6 +30,7 @@ pub mod quotes;
 mod recolor;
 pub mod selector;
 pub mod sheet;
+pub mod shown;
 pub mod token;
 pub mod transform3d;
 pub mod transition;

@@ -483,7 +483,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
   only with `allow-discrete`. `font-size` transitions and animates too: each
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
-  inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
+  inherit follow, and the page lays out again. `display` and `visibility` transition so that what's hidden can leave
+  first: `.panel { transition: opacity 0.2s, display 0.2s allow-discrete }` with `.panel.off { opacity: 0; display: none }`
+  fades the panel and has it gone when its `display` transition ends, styled, laid out and hit as it was until then;
+  shown again on its way, it turns back. What's shown is shown at once, whatever the delay. Two displays that aren't
+  `none` switch halfway. `visibility` needs no `allow-discrete`, and is visible until the end. `letter-spacing` doesn't animate; naming it, or any other property
   not listed here, in `transition-property` or a keyframe is a warning.
   `layout` is a property of Ruin's own to transition: `.row { transition: layout 0.25s ease }` draws a box from where it
   was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted

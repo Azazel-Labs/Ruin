@@ -578,7 +578,7 @@ impl<'a> Cascader<'a> {
                     styles.custom_samples.contains_key(&g)
                         || tree.generated(g)[2].is_some_and(|m| styles.custom_samples.contains_key(&m))
                 }));
-        let slot = if s.no_share || sampled {
+        let mut slot = if s.no_share || sampled {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -620,7 +620,12 @@ impl<'a> Cascader<'a> {
                     && e.inline.len() == inline.len()
                     && (inline.is_empty() || e.inline == inline)
             });
-            if let Some(e) = found {
+            // One on its way out has a style of the time, as one with samples does.
+            let leaves = |id: &StyleId| {
+                let was = styles.id(node).filter(|_| styles.leaving);
+                was.is_some_and(|was| styles.style(*id).leaves_from(styles.style(was)))
+            };
+            if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(leaves)) {
                 e.used = s.shared_clock;
                 if e.viewport_dependent {
                     styles.viewport_dependent = true;
@@ -659,6 +664,7 @@ impl<'a> Cascader<'a> {
             s.matched.clear();
             s.matched.extend_from_slice(&s.matched_sets[set as usize]);
         }
+        let was = styles.id(node).filter(|_| styles.leaving);
         // The parent's style is read while the rest of the store is written.
         let Styles {
             slab,
@@ -811,6 +817,13 @@ impl<'a> Cascader<'a> {
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
+        if let Some(was) = was {
+            let was = &slab[was.0 as usize];
+            if style.leaves_from(was) {
+                style.stay_as(was);
+                slot = None;
+            }
+        }
         if let Some(tried) = crate::style::anchor::tried_styles(
             &style,
             parent_style,

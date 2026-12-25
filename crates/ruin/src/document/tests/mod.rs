@@ -68,6 +68,7 @@ mod keyframe_easing;
 mod language;
 mod layers;
 mod layout_animation;
+mod leaving;
 mod line_clamp;
 mod line_height;
 mod lists;
