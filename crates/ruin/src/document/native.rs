@@ -89,9 +89,8 @@ fn sheet(platform: Option<Platform>) -> &'static str {
         Some(Platform::Android) => concat!(include_str!("native/base.css"), include_str!("native/material.css")),
         Some(Platform::Windows) => concat!(include_str!("native/base.css"), include_str!("native/windows.css")),
         Some(Platform::MacOs) => concat!(include_str!("native/base.css"), include_str!("native/macos.css")),
-        Some(Platform::Linux) | None => {
-            concat!(include_str!("native/base.css"), include_str!("native/plain.css"))
-        }
+        Some(Platform::Linux) => concat!(include_str!("native/base.css"), include_str!("native/adwaita.css")),
+        None => concat!(include_str!("native/base.css"), include_str!("native/plain.css")),
     }
 }
 

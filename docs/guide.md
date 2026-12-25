@@ -1030,13 +1030,13 @@ An app that should look at home on the system it runs on links one style sheet, 
 ```
 
 The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android,
-Windows 11 on Windows, macOS 26 on a Mac. Linux doesn't have its own yet and has a plain look, as the web
-does unless the host says which it's on (`Document::set_platform`). A page made without a
-link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is, on
-Windows, macOS, Android and iOS; another host says so with `Document::set_media_preferences`. On Windows and a Mac it also
-follows the accent color and the animation setting the user picked, and on Windows the text size, while the app is
+Windows 11 on Windows, macOS 26 on a Mac and GNOME's look on Linux. The web
+can't tell which it's on, so it has a plain look unless the host says (`Document::set_platform`). A page made without a
+link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
+another host says so with `Document::set_media_preferences`. On a desktop it also follows
+the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
 open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
-scrollbars are the system's too: they show while something scrolls, and on Windows while the mouse is about,
+scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
 wider once it's on them.
 
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a

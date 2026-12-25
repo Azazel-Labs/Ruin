@@ -90,7 +90,20 @@ fn kind(platform: Option<Platform>) -> Option<Kind> {
             narrow_after: 0.0,
             widen: 0.15,
         }),
-        Platform::Linux => None,
+        // libadwaita's sizes, and `INDICATOR_FADE_OUT_DELAY` and the times beside it in GTK's scrolled window.
+        Platform::Linux => Some(Kind {
+            look: ScrollbarLook {
+                thin: 3.0,
+                wide: 8.0,
+                inset: 4.0,
+            },
+            on_move: true,
+            stay: 2.0,
+            fade: 1.0,
+            widen_after: 0.0,
+            narrow_after: 0.0,
+            widen: 0.2,
+        }),
     }
 }
 

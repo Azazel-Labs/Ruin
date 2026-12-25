@@ -924,6 +924,17 @@ fn a_macs_settings_are_read_again_once_its_window_is_back() {
     assert_eq!(watch.news(), Some(now));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linux_desktop_with_no_accent_picked_has_the_usual_one() {
+    use crate::document::SystemAccent;
+    use crate::style::values::Color;
+    use crate::window::settings::portal::accent;
+    let picked = SystemAccent::both(Color::rgba(1.0, 0.5, 0.0, 1.0));
+    assert_eq!(accent((1.0, 0.5, 0.0)), Some(picked));
+    assert_eq!(accent((-1.0, -1.0, -1.0)), None);
+}
+
 #[test]
 fn modifiers_are_told_from_their_keys() {
     let key = |key: &str, down| Input::Key {

@@ -2423,22 +2423,23 @@ flavor to pick: flavors are looks of Ruin's own for tools and games, and the nat
 the same name, so the link's order and conditions stay. Every look is `native/base.css` (where things go, and the
 classes a page names its parts with) followed by the system's own sheet, all in the layer `ruin-native`.
 
-- iOS, Android, Windows and macOS have looks. Linux and the web share a plain one until Linux gets its own.
+- iOS, Android, Windows and macOS have looks, and Linux has GNOME's. The web has a plain one.
 - The Windows look's sizes and colors are those of WinUI's published sources. Where the controls go is its own
   Settings app's: cards for rows, and a sidebar that shrinks to its icons in a narrow window.
 - The Mac's sizes and colors are measured from AppKit's own controls and System Settings on macOS 26, as Apple
   publishes few of them; the colors are the ones `NSColor` names. Glass is drawn as a solid with a soft shadow: what
-  scrolls under a bar isn't seen through it.
+  scrolls under a bar isn't seen through it. GNOME's are libadwaita's style sheets.
 - Each look follows its system's latest release; the version isn't read.
-- Light and dark come from winit on Windows, macOS and the web, and from the system itself on Android and iOS, as the
-  text size does. Linux (its XDG settings portal) needs a call of its own, as do its text size, contrast and reduced
-  motion.
+- Light and dark come from winit on Windows, macOS and the web, from the settings portal on Linux, and from the system
+  itself on Android and iOS, as the text size does.
 - On Windows the window reads the accent color, the text size and whether animations are on from
   `Windows.UI.ViewManagement.UISettings` (`window/settings.rs`), through the `windows` crate, whose calls to it are
   safe. Windows tells of a change on a thread of its own, which wakes the window's. What an app set itself
   (`Options::media_preferences`) stays.
 - A Mac's accent color and Reduce Motion come from AppKit through `objc2-app-kit`, read again when the window is back
-  in front: hearing of a change needs an `unsafe` call.
+  in front: hearing of a change needs an `unsafe` call. On Linux a thread asks the desktop's settings portal over D-Bus
+  (`zbus`) and listens to it: `color-scheme`, `accent-color`, `contrast` and `reduced-motion`, and GNOME's text size
+  and animation setting.
 - The safe areas are read through `env()`, which the host sets.
 - The widgets of `ruin::im` and `ruin::widgets` keep their flavors.
 

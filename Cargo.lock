@@ -2569,6 +2569,7 @@ dependencies = [
  "windows",
  "windows-sys 0.52.0",
  "winit",
+ "zbus",
 ]
 
 [[package]]
