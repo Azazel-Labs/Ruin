@@ -112,6 +112,8 @@ fn translate(source: &Source, dir: &Path, out: &mut Vec<Shader>) -> Result<()> {
     for (stage, short, entry) in std::iter::once(vertex).chain(fragments) {
         let pipeline = hlsl::PipelineOptions {
             entry_point: Some((stage, entry.to_owned())),
+            // wgpu says so for a multisampled pipeline, and it changes only shaders that set a pixel's depth: none here.
+            multisampled: false,
         };
         let mut text = String::new();
         let names = hlsl::Writer::new(&mut text, &options, &pipeline)

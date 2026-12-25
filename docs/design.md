@@ -2236,7 +2236,7 @@ steps: naga and Microsoft's compiler make DXIL, and the driver makes the GPU's c
 bindings; `gpu/modules.rs` asks it for each pipeline's modules, and has wgpu compile the WGSL when there are none or
 the device refuses them. wgpu can't check such a shader, so the call that hands it over is `unsafe`: that crate holds
 it, takes only the WGSL's text from its caller, and answers with what its own build made of the same text. The registers
-are wgpu's own business, so the crate allows only the wgpu releases it has been tested with. The shaders of 3D views
+are wgpu's own business, so the crate allows only the wgpu releases it has been tested with, of wgpu 31 and 30. The shaders of 3D views
 aren't among them, and an effect an app registers is compiled by wgpu as ever: there is no list to add it to.
 On one PC with an Intel Arc GPU, a first launch of Ruin's window on Direct3D 12 handed over to the GPU 1.5 to 2.6 s after it
 opened, against 46 s with FXC, the compiler Windows has, and 5.6 to 7.2 s on Vulkan, whose drivers take SPIR-V: there the

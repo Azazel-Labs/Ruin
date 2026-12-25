@@ -2,7 +2,7 @@
 
 HTML and CSS pages as a [Bevy](https://bevy.org) game's UI. `bevy_ruin` is a plugin: spawn a `RuinPage`, and
 [`ruin::gpu`](../../crates/ruin/src/gpu/mod.rs) draws it over your camera's view on Bevy's own GPU device. Bevy 0.20
-and Ruin use the same wgpu, so nothing is copied between two renderers and a page's glass (`backdrop-filter`) blurs
+has wgpu 30, which Ruin draws with too when its feature `wgpu-30` is on, so nothing is copied between two renderers and a page's glass (`backdrop-filter`) blurs
 the scene behind it.
 
 ```rust

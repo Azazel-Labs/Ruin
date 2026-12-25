@@ -30,11 +30,15 @@ math = ["ruin-layout/math", "ruin-paint/math"]
 # (`Document::set_jobs`).
 threads = ["ruin-layout/threads", "ruin-paint/threads"]
 # The GPU renderer, on wgpu: `ruin::gpu`.
-wgpu = ["dep:wgpu"]
+wgpu = ["dep:wgpu", "ruin-precompiled?/wgpu"]
+# The same renderer on wgpu 30, for an app whose engine makes its devices with it, as Bevy 0.20 does. `ruin::gpu` takes
+# one version's devices: with `wgpu` on too, by this crate or another, it's the newer one's.
+wgpu-30 = ["dep:wgpu-30", "ruin-precompiled?/wgpu-30"]
 # The GPU renderer's shaders are compiled for Direct3D 12 as your program builds, rather than as it starts: a first
 # launch there waits only for the driver, and later ones for nothing. It needs DXC, from the Windows SDK, and does
-# nothing on Vulkan, Metal or the web. A device of your own takes them when it has `ruin::gpu::wanted_features`.
-precompiled = ["wgpu", "dep:ruin-precompiled"]
+# nothing on Vulkan, Metal or the web. A device of your own takes them when it has `ruin::gpu::wanted_features`. It
+# goes with `wgpu`, `window` or `wgpu-30`, and does nothing without one.
+precompiled = ["dep:ruin-precompiled"]
 # The same for targets that blend in linear light (`Blend::Linear`), which have shaders of their own.
 precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
@@ -113,6 +117,7 @@ png.workspace = true
 image-webp.workspace = true
 bytemuck.workspace = true
 wgpu = { workspace = true, optional = true }
+wgpu-30 = { workspace = true, optional = true }
 softbuffer = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
@@ -125,6 +130,7 @@ katex-rs = { workspace = true, optional = true }
 # the browser the text.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { workspace = true, optional = true, features = ["naga-ir"] }
+wgpu-30 = { workspace = true, optional = true, features = ["naga-ir"] }
 
 # arboard has no clipboard for phones.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

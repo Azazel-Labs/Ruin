@@ -837,8 +837,9 @@ Ruin is one crate, `ruin`, with what you don't always need behind features:
 
 ```sh
 cargo add ruin                        # the document and the CPU renderer
-cargo add ruin --features wgpu        # and the GPU renderer, on wgpu
-cargo add ruin --features precompiled # and its shaders compiled as you build, for Direct3D 12
+cargo add ruin --features wgpu        # and the GPU renderer, on wgpu 31
+cargo add ruin --features wgpu-30     # or on wgpu 30, for an engine that still uses it, as Bevy 0.20 does
+cargo add ruin --features wgpu,precompiled # and its shaders compiled as you build, for Direct3D 12
 cargo add ruin --features window      # and a live-reloading window (on a phone, see An Android app and An iOS app)
 cargo add ruin --features im          # and immediate mode
 cargo add ruin --features bind        # and data binding
@@ -1935,7 +1936,8 @@ out as `flow-root` until it is. `examples/radial.html` (in the playground, with 
 an ability wheel, a fan and a clock face. From C, `ruin_document_define_layout` takes a callback (see
 [engines.md](engines.md#custom-layouts)).
 
-On the GPU, with your own wgpu device and a non-sRGB target:
+On the GPU, with your own wgpu device and a non-sRGB target. The device is wgpu 31's with the feature `wgpu`, or wgpu
+30's with `wgpu-30` in its place (with both on, by any crate in the build, it's 31's); `ruin::gpu::wgpu` is the one in use:
 
 ```rust
 let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm);
@@ -1958,8 +1960,8 @@ draws the same.
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 
 ```sh
-cargo add ruin --features precompiled         # those that blend in sRGB
-cargo add ruin --features precompiled-linear  # and those for Blend::Linear
+cargo add ruin --features wgpu,precompiled         # those that blend in sRGB
+cargo add ruin --features wgpu,precompiled-linear  # and those for Blend::Linear
 ```
 
 A first launch then waits only for the graphics driver. The shaders of 3D views aren't among them yet. Make the device with
@@ -2091,7 +2093,7 @@ feature `precompiled` alone.
 | `ruin::paint` | | The display list and the CPU reference renderer |
 | `ruin::render` | | The GPU renderer's core: draw data and one shader, for any GPU API |
 | `ruin::document` | | `Document` and `Frame`: the whole pipeline, also at the crate's root |
-| `ruin::gpu` | `wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin::render` |
+| `ruin::gpu` | `wgpu`, or `wgpu-30` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin::render` |
 | `ruin::im` | `im` | Immediate mode: the page built from Rust code every frame |
 | `ruin::bind` | `bind` | Data binding: text, classes and attributes that follow values in Rust |
 | `ruin::script` | `script` | Script blocks in any language, run by runtimes the host registers, reloaded live |

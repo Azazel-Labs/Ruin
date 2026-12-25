@@ -67,9 +67,8 @@ fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
         label: Some("ruin"),
         required_features: crate::gpu::wanted_features(&adapter),
         required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-        experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::MemoryUsage,
-        trace: wgpu::Trace::Off,
+        ..Default::default()
     }))
     .ok()?;
     let samples = crate::gpu::samples3d_supported(&adapter, &device);

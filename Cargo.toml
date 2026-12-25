@@ -58,7 +58,9 @@ xkbcommon = { version = "0.9", default-features = false }
 rustix = { version = "1.1", features = ["event", "fs"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # The version Glyphux's GPU crates use.
-wgpu = "30.0.1"
+wgpu = "31.0.1"
+# The version before, for apps whose engine still makes its devices with it, as Bevy does (ruin, feature `wgpu-30`).
+wgpu-30 = { package = "wgpu", version = "30.0.1" }
 bytemuck = { version = "1.25", features = ["derive"] }
 winit = "0.30"
 # Screen readers (ruin, feature `access`): the platform accessibility APIs, and their bridge to the window.
@@ -100,7 +102,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
 # The same on a Linux desktop, by D-Bus; the version accesskit has.
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 # The HLSL ruin-capi-gen translates from the WGSL; the version wgpu uses.
-naga = { version = "30.0.2", features = ["wgsl-in", "hlsl-out"] }
+naga = { version = "31.0.1", features = ["wgsl-in", "hlsl-out"] }
 # The notebook sample's LaTeX reader (the `ruin` command and the web playground). Not a dependency of the library.
 katex-rs = "0.4"
 # The ui! macro (ruin-macros).

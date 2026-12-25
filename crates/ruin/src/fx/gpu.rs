@@ -12,6 +12,7 @@
 
 use crate::fx::cpu::{Image, Placement};
 use crate::fx::{Fx, INSTANCE_STRIDE, Instance};
+use crate::gpu::texture_desc;
 use crate::paint::Blend;
 
 /// Draws [`Fx`]s into textures of one format, premultiplied, as Ruin's renderer does. Keep one: its buffer
@@ -210,20 +211,12 @@ impl FxRenderer {
         background: wgpu::Color,
     ) -> Image {
         let (w, h) = (size.0.max(1), size.1.max(1));
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ruin fx image"),
-            size: wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = device.create_texture(&texture_desc(
+            "ruin fx image",
+            (w, h),
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        ));
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.prepare(device, queue, fx, (w, h), at);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

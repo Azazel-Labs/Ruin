@@ -127,9 +127,8 @@ impl Gpu {
             // features, so 3D views draw with every sample count it supports.
             required_features: crate::gpu::wanted_features(&adapter),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-            experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
-            trace: wgpu::Trace::Off,
+            ..Default::default()
         }))
         .map_err(|e| format!("no GPU device: {e}"))?;
         let caps = surface.get_capabilities(&adapter);

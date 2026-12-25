@@ -83,6 +83,7 @@ fn leaving_a_page_lets_go_of_what_it_needed() {
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let (memory, stats) = hud(&mut gpu, &target);

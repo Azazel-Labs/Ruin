@@ -88,7 +88,11 @@ pub use ruin_paint::image;
 #[doc(inline)]
 pub use ruin_paint::paint;
 
-#[cfg(feature = "wgpu")]
+// The one wgpu that `gpu` draws with: the newer, when both are on.
+#[cfg(all(feature = "wgpu-30", not(feature = "wgpu")))]
+extern crate wgpu_30 as wgpu;
+
+#[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
 pub mod gpu;
 
 #[cfg(feature = "components")]

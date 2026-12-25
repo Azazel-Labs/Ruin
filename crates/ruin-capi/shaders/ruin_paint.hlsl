@@ -385,7 +385,7 @@ Rows forward(Xform f_2)
     float det = (((a_17 * r0_.x) + (c_29 * r1_.x)) + (e_10 * r2_.x));
     float3 m_7 = max(max(abs(r0_), abs(r1_)), abs(r2_));
     float big = max(max(m_7.x, m_7.y), m_7.z);
-    float k_20 = (big * sign(det));
+    float k_20 = (big * float(sign(det)));
     out_1.r0_ = (r0_ / (k_20).xxx);
     out_1.r1_ = (r1_ / (k_20).xxx);
     out_1.r2_ = (r2_ / (k_20).xxx);
@@ -1008,7 +1008,7 @@ float radius_ratio(float sum, float side)
 
 float4 outset_radii(float4 r_1, float spread)
 {
-    return (max((r_1 + (spread).xxxx), (0.0).xxxx) * sign(max(r_1, (0.0).xxxx)));
+    return (max((r_1 + (spread).xxxx), (0.0).xxxx) * float4(sign(max(r_1, (0.0).xxxx))));
 }
 
 float4 sampled_radii(uint k_4)
@@ -1091,7 +1091,7 @@ float4 track_radii(uint k_6, float4 r_3, float4 base, float4 rect)
     const Cold _e77 = track_extra(k_6);
     uint mask_1 = asuint(_e77.radii).x;
     float4 kept = float4((((mask_1).xxxx >> uint4(0u, 1u, 2u, 3u)) & (1u).xxxx));
-    return ((reduced * sign(r_3)) * kept);
+    return ((reduced * float4(sign(r_3))) * kept);
 }
 
 float4 inset_radii(float4 r_4, float4 s_1)
@@ -2348,7 +2348,7 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
                         if (_e407 == LAYER) {
                             float4 _e412 = out_3.rect;
                             float4 _e425 = out_3.rect;
-                            out_3.rect = float4((_e412.xy + (sign(value_1.yz) * floor((abs(value_1.yz) + (0.5).xx)))), _e425.zw);
+                            out_3.rect = float4((_e412.xy + (float2(sign(value_1.yz)) * floor((abs(value_1.yz) + (0.5).xx)))), _e425.zw);
                             uint _e428 = k_11;
                             const Track _e429 = track(_e428);
                             if ((_e429.head.x & FILTER_TINT) != 0u) {
@@ -4976,7 +4976,7 @@ float erf(float x_16)
 {
     float t_5 = (float)0;
 
-    float s_20 = sign(x_16);
+    float s_20 = float(sign(x_16));
     float a_29 = abs(x_16);
     t_5 = (1.0 + ((0.278393 + ((0.230389 + (0.078108 * (a_29 * a_29))) * a_29)) * a_29));
     float _e15 = t_5;

@@ -2,7 +2,7 @@
 //! renderer's own, again only where the core says it may have changed ([`RenderCore::root_damage`]), and the
 //! texture is copied into the target.
 
-use crate::gpu::Renderer;
+use crate::gpu::{Renderer, texture_desc};
 
 /// The kept frame, and what fills the backdrop under what's drawn again in it.
 pub(crate) struct Retained {
@@ -22,18 +22,14 @@ struct Fill {
 
 impl Retained {
     fn new(device: &wgpu::Device, format: wgpu::TextureFormat, size: wgpu::Extent3d) -> Retained {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ruin kept frame"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
+        let texture = device.create_texture(&texture_desc(
+            "ruin kept frame",
+            (size.width, size.height),
             format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+        ));
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Retained {
             texture,

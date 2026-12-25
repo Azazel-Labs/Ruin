@@ -90,6 +90,21 @@ def no_im_apply(sources: Path, _harness: Path | None) -> None:
     write(path, BENCH_IM.sub("", read(path), count=1))
 
 
+# The libraries compared draw with wgpu 30, and Ruin does with a feature of its own since it moved to 31.
+WGPU_30 = 'features = ["wgpu-30"]'
+
+
+def one_wgpu_needed(sources: Path, _harness: Path | None) -> bool:
+    manifest = read(sources / "crates/ruin/Cargo.toml")
+    shim = read(sources / "bench/shims/ruin-wgpu/Cargo.toml")
+    return bool(manifest) and not re.search(r"^wgpu-30 = \[", manifest, re.M) and WGPU_30 in shim
+
+
+def one_wgpu_apply(sources: Path, _harness: Path | None) -> None:
+    path = sources / "bench/shims/ruin-wgpu/Cargo.toml"
+    write(path, read(path).replace(WGPU_30, 'features = ["wgpu"]'))
+
+
 # The Glyphux crates the workspace names with a version, and the harness's lockfile's versions of them.
 GLYPHUX_DEP = re.compile(r'^(glyphux[\w-]*) = \{ version = "([^"]+)"', re.M)
 
@@ -127,6 +142,13 @@ FIXES = [
         "Built without the `im` feature, which arrived with immediate mode (0.39): Ruin im is unavailable.",
         no_im_needed,
         no_im_apply,
+    ),
+    Fix(
+        "one-wgpu",
+        "Built with the `wgpu` feature, which was wgpu 30's before Ruin moved to 31 (0.218 and earlier): the same "
+        "wgpu as the libraries compared.",
+        one_wgpu_needed,
+        one_wgpu_apply,
     ),
     Fix(
         "glyphux-raised",

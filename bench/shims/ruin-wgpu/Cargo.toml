@@ -7,4 +7,4 @@ license = "MIT-0"
 publish = false
 
 [dependencies]
-ruin = { path = "../../../crates/ruin", features = ["wgpu"] }
+ruin = { path = "../../../crates/ruin", features = ["wgpu-30"] }

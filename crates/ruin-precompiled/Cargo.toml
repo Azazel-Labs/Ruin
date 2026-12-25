@@ -13,17 +13,22 @@ categories = ["gui", "graphics", "game-development"]
 build = "build.rs"
 
 [features]
+# The wgpu whose devices take the shaders: the newer one, when both are on.
+wgpu = ["dep:wgpu", "dep:wgpu-hal"]
+wgpu-30 = ["dep:wgpu-30", "dep:wgpu-hal-30"]
 # The shaders for targets that blend in linear light too: ruin's `Blend::Linear`.
 linear = []
 
 # The shaders are compiled for how these wgpu releases bind what shaders read, and no other release: each new one is
 # let in once the tests have drawn with it. `wgpu-hal` is here only to be held to them.
 [dependencies]
-wgpu = { version = ">=30.0.1, <=30.0.2", default-features = false }
-wgpu-hal = { version = ">=30.0.1, <=30.0.2", default-features = false }
+wgpu = { version = ">=31.0.1, <=31.0.1", default-features = false, optional = true }
+wgpu-hal = { version = ">=31.0.1, <=31.0.1", default-features = false, optional = true }
+wgpu-30 = { package = "wgpu", version = ">=30.0.1, <=30.0.2", default-features = false, optional = true }
+wgpu-hal-30 = { package = "wgpu-hal", version = ">=30.0.1, <=30.0.2", default-features = false, optional = true }
 
 [build-dependencies]
-naga = { version = ">=30.0.1, <=30.0.2", features = ["wgsl-in", "hlsl-out"] }
+naga = { version = ">=31.0.1, <=31.0.1", features = ["wgsl-in", "hlsl-out"] }
 
 # The one crate of Ruin's own that hands wgpu code it can't check. Its one unsafe block says why that's sound.
 [lints.rust]

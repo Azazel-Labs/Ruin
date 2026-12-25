@@ -73,7 +73,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu window window-software system-clipboard math screen im bind components browser web \
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled window window-software system-clipboard math screen im bind components browser web \
             widgets event-trace inspect reflector inspector script access tracy tracy-lan linux-console-kms cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked

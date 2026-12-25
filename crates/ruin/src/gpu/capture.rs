@@ -4,7 +4,7 @@ use crate::paint::cpu::Image;
 use crate::paint::{Blend, DisplayList};
 use crate::text::GlyphSource;
 
-use crate::gpu::{HostDraw, Renderer};
+use crate::gpu::{HostDraw, Renderer, texture_desc};
 
 impl Renderer {
     /// Renders a display list into a new RGBA8 image, as [`ruin::paint::cpu::render`] does. The renderer must
@@ -39,25 +39,15 @@ impl Renderer {
         host: impl FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder),
     ) -> Image {
         let (w, h) = (size.0.max(1), size.1.max(1));
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ruin image"),
-            size: wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: match self.blend() {
+        let texture = device.create_texture(&texture_desc(
+            "ruin image",
+            (w, h),
+            match self.blend() {
                 Blend::Srgb => wgpu::TextureFormat::Rgba8Unorm,
                 Blend::Linear => wgpu::TextureFormat::Rgba8UnormSrgb,
             },
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+        ));
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin capture"),

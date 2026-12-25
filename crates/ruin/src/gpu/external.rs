@@ -129,20 +129,12 @@ impl Renderer {
                 );
                 (texture, true)
             } else {
-                let texture = device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("ruin external image reference"),
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                });
+                let texture = device.create_texture(&texture_desc(
+                    "ruin external image reference",
+                    (width, height),
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                ));
                 queue.write_texture(
                     texture.as_image_copy(),
                     image.rgba(0),

@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use crate::gpu::texture_desc;
 use crate::render::{
     BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, Frame3dJob, ROUND_STRIDE, Scene3d, Slots,
     VIEW3D_UNIFORMS_SIZE, unit_meshes,
@@ -371,16 +372,7 @@ impl Views3d {
         };
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let texture = retired.reuse_texture(size, FORMAT, usage).unwrap_or_else(|| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("ruin 3D view"),
-                size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: FORMAT,
-                usage,
-                view_formats: &[],
-            })
+            device.create_texture(&texture_desc("ruin 3D view", (size.width, size.height), FORMAT, usage))
         });
         let view = self.views.entry(key).or_insert_with(|| {
             let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
@@ -433,14 +425,13 @@ impl Views3d {
             .or_insert_with(|| {
                 let target = |label, format| {
                     device.create_texture(&wgpu::TextureDescriptor {
-                        label: Some(label),
-                        size,
-                        mip_level_count: 1,
                         sample_count: samples,
-                        dimension: wgpu::TextureDimension::D2,
-                        format,
-                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                        view_formats: &[],
+                        ..texture_desc(
+                            label,
+                            (size.width, size.height),
+                            format,
+                            wgpu::TextureUsages::RENDER_ATTACHMENT,
+                        )
                     })
                 };
                 let color = (samples > 1).then(|| target("ruin 3D samples", FORMAT));

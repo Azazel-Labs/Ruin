@@ -159,6 +159,7 @@ fn target(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::TextureVi
             // As a window's: copies out, for backdrop filters.
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
 }

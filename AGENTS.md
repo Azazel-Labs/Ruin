@@ -25,7 +25,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 
 ## Code
 
-- The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin::image`'s decoders, and `ruin record`'s built-in encoder), wgpu, bytemuck, winit (the host), jni (the window on
+- The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin::image`'s decoders, and `ruin record`'s built-in encoder), wgpu (the newest,
+  and with the feature `wgpu-30` the one Bevy has: what differs between them is behind `cfg(feature = "wgpu")`), bytemuck, winit (the host), jni (the window on
   Android alone, which has it through winit), objc2 with objc2-ui-kit, and clipboard-rs (the window on iOS alone), windows, objc2-app-kit and zbus (the window on Windows, macOS and Linux, for the user's settings; in the tree through wgpu, arboard and accesskit), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), rayon
   (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), accesskit with accesskit_winit (screen readers, feature
   `access`), profiling (the markers in Ruin's stages, nothing without a profiler), tracy-client (Tracy's GPU zones,

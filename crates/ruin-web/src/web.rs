@@ -486,9 +486,8 @@ impl Gpu {
                 // Timestamps where the browser has them, to time frames on the GPU.
                 required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
                 required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-                experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
-                trace: wgpu::Trace::Off,
+                ..Default::default()
             })
             .await
             .map_err(|e| format!("no GPU device: {e}"))?;

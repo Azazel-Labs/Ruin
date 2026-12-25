@@ -9,6 +9,12 @@
 //! wgpu can't check code compiled ahead, so handing it over is `unsafe`, and this crate is the one place Ruin does.
 //! What's here is safe to call: it takes no compiled code from its caller, only the text of a shader, and answers
 //! with what its own build made of exactly that text.
+//!
+//! The devices are wgpu 31's with the feature `wgpu`, else wgpu 30's with `wgpu-30`; with neither the crate is empty.
+#![cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+
+#[cfg(not(feature = "wgpu"))]
+extern crate wgpu_30 as wgpu;
 
 mod key;
 #[cfg(test)]
@@ -17,7 +23,10 @@ mod sources;
 use std::borrow::Cow;
 
 // Only to hold it to the releases the shaders are compiled for (Cargo.toml).
+#[cfg(feature = "wgpu")]
 use wgpu_hal as _;
+#[cfg(feature = "wgpu-30")]
+use {wgpu_30 as _, wgpu_hal_30 as _};
 
 /// What the build script compiled: the [`key::key`] of the WGSL, the entry point, and its DXIL.
 static SHADERS: &[(u128, &str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
@@ -73,7 +82,7 @@ impl Compiled {
         // - Nobody can hand us other code. `SHADERS` is private, and is what this crate's build script compiled from
         //   Ruin's WGSL, after naga had validated it as wgpu does.
         // - It has the checks wgpu puts in shaders it compiles, against reading past a buffer and looping forever:
-        //   the build script translates with wgpu's own translator and its default options.
+        //   the build script translates with wgpu's own translator, wgpu 31's for both, and its default options.
         // - Its registers are the ones wgpu gives Ruin's bindings in the releases Cargo.toml allows, and no other
         //   release can be used with this crate. Direct3D checks them, and the vertices it's fed, against the
         //   pipeline it's put in, and refuses one that doesn't fit: that's an error, not undefined behavior. One of

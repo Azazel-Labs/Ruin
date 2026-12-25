@@ -352,7 +352,7 @@ float4 ruin_fx_fragment(Vary v_4)
                     float k = clamp(dot(_e280, sc), 0.0, r_4);
                     float2 _e284 = q;
                     float m_1 = length((_e284 - (sc * k)));
-                    d = max(l_3, (m_1 * sign(cross_)));
+                    d = max(l_3, (m_1 * float(sign(cross_))));
                 }
             } else {
                 float r_5 = v_4.rg.x;

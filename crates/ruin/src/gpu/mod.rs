@@ -57,7 +57,40 @@ pub use external::check_texture;
 pub use headless::{block_on, headless_device, headless_renderer, headless_renderer_blended};
 pub use release::GpuMemory;
 pub use timing::{GpuFrameTime, GpuPass, timing_features};
+#[cfg(feature = "wgpu")]
 pub use wgpu;
+#[cfg(not(feature = "wgpu"))]
+pub use wgpu_30 as wgpu;
+
+/// A 2D texture with one layer, one mip level and one sample, for either version of wgpu.
+pub(crate) fn texture_desc(
+    label: &str,
+    (width, height): (u32, u32),
+    format: wgpu::TextureFormat,
+    usage: wgpu::TextureUsages,
+) -> wgpu::TextureDescriptor<'_> {
+    wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+        #[cfg(feature = "wgpu")]
+        texture_binding_view_dimension: None,
+    }
+}
+
+/// Whether the GPU encodes what's written to `format` as sRGB: a method of each version of wgpu, by another name.
+fn is_srgb(format: wgpu::TextureFormat) -> bool {
+    format.remove_srgb_suffix() != format
+}
 
 /// What [`Renderer::render_with`] calls to draw a canvas.
 type HostFn<'a> = dyn FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder) + 'a;
@@ -167,19 +200,20 @@ impl AtlasTexture {
         } else {
             wgpu::TextureUsages::empty()
         };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width: size,
-                height: size,
-                depth_or_array_layers: layers,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
+        let one = texture_desc(
+            label,
+            (size, size),
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | copied,
-            view_formats: &[],
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | copied,
+        );
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            size: wgpu::Extent3d {
+                depth_or_array_layers: layers,
+                ..one.size
+            },
+            #[cfg(feature = "wgpu")]
+            texture_binding_view_dimension: array.map(|_| wgpu::TextureViewDimension::D2Array),
+            ..one
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: array.map(|_| wgpu::TextureViewDimension::D2Array),
@@ -282,7 +316,7 @@ impl Renderer {
         profiling::scope!("ruin create renderer");
         match blend {
             Blend::Srgb => assert!(
-                !format.is_srgb(),
+                !is_srgb(format),
                 "Ruin blends in sRGB: use a non-sRGB target format or view, or Renderer::with_blend with Blend::Linear"
             ),
             Blend::Linear => assert!(
@@ -315,7 +349,7 @@ impl Renderer {
         done: impl Fn() + Send + 'static,
     ) -> Renderer {
         assert!(
-            !format.is_srgb(),
+            !is_srgb(format),
             "Ruin blends in sRGB: use a non-sRGB target format or view"
         );
         Renderer::with_pipelines(
@@ -382,20 +416,12 @@ impl Renderer {
 
     fn with_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, shared: Arc<Pipelines>) -> Renderer {
         let layout1 = &shared.layout1;
-        let empty = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ruin no layer"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
+        let empty = device.create_texture(&texture_desc(
+            "ruin no layer",
+            (1, 1),
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+            wgpu::TextureUsages::TEXTURE_BINDING,
+        ));
         let empty_view = empty.create_view(&wgpu::TextureViewDescriptor::default());
         let no_layer = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ruin no layer"),
@@ -911,24 +937,15 @@ impl Renderer {
         // Pool textures are shared by the layers that fit them, frame to frame: named by id and size.
         let id = self.pool_ids + 1;
         let label = format!("ruin layer {id} ({}x{})", size.0, size.1);
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(&label),
-            size: wgpu::Extent3d {
-                width: size.0,
-                height: size.1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.format,
-            // Copies too, so a host can fill a canvas with a copy, and a backdrop filter copy what's under it.
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+        let texture = device.create_texture(&texture_desc(
+            &label,
+            size,
+            self.format,
+            wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        ));
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.layer_bind(device, &view, &self.empty_view, &label);
         self.pool_ids = id;
@@ -1447,7 +1464,7 @@ impl Renderer {
 /// the room for it that 8 bits don't.
 fn holds_light(format: wgpu::TextureFormat) -> bool {
     use wgpu::TextureFormat::{Rgba16Float, Rgba32Float};
-    format.is_srgb() || matches!(format, Rgba16Float | Rgba32Float)
+    is_srgb(format) || matches!(format, Rgba16Float | Rgba32Float)
 }
 
 /// Premultiplied sRGB color `c` as wgpu clears a target that blends as `blend` says to it.
