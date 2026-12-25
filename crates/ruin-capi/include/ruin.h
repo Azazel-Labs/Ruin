@@ -6486,7 +6486,8 @@ typedef struct RuinTextureWrite {
     uint32_t level;
     // Padding: 0.
     uint32_t reserved;
-    // The texels, or the blocks, in rows from the top, tightly packed: `len` bytes.
+    // The texels, or the blocks, in rows from the top, tightly packed: `len` bytes. Null, and `len` 0, for a 3D view
+    // the backend draws itself (`ruin_core_passes3d`).
     const uint8_t *pixels;
     size_t len;
 } RuinTextureWrite;
@@ -7028,6 +7029,173 @@ RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *reco
 // Safety:
 // core is null or live and exclusive; frame is null or live and not mutated/freed during this call.
 RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
+
+// passes3d ------------------------------------------------------------------------------------------------------------
+//
+// ## 3D views on the backend's GPU
+//
+// A 3D view is a picture with a texture of its own, and to begin with the core draws it on the CPU:
+// `ruin_core_texture_writes` has its pixels, all of them whenever the view
+// changes or its camera moves. A backend that draws views itself gets their geometry instead: buffers that change only
+// where a shape did, and a list of draws, so a camera that moves costs a few hundred bytes. It's what the wgpu renderer
+// does, and the pictures are the same.
+//
+// Ask for it once with `ruin_core_set_draws_3d`. Then after each `ruin_core_update` (`_apply_frame`, `_set_view`):
+//
+// 1. `ruin_core_passes3d`, before `ruin_core_texture_writes`: the views to draw again.
+// 2. Let go of the buffers `ruin_core_buffer_drops3d` names, once the GPU is done with them.
+// 3. Copy `ruin_core_buffer_writes3d`, in order, making a buffer of `size` bytes the first time its id comes.
+// 4. Put `ruin_core_uniforms3d` where the shader reads them: a constant buffer each, or all in one.
+// 5. For each texture write with no pixels, make its texture (or keep the one it has) as something to draw into, and
+//    draw the pass whose `texture` is its id, before the page: into a color target (RGBA8 unorm) and a depth target (32-bit float) of
+//    the pass' size and samples, cleared to transparent and to 0, its `RuinCall3d`s in order, resolved into the texture.
+// 6. `ruin_core_clear_writes`, as always, which clears these too.
+//
+// The shader is `ruin_view3d_shader_wgsl` or `ruin_view3d_shader_hlsl`, whole: uniforms at group 0 binding 0 (register
+// b0), `RUIN_UNIFORMS3D_FLOATS` floats, and no textures. Its positions have +y up, as Direct3D, Metal and wgpu want. The
+// pipelines draw triangles from 32-bit indices:
+//
+// | Pipeline | Stages | Buffer 0, a vertex | Buffer 1, an instance | Depth test | Culls |
+// | --- | --- | --- | --- | --- | --- |
+// | `RUIN_PIPELINE3D_BLOCK` | `vs_block`, `fs_lit` | 24 bytes: float3 at 0 and 1 | 96 bytes: float4 at 2 to 7 | greater, writes | nothing |
+// | `RUIN_PIPELINE3D_ROUND` | `vs_round`, `fs_lit` | 16 bytes: float4 at 0 | 64 bytes: float4 at 1 to 4 | greater, writes | back faces |
+// | `RUIN_PIPELINE3D_MESH` | `vs_mesh`, `fs_lit` | 24 bytes: float3 at 0, unorm8x4 at 1, snorm8x4 at 2 and 3 | none | greater, writes | nothing |
+// | `RUIN_PIPELINE3D_FLAT` | `vs_flat`, `fs_flat` | 160 bytes: float4 at 0 to 8, uint4 at 9 | none | greater, doesn't write | nothing |
+// | `RUIN_PIPELINE3D_HIDDEN` | `vs_hidden`, `fs_flat` | as flat's | none | less, doesn't write | nothing |
+//
+// The first three replace what's drawn. `RUIN_PIPELINE3D_FADED_BLOCK`, `_FADED_ROUND` and `_FADED_MESH` are the same, blended
+// over it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise
+// seen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.
+
+// The floats of a call's uniforms (`ruin_core_uniforms3d`).
+#define RUIN_UNIFORMS3D_FLOATS 40u
+
+// How a `RuinCall3d` draws: blocks, instances of a cube.
+#define RUIN_PIPELINE3D_BLOCK 0u
+
+// Spheres and capsules, instances of a capsule.
+#define RUIN_PIPELINE3D_ROUND 1u
+
+// Triangles, lit at their vertices' normals.
+#define RUIN_PIPELINE3D_MESH 2u
+
+// A faded model's blocks, over what's drawn.
+#define RUIN_PIPELINE3D_FADED_BLOCK 3u
+
+// A faded model's spheres and capsules.
+#define RUIN_PIPELINE3D_FADED_ROUND 4u
+
+// A faded model's triangles.
+#define RUIN_PIPELINE3D_FADED_MESH 5u
+
+// Fills, lines and text.
+#define RUIN_PIPELINE3D_FLAT 6u
+
+// Lines where solids hide them.
+#define RUIN_PIPELINE3D_HIDDEN 7u
+
+// A 3D view to draw (`ruin_core_passes3d`).
+typedef struct RuinPass3d {
+    // The view's own key, the same from frame to frame.
+    uint64_t key;
+    // The texture to draw into: `RuinTextureWrite::id`.
+    uint32_t texture;
+    // The texture's size.
+    uint32_t width;
+    uint32_t height;
+    // The samples a pixel asked for, 1 to 8: draw with the most the GPU has at or under it.
+    uint32_t samples;
+    // Which of `ruin_core_calls3d` draw it.
+    uint32_t first_call;
+    uint32_t call_count;
+} RuinPass3d;
+
+// A draw of a `RuinPass3d`: `index_count` indices from `first_index` on, for each of `instance_count` instances.
+typedef struct RuinCall3d {
+    // Where in `vertex_buffer` the vertices start, in bytes: what an index of 0 names.
+    uint64_t vertex_offset;
+    // Where in `instance_buffer` the instances start, in bytes.
+    uint64_t instance_offset;
+    // `RUIN_PIPELINE3D_*`.
+    uint32_t pipeline;
+    // Which of `ruin_core_uniforms3d` it's drawn with.
+    uint32_t uniforms;
+    // The buffer bound as vertex buffer 0, by its id.
+    uint32_t vertex_buffer;
+    // The buffer bound as vertex buffer 1, or 0 for none.
+    uint32_t instance_buffer;
+    uint32_t instance_count;
+    // The buffer of its 32-bit indices.
+    uint32_t index_buffer;
+    uint32_t first_index;
+    uint32_t index_count;
+} RuinCall3d;
+
+// Bytes to copy into a buffer of a 3D view's (`ruin_core_buffer_writes3d`).
+typedef struct RuinBufferWrite3d {
+    // The size to make the buffer, in bytes, always the same for one.
+    uint64_t size;
+    // Where the bytes go in it: a multiple of 4.
+    uint64_t offset;
+    // The bytes, `len` of them: a multiple of 4.
+    const uint8_t *data;
+    size_t len;
+    // The buffer's id, never 0 nor used again for another.
+    uint32_t buffer;
+    // 1 for a buffer of indices, 0 for vertices and instances.
+    uint32_t index;
+} RuinBufferWrite3d;
+
+RUIN_STATIC_ASSERT(sizeof(RuinPass3d) == 32, RuinPass3d_is_32_bytes);
+RUIN_STATIC_ASSERT(sizeof(RuinCall3d) == 48, RuinCall3d_is_48_bytes);
+
+// Says whether the backend draws 3D views itself, which it doesn't to begin with. Turning it on or off writes every
+// buffer again under new ids: what the backend had is to be let go of.
+//
+// Safety:
+// `core` is null or a live core.
+RuinStatus ruin_core_set_draws_3d(RuinCore *core, bool draws);
+
+// The 3D views to draw again, and their count at `count`: none unless `ruin_core_set_draws_3d` said so. It works out
+// what the other functions here give, so call it first, after each change to the core and before
+// `ruin_core_texture_writes`, whose writes for these have no pixels then. Good until the next call that changes the
+// core, or of this function, as the others' are.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
+
+// The draws of all the passes `ruin_core_passes3d` gave, and their count at `count`.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
+
+// The uniforms those draws name, `RUIN_UNIFORMS3D_FLOATS` floats each, one after another, and the count of floats in all
+// at `count`.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const float *ruin_core_uniforms3d(RuinCore *core, size_t *count);
+
+// The bytes to copy into 3D views' buffers, in order, and how many writes there are at `count`.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const RuinBufferWrite3d *ruin_core_buffer_writes3d(RuinCore *core, size_t *count);
+
+// The ids of the buffers no 3D view draws with any more, and their count at `count`: let go of them once the frames that
+// drew with them are done. One may be an id the backend never made a buffer for.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const uint32_t *ruin_core_buffer_drops3d(RuinCore *core, size_t *count);
+
+// The shader that draws 3D views, in WGSL, whole. Valid for as long as the library is loaded, and NUL-terminated.
+RuinStr ruin_view3d_shader_wgsl(void);
+
+// The same in HLSL (`ruin_view3d.hlsl`), translated from the WGSL, so the two can't drift.
+RuinStr ruin_view3d_shader_hlsl(void);
 
 // shaders -------------------------------------------------------------------------------------------------------------
 //

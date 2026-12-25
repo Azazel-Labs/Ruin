@@ -57,6 +57,14 @@ It's the math the wgpu renderer runs, so the two can't drift. It compiles as HLS
 Slang. It reads its uniform through ruin_fx_globals, which the binding defines (ruin_fx_bindings.hlsl binds it
 as the wgpu renderer does). Enter it through ruin_fx_vertex and ruin_fx_fragment.";
 
+/// 3D views' shader, as HLSL.
+const VIEW3D: &str =
+    "Ruin's shader for 3D views, whole: written by ruin-capi-gen from crates/ruin/src/render/view3d.wgsl with
+naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
+
+ruin.h's \"3D views on the backend's GPU\" says how each pipeline draws with it. Its uniforms are at register b0, and
+its vertices' attributes have the semantics LOC0 to LOC9. Positions have +y up, as Direct3D, Metal and wgpu want.";
+
 /// What ruin-capi-gen writes for the crate at `crate_dir` (crates/ruin-capi): each file's path and contents,
 /// the header first.
 pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
@@ -80,6 +88,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         FX,
         "RUIN_FX_HLSL",
     )?;
+    let view3d = shaders::whole_hlsl(&read("ruin/src/render/view3d.wgsl")?, VIEW3D)?;
     let abi = abi::description(&crate_dir.join("src"))?;
     let csharp = csharp::bindings(&abi)?;
     let lua = lua::bindings(&abi)?;
@@ -89,6 +98,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         (crate_dir.join("include").join("ruin.abi.json"), abi.file()),
         (shaders.join("ruin_paint.hlsl"), paint),
         (shaders.join("ruin_fx.hlsl"), fx),
+        (shaders.join("ruin_view3d.hlsl"), view3d),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
         (crate_dir.join("bindings").join("lua").join("ruin_native.lua"), lua),
     ])

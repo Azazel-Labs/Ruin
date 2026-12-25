@@ -122,6 +122,9 @@ typedef struct RuinAtlasStats RuinAtlasStats;
 typedef struct RuinFrame RuinFrame;
 typedef struct RuinFrameRecorder RuinFrameRecorder;
 typedef struct RuinFrameInfo RuinFrameInfo;
+typedef struct RuinPass3d RuinPass3d;
+typedef struct RuinCall3d RuinCall3d;
+typedef struct RuinBufferWrite3d RuinBufferWrite3d;
 typedef struct RuinBrowser RuinBrowser;
 typedef uint32_t RuinRequestKind;
 typedef struct RuinRequest RuinRequest;
@@ -1251,6 +1254,44 @@ RuinStatus ruin_frame_info(const RuinFrame *frame, RuinFrameInfo *out);
 RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *recorder, RuinFrame *frame, bool full);
 RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 
+struct RuinPass3d {
+    uint64_t key;
+    uint32_t texture;
+    uint32_t width;
+    uint32_t height;
+    uint32_t samples;
+    uint32_t first_call;
+    uint32_t call_count;
+};
+struct RuinCall3d {
+    uint64_t vertex_offset;
+    uint64_t instance_offset;
+    uint32_t pipeline;
+    uint32_t uniforms;
+    uint32_t vertex_buffer;
+    uint32_t instance_buffer;
+    uint32_t instance_count;
+    uint32_t index_buffer;
+    uint32_t first_index;
+    uint32_t index_count;
+};
+struct RuinBufferWrite3d {
+    uint64_t size;
+    uint64_t offset;
+    const uint8_t *data;
+    size_t len;
+    uint32_t buffer;
+    uint32_t index;
+};
+RuinStatus ruin_core_set_draws_3d(RuinCore *core, bool draws);
+const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
+const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
+const float *ruin_core_uniforms3d(RuinCore *core, size_t *count);
+const RuinBufferWrite3d *ruin_core_buffer_writes3d(RuinCore *core, size_t *count);
+const uint32_t *ruin_core_buffer_drops3d(RuinCore *core, size_t *count);
+RuinStr ruin_view3d_shader_wgsl(void);
+RuinStr ruin_view3d_shader_hlsl(void);
+
 RuinStr ruin_shader_wgsl(void);
 RuinStr ruin_shader_wgsl_core(void);
 RuinStr ruin_shader_hlsl(void);
@@ -1711,6 +1752,15 @@ return {
     RUIN_SHAPE3D_CAPSULE = 11,
     RUIN_SHAPE3D_BLOCK = 12,
     RUIN_SHAPE3D_TEXT = 13,
+    RUIN_UNIFORMS3D_FLOATS = 40,
+    RUIN_PIPELINE3D_BLOCK = 0,
+    RUIN_PIPELINE3D_ROUND = 1,
+    RUIN_PIPELINE3D_MESH = 2,
+    RUIN_PIPELINE3D_FADED_BLOCK = 3,
+    RUIN_PIPELINE3D_FADED_ROUND = 4,
+    RUIN_PIPELINE3D_FADED_MESH = 5,
+    RUIN_PIPELINE3D_FLAT = 6,
+    RUIN_PIPELINE3D_HIDDEN = 7,
     RUIN_REQUEST_PAGE = 0,
     RUIN_REQUEST_STYLE_SHEET = 1,
     RUIN_REQUEST_IMAGE = 2,
@@ -1810,6 +1860,9 @@ return {
         RuinView = { 16, 16 },
         RuinAtlasStats = { 48, 48 },
         RuinFrameInfo = { 48, 48 },
+        RuinPass3d = { 32, 32 },
+        RuinCall3d = { 48, 48 },
+        RuinBufferWrite3d = { 40, 32 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
     },
