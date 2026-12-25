@@ -141,10 +141,7 @@ impl Document {
             return false;
         };
         n.state.set(state, on);
-        match self.tree.scroll_part_of(node) {
-            Some(owner) => self.queue_restyle(owner, false),
-            None => self.restyle_from(node, &[Feature::State]),
-        }
+        self.restyle_from(node, &[Feature::State]);
         true
     }
 

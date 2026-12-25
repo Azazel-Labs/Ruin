@@ -837,5 +837,30 @@ html { view-transition-name: none; }
 <div class="t" id="linked"><form id="far"></form><button form="far" data-size="60 40" data-color="c #00aa00"></button></div>
 <div class="t" id="sized"><i data-size="60 40" data-ink></i><input data-size="20 20"></div>
 <!-- dialogs, popovers and the parts of controls: end -->
+<!-- carousels: start -->
+<style>
+/* It starts at its second item, and smoke.rs presses the button to its right: the third shows, and there's no more. */
+#carousel { overflow: hidden; }
+#carousel .items { display: flex; width: 112px; height: 40px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-marker-group: after; }
+#carousel .items i { flex: none; width: 112px; height: 40px; scroll-snap-align: start; background: #f00; }
+#carousel .items .start { scroll-initial-target: nearest; }
+#carousel .items .last { background: #00aa00; }
+#carousel .items::scroll-button(right) { content: ""; position: absolute; left: 0; top: 40px; width: 112px; height: 20px; border: none; border-radius: 0; background: #f00; }
+#carousel .items::scroll-button(right):disabled { background: #0000ff; }
+#carousel .items::scroll-marker-group { position: absolute; left: 0; top: 64px; width: 112px; height: 28px; display: flex; gap: 4px; }
+#carousel .items i::scroll-marker { content: ""; width: 28px; height: 28px; background: #f00; }
+#carousel .items i::scroll-marker:target-before { background: #ffcc00; }
+#carousel .items i::scroll-marker:target-current { background: #00aa00; }
+/* #scroller (the snap tile) is a quarter of the way along its timeline: one trigger's range takes that in. */
+@keyframes trigger-go { from { background-color: #f00; } to { background-color: #00aa00; } }
+@keyframes trigger-wait { from { background-color: #0000ff; } to { background-color: #f00; } }
+#triggers { overflow: hidden; timeline-trigger: --trigger-in --scroll-anim-snap 20% 30%, --trigger-out --scroll-anim-snap 60% 80%; }
+#triggers i { height: 40px; background: #f00; animation: 0.1s linear both; }
+#triggers .go { animation-name: trigger-go; animation-trigger: --trigger-in play; }
+#triggers .wait { animation-name: trigger-wait; animation-trigger: --trigger-out play; }
+</style>
+<div class="t" id="carousel" data-color="56 20 #00aa00; 56 50 #0000ff; 14 78 #ffcc00; 46 78 #ffcc00; 78 78 #00aa00"><div class="items"><i></i><i class="start"></i><i class="last"></i></div></div>
+<div class="t" id="triggers"><i class="go" data-color="c #00aa00"></i><i class="wait" data-color="c #0000ff"></i></div>
+<!-- carousels: end -->
 </body>
 </html>

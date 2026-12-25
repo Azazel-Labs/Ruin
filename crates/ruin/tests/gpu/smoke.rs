@@ -464,6 +464,12 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         fail(format!("#scroller: a 30px wheel should snap to 48, it's at {sy}"));
     }
 
+    // A click on a carousel's ::scroll-button(right) goes on to the item after the one it starts at.
+    let carousel = doc.element_rect(id(doc, "carousel")).expect("drawn");
+    click(doc, (carousel.x + 56.0, carousel.y + 50.0));
+    t += 0.05;
+    tick(doc, t);
+
     // A wheel over a scroller whose background scrolls with its content (background-attachment: local).
     let local = id(doc, "bg-local");
     let (x, y) = center(doc, local);

@@ -392,6 +392,20 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
   `pad: 3 "0"` fills a number up to that many characters. Speech and newer draft styles remain missing. See [counters](counters.md).
+- **Carousels, tabs and menus without code:** a scroll container (`overflow: auto` or `scroll`) gets buttons and
+  markers from its style. `::scroll-button(up | right | down | left)`, the logical `block-start`, `block-end`,
+  `inline-start` and `inline-end`, or `*` for all four, makes a button where its `content` isn't `none`. It scrolls
+  most of a page, matches `:disabled` when there's nothing further that way, and stands before its scroll container
+  (`left`, `up`) or after it. An element's `::scroll-marker` is a link to it, gathered in the
+  `::scroll-marker-group` that its scroll container's `scroll-marker-group: before | after` makes, or
+  `scroll-marker-group: before tabs` for a tab list, where one marker takes Tab and the arrow keys move between them.
+  `:target-current`, `:target-before` and `:target-after` style the marker of what's scrolled to and those around it.
+  `scroll-target-group: auto` does the same for a menu of `<a href="#id">` links that the page wrote itself, and
+  `scroll-initial-target: nearest` starts a scroll container at an element. They take the mouse, touch, the keyboard
+  and a gamepad's d-pad like any button, and a screen reader reads them, by `content: "" / "The words it says"` where
+  a marker is only a dot. Buttons and markers are siblings of the scroll container, laid out where a flex, grid or
+  `position-anchor` puts them. Use `overflow: auto` with `scrollbar-width: none`, not `hidden`, which doesn't
+  scroll. See `examples/carousels.html`, which has no code at all.
 - **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
@@ -569,6 +583,16 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   itself (see the Status section of design.md). `animation-composition: add` and `accumulate` combine
   keyframes with the element's own value (colors, opacity, lengths, radii, clip shapes, transforms). See
   `crates/ruin/tests/gpu/smoke/everything.html`'s `scroll-anim` tiles.
+- **Animation triggers:** `animation-trigger: --shown play` keeps an animation waiting until its trigger says so.
+  An element with `timeline-trigger: --shown view()` is the trigger: it's active while the element is in its scroll
+  container's view, or with a `scroll()` or named timeline, while that's within a range
+  (`timeline-trigger-activation-range`, and `timeline-trigger-active-range` for where it stops being active, each with
+  `-start` and `-end`). A second action is what happens as it stops: `play-forwards play-backwards` turns the
+  animation round. The actions are `play`, `play-once`, `play-forwards`, `play-backwards`, `pause`, `reset`, `replay`
+  and `none`. Once started, an animation plays by the clock, so it costs what any animation does.
+  `trigger-scope` keeps names apart in repeated parts, as `timeline-scope` does. A trigger with no scroll container
+  around it counts as in view, so what waits for it still shows. Events that start animations (`event-trigger`) aren't
+  there yet. See the story and the challenges in `examples/carousels.html`.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,

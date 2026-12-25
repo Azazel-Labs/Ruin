@@ -1070,6 +1070,11 @@ impl Document {
     /// Records that `node` must be restyled at the next update, with its whole subtree when selectors test any
     /// of `features` from an ancestor's position.
     pub(crate) fn restyle_from(&mut self, node: NodeId, features: &[Feature]) {
+        // A scroll button, a marker or their group is styled with the element it's of, by that element's rules.
+        if let Some(owner) = self.tree.scroll_part_of(node) {
+            self.queue_restyle(owner, false);
+            return;
+        }
         if let Some(&f) = features.first() {
             self.history.cause(node, f.into());
         }
