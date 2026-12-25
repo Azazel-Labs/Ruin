@@ -382,3 +382,87 @@ fn it_wants_a_frame_only_while_asked() {
     both.until(|e| matches!(e, ViewerEvent::Captured { .. }).then_some(()));
     assert!(!both.device.wants_frame());
 }
+
+/// Bytes changed at random places, as many ways as there are `seeds`.
+fn spoiled(bytes: &[u8], seeds: u64) -> impl Iterator<Item = Vec<u8>> {
+    (1..=seeds).map(move |seed| {
+        let mut x = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x as usize
+        };
+        let mut b = bytes.to_vec();
+        for _ in 0..1 + next() % 3 {
+            let i = next() % b.len();
+            b[i] = next() as u8;
+        }
+        if next().is_multiple_of(4) {
+            b.truncate(next() % (b.len() + 1));
+        }
+        b
+    })
+}
+
+#[test]
+fn messages_that_make_no_sense_are_refused_not_choked_on() {
+    use super::message::{self, Ask, Tell};
+    let mut page = page();
+    page.update(VIEW);
+    let bar = page.element_by_id("bar").unwrap();
+    let list = page.current().unwrap().display_list.clone();
+    let costs = crate::render::FrameCosts::of_list(&list, page.engine_mut());
+    let report = crate::render::FrameReport::of(&page, &costs, false, 10);
+    let (lines, problems) = (crate::outline::outline(&page), vec!["error a: b".to_owned()]);
+    let details = crate::outline::details(&page, bar);
+    let told = [
+        message::frames(1, 1, 0, &[report]),
+        message::elements(2, 1, &lines, &problems, Some(bar)),
+        message::element(3, 1, Some(bar), &details),
+    ];
+    let mut wrong = 0;
+    for bytes in &told {
+        assert!(matches!(Tell::read(bytes), Ok((_, Some(_)))));
+        for b in spoiled(bytes, 3000) {
+            wrong += usize::from(Tell::read(&b).is_err());
+        }
+    }
+    assert!(wrong > 1000, "{wrong}");
+    let ask = Ask::Watch(Watch {
+        page: 1,
+        frames: true,
+        costs: 20,
+        elements: true,
+        element: Some(bar),
+    });
+    assert_eq!(Ask::read(&ask.write(7)).unwrap(), (7, Some(ask.clone())));
+    for b in spoiled(&ask.write(7), 3000) {
+        _ = Ask::read(&b);
+    }
+}
+
+/// A shape that isn't at any place, or is endless, can take forever to draw: the frame isn't taken.
+#[test]
+fn a_frame_with_shapes_of_no_size_is_refused() {
+    for (wrong, taken) in [
+        (200.0f32, true),
+        (f32::NAN, false),
+        (f32::INFINITY, false),
+        (-1e30, false),
+    ] {
+        let (a, b) = pipe();
+        let mut both = Both::new(a, b);
+        both.connect();
+        let mut capture = both.pages[0].1.capture_page(1.0).unwrap();
+        let fill = capture.list.list.cmds.iter_mut().find_map(|c| match c {
+            crate::paint::Cmd::Fill { shape, .. } => Some(shape),
+            _ => None,
+        });
+        fill.unwrap().rect.w = wrong;
+        let mut w = crate::paint::capture::Writer::new();
+        capture.write(&mut w);
+        let read = viewer::read_capture(crate::render::capture::CAPTURE_VERSION, &w.bytes);
+        assert_eq!(read.is_ok(), taken, "{wrong}: {:?}", read.err());
+    }
+}

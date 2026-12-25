@@ -19,6 +19,8 @@ const SEND: usize = 64 * 1024;
 /// otherwise is broken or means harm, and the frame's picture is made here.
 const MOST_SIDE: f32 = 32_768.0;
 const MOST_PIXELS: f32 = 134_217_728.0;
+/// The largest number a frame's shapes have, in its own pixels.
+const FURTHEST: f32 = 1e7;
 
 /// The computer's end of a [`Link`]: it asks the app at the other end about its pages, and hears what it answers.
 ///
@@ -260,13 +262,13 @@ impl Viewer {
 
 /// The frame in `bytes`: the page's side as the device sent it, and the renderer's made here, so that the device does
 /// no more than it has to.
-fn read_capture(version: u32, bytes: &[u8]) -> Result<FrameCapture, String> {
+pub(super) fn read_capture(version: u32, bytes: &[u8]) -> Result<FrameCapture, String> {
     if version != CAPTURE_VERSION {
         return Err(format!(
             "the device's Ruin captures frames in version {version} of their form; this one reads version {CAPTURE_VERSION}"
         ));
     }
-    let mut r = Reader::new(bytes);
+    let mut r = Reader::within(bytes, FURTHEST);
     let page = PageCapture::read(&mut r, &render_name).map_err(|e| format!("the frame can't be read: {e}"))?;
     if !r.done() {
         return Err("the frame can't be read: bytes past its end".to_owned());
@@ -277,5 +279,7 @@ fn read_capture(version: u32, bytes: &[u8]) -> Result<FrameCapture, String> {
     if !(w >= 0.0 && h >= 0.0 && w <= MOST_SIDE && h <= MOST_SIDE && w * h <= MOST_PIXELS) {
         return Err(format!("a frame of {w}x{h} pixels is more than is taken"));
     }
-    Ok(FrameCapture::of_page(page))
+    // What's in it was checked to be there, not to make sense together.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| FrameCapture::of_page(page)))
+        .map_err(|_| "the frame can't be drawn: its commands make no sense".to_owned())
 }
