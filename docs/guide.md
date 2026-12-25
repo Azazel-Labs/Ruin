@@ -444,10 +444,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
   (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
+  go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in): around a
+  float's whole box, or with `shape-outside` its shape, which is a circle, a polygon, a path, the box's rounded corners or
+  what's opaque of a gradient or an image, `shape-margin` away. Also `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
   and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
-  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
-  height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
+  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and  height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
   `scrollbar-color`); `Document::set_scrollbar_width` keeps room for classic ones beside `overflow: scroll`
@@ -496,7 +497,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or the content box (`content-box`, `fill-box`) of a box, and of an svg shape its own bounding box (`fill-box`),
   that grown by half its stroke (`stroke-box`) or its viewport (`view-box`, the default).
 - **Motion paths:** `offset-path` places a box along a `path()`, a `ray()` (an angle, a size keyword, `contain`,
-  `at <position>`), a basic shape (`circle()`, `ellipse()`, `inset()`, `polygon()`) or a `<coord-box>` of its
+  `at <position>`), a basic shape (`circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, `shape()`) or a `<coord-box>` of its
   containing block, `offset-distance` along it (closed paths wrap), turned by `offset-rotate` (`auto`, `reverse`,
   an angle, or both), its `offset-anchor` on the path, from `offset-position`; and the `offset` shorthand. The
   path's move goes after `translate`, `rotate` and `scale` and before `transform`, as in CSS. `offset-distance`
@@ -532,7 +533,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   records. The same properties animate with keyframes, including on `::before` and `::after`.
   Animated corners also update clipped images, border seam fills, host canvases and custom effects.
   A `clip-path` morphs into another of the same shape: `inset()`, `circle()`, `ellipse()`, a `polygon()` with as many
-  points, or a `path()` with the same commands. Any other pair switches halfway, in transitions only with
+  points, or a `path()` or `shape()` with the same commands (and one of these into the other). Any other pair switches halfway, in transitions only with
   `allow-discrete`.
   A `background-image` moves from one gradient to another of the same function with as many stops: its angle, center, size,
   stops and colors. Any other two images cross-fade, `none` included. Browsers switch gradients halfway instead, so a
@@ -720,8 +721,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and nested viewports, and the `svg` itself where none is. A shape with `pointer-events: none` lets the one
   under it be hit, a shape drawn through a `use` is hit as the `use`, and a shape whose `fill` and `stroke` are
   both `none` isn't hit. The [world map](../examples/map.html) picks its zones this way.
-- **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
-  `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
+- **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`,
+  `polygon()`, `path()`, `shape()` (a path whose lengths can be percentages and `calc()`) and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
   `examples/achievements.html`, whose badges morph between shapes.

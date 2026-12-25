@@ -100,6 +100,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ),
     ("journal.html", include_str!("../../../../../examples/journal.html")),
     ("newspaper.html", include_str!("../../../../../examples/newspaper.html")),
+    ("shapes.html", include_str!("../../../../../examples/shapes.html")),
     (
         "combat-text.html",
         include_str!("../../../../../examples/combat-text.html"),

@@ -22,7 +22,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
-- **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **Forms:** `field-sizing`, `::file-selector-button`, `::placeholder`, `::checkmark`, `::picker-icon`, `::picker()`
@@ -154,17 +153,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `min-intrinsic-sizing`: property
 - `min-size`: property
 - `size`: property
-
-### Shapes (8, 4 everywhere, 2 most, 0 half)
-
-- `shape-image-threshold`: property, **everywhere**
-- `shape-margin`: property, **everywhere**
-- `shape-outside`: property, **everywhere**
-- `xywh()`: function, **everywhere**
-- `rect()`: function, **most** (in all four, not yet Baseline)
-- `shape()`: function, **most** (in all four, not yet Baseline)
-- `shape-inside`: property
-- `shape-padding`: property
 
 ### Shadow (6, 4 everywhere, 0 most, 1 half)
 
@@ -866,6 +854,11 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `border-boundary`: property
 - `shape`: descriptor in @media
+
+### Shapes (2, 0 everywhere, 0 most, 0 half)
+
+- `shape-inside`: property
+- `shape-padding`: property
 
 ### Window management (2, 0 everywhere, 0 most, 0 half)
 
