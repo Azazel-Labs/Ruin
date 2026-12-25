@@ -1,6 +1,8 @@
 //! `writing-mode`, `text-orientation` and `text-combine-upright`: which way lines run and stack, and how
 //! characters stand in them.
 
+use super::{ComputedStyle, TextDirection};
+
 /// `writing-mode` (inherited): whether lines run across (horizontal) or down (vertical), and which way they stack.
 ///
 /// The inline axis is the one text runs along; the block axis the one lines and blocks stack along. In the
@@ -52,6 +54,17 @@ impl WritingMode {
             WritingMode::SidewaysLr => (3, if rtl { 0 } else { 2 }),
         };
         [block_start, (inline_start + 2) % 4, (block_start + 2) % 4, inline_start]
+    }
+}
+
+impl ComputedStyle {
+    /// The direction the box and its text go by: `direction`, but always `ltr` in vertical lines whose characters all
+    /// stand upright (CSS Writing Modes 5.1).
+    pub fn used_direction(&self) -> TextDirection {
+        let upright = self.text_orientation == TextOrientation::Upright
+            && self.writing_mode.is_vertical()
+            && !self.writing_mode.is_sideways();
+        if upright { TextDirection::Ltr } else { self.direction }
     }
 }
 

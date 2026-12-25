@@ -620,6 +620,7 @@ impl<M: Measure> View<'_, M> {
         axis: RequestedAxis,
         of: Option<f32>,
     ) -> LayoutOutput {
+        let room = self.line_room(k);
         let input = LayoutInput {
             run_mode: RunMode::ComputeSize,
             sizing_mode: SizingMode::ContentSize,
@@ -635,7 +636,7 @@ impl<M: Measure> View<'_, M> {
             },
             available_space: Size {
                 width: space,
-                height: AvailableSpace::MaxContent,
+                height: room,
             },
             vertical_margins_are_collapsible: Line::FALSE,
         };
@@ -905,8 +906,28 @@ impl<M: Measure> View<'_, M> {
             .sum()
     }
 
+    /// How much room there is down cell `k`. Its lines run down when it's vertical in a horizontal table, or across in a
+    /// vertical one, and are as long as the height it says it has.
+    fn line_room(&self, k: NodeId) -> AvailableSpace {
+        let style = self.boxes.style_at(k);
+        match asked(style.size.height) {
+            Asked::Px(h) if self.boxes.turned(k) => {
+                let calc = |v, b| self.boxes.resolve_calc(v, b);
+                let edges = if style.box_sizing == crate::flow::BoxSizing::ContentBox {
+                    (style.padding.resolve_or_zero(None, calc) + style.border.resolve_or_zero(None, calc))
+                        .vertical_axis_sum()
+                } else {
+                    0.0
+                };
+                AvailableSpace::Definite(h + edges)
+            }
+            _ => AvailableSpace::MaxContent,
+        }
+    }
+
     /// Lays cell `k` out `width` wide, and `height` tall if it's known.
     fn lay_out_cell(&mut self, k: NodeId, width: f32, height: Option<f32>, table: f32, definite: bool) -> LayoutOutput {
+        let room = self.line_room(k);
         let input = LayoutInput {
             run_mode: RunMode::PerformLayout,
             sizing_mode: SizingMode::ContentSize,
@@ -925,7 +946,7 @@ impl<M: Measure> View<'_, M> {
             },
             available_space: Size {
                 width: AvailableSpace::Definite(width),
-                height: AvailableSpace::MaxContent,
+                height: room,
             },
             vertical_margins_are_collapsible: Line::FALSE,
         };

@@ -647,6 +647,8 @@ impl<M: Measure> View<'_, M> {
             || style.overflow.y != crate::flow::Overflow::Visible
             || style.float != crate::flow::Float::None
             || self.boxes.ruby(k).is_some()
+            // A table's cells are side by side, and its borders and its rows' backgrounds are drawn as one.
+            || self.boxes.is_table(k)
             || self.boxes.multicol(k).is_some();
         if whole {
             out.push(top, bottom, avoid_from);

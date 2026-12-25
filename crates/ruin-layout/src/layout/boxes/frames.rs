@@ -16,6 +16,12 @@ impl Boxes {
         self.nodes[index(n)].frame
     }
 
+    /// Whether box `n`'s lines run across those of the box holding it.
+    pub(crate) fn turned(&self, n: NodeId) -> bool {
+        let node = &self.nodes[index(n)];
+        node.frame.vertical() != node.outer.vertical()
+    }
+
     /// Puts box `n` in frame `outer`, its holder's, laying its own content out in `frame`: its style, made on the
     /// page, is kept and turned into each (see [`Frame::style`]). A box already in them stays as it is. The
     /// document's box is in its own frame, the root element's.

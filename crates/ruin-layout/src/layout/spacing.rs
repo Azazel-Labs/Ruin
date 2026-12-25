@@ -8,7 +8,7 @@ use crate::text::{Justify, JustifyBy, LineAlign};
 /// How a block with `style` aligns its lines (`text-align`, `text-align-last` and `text-justify`), its sides
 /// resolved by its direction.
 pub(crate) fn line_align(style: &ComputedStyle) -> crate::text::TextAlign {
-    let rtl = style.direction == TextDirection::Rtl;
+    let rtl = style.used_direction() == TextDirection::Rtl;
     let (start, end) = if rtl {
         (LineAlign::Right, LineAlign::Left)
     } else {

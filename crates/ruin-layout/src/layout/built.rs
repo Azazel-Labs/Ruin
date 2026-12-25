@@ -148,6 +148,14 @@ impl Built {
             for i in 0..self.boxes.kids_of(n).len() {
                 let k = self.boxes.kids_of(n)[i];
                 let own = match self.boxes.kind(k) {
+                    // Rows, columns and groups of them go as their table does.
+                    _ if self
+                        .boxes
+                        .part(k)
+                        .is_some_and(crate::layout::boxes::Part::goes_as_its_table) =>
+                    {
+                        f
+                    }
                     Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
                     Kind::Text(_) | Kind::Document | Kind::Anon => f,
                 };
@@ -429,6 +437,7 @@ impl Built {
                     if info.marker_position != style.marker
                         || info
                             .flow
+                            .filter(|&t| !self.boxes.part(t).is_some_and(crate::layout::boxes::Part::goes_as_its_table))
                             .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
                         || (!self.vertical && style.writing_mode.is_vertical())
                         // In columns or not, its text is a leaf of its own or its child.

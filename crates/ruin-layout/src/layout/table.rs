@@ -87,6 +87,11 @@ impl Part {
         !matches!(self, Part::Caption | Part::Cell)
     }
 
+    /// Whether `writing-mode` doesn't apply to it: a row, a column or a group of either.
+    pub(crate) fn goes_as_its_table(self) -> bool {
+        !matches!(self, Part::Table | Part::Caption | Part::Cell)
+    }
+
     /// Whether `inner` may be right in it.
     fn takes(self, inner: Part) -> bool {
         match self {
@@ -163,7 +168,7 @@ impl Boxes {
 fn anonymous_style(part: Part, style: &ComputedStyle) -> crate::flow::Style {
     crate::flow::Style {
         display: crate::flow::Display::FlowRoot,
-        direction: match style.direction {
+        direction: match style.used_direction() {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
             TextDirection::Rtl => crate::flow::Direction::Rtl,
         },

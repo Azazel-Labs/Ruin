@@ -765,7 +765,7 @@ impl Builder<'_> {
                 )),
                 trim,
             },
-            base_rtl: style.direction == TextDirection::Rtl,
+            base_rtl: style.used_direction() == TextDirection::Rtl,
             max_lines: style.line_clamp,
             fit: text_fit(style),
         })
@@ -997,7 +997,7 @@ impl Builder<'_> {
             margin + style.border_px(i, &ctx) + padding
         };
         let (left, right) = (side(3), side(1));
-        if style.direction == TextDirection::Rtl {
+        if style.used_direction() == TextDirection::Rtl {
             [right, left]
         } else {
             [left, right]

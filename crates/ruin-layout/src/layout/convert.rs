@@ -440,7 +440,7 @@ impl Placement {
         }
         use crate::style::anchor::{AnchorProp, settle};
         let positioned = matches!(s.position, Position::Absolute | Position::Fixed);
-        let rtl = s.direction == TextDirection::Rtl;
+        let rtl = s.used_direction() == TextDirection::Rtl;
         let settled = |l: LengthAuto, prop, initial| match l {
             LengthAuto::Length(l) => settle(l, prop, positioned, rtl).map_or(initial, LengthAuto::Length),
             auto => auto,
@@ -529,7 +529,7 @@ pub(crate) fn style_to_flow(
             TextAlign::LegacyCenter => crate::flow::TextAlign::LegacyCenter,
             _ => crate::flow::TextAlign::Auto,
         },
-        direction: match s.direction {
+        direction: match s.used_direction() {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
             TextDirection::Rtl => crate::flow::Direction::Rtl,
         },

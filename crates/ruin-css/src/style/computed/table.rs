@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::ComputedStyle;
+use super::{ComputedStyle, Display, Float, Overflow};
 
 /// The table properties, together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -44,6 +44,24 @@ impl ComputedStyle {
         change(&mut t);
         if self.table() != &t {
             self.table_style = (t != TableStyle::default()).then(|| Arc::new(t));
+        }
+    }
+
+    /// Puts back what doesn't apply to a table or a part of one: size containment on any of them but a caption
+    /// (css-contain), and on rows, columns and groups of them the rest of `contain`, and `overflow` (CSS 2.2, 11.1.1).
+    pub(crate) fn leave_out_of_tables(&mut self) {
+        let table = self.display.inner() == Display::Table;
+        let part = self.display.is_table_part() && self.float == Float::None && !self.position.out_of_flow();
+        if !(table || part) || self.display == Display::TableCaption {
+            return;
+        }
+        self.contain.inline_size = false;
+        self.contain.block_size = false;
+        if part && self.display != Display::TableCell {
+            self.contain.layout = false;
+            self.contain.paint = false;
+            self.overflow_x = Overflow::Visible;
+            self.overflow_y = Overflow::Visible;
         }
     }
 
