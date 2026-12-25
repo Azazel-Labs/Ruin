@@ -11,6 +11,8 @@
 
 One candidate is under way at a time. When there's none, main's newest commit has passed CI and changes/ has a note no
 release had, that commit gets a "Release X.Y.Z" commit on top (scripts/changes.py), which goes to main and `next` at once.
+While work keeps landing, the newest commit is always still in CI: then it's enough that one since the last start has
+passed, as `next` runs CI too.
 From there the same commit moves on as each stage's checks pass, and is tagged and published after the last. What lands on
 main meanwhile waits and goes together in the next one. A candidate that fails stays where it is, and the next starts
 when main has something newer.
@@ -110,6 +112,12 @@ class GitHub:
             if out[workflow] == FAILED and workflow != MAIN[0] and runs[0]["run_attempt"] == 1 and retry.again(runs[0]["id"], self.look):
                 out[workflow] = RUNNING
         return out
+
+    def passed_since(self, old, new):
+        """Whether CI has passed on a commit of main between `old` and `new`."""
+        runs = self.api(f"actions/workflows/{MAIN[0]}/runs?branch={self.prefix}main&status=success&per_page=30")["workflow_runs"]
+        since = self.git("rev-list", "--max-count=100", new, *([f"^{old}"] if old else [])).split()
+        return any(r["head_sha"] in since for r in runs if r["event"] != "pull_request")
 
     def ended(self, run):
         """`run` as it ends, when only the job BACK is left of it, which may have started this step."""
@@ -340,7 +348,8 @@ def step(repo, say=print, reviewed=REVIEWED):
         return
     ci = together(repo.checks(MAIN, sha).values())
     # The release commit itself had its CI on `next`; any other commit's starts as it's pushed.
-    if ci != PASSED:
+    # While work keeps landing, the newest commit is always still in CI.
+    if ci != PASSED and (ci == FAILED or not repo.passed_since(repo.tip("next"), sha)):
         say(f"main is at {sha[:8]}, whose CI is {ci}: nothing starts until it has passed")
         return
     made = repo.cut(sha)

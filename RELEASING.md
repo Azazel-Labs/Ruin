@@ -67,7 +67,9 @@ python scripts/gauntlet.py
 
 When nothing is under way, main's newest commit has passed CI, and a note waits, it puts a "Release X.Y.Z" commit on
 top, with the version, the lock files and the changelog, and pushes that to `main` and `next`. What lands on main
-after that goes together in the next release. Only this workflow pushes to `next` and `release`.
+after that goes together in the next release. While work keeps landing, main's newest commit is always still in CI:
+then it's enough that one since the last start has passed, as `next` runs CI too. Only this workflow pushes to `next`
+and `release`.
 
 **When a check fails,** the release stays where it is. Fix it on main, with a note only if people would notice: when
 CI passes there, a new "Release X.Y.Z" commit starts from the first stage, with the same version, as the failed one

@@ -52,6 +52,13 @@ class Pretend:
     def checks(self, workflows, sha):
         return {w: self.runs.get((w, sha), MISSING) for w in workflows}
 
+    def passed_since(self, old, new):
+        while new and new != old:
+            if self.runs.get(("ci.yml", new)) == PASSED:
+                return True
+            new = self.behind.get(new)
+        return False
+
     def review(self, sha):
         return self.reviews.get(sha, MISSING)
 
@@ -119,6 +126,19 @@ class Steps(unittest.TestCase):
             repo = Pretend()
             repo.land("b", ci)
             self.assertEqual(repo.steps(), [])
+
+    def test_a_release_starts_while_work_keeps_landing(self):
+        for newest, starts in ((RUNNING, True), (MISSING, True), (FAILED, False)):
+            repo = Pretend()
+            repo.land("b")
+            repo.land("c", FAILED)
+            repo.land("d", newest)
+            self.assertEqual(repo.steps()[:1], ["main=release1 next=release1"] if starts else [], newest)
+        # What passed before the release that failed says nothing of what came after.
+        repo = self.started()
+        repo.ends("release1", FAILED, "nightly.yml")
+        repo.land("c", RUNNING)
+        self.assertEqual(repo.steps(), [])
 
     def test_a_commit_goes_all_the_way(self):
         repo = self.started()
