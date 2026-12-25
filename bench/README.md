@@ -69,7 +69,7 @@ needs CMake and a C++ compiler; ThorVG needs Meson, which it installs into `benc
 cloud's.
 
 Every release is measured and kept: see [history/README.md](history/README.md) and the
-[performance history page](https://azazel-labs.github.io/Ruin/history/).
+[performance history page](https://ruinui.dev/history/).
 
 ## Where a frame's time goes: `--stages`
 

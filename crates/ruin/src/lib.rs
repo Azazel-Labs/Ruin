@@ -6,7 +6,7 @@
 //! source span and usually a fix.
 //!
 //! The [guide](https://github.com/Azazel-Labs/Ruin/blob/main/docs/guide.md) has the rest. Coding agents: start at
-//! [llms.txt](https://azazel-labs.github.io/Ruin/llms.txt), an index of the documentation, the samples and the engine
+//! [llms.txt](https://ruinui.dev/llms.txt), an index of the documentation, the samples and the engine
 //! integrations. This crate's folder has a copy for its own version.
 //!
 //! What draws the page is yours to choose:

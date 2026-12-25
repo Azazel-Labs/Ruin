@@ -837,7 +837,7 @@ controls (one added, removed, made valid or invalid, disabled or retyped) restyl
 
 ### Compatibility reporting
 
-The [online CSS inventory](https://azazel-labs.github.io/Ruin/conform/#compatibility) joins
+The [online CSS inventory](https://ruinui.dev/conform/#compatibility) joins
 Ruin's property registry to a pinned W3C Webref inventory, so missing properties remain visible.
 It also lists selectors, at-rules, functions, descriptors and value grammars, with separate additions
 and behavior differences. See [the inventory maintenance guide](../conform/compatibility/README.md).

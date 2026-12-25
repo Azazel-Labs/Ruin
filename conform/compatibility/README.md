@@ -1,6 +1,6 @@
 # CSS compatibility inventory
 
-The [online report](https://azazel-labs.github.io/Ruin/conform/#compatibility)
+The [online report](https://ruinui.dev/conform/#compatibility)
 lists missing features as well as implemented subsets. Layout fixture pass rates
 are separate: they compare boxes, not CSS coverage, painting, text, or interaction.
 

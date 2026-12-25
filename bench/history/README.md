@@ -1,7 +1,7 @@
 # Performance history
 
 Every release of Ruin is measured by the bench on GitHub's runners, and the results are kept on the
-`bench-data` branch. The [history page](https://azazel-labs.github.io/Ruin/history/) charts them: each scene
+`bench-data` branch. The [history page](https://ruinui.dev/history/) charts them: each scene
 over versions, Ruin against Dear ImGui, egui, RmlUi and ThorVG, as ratios, times, allocations and memory, under a video
 of what every scene draws, so each number can be tied to the picture that cost it.
 

@@ -8,7 +8,7 @@
 // it publishes the site.
 //
 //   node scripts/web-input.mjs --site site       checks a site already exported (web-draws.mjs exports one)
-//   node scripts/web-input.mjs --url https://azazel-labs.github.io/Ruin/      checks a published one
+//   node scripts/web-input.mjs --url https://ruinui.dev/      checks a published one
 //
 // Ruin draws on the CPU here, as a runner has no GPU and input goes the same way whatever draws. --switch, on a machine
 // with a GPU, checks instead that a press and typing carry on as the GPU takes over from the CPU, which draws until the

@@ -14,7 +14,7 @@ body:
     attributes:
       label: The smallest page or code that shows it
       description: >-
-        Markup and CSS, Rust or C. Try it in the [playground](https://azazel-labs.github.io/Ruin/) if you can, and cut
+        Markup and CSS, Rust or C. Try it in the [playground](https://ruinui.dev/) if you can, and cut
         out everything it still happens without.
     validations:
       required: true

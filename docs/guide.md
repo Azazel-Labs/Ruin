@@ -157,7 +157,7 @@ Tick **System fonts** to have both draw with the fonts installed on your machine
 `ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html`, built with
 `cargo build --release -p ruin-web --target wasm32-unknown-unknown` and then
 `wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. That's the
-[published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
+[published playground](https://ruinui.dev/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside
 `index.html` too, by their names in `examples/`, and `ruin_host.js` fetches the ones a page names when it's shown,
@@ -290,7 +290,7 @@ API once the answer comes.
 ### In a headset
 
 The site has a page for WebXR headsets, `vr.html`: the samples on a panel in the room, drawn by Ruin and used with
-controllers, hands or a turn of the head. Open the [published one](https://azazel-labs.github.io/Ruin/vr.html) in the
+controllers, hands or a turn of the head. Open the [published one](https://ruinui.dev/vr.html) in the
 headset's browser and press Enter VR. Without a headset it shows the room in the window, with the mouse for a laser,
 and "No headset? Pretend one" loads Meta's emulator of a Quest 3. (`navigator.xr` needs HTTPS or localhost.)
 
@@ -2235,4 +2235,4 @@ section: `cargo test -p ruin-paint --lib coverage -- --nocapture`.
 numbers, a theme switch, a resize, a start and a grid of animated spinners) and measures each frame's CPU time, with its upload to the GPU
 done the same way for every library, its allocations and the bytes it hands the GPU. A start from nothing is held to a
 33 ms budget for its first frame rather than raced: an app starts once, and every frame after counts. The numbers come from CI runners, losses included: the README has the latest, and the
-[performance history](https://azazel-labs.github.io/Ruin/history/) every release on every runner.
+[performance history](https://ruinui.dev/history/) every release on every runner.

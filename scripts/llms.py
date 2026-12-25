@@ -13,7 +13,7 @@ import argparse, os, re, sys, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = "https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/"
 TREE = "https://github.com/Azazel-Labs/Ruin/tree/main/"
-SITE = "https://azazel-labs.github.io/Ruin/"
+SITE = "https://ruinui.dev/"
 DOCS = "https://docs.rs/ruin/latest/ruin/"
 VERSIONS = re.compile(r"(?<=^### Versions\n\n).*?(?=\n\n)", re.M | re.S)
 

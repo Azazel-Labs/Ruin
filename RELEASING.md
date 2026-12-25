@@ -109,7 +109,7 @@ The [Release workflow](.github/workflows/release.yml) publishes the tag the Gaun
 version's changelog section as its notes, and the crates. Then it installs Ruin from crates.io as the README says. If
 one of its jobs fails, run the failed jobs again: what's published already is left as it is. No built copies are
 attached, as Ruin is used from source. The [Bench](.github/workflows/bench.yml) then measures it for the [performance
-history](https://azazel-labs.github.io/Ruin/history/).
+history](https://ruinui.dev/history/).
 
 CHANGELOG.md holds the versions since 0.200. When it grows long, move a hundred versions to a file like
 [docs/changelog-0.1-0.199.md](docs/changelog-0.1-0.199.md), whose links are relative to `docs/`, and add it to the end

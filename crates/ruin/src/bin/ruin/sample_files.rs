@@ -66,7 +66,7 @@ pub fn file(name: &str) -> Result<&'static [u8], String> {
             return format!(
                 "`{name}` is one of the visual novel's pictures, which the `ruin` command from crates.io leaves out to \
                  keep its download small: build it from https://github.com/Azazel-Labs/Ruin, or open the playground at \
-                 https://azazel-labs.github.io/Ruin/"
+                 https://ruinui.dev/"
             );
         }
         let names: Vec<&str> = files().map(|(n, _)| *n).collect();
