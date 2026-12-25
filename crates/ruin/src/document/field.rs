@@ -17,9 +17,12 @@
 
 use std::ops::Range;
 
+use ruin_css::grapheme;
+
 use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
 use crate::layout::{LayoutResult, Rect};
 
+use crate::document::characters::{self, backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
 use crate::document::{Damage, Document, Frame, Splice};
@@ -253,69 +256,6 @@ impl Fields {
     }
 }
 
-/// The char boundary before `at` in `s` (0 at the start), and after it (the end at the end).
-fn prev(s: &str, at: usize) -> usize {
-    s[..at].char_indices().next_back().map_or(0, |(i, _)| i)
-}
-
-fn next(s: &str, at: usize) -> usize {
-    s[at..].chars().next().map_or(at, |c| at + c.len_utf8())
-}
-
-/// Whether `c` is part of a word, for moving and deleting by words.
-fn wordy(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// The start of the word before byte `at` of `s`: back over what isn't a word, then over the word.
-pub(crate) fn word_start(s: &str, at: usize) -> usize {
-    let mut chars = s[..at].char_indices().rev().peekable();
-    while chars.next_if(|&(_, c)| !wordy(c)).is_some() {}
-    let mut start = chars.peek().map_or(0, |&(i, c)| i + c.len_utf8());
-    for (i, c) in chars {
-        if !wordy(c) {
-            break;
-        }
-        start = i;
-    }
-    start
-}
-
-/// The end of the word after byte `at` of `s`: on over what isn't a word, then over the word.
-pub(crate) fn word_end(s: &str, at: usize) -> usize {
-    let mut chars = s[at..].char_indices().peekable();
-    while chars.next_if(|&(_, c)| !wordy(c)).is_some() {}
-    let mut end = chars.peek().map_or(s.len() - at, |&(i, _)| i);
-    for (i, c) in chars {
-        if !wordy(c) {
-            break;
-        }
-        end = i + c.len_utf8();
-    }
-    at + end
-}
-
-/// The word byte `at` of `s` is in or at an end of, or else the next one after it.
-pub(crate) fn word_at(s: &str, at: usize) -> Range<usize> {
-    let in_word = s[..at].chars().next_back().is_some_and(wordy) || s[at..].chars().next().is_some_and(wordy);
-    if !in_word {
-        let end = word_end(s, at);
-        return word_start(s, end)..end;
-    }
-    let before = s[..at].char_indices().rev().take_while(|&(_, c)| wordy(c)).last();
-    let after = s[at..].char_indices().take_while(|&(_, c)| wordy(c)).last();
-    before.map_or(at, |(i, _)| i)..after.map_or(at, |(i, c)| at + i + c.len_utf8())
-}
-
-/// `at`, moved back to a char boundary of `s` and into it.
-fn floor(s: &str, at: usize) -> usize {
-    let mut at = at.min(s.len());
-    while !s.is_char_boundary(at) {
-        at -= 1;
-    }
-    at
-}
-
 /// Where byte `at` of a text box's text is laid out, in pixels from the box's padding edge, and where its text
 /// ends; both where its first character would go when it has no text.
 fn text_x(frame: &Frame, inner: NodeId, at: usize) -> (f32, f32) {
@@ -349,16 +289,14 @@ fn text_at(layout: &LayoutResult, inner: NodeId, x: f32) -> usize {
     let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
         return 0;
     };
-    let p = &t.paragraph;
-    for line in &p.lines {
-        let shift = t.rect.x + t.shift(line) - left;
-        for g in &p.glyphs[line.glyphs.clone()] {
-            if x < g.x + shift + 0.5 * g.advance {
-                return g.cluster as usize;
-            }
-        }
-    }
-    t.content.text.len()
+    let (p, text) = (&t.paragraph, &t.content.text);
+    p.lines
+        .iter()
+        .find_map(|line| {
+            let shift = t.rect.x + t.shift(line) - left;
+            characters::nearest(&p.glyphs[line.glyphs.clone()], text, x - shift)
+        })
+        .unwrap_or(text.len())
 }
 
 /// HTML's other input types, which are text fields here until they're built.
@@ -541,7 +479,7 @@ impl Document {
         if let Some(p) = placeholder {
             shown.push_str(p);
         } else if f.password {
-            shown.extend(f.value.chars().map(|_| DOT));
+            shown.extend(grapheme::all(&f.value).map(|_| DOT));
         } else if composing {
             let at = f.preedit.at;
             shown.push_str(&f.value[..at]);
@@ -561,7 +499,7 @@ impl Document {
         if f.value.is_empty() {
             0
         } else if f.password {
-            f.value[..at].chars().count() * DOT.len_utf8()
+            grapheme::count(&f.value[..at]) * DOT.len_utf8()
         } else if f.preedit.user.is_some() && at > f.preedit.at {
             at + f.preedit.text.len()
         } else {
@@ -576,11 +514,11 @@ impl Document {
             0
         } else if f.password {
             let n = at / DOT.len_utf8();
-            f.value.char_indices().nth(n).map_or(f.value.len(), |(i, _)| i)
+            grapheme::all(&f.value).take(n).map(str::len).sum()
         } else if p.user.is_some() && at > p.at {
-            floor(&f.value, at.saturating_sub(p.text.len()).max(p.at))
+            grapheme::floor(&f.value, at.saturating_sub(p.text.len()).max(p.at))
         } else {
-            floor(&f.value, at)
+            grapheme::floor(&f.value, at)
         }
     }
 
@@ -1006,9 +944,9 @@ impl Document {
         let at = if !r.is_empty() {
             r
         } else if back {
-            prev(v, e.caret)..e.caret
+            backspace(v, e.caret)..e.caret
         } else {
-            e.caret..next(v, e.caret)
+            e.caret..grapheme::next(v, e.caret)
         };
         if self.replace(user, at, "") {
             KeyOutcome::Edited(field)

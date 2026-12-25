@@ -19,3 +19,6 @@ inspect = []
 
 [lints]
 workspace = true
+
+[dependencies]
+unicode-segmentation.workspace = true

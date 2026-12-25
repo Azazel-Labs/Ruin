@@ -7,5 +7,7 @@
 
 pub mod dom;
 #[doc(hidden)]
+pub mod grapheme;
+#[doc(hidden)]
 pub mod hash;
 pub mod style;

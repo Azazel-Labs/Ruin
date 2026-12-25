@@ -2756,7 +2756,7 @@ Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, grapheme-aware editing, live-region announcements and
+splices, counter-style padding and image symbols, live-region announcements and
 `aria-owns` in the accessibility tree, screen readers on the web renderer and in the C API, and mobile/console
 hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
@@ -2794,7 +2794,7 @@ The new browser capture checks 5,066 strings: 4,744 match Chrome exactly, while 
 ranges, square glyph choice and RTL disclosure string differences. A separate five-case capture documents
 Chrome's pinned built-in aliases/fallbacks versus Ruin's live standard definition graph. No font geometry is
 inferred from these strings. [Predefined counter styles](predefined-counters.md) lists ranges and evidence.
-Padding requires shared grapheme segmentation; speech descriptors, image symbols, newer draft names and the
+Padding can use the shared grapheme segmentation (`ruin_css::grapheme`) but isn't built; speech descriptors, image symbols, newer draft names and the
 broader ready-made style collection remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
 
 ### Counters
@@ -2847,8 +2847,8 @@ Glyphux already supplies Unicode bidi analysis and visual reordering, including 
 Ruin passes the containing block's CSS `direction` (including inherited `dir="ltr|rtl"`) as the paragraph base.
 Physical text alignment is resolved separately, and direction participates in shaping cache identity and worker
 inputs. This follows [CSS Writing Modes paragraph direction](https://www.w3.org/TR/css-writing-modes-3/#direction).
-CSS `unicode-bidi`, `dir="auto"`, bidi-aware ellipsis/editing, locale-aware casing and
-grapheme-aware editing remain separate gaps. Translation lookup alone does not close these rendering and
+CSS `unicode-bidi`, `dir="auto"`, bidi-aware ellipsis/editing, and
+locale-aware casing remain separate gaps. Translation lookup alone does not close these rendering and
 input requirements.
 
 ## Status
@@ -3086,7 +3086,8 @@ differences, not a claim of complete browser compatibility. The
   italic. A face stays in the text engine once loaded, even when its sheet is removed or its `@media` stops
   matching, and `@media` around the rule doesn't keep it from loading.
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
-  controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
+  controls exist. The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
+  one, as Chrome's does. Specialized browser validation/input types
   are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
   collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.

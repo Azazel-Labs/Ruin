@@ -2,7 +2,10 @@
 //! the character a point lands on, and the lines' starts and ends. A text ending in a line break has one more,
 //! empty line under its last, where a caret after the break goes.
 
+use ruin_css::grapheme;
+
 use crate::document::Frame;
+use crate::document::characters::nearest;
 use crate::dom::NodeId;
 use crate::layout::TextLayout;
 use crate::style::computed::{TextAlign, TextDirection};
@@ -148,14 +151,8 @@ impl<'a> Rows<'a> {
     pub fn byte_in_row(&self, i: usize, x: f32) -> usize {
         let (shift, glyphs) = self.glyphs(i);
         let end = self.row_end(i);
-        for g in glyphs {
-            let c = g.cluster as usize;
-            if c >= end {
-                break;
-            }
-            if x < g.x + shift + 0.5 * g.advance {
-                return c;
-            }
+        if let Some(c) = nearest(glyphs, self.shown, x - shift).filter(|&c| c < end) {
+            return c;
         }
         end.max(self.get(i).start)
     }
@@ -166,8 +163,7 @@ impl<'a> Rows<'a> {
             return self.shown.len();
         }
         let (start, next) = (self.get(i).start, self.get(i + 1).start);
-        let back = self.shown[..next].char_indices().next_back().map_or(next, |(b, _)| b);
-        back.max(start)
+        grapheme::prev(self.shown, next).max(start)
     }
 
     /// Line `i`'s glyphs, and how far to move them right to have them from the box's padding edge; none on the

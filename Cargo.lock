@@ -3092,6 +3092,9 @@ dependencies = [
 [[package]]
 name = "ruin-css"
 version = "0.219.0"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "ruin-layout"
