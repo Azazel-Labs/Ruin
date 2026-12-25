@@ -1,6 +1,6 @@
 //! A page's touch controls from C: the gamepad they make, looking around, events, and a player's own places for them.
 #![allow(unsafe_code)]
-use ruin_capi::{document::*, ffi::*, input::*, touch::*};
+use ruin_capi::{document::*, ffi::*, input::*, pads::*, touch::*};
 
 const PAGE: &std::ffi::CStr = c"<body style='margin:0'>
     <div id=stick touch-control=left-stick touch-dead-zone=0 style='position:absolute;left:0;top:100px;width:100px;height:100px'></div>
@@ -33,7 +33,9 @@ fn touch_controls_are_a_gamepad_and_events() {
         let node = |id: &std::ffi::CStr| ruin_document_element(doc, id.as_ptr(), RUIN_NUL);
         finger(doc, 1, RUIN_PHASE_DOWN, 100.0, 300.0);
         finger(doc, 1, RUIN_PHASE_MOVE, 100.0, 250.0);
+        assert!(!ruin_document_take_touch_tick(doc));
         finger(doc, 2, RUIN_PHASE_DOWN, 350.0, 250.0);
+        assert!(ruin_document_take_touch_tick(doc) && !ruin_document_take_touch_tick(doc));
         let mut pad = RuinTouchPad::default();
         assert!(ruin_document_touch_pad(doc, 1, &mut pad));
         assert_eq!((pad.buttons, pad.left_x, pad.left_y), (1, 0.0, -0.5));
@@ -54,6 +56,15 @@ fn touch_controls_are_a_gamepad_and_events() {
         assert_eq!((dx, dy), (20.0, -10.0));
         assert!(ruin_document_take_look(doc, 1, &mut dx, &mut dy));
         assert_eq!((dx, dy), (0.0, 0.0));
+
+        for id in 1..=3 {
+            finger(doc, id, RUIN_PHASE_UP, 0.0, 0.0);
+        }
+        assert!(!ruin_document_touch_away(doc));
+        assert_eq!(ruin_document_set_playing_with(doc, 1, RUIN_PAD_XBOX), RUIN_OK);
+        assert!(ruin_document_touch_away(doc));
+        finger(doc, 1, RUIN_PHASE_DOWN, 100.0, 300.0);
+        assert!(!ruin_document_touch_away(doc));
         ruin_document_free(doc);
     }
 }

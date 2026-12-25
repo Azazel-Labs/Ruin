@@ -6860,6 +6860,29 @@ namespace Ruin
         public static extern bool ruin_document_take_touch_event(RuinDocument* doc, RuinTouchEvent* @out);
 
         /// <summary>
+        /// Whether a finger pressed a touch control since this was last asked: a button, a d-pad's direction, or a stick far
+        /// enough up to lock. For the phone's motor to tick then.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_take_touch_tick(RuinDocument* doc);
+
+        /// <summary>
+        /// Whether the players left the touch controls for a gamepad or the keyboard, by the input the page got or what the
+        /// host said (ruin_document_set_playing_with): the page's root matches `:state(touch-away)`, and `ruin:touch` doesn't
+        /// show the controls, until a finger touches the page again.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_touch_away(RuinDocument* doc);
+
+        /// <summary>
         /// Lets the players move and resize the touch controls that have an `id`, or stops it: while it's on, a finger drags a
         /// control, a second one resizes it, and none of them plays.
         ///

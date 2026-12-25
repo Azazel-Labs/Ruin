@@ -11,6 +11,7 @@
 //!
 //! docs/touch-controls.md has the attributes.
 
+mod away;
 mod places;
 mod spec;
 #[cfg(test)]
@@ -49,6 +50,8 @@ const SPEED_WINDOW: f64 = 0.1;
 const DPAD_DEAD: f32 = 0.2;
 /// A diagonal of a d-pad starts this far along the lesser way: the sine of 22.5 degrees, so that all eight are as wide.
 const DIAGONAL: f32 = 0.382_683_43;
+/// How far from its middle a finger takes a `touch-lock` stick for it to stay, in the stick's own ways to its edge.
+const LOCK: f32 = 1.6;
 /// How many events wait for a host that doesn't take them; past it, the oldest go.
 const QUEUED: usize = 256;
 
@@ -90,6 +93,20 @@ impl TouchPad {
     /// The left stick's axes and then the right's, x before y.
     pub fn axes(&self) -> [f32; 4] {
         self.axes
+    }
+
+    /// This and `other` as one: what either holds, and of each stick's axes the one further out. For the controls of
+    /// several pages, or a gamepad's beside them.
+    #[must_use]
+    pub fn with(&self, other: &TouchPad) -> TouchPad {
+        let further = |k: usize| {
+            let (a, b) = (self.axes[k], other.axes[k]);
+            if b.abs() > a.abs() { b } else { a }
+        };
+        TouchPad {
+            buttons: self.buttons | other.buttons,
+            axes: [0, 1, 2, 3].map(further),
+        }
     }
 
     /// What changed from `before` to this, as a gamepad's events tell it: buttons let go, buttons pressed, sticks.
@@ -176,6 +193,11 @@ struct Finger {
     drawn: (f32, f32),
     value: (f32, f32),
     full: bool,
+    /// The stick's middle as the finger went down, and whether it's far enough over that to lock.
+    began_at: (f32, f32),
+    locks: bool,
+    /// Whether it lifted, and what it held stays held: a `touch-lock` stick.
+    locked: bool,
     /// A d-pad's directions.
     directions: u8,
     /// Its last places, with their times.
@@ -220,6 +242,8 @@ pub(crate) struct TouchControls {
     pads: [TouchPad; USERS as usize],
     look: [(f32, f32); USERS as usize],
     events: VecDeque<TouchEvent>,
+    /// Whether something was pressed that a phone's motor would answer: see [`Document::take_touch_tick`].
+    tick: bool,
     glides: Vec<Glide>,
     tapped: Option<Tapped>,
     /// What the controls that aren't at rest show, for the cascade.
@@ -273,7 +297,7 @@ impl TouchControls {
 
 impl Finger {
     fn is(&self, by: User, p: &Pointer) -> bool {
-        self.by == by && self.pointer.same(p)
+        self.by == by && !self.locked && self.pointer.same(p)
     }
 
     /// Whether it's a long press if it lies there longer.
@@ -303,13 +327,13 @@ impl Finger {
     }
 }
 
-/// `raw` (the edge at 1) past a dead zone, from 0 at the zone's edge to 1 at the stick's.
-fn past_dead_zone(raw: (f32, f32), zone: f32) -> (f32, f32) {
+/// `raw` (the edge at 1) past a dead zone, from 0 at the zone's edge to 1 at the stick's, along `curve`.
+fn past_dead_zone(raw: (f32, f32), zone: f32, curve: f32) -> (f32, f32) {
     let far = raw.0.hypot(raw.1);
     if far <= zone || far <= f32::EPSILON {
         return (0.0, 0.0);
     }
-    let by = ((far - zone) / (1.0 - zone)).min(1.0) / far;
+    let by = ((far - zone) / (1.0 - zone)).min(1.0).powf(curve) / far;
     ((raw.0 * by).clamp(-1.0, 1.0), (raw.1 * by).clamp(-1.0, 1.0))
 }
 
@@ -368,6 +392,13 @@ impl Document {
     /// kept across updates, for one reader. Past 256 untaken, the oldest go.
     pub fn take_touch_event(&mut self) -> Option<TouchEvent> {
         self.input.touch.events.pop_front()
+    }
+
+    /// Whether a finger pressed something since this was last asked: a button, a d-pad's direction, or a stick far
+    /// enough up to lock. A host with a phone's motor ticks it then, once however many went down; Ruin's window does so
+    /// by itself ([`Options::touch_haptics`](crate::window::Options::touch_haptics)).
+    pub fn take_touch_tick(&mut self) -> bool {
+        std::mem::take(&mut self.input.touch.tick)
     }
 
     /// Whether `node` is held: a finger is on it, or it's a `touch-toggle` tapped on. For a control of the game's own
@@ -530,11 +561,22 @@ impl Document {
         if !self.player_may_reach(acting, node) {
             return None;
         }
+        if p.kind != PointerKind::Mouse {
+            let button = Button::Primary;
+            self.track_playing(by, &Input::PointerDown { pointer: p, button });
+        } else if self.touch_away() {
+            // The mouse of who plays with the keyboard is the page's: they don't see a control there.
+            return None;
+        }
         // The up of the last one was lost.
         if let Some(i) = self.finger(by, &p) {
             self.touch_control_up(i, false);
         }
         let stick = |f: &Finger| f.node == node && matches!(f.spec.motion, Motion::Stick(..) | Motion::Dpad);
+        if let Some(i) = self.input.touch.fingers.iter().position(|f| stick(f) && f.locked) {
+            // A thumb back on a stick that stayed takes it over.
+            self.touch_control_up(i, false);
+        }
         if self.input.touch.fingers.iter().any(stick) {
             // The stick has its finger: another on it does nothing, and is nobody else's either.
             return Some(Response::over(true));
@@ -545,6 +587,7 @@ impl Document {
             .then(|| self.tree.ancestors(node).find(|&a| self.attr(a, spec::SLIDE).is_some()))
             .flatten();
         let toggles = spec.toggle;
+        self.input.touch.tick |= spec.button;
         let mut finger = Finger {
             by,
             pointer: p,
@@ -565,6 +608,9 @@ impl Document {
             drawn: (0.0, 0.0),
             value: (0.0, 0.0),
             full: false,
+            began_at: (0.0, 0.0),
+            locks: false,
+            locked: false,
             directions: 0,
             trail: [(0.0, 0.0, 0.0); 8],
             trailed: 0,
@@ -584,6 +630,7 @@ impl Document {
             } else {
                 at
             };
+            finger.began_at = finger.origin;
         }
         // A second finger on an area makes a gesture of the two.
         for f in &mut self.input.touch.fingers {
@@ -655,7 +702,10 @@ impl Document {
             let f = &mut self.input.touch.fingers[i];
             (f.origin, f.full) = (origin, full);
             f.drawn = raw;
-            f.value = past_dead_zone(raw, spec.dead_zone);
+            f.value = past_dead_zone(raw, spec.dead_zone, spec.curve);
+            // From where the thumb landed: one that pulls the stick along is never far from its middle.
+            let up = from(f.began_at);
+            f.locks = spec.lock && spec.along[1] && -up.1 >= LOCK && -up.1 > up.0.abs();
         }
         let f = &self.input.touch.fingers[i];
         let shown = [f.drawn.0, f.drawn.1, f.origin.0 - w / 2.0, f.origin.1 - h / 2.0];
@@ -712,6 +762,18 @@ impl Document {
 
     /// Finger `i` lifts, or (not `lifted`) is taken away: then it was no tap.
     fn touch_control_up(&mut self, i: usize, lifted: bool) {
+        let f = &mut self.input.touch.fingers[i];
+        if lifted && f.locks {
+            (f.locked, f.still) = (true, false);
+            (f.drawn, f.value, f.full) = ((0.0, -1.0), (0.0, -1.0), true);
+            let (node, origin) = (f.node, f.origin);
+            if let Some((w, h)) = self.touch_box(node) {
+                let shown = [0.0, -1.0, origin.0 - w / 2.0, origin.1 - h / 2.0];
+                self.input.touch.show(node, shown);
+            }
+            self.settle_touch_controls();
+            return;
+        }
         let f = self.input.touch.fingers.remove(i);
         let at = (f.pointer.x, f.pointer.y);
         let time = self.event_time(&f.pointer);
@@ -800,19 +862,19 @@ impl Document {
             hold(n, user);
         }
         // Each control's own look.
-        let states: Vec<(NodeId, u8, bool)> = touch
+        let states: Vec<(NodeId, u8, [bool; 3])> = touch
             .fingers
             .iter()
             .filter(|f| matches!(f.spec.motion, Motion::Stick(..) | Motion::Dpad))
-            .map(|f| (f.node, f.directions, f.full))
+            .map(|f| (f.node, f.directions, [f.full, f.locks && !f.locked, f.locked]))
             .collect();
-        for (node, directions, full) in states {
-            self.touch_states(node, directions, full);
+        for (node, directions, stick) in states {
+            self.touch_states(node, directions, stick);
         }
         let before = std::mem::replace(&mut self.input.touch.held, held.clone());
         for &(n, user) in &before {
             if !held.iter().any(|h| h.0 == n) {
-                self.touch_states(n, 0, false);
+                self.touch_states(n, 0, [false; 3]);
                 self.set_state(n, ElementState::ACTIVE, false);
                 self.input.touch.push(user, n, TouchEventKind::Up);
             }
@@ -825,6 +887,7 @@ impl Document {
         }
         for user in User::ALL {
             let old = std::mem::replace(&mut self.input.touch.pads[user.index()], pads[user.index()]);
+            self.input.touch.tick |= pads[user.index()].buttons & !old.buttons != 0;
             for change in pads[user.index()].since(&old) {
                 let TouchPadChange::Button { button, down } = change else {
                     continue;
@@ -842,11 +905,15 @@ impl Document {
         }
     }
 
-    fn touch_states(&mut self, node: NodeId, directions: u8, full: bool) {
+    /// Shows the ways a d-pad is held, and whether a stick is at its edge, where it would lock, and locked.
+    fn touch_states(&mut self, node: NodeId, directions: u8, stick: [bool; 3]) {
         for (d, state, _) in DIRECTIONS {
             self.set_custom_state(node, state, directions & d != 0);
         }
-        self.set_custom_state(node, "full", full);
+        for (state, on) in ["full", "lock", "locked"].into_iter().zip(stick) {
+            let news = self.set_custom_state(node, state, on);
+            self.input.touch.tick |= news && on && state == "lock";
+        }
     }
 
     /// Glides sticks let go back to their middles, and tells of fingers that lay still long enough, at `now`.

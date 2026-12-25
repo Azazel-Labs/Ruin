@@ -51,6 +51,11 @@
 :where([touch-control~="left-stick"], [touch-control~="right-stick"]):active::after { opacity: 1 }
 :where([touch-control]:state(full))::before { border-color: var(--touch-ink); box-shadow: 0 0 0 6px rgb(255 255 255 / 18%) }
 
+/* Far enough up to stay when it's let go of, and staying. */
+:where([touch-control]:state(lock), [touch-control]:state(locked))::before {
+  border-color: var(--touch-ink); box-shadow: 0 0 0 12px rgb(255 255 255 / 26%);
+}
+
 /* A d-pad: a cross whose arms light by the way it's held, and an arrow on each. */
 :where([touch-control~="dpad"]) { --up: transparent; --down: transparent; --left: transparent; --right: transparent }
 :where([touch-control~="dpad"]:state(up)) { --up: var(--touch-lit) }
@@ -80,6 +85,10 @@
 
 /* While players move the controls about. */
 :where([touch-control]:state(editing)) { outline: 2px dashed var(--touch-edge); outline-offset: 4px }
+
+/* A player who picked up a gamepad or a keyboard has the screen to themselves, until they touch it again: then what
+   they touched works at once, and shows. */
+:where(:root:state(touch-away) [touch-control]:not(:state(editing))) { opacity: 0; transition: opacity 200ms }
 
 /* What can't be used now isn't there to be missed. */
 :where([touch-control][disabled]) { opacity: 0.35 }
