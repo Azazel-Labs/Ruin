@@ -196,8 +196,10 @@ fn the_fill_the_window_is_cleared_to_costs_nothing() {
             .count(),
         1
     );
-    // A background short of the window's bottom is drawn.
-    let short = html.replace("min-height: 100vh", "height: 200px");
+    // A background short of the window's bottom is drawn. A body's would fill the window however tall the body is.
+    let short = html
+        .replace("min-height: 100vh", "height: 200px")
+        .replace("body", "main");
     let capture = capture_after(&short, 1, |_, _| {});
     assert!(capture.table.draws.iter().all(|d| d.left_out != LeftOut::Cleared));
 }

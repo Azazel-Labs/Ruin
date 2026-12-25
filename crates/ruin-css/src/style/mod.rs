@@ -101,7 +101,7 @@ img[src^="pad:"] { display: inline; height: 1.5em; vertical-align: middle }
 button {
   display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center;
   padding: 1px 6px; border: 1px solid #767676; border-radius: 3px; background-color: #efefef;
-  font-size: 13.333px; cursor: default;
+  color: #000; font-size: 13.333px; cursor: default;
 }
 button:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 a[href] { color: #0000ee; text-decoration: underline }

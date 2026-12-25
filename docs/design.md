@@ -2919,7 +2919,10 @@ differences, not a claim of complete browser compatibility. The
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
   no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds.
-- **Defaults:** fragments do not acquire a body or its margin. Images, SVG, Lottie and canvas default to block
+- **Defaults:** fragments do not acquire a body or its margin, nor a body with no `html` tag an `html` element: its
+  background fills the page as a browser's does, but `:root` is the body, and `rem` its font size. Buttons, fields and
+  selects take the page's font family, weight, style, spacing, `text-transform` and `text-shadow`, and buttons its
+  `line-height`, which a browser's reset; their text is black and 13.333px, as a browser's is. Images, SVG, Lottie and canvas default to block
   display; use inline display to put replaced content in text. Canvas defaults to 300×150 and uses CSS sizing,
   not HTML canvas width/height attributes. Buttons, fields, textareas, selects and sliders are inline boxes, as in
   browsers.
