@@ -418,8 +418,6 @@ static PHANTOM: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("visibility", "
 static HIDDEN: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("display", "none")]));
 static IDENTIFIER: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("text-transform", "math-auto")]));
 static COMPACT: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("math-style", "compact")]));
-// MathML Core's is `0.5ex 0.4em`. Ruin's `ex` is half an em whatever the font, so this is what half of one is in STIX
-// Two Math.
-static CELL: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("text-align", "center"), ("padding", "0.2365em 0.4em")]));
+static CELL: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("text-align", "center"), ("padding", "0.5ex 0.4em")]));
 static FRACTION: LazyLock<Vec<Decl>> = LazyLock::new(|| parsed(&[("padding-inline", "1px")]));
 static INHERITED: LazyLock<Vec<Decl>> = LazyLock::new(|| vec![Decl::Wide("font-size", props::CssWide::Inherit)]);

@@ -25,6 +25,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         contain,
         container,
         cq,
+        measured,
         overflow_x,
         overflow_y,
         text_overflow,
@@ -196,6 +197,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *contain == b.contain
         && *container == b.container
         && *cq == b.cq
+        && *measured == b.measured
         && *overflow_x == b.overflow_x
         && *overflow_y == b.overflow_y
         && *text_overflow == b.text_overflow

@@ -20,8 +20,11 @@ fn examples_match_the_cpu_reference() {
         .collect();
     pages.sort();
     assert!(!pages.is_empty());
+    // Every page is drawn, whichever differ.
+    let mut differ = Vec::new();
     for page in pages {
         let name = page.file_stem().unwrap().to_string_lossy().into_owned();
+        let max_off = if name == "blend" { MAX_OFF_BLEND } else { MAX_OFF };
         let mut doc = Document::open(&page).unwrap();
         // The radial sample's layout, as the playground defines it.
         doc.define_layout("radial", ruin::layout::custom::Radial);
@@ -32,9 +35,16 @@ fn examples_match_the_cpu_reference() {
         };
         // Each document numbers its fonts afresh, so one's font may be another's number.
         gpu.renderer.forget_glyphs();
-        compare(&name, &mut doc, &mut gpu, viewport, 1.0);
-        compare(&name, &mut doc, &mut gpu, viewport, 2.0);
+        for scale in [1.0, 2.0] {
+            let same = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                compare_within(&name, &mut doc, &mut gpu, viewport, scale, max_off);
+            }));
+            if same.is_err() {
+                differ.push(format!("{name} @{scale}x"));
+            }
+        }
     }
+    assert!(differ.is_empty(), "differ from the CPU reference: {differ:?}");
 }
 
 pub(crate) const FEATURES: &str = r#"<html><head><style>

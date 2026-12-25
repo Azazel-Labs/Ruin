@@ -26,6 +26,9 @@ use crate::VIEWPORT;
 /// The commit of web-platform-tests that `wpt/passing.txt` is for.
 const REVISION: &str = include_str!("../wpt/revision.txt");
 
+/// The row of every test, whatever part of CSS it's about.
+const ALL: &str = "(all)";
+
 /// Longer than this and a test is given up on.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -38,20 +41,54 @@ const BROWSER_CSS: &str = "html { font-family: serif } img, svg, canvas { displa
      center, details, dialog, dir, fieldset, hgroup, legend, listing, menu, plaintext, search, summary, xmp { display: block }";
 
 /// Families the built-in font stands for, added as faces of [`whole_font`].
-const FAMILIES: [&str; 6] = ["serif", "sans-serif", "monospace", "system-ui", "arial", "helvetica"];
+const FAMILIES: [&str; 5] = ["serif", "sans-serif", "system-ui", "arial", "helvetica"];
+/// Those that [`monospaced`] stands for.
+const MONOSPACED: [&str; 3] = ["monospace", "courier", "courier new"];
+
+/// The big-endian 16 bits at byte `at` of `font`.
+fn u16_at(font: &[u8], at: usize) -> u16 {
+    u16::from_be_bytes([font[at], font[at + 1]])
+}
+
+/// Where the record and the data of `font`'s table `tag` start.
+fn table(font: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
+    let record = (0..usize::from(u16_at(font, 4)))
+        .map(|i| 12 + i * 16)
+        .find(|&r| &font[r..r + 4] == tag)?;
+    let at = u32::from_be_bytes([font[record + 8], font[record + 9], font[record + 10], font[record + 11]]);
+    Some((record, at as usize))
+}
+
+/// `font` with every glyph as wide as any other, five eighths of an em (10 pixels at 16), and none moved for the one
+/// beside it: tests put columns of `monospace` text against boxes sized in `ch`. A mark that takes no room still
+/// takes none.
+fn monospaced(font: &[u8]) -> Vec<u8> {
+    let mut font = font.to_vec();
+    let at = |tag| table(&font, tag);
+    let (Some(head), Some(hhea), Some(hmtx)) = (at(b"head"), at(b"hhea"), at(b"hmtx")) else {
+        return font;
+    };
+    // Kerning, under a name nothing reads.
+    let kerning = at(b"GPOS");
+    let wide = u16_at(&font, head.1 + 18) / 8 * 5;
+    for i in 0..usize::from(u16_at(&font, hhea.1 + 34)) {
+        let advance = hmtx.1 + i * 4;
+        if u16_at(&font, advance) != 0 {
+            font[advance..advance + 2].copy_from_slice(&wide.to_be_bytes());
+        }
+    }
+    if let Some((record, _)) = kerning {
+        font[record..record + 4].copy_from_slice(b"GPOR");
+    }
+    font
+}
 
 /// `font` with lines of whole pixels at the usual sizes: 1em over the baseline and a quarter under it. A browser rounds
 /// a font's ascent and descent; Ruin doesn't, so in a font whose lines are 19.36 pixels a test's box can be antialiased
 /// where its reference's isn't, over the same place.
 fn whole_font(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
-    let u16_at = |f: &[u8], at: usize| u16::from_be_bytes([f[at], f[at + 1]]);
-    let table = |f: &[u8], tag: &[u8]| {
-        (0..usize::from(u16_at(f, 4)))
-            .map(|i| 12 + i * 16)
-            .find(|&r| &f[r..r + 4] == tag)
-            .map(|r| u32::from_be_bytes([f[r + 8], f[r + 9], f[r + 10], f[r + 11]]) as usize)
-    };
+    let table = |f: &[u8], tag: &[u8; 4]| Some(table(f, tag)?.1);
     let (Some(head), Some(hhea), Some(os2)) = (table(&font, b"head"), table(&font, b"hhea"), table(&font, b"OS/2"))
     else {
         return font;
@@ -79,6 +116,7 @@ struct Fonts {
     ahem: Vec<u8>,
     upright: Vec<u8>,
     italic: Vec<u8>,
+    mono: Vec<u8>,
 }
 
 impl Fonts {
@@ -87,6 +125,7 @@ impl Fonts {
             ahem: crate::ahem(&crate::home())?,
             upright: whole_font(ruin::text::INTER),
             italic: whole_font(ruin::text::INTER_ITALIC),
+            mono: whole_font(&monospaced(ruin::text::INTER)),
         })
     }
 
@@ -101,6 +140,9 @@ impl Fonts {
             for family in FAMILIES {
                 doc.add_font(family, font.clone(), info);
             }
+        }
+        for family in MONOSPACED {
+            doc.add_font(family, self.mono.clone(), FaceInfo::default());
         }
     }
 }
@@ -717,6 +759,26 @@ fn results_json(tests: &[Test], runs: &[Run]) -> String {
     out
 }
 
+/// The counts of a whole run as JSON, for the site's report and the README's badge: the tests' commit, how many there
+/// are and how many pass, and the same for each part of CSS (a directory of the tests), the largest first.
+fn standard_json(revision: &str, groups: &BTreeMap<&str, BTreeMap<Outcome, usize>>) -> String {
+    let count = |n: &BTreeMap<Outcome, usize>| (n.values().sum::<usize>(), n.get(&Outcome::Pass).copied().unwrap_or(0));
+    let (tests, pass) = groups.get(ALL).map(count).unwrap_or_default();
+    let mut parts: Vec<_> = (groups.iter())
+        .filter(|(g, _)| **g != ALL)
+        .map(|(g, n)| (*g, count(n)))
+        .collect();
+    parts.sort_by_key(|&(_, (tests, _))| std::cmp::Reverse(tests));
+    let parts: Vec<String> = (parts.iter())
+        .map(|(g, (tests, pass))| format!("{{\"name\":{},\"tests\":{tests},\"pass\":{pass}}}", json::string(g)))
+        .collect();
+    format!(
+        "{{\"revision\":{},\"tests\":{tests},\"pass\":{pass},\"parts\":[{}]}}\n",
+        json::string(revision),
+        parts.join(",")
+    )
+}
+
 /// The tests that `passing.txt` lists, or none when there's no such file.
 fn passing_list(home: &Path) -> BTreeSet<String> {
     let list = std::fs::read_to_string(home.join("passing.txt")).unwrap_or_default();
@@ -776,7 +838,8 @@ impl Args {
 
 /// `ruin-conform --wpt <checkout> [--filter <text>] [--list <file>] [--report <dir>] [--images] [--summary <file>]
 /// [--bless]`: runs the tests in a checkout of web-platform-tests, prints how many pass by directory, and writes
-/// `wpt.json`, with each test's outcome and what Ruin said of it, to `target/wpt` or the directory `--report` names.
+/// `wpt.json`, with each test's outcome and what Ruin said of it, to `target/wpt` or the directory `--report` names. A run
+/// of every test writes `standard.json` there too, the counts that `ruin-conform --standard` puts in the site's report.
 ///
 /// `--filter` runs the tests with a text in their path, and `--list` those a file lists, one a line. `--images` keeps
 /// pictures of the tests that fail and of their references, or of every test with one of those two. `--summary` appends
@@ -830,7 +893,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     let mut groups: BTreeMap<&str, BTreeMap<Outcome, usize>> = BTreeMap::new();
     for (t, r) in tests.iter().zip(&runs) {
         let group = t.path.split('/').nth(1).unwrap_or_default();
-        for g in [group, "(all)"] {
+        for g in [group, ALL] {
             *groups.entry(g).or_default().entry(r.outcome).or_default() += 1;
         }
     }
@@ -847,6 +910,11 @@ fn run(args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     std::fs::create_dir_all(&report)
         .and_then(|_| std::fs::write(&file, results_json(&tests, &runs)))
         .map_err(|e| format!("can't write {}: {e}", file.display()))?;
+    if !some {
+        let file = report.join("standard.json");
+        std::fs::write(&file, standard_json(revision, &groups))
+            .map_err(|e| format!("can't write {}: {e}", file.display()))?;
+    }
     println!("\nResults: {}", file.display());
 
     let mut passing = BTreeSet::new();
@@ -953,6 +1021,33 @@ mod tests {
             let node = doc.element_by_id(id).unwrap();
             assert_eq!(frame.layout.box_of(node).unwrap().rect.h, height);
         }
+    }
+
+    #[test]
+    fn monospaced_text_is_as_wide_as_its_count_of_ch() {
+        let html = "<style>div { font-family: monospace; width: 7ch } b { font-weight: 400 }</style>
+            <div id=a></div><p><b id=b style='display: inline-block; font-family: monospace'>AVi. To</b></p>";
+        let mut doc = Document::from_html("t", html);
+        doc.set_stylesheet_with_origin("browser", BROWSER_CSS, Origin::User);
+        Fonts::load().unwrap().add_to(&mut doc);
+        let frame = doc.frame(VIEWPORT);
+        for id in ["a", "b"] {
+            let node = doc.element_by_id(id).unwrap();
+            assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 70.0, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_whole_runs_counts_are_json() {
+        let grid = BTreeMap::from([(Outcome::Pass, 1), (Outcome::Near, 2)]);
+        let text = BTreeMap::from([(Outcome::Pass, 3), (Outcome::Fail, 4)]);
+        let all = BTreeMap::from([(Outcome::Pass, 4), (Outcome::Near, 2), (Outcome::Fail, 4)]);
+        let groups = BTreeMap::from([(ALL, all), ("css-grid", grid), ("css-text", text)]);
+        assert_eq!(
+            standard_json("abc", &groups),
+            "{\"revision\":\"abc\",\"tests\":10,\"pass\":4,\"parts\":[{\"name\":\"css-text\",\"tests\":7,\"pass\":3},\
+             {\"name\":\"css-grid\",\"tests\":3,\"pass\":1}]}\n"
+        );
     }
 
     #[test]

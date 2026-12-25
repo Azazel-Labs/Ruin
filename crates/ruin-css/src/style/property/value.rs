@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::syntax::{Component, Multiplier, Syntax, Term, wide};
 use crate::style::token::{Tok, lowercase, name_value, tokenize};
 use crate::style::transition::mix_color;
-use crate::style::values::{Color, ColorValue, Input, Length, LengthCtx};
+use crate::style::values::{Color, ColorValue, FontUnits, Input, Length, LengthCtx};
 
 /// A computed value of a registered property.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,6 +98,8 @@ const PROBES: [LengthCtx; 2] = [
         root_line_height: 20.0,
         viewport: (800.0, 600.0),
         container: (800.0, 600.0),
+        units: FontUnits::DEFAULT,
+        root_units: FontUnits::DEFAULT,
     },
     LengthCtx {
         font_size: 13.0,
@@ -106,6 +108,18 @@ const PROBES: [LengthCtx; 2] = [
         root_line_height: 19.0,
         viewport: (1031.0, 707.0),
         container: (311.0, 277.0),
+        units: FontUnits {
+            ex: 0.41,
+            ch: 0.63,
+            cap: 0.59,
+            ic: 0.87,
+        },
+        root_units: FontUnits {
+            ex: 0.43,
+            ch: 0.67,
+            cap: 0.61,
+            ic: 0.89,
+        },
     },
 ];
 

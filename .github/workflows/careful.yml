@@ -213,11 +213,16 @@ jobs:
             cargo binstall --no-confirm --force "wasm-bindgen-cli@$bindgen"
             cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
             wasm-bindgen --target web --no-typescript --out-dir target/web target/wasm32-unknown-unknown/release/ruin_web.wasm
+            # Without the samples, as an app has Ruin. Releases up to 0.219.0 can't leave them out.
+            if grep -q '^samples = ' crates/ruin-web/Cargo.toml; then
+              cargo build --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
+              wasm-bindgen --target web --no-typescript --out-dir target/web-app target/wasm32-unknown-unknown/release/ruin_web.wasm
+            fi
             cargo build --release --locked -p ruin-capi
             cargo build --release --locked -p ruin --features cli,inspector --bin ruin
           done
-          python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" crate web command dependencies > "$RUNNER_TEMP/old.json"
-          python3 -B scripts/careful/costs.py measure . crate web command dependencies > "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" crate web library samples dependencies > "$RUNNER_TEMP/old.json"
+          python3 -B scripts/careful/costs.py measure . crate web library samples dependencies > "$RUNNER_TEMP/new.json"
           python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
 
   # The bench's scenes in both, by turns on one machine (scripts/careful/speed.py), and the work and memory of each

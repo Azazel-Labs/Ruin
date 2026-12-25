@@ -4,6 +4,7 @@ fn root() -> Root {
     Root {
         font_size: 16.0,
         line_height: 19.2,
+        ..Root::default()
     }
 }
 

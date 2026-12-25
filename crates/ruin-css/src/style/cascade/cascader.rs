@@ -27,6 +27,8 @@ pub(crate) struct Cascader<'a> {
     /// [`PRESENTATION`]); `presentation`, the presentation attributes in this document, with their property names;
     /// `matched`, the rules an element matches as (sheet, rule), in cascade order.
     pub(crate) scratch: Scratch,
+    /// See [`CascadeInput::fonts`].
+    fonts: Option<&'a mut MeasureFont<'a>>,
     animation_reverts: bool,
     #[cfg(feature = "inspect")]
     pub(super) trace: Option<inspect::Trace>,
@@ -41,6 +43,7 @@ impl<'a> Cascader<'a> {
             index,
             source,
             viewport,
+            fonts,
         } = input;
         // The names looked up are as they were while no name was added to the table.
         let known = match scratch.known.take() {
@@ -116,6 +119,7 @@ impl<'a> Cascader<'a> {
             list_hints,
             math,
             scratch,
+            fonts,
         }
     }
 
@@ -151,6 +155,7 @@ impl<'a> Cascader<'a> {
             let root = is_root.then(|| Root {
                 font_size: style.font_size,
                 line_height: style.lh(),
+                units: style.font_units(),
             });
             let hidden = style.display == Display::None;
             if let Some(root) = root {
@@ -744,6 +749,7 @@ impl<'a> Cascader<'a> {
             samples: samples_of(Some(node)),
             fixing,
             environment: &self.environment,
+            fonts: &mut self.fonts,
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
@@ -911,21 +917,6 @@ impl<'a> Cascader<'a> {
                 );
             }
         }
-        // A float inside an inline element is laid out with the inline's text, not floated.
-        if parent_style.display == Display::Inline && style.float != Float::None {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Float(f) if f != Float::None));
-            if let Some((src, d, _, _)) = declared {
-                ctx.report(
-                    Diagnostic::warning(
-                        "unsupported-value",
-                        src,
-                        d.span,
-                        "a float inside an inline element isn't floated",
-                    )
-                    .with_help("make the float a child of a block, not of an inline element"),
-                );
-            }
-        }
         // A plain inline element (laid out in its parent's text, no box of its own) says what it doesn't use.
         if !in_svg
             && inline_checks::plain_inline(&style, parent_style)
@@ -1009,7 +1000,7 @@ pub(crate) struct Resolved {
 }
 
 /// What cascading reuses from element to element.
-pub(crate) struct Work<'a, 'c> {
+pub(crate) struct Work<'a, 'c, 'f> {
     #[cfg(feature = "inspect")]
     pub(crate) trace: Option<&'a mut inspect::Trace>,
     pub(crate) animation_reverts: bool,
@@ -1031,5 +1022,7 @@ pub(crate) struct Work<'a, 'c> {
     pub(crate) fixing: &'a mut Option<(CustomProperties, bool)>,
     /// What `env()` and `light-dark()` read: the host's variables and preferred color scheme.
     pub(crate) environment: &'a crate::style::media::Environment,
+    /// See [`CascadeInput::fonts`].
+    pub(crate) fonts: &'a mut Option<&'f mut MeasureFont<'f>>,
     pub(crate) ctx: &'a mut Ctx<'c>,
 }

@@ -109,6 +109,24 @@ fn single_parens(line: &str) -> String {
     line.to_owned()
 }
 
+/// The accessor the bindings needn't define: what it reads, `ruin_image` can too.
+const PICTURE: &str = "ruin_picture";
+/// [`PICTURE`], unless the bindings define it.
+const PICTURE_HLSL: &str = "\
+// The picture that source names at p, in texels, blended between the four around: made of ruin_image, unless the bindings
+// define RUIN_PICTURE and a ruin_picture of their own that samples the texture linearly, once.
+#ifndef RUIN_PICTURE
+float4 ruin_picture(float2 p, uint source)
+{
+    const float2 at = floor(p - 0.5);
+    const float2 f = p - 0.5 - at;
+    const int2 i = int2(at);
+    const float4 top = lerp(ruin_image(i, source), ruin_image(i + int2(1, 0), source), f.x);
+    const float4 bottom = lerp(ruin_image(i + int2(0, 1), source), ruin_image(i + int2(1, 1), source), f.x);
+    return lerp(top, bottom, f.y);
+}
+#endif";
+
 /// The math of the shader made of `core` and `prelude` (WGSL), as HLSL: see the module docs. `header` heads it, as
 /// lines of a comment, and `guard` names its include guard.
 pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result<String, String> {
@@ -152,10 +170,10 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
             }
             first_function.get_or_insert(kept.len());
         }
-        // Resources are the prelude's: a line at the top level with a register.
+        // Resources are the prelude's: a line at the top level with a register, or a sampler from the heap of them.
         let lines: Vec<String> = item
             .iter()
-            .filter(|l| !l.contains(" register("))
+            .filter(|l| !l.contains(" register(") && !l.contains(" nagaSamplerHeap["))
             .map(|l| single_parens(l))
             .collect();
         if !lines.is_empty() {
@@ -185,6 +203,9 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
     if defined.contains(&LINEAR_BLEND) {
         kept.insert(at + 1, LINEAR_BLEND_HLSL.to_owned());
     }
+    if defined.contains(&PICTURE) {
+        kept.push(PICTURE_HLSL.to_owned());
+    }
     let mut out = String::new();
     for line in header.lines() {
         out.push_str(if line.is_empty() { "//" } else { "// " });
@@ -209,6 +230,17 @@ mod tests {
         assert_eq!(hlsl.matches("bool ruin_linear_blend()").count(), 1, "{hlsl}");
         let (define, body) = (hlsl.find("#define RUIN_LINEAR_BLEND 0"), hlsl.find("float shade("));
         assert!(define.is_some() && define < body, "{hlsl}");
+    }
+
+    #[test]
+    fn bindings_may_leave_out_what_samples_a_picture() {
+        let math = "fn shade(x: vec2<f32>) -> vec4<f32> { return ruin_picture(x, 1u); }\n";
+        let prelude =
+            "fn ruin_picture(p: vec2<f32>, source: u32) -> vec4<f32> {\n    return vec4(p, 0.0, f32(source));\n}\n";
+        let hlsl = core_hlsl(math, prelude, "Test.", "TEST_H").expect("it translates");
+        let declared = hlsl.find("float4 ruin_picture(float2 p, uint source);");
+        let (used, given) = (hlsl.find("float4 shade("), hlsl.find("#ifndef RUIN_PICTURE"));
+        assert!(declared.is_some() && declared < used && used < given, "{hlsl}");
     }
 
     #[test]

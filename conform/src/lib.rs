@@ -486,8 +486,8 @@ pub fn regressions(listed: &[String], cases: &[Case], results: &[CaseResult]) ->
 
 /// The results as JSON, for the report: every case's name, variant, outcome and diagnostics (by index into a
 /// shared list), and for those that didn't pass, both sets of boxes. `spec` is Ruin's language spec, for the
-/// report's property coverage.
-pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version: &str) -> String {
+/// report's property coverage, and `standard` the counts of a run of web-platform-tests (JSON, or `null` without one).
+pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version: &str, standard: &str) -> String {
     let mut diags: Vec<&str> = results
         .iter()
         .flat_map(|r| r.diagnostics.iter().map(String::as_str))
@@ -547,7 +547,11 @@ pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version:
         }
         out.push('}');
     }
-    let _ = write!(out, "],\n\"spec\":{spec},\"compatibility\":{}}}", compatibility::json());
+    let _ = write!(
+        out,
+        "],\n\"standard\":{standard},\n\"spec\":{spec},\"compatibility\":{}}}",
+        compatibility::json()
+    );
     out
 }
 

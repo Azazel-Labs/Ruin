@@ -107,7 +107,7 @@ mod tests {
             );
             return;
         }
-        let count = if cfg!(feature = "linear") { 4 } else { 2 };
+        let count = if cfg!(feature = "linear") { 6 } else { 3 };
         let mut listed = 0;
         for source in &sources::SOURCES[..count] {
             for entry in std::iter::once(&source.vertex).chain(source.fragments) {

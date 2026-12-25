@@ -408,7 +408,7 @@ fn run_raw(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f64 {
 }
 
 /// The units a linear expression is a sum of, each a term.
-const UNITS: usize = 14;
+const UNITS: usize = 22;
 
 fn unit(l: Length) -> (usize, f32) {
     match l {
@@ -426,6 +426,14 @@ fn unit(l: Length) -> (usize, f32) {
         Length::Cqh(v) => (11, v),
         Length::Cqmin(v) => (12, v),
         Length::Cqmax(v) => (13, v),
+        Length::Ex(v) => (14, v),
+        Length::Ch(v) => (15, v),
+        Length::Cap(v) => (16, v),
+        Length::Ic(v) => (17, v),
+        Length::Rex(v) => (18, v),
+        Length::Rch(v) => (19, v),
+        Length::Rcap(v) => (20, v),
+        Length::Ric(v) => (21, v),
         Length::Calc(_) => unreachable!("a program's lengths aren't calcs"),
     }
 }
@@ -446,6 +454,14 @@ fn of_unit(u: usize, v: f32) -> Length {
         Length::Cqh,
         Length::Cqmin,
         Length::Cqmax,
+        Length::Ex,
+        Length::Ch,
+        Length::Cap,
+        Length::Ic,
+        Length::Rex,
+        Length::Rch,
+        Length::Rcap,
+        Length::Ric,
     ][u](v)
 }
 

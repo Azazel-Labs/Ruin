@@ -23,13 +23,27 @@ const PAINT: &[&str] = &[
 ];
 
 /// The sources for targets that blend in sRGB, then those for linear light.
-pub const SOURCES: [Source; 4] = [
+pub const SOURCES: [Source; 6] = [
     Source {
         name: "paint",
         wgsl: concat!(
             include_str!("../../ruin/src/render/paint.wgsl"),
             include_str!("../../ruin/src/render/paths.wgsl"),
             include_str!("../../ruin/src/render/paint_wgpu.wgsl"),
+            include_str!("../../ruin/src/render/picture_one.wgsl"),
+            include_str!("../../ruin/src/render/blend_srgb.wgsl")
+        ),
+        vertex: "vs",
+        fragments: PAINT,
+    },
+    Source {
+        name: "paint_bindless",
+        wgsl: concat!(
+            "enable wgpu_binding_array;\n",
+            include_str!("../../ruin/src/render/paint.wgsl"),
+            include_str!("../../ruin/src/render/paths.wgsl"),
+            include_str!("../../ruin/src/render/paint_wgpu.wgsl"),
+            include_str!("../../ruin/src/render/picture_many.wgsl"),
             include_str!("../../ruin/src/render/blend_srgb.wgsl")
         ),
         vertex: "vs",
@@ -51,6 +65,20 @@ pub const SOURCES: [Source; 4] = [
             include_str!("../../ruin/src/render/paint.wgsl"),
             include_str!("../../ruin/src/render/paths.wgsl"),
             include_str!("../../ruin/src/render/paint_wgpu.wgsl"),
+            include_str!("../../ruin/src/render/picture_one.wgsl"),
+            include_str!("../../ruin/src/render/blend_linear.wgsl")
+        ),
+        vertex: "vs",
+        fragments: PAINT,
+    },
+    Source {
+        name: "paint_bindless_linear",
+        wgsl: concat!(
+            "enable wgpu_binding_array;\n",
+            include_str!("../../ruin/src/render/paint.wgsl"),
+            include_str!("../../ruin/src/render/paths.wgsl"),
+            include_str!("../../ruin/src/render/paint_wgpu.wgsl"),
+            include_str!("../../ruin/src/render/picture_many.wgsl"),
             include_str!("../../ruin/src/render/blend_linear.wgsl")
         ),
         vertex: "vs",

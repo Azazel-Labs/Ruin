@@ -1,7 +1,7 @@
 use super::*;
 use crate::dom::{Atoms, Diagnostic, SourceId};
 use crate::style::sheet::{Origin, parse_sheet};
-use crate::style::values::{Color, ColorValue, LengthCtx};
+use crate::style::values::{Color, ColorValue, FontUnits, LengthCtx};
 
 fn sheet(css: &str) -> (crate::style::StyleSheet, Vec<Diagnostic>) {
     let mut diags = Vec::new();
@@ -24,6 +24,8 @@ const CTX: LengthCtx = LengthCtx {
     root_line_height: 24.0,
     viewport: (1000.0, 500.0),
     container: (1000.0, 500.0),
+    units: FontUnits::DEFAULT,
+    root_units: FontUnits::DEFAULT,
 };
 
 #[test]
