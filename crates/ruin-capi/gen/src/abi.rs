@@ -31,9 +31,20 @@ const ABOUT_PARAMS: [&str; 7] = ["out", "inout", "optional", "required", "count"
 type Map = Vec<(&'static str, Json)>;
 
 /// The description of the crate whose sources are in `src`.
-pub fn description(src: &Path) -> Result<String, String> {
-    let modules = crate::modules(src)?;
-    Ok(describe(&modules)?.file())
+pub fn description(src: &Path) -> Result<Json, String> {
+    describe(&crate::modules(src)?)
+}
+
+/// The description of an API that's `items`, in one module.
+#[cfg(test)]
+pub fn of_items(items: Vec<Item>) -> Result<Json, String> {
+    describe(&[Module {
+        name: "test".to_string(),
+        docs: Vec::new(),
+        attrs: Vec::new(),
+        feature: None,
+        items,
+    }])
 }
 
 fn describe(modules: &[Module]) -> Result<Json, String> {
@@ -134,6 +145,8 @@ struct Known {
     handles: HashMap<String, Handle>,
     consts: HashMap<String, Const>,
     groups: Vec<Group>,
+    /// The structs whose size the sources assert.
+    asserted: Vec<String>,
 }
 
 /// Where a pointer is, which says what's understood about it.
@@ -215,6 +228,10 @@ impl Known {
                 && public(&c.vis)
             {
                 self.constant_of(c, &m.name)?;
+            } else if let Item::Const(c) = item
+                && let Some(a) = size_assertion(&c.expr)
+            {
+                self.asserted.push(a.ty);
             }
         }
         match self
@@ -232,10 +249,7 @@ impl Known {
         let name = c.ident.to_string();
         let constant = self.constant(c).map_err(|e| format!("{name}: {e}"))?;
         if self.ints.contains_key(&constant.ty) {
-            self.typed
-                .entry(constant.ty.clone())
-                .or_default()
-                .push(name.clone());
+            self.typed.entry(constant.ty.clone()).or_default().push(name.clone());
         } else if let Some((_, g)) = self
             .groups
             .iter_mut()
@@ -244,7 +258,10 @@ impl Known {
             .max_by_key(|(matched, _)| *matched)
         {
             if !g.ty.is_empty() && g.ty != constant.ty {
-                return Err(format!("{name} is a {}, but its group {} is of {}", constant.ty, g.name, g.ty));
+                return Err(format!(
+                    "{name} is a {}, but its group {} is of {}",
+                    constant.ty, g.name, g.ty
+                ));
             }
             g.ty.clone_from(&constant.ty);
             g.constants.push(name.clone());
@@ -514,6 +531,9 @@ impl Known {
         let (wide, narrow) = (self.record_layout(&name, 8)?, self.record_layout(&name, 4)?);
         map.push(("size", by_width(wide.0, narrow.0)));
         map.push(("align", by_width(wide.1, narrow.1)));
+        if self.asserted.contains(&name) {
+            map.push(("size_asserted", true.into()));
+        }
         let (offsets, narrow) = (self.offsets(r, 8)?, self.offsets(r, 4)?);
         let mut described = Vec::new();
         for (i, f) in fields.named.iter().enumerate() {
@@ -536,12 +556,7 @@ impl Known {
     }
 
     fn function(&self, f: &ItemFn) -> Result<Map, String> {
-        let abi = f
-            .sig
-            .abi
-            .as_ref()
-            .and_then(|a| a.name.as_ref())
-            .map(syn::LitStr::value);
+        let abi = f.sig.abi.as_ref().and_then(|a| a.name.as_ref()).map(syn::LitStr::value);
         if !public(&f.vis) || abi.as_deref() != Some("C") {
             return Err("is no_mangle but not pub extern \"C\"".to_string());
         }
@@ -782,7 +797,9 @@ impl Known {
                     map.push(("count", "count".into()));
                     map.push(("valid", valid("next_call", handle)));
                 }
-                _ => return Err("is a pointer that's neither a handle nor an array with a `count` to write".to_string()),
+                _ => {
+                    return Err("is a pointer that's neither a handle nor an array with a `count` to write".to_string());
+                }
             }
         }
         match notes.first("fails") {
@@ -817,7 +834,12 @@ impl Known {
     fn returned_handle(&self, name: &str, of: Option<&str>, notes: &Notes, map: &mut Map) -> Result<(), String> {
         map.push(("is", "handle".into()));
         let free = self.handles.get(name).and_then(|h| h.free.as_deref());
-        match (notes.has("returns", "owned"), notes.has("returns", "borrowed"), free, of) {
+        match (
+            notes.has("returns", "owned"),
+            notes.has("returns", "borrowed"),
+            free,
+            of,
+        ) {
             (true, false, Some(free), _) => {
                 map.push(("free", free.into()));
                 if let Some(before) = notes.first("free_before") {
@@ -920,9 +942,7 @@ impl Known {
     }
 }
 
-const INTS: [&str; 10] = [
-    "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize",
-];
+const INTS: [&str; 10] = ["u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize"];
 
 /// The last name of a type's path, whatever is before it; empty for one that isn't a path.
 fn last_ident(ty: &Type) -> String {

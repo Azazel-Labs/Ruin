@@ -7,7 +7,6 @@
 #![cfg_attr(abi, values(RuinLength3dUnit = RUIN_LENGTH3D_*, RuinRound3dKind = RUIN_ROUND3D_*))]
 #![cfg_attr(abi, values(RuinOrient3d = RUIN_ORIENT3D_*, RuinFit3dKind = RUIN_FIT3D_*))]
 
-
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::color;
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, utf8, with_status};

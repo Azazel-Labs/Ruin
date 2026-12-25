@@ -6,7 +6,6 @@
 #![cfg_attr(abi, values(RuinButton = RUIN_BUTTON_*, RuinPointerKind = RUIN_POINTER_*, RuinPhase = RUIN_PHASE_*))]
 #![cfg_attr(abi, flags(RuinMods = RUIN_MOD_*))]
 
-
 use std::ffi::c_char;
 
 use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, User};

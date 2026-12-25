@@ -32,10 +32,7 @@ impl Known {
     }
 
     pub(super) fn record_layout(&self, name: &str, width: u64) -> Result<(u64, u64), String> {
-        let r = self
-            .records
-            .get(name)
-            .ok_or_else(|| format!("{name} isn't a struct"))?;
+        let r = self.records.get(name).ok_or_else(|| format!("{name} isn't a struct"))?;
         let (mut end, mut align) = (0, 1);
         for ((_, ty), offset) in r.fields.iter().zip(self.offsets(r, width)?) {
             let (size, a) = self.layout(ty, width)?;

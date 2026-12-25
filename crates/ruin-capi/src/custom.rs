@@ -3,7 +3,6 @@
 
 #![cfg_attr(abi, flags(RuinDefineFlags = RUIN_DEFINE_*))]
 
-
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinStatus, RuinStr, keep, utf8, with, with_status};
 use std::ffi::c_char;

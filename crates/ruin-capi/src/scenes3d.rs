@@ -16,7 +16,6 @@
 #![cfg_attr(abi, values(RuinSceneLayer = RUIN_SCENE_OWN RUIN_SCENE_OVERRIDES RUIN_SCENE_HOVER RUIN_SCENE_ACTIVE))]
 #![cfg_attr(abi, flags(RuinSceneStates = RUIN_SCENE_HOVERED RUIN_SCENE_PRESSED))]
 
-
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinStatus, put, utf8, with_status};
 use crate::immediate_widgets::slice;

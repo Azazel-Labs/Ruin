@@ -9,7 +9,6 @@
 #![cfg_attr(abi, values(RuinTransitionEventKind = RUIN_TRANSITION_*, RuinAnimationEventKind = RUIN_ANIMATION_*))]
 #![cfg_attr(abi, values(RuinPseudo = RUIN_PSEUDO_*))]
 
-
 use std::ffi::c_char;
 
 use ruin::{AnimationEventKind, EventKind, SceneEvent};

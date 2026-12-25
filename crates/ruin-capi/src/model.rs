@@ -5,7 +5,6 @@
 
 #![cfg_attr(abi, values(RuinValueKind = RUIN_VALUE_*))]
 
-
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{
     Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, free, keep,

@@ -6,7 +6,6 @@
 #![cfg_attr(abi, values(RuinInputMode = RUIN_INPUT_MODE_*, RuinEnterKey = RUIN_ENTER_KEY_*))]
 #![cfg_attr(abi, values(RuinCapitalize = RUIN_CAPITALIZE_*, RuinKeyboardMode = RUIN_KEYBOARD_*))]
 
-
 use ruin::{Capitalize, EnterKey, InputMode, KeyboardMode, TextInputHints};
 
 use crate::document::{RuinDocument, RuinNode};

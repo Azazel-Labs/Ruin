@@ -44,6 +44,35 @@ impl From<u64> for Json {
 const WIDTH: usize = 118;
 
 impl Json {
+    /// What a map has for `key`.
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Map(entries) => entries.iter().find(|(k, _)| *k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    /// The text a map has for `key`, or none.
+    pub fn text(&self, key: &str) -> &str {
+        self.get(key).map_or("", Json::as_text)
+    }
+
+    /// The list a map has for `key`, or an empty one.
+    pub fn list(&self, key: &str) -> &[Json] {
+        match self.get(key) {
+            Some(Json::List(items)) => items,
+            _ => &[],
+        }
+    }
+
+    /// The value's text; empty for anything else.
+    pub fn as_text(&self) -> &str {
+        match self {
+            Json::Text(s) => s,
+            _ => "",
+        }
+    }
+
     /// The value as a file: a list or map that fits on a line is on one, and others have a line for each entry.
     pub fn file(&self) -> String {
         let mut out = String::new();
@@ -52,7 +81,7 @@ impl Json {
         out
     }
 
-    fn line(&self) -> String {
+    pub(crate) fn line(&self) -> String {
         match self {
             Json::Null => "null".to_string(),
             Json::Bool(b) => b.to_string(),
@@ -126,6 +155,9 @@ mod tests {
         assert_eq!(short.file(), "{\"name\": \"a \\\"b\\\"\\n\\u0001\", \"on\": true}\n");
         let long = Json::List(vec!["x".repeat(80).into(), "y".repeat(80).into()]);
         let written = long.file();
-        assert!(written.starts_with("[\n \"xxx") && written.ends_with("yyy\"\n]\n"), "{written}");
+        assert!(
+            written.starts_with("[\n \"xxx") && written.ends_with("yyy\"\n]\n"),
+            "{written}"
+        );
     }
 }
