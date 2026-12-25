@@ -47,8 +47,23 @@ pub fn headless_renderer_blended(
     Some((device, queue, renderer))
 }
 
+/// The instance Ruin opens a GPU with when it makes the device itself.
+pub(crate) fn instance() -> wgpu::Instance {
+    let desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    // As it makes a device, wgpu 31.0.1 tries out indirect command buffers, and Apple's simulators stop the app for
+    // that. With this flag it doesn't, but it doesn't take the simulator's GPU either, so the CPU draws there. This goes
+    // once wgpu 31.0.2 is out, with gfx-rs/wgpu#11365.
+    #[cfg(target_abi = "sim")]
+    let desc = {
+        let mut desc = desc;
+        desc.flags |= wgpu::InstanceFlags::STRICT_WEBGPU_COMPLIANCE;
+        desc
+    };
+    wgpu::Instance::new(desc)
+}
+
 fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let instance = instance();
     let adapter = match std::env::var("WGPU_ADAPTER_NAME") {
         Ok(name) => {
             let name = name.to_lowercase();

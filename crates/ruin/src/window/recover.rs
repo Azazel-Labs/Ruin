@@ -77,7 +77,7 @@ impl Loss {
 
 /// An instance to open a window's GPU with. One made before a driver went away may not see the new one.
 pub(crate) fn instance() -> wgpu::Instance {
-    wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
+    crate::gpu::instance()
 }
 
 /// Looks for a GPU on a thread of its own while the CPU draws, less and less often, until it finds one or it's
