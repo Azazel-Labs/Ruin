@@ -29,6 +29,9 @@ pub(crate) struct Walk<'a> {
     /// that they don't reach the page's bottom (see [`clips_page`]).
     pub(crate) depth: u32,
     pub(crate) clipped: bool,
+    /// Whether a box around the one [`Walk::reread`] is at moved: what stayed on the page then didn't move with it, and
+    /// is drawn from another corner.
+    pub(crate) carried: bool,
     /// The multi-column box whose content is being moved into its columns, if one is (see [`Walk::place_in_columns`]).
     pub(crate) cols: Option<Cols>,
     /// Where the next text read out goes in the result's texts. A whole readout writes over the last one's,
@@ -575,9 +578,14 @@ impl Walk<'_> {
                 if check && !self.clipped && !fixed {
                     self.was = self.was.max(b.rect.bottom() + margin);
                 }
-                if !check && (b.rect != rect || b.border != border || b.padding != padding) {
-                    (b.rect, b.border, b.padding) = (rect, border, padding);
-                    moved.push(dom);
+                let carried = self.carried;
+                if !check {
+                    let stays = (b.rect.x, b.rect.y) == (rect.x, rect.y);
+                    if carried || b.rect != rect || b.border != border || b.padding != padding {
+                        (b.rect, b.border, b.padding) = (rect, border, padding);
+                        moved.push(dom);
+                    }
+                    self.carried |= !stays;
                 }
                 #[cfg(feature = "math")]
                 match (boxes.math_marks(node), self.out.math_marks_mut(index)) {
@@ -622,6 +630,7 @@ impl Walk<'_> {
                         .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
                 };
                 (self.depth, self.clipped) = back;
+                self.carried = carried;
                 ok
             }
         }
@@ -662,7 +671,7 @@ impl Walk<'_> {
             new.align,
             new.align_width,
         );
-        if now != was {
+        if now != was || self.carried {
             texts.push(t);
         }
         true

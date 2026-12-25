@@ -565,6 +565,7 @@ impl Layouter {
             was: 0.0,
             depth: 0,
             clipped: false,
+            carried: false,
             cols: None,
             claims: Claims::default(),
             texts: read_out,
