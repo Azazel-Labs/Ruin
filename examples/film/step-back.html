@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, the way back</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 6 seconds. The way was one way until now. This is the way back. */
+  body { background: #f3ede2; }
+  .ret { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: visible; }
+  .ret path { fill: none; stroke: var(--tomato); stroke-width: 12px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.02; animation: grow 1.7s cubic-bezier(.5, 0, .3, 1) var(--at) both, show .01s linear var(--at) both; }
+  @keyframes grow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes show { from { opacity: 0; } }
+  .hand { position: absolute; left: 0; top: 0; width: 60px; height: 78px; animation: hand 6s linear both; z-index: 5; }
+  @keyframes hand { 0%, 20% { translate: 1360px 380px; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 31.67%, 33.33% { translate: 1186px 530px; scale: 1 } 35% { translate: 1186px 534px; scale: .86 } 38.33% { translate: 1186px 530px; scale: 1 } 45%, 100% { translate: 1186px 530px } }
+
+  .path .screen { animation: tapped .3s ease-out 2.05s; transform-origin: 50% 50%; }
+  @keyframes tapped { 40% { transform: scale(.86); } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="titles"><b>The way back</b><p>what you do, and what the page does about it</p></div>
+    <div class="b play" style="left: 565px; top: 384px; --lx: 5px; --ly: 3px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div>
+    <div class="path"><div class="stop done" style="--i: 0"><i>1</i><b>Document</b></div><div class="stop done" style="--i: 1"><i>2</i><b>Style</b></div><div class="stop done" style="--i: 2"><i>3</i><b>Layout</b></div><div class="stop done" style="--i: 3"><i>4</i><b>Paint</b></div><div class="stop done" style="--i: 4"><i>5</i><b>Mirror</b></div><div class="stop done" style="--i: 5"><i>6</i><b>Draw</b></div><svg class="screen" viewBox="0 0 84 72"><path d="M6 4 H78 V52 H6 Z M42 52 V66 M24 67 H60"/></svg></div>
+    <svg class="ret" viewBox="0 0 1280 720"><path pathLength="1" style="--at: 2.3s" d="M1200 604 V640 Q1200 664 1176 664 H152 Q128 664 128 640 V632"/><path pathLength="1" style="--at: 3.85s; animation-duration: .25s" d="M106 650 L128 628 L150 650"/></svg>
+    <svg class="hand" viewBox="0 0 46 60"><path d="M4 3 L4 47 L15 37 L22 55 L31 51 L24 34 L39 33 Z" fill="#fff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></svg>
+    <div class="wipe open" style="background: #f3ede2"></div>
+    <div class="wipe shut" style="background: #bfe9d3; --at: 5.65s"></div>
+  </div>
+</body>
+</html>
