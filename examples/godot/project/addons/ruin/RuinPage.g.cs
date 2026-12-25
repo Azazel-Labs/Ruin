@@ -161,7 +161,7 @@ public partial class RuinPage
     /// With <see cref="Gpu"/> off, the page shows the texture as it was when it was given.
     /// </summary>
     public void SetImageTexture(string src, Texture2D? texture, bool transparent = false) =>
-        CallView(Native.SetImageTexture, src, texture, transparent);
+        CallView(Native.SetImageTexture, src, texture!, transparent);
 
     /// <summary>
     /// Whether the page has an element with this <paramref name="id"/>.

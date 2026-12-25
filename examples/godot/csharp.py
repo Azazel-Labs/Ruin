@@ -197,7 +197,8 @@ def generate():
         params = ", ".join(
             f"{cs_type(p.type, m.name)[0]} {camel(p.name)}" + (f" = {p.default}" if p.default else "") for p in m.params
         )
-        args = "".join(f", {camel(p.name)}" for p in m.params)
+        # Godot's conversion to a Variant takes a null, and says it doesn't.
+        args = "".join(f", {camel(p.name)}{'!' * cs_type(p.type, p.name)[0].endswith('?')}" for p in m.params)
         out += [
             f"    public {cs} {pascal(m.name)}({params}) =>",
             f"        CallView(Native.{pascal(m.name)}{args}){convert};",

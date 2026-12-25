@@ -1371,8 +1371,12 @@ namespace
                 const bool Close = Frame == 2;
                 const char* Key = Close ? "Escape" : "w";
                 const uint32 Mods = Close ? 0 : RUIN_MOD_CTRL | RUIN_MOD_SHIFT;
-                Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, true, false, Mods).taken, "inspector shortcut down");
-                Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, false, false, 0).taken, "inspector shortcut up");
+                // It opens picking an element: the first Escape stops that, and the second closes it.
+                for (int Press = Close ? 0 : 1; Press < 2; ++Press)
+                {
+                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, true, false, Mods).taken, "inspector shortcut down");
+                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, false, false, 0).taken, "inspector shortcut up");
+                }
                 Check((ruin_document_inspector(Doc) == nullptr) == Close, "inspector open/close state");
             }
 #endif
