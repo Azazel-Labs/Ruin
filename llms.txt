@@ -50,6 +50,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Electronic paper](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#electronic-paper): a page in a panel's few inks, and which refresh to give it
 - [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C#, Lua, Python or a script
 - [Input](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/input.md): passing on mouse, touch, keys and gamepads, and knowing which the UI took
+- [Touch game controls](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/touch-controls.md): sticks, buttons and d-pads for a game on a phone, with `touch-control`
 - [Rust API](https://docs.rs/ruin/latest/ruin/): every module and type, on docs.rs
 - [What Ruin supports, as JSON](https://azazel-labs.github.io/Ruin/spec.json): the newest code's `ruin spec`, with nothing to install
 - [Changelog](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/CHANGELOG.md): what changed in each version, and what to do about what breaks

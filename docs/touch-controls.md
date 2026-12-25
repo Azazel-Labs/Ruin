@@ -86,7 +86,7 @@ Elsewhere, ask the document each frame, or take what happened:
 let pad = doc.touch_pad(User::FIRST);           // held buttons, axes and how far a finger looked around
 if pad.is_down(PadButton::South) { jump() }
 let (dx, dy) = doc.take_look(User::FIRST);      // since it was last asked
-for e in doc.take_touch_events() {              // in order, kept until they're taken
+while let Some(e) = doc.take_touch_event() {   // in order, kept until they're taken
     match e.kind {
         TouchEventKind::Tap { x, y, .. } => select_at(x, y),
         TouchEventKind::Down => rumble(e.node), // each control as it's pressed
@@ -96,6 +96,20 @@ for e in doc.take_touch_events() {              // in order, kept until they're 
 ```
 
 In UI with a `player` attribute the controls are that player's, so two can play on one tablet.
+
+From C, `ruin_document_touch_pad`, `ruin_document_take_look` and `ruin_document_take_touch_event` do the same, and a host
+gives the document its touches with `ruin_document_pointer_event`, as it does already.
+
+## Players arranging them
+
+Thumbs differ, so games let players move the controls. While `doc.set_touch_editing(true)` is on, a finger drags any stick,
+d-pad or button that has an `id`, a second finger anywhere resizes it (from half to two and a half times its size), and
+nothing plays. The controls match `:state(editing)` meanwhile, and the page's own buttons still work, for a Done button.
+`doc.touch_places()` is what to save, and `doc.set_touch_places(&saved)` puts it back in another run (`&[]` starts over).
+
+A control that was moved matches `:state(moved)`. Its place is a `translate` and its size a `scale`, so the layout doesn't
+change, and a control can't be lost: its middle stays on the screen. Places are in the page's pixels, so save a set for each
+shape of screen.
 
 ## How others do it
 
@@ -124,4 +138,29 @@ Each is easily changed:
 - **A button keeps its finger** when the thumb drifts off it. Sliding between buttons is asked for with `touch-slide`.
 - **The controls don't move the page's focus** or press its buttons, as a real gamepad's do: a finger does that itself.
 - **The mouse works them too,** so a page can be tried on a computer.
+- **A player's places are `translate` and `scale`,** not a new layout, so a control that uses those itself loses them once
+  it's moved: put them on something inside it.
 
+## Where it stands
+
+**Works, with tests:** everything above, in the document, in Ruin's window (`is_pad_down`, `pad_axis` and `AppInput`), and
+from C. The smoke page has a tile with two fingers on it. `examples/touch-controls.html` is a small 3D game that uses most of
+it: `ruin view examples/touch-controls.html` plays it with a mouse, one finger at a time.
+
+**Not tried:**
+
+- A real phone or tablet. Everything here was driven by made-up touches. How it feels (the dead zone, the size of the
+  default controls, how fast the camera turns, whether 0.1 s is right for a stick's way back) needs thumbs.
+- The web playground by touch, Android and iOS. They send their touches the way the tests do, so they should work.
+- Windows, macOS and the GPU, other than what the smoke test draws.
+
+**Next, roughly in order:**
+
+1. Play the example on a phone and fix what's wrong with it.
+2. Godot, Unity, Unreal, Bevy and Lumina: put `touch_pad` into each engine's own input, so that a game's actions hear of it.
+   C has all that takes.
+3. Vibration on `TouchEventKind::Down`: Ruin only tells of it now, and the host has to do it.
+4. Hide the controls when the player picks up a gamepad or a mouse. `Document::playing_with` knows, so it could be a media
+   query or a state on the page.
+5. A response curve for sticks, and a second ring that locks a run (`:state(full)` is the start of it).
+6. Turn the camera from a phone's gyroscope. Several games offer it beside `look`.
