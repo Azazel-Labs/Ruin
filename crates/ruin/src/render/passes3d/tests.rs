@@ -5,8 +5,7 @@ use crate::document::view3d::{Camera, Draw3d, Mesh, Model3d, Px, Stroke, Voxel, 
 use crate::document::{Document, Viewport};
 use crate::style::values::Color;
 
-const PAGE: &str =
-    "<body style='margin:0'><div id='a' style='width:200px;height:150px'></div><div id='b' style='width:100px;height:90px'></div></body>";
+const PAGE: &str = "<body style='margin:0'><div id='a' style='width:200px;height:150px'></div><div id='b' style='width:100px;height:90px'></div></body>";
 const VIEW: Viewport = Viewport {
     width: 240.0,
     height: 260.0,
@@ -46,10 +45,7 @@ impl Replay {
             self.buffers.remove(id);
         }
         for w in passes.writes() {
-            let buffer = self
-                .buffers
-                .entry(w.buffer)
-                .or_insert_with(|| vec![0; w.size as usize]);
+            let buffer = self.buffers.entry(w.buffer).or_insert_with(|| vec![0; w.size as usize]);
             assert_eq!(buffer.len() as u64, w.size, "a buffer changed size");
             assert!(w.offset.is_multiple_of(4) && w.bytes.len().is_multiple_of(4));
             buffer[w.offset as usize..][..w.bytes.len()].copy_from_slice(w.bytes);
@@ -184,7 +180,10 @@ fn buffers_kept_draw_what_fresh_ones_do() {
         // A view that didn't change isn't drawn again.
         assert!(!kept.is_empty() && kept.len() <= made.len(), "frame {i}");
         for k in &kept {
-            assert!(made.contains(k), "frame {i}: a view draws something else than a fresh one");
+            assert!(
+                made.contains(k),
+                "frame {i}: a view draws something else than a fresh one"
+            );
         }
     }
     for kind in [
