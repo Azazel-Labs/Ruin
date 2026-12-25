@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100vh; gap: 16px; font: 20px sans-serif; background: #14161c; color: #e8eaf0 }
+  button { font: inherit; padding: 10px 24px; border-radius: 8px; border: 0; background: #3b6cf6; color: white }
+  button:focus-visible { outline: 3px solid #9db6ff }
+  #count { font-size: 48px }
+  #count.big { color: #ffcc4d }
+</style>
+</head>
+<body>
+  <p id="count">0</p>
+  <button id="add">Add one</button>
+  <p id="clock">0.0 s</p>
+  <script type="text/rhai" src="counter.rhai"></script>
+</body>
+</html>

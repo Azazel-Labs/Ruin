@@ -1,0 +1,13 @@
+/target
+/bench/target
+/bench/results
+/dist
+/.claude/worktrees
+/.worktrees
+/examples/android/target
+/examples/ios/target
+/examples/rhai/target
+/bench/thorvg/subprojects/*/
+/bench/thorvg/subprojects/.wraplock
+/conform/lottie/thorvg/subprojects/*/
+/conform/lottie/thorvg/subprojects/.wraplock

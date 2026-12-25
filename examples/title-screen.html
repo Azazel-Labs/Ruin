@@ -1,0 +1,130 @@
+<!doctype html>
+<html>
+<head>
+<title>Title screen</title>
+<style>
+  /* A game's title screen. The emblem is a Lottie animation (starfold.json, written by
+     scripts/starfold-lottie.py): a ringed planet under a turning fan of light, a comet on its ring, moons on their
+     orbits, twinkling stars and drifting sparks, and the name as a text layer in the page's own font, glowing by a
+     drop shadow effect. Its motions loop by loopOut and wander by wiggle expressions, with no script engine.
+     The menu runs by mouse, Tab or the arrow keys: nav-up and nav-down route the arrows round the list, top to
+     bottom, and nav-right goes over to the news. No code. */
+  :root {
+    --ink: oklch(96% 0.015 290);
+    --dim: oklch(72% 0.04 285);
+    --accent: oklch(74% 0.17 300);
+    --warm: oklch(86% 0.12 70);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: sans-serif;
+    background:
+      radial-gradient(ellipse 60% 70% at 34% 42%, oklch(28% 0.09 295 / 0.85), transparent 70%),
+      radial-gradient(ellipse 40% 50% at 92% 100%, oklch(30% 0.08 250 / 0.6), transparent 70%),
+      linear-gradient(180deg, oklch(10% 0.03 285), oklch(14% 0.04 280) 60%, oklch(8% 0.02 280));
+  }
+  main { flex: 1; display: flex; align-items: center; gap: 24px; padding: 0 48px; min-height: 0 }
+  .emblem { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0 }
+  lottie { width: 100%; max-width: 620px; height: 400px; animation: arrive 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) }
+  @keyframes arrive { from { opacity: 0; scale: 0.92 } }
+  .press {
+    margin-top: 4px; font-size: 12px; letter-spacing: 6px; color: var(--dim);
+    animation: breathe 2.4s ease-in-out infinite alternate;
+  }
+  @keyframes breathe { from { opacity: 0.35 } to { opacity: 1 } }
+
+  /* The menu. Each button's bar grows from the left and its label slides on hover or focus. */
+  nav { width: 300px; display: flex; flex-direction: column; gap: 6px; animation: slide-in 900ms 300ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards }
+  @keyframes slide-in { from { opacity: 0; translate: 40px 0 } }
+  nav button {
+    position: relative; height: 52px; padding: 0 22px; justify-content: flex-start; align-items: center; gap: 14px;
+    color: var(--dim); background: transparent; border: 0; border-radius: 4px; font-size: 16px; font-weight: bold;
+    letter-spacing: 4px; overflow: hidden;
+    transition: color 180ms;
+    &::before {
+      content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%;
+      background: linear-gradient(90deg, oklch(74% 0.17 300 / 0.38), oklch(74% 0.17 300 / 0.08) 70%, transparent);
+      border-left: 3px solid var(--accent); scale: 0 1; opacity: 0;
+      transition: scale 260ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms;
+    }
+    span { position: relative; transition: translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1) }
+    small { position: relative; margin-left: auto; font-size: 11px; font-weight: normal; letter-spacing: 1px; color: var(--dim) }
+    &:hover, &:focus-visible { color: var(--ink) }
+    &:hover::before, &:focus-visible::before { scale: 1 1; opacity: 1 }
+    &:hover span, &:focus-visible span { translate: 10px 0 }
+    &:active::before { background: oklch(74% 0.17 300 / 0.5) }
+    &:focus-visible { outline: none }
+  }
+  nav .primary { color: var(--ink); font-size: 20px; height: 60px }
+  nav .primary small { color: var(--warm) }
+  nav hr { width: 100%; height: 1px; margin: 8px 0; border: 0; background: linear-gradient(90deg, oklch(100% 0 0 / 0.18), transparent) }
+  /* Arrow keys and a pad's d-pad: round the list, and over to the news. */
+  #continue { nav-up: #quit; nav-down: #campaign; nav-right: #news }
+  #campaign { nav-up: #continue; nav-down: #skirmish; nav-right: #news }
+  #skirmish { nav-up: #campaign; nav-down: #settings; nav-right: #news }
+  #settings { nav-up: #skirmish; nav-down: #credits; nav-right: #news }
+  #credits { nav-up: #settings; nav-down: #quit; nav-right: #news }
+  #quit { nav-up: #credits; nav-down: #continue; nav-right: #news }
+  #news { nav-left: #continue }
+
+  footer {
+    display: flex; align-items: flex-end; gap: 18px; padding: 0 48px 28px; font-size: 12px; color: var(--dim);
+  }
+  .news {
+    display: flex; gap: 14px; align-items: center; width: 340px; padding: 12px; border-radius: 12px;
+    background: oklch(22% 0.05 290 / 0.6); border: 1px solid oklch(100% 0 0 / 0.1);
+    transition: border-color 200ms, background-color 200ms;
+    &:hover, &:focus-visible { border-color: oklch(74% 0.17 300 / 0.7); background: oklch(26% 0.07 295 / 0.75); outline: none }
+    .art {
+      width: 64px; height: 64px; flex: none; border-radius: 8px;
+      background:
+        radial-gradient(circle at 70% 30%, oklch(88% 0.1 70), oklch(60% 0.18 40) 18%, transparent 19%),
+        conic-gradient(from 200deg at 30% 80%, oklch(30% 0.1 280), oklch(50% 0.16 320), oklch(30% 0.1 280));
+    }
+    b { display: block; font-size: 13px; color: var(--ink) }
+    p { margin: 3px 0 0; line-height: 1.35 }
+    .tag { display: inline-block; margin-bottom: 4px; padding: 1px 6px; border-radius: 4px; font-size: 9px; letter-spacing: 1.5px; font-weight: bold; color: oklch(20% 0.05 70); background: var(--warm) }
+  }
+  .spacer { flex: 1 }
+  .keys { display: flex; gap: 14px; align-items: center }
+  kbd {
+    display: inline-block; min-width: 18px; padding: 2px 6px; margin-right: 6px; border-radius: 5px; text-align: center;
+    font-size: 11px; color: var(--ink); border: 1px solid oklch(100% 0 0 / 0.25); border-bottom-width: 2px;
+  }
+  @media (max-width: 760px) {
+    main { flex-direction: column; justify-content: center; padding: 0 20px }
+    lottie { height: 260px }
+    footer { padding: 0 20px 20px }
+    .news { display: none }
+  }
+  @media (prefers-reduced-motion: reduce) { lottie, nav, .press { animation: none } }
+</style>
+</head>
+<body>
+<main>
+  <div class="emblem">
+    <lottie src="starfold.json" loop></lottie>
+    <div class="press">PRESS ENTER</div>
+  </div>
+  <nav>
+    <button id="continue" class="primary"><span>CONTINUE</span><small>Sector 7 · 38 h</small></button>
+    <button id="campaign"><span>NEW CAMPAIGN</span></button>
+    <button id="skirmish"><span>SKIRMISH</span><small>2 friends online</small></button>
+    <hr>
+    <button id="settings"><span>SETTINGS</span></button>
+    <button id="credits"><span>CREDITS</span></button>
+    <button id="quit"><span>QUIT</span></button>
+  </nav>
+</main>
+<footer>
+  <div class="news" id="news" tabindex="0">
+    <div class="art"></div>
+    <div><span class="tag">SEASON 3</span><b>The Void Fleet arrives</b><p>Six new hulls, a rogue AI faction and a galaxy that folds twice.</p></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>Enter</kbd>Select</span></div>
+  <span>v1.4.2</span>
+</footer>
+</body>
+</html>

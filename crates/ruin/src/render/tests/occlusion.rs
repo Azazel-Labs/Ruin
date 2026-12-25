@@ -1,0 +1,311 @@
+//! What big opaque rectangles hide is left out of the draws, and patched cores leave out what fresh ones do as
+//! the rectangles move, turn translucent or animate.
+
+use super::*;
+
+const VIEW: Viewport = Viewport {
+    width: 400.0,
+    height: 300.0,
+    auto_height: false,
+};
+
+/// A sky over the whole page, as a game's backdrop is, with a box under it and one over it, and a panel with a
+/// box under it.
+const SKY: &str = r##"<html><head><style>
+    body { margin: 0; background: #888 }
+    #app { position: absolute; inset: 0; overflow: hidden }
+    #under { position: absolute; left: 20px; top: 20px; width: 60px; height: 40px; background: #c33 }
+    #sky { position: absolute; inset: 0; background: linear-gradient(#124, #48c) }
+    #sky.thin { background: linear-gradient(#124, #48c8) }
+    #sky.solid { background: #246 }
+    #sky.low { top: 30px }
+    #low { position: absolute; left: 210px; top: 110px; width: 50px; height: 30px; background: #3c3 }
+    #panel { position: absolute; left: 200px; top: 100px; width: 150px; height: 150px; background: #eee }
+    #panel.away { left: 240px }
+    #panel.glow { background: #fee; transition: background-color 1s }
+    #over { position: absolute; left: 40px; top: 200px; width: 80px; height: 30px; background: #36c }
+</style></head><body><div id="app">
+    <div id="under"></div><div id="sky"></div><div id="low"></div><div id="panel"></div><div id="over"></div>
+</div></body></html>"##;
+
+/// [`drawn`] of what a backend draws: each pass's items without what's hidden.
+pub(super) fn drawn_culled(core: &mut RenderCore) -> Vec<Vec<u32>> {
+    let culled: Vec<Vec<PassItem>> = (0..core.passes.len()).map(|p| core.draw_items(p).collect()).collect();
+    let kept: Vec<Vec<PassItem>> = culled
+        .into_iter()
+        .zip(core.passes.iter_mut())
+        .map(|(c, p)| std::mem::replace(&mut p.items, c))
+        .collect();
+    let out = drawn(core);
+    for (p, items) in core.passes.iter_mut().zip(kept) {
+        p.items = items;
+    }
+    out
+}
+
+fn hidden_count(core: &RenderCore) -> usize {
+    (0..core.passes.len())
+        .flat_map(|p| core.hidden(p))
+        .map(|r| r.len())
+        .sum()
+}
+
+#[test]
+fn what_a_sky_covers_is_left_out() {
+    let mut doc = Document::from_html("sky.html", SKY);
+    doc.update(VIEW);
+    for scale in [1.0, 2.0, 1.5] {
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&list, doc.engine_mut());
+        // The canvas color and the box under the sky; and the box under the panel.
+        assert_eq!(hidden_count(&core), 3, "@{scale}x: {:?}", core.hidden(0));
+        assert_eq!(core.hidden(0)[0].start, 0, "@{scale}x: the canvas color is hidden");
+        // A view that shows less of the page hides what's under the sky there; the box under it is out of view.
+        let px = |v: f32| v * scale;
+        core.set_view(((200.0 * scale) as u32, (100.0 * scale) as u32), (px(100.0), px(50.0)));
+        assert_eq!(hidden_count(&core), 2, "@{scale}x: in a view");
+        let drawn: usize = core
+            .draw_items(0)
+            .map(|i| matches!(i, PassItem::Instances(_)) as usize)
+            .sum();
+        assert!(drawn > 0);
+    }
+}
+
+/// The sky and the panel made translucent, solid, moved down, moved off what they covered and given a
+/// running transition, and back, each a patch: what's left out is a fresh core's.
+#[test]
+fn occluders_that_change_leave_out_what_a_fresh_core_does() {
+    let mut doc = Document::from_html("sky-changes.html", SKY);
+    let sky = doc.element_by_id("sky").unwrap();
+    let panel = doc.element_by_id("panel").unwrap();
+    doc.update(VIEW);
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    let mut replay = Replay::default();
+    core.prepare(&list, doc.engine_mut());
+    replay.apply(&mut core, "first");
+    type Step = (&'static str, usize, Box<dyn Fn(&mut Document)>);
+    let steps: Vec<Step> = vec![
+        ("thin", 1, Box::new(move |d| _ = d.set_class(sky, "thin", true))),
+        ("solid", 3, Box::new(move |d| _ = d.set_class(sky, "solid", true))),
+        ("gradient", 1, Box::new(move |d| _ = d.set_class(sky, "solid", false))),
+        ("thick", 3, Box::new(move |d| _ = d.set_class(sky, "thin", false))),
+        ("moved", 1, Box::new(move |d| _ = d.set_class(sky, "low", true))),
+        ("back", 3, Box::new(move |d| _ = d.set_class(sky, "low", false))),
+        ("away", 2, Box::new(move |d| _ = d.set_class(panel, "away", true))),
+        ("home", 3, Box::new(move |d| _ = d.set_class(panel, "away", false))),
+        ("glow", 2, Box::new(move |d| _ = d.set_class(panel, "glow", true))),
+    ];
+    for (name, hidden, change) in steps {
+        change(&mut doc);
+        let damage = doc.update(VIEW);
+        match &damage {
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&doc.current().unwrap().display_list, ranges, 1.0);
+                assert!(core.patch(&list, ranges, doc.engine_mut()), "{name}: patched");
+            }
+            other => panic!("{name}: a paint-only change: {other:?}"),
+        }
+        doc.give_back_damage(damage);
+        replay.apply(&mut core, name);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(drawn(&core), drawn(&fresh), "{name}");
+        assert_eq!(
+            drawn_culled(&mut core),
+            drawn_culled(&mut fresh),
+            "{name}: what's left out"
+        );
+        assert_eq!(hidden_count(&core), hidden, "{name}: {:?}", core.hidden(0));
+    }
+}
+
+/// Rows scrolled under a header that covers the list: splices leave out what a fresh core does.
+#[test]
+fn spliced_rows_under_an_opaque_header_are_left_out_as_fresh() {
+    let mut html = rows_page(300, "");
+    html = html.replace(
+        "</style>",
+        ".cover { position: absolute; left: 0; top: 0; width: 240px; height: 260px; background: #eee }</style>",
+    );
+    html = html.replace("<p>Below</p>", "<p>Below</p><div class=\"cover\"></div>");
+    let doc = Document::from_html("covered-rows.html", &html);
+    let list = doc.element_by_id("l").unwrap();
+    let mut cores_checked = 0;
+    let (spliced, _) = splice_steps(doc, (0..30).map(|k| k as f32 * 41.0), |doc, &y| {
+        _ = doc.scroll_to(list, (0.0, y));
+        cores_checked += 1;
+    });
+    assert!(spliced > 5 && cores_checked == 30, "{spliced} spliced");
+}
+
+/// An editor's panels over the page, 4 pixels apart, a document in one with a tab bar over its top, and a panel
+/// in a layer of its own, mostly covered.
+pub(super) const PANELS: &str = r##"<html><head><style>
+    body { margin: 0; background: #456 }
+    div { position: absolute }
+    #top { left: 0; top: 0; right: 0; height: 36px; background: #223 }
+    #left { left: 0; top: 40px; width: 150px; bottom: 44px; background: #eee }
+    #left.narrow { width: 120px }
+    #main { left: 154px; top: 40px; right: 104px; bottom: 44px; background: #fff; overflow: hidden }
+    #tabs { left: 0; top: 0; right: 0; height: 22px; background: #ddd }
+    #page { left: 6px; top: 26px; right: 6px; bottom: 6px; background: #fafafa }
+    #right { right: 0; top: 40px; width: 100px; bottom: 44px; background: #ccd }
+    #right.see { background: #ccd8 }
+    #bottom { left: 0; right: 0; bottom: 0; height: 40px; background: #ccc }
+    #group { left: 10px; top: 60px; width: 130px; height: 200px; isolation: isolate; opacity: 0.9;
+        background: #a33 }
+    #fill { left: 0; right: 0; top: 30px; bottom: 0; background: #3a3 }
+    #cover { left: 0; top: 0; right: 0; bottom: 0; background: #111; display: none }
+    #cover.on { display: block }
+</style></head><body>
+    <div id="top">Menu</div><div id="left">Files</div>
+    <div id="main"><div id="tabs">Tab</div><div id="page">Text</div></div>
+    <div id="right">Tools</div><div id="bottom">Log</div>
+    <div id="group"><div id="fill"></div></div><div id="cover"></div>
+</body></html>"##;
+
+/// The page's background shows only between the panels, the document's around its page, the layer's panel above
+/// what covers it: each is drawn scissored to what shows, and a patched core trims what a fresh one does as the
+/// panels change, and hides what a cover over them all hides.
+#[test]
+fn what_panels_leave_showing_is_all_that_is_drawn() {
+    let view = Viewport {
+        width: 480.0,
+        height: 320.0,
+        auto_height: false,
+    };
+    let trims = |core: &RenderCore, p: usize| {
+        let mut ids: Vec<u32> = core.trimmed(p).iter().map(|t| t.0).collect();
+        let pieces = ids.len();
+        ids.dedup();
+        (ids.len(), pieces)
+    };
+    for scale in [1.0, 1.5, 1.25] {
+        let mut doc = Document::from_html("panels.html", PANELS);
+        doc.update(view);
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(8192);
+        core.prepare(&list, doc.engine_mut());
+        // The canvas color between the five panels (four strips), and the document around its page and its tabs
+        // (between the two, its sides and its bottom; between pixels, the column at its left edge beside the tabs
+        // too).
+        let pieces = if scale == 1.25 { 9 } else { 8 };
+        assert_eq!(trims(&core, 0), (2, pieces), "@{scale}x: {:?}", core.trimmed(0));
+        assert_eq!(core.trimmed(0)[0].0, 0, "@{scale}x: the canvas color is trimmed");
+        // In the layer, the panel above what covers it (and, between pixels, the column at its left edge too).
+        let layer = (1..core.passes.len()).find(|&p| !core.trimmed(p).is_empty());
+        let layer = layer.expect("a layer with a trimmed panel");
+        let px = |v: f32| (v * scale).round() as u32;
+        if scale != 1.25 {
+            assert_eq!(trims(&core, layer), (1, 1), "@{scale}x");
+            let [x, y, w, h] = core.trimmed(layer)[0].1;
+            let [ox, oy] = core.passes[layer].offset;
+            assert_eq!([x - ox, y - oy, w, h], [0, 0, px(130.0), px(30.0)], "@{scale}x");
+        }
+        // What's drawn is what's left of what was: the fragments the frame shades.
+        let stats = core.frame_stats();
+        let whole = (px(480.0) * px(320.0)) as u64;
+        assert!(stats.fragments < 2 * whole, "@{scale}x: {} fragments", stats.fragments);
+    }
+    let mut doc = Document::from_html("panels-change.html", PANELS);
+    doc.update(view);
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    let mut replay = Replay::default();
+    core.prepare(&list, doc.engine_mut());
+    replay.apply(&mut core, "first");
+    let [left, right, cover] = ["left", "right", "cover"].map(|id| doc.element_by_id(id).unwrap());
+    type Step = (&'static str, Box<dyn Fn(&mut Document)>);
+    let steps: [Step; 6] = [
+        ("see", Box::new(move |d| _ = d.set_class(right, "see", true))),
+        ("narrow", Box::new(move |d| _ = d.set_class(left, "narrow", true))),
+        ("solid", Box::new(move |d| _ = d.set_class(right, "see", false))),
+        ("cover", Box::new(move |d| _ = d.set_class(cover, "on", true))),
+        ("uncover", Box::new(move |d| _ = d.set_class(cover, "on", false))),
+        ("wide", Box::new(move |d| _ = d.set_class(left, "narrow", false))),
+    ];
+    for (name, change) in steps {
+        change(&mut doc);
+        match doc.update(view) {
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+                if !core.patch(&list, &ranges, doc.engine_mut()) {
+                    core.prepare(&list, doc.engine_mut());
+                }
+                doc.give_back(ranges);
+            }
+            _ => {
+                list = doc.current().unwrap().display_list.clone();
+                core.prepare(&list, doc.engine_mut());
+            }
+        }
+        replay.apply(&mut core, name);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(
+            drawn_culled(&mut core),
+            drawn_culled(&mut fresh),
+            "{name}: what's left out and trimmed"
+        );
+        // Under the cover, the panels and the canvas color are hidden, each under several or one.
+        if name == "cover" {
+            assert!(core.trimmed(0).is_empty(), "{name}: {:?}", core.trimmed(0));
+            assert!(hidden_count(&core) >= 7, "{name}: {:?}", core.hidden(0));
+        } else {
+            assert!(!core.trimmed(0).is_empty(), "{name}");
+        }
+    }
+}
+
+/// Opaque gradients with many stops, tiled without gaps, tiled down only, and turned, each over a box: what they
+/// cover is left out, and a tiled one with gaps, or one tiled down only where its tile doesn't reach, hides
+/// nothing.
+const GRADIENTS: &str = r##"<html><head><style>
+    body { margin: 0; background: #888 }
+    div { position: absolute; width: 100px; height: 80px }
+    .box { width: 40px; height: 30px; background: #c33 }
+    #ramp { left: 10px; top: 10px; background: linear-gradient(#124, #48c, #c84, #4c8, #84c, #124) }
+    #tiles { left: 130px; top: 10px; background: repeating-linear-gradient(90deg, #124, #48c 10px);
+        background-size: 20px 20px }
+    #gaps { left: 250px; top: 10px; background: linear-gradient(#124, #48c); background-size: 30px 30px;
+        background-repeat: space }
+    #down { left: 10px; top: 120px; background: linear-gradient(#124, #48c); background-size: 100px 30px;
+        background-repeat: repeat-y }
+    #across { left: 130px; top: 120px; background: linear-gradient(#124, #48c); background-size: 100px 30px;
+        background-repeat: repeat-x }
+    #turned { left: 250px; top: 120px; width: 120px; height: 120px; background: radial-gradient(#124, #48c);
+        transform: rotate(20deg) }
+</style></head><body>
+    <div class="box" style="left: 40px; top: 30px"></div><div id="ramp"></div>
+    <div class="box" style="left: 160px; top: 30px"></div><div id="tiles"></div>
+    <div class="box" style="left: 280px; top: 30px"></div><div id="gaps"></div>
+    <div class="box" style="left: 40px; top: 150px"></div><div id="down"></div>
+    <div class="box" style="left: 160px; top: 160px"></div><div id="across"></div>
+    <div class="box" style="left: 290px; top: 165px"></div><div id="turned"></div>
+</body></html>"##;
+
+#[test]
+fn opaque_gradients_tiled_and_turned_hide_what_they_cover() {
+    let mut doc = Document::from_html("gradients.html", GRADIENTS);
+    doc.update(VIEW);
+    for scale in [1.0, 1.5] {
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&list, doc.engine_mut());
+        let hidden: Vec<u32> = (0..core.passes.len())
+            .flat_map(|p| core.hidden(p))
+            .flat_map(|r| r.clone())
+            .collect();
+        let boxes: Vec<u32> = (0..core.instance_count())
+            .filter(|&i| core.cpu_hot[i as usize].kind & KIND == FILL && core.cpu_colors[i as usize] == 0xff33_33cc)
+            .collect();
+        assert_eq!(boxes.len(), 6, "@{scale}x");
+        // Under the many stops, the gapless tiles, the tiles down (which reach its whole height) and the turned
+        // one; not under the tiles with gaps, nor the tiles across, 30px high, over a box 40px down.
+        let under: Vec<bool> = boxes.iter().map(|b| hidden.contains(b)).collect();
+        assert_eq!(under, [true, true, false, true, false, true], "@{scale}x: {hidden:?}");
+    }
+}

@@ -1,0 +1,602 @@
+//! Containers, stable IDs and styling for the C immediate-mode builder.
+use crate::document::RuinNode;
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr};
+use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build, with_ui};
+use crate::immediate_widgets::{finite, string, value};
+use crate::input_hints::{RuinInputHints, hints_of};
+use std::ffi::c_void;
+
+/// Configures the next widget.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_class(ui: *mut RuinUi, classes: RuinStr) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            ui.class(string(classes)?);
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Configures the next widget.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_icon(ui: *mut RuinUi, icon: RuinStr) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            ui.icon(string(icon)?);
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Gives the next text field (`ruin_ui_input_text`, `ruin_ui_input_text_multiline`, `ruin_ui_search`) the
+/// keyboard `hints` say: the keys Ruin's on-screen keyboard and a system keyboard show, its Enter key,
+/// capitalizing and correcting. Fails when a number in `hints` isn't one this library knows.
+///
+/// # Safety
+/// `ui` is the current callback's builder and `hints` is readable. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_input_hints(ui: *mut RuinUi, hints: *const RuinInputHints) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable hints described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            let hints = hints.as_ref().ok_or_else(|| Fail::null("hints"))?;
+            ui.input_hints(hints_of(hints)?);
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Configures the next widget.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_id(ui: *mut RuinUi, id: u64) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            ui.id(id);
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Configures the next widget.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_default_open(ui: *mut RuinUi) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            ui.default_open();
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Configures the next widget.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_at(ui: *mut RuinUi, x: f32, y: f32) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            finite(x)?;
+            finite(y)?;
+            ui.at(x, y);
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// A separator between toolbar groups.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_tool_separator(ui: *mut RuinUi) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            ui.tool_separator();
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Builds a row; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_row(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.row(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a group; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_group(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.group(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a app; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_app(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.app(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a pane; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_pane(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.pane(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a toolbar; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_toolbar(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.toolbar(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a status bar; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_status_bar(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.status_bar(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a menu bar; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_menu_bar(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.menu_bar(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a props; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_props(ui: *mut RuinUi, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.props(|child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a grid; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_grid(
+    ui: *mut RuinUi,
+    columns: u16,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.grid(columns, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a scope; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_scope(ui: *mut RuinUi, id: u64, build: RuinBuild, data: *mut c_void) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.scope(id, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a window; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_window(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.window(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a panel; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_panel(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.panel(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a collapsing; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_collapsing(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.collapsing(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a tree node; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_tree_node(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.tree_node(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a prop; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_prop(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.prop(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a prop group; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_prop_group(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.prop_group(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a tree view; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_tree_view(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.tree_view(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a menu; the callback is called only when its contents are visible.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_menu(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.menu(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Two panes separated by a draggable splitter; fraction is updated in place.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_split_h(
+    ui: *mut RuinUi,
+    id: RuinStr,
+    fraction: *mut f32,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            let fraction = value(fraction)?;
+            finite(*fraction)?;
+            ui.split_h(string(id)?, fraction, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Two panes separated by a draggable splitter; fraction is updated in place.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_split_v(
+    ui: *mut RuinUi,
+    id: RuinStr,
+    fraction: *mut f32,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            let fraction = value(fraction)?;
+            finite(*fraction)?;
+            ui.split_v(string(id)?, fraction, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// A custom combo popup.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_combo_with(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    preview: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            ui.combo_with(string(label)?, string(preview)?, |child| {
+                invoke(child, build, data, _error)
+            });
+            Ok(_error.get())
+        })
+    }
+}
+
+/// A selectable tree row; children are built only while expanded.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_tree_item(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    selected: bool,
+    leaf: bool,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinUiResponse {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RuinUiResponse::default(), |ui, _error| {
+            require_build(build)?;
+            Ok(ui
+                .tree_item(string(label)?, selected, leaf, |child| {
+                    invoke(child, build, data, _error)
+                })
+                .into())
+        })
+    }
+}
+
+/// A context menu attached to a node in this document.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_context_menu(
+    ui: *mut RuinUi,
+    on: RuinNode,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            let node = ruin::NodeId::from_bits(on).ok_or_else(|| Fail::range("invalid node"))?;
+            if ui.document().tree().get(node).is_none() {
+                return Err(Fail::range("context menu node is stale"));
+            }
+            ui.context_menu(node, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}

@@ -1,0 +1,20 @@
+# A table of 100,000 rows in immediate mode: fling through them, sort by size both ways, widen a column,
+# filter, and pick a row.
+wait 0.4
+move 480 330 0.5
+scroll 30000 1.0
+wait 0.3
+scroll -29500 0.8
+wait 0.3
+click "Size" 0.6
+wait 0.6
+click
+wait 0.6
+move 306 72 0.5
+drag 400 72 0.6
+wait 0.3
+click "Filter by name or kind" 0.6
+type "glacier_peak" 0.07
+wait 0.6
+click 300 194 0.6
+wait 1.0

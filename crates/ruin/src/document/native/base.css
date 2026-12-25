@@ -1,0 +1,58 @@
+/* Ruin's native style, the part every system's look shares: where things go. The look itself (ios.css, material.css,
+   plain.css) follows it, and Ruin picks that by the system the page is on (`Document::platform`).
+
+   A page writes plain HTML, and these classes for what HTML has no element for:
+     .native-bar      a <header>: an optional .native-back, the page's <h1>, and an optional .native-actions
+     .native-group    rows that belong together, with an <h2> before it and a .native-hint after it if it needs them
+     .native-row      a <label>, <a>, <button> or <div>: an optional <svg> or <img>, a .native-label, a value or control
+     .native-label    a row's words; a <small> in it is its second line
+     .native-value    what a row is set to
+     .native-choice   <label>s, each holding a radio button, joined into one control
+     .native-primary  the page's main <button>
+     .native-tabs     a <nav> of <a>s, each an <svg> and a name; aria-current="page" marks the one shown
+   and <input type="checkbox" role="switch"> for a switch.
+
+   It's all in a cascade layer, so any rule of the page's own wins. Sizes are in rem: the root's font size is the
+   text size the user asks the system for. */
+@layer ruin-native {
+  :root { color-scheme: light dark; font-size: calc(16px * env(preferred-text-scale)) }
+  body { margin: 0; min-height: 100vh; box-sizing: border-box; user-select: none }
+  h1, h2, h3, p { margin: 0 }
+  button, input, select, textarea { font-family: inherit; letter-spacing: inherit }
+  button { cursor: default }
+  /* The other users of a page keep their own colors. */
+  ruin-handle[data-user="1"] { color: var(--native-accent) }
+  ruin-selection[data-user="1"] { background-color: color-mix(in srgb, var(--native-accent) 32%, transparent) }
+
+  .native-bar { display: flex; align-items: center; box-sizing: border-box }
+  .native-bar h1 { flex: 1; min-width: 0 }
+  .native-actions { display: flex; align-items: center; margin-left: auto }
+  .native-back { position: relative }
+  .native-back::before { content: ""; box-sizing: border-box; border: solid; border-width: 0 0 2px 2px; transform: rotate(45deg) }
+
+  .native-row {
+    position: relative; display: flex; align-items: center; box-sizing: border-box; width: 100%; margin: 0; border: none;
+    text-align: left; text-decoration: none;
+  }
+  .native-row > svg, .native-row > img { flex: none }
+  .native-label { flex: 1; min-width: 0; overflow-wrap: break-word }
+  .native-label:has(+ input[type="range"]) { flex: none }
+  .native-label small { display: block }
+  .native-row > input[type="range"] { flex: 1; min-width: 0 }
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: 1; min-width: 0; border: none; background: transparent; text-align: right }
+
+  .native-choice { display: flex; box-sizing: border-box }
+  .native-choice label { flex: 1; display: grid; place-items: center; text-align: center }
+  .native-choice input { position: absolute; width: 0; height: 0; margin: 0; border: none; opacity: 0 }
+
+  .native-primary { box-sizing: border-box; width: 100%; border: none }
+
+  .native-tabs { position: fixed; z-index: 1; display: flex; box-sizing: border-box }
+  .native-tabs a { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none }
+
+  input[role="switch"] { flex: none; box-sizing: border-box; margin: 0; border: none; justify-content: flex-start }
+  input[role="switch"] > ruin-check { visibility: visible; margin: 0; border: none; transform: none }
+  @media (prefers-reduced-motion: reduce) {
+    :is(button, input, ruin-check, .native-choice label) { transition: none !important }
+  }
+}

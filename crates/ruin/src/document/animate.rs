@@ -1,0 +1,513 @@
+//! Keyframe animations: a track for each property each animation an element's style names animates, started,
+//! kept and stopped as styles change, restarted on request, and ended with the clock. The renderers play them
+//! (see `ruin::style::animation`), so nothing runs again on the CPU while they do.
+
+use std::sync::Arc;
+
+use crate::dom::{NodeId, Tree};
+use crate::layout::LayoutResult;
+use crate::paint::Media;
+use crate::style::animation::{self, Animation};
+
+mod custom;
+#[cfg(feature = "inspect")]
+pub(crate) mod inspect;
+mod timeline;
+use crate::style::selector::PseudoElement;
+use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
+use crate::style::{ComputedStyle, StyleSheet, Styles};
+pub(crate) use custom::CustomTrack;
+use timeline::Timeline;
+
+use crate::document::AnimationEvent;
+mod reporter;
+pub(crate) use reporter::Reporter;
+mod scroll;
+#[cfg(feature = "event-trace")]
+mod trace;
+
+/// What keeps animations going between updates.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Animating {
+    /// Named animations keep their clocks even when importance hides every paint track.
+    timelines: Vec<Timeline>,
+    /// Keyframe animations of custom properties, in order of element: not drawn, but sampled into the styles.
+    custom: Vec<CustomTrack>,
+    /// Elements whose animations start again from now at the next update (a caret that moved).
+    pub restart: Vec<NodeId>,
+    reporter: Reporter,
+    #[cfg(feature = "event-trace")]
+    pub observers: Vec<crate::document::event_trace::Observer>,
+    pub events: Vec<AnimationEvent>,
+}
+
+pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
+    tree.get(node)
+        .and_then(|n| n.parent())
+        .and_then(|parent| {
+            tree.generated(parent).iter().position(|n| *n == Some(node)).map(|i| {
+                if i == 2 && tree.is_generated(parent) {
+                    let owner = tree.node(parent).parent().expect("generated parent");
+                    let pseudo = if tree.generated(owner)[0] == Some(parent) {
+                        PseudoElement::BeforeMarker
+                    } else {
+                        PseudoElement::AfterMarker
+                    };
+                    (owner, pseudo)
+                } else {
+                    (
+                        parent,
+                        match i {
+                            0 => PseudoElement::Before,
+                            1 => PseudoElement::After,
+                            _ => PseudoElement::Marker,
+                        },
+                    )
+                }
+            })
+        })
+        .unwrap_or((node, PseudoElement::None))
+}
+
+/// Where an animation is in its run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Phase {
+    /// In its delay.
+    Waiting,
+    /// In its iteration counted from 0.
+    Playing(u64),
+    Ended,
+}
+
+/// What the tracks are worked out from.
+pub(crate) struct Ctx<'a> {
+    pub styles: &'a Styles,
+    pub sheets: &'a [StyleSheet],
+    pub index: &'a crate::style::RuleIndex,
+    pub tree: &'a Tree,
+    #[cfg(feature = "event-trace")]
+    pub atoms: &'a crate::dom::Atoms,
+    #[cfg(feature = "event-trace")]
+    pub frame: u64,
+    pub viewport: (f32, f32),
+    /// The boxes a transform's percentages are of.
+    pub layout: &'a LayoutResult,
+}
+
+impl Ctx<'_> {
+    /// The size of `node`'s box its transform's percentages are of (its `transform-box`), or nothing for one not
+    /// laid out yet.
+    fn size(&self, node: NodeId) -> (f32, f32) {
+        match (self.layout.box_of(node), self.styles.get(node)) {
+            (Some(b), Some(s)) => {
+                let r = crate::paint::transform_rect(s, b);
+                (r.w, r.h)
+            }
+            (Some(b), None) => (b.rect.w, b.rect.h),
+            _ => (0.0, 0.0),
+        }
+    }
+}
+
+impl Animating {
+    /// Whether there's anything to do with no element restyled.
+    pub fn idle(&self, media: &Media) -> bool {
+        #[cfg(feature = "event-trace")]
+        if self.trace_active() {
+            return false;
+        }
+        self.restart.is_empty()
+            && !media
+                .tracks
+                .iter()
+                .any(|t| t.animation.is_some() && !self.scroll_driven(t))
+            && !self.reporter.active()
+    }
+
+    /// Whether `track` is of an animation that follows scrolling, which the clock doesn't move.
+    pub fn scroll_driven(&self, track: &Track) -> bool {
+        let Some(a) = &track.animation else {
+            return false;
+        };
+        let lo = self.timelines.partition_point(|t| t.node < track.node);
+        self.timelines[lo..]
+            .iter()
+            .take_while(|t| t.node == track.node)
+            .any(|t| t.name == a.name && t.driven.is_some())
+    }
+
+    /// Moves the scroll-driven animations of the scroll containers in `scrolled` (every one, its timeline found
+    /// again, for `None`: after a layout) to where their timelines are now, pushing to `repaint` each element
+    /// whose drawing that changes. Only the tracks' holds move; an animation whose timeline came or went, or
+    /// whose timing changed (at its timeline's very end), is worked out again. Returns whether any did.
+    pub fn follow(
+        &mut self,
+        media: &mut Media,
+        cx: &Ctx<'_>,
+        scrolled: Option<&[NodeId]>,
+        repaint: &mut Vec<NodeId>,
+    ) -> bool {
+        profiling::scope!("ruin scroll animations");
+        let before = repaint.len();
+        let mut resync = Vec::new();
+        for t in &mut self.timelines {
+            let Some(d) = &t.driven else {
+                continue;
+            };
+            let source = match scrolled {
+                Some(s) => {
+                    if !d.source.is_some_and(|src| s.contains(&src.scroller())) {
+                        continue;
+                    }
+                    d.source
+                }
+                None => scroll::resolve(cx.tree, cx.styles, cx.layout, t.node, &d.raw.timeline),
+            };
+            let now = scroll::Driven {
+                raw: d.raw.clone(),
+                source,
+            };
+            let at = scroll::timing(media, cx.styles, cx.layout, cx.viewport, t.node, &now);
+            if source.filter(|_| at.is_some()) != d.source {
+                resync.push(t.node);
+                continue;
+            }
+            let Some((timing, held)) = at else {
+                continue;
+            };
+            if d.raw.paused || t.held == Some(held) && t.timing == timing {
+                continue;
+            }
+            if t.timing != timing {
+                resync.push(t.node);
+                continue;
+            }
+            t.held = Some(held);
+            let first = media.tracks.partition_point(|k| k.node < t.node);
+            for k in media.tracks[first..].iter_mut().take_while(|k| k.node == t.node) {
+                if let Some(a) = &mut k.animation
+                    && a.name == t.name
+                {
+                    Arc::make_mut(a).held = Some(held);
+                    if repaint.last() != Some(&t.node) {
+                        repaint.push(t.node);
+                    }
+                }
+            }
+            let first = self.custom.partition_point(|c| c.node < t.node);
+            for c in self.custom[first..].iter_mut().take_while(|c| c.node == t.node) {
+                c.follow(t);
+            }
+        }
+        resync.dedup();
+        for node in resync {
+            self.sync_node(media, cx, node, repaint);
+        }
+        let changed = repaint.len() > before;
+        if changed {
+            self.reporter
+                .sync(&self.timelines, media.time, cx.tree, |e| self.events.push(e));
+        }
+        changed
+    }
+
+    /// Event subscribers still need clock ticks when importance hides all paint tracks.
+    pub fn needs_clock(&self) -> bool {
+        #[cfg(feature = "event-trace")]
+        if self.trace_needs_clock() {
+            return true;
+        }
+        self.reporter.needs_clock(&self.timelines)
+    }
+
+    /// Forgets elements no longer in the page.
+    pub fn retain(
+        &mut self,
+        media: &Media,
+        tree: &Tree,
+        #[cfg(feature = "event-trace")] trace: (&crate::dom::Atoms, u64),
+    ) {
+        self.restart.retain(|n| tree.get(*n).is_some());
+        self.reporter
+            .retain(&self.timelines, media.time, tree, |e| self.events.push(e));
+        #[cfg(feature = "event-trace")]
+        self.trace_retain(media.time, tree, trace.0, trace.1);
+        self.timelines.retain(|t| tree.get(t.node).is_some());
+        self.custom.retain(|t| tree.get(t.node).is_some());
+    }
+
+    /// The keyframe animations of custom properties, in order of element.
+    pub fn custom(&self) -> &[CustomTrack] {
+        &self.custom
+    }
+
+    /// Whether a keyframe animation of a custom property still changes with the clock.
+    pub fn custom_moving(&self, time: f64) -> bool {
+        self.custom.iter().any(|t| t.moving(time))
+    }
+
+    /// The application's animation-event subscription, independent of development observers.
+    pub fn report(&mut self, on: bool, media: &Media, tree: &Tree) {
+        self.reporter.report(on, &self.timelines, media.time, tree);
+        if !on {
+            self.events.clear();
+        }
+    }
+
+    /// Brings the animation tracks in `media` up to date with the styles of `nodes` (restyled, or every element
+    /// after a full restyle), the restarts asked for, and the clock, pushing to `repaint` each element whose
+    /// drawing that changes. Returns whether any did.
+    pub fn sync(
+        &mut self,
+        media: &mut Media,
+        cx: &Ctx<'_>,
+        nodes: impl Iterator<Item = NodeId>,
+        repaint: &mut Vec<NodeId>,
+    ) -> bool {
+        profiling::scope!("ruin start animations");
+        let time = media.time;
+        #[cfg(feature = "event-trace")]
+        self.trace_sample(time);
+        let before = repaint.len();
+        for node in std::mem::take(&mut self.restart) {
+            for t in media.tracks.iter_mut().filter(|t| t.node == node) {
+                if self.scroll_driven(t) {
+                    continue;
+                }
+                if let Some(a) = &mut t.animation {
+                    t.start = time + f64::from(a.delay);
+                    if let Some(held) = &mut Arc::make_mut(a).held {
+                        *held = (time - t.start) as f32;
+                    }
+                    repaint.push(node);
+                }
+            }
+            for t in self
+                .timelines
+                .iter_mut()
+                .filter(|t| t.node == node && t.driven.is_none())
+            {
+                t.restart(time);
+                for c in self.custom.iter_mut().filter(|c| c.node == node) {
+                    c.follow(t);
+                }
+            }
+        }
+        // Expired paint data can go; the named timeline remains until the style removes it.
+        media.tracks.retain(|t| {
+            let over = t.animation.is_some() && time >= t.end();
+            if over {
+                repaint.push(t.node);
+            }
+            !over
+        });
+        for node in nodes {
+            self.sync_node(media, cx, node, repaint);
+        }
+        self.reporter
+            .sync(&self.timelines, time, cx.tree, |e| self.events.push(e));
+        #[cfg(feature = "event-trace")]
+        self.trace_sync(time, cx);
+        repaint.len() > before
+    }
+
+    /// Works out again the transform animations whose keyframes are of their element's size (percentages), for
+    /// the boxes laid out since, pushing to `repaint` each element whose drawing that changes.
+    pub fn resize(&mut self, media: &mut Media, cx: &Ctx<'_>, repaint: &mut Vec<NodeId>) {
+        profiling::scope!("ruin resize animations");
+        let mut stale = Vec::new();
+        for t in &media.tracks {
+            if let Some(size) = t.animation.as_ref().and_then(|a| a.size)
+                && size != cx.size(t.node)
+                && stale.last() != Some(&t.node)
+            {
+                stale.push(t.node);
+            }
+        }
+        for node in stale {
+            self.sync_node(media, cx, node, repaint);
+        }
+    }
+
+    fn sync_node(&mut self, media: &mut Media, cx: &Ctx<'_>, node: NodeId, repaint: &mut Vec<NodeId>) {
+        let time = media.time;
+        // Styles use slot indices; a removed generated box's slot may already belong to a new one.
+        let style = cx.tree.get(node).and_then(|_| cx.styles.get(node));
+        let named = style.and_then(|s| s.animations.as_ref());
+        let first = media.tracks.partition_point(|t| t.node < node);
+        let has_tracks = media.tracks[first..]
+            .iter()
+            .take_while(|t| t.node == node)
+            .any(|t| t.animation.is_some());
+        let lo = self.timelines.partition_point(|t| t.node < node);
+        let hi = lo + self.timelines[lo..].partition_point(|t| t.node == node);
+        let first_custom = self.custom.partition_point(|t| t.node < node);
+        let custom_end = first_custom + self.custom[first_custom..].partition_point(|t| t.node == node);
+        if named.is_none() && !has_tracks && lo == hi && first_custom == custom_end {
+            return;
+        }
+        self.reporter.sample_node(node, &self.timelines[lo..hi], time);
+        let mut timelines = Vec::new();
+        if let Some(named) = named {
+            for (name, timing) in named.each() {
+                if cx.index.keyframes(cx.sheets, name).is_none() {
+                    continue;
+                }
+                let old = self.timelines[lo..hi].iter().find(|t| t.name == *name);
+                let timeline = if timing.timeline.scroll_driven() {
+                    let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline);
+                    let driven = scroll::Driven {
+                        raw: timing.clone(),
+                        source,
+                    };
+                    let at = scroll::timing(media, cx.styles, cx.layout, cx.viewport, node, &driven);
+                    Timeline::driven(old, node, name.clone(), timing, source, at)
+                } else {
+                    Timeline::updated(old, node, name.clone(), timing, time)
+                };
+                #[cfg(feature = "inspect")]
+                let timeline = Timeline {
+                    source: cx.index.keyframes(cx.sheets, name).map(|k| k.source.clone()),
+                    ..timeline
+                };
+                timelines.push(timeline);
+            }
+        }
+        let count = timelines.len();
+        self.timelines.splice(lo..hi, timelines);
+        // What the style asks for: each property's track from the last animation that animates it.
+        let mut wanted: Vec<Track> = Vec::new();
+        let mut custom: Vec<CustomTrack> = Vec::new();
+        if let (Some(style), Some(named)) = (style, named) {
+            let parent = cx.tree.node(node).parent().and_then(|p| cx.styles.get(p));
+            let initial;
+            let parent = match parent {
+                Some(p) => p,
+                None => {
+                    initial = ComputedStyle::default();
+                    &initial
+                }
+            };
+            let own = AnimatedValues::of(style);
+            let size = cx.size(node);
+            for (name, _) in named.each() {
+                let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
+                    continue;
+                };
+                let timeline = self.timelines[lo..lo + count]
+                    .iter()
+                    .find(|t| t.name == *name)
+                    .expect("a named animation has a timeline");
+                // A scroll-driven one keeps its tracks wherever its timeline is, for scrolling to move them.
+                let timing = timeline.timing.clone();
+                if timeline.inactive()
+                    || timeline.driven.is_none() && !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended
+                {
+                    continue;
+                }
+                // Custom properties are sampled into the styles, so they're of the element's own values.
+                let base = style.custom_base.as_ref().unwrap_or(&style.custom);
+                CustomTrack::of(
+                    node,
+                    name,
+                    keyframes,
+                    &timing,
+                    timeline,
+                    cx.index.registry(),
+                    base,
+                    &style.length_ctx(cx.styles.root, cx.viewport),
+                    &mut custom,
+                );
+                CustomTrack::font_size(
+                    node,
+                    name,
+                    keyframes,
+                    &timing,
+                    timeline,
+                    style.font_size_base.unwrap_or(style.font_size),
+                    |v| crate::style::props::font_size(v, style, parent, cx.styles.root, cx.viewport),
+                    &mut custom,
+                );
+                for p in animation::properties(keyframes).filter(|p| p.applies_to(style)) {
+                    let ctx = style.length_ctx(cx.styles.root, cx.viewport);
+                    let value = own
+                        .resolved(p, size, &ctx)
+                        .unwrap_or_else(|| AnimatedValue::Transform(Ops::of(&own.transform, size, &ctx).value()));
+                    let root = cx.styles.root;
+                    let Some((stops, relative)) = animation::stops(
+                        keyframes,
+                        p,
+                        timing.easing.clone(),
+                        timing.composite,
+                        style,
+                        parent,
+                        root,
+                        cx.viewport,
+                        &cx.index.environment(),
+                        size,
+                    ) else {
+                        continue;
+                    };
+                    let track = Track {
+                        node,
+                        property: p,
+                        from: value.clone(),
+                        to: value,
+                        start: timeline.start,
+                        duration: timing.duration,
+                        easing: timing.easing.clone(),
+                        pivot: [0.0; 4],
+                        perspective: [0.0; 3],
+                        radii_mask: 15,
+                        scale: 1.0,
+                        animation: Some(Arc::new(Animation {
+                            name: name.clone(),
+                            delay: timing.delay,
+                            stops,
+                            iterations: timing.iterations,
+                            direction: timing.direction,
+                            fill: timing.fill,
+                            held: timeline.held,
+                            size: relative.then_some(size),
+                        })),
+                    };
+                    match wanted.iter_mut().find(|t| t.property == p) {
+                        Some(t) => *t = track,
+                        None => wanted.push(track),
+                    }
+                }
+            }
+        }
+        self.custom.splice(first_custom..custom_end, custom);
+        for p in Animatable::ALL {
+            let k = media.track(node, p);
+            let running = k.filter(|&k| media.tracks[k].animation.is_some());
+            match (running, wanted.iter().position(|t| t.property == p)) {
+                (Some(k), Some(w)) => {
+                    let new = wanted.swap_remove(w);
+                    if media.tracks[k] != new {
+                        media.tracks[k] = new;
+                        repaint.push(node);
+                    }
+                }
+                (Some(k), None) => {
+                    media.tracks.remove(k);
+                    repaint.push(node);
+                }
+                (None, Some(w)) => {
+                    let new = wanted.swap_remove(w);
+                    // Over a transition of the property, if one runs.
+                    match k {
+                        Some(k) => media.tracks[k] = new,
+                        None => {
+                            let at = media.tracks.partition_point(|t| (t.node, t.property) < (node, p));
+                            media.tracks.insert(at, new);
+                        }
+                    }
+                    repaint.push(node);
+                }
+                (None, None) => {}
+            }
+        }
+    }
+}

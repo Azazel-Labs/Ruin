@@ -1,0 +1,48 @@
+/* The editor flavor: dark and dense, for game editors and tools. Neutral grays so a scene's colors read true
+   beside it, one blue accent, small type, 20 px rows, square corners, borders that separate without drawing the
+   eye, and no transitions to wait on. */
+
+.ru-root {
+  --ru-bg: #1b1b1c;
+  --ru-panel: #242426;
+  --ru-header: #2b2b2e;
+  --ru-raised: #333337;
+  --ru-hover: #3e3e43;
+  --ru-active: #4a4a50;
+  --ru-field: #19191b;
+  --ru-popup: #2b2b2e;
+  --ru-shadow: rgba(0, 0, 0, 0.5);
+  --ru-line: #141415;
+  --ru-line-strong: #46464c;
+  --ru-text: #d4d4d6;
+  --ru-strong: #ffffff;
+  --ru-muted: #9b9ba1;
+  --ru-faint: #626268;
+  --ru-accent: #2f7cf6;
+  --ru-accent-soft: rgba(47, 124, 246, 0.3);
+  --ru-accent-text: #ffffff;
+  --ru-select: rgba(47, 124, 246, 0.42);
+  --ru-focus: #4c9aff;
+  --ru-ok: #5bbf5b;
+  --ru-warn: #e8b339;
+  --ru-danger: #e5534b;
+  --ru-info: #4c9aff;
+  --ru-axis-x: #e0524a;
+  --ru-axis-y: #6dbb3f;
+  --ru-axis-z: #3f88e3;
+  --ru-axis-w: #a58ad6;
+  --ru-font-size: 12px;
+  --ru-font-small: 11px;
+  --ru-line-height: 1.3;
+  --ru-row: 20px;
+  --ru-pad-x: 8px;
+  --ru-gap: 4px;
+  --ru-indent: 12px;
+  --ru-radius: 3px;
+  --ru-radius-small: 2px;
+  --ru-icon: 12px;
+  --ru-key-width: 40%;
+}
+
+.ru-root * { transition: none; }
+.ru-root .ru-title { background: var(--ru-header); }

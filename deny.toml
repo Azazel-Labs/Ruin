@@ -1,0 +1,43 @@
+# What Ruin's dependencies may be: CI runs `cargo deny check` with this (its `deny` job), over everything Cargo.lock
+# has for any platform and feature. To run it here: `cargo install cargo-deny --locked`, then `cargo deny check`.
+
+[graph]
+all-features = true
+
+# Known security holes (rustsec.org) fail. If one can't reach Ruin, ignore it by its id with the reason, and drop the
+# line once the crate has moved past it:
+#     ignore = [{ id = "RUSTSEC-2026-0001", reason = "Ruin never calls the parser it's in" }]
+[advisories]
+# A crate nobody maintains is worth knowing about when Ruin depends on it itself, not when something else does.
+unmaintained = "workspace"
+yanked = "warn"
+ignore = []
+
+# Ruin is MIT-0, for use in anything, so what it's built from must be as easy to use: no copyleft. Ask before adding
+# one here.
+[licenses]
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Zlib",
+]
+exceptions = [
+    # Mozilla's list of the web's root certificates, which the browser component's web fetcher checks sites against.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[bans]
+# wgpu, winit and accesskit each bring their own versions of the platforms' crates.
+multiple-versions = "allow"
+
+# Only crates.io: a crate from anywhere else couldn't be published with Ruin.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

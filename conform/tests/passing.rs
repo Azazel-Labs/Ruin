@@ -1,0 +1,59 @@
+//! Every case `passing.txt` lists still passes: a change that moves a box away from where Chrome puts it fails
+//! here. `cargo run -p ruin-conform --release -- --bless` lists the cases that pass now.
+
+#[test]
+fn every_case_listed_as_passing_still_passes() {
+    let home = ruin_conform::home();
+    let listed = ruin_conform::passing_list(&home);
+    let cases = ruin_conform::load(&home).expect("the expectations load");
+    assert!(cases.len() > 6000, "only {} cases loaded", cases.len());
+    let names: std::collections::HashSet<String> = listed.iter().cloned().collect();
+    // Only the listed cases need to run.
+    let cases: Vec<_> = cases.into_iter().filter(|c| names.contains(&c.name())).collect();
+    assert_eq!(
+        cases.len(),
+        listed.len(),
+        "passing.txt lists cases the suite doesn't have"
+    );
+    let font = ruin_conform::ahem(&home).expect("the font loads");
+    let results = ruin_conform::run(&home, &cases, &font).expect("the pages load");
+    let lost = ruin_conform::regressions(&listed, &cases, &results);
+    assert!(
+        lost.is_empty(),
+        "{} cases in passing.txt don't pass now, such as:\n  {}",
+        lost.len(),
+        lost.iter().take(20).cloned().collect::<Vec<_>>().join("\n  ")
+    );
+}
+
+/// Every Lottie case `lottie/passing.txt` lists is still drawn like ThorVG draws it: a change that moves Ruin's
+/// drawing away from the reference fails here. `cargo run -p ruin-conform --release -- --lottie --bless` lists
+/// the cases that pass now.
+#[test]
+fn every_lottie_case_listed_as_passing_still_passes() {
+    use ruin_conform::lottie;
+    let home = lottie::home();
+    let listed = lottie::passing_list(&home);
+    let cases: Vec<_> = lottie::cases(&home)
+        .expect("cases.txt reads")
+        .into_iter()
+        .filter(|c| listed.contains(&c.name))
+        .collect();
+    assert_eq!(
+        cases.len(),
+        listed.len(),
+        "lottie/passing.txt lists cases cases.txt doesn't have"
+    );
+    let outcomes = lottie::run(&home, &cases);
+    let lost: Vec<String> = cases
+        .iter()
+        .zip(&outcomes)
+        .filter(|(c, o)| !o.passes(c))
+        .map(|(c, o)| format!("{}: {:?}", c.name, o.differs))
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "Lottie cases in passing.txt don't pass now:\n  {}",
+        lost.join("\n  ")
+    );
+}

@@ -1,0 +1,26 @@
+diff --git a/Engine/Source/Runtime/Source/Renderer/API/Vulkan/VulkanRHI.cpp b/Engine/Source/Runtime/Source/Renderer/API/Vulkan/VulkanRHI.cpp
+index 9e234bf..be44e19 100644
+--- a/Engine/Source/Runtime/Source/Renderer/API/Vulkan/VulkanRHI.cpp
++++ b/Engine/Source/Runtime/Source/Renderer/API/Vulkan/VulkanRHI.cpp
+@@ -3373,6 +3373,7 @@ namespace Lumina::RHI
+         GDevice->Caps.bBufferInt64Atomics                       = Supported12.shaderBufferInt64Atomics == VK_TRUE;
+         // Heap indices vary per lane in batched draws, and AMD otherwise uses the first lane's descriptor for the wave.
+         Features12.shaderSampledImageArrayNonUniformIndexing    = Supported12.shaderSampledImageArrayNonUniformIndexing;
++        GDevice->Caps.bNonUniformSampledImages                  = Features12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
+         Features12.shaderStorageImageArrayNonUniformIndexing    = Supported12.shaderStorageImageArrayNonUniformIndexing;
+         // Wave ops on 64-bit and 8-bit integers, which some shaders issue.
+         Features12.shaderSubgroupExtendedTypes                  = Supported12.shaderSubgroupExtendedTypes;
+diff --git a/Engine/Source/Runtime/Source/Renderer/RHI.h b/Engine/Source/Runtime/Source/Renderer/RHI.h
+index a1a9f92..6c7b202 100644
+--- a/Engine/Source/Runtime/Source/Renderer/RHI.h
++++ b/Engine/Source/Runtime/Source/Renderer/RHI.h
+@@ -602,6 +602,9 @@ namespace Lumina::RHI
+         // 64-bit atomics on storage buffers, which the compute rasterizer needs to keep the nearest depth and its ID together.
+         bool    bBufferInt64Atomics = false;
+ 
++        // Enabled non-uniform sampled-image descriptor indexing (per-instance texture selection).
++        bool    bNonUniformSampledImages = false;
++
+         // Each is false when that queue type aliases the graphics queue.
+         bool    bAsyncCompute = false;
+         bool    bAsyncTransfer = false;

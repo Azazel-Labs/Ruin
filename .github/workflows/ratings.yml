@@ -1,0 +1,94 @@
+name: Ratings
+
+# Keeps the README's "Tried by humans" table current. People rate Ruin with an issue form
+# (.github/ISSUE_TEMPLATE/rating.yml); this counts every rating from scratch (scripts/ratings/ratings.py) and stores a
+# picture for each row on the `ratings` branch, which the README shows. So a rating changes nothing on main, and
+# starts no CI and no release. Once a week it drops the ratings that are over six months old.
+#
+# Anyone can open an issue, so what they type is only ever data: no step puts any of it in a command, and the job that
+# may push sees whole numbers alone.
+
+on:
+  issues:
+    types: [opened, edited, deleted, transferred, labeled, unlabeled]
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# One at a time. Of the runs that wait, GitHub keeps only the newest, which is enough as each counts everything. An
+# issue that isn't a rating gets a group of its own, so it never takes a waiting run's place.
+concurrency:
+  group: >-
+    ${{ (github.event_name != 'issues' || github.event.label.name == 'rating' ||
+    contains(github.event.issue.labels.*.name, 'rating')) && 'ratings' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  count:
+    if: >-
+      github.event_name != 'issues' || github.event.label.name == 'rating' ||
+      contains(github.event.issue.labels.*.name, 'rating')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      totals: ${{ steps.count.outputs.totals }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Count the ratings
+        id: count
+        run: |
+          gh api --paginate "repos/$GH_REPO/issues?labels=rating&state=all&per_page=100" > "$RUNNER_TEMP/issues.json"
+          totals="$(python3 scripts/ratings/ratings.py count "$RUNNER_TEMP/issues.json")"
+          echo "totals=$totals" >> "$GITHUB_OUTPUT"
+      # Ratings of 1 or 2 stars stay open: they're something to fix.
+      - name: Close the good ones
+        continue-on-error: true
+        run: |
+          python3 scripts/ratings/ratings.py settled "$RUNNER_TEMP/issues.json" | while read -r number; do
+            [ -n "$number" ] || continue
+            gh issue close "$number" --reason completed --comment "Thank you! Your rating is counted, and the README's table shows it in a few minutes. If you change your mind, edit this issue or send a new rating: your newest one counts." < /dev/null
+          done
+
+  store:
+    needs: count
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that can push.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: main
+      - name: Draw the ratings and store them on the ratings branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOTALS: ${{ needs.count.outputs.totals }}
+        run: |
+          python3 main/scripts/ratings/ratings.py draw "$TOTALS" data
+          cat data/README.md >> "$GITHUB_STEP_SUMMARY"
+          cd data
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git add -A
+          tree="$(git write-tree)"
+          if git fetch -q --depth=1 origin ratings && [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$tree" ]; then
+            echo "Nothing changed"; exit 0
+          fi
+          # One commit, replaced each time, so the branch stays small.
+          commit="$(git commit-tree "$tree" -m "Update the ratings")"
+          git push -q --force origin "$commit:refs/heads/ratings"

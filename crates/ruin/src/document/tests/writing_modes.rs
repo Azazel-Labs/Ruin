@@ -1,0 +1,67 @@
+use super::*;
+
+const VERTICAL: &str = r#"<html><head><style>
+    body { margin: 0; font-size: 14px }
+    .v { writing-mode: vertical-rl; height: 120px; padding: 4px; margin-block-start: 6px }
+    .lr { writing-mode: vertical-lr }
+    .h { writing-mode: horizontal-tb }
+    .tcu { text-combine-upright: all }
+    .tall { height: 200px }
+    .row { display: flex; gap: 4px }
+</style></head><body>
+    <p id="p">Across the page</p>
+    <div class="v" id="v">縦書きの<span id="s">文章</span>、<span class="tcu">12</span>月 and words</div>
+    <div class="row"><div class="v" id="f">flex item</div><div id="g">beside</div></div>
+</body></html>"#;
+
+/// Vertical boxes and text update in place as a fresh frame lays them out, through writing-mode changes too.
+#[test]
+fn vertical_text_updates_as_a_fresh_frame() {
+    let mut doc = Document::from_html("vertical", VERTICAL);
+    doc.update(viewport());
+    let v = doc.element_by_id("v").unwrap();
+    let f = doc.element_by_id("f").unwrap();
+    let s = doc.element_by_id("s").unwrap();
+    let p = doc.element_by_id("p").unwrap();
+    for action in 0..9 {
+        step(&mut doc, |d| match action {
+            1 => {
+                d.set_attr(v, "class", Some("v tall"));
+            }
+            2 => {
+                d.set_attr(v, "class", Some("v lr"));
+            }
+            3 => {
+                d.set_attr(f, "class", Some("v h"));
+            }
+            4 => {
+                d.set_attr(p, "class", Some("v"));
+            }
+            5 => {
+                assert!(d.set_text(d.tree().children(s).next().unwrap(), "もっと長い文章です"));
+            }
+            6 => {
+                d.set_attr(p, "class", None);
+            }
+            7 => {
+                d.set_attr(f, "class", Some("v"));
+            }
+            8 => {
+                d.set_attr(v, "class", Some("v"));
+            }
+            _ => {}
+        });
+    }
+}
+
+/// Points over vertical text hit the inline element drawn there, turned onto the page with it.
+#[test]
+fn vertical_text_is_hit_where_it_is_drawn() {
+    let mut doc = Document::from_html("vertical", VERTICAL);
+    doc.update(viewport());
+    let s = doc.element_by_id("s").unwrap();
+    let r = doc.element_rect(s).unwrap();
+    // A column: taller than wide.
+    assert!(r.h > r.w, "{r:?}");
+    assert_eq!(doc.hit_test(r.x + r.w / 2.0, r.y + r.h / 2.0), Some(s));
+}

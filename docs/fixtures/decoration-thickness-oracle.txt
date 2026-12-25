@@ -1,0 +1,22 @@
+# Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+value|auto|true|auto
+value|from-font|true|from-font
+value|0|true|0px
+value|-2px|true|-2px
+value|10%|true|10%
+value|.2em|true|4px
+value|calc(1px + 2%)|true|calc(2% + 1px)
+value|thin|false|auto
+value|medium|false|auto
+value|thick|false|auto
+value|2|false|auto
+value|2px 3px|false|auto
+value|none|false|auto
+inherit|.2em|4px|4px
+reset|.2em|auto
+inherit|20%|20%|20%
+reset|20%|auto
+inherit|calc(.1em + 10%)|calc(10% + 2px)|calc(10% + 2px)
+reset|calc(.1em + 10%)|auto
+inherit|from-font|from-font|from-font
+reset|from-font|auto

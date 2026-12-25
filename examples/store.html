@@ -1,0 +1,258 @@
+<!doctype html>
+<html>
+<head>
+<title>Store</title>
+<style>
+  /* An in-game store, styled in cascade layers: reset, then theme, then components, then states. A later layer
+     wins over an earlier one whatever the selectors' specificity, so `.owned` in the states layer greys out a
+     card's buy button over `.offer .buy .price` in components, with no !important. The featured row is laid out
+     by grid-template-areas; every offer is the same markup, and @container picks its layout from the width of
+     the cell it sits in, wide or narrow. The sale rings count down through a registered custom property
+     (@property) that a keyframe animation turns, rarity glows are drop-shadow filters that brighten on hover,
+     prices keep their columns with tabular figures, and where :has() is supported (@supports selector()) hovering
+     one offer dims the rest. No code. */
+  @layer reset, theme, components, states;
+
+  @property --left { syntax: '<percentage>'; inherits: false; initial-value: 100% }
+  @property --glow { syntax: '<length>'; inherits: true; initial-value: 6px }
+
+  @layer reset {
+    body, h1, h2, h3, p { margin: 0 }
+    button { font: inherit; color: inherit }
+  }
+
+  @layer theme {
+    :root {
+      --ink: oklch(97% 0.01 260);
+      --dim: oklch(72% 0.03 260);
+      --line: oklch(100% 0 0 / 0.1);
+      --panel: oklch(21% 0.03 268);
+      --gold: oklch(84% 0.14 85);
+      --gem: oklch(76% 0.15 200);
+      --common: oklch(78% 0.02 260);
+      --rare: oklch(68% 0.16 255);
+      --epic: oklch(66% 0.22 310);
+      --legendary: oklch(80% 0.16 70);
+    }
+    body {
+      user-select: none;
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden; color: var(--ink); font-family: sans-serif;
+      background:
+        radial-gradient(ellipse 50% 60% at 20% 0%, oklch(30% 0.08 290 / 0.7), transparent 70%),
+        radial-gradient(ellipse 50% 60% at 100% 100%, oklch(28% 0.07 220 / 0.6), transparent 70%),
+        oklch(13% 0.02 268);
+    }
+  }
+
+  @layer components {
+    header {
+      display: flex; align-items: center; gap: 22px; padding: 14px 28px; border-bottom: 1px solid var(--line);
+      background: oklch(16% 0.025 268);
+      h1 { font-size: 18px; letter-spacing: 6px }
+      nav { display: flex; gap: 4px; flex: 1 }
+      nav span { padding: 6px 12px; border-radius: 8px; font-size: 13px; color: var(--dim); transition: color 150ms, background-color 150ms }
+      nav span:hover { color: var(--ink); background: oklch(100% 0 0 / 0.05) }
+      nav .on { color: var(--ink); background: oklch(100% 0 0 / 0.09) }
+    }
+    .wallet { display: flex; gap: 10px }
+    .coin {
+      display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 6px; border-radius: 20px; font-size: 13px;
+      font-weight: bold; font-variant-numeric: tabular-nums; background: oklch(100% 0 0 / 0.06); border: 1px solid var(--line);
+      i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, oklch(95% 0.1 90), var(--gold) 60%, oklch(60% 0.12 70)) }
+      &.gems i { border-radius: 3px; rotate: 45deg; scale: 0.8; background: linear-gradient(135deg, oklch(92% 0.08 200), var(--gem) 55%, oklch(50% 0.12 220)) }
+    }
+
+    main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 28px 22px }
+    .label { display: flex; align-items: baseline; gap: 10px; font-size: 12px; letter-spacing: 3px; color: var(--dim);
+      b { color: var(--ink) } span { margin-left: auto; letter-spacing: 1px; font-variant-numeric: tabular-nums } }
+
+    /* The featured row: one big bundle and two smaller offers beside it. */
+    .featured {
+      display: grid; gap: 14px; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr;
+      grid-template-areas: "bundle daily" "bundle weekly"; height: 270px; flex: none;
+    }
+    .bundle { grid-area: bundle } .daily { grid-area: daily } .weekly { grid-area: weekly }
+    .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; flex: 1; min-height: 0 }
+
+    /* Every offer: a query container that lays out what's in it by its own width. */
+    .cell { container: offer / inline-size }
+    .offer {
+      --tone: var(--common);
+      position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
+      padding: 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: linear-gradient(160deg, oklch(from var(--tone) 32% 0.06 h), var(--panel) 65%);
+      transition: border-color 200ms, opacity 200ms, translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1), --glow 260ms;
+      &:hover { border-color: oklch(from var(--tone) l c h / 0.8); translate: 0 -3px; --glow: 14px }
+      &.rare { --tone: var(--rare) } &.epic { --tone: var(--epic) } &.legendary { --tone: var(--legendary); overflow: hidden }
+    }
+    .art {
+      flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+      svg { width: 96px; height: 96px; filter: drop-shadow(0 0 var(--glow) oklch(from var(--tone) l c h / 0.85)) }
+    }
+    .text { display: flex; flex-direction: column; gap: 3px }
+    .tier { font-size: 9px; letter-spacing: 2px; font-weight: bold; color: var(--tone) }
+    h3 { font-size: 15px; letter-spacing: 0.5px }
+    .desc { font-size: 12px; line-height: 1.4; color: var(--dim) }
+    .buy {
+      display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 12px; border-radius: 9px;
+      background: oklch(100% 0 0 / 0.08); border: 1px solid var(--line); transition: background-color 150ms;
+      &:hover { background: oklch(100% 0 0 / 0.16) }
+      .was { font-size: 11px; color: var(--dim); text-decoration: line-through }
+      .price { margin-left: auto; font-size: 14px; font-weight: bold; font-variant-numeric: tabular-nums; color: var(--gold) }
+    }
+    .offer .buy .price { color: var(--gold) }
+    .offer .buy .price.gem { color: var(--gem) }
+    .contents { display: none; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap }
+    .contents span { padding: 3px 9px; border-radius: 12px; font-size: 11px; background: oklch(100% 0 0 / 0.08); color: var(--ink) }
+    .off {
+      position: absolute; right: 12px; top: 12px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: bold;
+      color: oklch(20% 0.05 30); background: oklch(78% 0.17 45); animation: nudge 2.4s ease-in-out infinite;
+    }
+    @keyframes nudge { 0%, 70%, 100% { rotate: 0deg } 80% { rotate: -6deg } 90% { rotate: 5deg } }
+
+    /* A countdown ring: --left runs from 100% to 0% and the conic gradient follows it. */
+    .timer { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums }
+    .ring {
+      width: 18px; height: 18px; border-radius: 50%; animation: count 40s linear infinite;
+      background:
+        radial-gradient(circle, var(--panel) 0 5px, transparent 5.5px),
+        conic-gradient(var(--tone) var(--left), oklch(100% 0 0 / 0.12) 0);
+    }
+    @keyframes count { from { --left: 100% } to { --left: 0% } }
+
+    /* A legendary's art catches the light now and then. */
+    .shine {
+      position: absolute; left: -60%; top: 0; width: 40%; height: 100%; opacity: 0;
+      background: linear-gradient(105deg, transparent, oklch(100% 0 0 / 0.14), transparent);
+      animation: sweep 5s ease-in-out 1s infinite;
+    }
+    @keyframes sweep { 0% { translate: 0 0; opacity: 1 } 30%, 100% { translate: 1200px 0; opacity: 1 } }
+
+    /* Wide cells: the art beside the text, the bundle's contents listed. */
+    @container offer (width > 420px) {
+      .offer { flex-direction: row; align-items: stretch; gap: 22px; padding: 20px 24px }
+      .art { flex: none; width: 42% }
+      .art svg { width: 170px; height: 170px }
+      .text { flex: 1; justify-content: center; gap: 6px }
+      h3 { font-size: 24px; letter-spacing: 0.5px }
+      .desc { font-size: 13px }
+      .contents { display: flex }
+      .buy { padding: 10px 16px }
+      .buy .price { font-size: 18px }
+    }
+    /* The daily and weekly offers are short however wide they are: art at the side, small, and no
+       description, so each fits its half of the featured row. */
+    .side .offer { flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px }
+    .side .art { flex: none; width: 76px }
+    .side .art svg { width: 70px; height: 70px }
+    .side .text { flex: 1; gap: 3px }
+    .side h3 { font-size: 17px }
+    .side .desc, .side .contents { display: none }
+    .side .buy { padding: 7px 12px }
+    .side .buy .price { font-size: 15px }
+  }
+
+  /* Later than components, so these win over any selector there, however specific. */
+  @layer states {
+    .owned .buy { background: transparent; border-style: dashed; pointer-events: none }
+    .owned .price { color: var(--dim) }
+    .owned .art svg { filter: grayscale(1) opacity(0.5) }
+    .owned .off { display: none }
+  }
+
+  /* Where :has() is supported, hovering one offer dims the others in its row. */
+  @supports selector(:has(*)) {
+    .featured:has(.offer:hover) .offer:not(:hover), .items:has(.offer:hover) .offer:not(:hover) { opacity: 0.6 }
+  }
+
+  @media (max-width: 860px) {
+    .featured { grid-template-columns: 1fr 1fr; grid-template-rows: 180px 88px; grid-template-areas: "bundle bundle" "daily weekly"; height: auto }
+    .bundle .desc { display: none }
+    .items .art svg { width: 64px; height: 64px }
+    main { gap: 10px; padding: 14px 20px 16px }
+    header nav { display: none }
+    .wallet { margin-left: auto }
+  }
+  /* A phone: the offers in one column, the items two across, and the page scrolls. Each offer is still a container,
+     so it picks its layout from the width it gets here. */
+  @media (max-width: 600px) {
+    body { height: auto; overflow: visible }
+    .featured { grid-template-columns: 1fr; grid-template-rows: 180px 88px 88px; grid-template-areas: "bundle" "daily" "weekly" }
+    .items { grid-template-columns: repeat(2, 1fr) }
+    main { padding: 12px }
+  }
+  @media (prefers-reduced-motion: reduce) { .ring, .shine, .off { animation: none } }
+</style>
+</head>
+<body>
+<header>
+  <h1>STORE</h1>
+  <nav><span class="on">Featured</span><span>Weapons</span><span>Outfits</span><span>Bundles</span></nav>
+  <div class="wallet"><span class="coin"><i></i>12,450</span><span class="coin gems"><i></i>860</span></div>
+</header>
+<main>
+  <div class="label"><b>FEATURED</b> Refreshes daily<span>Ends in 02:14:37</span></div>
+  <div class="featured">
+    <div class="cell bundle"><div class="offer legendary">
+      <div class="art"><svg viewBox="0 0 120 120">
+        <path d="M60 8 L72 40 L106 44 L80 66 L88 100 L60 82 L32 100 L40 66 L14 44 L48 40 Z" fill="oklch(80% 0.16 70)"/>
+        <path d="M60 8 L72 40 L106 44 L80 66 L60 60 Z" fill="oklch(90% 0.12 85)"/>
+        <circle cx="60" cy="58" r="14" fill="oklch(55% 0.14 50)"/><circle cx="60" cy="58" r="7" fill="oklch(96% 0.06 90)"/>
+      </svg></div>
+      <div class="text">
+        <span class="tier">LEGENDARY BUNDLE</span>
+        <h3>Crown of the Sunken King</h3>
+        <p class="desc">The full regalia of the drowned throne: an outfit, a weapon wrap, a glider and an emote, with a title only bundle owners carry.</p>
+        <div class="contents"><span>Outfit</span><span>Weapon wrap</span><span>Glider</span><span>Emote</span><span>Title</span></div>
+        <div class="buy"><span class="was">4,200</span><span class="timer"><span class="ring"></span>2 days left</span><span class="price gem">◆ 2,800</span></div>
+      </div>
+      <span class="off">−33%</span><div class="shine"></div>
+    </div></div>
+    <div class="cell side daily"><div class="offer epic">
+      <div class="art"><svg viewBox="0 0 120 120">
+        <path d="M20 100 L84 36 L92 44 L28 108 Z" fill="oklch(85% 0.04 260)"/><path d="M84 36 L104 16 L112 24 L92 44 Z" fill="oklch(66% 0.22 310)"/>
+        <path d="M30 86 L44 100 L36 108 L22 94 Z" fill="oklch(48% 0.12 310)"/>
+      </svg></div>
+      <div class="text"><span class="tier">DAILY DEAL</span><h3>Riftcutter</h3><p class="desc">A blade that leaves a tear in the air behind it.</p>
+        <div class="buy"><span class="timer"><span class="ring"></span>14h</span><span class="price">1,200</span></div></div>
+      <span class="off">−20%</span>
+    </div></div>
+    <div class="cell side weekly"><div class="offer rare">
+      <div class="art"><svg viewBox="0 0 120 120">
+        <path d="M60 14 L100 30 L96 70 Q88 96 60 108 Q32 96 24 70 L20 30 Z" fill="oklch(62% 0.15 255)"/>
+        <path d="M60 26 L88 38 L85 68 Q79 88 60 97 Z" fill="oklch(78% 0.1 250)"/>
+      </svg></div>
+      <div class="text"><span class="tier">WEEKLY</span><h3>Tidewall Shield</h3><p class="desc">Turns aside the first hit of every fight.</p>
+        <div class="buy"><span class="timer"><span class="ring"></span>5d</span><span class="price">850</span></div></div>
+    </div></div>
+  </div>
+  <div class="label"><b>ITEMS</b> 4 of 36</div>
+  <div class="items">
+    <div class="cell"><div class="offer epic">
+      <div class="art"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="34" fill="none" stroke="oklch(66% 0.22 310)" stroke-width="10"/>
+        <circle cx="60" cy="60" r="14" fill="oklch(85% 0.1 310)"/><path d="M60 14 L64 28 L56 28 Z M60 106 L56 92 L64 92 Z" fill="oklch(85% 0.1 310)"/></svg></div>
+      <div class="text"><span class="tier">EPIC</span><h3>Voidlight Charm</h3>
+        <div class="buy"><span class="price">1,600</span></div></div>
+    </div></div>
+    <div class="cell"><div class="offer rare owned">
+      <div class="art"><svg viewBox="0 0 120 120"><path d="M30 96 L60 20 L90 96 L60 80 Z" fill="oklch(68% 0.16 255)"/><path d="M60 20 L90 96 L60 80 Z" fill="oklch(52% 0.14 255)"/></svg></div>
+      <div class="text"><span class="tier">RARE</span><h3>Skyglider</h3>
+        <div class="buy"><span class="price">Owned</span></div></div>
+    </div></div>
+    <div class="cell"><div class="offer legendary">
+      <div class="art"><svg viewBox="0 0 120 120"><path d="M60 16 Q92 40 84 76 Q76 104 60 104 Q44 104 36 76 Q28 40 60 16 Z" fill="oklch(78% 0.17 55)"/>
+        <path d="M60 46 Q74 62 70 80 Q66 92 60 92 Q54 92 50 80 Q46 62 60 46 Z" fill="oklch(92% 0.12 90)"/></svg></div>
+      <div class="text"><span class="tier">LEGENDARY</span><h3>Phoenix Ember</h3>
+        <div class="buy"><span class="price gem">◆ 1,100</span></div></div>
+      <div class="shine"></div>
+    </div></div>
+    <div class="cell"><div class="offer">
+      <div class="art"><svg viewBox="0 0 120 120"><rect x="28" y="40" width="64" height="52" rx="8" fill="oklch(70% 0.03 260)"/>
+        <path d="M40 40 Q40 22 60 22 Q80 22 80 40" fill="none" stroke="oklch(80% 0.02 260)" stroke-width="7"/><circle cx="60" cy="64" r="7" fill="oklch(40% 0.03 260)"/></svg></div>
+      <div class="text"><span class="tier">COMMON</span><h3>Traveler's Pack</h3>
+        <div class="buy"><span class="price">300</span></div></div>
+    </div></div>
+  </div>
+</main>
+</body>
+</html>

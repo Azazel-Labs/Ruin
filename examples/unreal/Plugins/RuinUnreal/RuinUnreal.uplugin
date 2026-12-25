@@ -1,0 +1,21 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "Ruin UI",
+	"Description": "Pages written in HTML and CSS, drawn by Ruin on Unreal's GPU: URuinView, a UCLASS written in Rust with Ferreal.",
+	"Category": "User Interface",
+	"CanContainContent": false,
+	"Modules": [
+		{
+			"Name": "RuinRender",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		},
+		{
+			"Name": "RuinUnreal",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

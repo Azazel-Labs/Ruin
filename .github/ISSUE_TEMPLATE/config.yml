@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question or show what you made
+    url: https://discord.gg/DCkpByRua
+    about: Ruin's Discord is the quickest way to an answer.
+  - name: Report a security problem
+    url: https://github.com/Azazel-Labs/Ruin/security/advisories/new
+    about: Privately, so it can be fixed before it's public.

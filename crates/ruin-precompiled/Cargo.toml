@@ -1,0 +1,37 @@
+[package]
+name = "ruin-precompiled"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: its shaders, compiled for Direct3D 12 as your program builds. Turn on ruin's feature `precompiled`, which brings it in."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["ui", "gui", "wgpu", "shader", "gamedev"]
+categories = ["gui", "graphics", "game-development"]
+build = "build.rs"
+
+[features]
+# The shaders for targets that blend in linear light too: ruin's `Blend::Linear`.
+linear = []
+
+# The shaders are compiled for how these wgpu releases bind what shaders read, and no other release: each new one is
+# let in once the tests have drawn with it. `wgpu-hal` is here only to be held to them.
+[dependencies]
+wgpu = { version = ">=30.0.1, <=30.0.2", default-features = false }
+wgpu-hal = { version = ">=30.0.1, <=30.0.2", default-features = false }
+
+[build-dependencies]
+naga = { version = ">=30.0.1, <=30.0.2", features = ["wgsl-in", "hlsl-out"] }
+
+# The one crate of Ruin's own that hands wgpu code it can't check. Its one unsafe block says why that's sound.
+[lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

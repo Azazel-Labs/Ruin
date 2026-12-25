@@ -1,0 +1,31 @@
+[package]
+name = "today-glue"
+description = "What the watch's C code calls"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[lib]
+# The watch's half in Rust, and, for writing the header, a library.
+crate-type = ["staticlib", "rlib"]
+doctest = false
+
+[features]
+# For the test that writes `ruin.h`.
+headers = ["safer-ffi/headers"]
+
+[dependencies]
+today = { path = ".." }
+# Functions for C, and what they're given, checked.
+safer-ffi = { version = "0.1.13", default-features = false, features = ["alloc"] }
+
+[target.'cfg(target_os = "none")'.dependencies]
+# Memory from the watch's own heap.
+libc_alloc = "1"
+panic-halt = "1"
+# `rust_psm_on_stack`, which the C code calls.
+psm = "0.1"
+
+[lints]
+workspace = true

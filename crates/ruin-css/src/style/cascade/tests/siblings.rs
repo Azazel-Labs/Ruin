@@ -1,0 +1,50 @@
+use super::*;
+
+#[test]
+fn sibling_dependencies_distinguish_local_descendant_and_following_mutations() {
+    let d = doc(
+        "<main></main>",
+        ".a + .b + p {color:red} #x ~ [end] span {color:blue} [start] > .c + .d {color:green} :not(:hover) + p {width:1px} @media (width < 10px) {.inactive ~ p {width:2px}}",
+    );
+    let feature = |name| Feature::Class(d.atoms.get(name).unwrap());
+    assert_eq!(
+        d.index.affects_siblings(feature("a")),
+        SiblingRestyle {
+            preceding: 0,
+            following: 2,
+            deep: false
+        }
+    );
+    assert_eq!(
+        d.index.affects_siblings(feature("b")),
+        SiblingRestyle {
+            preceding: 0,
+            following: 1,
+            deep: false
+        }
+    );
+    assert_eq!(
+        d.index.affects_siblings(Feature::Id(d.atoms.get("x").unwrap())),
+        SiblingRestyle {
+            preceding: 0,
+            following: usize::MAX,
+            deep: true
+        }
+    );
+    assert!(
+        d.index
+            .affects_descendants(Feature::Attr(d.atoms.get("start").unwrap()))
+    );
+    assert!(!d.index.affects_descendants(feature("a")));
+    assert_eq!(
+        d.index.affects_siblings(Feature::State),
+        SiblingRestyle {
+            preceding: 0,
+            following: 1,
+            deep: false
+        }
+    );
+    assert_eq!(d.index.affects_siblings(feature("inactive")), SiblingRestyle::default());
+    assert!(d.index.positional());
+    assert!(d.index.positional_ancestors());
+}

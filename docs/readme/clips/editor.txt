@@ -1,0 +1,19 @@
+# A game editor built with immediate mode: pick in the hierarchy, toggle, choose, open a menu.
+wait 0.4
+click 70 168 0.6
+wait 0.4
+click 76 248 0.5
+wait 0.4
+click 842 106 0.6
+wait 0.3
+click 842 106 0.3
+wait 0.3
+click 894 242 0.6
+wait 0.5
+click "Hard" 0.4
+wait 0.4
+click "File" 0.7
+wait 0.8
+key Escape
+click "Stats" 0.6
+wait 1.0

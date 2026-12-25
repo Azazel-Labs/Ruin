@@ -1,0 +1,438 @@
+//! `RuinView`, a Control that shows a Ruin page and takes its input.
+//!
+//! It works through its *host*, the control the page is on: itself, or for a language that can't inherit an
+//! extension's class (C#), a control of that language's own that it's an internal child of (`_attach`). It takes the
+//! host's input from its signals and draws into a canvas item under the host's, so a script on the host can have
+//! any of Godot's callbacks (`_ready`, `_process`, `_draw`, `_gui_input`) without taking one from Ruin.
+
+use godot::classes::control::{CursorShape, FocusMode, MouseFilter};
+use godot::classes::node::InternalMode;
+use godot::classes::notify::ControlNotification;
+use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton};
+use godot::classes::{RenderingServer, SubViewport};
+use godot::global::MouseButton;
+use godot::prelude::*;
+use ruin::{Input, KeyboardMode, Pointer, User};
+
+use crate::elements;
+use crate::input;
+use crate::keyboard::Keyboard;
+use crate::page::{Happened, Page};
+use crate::surface::Surface;
+
+/// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
+/// gamepad input. Input the page doesn't take goes on to the rest of the scene.
+///
+/// Elements are named by their `id` attribute. A method that changes one returns whether the page has it.
+#[derive(GodotClass)]
+#[class(base = Control)]
+pub struct RuinView {
+    /// The page: an HTML file, as `res://` or a path. Its style sheets, images, fonts and animations load from
+    /// beside it. Setting it opens the page.
+    #[var(set = set_page)]
+    #[export(file = "*.html")]
+    page: GString,
+    /// Draw with Godot's RenderingDevice (on) or Ruin's CPU renderer into an ImageTexture (off). Setting it opens
+    /// the page again.
+    #[var(set = set_gpu)]
+    #[export]
+    gpu: bool,
+    /// The view's pixels per CSS pixel.
+    #[export]
+    zoom: f32,
+    /// A SubViewport (a 3D scene, say) the page is drawn over, kept the view's size. Its picture is the page's
+    /// backdrop, so `backdrop-filter` blurs it too. It's a frame behind: the view draws before the viewport does.
+    #[export]
+    scene: Option<Gd<SubViewport>>,
+    /// Type into the page's text fields on Ruin's on-screen keyboard, which opens on the page and a gamepad can type
+    /// on: for a console or a TV. Off, a field opens the system's keyboard where Godot has one, as on a phone or a
+    /// tablet.
+    #[var(set = set_on_screen_keyboard)]
+    #[export]
+    on_screen_keyboard: bool,
+    keyboard: Keyboard,
+    /// Markup given to `load_html` in place of the file, and the folder its links are read from.
+    markup: Option<(String, String)>,
+    open: Option<Page>,
+    /// `page` or `markup` is to be opened before the page is next used.
+    unopened: bool,
+    /// A page opened since the last frame: that frame says so.
+    announce: bool,
+    /// The control the page is on, when it isn't this one.
+    host: Option<Gd<Control>>,
+    /// Whether the host's input is connected.
+    connected: bool,
+    surface: Surface,
+    cursor: CursorShape,
+    time: f64,
+    /// The mouse's last place in CSS pixels, for when it leaves.
+    mouse: (f32, f32),
+    base: Base<Control>,
+}
+
+#[godot_api]
+impl IControl for RuinView {
+    fn init(base: Base<Control>) -> RuinView {
+        RuinView {
+            page: GString::new(),
+            gpu: true,
+            zoom: 1.0,
+            scene: None,
+            on_screen_keyboard: false,
+            keyboard: Keyboard::default(),
+            markup: None,
+            open: None,
+            unopened: false,
+            announce: false,
+            host: None,
+            connected: false,
+            surface: Surface::new(),
+            cursor: CursorShape::ARROW,
+            time: 0.0,
+            mouse: (0.0, 0.0),
+            base,
+        }
+    }
+
+    // Notifications, not `ready` and `process`: a script's `_ready` or `_process` takes the place of an extension's,
+    // and gets notifications beside it.
+    fn on_notification(&mut self, what: ControlNotification) {
+        match what {
+            ControlNotification::ENTER_TREE => self.enter(),
+            ControlNotification::INTERNAL_PROCESS => {
+                self.time += self.base().get_process_delta_time();
+                // Once every node's `_process` is done, so the frame has what they set wherever they are in the tree.
+                self.base_mut().call_deferred("_frame", &[]);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[godot_api]
+impl RuinView {
+    /// A button or link was activated, by a click, a key or a gamepad. `id` is the element's, empty when it has
+    /// none.
+    #[signal]
+    fn activated(id: GString);
+
+    /// The user changed a field, a slider, a checkbox, a radio button or a select. `value` is what
+    /// `get_element_value` returns for it.
+    #[signal]
+    fn value_changed(id: GString, value: Variant);
+
+    /// The user pressed Enter in a text field. `value` is its text.
+    #[signal]
+    fn submitted(id: GString, value: Variant);
+
+    /// The page's focus moved to an element.
+    #[signal]
+    fn element_focused(id: GString);
+
+    /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
+    /// here, so it's written again after a reload.
+    #[signal]
+    fn page_loaded();
+
+    #[func]
+    fn set_page(&mut self, page: GString) {
+        self.page = page;
+        self.markup = None;
+        self.unopened = true;
+    }
+
+    #[func]
+    fn set_gpu(&mut self, gpu: bool) {
+        if self.gpu != gpu {
+            self.gpu = gpu;
+            self.unopened = true;
+        }
+    }
+
+    #[func]
+    fn set_on_screen_keyboard(&mut self, on: bool) {
+        self.on_screen_keyboard = on;
+        let mode = self.keyboard_mode();
+        if let Some(page) = self.open.as_mut() {
+            page.doc.set_keyboard_mode(User::FIRST, mode);
+        }
+    }
+
+    /// Opens the page again, as it is on disk now. Returns whether it could.
+    #[func]
+    pub fn reload(&mut self) -> bool {
+        self.unopened = true;
+        self.page_mut().is_some()
+    }
+
+    /// Shows `html` instead of the file, until `page` is set again. Its links are read from `folder`. Returns whether
+    /// it could.
+    #[func]
+    pub fn load_html(&mut self, html: GString, #[opt(default = "res://")] folder: GString
+    ) -> bool {
+        self.markup = Some((html.to_string(), folder.to_string()));
+        self.reload()
+    }
+
+    /// Whether a page is open.
+    #[func]
+    pub fn is_page_loaded(&mut self) -> bool {
+        self.page_mut().is_some()
+    }
+
+    /// Makes this the page on `host`, a control of a language that can't inherit this class: an internal child of
+    /// it that shows on it and takes its input. Signals are the host's then, by their names in PascalCase.
+    #[func(rename = _attach)]
+    fn attach(&mut self, mut host: Gd<Control>) {
+        self.host = Some(host.clone());
+        let this = self.to_gd();
+        let mut base = self.base_mut();
+        base.set_name("RuinView");
+        base.set_mouse_filter(MouseFilter::IGNORE);
+        host.add_child_ex(&this).internal(InternalMode::FRONT).done();
+    }
+
+    /// Runs and draws a frame, for `on_notification`.
+    #[func(rename = _frame)]
+    fn frame(&mut self) {
+        let host = self.host();
+        if !host.is_inside_tree() || self.page_mut().is_none() {
+            return;
+        }
+        let size = host.get_size();
+        let pixels = (size.x.round().max(1.0) as u32, size.y.round().max(1.0) as u32);
+        let (scale, time) = (self.scale(), self.time);
+        let scene = self.scene_texture(pixels);
+        let Some(page) = self.open.as_mut() else { return };
+        if let Some(gpu) = page.gpu() {
+            gpu.scene = scene;
+        }
+        let drew = page.frame(pixels, scale, time);
+        let cursor = input::cursor_shape(page.cursor());
+        let happened = page.happened();
+        self.show_page(size, host.get_self_modulate(), drew);
+        if self.cursor != cursor {
+            self.cursor = cursor;
+            self.with_host(|host| host.set_default_cursor_shape(cursor));
+        }
+        if std::mem::take(&mut self.announce) {
+            self.emit("page_loaded", &[]);
+        }
+        self.tell(happened);
+        self.sync_keyboard();
+    }
+
+    #[func(rename = _host_input)]
+    fn host_input(&mut self, event: Gd<InputEvent>) {
+        let scale = self.scale();
+        let Some(page) = self.open.as_mut() else { return };
+        if let Ok(m) = event.clone().try_cast::<InputEventMouse>() {
+            let p = m.get_position();
+            self.mouse = (p.x / scale, p.y / scale);
+        }
+        let taken = input::forward(page, &event, scale).iter().any(|r| r.taken);
+        let happened = page.happened();
+        let button = event.try_cast::<InputEventMouseButton>().ok();
+        let pressed = button.as_ref().is_some_and(|b| b.is_pressed());
+        self.keyboard.tapped |= button.is_some_and(|b| b.get_button_index() == MouseButton::LEFT && !b.is_pressed());
+        if taken {
+            self.with_host(|host| {
+                if pressed && host.get_focus_mode() != FocusMode::NONE && !host.has_focus() {
+                    host.grab_focus();
+                }
+                host.accept_event();
+            });
+        }
+        self.tell(happened);
+    }
+
+    #[func(rename = _host_blurred)]
+    fn host_blurred(&mut self) {
+        self.keyboard.close();
+        if let Some(page) = self.open.as_mut() {
+            page.input(Input::Blur);
+        }
+    }
+
+    #[func(rename = _host_left)]
+    fn host_left(&mut self) {
+        let (x, y) = self.mouse;
+        if let Some(page) = self.open.as_mut() {
+            page.input(Input::PointerLeave(Pointer::mouse(x, y)));
+        }
+    }
+}
+
+impl RuinView {
+    /// The control the page is on.
+    fn host(&self) -> Gd<Control> {
+        self.host.clone().unwrap_or_else(|| self.to_gd().upcast())
+    }
+
+    fn keyboard_mode(&self) -> KeyboardMode {
+        if self.on_screen_keyboard {
+            KeyboardMode::OnScreen
+        } else {
+            KeyboardMode::Host
+        }
+    }
+
+    /// Opens the system's keyboard, where there is one, for the field being typed in while the host has Godot's focus.
+    fn sync_keyboard(&mut self) {
+        let host = self.host();
+        if !host.has_focus() {
+            return;
+        }
+        let (scale, to_viewport) = (self.scale(), host.get_global_transform());
+        if let Some(page) = self.open.as_ref() {
+            self.keyboard.sync(&page.doc, |r| {
+                to_viewport * Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale)
+            });
+        }
+    }
+
+    /// Runs `f` on the host with this object let go of: what it does can call back in here (a signal whose handler
+    /// sets a text, say).
+    pub(crate) fn with_host<R>(&mut self, f: impl FnOnce(&mut Gd<Control>) -> R) -> R {
+        let mut host = self.host();
+        let _let_go = self.base_mut();
+        f(&mut host)
+    }
+
+    /// Emits signal `name` on the host: as it is when that's this node, and by its PascalCase name when a C# script
+    /// declares it.
+    fn emit(&mut self, name: &str, args: &[Variant]) {
+        let hosted = self.host.is_some();
+        let pascal = StringName::from(pascal_case(name).as_str());
+        self.with_host(|host| {
+            if !hosted {
+                host.emit_signal(name, args);
+            }
+            if host.has_signal(&pascal) {
+                host.emit_signal(&pascal, args);
+            }
+        });
+    }
+
+    /// Emits the signals for what happened on the page.
+    pub(crate) fn tell(&mut self, happened: Vec<Happened>) {
+        self.keyboard.submitted |= happened.iter().any(|h| matches!(h, Happened::Submitted(_)));
+        for h in happened {
+            // A handler before may have opened another page, or removed the element.
+            let Some(page) = self.open.as_ref() else { return };
+            let doc = &page.doc;
+            let id = |node| elements::id_of(doc, node).to_variant();
+            let (signal, args) = match h {
+                Happened::Activated(n) => ("activated", vec![id(n)]),
+                Happened::Changed(n) => ("value_changed", vec![id(n), elements::value_of(doc, n)]),
+                Happened::Submitted(n) => ("submitted", vec![id(n), elements::value_of(doc, n)]),
+                Happened::Focused(n) => ("element_focused", vec![id(n)]),
+            };
+            self.emit(signal, &args);
+        }
+    }
+
+    /// The page, opened now if it's due.
+    pub(crate) fn page_mut(&mut self) -> Option<&mut Page> {
+        if std::mem::take(&mut self.unopened) {
+            // The old page's texture goes with it.
+            self.open = None;
+            self.surface.draw(&[], Vector2::ZERO, Color::WHITE, true);
+            let opened = match &self.markup {
+                Some((html, base)) => Ok(Page::from_markup(html, base, self.gpu)),
+                None if self.page.is_empty() => return None,
+                None => Page::open(&self.page.to_string(), self.gpu),
+            };
+            match opened {
+                Ok(mut page) => {
+                    page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
+                    self.open = Some(page);
+                    self.announce = true;
+                }
+                Err(e) => godot_error!("Ruin couldn't open {}: {e}", self.page),
+            }
+        }
+        self.open.as_mut()
+    }
+
+    /// Takes the host's input, the first time it enters the tree, and shows the page on it.
+    fn enter(&mut self) {
+        let this = self.to_gd();
+        let first = !std::mem::replace(&mut self.connected, true);
+        let canvas = self.with_host(|host| {
+            if first {
+                // A control's defaults are for a label. What the scene set to something else stays.
+                if host.get_focus_mode() == FocusMode::NONE {
+                    host.set_focus_mode(FocusMode::ALL);
+                }
+                if host.get_mouse_filter() == MouseFilter::STOP {
+                    host.set_mouse_filter(MouseFilter::PASS);
+                }
+                host.connect("gui_input", &this.callable("_host_input"));
+                host.connect("focus_exited", &this.callable("_host_blurred"));
+                host.connect("mouse_exited", &this.callable("_host_left"));
+            }
+            host.get_canvas_item()
+        });
+        self.surface.show_in(canvas);
+        self.base_mut().set_process_internal(true);
+    }
+
+    fn show_page(&mut self, size: Vector2, modulate: Color, drew: bool) {
+        let Some(page) = self.open.as_ref() else { return };
+        // On the GPU the scene is in the page's texture; the CPU's image goes over it.
+        let scene = self
+            .scene
+            .as_ref()
+            .filter(|_| !page.drawn_by_gpu())
+            .and_then(|s| s.get_texture())
+            .map(Gd::upcast);
+        #[cfg(feature = "inspector")]
+        let over = page.inspector.texture();
+        #[cfg(not(feature = "inspector"))]
+        let over = None;
+        let textures: Vec<_> = scene.into_iter().chain(page.texture()).chain(over).collect();
+        self.surface.draw(&textures, size, modulate, drew);
+    }
+
+    /// The scene's picture on the RenderingDevice, after making the scene `size` pixels.
+    fn scene_texture(&mut self, size: (u32, u32)) -> Option<Rid> {
+        let scene = self.scene.as_mut()?;
+        let size = Vector2i::new(size.0 as i32, size.1 as i32);
+        if scene.get_size() != size {
+            scene.set_size(size);
+        }
+        let rid = scene.get_texture()?.get_rid();
+        let rd = RenderingServer::singleton().texture_get_rd_texture(rid);
+        rd.is_valid().then_some(rd)
+    }
+
+    pub(crate) fn scale(&self) -> f32 {
+        if self.zoom.is_finite() && self.zoom > 0.0 {
+            self.zoom
+        } else {
+            1.0
+        }
+    }
+}
+
+/// `value_changed` as `ValueChanged`.
+fn pascal_case(name: &str) -> String {
+    name.split('_')
+        .flat_map(|word| {
+            let mut chars = word.chars();
+            chars.next().map(|c| c.to_ascii_uppercase()).into_iter().chain(chars)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signals_have_pascal_case_names() {
+        assert_eq!(pascal_case("value_changed"), "ValueChanged");
+        assert_eq!(pascal_case("activated"), "Activated");
+    }
+}

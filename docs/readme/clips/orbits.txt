@@ -1,0 +1,20 @@
+# A ringed planet and its moons in a 3D view a small Rust app draws each frame: lit spheres sorted back to front,
+# each moon's name set in 3D over it, then the planet's turning grid, its rings and the orbits, whose parts behind
+# the planet are drawn faded. A moon is clicked to follow it, the view is turned by a drag, and the hidden lines
+# are left out, shown whole and faded again.
+wait 2.0
+click 148 281 0.6
+wait 1.4
+move 330 420 0.5
+down
+drag 420 300 1.4
+up
+wait 0.8
+click #h-gone 0.8
+wait 1.6
+click #h-shown 0.6
+wait 1.6
+click #h-faded 0.6
+wait 0.6
+leave
+wait 2.6

@@ -1,0 +1,26 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://CSharpSelftest.cs" id="1"]
+[ext_resource type="Script" path="res://addons/ruin/RuinPage.cs" id="2"]
+[ext_resource type="Script" path="res://SelftestHud.cs" id="3"]
+
+[node name="CSharpSelftest" type="Node" node_paths=PackedStringArray("InScene")]
+script = ExtResource("1")
+InScene = NodePath("Page")
+
+[node name="Page" type="Control" parent="."]
+offset_left = 100.0
+offset_top = 50.0
+offset_right = 700.0
+offset_bottom = 550.0
+script = ExtResource("2")
+Page = "res://pages/api-selftest.html"
+Gpu = false
+
+[node name="OnRuinView" type="RuinView" parent="."]
+visible = false
+offset_right = 600.0
+offset_bottom = 500.0
+script = ExtResource("3")
+page = "res://pages/api-selftest.html"
+gpu = false

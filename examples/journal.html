@@ -1,0 +1,220 @@
+<!doctype html>
+<html>
+<head>
+<title>Journal</title>
+<style>
+  /* An RPG's quest journal. Each quest in the list is a radio, and :has() shows the one picked. The open quest's
+     sketch is an inline svg floated right, and its story wraps around it. Objectives are numbered by a named
+     @counter-style, the journal's own additive numerals, styled through ::marker; done ones are struck through, a failed
+     one is underlined with a wavy line. What people said is quoted with <q>, and the notes are the player's own,
+     typed into a textarea. No code. */
+  @counter-style chapter {
+    system: additive;
+    additive-symbols: 10 "X", 9 "IX", 5 "V", 4 "IV", 1 "I";
+    suffix: " · ";
+  }
+  :root {
+    --ink: oklch(30% 0.04 60);
+    --faded: oklch(50% 0.05 65);
+    --page: oklch(93% 0.035 85);
+    --gold: oklch(72% 0.13 75);
+    --blood: oklch(50% 0.17 28);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; gap: 22px; padding: 22px 28px; box-sizing: border-box; overflow: hidden;
+    font-family: sans-serif; color: var(--page);
+    background:
+      radial-gradient(ellipse 70% 60% at 60% 40%, oklch(30% 0.05 55 / 0.8), transparent 70%),
+      linear-gradient(170deg, oklch(18% 0.02 50), oklch(11% 0.015 40));
+  }
+
+  /* The quest list. */
+  .quests { width: 250px; flex: none; display: flex; flex-direction: column; gap: 6px }
+  .quests h1 { margin: 2px 0 10px 6px; font-size: 18px; letter-spacing: 5px; color: var(--gold) }
+  .quests h2 { margin: 14px 0 4px 6px; font-size: 11px; letter-spacing: 3px; color: oklch(70% 0.04 70) }
+  .quest {
+    position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 10px 16px;
+    border-radius: 8px; border: 1px solid transparent; transition: background-color 160ms, border-color 160ms;
+    input { position: absolute; opacity: 0; margin: 0 }
+    b { font-size: 14px; color: oklch(92% 0.03 80) }
+    small { font-size: 11px; color: oklch(70% 0.04 70) }
+    &::before {
+      content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px;
+      background: var(--gold); scale: 1 0; transition: scale 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    &:hover { background: oklch(100% 0 0 / 0.05) }
+    &:has(input:checked) { background: oklch(72% 0.13 75 / 0.14); border-color: oklch(72% 0.13 75 / 0.35) }
+    &:has(input:checked)::before { scale: 1 1 }
+  }
+  .quest.main b::after { content: " ◆"; font-size: 10px; color: var(--gold) }
+  .quest.done b { color: oklch(65% 0.03 75); text-decoration: line-through; text-decoration-color: oklch(65% 0.03 75 / 0.6) }
+
+  /* The open page. */
+  .book {
+    flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; border-radius: 6px 14px 14px 6px;
+    color: var(--ink);
+    background: linear-gradient(90deg, oklch(80% 0.04 75), var(--page) 4%, oklch(91% 0.04 82));
+    box-shadow: 0 20px 50px oklch(0% 0 0 / 0.55), inset 6px 0 10px -6px oklch(30% 0.05 60 / 0.6);
+  }
+  .entry { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 26px 34px 18px 40px;
+    scrollbar-width: thin; scrollbar-color: oklch(48% 0.08 55 / 0.45) transparent; animation: turn 500ms cubic-bezier(0.2, 0.75, 0.2, 1) }
+  @keyframes turn { from { opacity: 0; translate: 14px 0 } }
+  body:has(#q-ember:checked) .entry.ember,
+  body:has(#q-tide:checked) .entry.tide,
+  body:has(#q-crown:checked) .entry.crown,
+  body:has(#q-well:checked) .entry.well { display: block }
+
+  .entry header { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid oklch(40% 0.05 60 / 0.25); padding-bottom: 8px; margin-bottom: 12px }
+  .entry h2 { margin: 0; font-size: 26px; letter-spacing: 1px; color: oklch(26% 0.05 50) }
+  .entry .region { font-size: 12px; letter-spacing: 2px; color: var(--faded) }
+  .entry .level { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; color: var(--page); background: oklch(42% 0.08 55) }
+
+  .sketch {
+    float: right; width: 200px; height: 150px; margin: 2px 0 8px 18px; border-radius: 4px;
+    border: 1px solid oklch(40% 0.05 60 / 0.35); background: oklch(90% 0.04 85);
+    transition: rotate 300ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 300ms;
+    svg { width: 100%; height: 100% }
+  }
+  .sketch:hover { rotate: -2deg; box-shadow: 0 8px 18px oklch(30% 0.05 60 / 0.35) }
+  .story { margin: 0 0 10px; font-size: 14px; line-height: 1.55 }
+  q { font-style: italic; color: oklch(36% 0.09 40) }
+
+  h3 { clear: both; margin: 14px 0 6px; font-size: 11px; letter-spacing: 3px; color: var(--faded) }
+  ol { margin: 0; padding-left: 44px; list-style: chapter; font-size: 14px; line-height: 1.5 }
+  li { padding: 2px 0 }
+  li::marker { color: oklch(48% 0.12 55); font-weight: bold }
+  li.done { color: oklch(52% 0.03 65) }
+  li.done span { text-decoration: line-through; text-decoration-color: oklch(45% 0.05 60 / 0.55) }
+  li.done::marker { color: oklch(60% 0.03 65) }
+  li.failed span { text-decoration: underline wavy var(--blood); text-decoration-thickness: 1.5px }
+  li.failed::marker { color: var(--blood) }
+  li.active { font-weight: 600 }
+  li .count { color: var(--faded); font-weight: normal; font-variant-numeric: tabular-nums }
+
+  .rewards { display: flex; gap: 10px; margin-top: 4px }
+  .reward {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 8px; font-size: 12px;
+    background: oklch(86% 0.045 80); border: 1px solid oklch(40% 0.05 60 / 0.2);
+    transition: translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 200ms;
+    &:hover { translate: 0 -2px; background: oklch(89% 0.05 80) }
+    i { width: 26px; height: 26px; border-radius: 6px; flex: none }
+    b { display: block; font-size: 13px }
+  }
+  .gold i { background: radial-gradient(circle at 35% 35%, oklch(92% 0.12 90), oklch(68% 0.14 70) 60%, oklch(50% 0.1 60)) ; border-radius: 50% }
+  .xp i { background: conic-gradient(oklch(60% 0.16 280), oklch(70% 0.14 230), oklch(60% 0.16 280)); border-radius: 50% }
+  .item i { background: linear-gradient(135deg, oklch(70% 0.14 25), oklch(45% 0.15 20)); rotate: 45deg; scale: 0.8 }
+
+  /* The player's notes, in the margin at the foot of the page. */
+  .notes { display: flex; gap: 14px; align-items: flex-start; padding: 12px 34px 18px 40px; border-top: 1px dashed oklch(40% 0.05 60 / 0.3) }
+  .notes label { padding-top: 6px; font-size: 11px; letter-spacing: 3px; color: var(--faded) }
+  textarea {
+    flex: 1; height: 54px; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.45; color: oklch(32% 0.06 260);
+    background: oklch(96% 0.025 85 / 0.7); border: 1px solid oklch(40% 0.05 60 / 0.25);
+    transition: border-color 160ms, background-color 160ms;
+    &:hover { border-color: oklch(40% 0.05 60 / 0.5) }
+    &:focus { border-color: oklch(48% 0.12 55); background: oklch(98% 0.02 85) }
+  }
+  .track {
+    padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: bold; letter-spacing: 1px; color: var(--page);
+    background: oklch(42% 0.08 55); border: 0; transition: background-color 160ms;
+    &:hover { background: oklch(50% 0.1 55) }
+  }
+  @media (max-width: 860px) {
+    body { padding: 16px; gap: 14px }
+    .quests { width: 190px }
+    .sketch { width: 150px; height: 112px }
+    .rewards .xp { display: none }
+  }
+  /* A phone: the quest list over the open page, and the page scrolls. */
+  @media (max-width: 600px) {
+    body { flex-direction: column; height: auto; min-height: 100vh; overflow: visible; padding: 12px }
+    .quests { width: auto }
+    .sketch { width: 120px; height: 90px }
+  }
+</style>
+</head>
+<body>
+<nav class="quests">
+  <h1>JOURNAL</h1>
+  <h2>MAIN STORY</h2>
+  <label class="quest main"><input type="radio" name="quest" id="q-ember" checked><b>The Ember Below</b><small>Ashen Reach · Level 14</small></label>
+  <label class="quest main done"><input type="radio" name="quest" id="q-crown"><b>A Crown of Salt</b><small>Completed</small></label>
+  <h2>SIDE QUESTS</h2>
+  <label class="quest"><input type="radio" name="quest" id="q-tide"><b>What the Tide Keeps</b><small>Gull's Rest · Level 11</small></label>
+  <label class="quest"><input type="radio" name="quest" id="q-well"><b>The Singing Well</b><small>Mirefield · Level 9</small></label>
+</nav>
+<div class="book">
+  <article class="entry ember">
+    <header><h2>The Ember Below</h2><span class="region">ASHEN REACH</span><span class="level">LEVEL 14</span></header>
+    <div class="sketch"><svg viewBox="0 0 200 150">
+      <path d="M0 120 L40 70 L62 92 L100 30 L138 88 L158 70 L200 118 L200 150 L0 150 Z" fill="none" stroke="oklch(35% 0.05 55)" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M92 44 L100 30 L108 44 Q100 52 92 44 Z" fill="oklch(62% 0.17 40)"/>
+      <path d="M100 30 Q96 18 102 8 M100 30 Q108 20 104 12" fill="none" stroke="oklch(55% 0.05 55)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3 4"/>
+      <path d="M30 140 Q70 112 100 118 T170 104" fill="none" stroke="oklch(48% 0.15 30)" stroke-width="2" stroke-dasharray="6 5"/>
+      <path d="M164 96 l12 12 M176 96 l-12 12" stroke="oklch(48% 0.15 30)" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="30" cy="140" r="4" fill="oklch(35% 0.05 55)"/>
+      <text x="58" y="138" font-size="10" fill="oklch(40% 0.05 55)" font-style="italic">the old road</text>
+    </svg></div>
+    <p class="story">The mountain has been warm for a month. The miners of Cinderhollow say the deep shafts hum at
+      night, and that the last crew to go down came back speaking of a door that wasn't there before. Warden Ysolde
+      wants it sealed before the town panics. <q>Whatever sleeps under the Reach has slept for three hundred years.
+      I'd like it to sleep for three hundred more.</q></p>
+    <p class="story">Old Brannoc, who dug the first shaft, remembers the door. <q>It's not a door,</q> he says, and
+      won't say what it is.</p>
+    <h3>OBJECTIVES</h3>
+    <ol>
+      <li class="done"><span>Speak with Warden Ysolde in Cinderhollow</span></li>
+      <li class="done"><span>Find a way past the collapsed lift</span></li>
+      <li class="failed"><span>Bring the lost crew back alive</span></li>
+      <li class="active">Light the three beacons in the deep shafts <span class="count">(1 / 3)</span></li>
+      <li>Descend to the door</li>
+    </ol>
+    <h3>REWARDS</h3>
+    <div class="rewards">
+      <div class="reward gold"><i></i><span><b>850</b>Gold</span></div>
+      <div class="reward xp"><i></i><span><b>4,200</b>Experience</span></div>
+      <div class="reward item"><i></i><span><b>Emberglass Edge</b>Rare sword</span></div>
+    </div>
+  </article>
+  <article class="entry crown">
+    <header><h2>A Crown of Salt</h2><span class="region">THE SALT FLATS</span><span class="level">DONE</span></header>
+    <p class="story">The salt king is crowned, and the flats are quiet again. Some say too quiet.
+      <q>A king made of salt fears only the rain,</q> the herald said, and smiled at the sky.</p>
+    <h3>OBJECTIVES</h3>
+    <ol>
+      <li class="done"><span>Cross the salt flats by night</span></li>
+      <li class="done"><span>Win the trust of the brine-folk</span></li>
+      <li class="done"><span>Crown the rightful heir</span></li>
+    </ol>
+  </article>
+  <article class="entry tide">
+    <header><h2>What the Tide Keeps</h2><span class="region">GULL'S REST</span><span class="level">LEVEL 11</span></header>
+    <p class="story">A fisherwoman lost her ring to the sea. Each low tide, she says, the sea gives back one thing
+      it took, and never the thing you want. <q>Bring me what it gives. All of it.</q></p>
+    <h3>OBJECTIVES</h3>
+    <ol>
+      <li class="done"><span>Search the shore at low tide</span></li>
+      <li class="active">Gather what the tide gives back <span class="count">(4 / 7)</span></li>
+      <li>Return to Marra</li>
+    </ol>
+  </article>
+  <article class="entry well">
+    <header><h2>The Singing Well</h2><span class="region">MIREFIELD</span><span class="level">LEVEL 9</span></header>
+    <p class="story">The well in Mirefield sings at dusk, and the village children have started singing back.
+      <q>It knows their names,</q> the miller whispers. <q>We never told it their names.</q></p>
+    <h3>OBJECTIVES</h3>
+    <ol>
+      <li class="active">Listen at the well at dusk</li>
+      <li>Find out who taught it to sing</li>
+    </ol>
+  </article>
+  <div class="notes">
+    <label for="notes">NOTES</label>
+    <textarea id="notes" placeholder="Write what you want to remember...">Brannoc knows more than he says. Ask him again after the second beacon.
+Bring fire resistance potions: the shafts get hotter below the lift.</textarea>
+    <button class="track">TRACK</button>
+  </div>
+</div>
+</body>
+</html>

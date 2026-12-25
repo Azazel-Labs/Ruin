@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><title>SVG files as images</title><style>
+body {margin:20px;background:#eef0f4;font:14px sans-serif;color:#223}
+h1 {font-size:24px;margin:0 0 16px}
+.row {display:flex;gap:16px;align-items:flex-end}
+.tile {width:180px;height:120px;border:1px solid #556;background-color:white}
+.tile:hover {border-color:#e64}
+.small {width:24px;height:24px}
+.large {width:120px;height:120px}
+.wide {object-fit:contain}
+.pattern {background:url(leaf.svg) 0 0 / 30px 30px repeat white}
+.pattern:hover {background-size:40px 40px}
+ul {list-style-image:url(leaf.svg);margin:16px 0;padding-left:24px}
+p {margin:6px 0}
+</style></head><body><h1>SVG files as images</h1>
+<p>Each is drawn from its shapes, so it stays sharp at any size. Hover the pattern to grow it.</p>
+<div class="row">
+<div><img class="small" src="leaf.svg"><p>24 px</p></div>
+<div><img class="large" src="leaf.svg"><p>120 px</p></div>
+<div><img class="tile wide" src="leaf.svg"><p>Kept square</p></div>
+<div><img src="badge.svg"><p>Its own size, with text</p></div>
+</div>
+<div class="row"><div><div class="tile pattern"></div><p>A tiled background</p></div></div>
+<ul><li>A list marker</li><li>From the same file</li></ul>
+</body></html>

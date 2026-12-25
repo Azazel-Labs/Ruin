@@ -1,0 +1,272 @@
+<!doctype html>
+<html>
+<head>
+<title>City map</title>
+<style>
+  /* An open-world game's map screen for Saltmere, an original port city. The whole window is a 3D view that a
+     small Rust app (city_demo.rs) draws each frame: the ground, the streets and the water are flat shapes, the
+     buildings low-poly blocks with depth, in the muted tones of a game's map. Everything on top is the page:
+     the icons, the player's marker and the waypoint are buttons and spans pinned to points of the city, the
+     cards over them, the legend, the waypoint panel and the key hints are markup and CSS. Drag to pan, scroll or
+     use + and - to zoom, click an icon or a street to set a waypoint and see the route there; right-click
+     clears it. */
+  :root {
+    --ink: oklch(96% 0.01 230);
+    --dim: oklch(72% 0.02 235);
+    --faint: oklch(58% 0.02 235);
+    --glass: oklch(17% 0.02 240 / 0.86);
+    --line: oklch(100% 0 0 / 0.09);
+    --route: oklch(68% 0.2 305);
+    --story: oklch(84% 0.15 85);
+    --side: oklch(92% 0.01 240);
+    --home: oklch(74% 0.15 150);
+    --shop: oklch(70% 0.12 240);
+    --food: oklch(74% 0.14 55);
+    --service: oklch(70% 0.03 240);
+    --travel: oklch(76% 0.1 200);
+    --sight: oklch(80% 0.08 300);
+    --care: oklch(66% 0.19 25);
+  }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; position: relative; user-select: none;
+    color: var(--ink); font-family: sans-serif; background: oklch(17% 0.03 240);
+  }
+
+  /* The map: the whole window. */
+  .map {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; cursor: crosshair;
+    background: #0a1724;
+  }
+
+  /* A district's name, laid on the map. */
+  .area {
+    position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap;
+    font-size: 14px; font-weight: bold; letter-spacing: 6px; color: oklch(96% 0.01 240 / 0.78);
+    text-shadow: 0 0 6px oklch(10% 0.02 240), 0 1px 2px oklch(10% 0.02 240);
+  }
+  .map.near .area { opacity: 0.35 }
+
+  /* An icon, pinned by its middle to a place. Its card shows while the pointer is on it. */
+  .blip {
+    position: absolute; left: 0; top: 0; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+    border: 2px solid oklch(14% 0.02 240); background: var(--c); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font: bold 12px sans-serif; color: oklch(16% 0.02 240);
+    box-shadow: 0 2px 6px oklch(0% 0 0 / 0.55);
+    transition: border-color 120ms;
+  }
+  .blip:hover { border-color: var(--ink); z-index: 2 }
+  .blip.target { border-color: var(--route) }
+  .blip.hidden { display: none }
+  .map.far .blip.minor { display: none }
+  .blip i { width: 14px; height: 14px; background: oklch(16% 0.02 240) }
+  .story { --c: var(--story) }
+  .side { --c: var(--side) }
+  .home { --c: var(--home) }
+  .shop { --c: var(--shop) }
+  .food { --c: var(--food) }
+  .service { --c: var(--service) }
+  .travel { --c: var(--travel) }
+  .sight { --c: var(--sight) }
+  .care { --c: var(--care) }
+  .i-house { clip-path: polygon(50% 6%, 96% 48%, 82% 48%, 82% 94%, 18% 94%, 18% 48%, 4% 48%) }
+  .i-bag { clip-path: polygon(30% 30%, 30% 18%, 40% 8%, 60% 8%, 70% 18%, 70% 30%, 90% 30%, 82% 94%, 18% 94%, 10% 30%) }
+  .i-cup { clip-path: polygon(8% 22%, 78% 22%, 78% 34%, 96% 34%, 96% 62%, 76% 62%, 66% 90%, 20% 90%) }
+  .i-car { clip-path: polygon(4% 56%, 20% 26%, 80% 26%, 96% 56%, 96% 84%, 4% 84%) }
+  .i-drop { clip-path: polygon(50% 2%, 86% 52%, 80% 80%, 50% 96%, 20% 80%, 14% 52%) }
+  .i-boat { clip-path: polygon(46% 4%, 46% 56%, 4% 56%, 22% 90%, 78% 90%, 96% 56%, 54% 56%, 54% 22%, 84% 44%, 54% 4%) }
+  .i-eye { clip-path: polygon(50% 18%, 98% 50%, 50% 82%, 2% 50%) }
+  .i-cross { clip-path: polygon(36% 4%, 64% 4%, 64% 36%, 96% 36%, 96% 64%, 64% 64%, 64% 96%, 36% 96%, 36% 64%, 4% 64%, 4% 36%, 36% 36%) }
+
+  .card {
+    position: absolute; left: 32px; top: -10px; pointer-events: none; opacity: 0; transition: opacity 120ms;
+    display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; text-align: left;
+    background: var(--glass); border: 1px solid var(--line); white-space: nowrap; color: var(--ink);
+    b { font-size: 14px }
+    em { font-style: normal; font-weight: normal; font-size: 11px; letter-spacing: 1px; color: var(--dim) }
+    u { text-decoration: none; font-weight: normal; font-size: 11px; color: var(--route) }
+  }
+  .blip:hover .card { opacity: 1 }
+
+  /* You, and where you're going. */
+  .you { position: absolute; left: 0; top: 0; width: 44px; height: 44px; pointer-events: none }
+  .you .dot {
+    position: absolute; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%;
+    background: oklch(62% 0.16 245); border: 2px solid oklch(98% 0 0); box-shadow: 0 2px 6px oklch(0% 0 0 / 0.6);
+  }
+  .you .pulse {
+    position: absolute; left: 6px; top: 6px; width: 32px; height: 32px; border-radius: 50%;
+    border: 2px solid oklch(80% 0.1 230); animation: pulse 1.8s ease-out infinite;
+  }
+  .you .arrow {
+    position: absolute; left: 15px; top: 14px; width: 14px; height: 16px; transform: rotate(-70deg);
+    background: oklch(98% 0 0); clip-path: polygon(50% 0%, 100% 100%, 50% 76%, 0% 100%);
+  }
+  @keyframes pulse {
+    from { transform: scale(0.6); opacity: 1 }
+    to { transform: scale(1.5); opacity: 0 }
+  }
+  .flag { position: absolute; left: 0; top: 0; pointer-events: none; display: none; flex-direction: column; align-items: center }
+  .flag.on { display: flex }
+  .flag b {
+    width: 16px; height: 16px; border-radius: 3px; transform: rotate(45deg); margin-bottom: 4px;
+    background: var(--route); border: 2px solid oklch(98% 0 0);
+  }
+  .flag i { width: 2px; height: 18px; background: oklch(98% 0 0 / 0.8) }
+
+  /* The screen's frame: the menu's tabs, the time, the legend, the waypoint and the keys. */
+  .top {
+    position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; gap: 22px;
+    padding: 0 28px; pointer-events: none;
+    background: linear-gradient(oklch(12% 0.02 240 / 0.92), oklch(12% 0.02 240 / 0));
+  }
+  .title { display: flex; flex-direction: column; gap: 2px; min-width: 210px }
+  .title b { font-size: 18px; letter-spacing: 6px; font-weight: bold }
+  .title span { font-size: 11px; letter-spacing: 3px; color: var(--dim) }
+  .tabs { flex: 1; display: flex; justify-content: center; align-items: center; gap: 26px; font-size: 13px; letter-spacing: 3px; color: var(--faint) }
+  .tabs .on { color: var(--ink); padding-bottom: 6px; border-bottom: 2px solid var(--ink) }
+  kbd {
+    display: inline-block; min-width: 18px; padding: 2px 5px; border-radius: 4px; text-align: center;
+    font: bold 11px sans-serif; letter-spacing: 0; color: oklch(16% 0.02 240); background: oklch(92% 0.01 240);
+  }
+  .clock { min-width: 210px; text-align: right; font-size: 13px; letter-spacing: 2px; color: var(--dim) }
+  .clock b { color: var(--ink); font-weight: normal; margin-left: 10px }
+
+  .legend {
+    position: absolute; right: 24px; top: 84px; width: 214px; padding: 14px 14px 10px; border-radius: 12px;
+    background: var(--glass); border: 1px solid var(--line);
+  }
+  h2 { margin: 0 0 8px; font-size: 11px; font-weight: normal; letter-spacing: 3px; color: var(--dim) }
+  .legend button {
+    width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin-bottom: 2px;
+    border: 0; border-radius: 7px; font: inherit; font-size: 13px; color: var(--ink); text-align: left;
+    background: oklch(100% 0 0 / 0.03); transition: background-color 120ms, color 120ms;
+  }
+  .legend button:hover { background: oklch(100% 0 0 / 0.09) }
+  .legend button.off { color: var(--faint) }
+  .legend button.off s { opacity: 0.3 }
+  .legend s { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none }
+  .legend span { flex: 1 }
+  .legend em { font-style: normal; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums }
+
+  .zoom {
+    position: absolute; right: 24px; bottom: 74px; display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 10px; background: var(--glass); border: 1px solid var(--line);
+  }
+  .zoom button {
+    width: 40px; height: 38px; border: 0; padding: 0; font: 20px sans-serif; color: var(--ink);
+    background: oklch(100% 0 0 / 0.02); transition: background-color 120ms;
+  }
+  .zoom button:hover { background: oklch(100% 0 0 / 0.1) }
+  .zoom i { height: 1px; background: var(--line) }
+
+  .route {
+    position: absolute; left: 24px; bottom: 74px; width: 260px; padding: 12px 16px; border-radius: 12px;
+    background: var(--glass); border: 1px solid var(--line); border-left: 3px solid var(--route);
+    display: none; flex-direction: column; gap: 4px;
+  }
+  .route.on { display: flex }
+  .route b { font-size: 16px; font-weight: normal }
+  .route .far { display: flex; gap: 16px; font-size: 12px; color: var(--dim) }
+  .route .far span:first-child { color: var(--route) }
+
+  .keys {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 54px; display: flex; align-items: center;
+    justify-content: center; gap: 26px; font-size: 12px; color: var(--dim); pointer-events: none;
+    background: linear-gradient(oklch(12% 0.02 240 / 0), oklch(12% 0.02 240 / 0.9));
+  }
+  .keys kbd { margin-right: 6px }
+
+  /* A phone: the legend's a grid of small buttons under the title, or a column on the right with the phone on its
+     side, the waypoint's panel names what was tapped in place of the icons' cards, and has a button to clear it. */
+  #clear { display: none }
+  @media (max-width: 600px), (max-height: 480px) {
+    .top { height: 52px; padding: 0 14px; justify-content: space-between }
+    .title, .clock { min-width: 0 }
+    .title b { font-size: 16px; letter-spacing: 3px }
+    .clock { letter-spacing: 1px; white-space: nowrap }
+    .tabs, .keys, .card, .legend h2, .legend em, .route h2 { display: none }
+    .area { font-size: 11px; letter-spacing: 3px }
+    .legend { top: 52px; left: 10px; right: 10px; width: auto; padding: 5px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px }
+    .legend button { height: 34px; margin: 0; padding: 0 8px; gap: 7px; font-size: 12px; white-space: nowrap }
+    .legend s { width: 10px; height: 10px }
+    .zoom { right: 10px; bottom: 14px }
+    .zoom button { width: 46px; height: 46px }
+    .route { left: 10px; bottom: 14px; width: auto; right: 68px; padding: 10px 50px 10px 14px }
+    .route b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+    #clear {
+      position: absolute; right: 4px; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 0;
+      display: flex; align-items: center; justify-content: center; font: 26px sans-serif; color: var(--dim); background: transparent;
+    }
+  }
+  @media (max-width: 380px) {
+    .legend button { padding: 0 6px; gap: 5px; font-size: 11px }
+  }
+  @media (min-width: 601px) and (max-height: 480px) {
+    .legend { left: auto; width: 126px; grid-template-columns: minmax(0, 1fr); gap: 2px }
+    .legend button { height: 30px }
+    .zoom { right: 156px }
+    .route { right: auto; width: 230px }
+  }
+</style>
+</head>
+<body>
+<div class="map" id="map">
+  <span class="area" id="area-0">OLD HARBOR</span>
+  <span class="area" id="area-1">GLASS QUARTER</span>
+  <span class="area" id="area-2">HILLSIDE</span>
+  <span class="area" id="area-3">RIVERSIDE PARK</span>
+  <span class="area" id="area-4">LIGHTHOUSE POINT</span>
+
+  <button class="blip home" id="b-0"><i class="i-house"></i><span class="card"><b>Harbor Loft</b><em>SAFEHOUSE · OLD HARBOR</em><u id="d-0">-</u></span></button>
+  <button class="blip story" id="b-1">D<span class="card"><b>Dell: Paper Trail</b><em>STORY · GLASS QUARTER</em><u id="d-1">-</u></span></button>
+  <button class="blip story" id="b-2">R<span class="card"><b>Rosa: Millrace</b><em>STORY · RIVERSIDE PARK</em><u id="d-2">-</u></span></button>
+  <button class="blip side" id="b-3">?<span class="card"><b>A Cat Named Admiral</b><em>ODD JOB · HILLSIDE</em><u id="d-3">-</u></span></button>
+  <button class="blip travel" id="b-4"><i class="i-boat"></i><span class="card"><b>Gull Bay Ferry</b><em>TRAVEL · OLD HARBOR</em><u id="d-4">-</u></span></button>
+  <button class="blip food minor" id="b-5"><i class="i-cup"></i><span class="card"><b>Kettle &amp; Crab</b><em>FOOD · OLD HARBOR</em><u id="d-5">-</u></span></button>
+  <button class="blip food minor" id="b-6"><i class="i-cup"></i><span class="card"><b>Mill Café</b><em>FOOD · RIVERSIDE PARK</em><u id="d-6">-</u></span></button>
+  <button class="blip shop minor" id="b-7"><i class="i-bag"></i><span class="card"><b>Brine Street Market</b><em>SHOP · OLD HARBOR</em><u id="d-7">-</u></span></button>
+  <button class="blip shop minor" id="b-8"><i class="i-bag"></i><span class="card"><b>Topside Outfitters</b><em>SHOP · GLASS QUARTER</em><u id="d-8">-</u></span></button>
+  <button class="blip service minor" id="b-9"><i class="i-car"></i><span class="card"><b>Hillside Garage</b><em>SERVICE · HILLSIDE</em><u id="d-9">-</u></span></button>
+  <button class="blip service minor" id="b-10"><i class="i-drop"></i><span class="card"><b>Quayside Fuel</b><em>SERVICE · GLASS QUARTER</em><u id="d-10">-</u></span></button>
+  <button class="blip care" id="b-11"><i class="i-cross"></i><span class="card"><b>St. Brine Hospital</b><em>SERVICE · HILLSIDE</em><u id="d-11">-</u></span></button>
+  <button class="blip sight" id="b-12"><i class="i-eye"></i><span class="card"><b>The Old Light</b><em>SIGHT · LIGHTHOUSE POINT</em><u id="d-12">-</u></span></button>
+  <button class="blip sight" id="b-13"><i class="i-eye"></i><span class="card"><b>Hilltop Lookout</b><em>SIGHT · HILLSIDE</em><u id="d-13">-</u></span></button>
+
+  <span class="flag" id="flag"><b></b><i></i></span>
+  <span class="you" id="you"><span class="pulse"></span><span class="dot"></span><span class="arrow"></span></span>
+</div>
+
+<div class="top">
+  <div class="title"><b>SALTMERE</b><span>GULL BAY</span></div>
+  <div class="tabs"><kbd>Q</kbd><span>BRIEF</span><span class="on">MAP</span><span>JOURNAL</span><span>STATS</span><kbd>E</kbd></div>
+  <div class="clock">THU<b>23:41</b><b>CLEAR 14°</b></div>
+</div>
+
+<aside class="legend">
+  <h2>LEGEND</h2>
+  <button id="k-0" class="story"><s></s><span>Story</span><em id="n-0">0</em></button>
+  <button id="k-1" class="home"><s></s><span>Safehouses</span><em id="n-1">0</em></button>
+  <button id="k-2" class="shop"><s></s><span>Shops &amp; food</span><em id="n-2">0</em></button>
+  <button id="k-3" class="service"><s></s><span>Services</span><em id="n-3">0</em></button>
+  <button id="k-4" class="travel"><s></s><span>Travel</span><em id="n-4">0</em></button>
+  <button id="k-5" class="sight"><s></s><span>Sights</span><em id="n-5">0</em></button>
+</aside>
+
+<div class="zoom"><button id="zoom-in">+</button><i></i><button id="zoom-out">−</button></div>
+
+<div class="route" id="route">
+  <h2>WAYPOINT</h2>
+  <b id="w-name">-</b>
+  <div class="far"><span id="w-far">-</span><span id="w-time">-</span></div>
+  <button id="clear" aria-label="Clear the waypoint">×</button>
+</div>
+
+<div class="keys">
+  <span><kbd>CLICK</kbd>Set waypoint</span>
+  <span><kbd>DRAG</kbd>Pan</span>
+  <span><kbd>WHEEL</kbd>Zoom</span>
+  <span><kbd>RIGHT CLICK</kbd>Clear waypoint</span>
+</div>
+</body>
+</html>

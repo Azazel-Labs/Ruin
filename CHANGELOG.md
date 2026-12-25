@@ -1,0 +1,461 @@
+# Changelog
+
+## 0.218.1
+
+- The Bevy example runs again in an app without Bevy's input plugin, such as a test or a server.
+- `ruin check`, and a page opened with `ruin view`, no longer crash on a tag that isn't closed before text with a
+  dash, an accent or a letter of another script in it (`<p — like this`). They tell of it like any other mistake.
+
+## 0.218.0
+
+**Pages run on small devices.** Ruin compiles a page ahead of time, and its own flexbox layout with a small painter
+shows it, on devices with no room for the whole of Ruin ([`examples/small`](examples/small/README.md)):
+
+- [`examples/playdate`](examples/playdate/README.md): a game's menu on Panic's Playdate that the crank scrolls, in
+  62 KB. It's played in Panic's simulator every night, and hasn't run on a Playdate yet.
+- [`examples/gba`](examples/gba/README.md): a game's menu on the Game Boy Advance, at 60 frames a second in a 100 KB
+  cartridge. An emulator plays it every night. It hasn't run on a real console yet.
+- [`examples/esp32`](examples/esp32/README.md): a touchscreen thermostat on the ESP32-C3, a chip with 400 KB of memory
+  and no operating system, in about 114 KB. The nightly runs it in the Wokwi simulator, touches it, and compares its
+  display with the pictures drawn on a computer. It hasn't run on a real board yet.
+- [`examples/pebble`](examples/pebble/README.md): a watch's app on the Pebble Time 2 with steps, heart rate, water and
+  a tea timer, used by touch or buttons, in 53 KB. The nightly uses it in Pebble's emulator and compares its screens,
+  pixel for pixel, with the ones its tests draw. It hasn't run on a watch yet.
+
+Small devices can start from a layout worked out as the program is built, and turning a switch on lays out only the
+switch.
+
+**Ruin runs in an iOS app.** It keeps clear of the phone's bars and keyboard, follows dark mode and the user's text
+size, uses the phone's fonts and clipboard, and stops drawing while it's hidden. `cargo xtask ios --run` opens the
+sample in the simulator.
+
+**Shaders compiled as you build, for Direct3D 12.** New features `precompiled` and `precompiled-linear` compile Ruin's
+shaders for Direct3D 12 as your program builds, with DXC from the Windows SDK, in a new crate, `ruin-precompiled`. On
+one PC with an Intel Arc GPU, a first launch of Ruin's window on Direct3D 12 handed over to the GPU 1.5 to 2.6 seconds
+after it opened, instead of 46 with the compiler that comes with Windows. They change nothing on Vulkan, Metal or the
+web. The Bevy crate has a `precompiled` feature that turns them on.
+
+- The web playground works again after a phone put its tab away.
+- An installed font that has optical sizes is drawn for text, not for headings.
+- The server list, HUD, city map, widget demos and editor samples fit a phone.
+
+## 0.217.0
+
+**Emoji are drawn in color.** They come from a color font the page or the host brought, or with system fonts on, from
+the system's own (Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji). Skin tones, flags, keycaps and joined emoji (a
+family, a job) are each one picture where the font has it, in text, shadows, SVG and saved captures, on the CPU and the
+GPU. Fonts with `COLR`, `sbix` or `CBDT` glyphs work, not ones with only `SVG ` glyphs; Ruin has no emoji font built in.
+
+**A window shows its page at once.** The CPU draws it while the GPU's shaders compile in the background, and three
+small shaders let the GPU take over in 5 to 6 seconds on a first run, where the window stayed blank for 11 to 15. A
+page with a canvas no app draws starts on the CPU too, rather than stay blank. In Godot, a game shows its page at once
+on a graphics card that hasn't seen Ruin's shaders, where it froze for 15 to 30 seconds, and an exported game has the
+shaders compiled in it, so on Direct3D 12 it no longer spends seconds on them each time it starts (export from an
+editor that runs on Direct3D 12, without `--headless`; the export warns when a game goes without).
+
+**Buttons and fields sit side by side in text, as in browsers.** Buttons, text fields, textareas, selects and sliders
+in a plain block share a line with the text and controls beside them, on its baseline, where each took a line of its
+own.
+
+**Pages work in VR.** The playground's site has a new page, `vr.html`, that hangs a Ruin page on a panel in a
+headset's browser. Point with a controller or a pinch, touch it with a fingertip, scroll with the thumbstick, press by
+turning your head, and type on Ruin's keyboard. With no headset, it pretends one. It has only been tried in an emulated
+Quest 3 so far.
+
+**Phones type with their own keyboard.** Text fields in the Unity, Godot and Bevy integrations open the system's
+keyboard on a phone or tablet. Unity chooses Ruin's keyboard by itself on a console; Godot has the property
+`on_screen_keyboard`, and C hosts have `ruin_document_set_keyboard_mode` and `ruin_document_keyboard_mode`.
+
+- Breaking: a page that counted on a line for each button or field has them side by side now. Put them in a column
+  flex container, or give them `display: block` (`flex` for a button, a select or a slider). Controls in flex and grid
+  containers stay where they were.
+- Breaking: `Shading` gains `Boxes`, `Gradients` and `Pictures`. A renderer in Rust that matches on every `Shading`
+  needs arms for them; they only come after `RenderCore::set_page_parts(true)`.
+- New: `Renderer::new_in_background`, `Renderer::ready`, `Renderer::ready_for` and `RenderCore::set_page_parts`.
+- On Android 10 and later, copying and pasting go through the phone's clipboard, text is the size the user set, the
+  bars' icons follow dark mode while the app is open, and pages keep clear of the bars in apps that target Android 15
+  and later. The Android sample closes through the signal-hook crate instead of `unsafe` code of its own.
+- In Ruin's own window on a phone, a field with `inputmode="none"` opens no keyboard.
+- An empty text field or textarea keeps the height and baseline of a line of its text, so deleting its text no longer
+  resizes the field or moves what's beside it.
+- Text and icons no longer go missing on pages with many big shapes on high-resolution screens: the GPU renderer's
+  shapes give up room in the atlas they share with text. `RenderCore::left_out` and `Renderer::left_out` say when
+  something still didn't fit.
+- In Godot, a page is drawn only in a frame where what it shows changed, so a still HUD costs the graphics card
+  nothing. A page over a `scene` still draws every frame.
+- In Godot's C#, `page["id"].Text = ...` and the like make one call into Ruin instead of two. A wrong `id` now throws
+  when the element is used, not when it's looked up.
+- Godot: each part of a page draws with its own smaller shader, as in Ruin's own window.
+- A new Godot project with Ruin no longer crashes Godot at the end of its first `godot --headless --import`:
+  `install.py` lists the extension first, and the Godot README has the one line a build server needs.
+- An animation that holds its end, or is paused, no longer counts as animating: `is_animating` is false, and a window
+  stops drawing the page.
+- A box positioned inside an `inline-block`, `inline-flex` or `inline-grid` box, against a box further out, is drawn:
+  it was left out of the page.
+- A label centered in an `inline-flex` box taller than it is drawn in the middle, not at the top.
+- `ruin check` warns when none of a `font-family`'s fonts is here and the text is drawn in Inter instead, and says how
+  to load one. A list ending in `sans-serif` is fine as it is.
+- `ruin check` warns when an animation names no `@keyframes`, a grid item an area or line no grid has, or a label an
+  `id` no element has, with the nearest name there is. `Document::lints` gives an app the same.
+- `Document::hovered_control` says what a press would act on where a pointer hovers, for hosts that draw their own
+  cursor.
+- What a scroll container positioned on the page holds no longer makes a page of automatic height taller.
+- Frame captures keep their emoji; captures saved by an earlier version need taking again.
+- The C API adds `RUIN_IMAGE_GLYPH` for engines with a shader of their own.
+- The world map sample fits a phone: the continent across the screen with the quest log under it, or beside it with
+  the phone on its side.
+- ruin's page on crates.io shows the README, with its pictures, and its description is the poster's tagline. Each of
+  ruin's other crates has a short readme that points to ruin, and they link to the playground as their homepage.
+- The ruin crate on crates.io is 2.5 MB, not 7.7: it leaves out its tests and the visual novel's pictures, which the
+  `ruin` command installed from crates.io says where to find. A build from the repository keeps them.
+- Ruin has a contributing guide, a bug report form, and a security policy that says how to report a problem privately.
+- CI checks every dependency for known security holes and for its license, and fails a release that breaks Rust code
+  without its changelog saying so.
+- The Nightly runs a job again when GitHub had no Mac for it or its runner hung, so a release no longer waits for
+  someone to restart it.
+- The changelog holds the versions since 0.200; older ones are in `docs/changelog-0.1-0.199.md`.
+
+## 0.216.0
+
+**Ruin releases every night for now, to crates.io too.** Each night's ready work goes out as one release, and it goes
+to crates.io once the whole test suite has passed on its commit. A night with nothing new releases nothing. This is
+the first version on crates.io since 0.191.0, and the first with `ruin-css`, `ruin-layout` and `ruin-paint`.
+
+**Select text with a finger.** A long press takes a word, with handles to drag and a menu to cut, copy and paste, in
+Ruin's window and the web playground.
+
+**The Unity package draws pages on the GPU**, with the CPU as its fallback. `RuinPainter.Draw` returns false while the
+editor compiles a shader the page needs. Canvases the game draws, engine textures and `backdrop-filter` over the game's
+own picture aren't drawn there yet, and it hasn't been tried on Metal, consoles or phones. The C API gains
+`ruin_core_runs`, `RuinRun` and `RUIN_SHADING_*`, which tell any backend which of the smaller shaders draws what.
+
+- `position: fixed` boxes stay put as Ruin's window or the playground scrolls the page, and select lists and popups
+  open in view there.
+- On a phone the page scrolls to keep the field you type in above the keyboard, and allows for fixed bars given as
+  `scroll-padding` on `html`.
+- CSS reads the text size the user asks the system for, as `env(preferred-text-scale)`, and the native style's text
+  follows it.
+- On Android, Ctrl and Shift work on a connected keyboard, and tapping a field again brings the keyboard back.
+- In the web playground, a quick tap on a text field opens an iPhone's keyboard too, and letters typed fast all arrive.
+- An open page whose style problems go away no longer crashes its window.
+- CSS that browsers read and Ruin doesn't yet is a warning that says so, rather than an unknown property taken for a
+  typo.
+- Problems name the likely fix: `display: flexx` is a typo of `flex`, a table is one warning that says to use a grid,
+  and no HTML element is taken for another's typo.
+- `ruin spec` lists every unit Ruin reads, from `ch` and `dvh` to `cqw` and `dppx`.
+- `ruin check --help` describes that command alone, and a mistake on the command line shows its message, not the whole
+  manual.
+- Breaking: `Variables` gains `text_scale`, and `Variables::get` returns an `Option<Value>`: a length or, for
+  `preferred-text-scale`, a number.
+- Breaking: the C API's ABI is 21: `RuinEnvVariables` gains `text_scale` (0 means 1).
+
+### Upgrading from 0.191
+
+Change the version to 0.216 and fix what the compiler names, with these. The version each came in has the details.
+
+- **Rust API.**
+  - `Options` gained fields: build it with `..Options::default()` (0.194.0).
+  - `run_app`'s `MakeApp` and `FrameFn` closures take `&mut AppFrame` where they took the time, which is
+    `frame.time()` (0.194.0).
+  - A `nav-*` route to the element itself or to the page's edge returns `KeyOutcome::Blocked`, a new variant
+    (0.193.0).
+  - `Shading::Whole` is now `Shading::Clipped` and `Shading::ClippedFilter` (0.215.0).
+  - 3D views: `GpuPass::Solids` is `GpuPass::View3d`, the `view3d::solids` module is gone, `View3d`'s shapes are
+    reached through `shapes()`, `shapes_mut()`, `set_shapes()` and `into_shapes()`, and `FrameStats` reports
+    `views3d`, `views3d_samples` and `views3d_triangles` (0.202.0). `paint::view3d::SAMPLES` is 1, not 4 (0.205.0).
+  - `Reflector::costs_wanted` takes the page (0.210.0).
+  - `Variables` gains `text_scale`, and `Variables::get` returns an `Option<Value>` (0.216.0).
+  - The `rhai` feature is gone: copy or depend on the sample `examples/rhai` and register
+    `ruin_rhai::Rhai::new()` for `text/rhai` (0.192.0).
+- **C API.** The ABI is 21 (it was 19): rebuild against the new header and shader. `RuinEvent` is 104 bytes, and
+  `RuinEnvVariables` gains `text_scale`, where 0 means 1.
+- **What pages do.**
+  - Escape no longer closes a window, and the page's controls aren't logged, unless the options `escape_closes`
+    and `log_events` are on (0.194.0).
+  - Checkboxes and radio buttons are `inline-flex`, as in browsers, so a label's text stays on their line (0.193.0).
+  - On-screen keyboard letter keys are sized by `width`, not `min-width` (0.215.0).
+  - 3D views hide what's behind solids by depth, and the CPU and GPU match there within a tolerance (0.202.0).
+- **Engines.** Bevy: `RuinPlugin { absorb_input: true, ..default() }` (0.215.0). Godot: Enter in a field emits
+  `submitted`, not `activated` (0.215.0).
+
+## 0.215.0
+
+**Pages set formulas.** `<math>` lays out MathML, the web's own markup for math, inline in a sentence or on a line of
+its own, and takes CSS. It's drawn in STIX Two Math, built in, or in another font with an OpenType `MATH` table.
+- `math-style`, `math-depth`, `math-shift`, `font-size: math`, `text-transform: math-auto` and `display: math` work.
+- The feature `math`, on by default, holds the layout and the font (400 KB). Leave it out and you ship neither.
+- A notebook sample sets the LaTeX you type, works it out and plots it with sliders.
+- An overflow of less than 1/64 px, left by rounding, no longer makes a box scroll.
+
+**An app can look native with one style sheet.** A page that links `ruin:native` takes the look of the system it
+runs on: iOS and Material looks, and a plain one on desktops and the web until they get theirs. Its light or dark
+follows the system in Ruin's window on Windows and macOS, and `--platform` and `--color-scheme` preview another
+system's.
+
+**Pages show in macroquad games.** `macroquad_ruin` (examples/macroquad) gives a `RuinPage` that draws HTML and CSS
+over a macroquad game with Ruin's CPU renderer, on the web too, and says which clicks and keys the page took.
+`cpu::Renderer::redrawn()` lists the parts of the picture the last drawing wrote, so any host can copy only those to
+its texture.
+
+**The playground draws at once.** It starts on the CPU renderer and moves to the GPU when its shaders have compiled,
+where a first visit used to wait for them, about 30 seconds on one PC. It also recovers when the browser's GPU
+process crashes, where it used to freeze.
+
+- Ruin runs in an Android app: it follows the phone's bars, dark mode and fonts, and keeps going after it's hidden.
+- The web playground fetches the images, fonts and animations a page names, instead of carrying them all in its
+  download.
+- The wgpu renderer's largest shader is two, the page's and a filter's, each with the code for clip paths covered from
+  their edges, so browsers and drivers compile it faster. `ruin_fragment` stays for engines with one pipeline.
+- Items under a transform that only moves them, as most of an ordinary page is, draw with the plain shader.
+- A hover card with a backdrop filter that moves to another place on the page, and grows or shrinks there, patches its
+  passes rather than having the renderer build the whole list.
+- A page whose few texts change never starts rayon's thread pool.
+- A renderer can blend in linear light (`Renderer::set_blend` on the CPU), and Bevy pages can ask for it; sRGB stays
+  the default. However many pages a Bevy camera has, they share one texture and add no full-screen pass.
+- Buttons, text fields, textareas, selects and sliders stretch to a column flex container's width and to their grid
+  area, as in browsers, where their width is left auto.
+- `ruin check` reports a style rule left open before other rules, rather than taking them in without a word.
+- The cursor in an empty field starts where its text is aligned, on the right or in the middle too.
+- An `img` added to a page after it loads shows its image.
+- A visual novel sample: lines type out and the cast reacts as they do, in three languages.
+- The Godot extension is first class in C#: `RuinPage`, a typed page node with C# events and elements, and GDScript
+  gains the same calls. A Godot game with a Ruin page no longer crashes now and then as it closes.
+- Ruin's on-screen keyboard fits a phone held upright: its keys shrink to the room it has.
+- A frame's GPU time leaves out timestamps the driver never wrote, rather than count from 0 and show minutes.
+- The README says how to open and check a page of your own with the `ruin` command.
+- Breaking: `Shading::Whole` is now `Shading::Clipped` and `Shading::ClippedFilter`.
+- Breaking: in Bevy, `RuinPlugin` has a new field, so write `RuinPlugin { absorb_input: true, ..default() }`.
+- Breaking: in Godot, Enter in a field emits `submitted`, not `activated`.
+- Breaking: letter keys on Ruin's on-screen keyboard are now sized by `width`, not `min-width`: a page that makes them
+  narrower should set `width`.
+
+## 0.214.1
+
+- Touch works in the web playground on an iPhone. Safari often numbers touches below zero, and the playground
+  refused every one that was.
+- Tapping a text field in the web playground focuses its text box within the tap, which an iPhone needs to open its
+  keyboard. `Document::text_input_under_tap` says which field that is, for hosts that run Ruin off the page's thread.
+- Ruin's C API builds for 32-bit targets.
+- A window on Android or iOS keeps a clipboard of its own unless it's given one (`Options::clipboard`), as the
+  system clipboard Ruin uses elsewhere has none for phones; `system-clipboard` does nothing there.
+- CI tests Ruin on macOS, Windows on ARM and musl Linux, and compiles it for iOS, Android, RISC-V and FreeBSD.
+
+## 0.214.0
+
+**Ruin compiles in parts.** `ruin-css` (markup and CSS), `ruin-layout` (layout, text and effects) and `ruin-paint`
+(display lists, the CPU renderer and images) are crates of their own, which `ruin` brings in and re-exports at the
+same paths. Depend on `ruin` alone, as before.
+
+**Pages show in Bevy games.** `bevy_ruin` (examples/bevy) gives a `RuinPage` component that draws HTML and CSS over a
+camera on Bevy's own GPU device, in the same pass as the scene, and its glass keeps an HDR scene bright.
+
+**A map's zoom and its hover card patch.** A map easing toward a zone is cut for where its zoom is going, guessed
+from its last steps, so one cut lasts the whole flight: the sample map's zoom builds whole only the two frames that
+learn it's zoomed, down from 5. A hover card with a backdrop filter that fades in and out keeps its layer drawn and
+patches its opacity, rather than having the renderer build the whole list each time it shows or hides.
+
+- A loot sample: names over dropped items that never cover each other and hold still as the camera moves.
+- The Unity package works in Unity 6: page events reach the game, it reads the Input System, and tests can play a
+  page with virtual input.
+- SVG art an animation or transition scales up stays sharp as it grows, rather than stretching the masks made when
+  it started.
+- A tap soon after a swipe that ran to a list's end, or the page's, is a tap again.
+- `ruin::render::shaders` lists every shader the wgpu renderer draws with, its entry points and variants, and
+  `ruin_linear_blend()` says when a target blends in linear light (off unless an engine turns it on).
+- A frame built whole because paint spliced in a layer names the element that opened it, in the cost view and in
+  recordings, and its hint says to fade such an element by an opacity transition.
+- The CPU renderer skips a backdrop filter faded to nothing.
+
+## 0.213.0
+
+**Three text samples.** Text showcase, Newspaper and Combat text show what Ruin's text can do: columns, fitted and
+trimmed headlines, text in perspective, and floating combat numbers, with two Kenney typefaces (CC0) in
+examples/fonts.
+
+- Plain paragraphs split across columns, rather than staying whole in the first.
+- A headline fitted to its box is trimmed at its fitted size, not the size it was before fitting.
+- Text in perspective keeps every line far down a tall page. What a tilted plane shows was cut off at a fixed
+  distance from the eye, so whole lines went missing; the cutoff now follows the map's scale, on the CPU and the GPU.
+- Values in `@font-face` decode CSS escapes, as other rules' do.
+- CI builds and tests Ruin without a GPU on 64-bit ARM Linux, and the nightly runs the whole suite there and
+  compiles Ruin once for its tests.
+
+## 0.212.0
+
+**Zooming a map hitches less.** A zoomed transform's paths are cut for the middle of the range their programs hold,
+so a zoom can go about 1.6 times in or out, and turn back, while frames patch; before, crossing each doubling or
+halving built the whole frame again. Full builds also keep the last build's path programs rather than cutting them
+again. On the sample map's zone sequence (into a zone, back, into another), frames built whole fall from 9 to 4,
+the worst frame from 45 to 33 ms, p99 from 38 to 19 ms and the time spent building whole by 63%.
+
+- Each engine plugin (Godot, the Unity package, the Unreal plugin) has its own `.gitignore` for its build output,
+  so it goes with the plugin when it's copied.
+
+## 0.211.0
+
+**A game can show a perf overlay in its own view, shipped or not.** It graphs the last 120 frames against the frame
+budget, with rebuilt frames, hitches and slow frames marked, and shows frames a second, the mean and worst frame
+time, the three costliest elements and when and why the page was last built again. Freeze it on a hitch, step
+back frame by frame or rebuild by rebuild, and Save writes a `.ruincap` the inspector opens. Hidden, it costs
+nothing measurable; shown, about 0.15 ms of CPU a frame on the sample map and one small render pass.
+
+- `Options::perf_overlay`, `Options::perf_overlay_key` and `AppFrame::perf_overlay()` show it in `ruin::window`
+  apps, and `ruin view --perf-overlay` (Ctrl+Shift+P) in the viewer. Its controls take only the pointer over the
+  panel.
+- C and C# can show it, give it a hotkey and a frame budget and save it, with the new
+  `ruin_document_*perf_overlay*` functions; `ruin_core_update` tells it which frames were built again.
+- The web playground's Perf button shows it over the drawing, on WebGPU and the CPU fallback. Save isn't
+  available there yet.
+- docs/perf-overlay.md covers what it shows, turning it on from Rust and C, and what it costs.
+
+## 0.210.0
+
+**The inspector records frames, so a hitch can be stepped back to and examined.** Press Record in its Cost section
+and it keeps the last frames' reports (240 by default). A strip shows one bar per frame, as tall as its update time
+and red where the frame was built again. Click a bar or step one frame, or one rebuild, at a time, and the Cost
+section shows that frame's costs and why it was rebuilt; picking finds what that frame drew where it drew it, even
+after the page has moved on.
+
+- `FrameRecorder` keeps a ring of `FrameReport`s and steps through them. Nothing is counted while it's off.
+- `Recording` saves and loads a multi-frame `.ruincap`, and `CaptureFile` opens either kind. `ruin capture rec.ruincap`
+  prints each frame, marks those built again with `!` and lists their costliest elements. Dropping a `.ruincap` on a
+  desktop window with the inspector open shows it again.
+- The reflector gains `record_frames`, `set_recorded_frames`, `recorder`, `show_recorded`, `recorded_frame` and
+  `show_recording`. `Document::note_update_time` lets a host that times frames itself, such as ruin-web, give
+  recorded frames their update times.
+- Counting a frame's costs reads each path program's tiles once, so on a zoomed map it takes about 2 to 4 ms a frame,
+  and no longer stalls after a zoom.
+- A `ui!` element whose whole style is given by a value (`style = expr`) has it applied; it was dropped. The
+  inspector's Elements tree indents by depth again.
+- Breaking: `Reflector::costs_wanted` takes the page.
+
+## 0.209.0
+
+**A map marker with a mask inside it moves by patching the frame instead of building it again.** A player's marker
+with a faded view cone (`mask-image` under a rotated element) made every frame that moved it rebuild whole, and
+after two such frames its mask passes grew to the size of the screen. Now the mask's passes keep their size as it
+moves and are rewritten in place. Zooming the sample map into a zone and back builds 9 frames whole instead of 12,
+all of them the zoom's own, and the passes drawn a frame fall from about 2.6M texels to 0.4M.
+
+- A map zoomed each frame keeps patching when markers beside it fade in or out.
+- The inspector and playground say which way a changed transform couldn't be patched: `transform-changed` now means
+  only a transition starting or stopping or a 3D transform coming into or out of view, and the new
+  `RenderFallback::TransformHoldsPass` (`transform-holds-pass`), `TransformZoomed` (`transform-zoomed`) and
+  `MaskResized` (`mask-resized`) name the rest.
+
+## 0.208.0
+
+**The inspector shows what each element costs the GPU, and why a frame was built again.** Its new Cost section
+lists the costliest elements first, each with its share of the fragments and instances drawn and the CSS that
+draws it, such as a `radial-gradient(...)` background or a layer from `opacity`. The playground's status line
+names the element whenever the renderer rebuilds a frame instead of patching it, and why.
+
+- `FrameReport` is one frame's report kept by value: per-element costs, the frame's timings and why it was
+  rebuilt, and each element's rect, so `element_at` picks against a frame the page has moved on from. A frame
+  recorder or an in-game overlay can keep and show these.
+- `RenderCore::costs` and `FrameCosts::of_list` count a frame's costs per draw, and `FrameCosts::by_element` sums
+  them by element. Nothing is counted unless asked for.
+- `RenderUpdate::cmd` names the command a patch fell back on, and `Document::note_render` and
+  `Document::command_owner` turn it into the element. ruin-web's frame JSON gains a `"render"` field.
+- The inspector's reflector gains `costs_wanted`, `show_costs`, `show_report` and `cost_report`.
+
+## 0.207.0
+
+**A 3D view's camera keeps what you name in view.** Say which way to look and what to show, and Ruin works out how
+far off the camera is and where it's aimed so that all of it fits the box, and again when the box is resized, the
+subject moves or grows, or the view turns.
+
+- `Document::fit_camera(view, Fit::scene())` keeps everything drawn in view. `Fit::node` keeps one node of its scene
+  and what it holds, `Fit::sphere`, `Fit::block`, `Fit::points`, `Fit::shape` and `Fit::shapes` a volume whether or
+  not it's drawn. Lines count by their width, and dots and labels by their size on screen.
+- `.margin(Px(16.0))` leaves room at the edges (in pixels, a share of the view's height, or scene units),
+  `.steady()` keeps the camera the same distance off as the view turns, and `.zoom(2.0)` comes nearer than fits.
+  `Document::unfit_camera` lets go.
+- `Camera::fitted` places a camera once, for a host that draws a view itself, and `Scene::record_node` gives what
+  one node draws.
+- C: `ruin_view3d_fit`, `ruin_view3d_fit_points` and `ruin_view3d_camera`, which reads back where the camera is.
+- The Molecule and Orbits samples use it, so neither is cut off in a narrow window.
+
+## 0.206.0
+
+**Solids that meet at exactly the same depth in a 3D view draw the same in every frame.** The GPU drew a view's
+spheres, capsules and blocks in an order that varied from renderer to renderer, so on a seam where two touch, such
+as the molecule sample's bonds, a pixel could change color between a patched frame and a fresh one. Since 3D views
+draw one sample a pixel by default (0.205.0), this showed. Solids now draw in the order they're recorded, as a
+fresh view draws them; a shape changed in place still updates only itself.
+
+## 0.205.0
+
+**3D views draw with one sample a pixel by default.** On high-density screens 4x MSAA cost more than it smoothed,
+and a default that has to be remembered and turned off makes every app slower. A view that wants smoother edges
+asks for them with `View3d::set_samples`, and a document with `Document::set_samples3d`.
+
+- Breaking: `paint::view3d::SAMPLES` is 1, not 4. A 3D view that set no sample count, in a document that set none,
+  now draws with harder edges and less GPU memory and fill.
+
+## 0.204.0
+
+**The CPU renderer draws layers, masks and filters faster.** Pixels are the same as 0.203.0's, bit for bit, on
+every example page.
+
+- Layers, masks and filters opened in memory the renderer keeps between draws clear only the pixels drawn there
+  before, not the whole page.
+- Masks, filters and backdrops skip working out clip coverage in rows a clip covers whole.
+- Measured on a quiet machine against 0.203.0, at 1x and 2x: clips 40% and 46% faster, title-screen 23% and 40%,
+  heroes 11% and 13%, achievements 10% and 12%.
+
+## 0.203.0
+
+**A zoomed-in map costs the GPU about 14% less.** A fill made of many separate shapes, such as a wood of trees
+drawn as one path, no longer lists its shapes' edges in the tiles between them, so the GPU skips those gaps
+instead of working out their winding. On a zoomed map capture the frame drops from 12.4 to 9.7 ms on the GPU;
+other pages are unchanged, and pixels match the CPU renderer as before.
+
+## 0.202.0
+
+**3D views draw the way GPUs do, and the CPU draws them in about half the time.** Each shape's triangles stay on
+the GPU, and turning the camera only updates a uniform. On the bench pages a camera turn updates 7–25x faster and
+the GPU prepares it 4–10x faster. The CPU renderer draws city, molecule and orbits in about half the time it took
+before and radar in the same time.
+
+- Solids are instanced meshes with hardware depth, lines are screen-space quads, and lines hidden behind solids
+  draw with a reversed depth test. Each view draws into its own MSAA target, 4 samples by default.
+- `View3d::set_samples`, `Document::set_view_samples3d` and `Document::set_samples3d` set a view's MSAA samples
+  (1, 2, 4 or 8). `Renderer::set_samples3d_supported`, `gpu::samples3d_supported` and
+  `gpu::view3d::wanted_features` tell the renderer what the adapter supports.
+- Turning a 3D view's camera patches its image instead of preparing the page again.
+- The CPU draws 3D views with a depth buffer, at up to 4 samples a pixel with each pixel shaded once, in bands on
+  threads. A small view is drawn on the calling thread.
+- The CPU draws an image shown texel for pixel at a whole-pixel offset, such as a 3D view's image, by reading
+  its texels directly. The pixels are the same as before.
+- `pick3d` tests rays against the same triangles that are drawn.
+- New: `Frame3d::over`, `render::view3d::Writes` and `RenderCore::patched_views3d`.
+- `ruin capture` gains `--orbit`, `--orbit-frames`, `--orbit-cpu` and `--orbit-change same|moved|recolored|added`,
+  which time a 3D view's update, the GPU's prepare and draw, and the CPU's render.
+- Breaking: the `view3d::solids` module is removed.
+- Breaking: `View3d`'s shapes field is private. Use `shapes()`, `shapes_mut()`, `set_shapes()` and
+  `into_shapes()`.
+- Breaking: `GpuPass::Solids` is now `GpuPass::View3d`.
+- Breaking: `FrameStats` reports `views3d`, `views3d_samples` and `views3d_triangles` in place of `solids`,
+  `solids_texels` and `solids_fragments`.
+- Breaking: in 3D views, fills and text behind solids are hidden by depth, pixel dashes are foreshortened, and
+  spheres and capsules are tessellated.
+- Breaking: the CPU and GPU draw 3D views alike within a tolerance, not pixel for pixel. 2D pages still match.
+
+## 0.201.0
+
+**A HUD scaled to fit its window draws as crisply as before.** Since 0.196.0, a transform changed once (a page
+restyled, a HUD scaling to fit a narrower window) was treated as a map being panned and zoomed every frame from
+then on: its icons and other paths were drawn the zoomable way, with visibly different edges from a fresh frame.
+Now only a transform that changes two frames in a row is drawn that way, so a map panned or zoomed by setting its
+transform still patches every frame after the second.
+
+## 0.200.0
+
+**Polygon clip paths cost the GPU less.** A clip path that is one polygon keeps a box found inside it: pixels in
+the box skip walking its edges, and draws wholly inside it skip the clip test. The achievements page draws about
+12% faster on the GPU, with the same pixels as the CPU renderer.
+
+## Older versions
+
+[0.1.0 to 0.199.0](docs/changelog-0.1-0.199.md).

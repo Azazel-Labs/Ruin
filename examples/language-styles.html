@@ -1,0 +1,28 @@
+<style>
+body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:15px }
+h1 { font-size:28px; margin:0 0 10px }
+p { margin:0 0 18px; max-width:470px }
+.cards { display:flex; flex-direction:column; gap:10px; max-width:480px }
+.card { padding:14px 18px; border-left:4px solid #91a5be; background:#243246; border-radius:6px }
+.card:hover { background:#344b67 }
+.card p { width:auto; margin:7px 0 0 }
+.card:lang(en) { border-left-color:#76b9f7 }
+.card:lang(fr) { border-left-color:#85deb8 }
+.card:lang(de-DE) { border-left-color:#e8bc72 }
+.card:lang("") { border-left-style:dashed }
+.copy:lang(fr, de) { font-size:17px }
+.card:lang("*-Latn")::after { content:'Explicit Latin script'; display:block; margin-top:8px; font-size:12px; color:#e8bc72 }
+.note { margin-top:22px; color:#b8c6d8 }
+@media (max-width:480px) { body { padding:18px } h1 { font-size:24px } }
+</style>
+<body lang="en">
+<h1>Styles follow the language</h1>
+<p>Language overrides apply to a whole subtree.</p>
+<div class="cards">
+<section class="card"><strong>Inherited English</strong><p class="copy">Ready to continue.</p></section>
+<section class="card" lang="fr-BE"><strong>Belgian French</strong><p class="copy">Prêt à continuer.</p></section>
+<section class="card" lang="de-Latn-DE"><strong>German with a script tag</strong><p class="copy">Bereit zum Fortfahren.</p></section>
+<section class="card" lang=""><strong>Unknown language</strong><p class="copy">An empty override stops inheritance.</p></section>
+</div>
+<p class="note">The app chooses translations. Language selectors choose styles; set writing direction separately.</p>
+</body>

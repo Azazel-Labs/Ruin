@@ -1,0 +1,567 @@
+name: CI
+
+# Formatting, clippy, the API docs, the dependencies' licenses and known security holes, the notes in changes/ and the
+# breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
+# drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
+# phones, other Linuxes, FreeBSD), the Playdate and Game Boy Advance examples, the C API and its example, the HLSL
+# shaders and the minimum Rust version Cargo.toml declares: a few minutes. A release starts from a commit on main that
+# passes this (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and
+# nightly (nightly.yml).
+
+on:
+  push:
+    branches: [main, 'stable/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate the workflows
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -O https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          curl --fail --location --retry 3 -O https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt
+          sha256sum --check --ignore-missing actionlint_1.7.12_checksums.txt
+          tar -xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - name: Keep Rust files under 1500 lines
+        run: python3 scripts/long-files.py
+      - name: Check portable benchmark source exports
+        run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
+      - name: Check that the ratings form, script and table agree
+        run: python3 -B -m unittest discover -s scripts/ratings
+      - name: Check the notes in changes/, and what makes releases of them
+        run: |
+          python3 -B scripts/changes.py --check
+          python3 -B -m unittest discover -s scripts
+      - name: Check language registry tables
+        run: python3 scripts/update-language-registry.py --check
+      - name: Check pinned quotation tables
+        run: python3 scripts/update-quotes.py --check
+      - name: Check immutable Lumina draw roots without the engine
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/draw_roots.cpp -o "$RUNNER_TEMP/ruin-draw-roots"
+          "$RUNNER_TEMP/ruin-draw-roots"
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
+          "$RUNNER_TEMP/ruin-image-selectors"
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # Each of ruin's features must build on its own, and it must with none.
+      - name: Build each of ruin's features alone
+        run: |
+          cargo check -p ruin --no-default-features --locked
+          for feature in threads wgpu window window-software system-clipboard math screen im bind components browser web \
+            widgets event-trace inspect reflector inspector script access tracy tracy-lan cli; do
+            echo "-- $feature"
+            cargo check -p ruin --no-default-features --features "$feature" --locked
+          done
+      - name: Build the viewer without its development inspector
+        run: |
+          cargo check -p ruin --features cli --locked
+          cargo tree -p ruin --features cli --edges normal,features --locked > "$RUNNER_TEMP/ruin-cli-shipping.txt"
+          if grep -E 'ruin feature "(reflector|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-cli-shipping.txt"; then
+            echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
+            exit 1
+          fi
+      - name: Check native software builds without GPU dependencies
+        run: |
+          cargo clippy -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features \
+            --features ruin/window-software,ruin/inspector --all-targets --locked -- -D warnings
+          for features in window-software window-software,inspector; do
+            cargo check -p ruin --no-default-features --features "$features" --locked
+            cargo tree -p ruin --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/ruin-software.txt"
+            if grep -E '(wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/ruin-software.txt"; then
+              echo 'Native software window unexpectedly includes a GPU API or shader compiler'
+              exit 1
+            fi
+          done
+      - name: Check the optional C inspector and shipping dependency graph
+        run: |
+          cargo clippy -p ruin-capi --features inspector,browser --all-targets --locked -- -D warnings
+          cargo test -p ruin-capi --features inspector,browser --locked
+          cargo tree -p ruin-capi --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-capi-shipping.txt"
+          if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
+            echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
+            exit 1
+          fi
+          python3 examples/godot/csharp.py --check
+          cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-godot-shipping.txt"
+          if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-godot-shipping.txt"; then
+            echo 'Shipping Godot extension unexpectedly includes inspector widgets or event tracing'
+            exit 1
+          fi
+      - run: cargo doc --workspace --no-deps --all-features --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  # Cargo.lock's crates against deny.toml: no known security hole (rustsec.org), only licenses as free to use as Ruin's,
+  # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
+  # (`cargo update -p NAME`), or say in deny.toml why the hole can't reach Ruin.
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check
+
+  # What breaks for Rust code that uses Ruin since the newest version on crates.io, and for C since the newest release.
+  # Breaking is fine while Ruin is 0.x, but fails here when no note in changes/ names it (scripts/breaking.py), or
+  # when RUIN_ABI_VERSION stays as it was (scripts/abi.py).
+  breaking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The releases' tags: which notes are new, and the last release's ruin.h.
+          fetch-depth: 0
+      - name: Check that the C API's version goes up when it breaks
+        run: python3 -B scripts/abi.py
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+      - run: python3 -B scripts/breaking.py
+
+  # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
+  # run's summary and the report page is kept as an artifact; `cargo test` already fails on a lost case.
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --release --locked -p ruin-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Check compatibility inventory and report
+        run: |
+          node --test conform/compatibility/view.test.cjs
+          RUIN_CONFORM_REPORT="$RUNNER_TEMP/conform" node --test conform/compatibility/report.test.cjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: conformance-report
+          path: ${{ runner.temp }}/conform
+
+  # Draws the Lottie suite in conform/lottie with the pinned ThorVG, checks its drawings still match the committed
+  # references, and compares Ruin's with them. The table goes in the summary; the report keeps each case's
+  # reference, Ruin's drawing and where they differ. `cargo test` already fails on a lost case.
+  lottie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build ThorVG's reference renderer
+        run: |
+          command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
+          meson setup "$RUNNER_TEMP/thorvg-lottie" conform/lottie/thorvg
+          meson compile -C "$RUNNER_TEMP/thorvg-lottie" ruin-thorvg-lottie
+      - name: Draw the cases with ThorVG
+        run: |
+          "$RUNNER_TEMP/thorvg-lottie/ruin-thorvg-lottie" conform/lottie "$RUNNER_TEMP/thorvg-drawn" \
+            --font Inter=crates/ruin/fonts/InterVariable.ttf
+      - run: >-
+          cargo run --release --locked -p ruin-conform -- --lottie --references "$RUNNER_TEMP/thorvg-drawn"
+          --report "$RUNNER_TEMP/lottie" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lottie-report
+          path: ${{ runner.temp }}/lottie
+  # The smoke test (ruin::gpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
+  # typed into and scrolled, checked tile by tile and drawn on the CPU and the GPU (lavapipe), which must match; an
+  # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
+  # minutes rather than the whole suite's twenty: that runs nightly (nightly.yml) on Linux and Windows.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install lavapipe
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - run: cargo test -p ruin --features wgpu,im --test gpu_smoke --locked -- --test-threads=1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-drawings
+          path: |
+            target/tmp/smoke
+            target/tmp/parity
+          if-no-files-found: ignore
+
+  # Ruin as an embedded Linux device runs it: 64-bit ARM, drawn by the CPU, with no GPU code in the build. Its own tests
+  # (layout, text, the CPU renderer), the software window presenting under Xvfb, and the conformance pages, whose boxes
+  # must match Chrome's as they do on x86-64. The GPU's tests on ARM run nightly (nightly.yml).
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      FEATURES: ruin/threads,ruin/math,ruin/window-software,ruin/im,ruin/widgets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libxkbcommon-x11-0
+      - name: Test Ruin without a GPU
+        run: >-
+          cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
+          --locked --lib
+      - name: Present the CPU's pixels in a native window
+        run: >-
+          xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
+          software_presents_on_owner_and_render_threads -- --ignored
+      - name: Compare layout with Chrome's
+        run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+
+  # Ruin and its C API must compile for the platforms CI doesn't run it on, without the GPU's code and with it. Checking
+  # Rust needs no linker or C compiler for the platform, so Linux does it for all of them, Apple's too: Mac runners can
+  # keep a push waiting. What needs those (the C library itself, the browser component's TLS) is built nightly, where the
+  # tests run on macOS, Windows on ARM and musl too (nightly.yml).
+  platforms:
+    name: compiles for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS and iOS
+            targets: aarch64-apple-darwin aarch64-apple-ios
+          - name: Android
+            targets: aarch64-linux-android armv7-linux-androideabi
+          - name: musl and RISC-V Linux
+            targets: x86_64-unknown-linux-musl riscv64gc-unknown-linux-gnu
+          - name: Windows on ARM and FreeBSD
+            targets: aarch64-pc-windows-msvc x86_64-unknown-freebsd
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust for the platforms
+        run: |
+          rustup toolchain install
+          for target in $TARGETS; do rustup target add "$target"; done
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.targets }}
+      - name: Check Ruin for each
+        run: |
+          crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen
+          for target in $TARGETS; do
+            case "$target" in
+              # An Android app picks its kind of activity; the other, a GameActivity, compiles C++.
+              *android*) window=ruin/android-native-activity,ruin/system-clipboard ;;
+              *) window=ruin/system-clipboard ;;
+            esac
+            software=,ruin/window-software,$window gpu=,ruin/window,ruin/access,$window
+            echo "-- $target without a GPU"
+            cargo check "${crates[@]}" --no-default-features --features "$ui$software" --target "$target" --locked
+            echo "-- $target with a GPU"
+            cargo check "${crates[@]}" --no-default-features --features "$ui$gpu" --target "$target" --locked
+          done
+
+  # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
+  # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
+  # browser's GPU process ends. Then a page used by touch, mouse and keyboard, and the VR page in a pretended headset,
+  # which must do what they should.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
+      - name: Use it by touch, mouse and keyboard
+        if: success() || failure()
+        run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
+      - name: Use it in a pretended headset
+        if: success() || failure()
+        run: node scripts/web-vr.mjs --cpu --site "$RUNNER_TEMP/web-draws/site" --out "$RUNNER_TEMP/web-draws/vr"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-drawings
+          path: ${{ runner.temp }}/web-draws/*.png
+          if-no-files-found: ignore
+
+  # The Playdate example, all but Panic's SDK, which only packs the game and simulates the console: its page compiled by
+  # Ruin and its screens checked, the simulator's library in a stand-in for the Playdate, and the program for the
+  # Playdate's chip. That last one also keeps ruin-layout's `flow` building without an operating system. First, what the
+  # examples for small devices share (examples/small).
+  playdate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/playdate
+    env:
+      # crankstart, Panic's API as safe Rust, uses features Rust hasn't finished.
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/playdate
+            examples/small
+      - name: Check what small devices share
+        working-directory: examples/small
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --lib --tests --locked -- -D warnings
+          cargo test --locked
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Play it in a stand-in for the Playdate
+        run: cargo build --release -p lantern_bay --locked && python3 stand_in.py
+      - name: Build it for the Playdate's chip
+        run: ./device.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playdate-screens
+          path: examples/playdate/target/tmp/*.pbm
+          if-no-files-found: ignore
+
+  # The Game Boy Advance example: its page compiled by Ruin, its drawing checked in a pretend console, and the cartridge
+  # built. An emulator plays that each night (nightly.yml).
+  gba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/gba
+    env:
+      # agb uses features Rust hasn't finished, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/gba
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --lib --test run --examples --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build the cartridge
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lantern-bay
+          path: examples/gba/out/lantern-bay.gba
+
+  # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
+  # its C header, and the Rust half for the watch's chip.
+  pebble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/pebble
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pebble
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Check the C header
+        run: cargo test -p today-glue --features headers --locked
+      - name: Build it for the watch's chip
+        run: ./device.sh
+
+  # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and
+  # C++, the C example, linked against the static library, must draw every frame as Ruin's CPU renderer does, and
+  # the C# bindings must compile and pass their tests against the shared library (the runner has .NET).
+  c-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Check that include/ruin.h is current
+        run: cargo run --locked -p ruin-capi-gen -- --check
+      - run: cargo build --release --locked -p ruin-capi
+      - name: Build the C# bindings and run their tests
+        env:
+          DOTNET_NOLOGO: 1
+          DOTNET_CLI_TELEMETRY_OPTOUT: 1
+          RUIN_CAPI_LIB: target/release/libruin_capi.so
+        run: |
+          dotnet build crates/ruin-capi/bindings/csharp
+          dotnet run --project crates/ruin-capi/bindings/csharp/tests -p:SkipCargo=true
+      - name: Compile the header as C++
+        run: |
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          # With the experimental browser declared too, as C and C++.
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          echo '#include "ruin.h"' | gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+      - name: Build and run C99 and C23 examples with gcc and clang
+        run: |
+          for cc in gcc clang; do
+            for standard in c99 c23; do
+              # Older runner compilers spell their C23 mode c2x.
+              flag="-std=$standard"
+              if ! echo 'int main(void) { return 0; }' | "$cc" "$flag" -x c -fsyntax-only - 2>/dev/null; then
+                test "$standard" = c23
+                flag=-std=c2x
+              fi
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/main.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-c-$cc"
+              mkdir -p "$RUNNER_TEMP/frames-$cc"
+              "$RUNNER_TEMP/ruin-c-$cc" "$RUNNER_TEMP/frames-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/immediate.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-im-$cc"
+              "$RUNNER_TEMP/ruin-im-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/effects.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-fx-$cc"
+              "$RUNNER_TEMP/ruin-fx-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/localization.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-i18n-$cc"
+              "$RUNNER_TEMP/ruin-i18n-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/classes.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-classes-$cc"
+              "$RUNNER_TEMP/ruin-classes-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/jobs.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-jobs-$cc"
+              "$RUNNER_TEMP/ruin-jobs-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/frames.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-frames-$cc"
+              "$RUNNER_TEMP/ruin-frames-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/layouts.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-layouts-$cc"
+              "$RUNNER_TEMP/ruin-layouts-$cc"
+            done
+          done
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/immediate.c -Icrates/ruin-capi/include
+          # C++20's std::source_location as a widget's site.
+          printf '#include "ruin.h"\nRuinSite here(void) { return ruin_site(); }\n' \
+            | g++ -x c++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/effects.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/layouts.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/localization.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/classes.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/jobs.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/frames.c -Icrates/ruin-capi/include
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: c-example-frames
+          path: ${{ runner.temp }}/frames-gcc
+
+  # The HLSL shaders ruin-capi-gen writes (ruin-capi's tests check they're what the WGSL makes) must compile with
+  # their bindings, warnings as errors, as HLSL 2021 and 2018: dxc from the Windows SDK, so nothing to install.
+  hlsl:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compile the HLSL shaders with dxc
+        shell: bash
+        run: |
+          DXC=$(printf '%s\n' "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/dxc.exe | sort -V | tail -1)
+          echo "$DXC"
+          DXC="$DXC" bash scripts/check-hlsl.sh
+
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install the rust-version from Cargo.toml
+        id: msrv
+        run: |
+          msrv="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^rust-version = "\([^"]*\)".*/\1/p' Cargo.toml)"
+          rustup toolchain install "$msrv" --profile minimal
+          echo "rust=$msrv" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: msrv-${{ steps.msrv.outputs.rust }}
+      - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked

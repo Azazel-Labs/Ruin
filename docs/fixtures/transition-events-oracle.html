@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>Transition lifecycle oracle</title>
+<pre id="result">Running</pre>
+<script>
+// Event payload correctness, not performance measurements. Pause/seek controls the sampled times.
+window.done = (async () => {
+  const lines = ['# ' + navigator.userAgent];
+  const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (const [name, timing, steps] of [
+    ['delay', '2s linear 1s', [500, 1000, 3000]],
+    ['negative', '2s linear -.5s', [1500]],
+    ['zero', '0s linear 1s', [1000]],
+    ['skip', '2s linear 1s', [4000]],
+    ['cancel-delay', '2s linear 1s', [250, 'cancel']],
+    ['cancel-active', '2s linear', [500, 'cancel']],
+    ['hide-parent', '2s linear', [500, 'hide']],
+    ['remove', '2s linear', [500, 'remove']],
+    ['reverse', '2s linear', [500, 'reverse']],
+  ]) {
+    const parent = document.createElement('div');
+    const el = document.createElement('div'); parent.append(el); document.body.append(parent);
+    el.style.cssText = `width:20px;height:20px;opacity:0;transition:opacity ${timing}`;
+    let stage = 'initial'; const listeners = new AbortController();
+    for (const kind of ['transitionrun','transitionstart','transitionend','transitioncancel']) {
+      el.addEventListener(kind, e => lines.push([name,stage,kind,e.propertyName,e.elapsedTime.toFixed(6),e.pseudoElement].join('|')), {signal:listeners.signal});
+    }
+    getComputedStyle(el).opacity;
+    el.style.opacity = '1'; getComputedStyle(el).opacity;
+    let animation = el.getAnimations()[0]; animation.pause(); animation.currentTime = 0;
+    await animation.ready; await frames();
+    for (const step of steps) {
+      stage = String(step);
+      if (step === 'cancel') animation.cancel();
+      else if (step === 'hide') parent.style.display = 'none';
+      else if (step === 'remove') el.remove();
+      else if (step === 'reverse') {
+        el.style.opacity = '0'; getComputedStyle(el).opacity;
+        animation = el.getAnimations()[0]; animation.pause(); animation.currentTime = 0;
+        await animation.ready;
+      } else animation.currentTime = step;
+      await frames();
+    }
+    listeners.abort(); parent.remove(); await frames();
+  }
+  const text = lines.join('\n'); document.getElementById('result').textContent = text; return text;
+})();
+</script>

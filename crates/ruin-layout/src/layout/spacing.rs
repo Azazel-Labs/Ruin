@@ -1,0 +1,128 @@
+//! What the text spacing properties make of a leaf: how its lines are aligned and justified, how its words and
+//! tabs are spaced and where it hyphenates (its runs' [`crate::text::RunSpacing`]), and its first line's indent.
+
+use super::*;
+use crate::style::computed::{Hyphens, TabSize, TextAlignLast, TextJustify, TextWrapStyle};
+use crate::text::{Justify, JustifyBy, LineAlign};
+
+/// How a block with `style` aligns its lines (`text-align`, `text-align-last` and `text-justify`), its sides
+/// resolved by its direction.
+pub(crate) fn line_align(style: &ComputedStyle) -> crate::text::TextAlign {
+    let rtl = style.direction == TextDirection::Rtl;
+    let (start, end) = if rtl {
+        (LineAlign::Right, LineAlign::Left)
+    } else {
+        (LineAlign::Left, LineAlign::Right)
+    };
+    let spacing = style.text_spacing();
+    let mut lines = match style.text_align {
+        TextAlign::Left | TextAlign::LegacyLeft => LineAlign::Left,
+        TextAlign::Right | TextAlign::LegacyRight => LineAlign::Right,
+        TextAlign::Center | TextAlign::LegacyCenter => LineAlign::Center,
+        TextAlign::Start => start,
+        TextAlign::End => end,
+        TextAlign::Justify => LineAlign::Justify,
+    };
+    let mut last = match spacing.align_last {
+        TextAlignLast::Auto if lines == LineAlign::Justify => start,
+        TextAlignLast::Auto => lines,
+        TextAlignLast::Start => start,
+        TextAlignLast::End => end,
+        TextAlignLast::Left => LineAlign::Left,
+        TextAlignLast::Right => LineAlign::Right,
+        TextAlignLast::Center => LineAlign::Center,
+        TextAlignLast::Justify => LineAlign::Justify,
+    };
+    // Justification turned off sets lines to justify at their start.
+    if spacing.justify == TextJustify::None {
+        for a in [&mut lines, &mut last] {
+            if *a == LineAlign::Justify {
+                *a = start;
+            }
+        }
+    }
+    match (lines, last) {
+        (LineAlign::Left, LineAlign::Left) => crate::text::TextAlign::Left,
+        (LineAlign::Right, LineAlign::Right) => crate::text::TextAlign::Right,
+        (LineAlign::Center, LineAlign::Center) => crate::text::TextAlign::Center,
+        _ => crate::text::TextAlign::Justify(Justify {
+            lines,
+            last,
+            start,
+            by: match spacing.justify {
+                TextJustify::InterWord => JustifyBy::Words,
+                TextJustify::InterCharacter => JustifyBy::Characters,
+                TextJustify::Auto | TextJustify::None => JustifyBy::Auto,
+            },
+        }),
+    }
+}
+
+/// How a block with `style` balances its wrapped lines.
+pub(crate) fn wrap_style(style: &ComputedStyle) -> crate::text::WrapStyle {
+    match style.text_spacing().wrap_style {
+        TextWrapStyle::Balance => crate::text::WrapStyle::Balance,
+        TextWrapStyle::Pretty => crate::text::WrapStyle::Pretty,
+        TextWrapStyle::Auto | TextWrapStyle::Stable => crate::text::WrapStyle::Auto,
+    }
+}
+
+/// How the text of an element with `style` is spaced and hyphenated: its tab size is kept for the runs of its
+/// tabs (see [`InlineBuilder::finish_into`]).
+pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
+    let spacing = style.text_spacing();
+    crate::text::RunSpacing {
+        word: spacing.word_spacing,
+        tab: Some(match spacing.tab_size {
+            TabSize::Spaces(n) => crate::text::TabSize::Spaces(n),
+            TabSize::Px(px) => crate::text::TabSize::Px(px),
+        }),
+        hyphen: match spacing.hyphens {
+            Hyphens::None => None,
+            // Without dictionaries, `auto` breaks only where `manual` does.
+            Hyphens::Manual | Hyphens::Auto => Some(spacing.hyphenate_character.unwrap_or('\u{2010}')),
+        },
+    }
+}
+
+/// Indents the first line of `runs` (a leaf's, of `text`, owned by a block with `style`) by its `text-indent`, if
+/// it's the block's `first` line, and with `each-line` each line after a forced break too: as a start edge of
+/// the run there, which lines break around as they do an inline element's padding.
+pub(crate) fn indent(runs: &mut Few<TextRun>, text: &str, style: &ComputedStyle, first: bool) {
+    let spacing = style.text_spacing();
+    let by = spacing.indent;
+    if by == 0.0 {
+        return;
+    }
+    if first && let Some(r) = runs.first_mut() {
+        r.edges[0] += by;
+    }
+    if !spacing.indent_each_line || !text.contains('\n') {
+        return;
+    }
+    let mut split: Vec<TextRun> = Vec::with_capacity(runs.len() + 1);
+    for r in runs.iter() {
+        let mut r = r.clone();
+        let base = r.range.start;
+        for (i, _) in text[r.range.clone()].match_indices('\n') {
+            let at = base + i + 1;
+            if at >= r.range.end {
+                break;
+            }
+            let mut head = r.clone();
+            head.range.end = at;
+            head.edges[1] = 0.0;
+            split.push(head);
+            r.range.start = at;
+            r.edges[0] = 0.0;
+        }
+        split.push(r);
+    }
+    for r in &mut split {
+        if r.range.start > 0 && text[..r.range.start].ends_with('\n') {
+            r.edges[0] += by;
+        }
+    }
+    runs.clear();
+    runs.extend(split);
+}

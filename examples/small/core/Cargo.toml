@@ -1,0 +1,25 @@
+[package]
+name = "ruin-small"
+description = "A page compiled ahead of time, laid out with Ruin's own flexbox layout, for devices with no room for Ruin"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[lib]
+# The layout code's own unit tests are ruin-layout's, and need `std`. Each device's tests check the rest.
+test = false
+doctest = false
+
+[features]
+# For a chip with one core and no atomics that wait their turn, such as the Game Boy Advance's or the ESP32-C3's.
+single-core = ["ruin-small-std/single-core"]
+
+[dependencies]
+ruin-small-std = { path = "../std" }
+# For the layout code, as in ruin-layout.
+smallvec = { version = "1.13", default-features = false }
+
+[lints]
+workspace = true

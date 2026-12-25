@@ -1,0 +1,18 @@
+[package]
+name = "ruin-ios"
+description = "A sample iOS app: a page with the native style"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as it builds for iOS only.
+[workspace]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "system-clipboard"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

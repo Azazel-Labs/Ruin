@@ -1,0 +1,152 @@
+<!doctype html>
+<html>
+<head>
+<title>Leaderboard</title>
+<style>
+  /* A season leaderboard that sorts by score, kills, win rate or time played. Each row holds its place in every
+     sort as a custom property, and its `top` follows the picked one; `top` transitions, so the page lays out
+     again each frame and the rows slide past each other to their new places. The ranks, medals and highlighted
+     column stay put. Picking a sort is a radio and :has(). No code. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(68% 0.03 255);
+    --row: 45px;
+    --gold: oklch(84% 0.14 85);
+    --silver: oklch(85% 0.02 250);
+    --bronze: oklch(70% 0.11 55);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; box-sizing: border-box; padding: 20px 28px; display: flex; flex-direction: column;
+    gap: 14px; color: var(--ink); font-family: sans-serif;
+    background:
+      radial-gradient(ellipse at 85% 0%, oklch(30% 0.07 250 / 0.9), transparent 55%),
+      linear-gradient(180deg, oklch(17% 0.03 260), oklch(11% 0.02 260));
+  }
+  header {
+    display: flex; align-items: center; gap: 18px;
+    .title { flex: 1 }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 6px }
+    .sub { font-size: 12px; letter-spacing: 2px; color: var(--dim) }
+  }
+  .sorts {
+    display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: oklch(100% 0 0 / 0.06);
+    label { padding: 7px 14px; border-radius: 7px; font-size: 13px; color: var(--dim); transition: background-color 200ms, color 200ms }
+    label:hover { color: var(--ink) }
+    label:has(input:checked) { color: oklch(20% 0.04 250); background: var(--gold) }
+    input { position: absolute; opacity: 0; margin: 0 }
+  }
+
+  .board {
+    flex: 1; display: flex; flex-direction: column; border-radius: 14px; padding: 6px 14px 10px;
+    background: oklch(15% 0.02 260 / 0.85); border: 1px solid oklch(30% 0.03 260);
+  }
+  .head, .row { display: grid; grid-template-columns: 1fr 110px 90px 90px 100px; align-items: center; gap: 10px }
+  .head {
+    height: 34px; padding: 0 14px 0 64px; font-size: 11px; letter-spacing: 2px; color: var(--dim);
+    span:not(:first-child) { text-align: right }
+  }
+  .list { position: relative; height: calc(8 * var(--row)) }
+  /* The ranks stay where they are; the rows slide over them. */
+  .ranks { position: absolute; left: 0; top: 0; width: 52px }
+  .rank {
+    height: var(--row); display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: bold; color: var(--dim);
+    &:nth-child(1) b { background: var(--gold) }
+    &:nth-child(2) b { background: var(--silver) }
+    &:nth-child(3) b { background: var(--bronze) }
+    b {
+      width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-size: 14px; color: oklch(20% 0.03 260);
+    }
+  }
+  .row {
+    --at: var(--s);
+    position: absolute; left: 56px; right: 0; top: calc(var(--at) * var(--row) + 3px); height: calc(var(--row) - 6px);
+    box-sizing: border-box; padding: 0 14px 0 8px; border-radius: 10px;
+    background: oklch(21% 0.025 260); border: 1px solid oklch(27% 0.03 260);
+    transition: top 700ms cubic-bezier(0.3, 0.85, 0.3, 1), background-color 200ms;
+    font-size: 14px;
+    &:hover { background: oklch(25% 0.03 260) }
+    &.me { background: oklch(28% 0.06 250); border-color: oklch(60% 0.12 250) }
+    &.me:hover { background: oklch(32% 0.07 250) }
+    & > span { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; transition: color 200ms }
+  }
+  .who { display: flex; align-items: center; gap: 12px; min-width: 0 }
+  .face {
+    width: 32px; height: 32px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: bold; color: oklch(98% 0.01 250);
+    background: linear-gradient(140deg, var(--c), oklch(from var(--c) calc(l - 0.3) c calc(h + 40)));
+  }
+  .name { display: flex; flex-direction: column; gap: 1px; b { font-size: 14px } small { font-size: 11px; color: var(--dim) } }
+  .tag { font-style: normal; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; color: oklch(20% 0.04 250); background: oklch(75% 0.12 250) }
+
+  /* Which place each row takes, and which column is lit, by the picked sort. */
+  body:has(#by-kills:checked) .row { --at: var(--k) }
+  body:has(#by-wins:checked) .row { --at: var(--w) }
+  body:has(#by-time:checked) .row { --at: var(--t) }
+  body:has(#by-score:checked) :is(.row > .score, .head .score),
+  body:has(#by-kills:checked) :is(.row > .kills, .head .kills),
+  body:has(#by-wins:checked) :is(.row > .wins, .head .wins),
+  body:has(#by-time:checked) :is(.row > .time, .head .time) { color: var(--gold) }
+  footer { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim) }
+  @media (prefers-reduced-motion: reduce) { .row { transition: none } }
+  /* A phone: the sorts under the title, and only the column the board is sorted by. */
+  @media (max-width: 600px) {
+    body { padding: 14px 12px; gap: 12px }
+    header { flex-wrap: wrap; gap: 10px; h1 { font-size: 20px; letter-spacing: 4px } }
+    .sorts { width: 100%; box-sizing: border-box; label { flex: 1; padding: 7px 4px; text-align: center } }
+    .board { padding: 6px 8px 10px }
+    .head, .row { grid-template-columns: 1fr 90px }
+    .head > span:not(:first-child), .row > span { display: none }
+    body:has(#by-score:checked) .score, body:has(#by-kills:checked) .kills,
+    body:has(#by-wins:checked) .wins, body:has(#by-time:checked) .time { display: block }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><h1>LEADERBOARD</h1><span class="sub">SEASON 7 · RANKED · EU WEST</span></div>
+  <div class="sorts">
+    <label id="score"><input type="radio" name="sort" id="by-score" checked>Score</label>
+    <label id="kills"><input type="radio" name="sort" id="by-kills">Kills</label>
+    <label id="wins"><input type="radio" name="sort" id="by-wins">Win rate</label>
+    <label id="time"><input type="radio" name="sort" id="by-time">Time played</label>
+  </div>
+</header>
+<div class="board">
+  <div class="head"><span>PLAYER</span><span class="score">SCORE</span><span class="kills">KILLS</span><span class="wins">WIN RATE</span><span class="time">PLAYED</span></div>
+  <div class="list">
+    <div class="ranks">
+      <div class="rank"><b>1</b></div><div class="rank"><b>2</b></div><div class="rank"><b>3</b></div><div class="rank">4</div>
+      <div class="rank">5</div><div class="rank">6</div><div class="rank">7</div><div class="rank">8</div>
+    </div>
+    <div class="row" style="--s: 0; --k: 2; --w: 4; --t: 5">
+      <div class="who"><span class="face" style="--c: oklch(70% 0.18 30)">VK</span><div class="name"><b>Valkyr</b><small>Diamond I</small></div></div>
+      <span class="score">48,210</span><span class="kills">1,904</span><span class="wins">61%</span><span class="time">212 h</span></div>
+    <div class="row" style="--s: 1; --k: 0; --w: 6; --t: 2">
+      <div class="who"><span class="face" style="--c: oklch(68% 0.17 285)">GH</span><div class="name"><b>Ghostline</b><small>Diamond I</small></div></div>
+      <span class="score">46,875</span><span class="kills">2,317</span><span class="wins">54%</span><span class="time">287 h</span></div>
+    <div class="row me" style="--s: 2; --k: 5; --w: 0; --t: 6">
+      <div class="who"><span class="face" style="--c: oklch(72% 0.15 245)">NX</span><div class="name"><b>Nyx<em class="tag">YOU</em></b><small>Diamond II</small></div></div>
+      <span class="score">45,020</span><span class="kills">1,388</span><span class="wins">72%</span><span class="time">164 h</span></div>
+    <div class="row" style="--s: 3; --k: 1; --w: 7; --t: 0">
+      <div class="who"><span class="face" style="--c: oklch(74% 0.17 145)">OR</span><div class="name"><b>Oryn</b><small>Diamond II</small></div></div>
+      <span class="score">43,660</span><span class="kills">2,105</span><span class="wins">49%</span><span class="time">341 h</span></div>
+    <div class="row" style="--s: 4; --k: 3; --w: 1; --t: 4">
+      <div class="who"><span class="face" style="--c: oklch(78% 0.14 85)">SU</span><div class="name"><b>Sunder</b><small>Platinum I</small></div></div>
+      <span class="score">41,935</span><span class="kills">1,722</span><span class="wins">68%</span><span class="time">226 h</span></div>
+    <div class="row" style="--s: 5; --k: 6; --w: 2; --t: 7">
+      <div class="who"><span class="face" style="--c: oklch(76% 0.12 200)">MI</span><div class="name"><b>Mirelle</b><small>Platinum I</small></div></div>
+      <span class="score">40,480</span><span class="kills">1,156</span><span class="wins">66%</span><span class="time">138 h</span></div>
+    <div class="row" style="--s: 6; --k: 4; --w: 5; --t: 1">
+      <div class="who"><span class="face" style="--c: oklch(66% 0.2 350)">RZ</span><div class="name"><b>Razorbill</b><small>Platinum II</small></div></div>
+      <span class="score">38,790</span><span class="kills">1,610</span><span class="wins">58%</span><span class="time">305 h</span></div>
+    <div class="row" style="--s: 7; --k: 7; --w: 3; --t: 3">
+      <div class="who"><span class="face" style="--c: oklch(72% 0.1 120)">TH</span><div class="name"><b>Thistle</b><small>Platinum II</small></div></div>
+      <span class="score">37,215</span><span class="kills">904</span><span class="wins">65%</span><span class="time">241 h</span></div>
+  </div>
+</div>
+<footer><span>Updated 2 minutes ago</span><span>Season ends in 6 days</span></footer>
+</body>
+</html>

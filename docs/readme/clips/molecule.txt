@@ -1,0 +1,23 @@
+# A molecule viewer whose stage is a 3D view a small Rust app draws each frame: every atom a lit sphere and every
+# bond lit capsules, shaded by one light that rides with the camera and drawn back to front, with the picked
+# atom's name pinned over it as markup. It's turned by a drag, atoms are clicked, and the styles ease from ball
+# and stick to space filling and sticks.
+wait 1.4
+move 300 440 0.6
+wait 0.5
+down
+drag 420 400 1.2
+up
+wait 0.6
+click 220 350 0.7
+wait 1.3
+click 449 271 0.6
+wait 1.3
+click #m-fill 0.8
+wait 2.0
+click #m-sticks 0.6
+wait 1.8
+click #m-balls 0.6
+wait 0.8
+leave
+wait 2.4

@@ -1,0 +1,40 @@
+[package]
+name = "ruin-godot"
+description = "Ruin in Godot 4: a node that shows an HTML/CSS page, drawn with Godot's RenderingDevice"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so godot-rust never becomes a dependency of Ruin's crates.
+[workspace]
+
+[lib]
+# A GDExtension: Godot loads it as a shared library.
+crate-type = ["cdylib"]
+
+[features]
+default = ["inspector", "selftest"]
+inspector = ["ruin/reflector"]
+# The nodes that check the extension inside Godot (selftest.tscn, inspector-selftest.tscn).
+selftest = []
+
+[dependencies]
+# Ruin as one library, as a user takes it: the document, the CPU renderer and the render core, no GPU API. Without its
+# default thread pool, whose threads never end: they'd outlive this library when Godot unloads it (src/jobs.rs).
+ruin = { path = "../../crates/ruin", default-features = false }
+rayon = "1.11"
+# godot-rust, built against Godot 4.4's API: the first with RenderingDevice's draw flags, and it runs on any later 4.x.
+# `register-docs` puts the classes' doc comments in Godot's own help (F1), and in its inspector's tooltips.
+godot = { version = "0.5.6", features = ["api-4-4", "register-docs"] }
+
+[build-dependencies]
+# Ruin's shaders, translated from WGSL to SPIR-V for RenderingDevice (build.rs): the naga Ruin's own crates use.
+naga = { version = "30.0.2", features = ["wgsl-in", "spv-out"] }
+
+[dev-dependencies]
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

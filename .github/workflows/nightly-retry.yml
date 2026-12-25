@@ -1,0 +1,39 @@
+name: Nightly retry
+
+# Runs the jobs of a Nightly again, once, when GitHub let them down rather than Ruin: no Mac was free within about 15
+# minutes, a runner went away, or one hung until its job's time ran out. Releases wait for the whole Nightly to pass, so
+# without this a missing Mac holds one up. A Nightly with a job that failed by itself is left as it is
+# (scripts/nightly-retry.py).
+
+on:
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of the Nightly run to look at
+        required: true
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run what GitHub dropped again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
+        run: python3 scripts/nightly-retry.py "$RUN" | tee -a "$GITHUB_STEP_SUMMARY"

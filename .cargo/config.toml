@@ -1,0 +1,7 @@
+# Development tasks: `cargo xtask` lists them.
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# The playground's web build (ruin-web) uses WebAssembly's 128-bit SIMD, which every current browser has.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

@@ -1,0 +1,11 @@
+# What the examples for small devices share. Each of those is a workspace of its own, with its own chip and settings, and
+# uses these by path.
+[workspace]
+resolver = "3"
+members = ["core", "bake", "std"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev.package.ruin-small-bake]
+opt-level = 3

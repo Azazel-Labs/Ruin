@@ -1,0 +1,587 @@
+name: Bench
+
+# Ruin, and its immediate mode, against Dear ImGui, egui and RmlUi, scene by scene (bench/). Timings come from these
+# runners only: never from a developer machine. Every run keeps its tables and JSON, a history record per runner
+# (bench/history/record.py) and a video of what every scene draws in Ruin, as artifacts, and puts the tables in
+# its summary.
+#
+# When the Gauntlet has tagged a release, it runs this on the tag, which stores the records and the video on the
+# bench-data branch (bench/history/store.py), which the performance history page charts and shows. Run it by hand with an earlier tag
+# to measure that release with this branch's harness: its bench/ and toolchain are laid over the tag's sources,
+# so every version is measured by the same scenes, and the record names the harness that measured it.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release tags (or a commit) to measure with this branch's harness, separated by spaces; empty for this commit
+        default: ''
+        required: false
+      store:
+        description: Store the results on bench-data (release tags only)
+        type: boolean
+        default: false
+      windows:
+        description: Measure on Windows too (its completed-frame suite takes half an hour)
+        type: boolean
+        default: true
+      compare:
+        description: Same machine - measure the refs back to back in one job, rounds interleaved, against the anchor
+        type: boolean
+        default: false
+      anchor:
+        description: With compare, the release every batch includes and is measured against (such as v0.98.0)
+        default: ''
+        required: false
+      batch:
+        description: With compare, how many refs besides the anchor each job measures (jobs run in parallel)
+        default: '8'
+        required: false
+      rounds:
+        description: With compare, how many interleaved rounds
+        default: '7'
+        required: false
+      libraries:
+        description: With compare, the libraries to run, separated by commas (ruin,ruin-im); empty for all
+        default: 'ruin,ruin-im'
+        required: false
+      from_run:
+        description: Store the same-machine batches of an earlier run (its id) whose store failed, measuring nothing
+        default: ''
+        required: false
+      cpu:
+        description: Measure only on a runner whose CPU name has this (such as 9V74); any other stops at once, nothing measured
+        default: ''
+        required: false
+      runner:
+        description: Run on this runner instead of GitHub's, as platform=labels (such as linux-x64=self-hosted,linux,gpu)
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+# A comparison's refs can be many commits, past what a group's name can hold: each is a group of its own.
+concurrency:
+  group: bench-${{ github.event_name }}-${{ inputs.compare && github.run_id || inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      refs: ${{ steps.plan.outputs.refs }}
+      store: ${{ steps.plan.outputs.store }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      video: ${{ steps.plan.outputs.video }}
+      compare: ${{ steps.plan.outputs.compare }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_STORE: ${{ inputs.store }}
+          INPUT_WINDOWS: ${{ inputs.windows }}
+          INPUT_COMPARE: ${{ inputs.compare }}
+          INPUT_ANCHOR: ${{ inputs.anchor }}
+          INPUT_BATCH: ${{ inputs.batch }}
+          INPUT_FROM_RUN: ${{ inputs.from_run }}
+          INPUT_RUNNER: ${{ inputs.runner }}
+        run: |
+          case "$EVENT" in
+            workflow_dispatch)
+              refs="${INPUT_REF:-$GITHUB_SHA}"; store="$INPUT_STORE" ;;
+            *)
+              refs="$GITHUB_SHA"; store=false ;;
+          esac
+          git show origin/bench-data:index.json > index.json 2>/dev/null || echo '{"versions": []}' > index.json
+          # One or more refs, separated by spaces or commas: each is measured on each runner, in parallel, and they're
+          # stored together, by one job. Only release tags are stored, as those releases'. bench-data keeps the video
+          # of the newest release only, so it's recorded for the latest ref, unless a later release is stored already.
+          REFS="$refs" STORE="$store" WINDOWS="$INPUT_WINDOWS" python3 - <<'EOF'
+          import json, os, re, subprocess, sys
+          refs = [r for r in re.split(r"[\s,]+", os.environ["REFS"]) if r]
+          store = os.environ["STORE"] == "true"
+          compare = os.environ.get("INPUT_COMPARE") == "true"
+          tag = re.compile(r"v(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?")
+          def key(version):
+              m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?", version)
+              return (int(m[1]), int(m[2]), int(m[3]), 0 if m[4] else 1, m[4] or "")
+          platforms = [{"os": "ubuntu-latest", "platform": "linux-x64"}]
+          if os.environ["WINDOWS"] != "false":
+              platforms.append({"os": "windows-latest", "platform": "windows-x64"})
+          if runner := os.environ.get("INPUT_RUNNER", "").strip():
+              # A runner of the user's own (self-hosted, say, with a GPU): its records are a hardware setup of their
+              # own, keyed by its CPU and graphics device like any other.
+              name, _, labels = runner.rpartition("=")
+              labels = [l.strip() for l in labels.split(",") if l.strip()]
+              if not labels or not re.fullmatch(r"[a-z0-9_-]+", name or "linux-x64"):
+                  sys.exit(f"::error::Not platform=labels: {runner}")
+              platforms = [{"os": labels if len(labels) > 1 else labels[0], "platform": name or "linux-x64"}]
+          out = open(os.environ["GITHUB_OUTPUT"], "a")
+          if run := os.environ.get("INPUT_FROM_RUN"):
+              if not run.isdigit():
+                  sys.exit(f"::error::Not a run id: {run}")
+              print(f"Storing the batches of run {run}")
+              out.write(f"refs=batches of run {run}\nstore=true\nvideo=\nmatrix=[]\ncompare=[]\n")
+              sys.exit(0)
+          if compare:
+              # Same machine: each job measures the anchor and up to `batch` other refs back to back. Commits are
+              # stored as batches, apart from releases, so any ref can be.
+              anchor = os.environ.get("INPUT_ANCHOR") or refs[0]
+              others = [r for r in dict.fromkeys(refs) if r != anchor]
+              for r in [anchor, *others]:
+                  if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{r}^{{commit}}"], capture_output=True).returncode:
+                      sys.exit(f"::error::No such commit: {r}")
+              size = max(1, int(os.environ.get("INPUT_BATCH") or 8))
+              chunks = [others[i:i + size] for i in range(0, len(others), size)] or [[]]
+              jobs = [{**p, "index": i, "refs": " ".join([anchor, *chunk])} for i, chunk in enumerate(chunks) for p in platforms]
+              print(f"Comparing on one machine per job, against {anchor}: {len(others)} refs in {len(chunks)} batches (store: {store})")
+              out.write(f"refs={' '.join([anchor, *others])}\nstore={str(store).lower()}\nvideo=\nmatrix=[]\n")
+              out.write("compare=" + json.dumps(jobs) + "\n")
+              sys.exit(0)
+          if store and (bad := [r for r in refs if not tag.fullmatch(r)]):
+              sys.exit(f"::error::Only release tags (vX.Y.Z) are stored; got {' '.join(bad)}")
+          video = refs[-1]
+          if store:
+              video = max(refs, key=key)
+              stored = [v["version"] for v in json.load(open("index.json"))["versions"]]
+              if stored and key(max(stored, key=key)) > key(video):
+                  print(f"{max(stored, key=key)} is stored, which is later than {video}: no video")
+                  video = ""
+          print(f"Measuring {' '.join(refs)} (store: {store}; video: {video or 'none'})")
+          out.write(f"refs={' '.join(refs)}\nstore={str(store).lower()}\nvideo={video}\ncompare=[]\n")
+          out.write("matrix=" + json.dumps([{**p, "ref": r} for r in refs for p in platforms]) + "\n")
+          EOF
+
+  measure:
+    name: Measure ${{ matrix.ref }} (${{ matrix.platform }})
+    needs: plan
+    if: needs.plan.outputs.refs != '' && needs.plan.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # GitHub picks each runner's CPU: with the cpu input, a run on another CPU stops here, before it costs more
+      # than a minute. Dispatch again to try for another runner; nothing retries on its own.
+      - name: Check the runner's CPU
+        if: inputs.cpu != ''
+        env:
+          WANT: ${{ inputs.cpu }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cpu="$(powershell -NoProfile -Command '(Get-CimInstance Win32_Processor | Select-Object -First 1).Name')"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            cpu="$(sysctl -n machdep.cpu.brand_string)"
+          else
+            cpu="$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          fi
+          echo "This runner's CPU: $cpu"
+          if ! grep -qiF -- "$WANT" <<< "$cpu"; then
+            echo "::error::This runner's CPU is $cpu, not $WANT: nothing measured. Dispatch again for another runner."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+          path: ruin
+      - name: Lay the harness over the sources measured
+        run: harness/bench/history/overlay.sh harness ruin "${{ matrix.ref }}"
+      - run: rustup toolchain install
+        working-directory: ruin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ruin/bench
+      # No GPU on the runners: lavapipe (Linux) and WARP (Windows) stand in, so every library's frames include
+      # their upload and the completed-frame suite has a CPU adapter for egui's and Dear ImGui's renderers.
+      # A self-hosted runner brings its own: lavapipe for the software suite, and the libraries RmlUi builds against.
+      - name: Install lavapipe
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
+      - name: Check the bench code
+        if: runner.os == 'Linux' && github.event_name == 'push'
+        working-directory: ruin/bench
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+      - name: Build
+        working-directory: ruin/bench
+        run: |
+          # An earlier release may need other versions of Ruin's own dependencies than the harness's lockfile
+          # has; the compared libraries keep theirs, and the record says the lockfile changed.
+          if ! cargo build --release --locked; then
+            echo "LOCK_ADJUSTED=--lock-adjusted" >> "$GITHUB_ENV"
+            # What still doesn't build may with the fixes kept for after a failure (fixes.py), which the record
+            # names.
+            python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
+            cargo build --release \
+              || { "$python" ../../harness/bench/history/fixes.py retry ../../harness .. && cargo build --release; }
+          fi
+          mkdir -p "$OUT"
+          rustc -Vv > "$OUT/toolchain.txt"
+      - name: Run every scene, three times
+        if: runner.os == 'Linux'
+        working-directory: ruin/bench
+        run: |
+          mkdir -p "$OUT/prepare"
+          for round in 1 2 3; do
+            target/release/ruin-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
+          done
+          target/release/ruin-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
+          # Each frame stage by stage, and the thread of each: a run of its own, as reading the clock between
+          # stages costs a little. A release the stages run fails on keeps the rest.
+          target/release/ruin-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
+            || rm -f "$OUT/prepare/stages.json"
+          {
+            echo "## Ruin against Dear ImGui and egui"
+            echo
+            echo "CPU time per frame on a GitHub runner (the first of three rounds); bytes are what the frame hands the GPU."
+            echo
+            cat "$OUT/prepare/round-1.md"
+            echo
+            echo "## Memory each library holds"
+            echo
+            echo "Heap bytes live at the end of each scene's frames, and the most at once, past what was live before it."
+            echo
+            grep '^|' "$OUT/prepare/memory.md"
+            if [ -f "$OUT/prepare/stages.json" ]; then
+              echo
+              echo "## Where each frame goes"
+              echo
+              echo "Mean µs per frame of each stage, and the thread it runs on: Ruin's page and render threads in ruin::window, the app's thread for the others."
+              echo
+              grep '^|' "$OUT/prepare/stages.md"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare native CPU Ruin with egui and ImGui on a verified software adapter
+        working-directory: ruin/bench
+        # A self-hosted machine may have no software adapter; its hardware adapter's frames are measured next.
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          target/release/ruin-bench --software --out "$OUT/rendered/1x"
+          target/release/ruin-bench --software --scale 2 --out "$OUT/rendered/2x"
+          # Stage by stage, with the GPU's time from timestamps where the adapter has them (on a software adapter,
+          # CPU threads rasterizing), and Ruin's GPU renderer too. Linux only: Windows's suite is slow already.
+          if [ "$RUNNER_OS" = Linux ]; then
+            target/release/ruin-bench --software --stages --out "$OUT/rendered/stages-1x" || rm -rf "$OUT/rendered/stages-1x"
+          fi
+          {
+            echo "## Completed software-rendered UI frames"
+            echo
+            echo "Ruin uses its native CPU rasterizer; egui and ImGui use their maintained wgpu renderers on a verified CPU adapter."
+            echo "Submission and completion waits are included. Presentation and screenshot readback are excluded."
+            echo "These are latency measurements, not GPU timestamp durations or total process CPU consumption."
+            cat "$OUT/rendered/1x/environment.txt"
+            cat "$OUT/rendered/1x/results.md"
+            cat "$OUT/rendered/2x/environment.txt"
+            cat "$OUT/rendered/2x/results.md"
+            if [ -f "$OUT/rendered/stages-1x/results.md" ]; then
+              echo
+              echo "Completed frames stage by stage (1x):"
+              echo
+              cat "$OUT/rendered/stages-1x/results.md"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      # A machine of the user's own may have a GPU: every library's frames on it, as a suite of their own, so a GPU's
+      # numbers are never charted with a software rasterizer's. The bench refuses a CPU adapter for --rendered, so a
+      # machine without a GPU has none. GitHub's runners have no GPU.
+      - name: Measure completed frames on the hardware adapter
+        if: runner.environment == 'self-hosted'
+        working-directory: ruin/bench
+        run: |
+          for scale in 1 2; do
+            if ! target/release/ruin-bench --rendered --scale "$scale" --out "$OUT/gpu/${scale}x"; then
+              echo "No hardware adapter here: no GPU frames"; rm -rf "$OUT/gpu"; exit 0
+            fi
+          done
+          target/release/ruin-bench --rendered --stages --out "$OUT/gpu/stages-1x" || rm -rf "$OUT/gpu/stages-1x"
+          {
+            echo "## Completed UI frames on the hardware adapter"
+            echo
+            cat "$OUT/gpu/1x/environment.txt"
+            cat "$OUT/gpu/1x/results.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build pinned RmlUi comparison
+        if: runner.os == 'Linux'
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: ruin
+        run: |
+          cmake -S bench/rmlui -B bench/target/rmlui -DCMAKE_BUILD_TYPE=Release
+          cmake --build bench/target/rmlui --target ruin-rmlui --parallel 2
+      - name: Validate and measure RmlUi on llvmpipe
+        if: runner.os == 'Linux'
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: ruin
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          for scale in 1 2; do
+            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --smoke --scale "$scale" --font ../harness/crates/ruin/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-check-${scale}x"
+            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --scale "$scale" --font ../harness/crates/ruin/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-${scale}x"
+            cat "$OUT/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
+            cat "$OUT/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
+          done
+      # ThorVG draws on the CPU, so it needs no adapter; a harness from before it existed has no runner to build.
+      - name: Build pinned ThorVG comparison
+        if: runner.os == 'Linux' && hashFiles('ruin/bench/thorvg/meson.build') != ''
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: ruin
+        run: |
+          command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
+          meson setup bench/target/thorvg bench/thorvg
+          meson compile -C bench/target/thorvg ruin-thorvg
+      - name: Validate and measure ThorVG on the CPU
+        if: runner.os == 'Linux' && hashFiles('ruin/bench/thorvg/meson.build') != ''
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: ruin
+        run: |
+          files=(--font ../harness/crates/ruin/fonts/InterVariable.ttf --spinner bench/assets/spinner.json)
+          for scale in 1 2; do
+            bench/target/thorvg/ruin-thorvg --smoke --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-check-${scale}x"
+            bench/target/thorvg/ruin-thorvg --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-${scale}x"
+            cat "$OUT/rendered/thorvg-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
+            cat "$OUT/rendered/thorvg-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Make the history record
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          REF: ${{ matrix.ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
+          prepare=(); rmlui=(); thorvg=(); gpu=()
+          [ -d "$OUT/prepare" ] && prepare=(--prepare "$OUT/prepare")
+          [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
+          [ -d "$OUT/rendered/thorvg-1x" ] && thorvg=(--thorvg "1x=$OUT/rendered/thorvg-1x" --thorvg "2x=$OUT/rendered/thorvg-2x")
+          [ -d "$OUT/gpu/1x" ] && gpu=(--rendered "1x=$OUT/gpu/1x" --rendered "2x=$OUT/gpu/2x")
+          read -ra source < ruin/.bench-source
+          lock=(); [ -n "${LOCK_ADJUSTED:-}" ] && lock=("$LOCK_ADJUSTED")
+          "$python" harness/bench/history/record.py --out "$OUT/record/${REF//\//-}-$PLATFORM.json" --platform "$PLATFORM" \
+            "${source[@]}" --lock ruin/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
+            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${thorvg[@]}" "${gpu[@]}" \
+            >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-${{ matrix.platform }}-${{ matrix.ref }}
+          path: ${{ runner.temp }}/bench
+
+  compare:
+    name: Compare ${{ matrix.refs }} on one machine (${{ matrix.platform }})
+    needs: plan
+    if: needs.plan.outputs.compare != '' && needs.plan.outputs.compare != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.compare) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # GitHub picks each runner's CPU: with the cpu input, a run on another CPU stops here, before it costs more
+      # than a minute. Dispatch again to try for another runner; nothing retries on its own.
+      - name: Check the runner's CPU
+        if: inputs.cpu != ''
+        env:
+          WANT: ${{ inputs.cpu }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cpu="$(powershell -NoProfile -Command '(Get-CimInstance Win32_Processor | Select-Object -First 1).Name')"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            cpu="$(sysctl -n machdep.cpu.brand_string)"
+          else
+            cpu="$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          fi
+          echo "This runner's CPU: $cpu"
+          if ! grep -qiF -- "$WANT" <<< "$cpu"; then
+            echo "::error::This runner's CPU is $cpu, not $WANT: nothing measured. Dispatch again for another runner."
+            exit 1
+          fi
+      # Every commit and tag, as each ref is checked out from it beside the harness.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: harness
+      - run: rustup toolchain install
+        working-directory: harness
+      - name: Install lavapipe
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Build each ref and run them in interleaved rounds
+        env:
+          REFS: ${{ matrix.refs }}
+          ROUNDS: ${{ inputs.rounds || '7' }}
+          LIBRARIES: ${{ inputs.libraries }}
+        run: |
+          read -ra refs <<< "$REFS"
+          harness/bench/history/compare.sh harness "$RUNNER_TEMP/compare-out" "$ROUNDS" "$LIBRARIES" "${refs[@]}"
+      - name: Make the batch record
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ID: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.index }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
+          mkdir -p "$RUNNER_TEMP/batch"
+          "$python" harness/bench/history/batch.py --dir "$RUNNER_TEMP/compare-out" --git harness \
+            --out "$RUNNER_TEMP/batch/batch-$ID-$PLATFORM.json" --platform "$PLATFORM" --id "$ID" --run-url "$RUN_URL" \
+            >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: batch-${{ matrix.platform }}-${{ matrix.index }}
+          path: ${{ runner.temp }}/batch
+      # The rounds themselves, to look into a batch.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compare-${{ matrix.platform }}-${{ matrix.index }}
+          path: ${{ runner.temp }}/compare-out
+
+  video:
+    name: Record the scenes video
+    needs: plan
+    if: needs.plan.outputs.video != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.video }}
+          path: ruin
+      - name: Lay the harness over the sources measured
+        run: harness/bench/history/overlay.sh harness ruin "${{ needs.plan.outputs.video }}"
+      - run: rustup toolchain install
+        working-directory: ruin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ruin/bench
+      - name: Install lavapipe and ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers ffmpeg
+      - name: Record every scene's first frames in Ruin, untimed
+        working-directory: ruin/bench
+        run: |
+          cargo build --release --locked || cargo build --release
+          target/release/ruin-bench --video "$RUNNER_TEMP/video"
+          {
+            echo "## Video"
+            echo
+            echo "What every scene draws, $(du -h "$RUNNER_TEMP/video/scenes.mp4" | cut -f1), in the video artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: video
+          path: ${{ runner.temp }}/video
+
+  store:
+    name: Store on bench-data
+    needs: [plan, measure, compare, video]
+    # The video is skipped when a later release is stored already. A ref that didn't measure (an earlier release
+    # the harness no longer builds against, say) leaves the others to be stored. A comparison skips measure and
+    # video; a release skips compare.
+    if: >-
+      !cancelled() && needs.plan.outputs.store == 'true' &&
+      needs.measure.result != 'cancelled' && needs.compare.result != 'cancelled' &&
+      (needs.video.result == 'success' || needs.video.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that writes: it pushes the records and the video to the bench-data branch. It reads an earlier
+    # run's batches with from_run.
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: harness
+      # By pattern and merged, as download-artifact puts a lone artifact straight in `path`, not in a directory of
+      # its own: every record's file name is its ref and platform, so they don't collide.
+      - uses: actions/download-artifact@v8
+        if: needs.measure.result != 'skipped'
+        with:
+          pattern: bench-*
+          merge-multiple: true
+          path: records
+      - uses: actions/download-artifact@v8
+        if: needs.compare.result != 'skipped' || inputs.from_run != ''
+        with:
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+          pattern: batch-*
+          merge-multiple: true
+          path: batches
+      - uses: actions/download-artifact@v8
+        if: needs.video.result == 'success'
+        with:
+          name: video
+          path: video
+      - name: Commit the records and the video to bench-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFS: ${{ needs.plan.outputs.refs }}
+          VIDEO: ${{ needs.plan.outputs.video }}
+        run: |
+          if ! compgen -G 'records/record/*.json' > /dev/null && ! compgen -G 'batches/*.json' > /dev/null; then
+            echo "::error::No records to store"; exit 1
+          fi
+          git init -q data && cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          # The branch is one commit, replaced each time, so a video that store.py replaces doesn't stay in its history.
+          # Every ref of a run is stored by this one job; another run's store may still push at the same time: start
+          # from the branch as it is, and try again if it moved.
+          for attempt in 1 2 3 4 5; do
+            rm -rf ./* && git read-tree --empty
+            lease=bench-data:
+            if git fetch -q --depth=1 origin bench-data; then
+              lease=bench-data:$(git rev-parse FETCH_HEAD)
+              git read-tree FETCH_HEAD && git checkout-index -qa
+            fi
+            video=(); [ -f ../video/scenes.mp4 ] && video=(--video ../video --video-version "${VIDEO#v}")
+            records=()
+            for record in ../records/record/*.json; do [ -f "$record" ] && records+=(--record "$record"); done
+            for batch in ../batches/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
+            python3 ../harness/bench/history/store.py --data . "${video[@]}" "${records[@]}"
+            git add -A
+            tree=$(git write-tree)
+            commit=$(git commit-tree "$tree" -m "Record the bench results of Ruin $REFS")
+            if git push -q --force-with-lease="$lease" origin "$commit:refs/heads/bench-data"; then
+              echo "Stored $REFS on bench-data: $commit" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::Couldn't push to bench-data"; exit 1

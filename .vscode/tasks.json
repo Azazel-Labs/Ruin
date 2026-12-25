@@ -1,0 +1,139 @@
+{
+  // Native samples in a real window, drawn on the GPU as an app would draw them: release builds, the page on a
+  // thread of its own, the renderer on another. The window's title shows frames a second and frame times.
+  // "uncapped" turns vsync off to show how fast Ruin really goes; the others run at the display's refresh.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Ruin: run a sample",
+      "detail": "Pick a sample and whether vsync caps it",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "${input:sample}", "--fps", "${input:vsync}"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Ruin: immediate mode (im.rs)",
+      "detail": "The whole UI built from Rust every frame, like Dear ImGui; drag the windows by their titles",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "im.rs", "--fps"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Ruin: retained widgets (widgets.rs)",
+      "detail": "A quest board built once with the ui! macro, following Rust values from then on",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "widgets.rs", "--fps"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Ruin: two front ends on one page (both.rs)",
+      "detail": "A game menu in retained widgets and an immediate-mode debug overlay, side by side",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "both.rs", "--fps"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Ruin: drag and drop (drag.html)",
+      "detail": "Drag tasks between columns; drop files from Explorer on the image target",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "examples/drag.html", "--fps"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Ruin: stress test, uncapped (stress.html)",
+      "detail": "Thousands of animated tiles with vsync off: the frame rate Ruin can reach",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "examples/stress.html", "--fps", "--no-vsync"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Ruin: benchmark against everyone on this GPU",
+      "detail": "Ruin (GPU and CPU), Dear ImGui, egui, RmlUi and ThorVG timed on this machine; leave it idle while it runs. Writes bench/target/local/<time>/summary.md",
+      "type": "process",
+      "command": "python",
+      "args": ["bench/local.py", "${input:benchMode}"],
+      "options": { "cwd": "${workspaceFolder:Ruin}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "sample",
+      "type": "pickString",
+      "description": "Which sample?",
+      "options": [
+        "im.rs",
+        "widgets.rs",
+        "both.rs",
+        "editor.rs",
+        "gallery.rs",
+        "table.rs",
+        "servers.rs",
+        "examples/title-screen.html",
+        "examples/carousel-3d.html",
+        "examples/store.html",
+        "examples/character.html",
+        "examples/map.html",
+        "examples/visual-novel.html",
+        "examples/journal.html",
+        "examples/music.html",
+        "examples/drag.html",
+        "examples/input.html",
+        "examples/players.html",
+        "examples/menu.html",
+        "examples/dashboard.html",
+        "examples/grid-dashboard.html",
+        "examples/flex-cards.html",
+        "examples/effects.html",
+        "examples/goat-garden.html",
+        "examples/animation.html",
+        "examples/transforms.html",
+        "examples/directions.html",
+        "examples/cards-3d.html",
+        "examples/loader.html",
+        "examples/text.html",
+        "examples/stress.html"
+      ],
+      "default": "im.rs"
+    },
+    {
+      "id": "vsync",
+      "type": "pickString",
+      "description": "Cap it at the display's refresh?",
+      "options": [
+        { "label": "vsync (display refresh)", "value": "--vsync" },
+        { "label": "uncapped", "value": "--no-vsync" }
+      ],
+      "default": "--vsync"
+    },
+    {
+      "id": "benchMode",
+      "type": "pickString",
+      "description": "Time everything, or only check every library builds and draws here?",
+      "options": [
+        { "label": "time everything (several minutes; keep the machine idle)", "value": "--scales=1,2" },
+        { "label": "check only, no timings", "value": "--smoke" }
+      ],
+      "default": "--scales=1,2"
+    }
+  ]
+}
