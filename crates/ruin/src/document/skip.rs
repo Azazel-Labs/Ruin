@@ -28,14 +28,14 @@ pub(crate) struct Skipping {
     /// What the last look was at: the part of the page in view, and what's kept shown.
     looked: Option<(Option<Rect>, Vec<NodeId>)>,
     /// Whether the host said how far it scrolled the page. A page as tall as its content is one it scrolls then; until
-    /// it does, it draws all of it (into a picture, say), and nothing is left out.
+    /// it does, it draws all of it (into a picture, say), and only scroll containers in it leave anything out.
     pub(crate) paged: bool,
     /// An element to scroll to once it's laid out: what it's in was left out when it was asked for.
     pub(crate) reveal: Option<NodeId>,
 }
 
 impl Skipping {
-    /// The part of the page in view, before it's laid out as far as boxes go: `None` when all of it is.
+    /// The part of the page in view: `None` when all of it is.
     pub(crate) fn view(&self, scroll: (f32, f32), viewport: Viewport) -> Option<Rect> {
         let (w, h) = (viewport.width, viewport.height);
         match (viewport.auto_height, self.paged) {
@@ -55,6 +55,11 @@ struct Window {
 
 /// The corners of a window nothing is in.
 const NOWHERE: [f32; 4] = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+
+const ANYWHERE: Window = {
+    const ALL: [f32; 4] = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
+    Window { near: ALL, far: ALL }
+};
 
 impl Window {
     fn each(self, f: impl Fn([f32; 4], f32) -> [f32; 4]) -> Window {
@@ -120,7 +125,7 @@ impl Look<'_> {
     pub(crate) fn decide(&self, skips: &mut Skips, hide: bool, turned: &mut Vec<NodeId>) -> bool {
         profiling::scope!("ruin find skipped");
         let before = turned.len();
-        let was_on = std::mem::replace(&mut skips.on, self.view.is_some());
+        let was_on = std::mem::replace(&mut skips.on, true);
         let mut windows = FastMap::default();
         for b in &self.layout.boxes {
             let n = b.node;
@@ -129,7 +134,7 @@ impl Look<'_> {
                 continue;
             }
             let was = !was_on || skips.shown.contains_key(&n);
-            let kept = self.view.is_none() || self.kept.binary_search(&n).is_ok();
+            let kept = self.kept.binary_search(&n).is_ok();
             let show = kept || (was && !hide) || {
                 self.own(n, &mut windows).is_none_or(|w| {
                     let w = if was { w.far } else { w.near };
@@ -203,14 +208,16 @@ impl Look<'_> {
     }
 
     fn window(&self, n: NodeId, windows: &mut FastMap<NodeId, Shown>) -> Shown {
-        let own = self.own(n, windows)?;
+        let own = self.own(n, windows);
         let (Some(b), Some(style)) = (self.layout.box_of(n), self.styles.get(n)) else {
-            return Some(own);
+            return own;
         };
         let axes = style.clip_axes();
         if axes == [false; 2] {
-            return Some(own);
+            return own;
         }
+        // Wherever it is, what it clips shows nothing more.
+        let own = own.unwrap_or(ANYWHERE);
         let pad = b.padding_box();
         let cut = own.cut(crate::paint::clip_window(pad, axes));
         if !crate::paint::scrolls(style) {
@@ -299,7 +306,7 @@ impl Document {
             .current
             .as_ref()
             .map_or_else(Skips::default, |(f, _)| f.styles.skips.clone());
-        skips.on = view.is_some();
+        skips.on = true;
         Anew {
             skips,
             view,

@@ -33,6 +33,7 @@ mod classes;
 mod clip_path_animation;
 mod containers;
 mod containment;
+mod skipping;
 mod corner_shapes;
 mod counters;
 mod custom_elements;
