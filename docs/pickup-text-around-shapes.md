@@ -32,16 +32,16 @@ what it does for a page in docs/guide.md, and `examples/shapes.html` shows it.
 
 - 92 floats beside Chrome 159's (docs/fixtures/shape-outside-oracle.html), line by line, and 38 pairs of clip paths halfway
   through a transition. `examples/shapes.html` breaks its lines where Chrome does.
-- The tests of `ruin` (1,226), `ruin-css` (458), `ruin-layout` (391) and `ruin-paint` (289), the smoke test with two new tiles, the
+- The tests of `ruin` (1,226), `ruin-css` (458), `ruin-layout` (397) and `ruin-paint` (289), the smoke test with two new tiles, the
   layout conformance pages, and the compatibility report's. Clippy adds no warnings.
-- The GPU's tests on Mesa's software Vulkan: 173 of 174 pass. `parity::examples_match_the_cpu_reference` stops at
-  `examples/blend.html` (0.119% of its pixels off), as the `corner-shape` branch's note says it does on main. With that page left
-  out, every other example matches, `shapes.html` among them.
+- The GPU's tests on Mesa's software Vulkan: all 175, every example on the GPU and the CPU among them.
+- All of these ran on the branch with main merged in (56b83849).
 
 ## Not checked
 
 - CI hasn't run on the branch: no pull request, so as to stay out of the way of the release.
-- The web platform tests for CSS Shapes: they aren't among the conformance pages. They're the best next check.
+- The web's own tests for CSS Shapes (`ruin-conform --wpt`, css/css-shapes): there was no copy of them here. They're the best
+  next check, and `conform/wpt/passing.txt` wants the ones that pass now.
 - Speed: nothing was measured. The page to look at first is a long text beside a tall shape, where there's a strip for
   about each pixel (at most 4,096 for a float).
 - macOS, Windows, phones, the web build and a real GPU (these runs used Mesa's software Vulkan).
