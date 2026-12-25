@@ -109,6 +109,8 @@ fn moved(geometry: &mut Geometry, d: f32) {
         Geometry::Ring(r) | Geometry::Disc(r) => r.center[0] += d,
         Geometry::Grid { origin, .. } => origin[0] += d,
         Geometry::Flat { at, .. } => at[0] += d,
+        Geometry::Model { place, .. } => place.at[0] += d,
+        Geometry::Mesh { .. } => {}
         Geometry::Polyline { points, .. } => {
             *points = points.iter().map(|p| [p[0] + d, p[1], p[2]]).collect();
         }

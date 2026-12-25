@@ -1,7 +1,11 @@
 //! Drawing a scene: each node's values worked out from its layers and its parent's, its shape placed in the
 //! scene by its transforms, and the result added to a [`Draw3d`] as an app's own shapes are.
 
-use super::super::{Added, Color, Draw3d, Geometry, HIDDEN, Length, LineCap, LineJoin, Px, Round, Stroke, Vec3, World};
+use std::sync::Arc;
+
+use super::super::{
+    Added, Color, Draw3d, Geometry, HIDDEN, Length, LineCap, LineJoin, Placement, Px, Round, Stroke, Vec3, World,
+};
 use super::{Kind, Node, Paint, Scene, SceneNode, Style, Transform};
 
 /// A transform as a matrix: `m` (rows) times a point, plus `t`; `s` the scale it gives lengths, the cube root of
@@ -143,6 +147,23 @@ impl Affine {
                 plane: match plane {
                     Some([a, b]) if !self.identity => Added::plane(self.dir(*a), self.dir(*b)).or(*plane),
                     _ => *plane,
+                },
+            },
+            Geometry::Mesh { mesh, .. } => Geometry::Mesh {
+                mesh: if self.identity {
+                    mesh.clone()
+                } else {
+                    Arc::new(mesh.placed(p, |n| self.dir(n)))
+                },
+                light,
+            },
+            // A placement can't turn one, so it's moved and grown evenly.
+            Geometry::Model { model, place } => Geometry::Model {
+                model: model.clone(),
+                place: Placement {
+                    at: p(place.at),
+                    stretch: place.stretch.map(|v| v * self.s),
+                    opacity: place.opacity,
                 },
             },
         }
@@ -319,12 +340,17 @@ impl Scene {
                 cap: values.cap,
                 join: values.join,
                 hidden: values.hidden,
+                least_px: 0.0,
             });
             d.pick = values.pickable.then(|| self.handle(i).pick_id());
             match &node.shape.kind {
                 Kind::Group | Kind::Empty => {}
                 Kind::Geometry(g) => {
-                    d.add(at.place(g, light));
+                    let mut g = at.place(g, light);
+                    if let Geometry::Model { place, .. } = &mut g {
+                        place.opacity *= values.opacity;
+                    }
+                    d.add(g);
                 }
                 Kind::Text(text, g) => {
                     let Geometry::Flat { at: p, size, plane, .. } = at.place(g, light) else {

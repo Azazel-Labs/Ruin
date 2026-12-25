@@ -475,6 +475,45 @@ fn two_touches_pan_and_pinch() {
     assert_eq!(doc.scroll_offset(list), (0.0, 25.0));
 }
 
+/// Two fingers over an element are logged for the page: a map zooms, turns and moves by them, all of the pan where
+/// it keeps the page from scrolling, and what's left of it where something scrolled.
+#[test]
+fn two_fingers_are_logged_for_the_page() {
+    let html = "<body style='margin:0'><div id='map' style='height:200px;touch-action:none'></div>\
+        <div id='list' style='height:100px;overflow:auto'><div style='height:105px'></div></div></body>";
+    let mut doc = Document::from_html("map", html);
+    doc.set_event_log(true);
+    doc.update(viewport());
+    let u = User::FIRST;
+    let logged = |doc: &Document| -> Vec<(NodeId, Gesture)> {
+        let of = |e: &crate::document::Event| match e.kind {
+            crate::document::EventKind::Gesture(g) => Some((e.node, g)),
+            _ => None,
+        };
+        doc.events().iter().filter_map(of).collect()
+    };
+    doc.input(u, touch_down(1, 50.0, 100.0, 0.0));
+    doc.input(u, touch_down(2, 90.0, 100.0, 0.0));
+    // The second ends the first one's press: a gesture that moves nothing says it was no tap.
+    let kinds: Vec<_> = doc.events().iter().map(|e| e.kind.clone()).collect();
+    let started = crate::document::EventKind::Gesture(Gesture::at(90.0, 100.0));
+    assert_eq!(kinds[kinds.len() - 2..], [started, crate::document::EventKind::Release]);
+    doc.input(u, touch_move(2, 130.0, 100.0, 0.1));
+    let (node, g) = logged(&doc)[1];
+    assert_eq!(node, id(&doc, "map"));
+    assert_eq!(
+        (g.x, g.y, g.pan, g.scale, g.rotation),
+        (90.0, 100.0, (20.0, 0.0), 2.0, 0.0)
+    );
+    doc.input(u, touch_up(1, 50.0, 100.0, 0.2));
+    doc.input(u, touch_up(2, 130.0, 100.0, 0.2));
+    // A touchpad's, over a list with 5 pixels left to scroll.
+    doc.input(u, Input::Gesture(Gesture::at(20.0, 250.0).with_pan(0.0, -20.0)));
+    let (node, g) = *logged(&doc).last().unwrap();
+    assert_ne!(node, id(&doc, "map"));
+    assert_eq!((g.pan, g.scale), ((0.0, -15.0), 1.0));
+}
+
 /// Keys are read as a browser names them: shortcuts by letter on any layout, AltGr and dead keys typing, the
 /// physical key when the layout's is unknown, and word and line moves.
 #[test]

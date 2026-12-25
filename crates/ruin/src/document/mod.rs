@@ -248,6 +248,8 @@ pub struct Document {
     translated: Vec<NodeId>,
     /// Labels pinned to points in 3D views ([`Document::pin3d`]), each update moving them where theirs are seen.
     pins: FastMap<NodeId, views3d::Pin>,
+    /// The labels among them that make room for each other.
+    pin_ranks: FastMap<NodeId, views3d::PinRank>,
     /// What 3D views' cameras keep in view ([`Document::fit_camera`]), by view.
     fits: FastMap<NodeId, views3d::Fitted>,
     /// The scenes 3D views show ([`Document::scene3d_mut`]), by view.

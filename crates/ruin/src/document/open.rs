@@ -109,6 +109,7 @@ impl Document {
             scrolled: Vec::new(),
             translated: Vec::new(),
             pins: FastMap::default(),
+            pin_ranks: FastMap::default(),
             fits: FastMap::default(),
             scenes: FastMap::default(),
             repainted: Vec::new(),

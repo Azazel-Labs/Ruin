@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::image::{Drawn, Image};
 
 use super::piece::{Pieces, cross, dot, sub, unit};
-use super::{Camera, Vec3};
+use super::{Camera, Placement, Vec3};
 use crate::paint::{Cmd, RRect, Rect, Tile};
 
 /// The longest side, in pixels, of a view's image; a bigger view's is drawn at that size and stretched.
@@ -75,10 +75,12 @@ pub struct Frame3d {
     pub center: [f32; 2],
     /// The image's size in pixels.
     pub size: (u32, u32),
+    /// Where what's drawn through it is placed: a model's ([`super::Model3d`]), or as it was recorded.
+    pub place: Placement,
 }
 
 /// The floats of [`Frame3d::uniforms`].
-pub const UNIFORM_FLOATS: usize = 20;
+pub const UNIFORM_FLOATS: usize = 28;
 
 impl Frame3d {
     /// The camera's axes: `None` for one that can't draw.
@@ -113,13 +115,42 @@ impl Frame3d {
                 ((cover[2] - cover[0]) * k).round().max(1.0) as u32,
                 ((cover[3] - cover[1]) * k).round().max(1.0) as u32,
             ),
+            place: Placement::HERE,
         })
+    }
+
+    /// Seen through it, what's placed by `place`.
+    pub fn placed(&self, place: Placement) -> Frame3d {
+        Frame3d { place, ..*self }
     }
 
     /// Scene point `p` in the camera's coordinates: x right, y up, z its depth ahead.
     pub fn view(&self, p: Vec3) -> Vec3 {
         let d = sub(p, self.eye);
         [dot(d, self.right), dot(d, self.up), dot(d, self.forward)]
+    }
+
+    /// Whether any of the box `bounds` (least and greatest corners), grown by `px` CSS pixels, may be on the image:
+    /// false only for one wholly off one side of it or behind the eye.
+    pub fn sees(&self, [lo, hi]: [Vec3; 2], px: f32) -> bool {
+        if lo[0] > hi[0] {
+            return false;
+        }
+        let reach = px * self.px + 1.0;
+        let (w, h) = (self.size.0 as f32, self.size.1 as f32);
+        // How far inside each side a point at depth `z` is, in pixels times its depth, so it's right behind the eye.
+        let (mut left, mut right, mut top, mut bottom, mut ahead) = (false, false, false, false, false);
+        for c in 0..8 {
+            let q = self.view([0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }));
+            let (x, y) = (self.focal * q[0], self.focal * q[1]);
+            let grow = reach * q[2].max(self.near);
+            left |= self.center[0] * q[2] + x + grow >= 0.0;
+            right |= (w - self.center[0]) * q[2] - x + grow >= 0.0;
+            top |= self.center[1] * q[2] - y + grow >= 0.0;
+            bottom |= (h - self.center[1]) * q[2] + y + grow >= 0.0;
+            ahead |= q[2] >= self.near;
+        }
+        left && right && top && bottom && ahead
     }
 
     /// A point in the camera's coordinates on the image, in its pixels (y down).
@@ -148,7 +179,8 @@ impl Frame3d {
         px / self.px_per_unit(z)
     }
 
-    /// What the shaders take as uniforms: `eye, near, right, focal, up, height, forward, px, center, size`.
+    /// What the shaders take as uniforms: `eye, near, right, focal, up, height, forward, px, center, size`, and
+    /// where it's placed: `at, opacity, stretch, 0`.
     pub fn uniforms(&self) -> [f32; UNIFORM_FLOATS] {
         let [e, r, u, f] = [self.eye, self.right, self.up, self.forward];
         [
@@ -172,6 +204,14 @@ impl Frame3d {
             self.center[1],
             self.size.0 as f32,
             self.size.1 as f32,
+            self.place.at[0],
+            self.place.at[1],
+            self.place.at[2],
+            self.place.opacity,
+            self.place.stretch[0],
+            self.place.stretch[1],
+            self.place.stretch[2],
+            0.0,
         ]
     }
 }

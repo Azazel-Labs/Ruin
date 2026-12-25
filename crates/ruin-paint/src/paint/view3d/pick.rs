@@ -1,6 +1,7 @@
 //! What a point on a 3D view picks: its solids by rays from the eye, and the rest ([`super::flat`]'s chunks) by
 //! their triangles as the CPU draws them, grown by a few pixels for lines.
 
+use super::model::MeshPiece;
 use super::piece::{BLOCK_FLOATS, Piece, ROUND_FLOATS, Shaped, dot, scale, sub};
 use super::raster::hits_chunk;
 use super::render3d::Frame3d;
@@ -17,13 +18,32 @@ pub(super) fn hits(frame: &Frame3d, s: &Shaped, geometry: &Geometry, at: [f32; 2
     let solid = match &s.piece {
         Piece::Round(i) => round_hit(frame, i, ray()),
         Piece::Block(i) => block_hit(frame, i, ray()),
-        Piece::None => false,
+        Piece::Mesh(m) => mesh_hit(frame, m, at),
+        // What's in a model isn't picked.
+        Piece::Model(_) | Piece::None => false,
     };
     solid
         || s.chunk.as_ref().is_some_and(|c| {
             hits_chunk(frame, c, at, slop, false)
                 || (matches!(geometry, Geometry::Flat { .. }) && hits_chunk(frame, c, at, slop, true))
         })
+}
+
+/// Whether point `at` of the image is on one of mesh `m`'s triangles in front of the near plane.
+fn mesh_hit(frame: &Frame3d, m: &MeshPiece, at: [f32; 2]) -> bool {
+    let point = |i: u32| {
+        let v = &m.verts[i as usize];
+        let q = frame.view([0, 1, 2].map(|k| f32::from_bits(v[k])));
+        (q[2] >= frame.near).then(|| frame.screen(q))
+    };
+    m.index.as_chunks::<3>().0.iter().any(|t| {
+        let [Some(a), Some(b), Some(c)] = t.map(point) else {
+            return false;
+        };
+        let side = |p: [f32; 2], q: [f32; 2]| (q[0] - p[0]) * (at[1] - p[1]) - (q[1] - p[1]) * (at[0] - p[0]);
+        let s = [side(a, b), side(b, c), side(c, a)];
+        s.iter().all(|&v| v >= 0.0) || s.iter().all(|&v| v <= 0.0)
+    })
 }
 
 /// Whether unit ray `d` from the eye meets the sphere or capsule `i` ([`ROUND_FLOATS`]).

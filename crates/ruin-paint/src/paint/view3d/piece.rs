@@ -6,6 +6,8 @@
 //!
 //! - **Rounds**: an opaque sphere or capsule, an instance ([`ROUND_FLOATS`] floats) of a shared unit capsule.
 //! - **Blocks**: an opaque block, an instance ([`BLOCK_FLOATS`] floats) of a shared unit cube.
+//! - **Meshes**: an opaque mesh, vertices of a few words ([`super::model::MESH_WORDS`]) and triangles.
+//! - **Models**: a model where it's placed ([`super::model`]), its geometry its own.
 //! - **Chunks**: everything else (fills, lines, arrow heads, text, translucent solids, and solids' outlines and
 //!   edges) as vertices and triangles of their own ([`super::flat`]).
 
@@ -14,6 +16,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 use super::flat::Chunk;
+use super::model::{MeshPiece, PlacedModel};
 use super::{Color, Geometry, Length, Shape3d, Stroke, Vec3};
 
 /// The floats of a round's instance: `a.xyz, radius, b.xyz, unit, color.rgba, light.xyz, 0`. Its radius's unit is
@@ -29,6 +32,8 @@ pub const BLOCK_FLOATS: usize = 24;
 pub enum Piece {
     Round([f32; ROUND_FLOATS]),
     Block([f32; BLOCK_FLOATS]),
+    Mesh(Arc<MeshPiece>),
+    Model(PlacedModel),
     /// Drawn some other way, or not at all.
     None,
 }
@@ -55,18 +60,25 @@ impl PartialEq for Shaped {
     }
 }
 
-/// Whether `shape` is drawn as a solid, with depth: an opaque filled sphere, capsule or block.
+/// Whether `shape` is drawn as a solid, with depth: an opaque filled sphere, capsule, block or mesh.
 pub fn is_solid(shape: &Shape3d) -> bool {
-    matches!(
-        shape.geometry,
-        Geometry::Sphere { .. } | Geometry::Capsule { .. } | Geometry::Block { .. }
-    ) && shape.fill.is_some_and(|c| c.a >= 1.0)
+    let kind = match &shape.geometry {
+        Geometry::Sphere { .. } | Geometry::Capsule { .. } | Geometry::Block { .. } => true,
+        Geometry::Mesh { mesh, .. } => mesh.opaque(),
+        _ => false,
+    };
+    kind && shape.fill.is_some_and(|c| c.a >= 1.0)
 }
 
 /// A color packed as RGBA8, red in the low byte, straight alpha.
 pub fn pack(c: Color) -> u32 {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
     q(c.r) | q(c.g) << 8 | q(c.b) << 16 | q(c.a) << 24
+}
+
+/// What [`pack`] packed.
+pub(crate) fn unpack(c: u32) -> [f32; 4] {
+    std::array::from_fn(|k| ((c >> (8 * k)) & 0xff) as f32 / 255.0)
 }
 
 pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
@@ -191,6 +203,16 @@ fn hash_shape(shape: &Shape3d, h: &mut impl Hasher) {
                 None => h.write_u8(9),
             }
         }
+        Geometry::Mesh { mesh, light } => {
+            h.write_u8(11);
+            h.write_u64(mesh.key());
+            v3(h, *light);
+        }
+        Geometry::Model { model, place } => {
+            h.write_u8(12);
+            h.write_u64(model.0.key);
+            place.hash(h);
+        }
     }
     match shape.fill {
         Some(c) => color(h, c),
@@ -205,7 +227,7 @@ fn hash_shape(shape: &Shape3d, h: &mut impl Hasher) {
 
 fn hash_stroke(s: &Stroke, h: &mut impl Hasher) {
     let (w, u) = length(s.width);
-    for v in [w, u, s.color.r, s.color.g, s.color.b, s.color.a, s.hidden] {
+    for v in [w, u, s.color.r, s.color.g, s.color.b, s.color.a, s.hidden, s.least_px] {
         h.write_u32(v.to_bits());
     }
     if let Some(d) = s.dash {
@@ -246,6 +268,17 @@ impl Shaped {
             s.hides = chunk.hides();
             s.chunk = Some(Arc::new(chunk));
         }
+        if let Geometry::Model { model, place } = &shape.geometry
+            && place.valid()
+            && !model.is_empty()
+        {
+            s.bounds = place.bounds(model.0.bounds);
+            s.px = model.0.px;
+            s.piece = Piece::Model(PlacedModel {
+                model: model.0.clone(),
+                place: *place,
+            });
+        }
         if !is_solid(shape) {
             return s;
         }
@@ -259,6 +292,12 @@ impl Shaped {
                 taper,
                 light,
             } => s.block(*center, *axes, *taper, fill, *light),
+            Geometry::Mesh { mesh, light } if !mesh.triangles().is_empty() => {
+                for &p in mesh.points() {
+                    s.bound(p, 0.0);
+                }
+                s.piece = Piece::Mesh(Arc::new(MeshPiece::new(mesh, fill, *light)));
+            }
             _ => {}
         }
         s

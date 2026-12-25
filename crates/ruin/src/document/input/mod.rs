@@ -728,7 +728,7 @@ impl Document {
                 self.hover_pointer(user);
                 r
             }
-            Input::Gesture(g) => self.gesture(user, g),
+            Input::Gesture(g) => self.gesture(user, g, (0.0, 0.0)),
             Input::Key(k) => self.key_event(user, k),
             Input::Nav { key, down, shift } => self.nav(user, key, down, shift, false),
             Input::Text(text) => match self.committed_text(user, text) {
@@ -808,10 +808,15 @@ impl Document {
 
     /// A gesture of `user`'s: its pan scrolls what's under its center; its scale and turn are the host's,
     /// unless what's under it keeps a pinch for the page (`touch-action` without `pinch-zoom`).
-    fn gesture(&mut self, _user: User, g: Gesture) -> Response {
+    /// `kept` is how far it panned where the page keeps pans to itself. What's left after scrolling is logged.
+    fn gesture(&mut self, user: User, g: Gesture, kept: (f32, f32)) -> Response {
         let mut r = Response::IGNORED;
         if g.pan != (0.0, 0.0) {
             r = self.scroll_at(Some(self.hit_test(g.x, g.y)), (-g.pan.0, -g.pan.1));
+        }
+        let pan = (kept.0 - r.unscrolled.0, kept.1 - r.unscrolled.1);
+        if g.transforms() || pan != (0.0, 0.0) {
+            self.log_gesture(user, Gesture { pan, ..g });
         }
         if g.transforms() {
             let kept = !self.touch_action_at(g.x, g.y).pinch_zoom;
@@ -819,6 +824,16 @@ impl Document {
             r.gesture = Some(Gesture { pan: (0.0, 0.0), ..g });
         }
         r
+    }
+
+    /// Logs `g` on the element under its center.
+    fn log_gesture(&mut self, user: User, g: Gesture) {
+        if self.events.enabled()
+            && let Some(node) = self.hit_test(g.x, g.y)
+        {
+            let kind = crate::document::EventKind::Gesture(g);
+            self.emit_event(crate::document::Event { user, node, kind });
+        }
     }
 
     /// `user`'s input is lost: presses let go unclicked, held directions and drags stop, a composition is taken

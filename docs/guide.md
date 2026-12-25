@@ -1679,6 +1679,17 @@ this way. A point behind the camera puts its label just off the view's top left 
 hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
+Labels can make room for each other, as the names on a map do. `doc.rank_pin(label, Some(3), 4.0)` gives a pinned
+label a rank and 4 pixels of room on every side: while it's over one with a higher rank it's `:state(crowded)`, and
+the page's CSS says what that does.
+
+```css
+.name { transition: opacity 200ms }
+.name:state(crowded) { opacity: 0; pointer-events: none }
+```
+
+Hide it with `opacity`, `visibility` or `scale`, not `display: none`: with no box, it would seem to have room again.
+
 Spheres and capsules are solid: `d.sphere(center, World(1.5))` and `d.capsule(a, b, World(0.3))` are shaded as
 lit by one far light, from the direction
 `d.light(toward)` gives (from them toward the light; it starts above, a little left of and in front of a camera
@@ -1698,6 +1709,36 @@ solids; a translucent block is its faces toward the eye, drawn in order. `exampl
 with their roofs, and shows it as a game's map screen does: the whole window a dark map a drag pans and the wheel
 zooms toward the pointer, its places' icons markup pinned to it, and a click on one or on a street setting a
 waypoint, the route there along the streets drawn on the ground.
+
+Terrain, and anything else with a shape of its own, is a mesh: points and triangles, a color a point if it likes
+(`.colors`), lit if it's given `.normals`. `d.mesh(&mesh)` draws it, tinted by the fill, so white leaves its colors as
+they are.
+
+**A model is a drawing that's kept.** `draw3d` records everything it draws each time, which is a lot of work for a
+world. Record what doesn't change once, and draw it for the cost of a line: the GPU keeps its shapes, and any number of
+views share them.
+
+```rust
+use ruin::view3d::{Color, Mesh, Model3d};
+
+let hills = Arc::new(Mesh::new(points, triangles).colors(colors));
+let tile = Model3d::record(|d| {
+    d.no_stroke().fill(Color::WHITE).mesh(&hills);
+    d.stroke(Stroke::world(0.9).at_least(1.2)).no_fill().polyline(&road);
+});
+// Each frame:
+doc.draw3d(map, |d| {
+    d.model(&tile).at([64.0, 0.0, 0.0]).stretch([1.0, 0.3, 1.0]).fade(0.5);
+});
+```
+
+`.at` moves it, `.stretch` sizes it along x, y and z (0.02 up and down lays a city flat as a map), and `.fade` draws it
+see-through, for a level of detail to come in by. What shows a big world records it in squares, coarse and fine, draws
+the ones in sight and lets go of the rest: a model is freed once nobody holds it and no view draws it. Shapes in a model
+can't be picked.
+
+`Stroke::world(0.9).at_least(1.2)` is a line 0.9 scene units wide that never gets thinner than 1.2 pixels, as a map's
+roads are.
 
 Text is a shape too: `d.text(at, "2 km", Px(13.0))` sets it in the view element's font, each line centered on
 `at` with the first's baseline through it, filled with the fill and outlined with the stroke. It faces the camera,

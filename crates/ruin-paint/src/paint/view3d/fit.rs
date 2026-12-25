@@ -475,6 +475,15 @@ fn reach(g: &Geometry, stroke: Option<Stroke>, h: f32, out: &mut Vec<Reach>) {
                 }),
             }
         }
+        Geometry::Mesh { mesh, .. } => out.extend(mesh.points().iter().map(|&p| point(p))),
+        // The box round it: a model's shapes aren't kept.
+        Geometry::Model { model, place } => {
+            let [lo, hi] = place.bounds(model.bounds());
+            if lo[0] <= hi[0] {
+                let corner = |c: usize| [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+                out.extend((0..8).map(|c| point(corner(c))));
+            }
+        }
     }
 }
 

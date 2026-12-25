@@ -85,6 +85,12 @@ pub enum EventKind {
     /// them (down and right positive): what a map zooms by, or a 3D view's camera moves by. What a scroll container
     /// took isn't here; a page that wants all of it has no scroller under the pointer.
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// Two fingers moved on the page, or on a touchpad, over the element: how far they panned, spread and turned
+    /// since the last of these, about where they are ([`crate::document::Gesture`]). A map zooms and turns by it.
+    /// The pan is what nothing under them scrolled, all of it where `touch-action` keeps the page from scrolling.
+    /// The first moves nothing: it's logged as the second finger goes down, before the [`EventKind::Release`] that
+    /// ends the first finger's press, which a page that waits for a release would take for a tap.
+    Gesture(crate::document::Gesture),
     /// A pointer event on 3D view's scene node `node`: the event's element is the view ([`SceneEvent`]).
     Scene { node: SceneNode, event: SceneEvent },
     /// An arrow key, the d-pad or the stick found nowhere to go `toward` from the focused element, which now
