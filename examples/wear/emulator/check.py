@@ -80,6 +80,22 @@ def until_the_minute(past):
     time.sleep((past - int(shell("date +%S"))) % 60)
 
 
+def until_shown():
+    """Waits until the app has had the screen to itself for ten seconds: a watch that has just started shows its welcome
+    over whatever is open, and the app is drawn again when that goes."""
+    since = None
+    for _ in range(180):
+        focus = shell("dumpsys window displays | grep mCurrentFocus", check=False)
+        if f"{PACKAGE}/" not in focus:
+            since = None
+        elif since is None:
+            since = time.monotonic()
+        elif time.monotonic() - since > 10:
+            return
+        time.sleep(1)
+    sys.exit(f"the app never got the screen to itself: {focus}")
+
+
 failed = []
 
 
@@ -100,7 +116,7 @@ def main():
     shell(f"am force-stop {PACKAGE}")
     adb("logcat", "-c", check=False)
     shell(f"am start -W -n {ACTIVITY}")
-    time.sleep(6)
+    until_shown()
 
     # The face, past any minute's turn while it's looked at.
     until_the_minute(5)
