@@ -23,17 +23,18 @@ Branch `claude/project-thread-1ylkj6`, off main at 0.219.0. Delete this file bef
 - When nested blocks both have a `::first-letter` or `::first-line` rule, the innermost applies alone. CSS nests them.
 - In a first line or letter, a value an element sets to exactly its block's counts as inherited.
 - `::target-text` is a lilac mark by default. The selection keeps each user's color until the page styles it.
-- A value highlighted by a rule replaces the built-in look of the selection for every user.
 
 ## Checked
 
 Unit tests of `ruin`, `ruin-css`, `ruin-layout`, `ruin-paint` and `ruin-capi`, doc tests, layout against Chrome's
 measurements, clippy with all features, and the smoke test, which has a new tile (`#parts`) drawn on the CPU and on a
-software GPU. Pages of drop caps and first lines were looked at beside Chromium's.
+software GPU. Pages of drop caps and first lines were looked at beside Chromium's. Each of
+`ruin`'s features builds alone. On the software GPU every example matches the CPU's drawing but `examples/blend.html`, which
+differs by as much on main too.
 
 ## Not checked
 
-- A real GPU, Windows, macOS, phones, 32-bit ARM and the web build (its Rust compiles or not only in CI).
+- A real GPU, Windows, macOS, phones, 32-bit ARM and the web build (clippy checks its Rust, nothing ran in a browser).
 - Speed. A block with a `::first-line` shapes its text about twice each time it's laid out at a new width, and skips the
   engine's paragraph cache. Pages without one only pay for a lookup per inline element while a tree is built.
 - Another branch changes how floats sit beside text. `first_line.rs` calls `layout_around` with the bands beside the
