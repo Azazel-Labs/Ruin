@@ -122,6 +122,7 @@ fn the_workflows_use_the_same_versions() {
 fn every_sample_with_a_folder_is_in_the_list() {
     let only_rust = [
         "audio-plugin",
+        "backend3d",
         "binding",
         "c",
         "film",

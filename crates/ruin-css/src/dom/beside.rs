@@ -437,13 +437,13 @@ mod tests {
         t.append(group, marker);
         t.set_scroll_marker(item, marker);
         assert_eq!(t.children(p).collect::<Vec<_>>(), [before, scroller, after]);
-        let all = [before, start, end, scroller, group, after];
+        let all = [before, scroller, start, end, group, after];
         assert_eq!(t.rendered(p).collect::<Vec<_>>(), all);
         let walked: Vec<_> = std::iter::successors(Some(before), |&n| t.next_rendered(n)).collect();
         assert_eq!(walked, all);
         assert_eq!(
             t.focus_order(r).skip(2).collect::<Vec<_>>(),
-            [before, start, end, scroller, item, group, marker, after]
+            [before, group, marker, start, end, scroller, item, after]
         );
         assert_eq!(t.inside_scroll_part(marker), Some((marker, item)));
         assert_eq!(t.marker_scroller(marker), Some(scroller));
@@ -451,11 +451,11 @@ mod tests {
         t.set_beside(scroller, |b| b.group_after = false);
         assert_eq!(
             t.rendered(p).collect::<Vec<_>>(),
-            [before, group, start, end, scroller, after]
+            [before, group, scroller, start, end, after]
         );
         // They move with it, and go with it; a marker goes with its element.
         t.append(r, scroller);
-        assert_eq!(t.rendered(r).collect::<Vec<_>>(), [p, group, start, end, scroller]);
+        assert_eq!(t.rendered(r).collect::<Vec<_>>(), [p, group, scroller, start, end]);
         assert_eq!(t.node(start).parent(), Some(r));
         t.remove(item);
         assert!(t.get(marker).is_none() && t.get(group).is_some());
