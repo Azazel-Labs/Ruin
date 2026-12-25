@@ -6,7 +6,9 @@ but nothing here has run on an HDR display or a real GPU.
 
 To see it: `ruin render examples/glow.html --hdr -o glow.png`, against the same without `--hdr`, or
 `ruin view examples/glow.html --hdr`, which prints what it found the display to show. **That window is the thing to try
-first on an HDR display.** With the display's HDR off, or on a system that doesn't say, it has the glow alone.
+first on an HDR display.** With the display's HDR off, or on a system that doesn't say, it has the glow alone. The
+playground has the sample too: `?hdr#glow.html` after its address, `?hdr=glow` for the glow alone on any screen, and
+`?hdr=screen` for the HDR canvas on any.
 
 ## In a page
 
@@ -35,6 +37,8 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
 | One of Ruin's windows | `Options::hdr`, off at first |
 | An SDR display, and wants the glow | `Renderer::hdr(device, HdrOutput::PAGE_FORMAT, Blend::Srgb)` and an `HdrOutput` |
 | An HDR display | The same, with `HdrOutput::set_display` saying what the display takes and its headroom |
+| A page in a browser | The same, with a `Rgba16Float` canvas in wgpu's `ExtendedSrgb` where the browser's own `dynamic-range` is high (`crates/ruin-web` does this) |
+| C or C# | `ruin_core_keep_light`, `ruin_core_lights` in a texture, the HDR shaders (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and `ruin_document_set_high_dynamic_range`. The bloom is the engine's own |
 | An engine that blooms and tone maps its scene | `Renderer::hdr(device, format, Blend::Linear)` into the scene's float target, and no `HdrOutput` |
 
 `MediaScreen::high_dynamic_range` answers `dynamic-range: high`. The app sets it, but for one of Ruin's windows.
@@ -49,6 +53,10 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
   linear light instead, for an engine.
 - **The shader is the ordinary one's text,** with `HDR` true and `lights.wgsl` after it, put together when an HDR
   renderer is made. In the ordinary shader `HDR` is a false constant, whose branches compile to nothing.
+- **Blend modes** keep light where CSS's math has a meaning for it: `multiply`, `darken`, `lighten` and `difference`
+  work past white as they do below, and the rest mix colors clipped to white, then give the result the brighter one's
+  light. `screen` and the others that lighten were made for 0 to 1, and past it would turn brightness around.
+- **An effect's shapes** say how many times past white they are in a word the instance had to spare, up to 128.
 - **Transitions** through a color past white are worked out on the CPU each frame, into the palette: their records hold
   still. Every other transition runs on the GPU as before.
 - **The output** (`ruin::render::hdr`, a list of passes that any backend can replay) takes what's past white, halves it
@@ -66,10 +74,16 @@ that takes CI's bench.
 ## What's tested
 
 On the CPU standing in for a GPU (lavapipe), in `crates/ruin/tests/gpu/hdr.rs`, reading back floats: an ordinary page
-is the same through the HDR renderer; every kind of drawing keeps its light; a frame patched, spliced or moved by the
-clock is what a fresh one is; light blooms only where it shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts
-white and what's past it where it should be. The window has been open on a virtual screen (Xvfb), with the glow alone; how
-it reads what Windows and macOS say of a display has a test of its own.
+is the same through the HDR renderer; every kind of drawing, blend mode and effect keeps its light, and so does an
+engine's float texture; a frame patched, spliced or moved by the clock is what a fresh one is; light blooms only where it
+shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts white and what's past it where it should be. The window
+has been open on a virtual screen (Xvfb), with the glow alone; how it reads what Windows and macOS say of a display has a
+test of its own.
+
+The playground has drawn the sample in headless Chrome on SwiftShader each way, its frames read back from the canvas
+(`node scripts/web-draws.mjs --software --query hdr=screen glow.html`): that says the browser takes the float canvas and
+what's in it, not how a screen shows it. The C API's palette has a test in `ruin-capi`. Its HLSL with `RUIN_HDR` compiles
+with glslang; CI's `hlsl` job is set to compile it with dxc too, and hasn't yet.
 
 The rest of the suite passes there but for `parity::examples_match_the_cpu_reference`, on `blend.html`, which fails on
 lavapipe in the same 893 pixels without any of this.
@@ -86,25 +100,29 @@ lavapipe in the same 893 pixels without any of this.
 
 ## What doesn't work yet
 
-- CSS blend modes, custom effects (`effect:`), 3D views, tinted images and Lottie clip to white. Filters keep light but
-  never make any: `brightness(4)` of a white box is white.
-- Images and external textures are 8-bit. A canvas the host draws can be past white already, as it draws into the target.
+- 3D views, tinted images (`image-tint`) and Lottie clip to white. For an icon that glows, use it as a `mask` over a box
+  with a lit `background` instead of tinting it. Filters keep light but never make any: `brightness(4)` of a white box is
+  white.
+- Images are 8-bit. An engine's own texture may be `Rgba16Float`, and a canvas the host draws can be past white already,
+  as it draws into the target.
 - The CPU renderer, a terminal and e-paper draw SDR.
 - A window on Linux glows but never goes past white, as wgpu can't ask the display there. A see-through window with
-  `Options::hdr` hasn't been tried, and one that loses its GPU to the CPU renderer still says `dynamic-range: high`.
-- The C API, the web build and the engine integrations can't ask for it.
-- `ruin render --hdr` draws no canvases.
+  `Options::hdr` hasn't been tried, and one whose GPU is lost while it's open says `dynamic-range: high` while the CPU
+  draws it.
+- A browser doesn't say how bright its screen gets, so the playground takes 4 times white for granted. It asks as it
+  starts: move it to another screen, and it has to be loaded again.
+- The engine integrations (Bevy, Unity, Unreal, Godot and the rest) don't ask for it yet.
 
 ## What's next, in order
 
 1. **On an HDR display:** `ruin view examples/glow.html --hdr`, and tune `Bloom` and the tone curve by eye.
-2. **The web:** an `rgba16float` canvas in `ExtendedSrgb`, with `dynamic-range` from the browser's own media query.
-3. **The C API and Bevy:** a flag on the renderer for light, and the screen's range. Bevy draws in linear light with a
-   bloom of its own, so it needs only the `Blend::Linear` renderer.
-4. **HDR sources:** float external textures first, then PNG with cICP and gain-map JPEGs.
+2. **The playground with `?hdr` on the same display,** in Chrome and Safari, beside the window: they should match.
+3. **Bevy, then Unity and Unreal:** all three draw in linear light with a bloom of their own, so they need only the
+   `Blend::Linear` renderer, or its shaders, into the scene's float target.
+4. **HDR images:** PNG with cICP, and gain-map JPEGs.
 5. **`dynamic-range-limit` and `hdr-color()`:** both depend on the display's headroom, so the palette is where to
-   apply them: each entry limited as it's written.
-6. **Blend modes and effects past white,** and a precompiled HDR shader for Direct3D 12.
+   apply them: each entry limited as it's written. `:root { dynamic-range-limit: standard }` would be a page's own switch.
+6. **Tints and 3D views past white,** and a precompiled HDR shader for Direct3D 12.
 
 ## Choices made on the way, all easy to change
 

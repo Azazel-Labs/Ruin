@@ -1,7 +1,7 @@
 //! An HDR page on a display ([`crate::render::hdr`]): the textures and pipelines its passes are drawn with.
 
 use crate::gpu::capture::read_back;
-use crate::gpu::{Blend, Renderer, is_srgb, texture_desc};
+use crate::gpu::{Blend, HostDraw, Renderer, is_srgb, texture_desc};
 use crate::paint::cpu::Image;
 use crate::render::hdr::{self, Bloom, Display, Encoding, Pass, Stage, Surface};
 
@@ -274,6 +274,19 @@ impl HdrOutput {
         queue: &wgpu::Queue,
         size: (u32, u32),
     ) -> Image {
+        self.capture_with(renderer, device, queue, size, None)
+    }
+
+    /// [`HdrOutput::capture`] with a host drawing into the canvases, as in [`Renderer::render_with`]: into a float target,
+    /// where anything may be past white.
+    pub fn capture_with(
+        &mut self,
+        renderer: &mut Renderer,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: (u32, u32),
+        host: Option<&mut dyn FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder)>,
+    ) -> Image {
         let size = (size.0.max(1), size.1.max(1));
         let texture = device.create_texture(&texture_desc(
             "ruin image",
@@ -285,8 +298,12 @@ impl HdrOutput {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin hdr image"),
         });
-        renderer.render(&mut encoder, self.page(device, size));
-        self.render(device, queue, &mut encoder, &view, renderer.has_light());
+        let light = host.is_some() || renderer.has_light();
+        match host {
+            Some(host) => renderer.render_with(&mut encoder, self.page(device, size), host),
+            None => renderer.render(&mut encoder, self.page(device, size)),
+        }
+        self.render(device, queue, &mut encoder, &view, light);
         read_back(device, queue, encoder, &texture, Blend::Srgb)
     }
 
