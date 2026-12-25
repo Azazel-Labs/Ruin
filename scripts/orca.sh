@@ -5,6 +5,7 @@
 #
 #   scripts/orca.sh page.html Tab Tab space               in Ruin's window (cargo build -p ruin --features cli,access,window-software)
 #   scripts/orca.sh --site site page.html Tab Up Return   in Chrome, drawn by the exported playground in `site`
+#   scripts/orca.sh --run "godot --path game" Tab space   in a program of yours, such as an engine's sample
 #
 # Keys are xdotool's names. In Orca, Up and Down read on from where it is, h goes to the next heading, b to the next
 # button, and Return clicks what it's at. Needs, on Ubuntu:
@@ -14,9 +15,13 @@ set -euo pipefail
 
 if [ "${1:-}" != --in-session ]; then
   root=$(cd "$(dirname "$0")/.." && pwd)
-  site=
-  if [ "${1:-}" = --site ]; then site=$(realpath "$2"); shift 2; fi
-  page=$(realpath "$1"); shift
+  site= run= page=
+  if [ "${1:-}" = --run ]; then
+    run=$2; shift 2
+  else
+    if [ "${1:-}" = --site ]; then site=$(realpath "$2"); shift 2; fi
+    page=$(realpath "$1"); shift
+  fi
   work=$(mktemp -d)
   trap 'kill "$screen" 2> "$work/end" || true; sleep 1; rm -rf "$work"' EXIT
   display=:$((90 + RANDOM % 900))
@@ -24,7 +29,7 @@ if [ "${1:-}" != --in-session ]; then
   screen=$!
   sleep 1
   mkdir -m 700 "$work/run"
-  DISPLAY=$display XDG_RUNTIME_DIR=$work/run WORK=$work SITE=$site PAGE=$page RUIN=${RUIN:-$root/target/debug/ruin} \
+  DISPLAY=$display XDG_RUNTIME_DIR=$work/run WORK=$work SITE=$site RUN=$run PAGE=$page RUIN=${RUIN:-$root/target/debug/ruin} \
     dbus-run-session -- bash "$0" --in-session "$@" 2> "$work/errors.log" || { cat "$work/errors.log" >&2; exit 1; }
   exit
 fi
@@ -47,7 +52,11 @@ start "$python" "$(command -v orca)" --replace --debug-file="$WORK/orca.txt"
 sleep 4
 if [ ! -e "$WORK/orca.txt" ]; then cat "$WORK/$(basename "$python").log" >&2; exit 1; fi
 
-if [ -z "$SITE" ]; then
+if [ -n "$RUN" ]; then
+  # shellcheck disable=SC2086
+  start $RUN
+  sleep 8
+elif [ -z "$SITE" ]; then
   start "$RUIN" view "$PAGE" --renderer software --size 900x600
   sleep 6
 else
@@ -98,3 +107,4 @@ for key in "$@"; do
   sleep 2
   echo "$key"; said
 done
+if [ -n "$RUN" ]; then cat "$WORK/$(basename "${RUN%% *}").log"; fi

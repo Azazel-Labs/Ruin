@@ -393,11 +393,11 @@ What the engines have to hand it to:
 | | |
 |---|---|
 | Unity 6.3 | An [`AccessibilityHierarchy`](https://docs.unity.com/en-us/engine/6000.3/manual/accessibility/module-intro) with an `AccessibilityNode` for each node, while `AssistiveSupport` says a reader is on: Narrator, VoiceOver and TalkBack. `invoked`, `incremented` and `decremented` are actions |
-| Godot | Its [`AccessibilityServer`](https://docs.godotengine.org/en/latest/classes/class_accessibilityserver.html), with elements of the `Control`'s own |
+| Godot 4.5 | [`AccessibilityServer`](https://docs.godotengine.org/en/latest/classes/class_accessibilityserver.html) (`DisplayServer.accessibility_*` before 4.7), with elements under the `Control`'s own. [The sample](../examples/godot/README.md#screen-readers) does it, from Rust |
 | Unreal | An `FSlateAccessibleWidget` for the widget ([experimental](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-screen-readers-in-unreal-engine): NVDA and JAWS on Windows, VoiceOver on iOS) |
 | Rust hosts | `AccessTree::to_accesskit` with an AccessKit adapter for the window |
 
-The samples for these engines don't do it yet.
+Of the samples, only Godot's does it yet.
 
 ### Engine textures as images
 

@@ -12,8 +12,9 @@ use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventM
 use godot::classes::{RenderingServer, SubViewport, Texture2D};
 use godot::global::MouseButton;
 use godot::prelude::*;
-use ruin::{Input, KeyboardMode, Pointer, User};
+use ruin::{Input, KeyboardMode, NodeId, Pointer, User};
 
+use crate::access::{self, Access};
 use crate::data::PageData;
 use crate::elements;
 use crate::input;
@@ -53,6 +54,7 @@ pub struct RuinView {
     #[export]
     on_screen_keyboard: bool,
     keyboard: Keyboard,
+    access: Access,
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
     pub(crate) data: PageData,
@@ -84,6 +86,7 @@ impl IControl for RuinView {
             scene: None,
             on_screen_keyboard: false,
             keyboard: Keyboard::default(),
+            access: Access::default(),
             markup: None,
             data: PageData::default(),
             textures: Textures::default(),
@@ -110,6 +113,8 @@ impl IControl for RuinView {
                 // Once every node's `_process` is done, so the frame has what they set wherever they are in the tree.
                 self.base_mut().call_deferred("_frame", &[]);
             }
+            ControlNotification::Unknown(access::UPDATE) => self.update_access(),
+            ControlNotification::Unknown(access::INVALIDATE) | ControlNotification::EXIT_TREE => self.access.forget(),
             _ => {}
         }
     }
@@ -256,6 +261,30 @@ impl RuinView {
         }
         self.tell(happened);
         self.sync_keyboard();
+        self.follow_access();
+    }
+
+    /// Does what a screen reader asked of the page: action `number` (a `DisplayServer.AccessibilityAction`) to `node`.
+    #[func(rename = _access_action)]
+    fn access_action(&mut self, value: Variant, node: i64, number: i64) {
+        let value = if value.is_nil() {
+            String::new()
+        } else {
+            value.to_string()
+        };
+        let Some(page) = self.open.as_mut() else { return };
+        let node = NodeId::from_bits(node as u64).filter(|&n| page.doc.tree().get(n).is_some());
+        let Some((node, action)) = node.zip(access::action(number, &value)) else {
+            return;
+        };
+        page.doc.access_action(User::FIRST, node, action);
+        let happened = page.happened();
+        self.with_host(|host| {
+            if host.get_focus_mode() != FocusMode::NONE && !host.has_focus() {
+                host.grab_focus();
+            }
+        });
+        self.tell(happened);
     }
 
     #[func(rename = _host_input)]
@@ -332,6 +361,34 @@ impl RuinView {
                 to_viewport * Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale)
             });
         }
+    }
+
+    /// Has Godot ask for what changed on the page for screen readers, while one is on.
+    fn follow_access(&mut self) {
+        // Godot 4.5 and newer have it.
+        let mut tree = self.base().get_tree();
+        let on = tree.has_method("is_accessibility_enabled") && tree.call("is_accessibility_enabled", &[]).to::<bool>();
+        if !on {
+            self.access.clear();
+            return;
+        }
+        if self.open.as_ref().is_some_and(|page| self.access.follow(&page.doc)) {
+            let mut host = self.host();
+            // Beside the page's own elements, its control says which has the focus.
+            let mut base = self.base_mut();
+            base.call("queue_accessibility_update", &[]);
+            drop(base);
+            host.call("queue_accessibility_update", &[]);
+        }
+    }
+
+    fn update_access(&mut self) {
+        let element = |node: &mut Gd<Control>| node.call("get_accessibility_element", &[]).to::<Rid>();
+        let mut this = self.to_gd();
+        let act = this.callable("_access_action");
+        let (root, host) = (element(&mut this.clone().upcast()), element(&mut self.host()));
+        let _ = &mut this;
+        self.access.update(root, host, self.scale(), &act);
     }
 
     /// Runs `f` on the host with this object let go of: what it does can call back in here (a signal whose handler
