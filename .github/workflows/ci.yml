@@ -128,6 +128,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      # The samples' own as well: they go stale when Ruin's crates change what they depend on.
+      - name: Check that every Cargo.lock is up to date
+        run: python3 -B scripts/locks.py
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
