@@ -2075,6 +2075,18 @@ The CPU and shader constrain that shape to the animated parent at draw time; a c
 Geometry edits refresh the binding, including changes to the child's size or radii, without restarting the
 parent's animation. Host canvases and custom effects also receive the current content/border corner radii.
 
+**Clip paths.** Two `clip-path` shapes of a kind mix length by length, as CSS Shapes has it: insets with their radii,
+circles, ellipses, polygons of one fill rule with as many points, and paths of one fill rule whose commands match once
+relative ones are made absolute. A length and a percentage mix as a sum of both. Any other pair switches halfway, and
+transitions only with `allow-discrete`: two kinds of shape, `none`, a `url()`, and a circle or an ellipse with
+`closest-side` or `farthest-side` for a radius. Paint samples the track at the clock's time, for a box in its own size
+and for an svg element in its bounds, and a clock tick changes that one command. The CPU draws again what it clips; the
+GPU rewrites the clip's record and builds again the instances inside it, or the whole list when what's inside opens a
+clip, a layer, a filter or a canvas of its own. No layout runs, and nothing is uploaded for the mask, but for a `path()`
+that isn't magnified, which is rasterized anew each frame: a polygon costs less.
+[Chrome's values](fixtures/clip-path-animation-oracle.txt) for 27 pairs and 8 compositions are drawn beside Ruin's by a
+test.
+
 **Gradient/image animation (planned).** Moving stops alone is not a complete `background-image` interpolation
 model. The [CSS Images 4 interpolation draft](https://drafts.csswg.org/css-images-4/#interpolating-gradients)
 requires geometry and stop interpolation for compatible gradients, discrete switching for mixed length/percentage
@@ -2833,10 +2845,13 @@ differences, not a claim of complete browser compatibility. The
   scroll only through the boxes between them whose overflow isn't visible, and `anchors-visible` counts only those
   as clipping the anchor (not `clip-path` or the viewport). While a page has anchors, a changed text lays its page out
   through the boxes holding it rather than in place, so the boxes placed against it move with it.
-- **Paint order:** positioned boxes with no `z-index` are drawn in tree order among their holder's children, but
-  with the child they're in rather than over all of the stacking context's in-flow content, so a later in-flow
-  sibling of that child draws over them. Boxes lifted to a stacking context with the same `z-index` are ordered
-  by when they were read (an out-of-flow one after the in-flow ones), not strictly by tree order.
+- **Paint order:** boxes with a `z-index` are drawn as CSS 2.2's appendix E says, one of 0 in tree order among the
+  positioned boxes around it. Where boxes without one overlap, these differ, so that a row or a card keeps what's in
+  it and can be drawn, scrolled and updated by itself. A positioned box with no `z-index` is drawn over what's in flow
+  in the box it's in, but under a later box after that one. A box that's a stacking context without being positioned
+  (it fades, turns or is clipped, say) is drawn in flow, so later boxes go over it and the positioned ones around it do
+  too. A float, or a flex or grid item, is drawn with the block it's in. In each case browsers draw the box over all
+  that's in flow in the stacking context (a float, or an item, over the backgrounds alone); `position: relative; z-index: 0` does that here.
 - **Logical properties:** a flow-relative declaration picks its physical side from the box's own `writing-mode`
   and `direction`, also for `inherit` (which copies the parent's value of that physical side). `revert-layer` and `revert` on a physical side don't reach a logical declaration of the same
   side in a lower layer or origin, or the other way round, and the inspector lists both as selected. An
@@ -2868,8 +2883,7 @@ differences, not a claim of complete browser compatibility. The
   with attribute or state tests alone (`[open]:has(.x)`) is restyled on any change its arguments test below it.
 - **Order:** `order` moves flex and grid items for layout only; they still paint, hit test and take focus in
   document order, where browsers paint them in `order`-modified order (focus follows the document in both).
-- **Stacking:** a positioned box without z-index is above its in-flow siblings but not lifted out of its static
-  ancestors. A z-index box stops at a clipping ancestor rather than joining the outer context with that clip.
+- **Stacking:** a z-index box stops at a clipping ancestor rather than joining the outer context with that clip.
   `set_offset` does not create a stacking context. An outline paints after its descendants, not last in the
   whole stacking context; inline outlines ring separate fragments.
 - **Fallbacks:** style/structure edits can rebuild layout or paint. Rich text, changed command topology, complex

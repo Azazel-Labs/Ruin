@@ -99,9 +99,121 @@ fn z_index_orders_and_lifts_boxes() {
     assert_eq!(p.ids(p.result.children(p.by_id("row"))), ["f2"]);
 }
 
+/// Overlapping boxes are drawn in Chrome's order, for the trees measured in `docs/fixtures/paint-order-oracle.html`,
+/// but where Ruin draws a box with the one it's in, as "Paint order" in docs/design.md says.
+#[test]
+fn overlapping_boxes_are_drawn_in_chromes_order() {
+    let oracle = include_str!("../../../../../docs/fixtures/paint-order-oracle.txt");
+    let own = [
+        // A positioned box with no `z-index` is over what's in flow in the box it's in, not over what's after that.
+        ("p(x[r]) y", "p x y"),
+        ("p(q(x[r])) y", "p q x y"),
+        ("p(x[a]) y[r]", "p y x"),
+        // A stacking context that isn't positioned is drawn in flow.
+        ("x[r z=0] y[o]", "y x"),
+        ("x[r] y[o]", "y x"),
+        ("x[o] y", "x y"),
+        ("x[t] y", "x y"),
+        ("x[c] y", "x y"),
+        ("x[o] y[f]", "x y"),
+        ("p(x[o]) y", "p x y"),
+        ("p(x[t]) y[f]", "p x y"),
+        ("p[r](x[o] y) z[r]", "p x y z"),
+        // A box that clips keeps the boxes in it.
+        ("p[h](x[r]) y", "p x y"),
+        ("p[h](x[r z=1]) y[r]", "p x y"),
+        ("p[r h](x[r z=1]) y[r]", "p x y"),
+        // A float, or a grid's item, is drawn with the block it's in.
+        ("p(x[f]) y", "p x y"),
+        ("g[grid](x[z=0] y) z", "g y z x"),
+        ("g[grid](x y[z=-1]) z", "y g x z"),
+    ];
+    let mut wrong = Vec::new();
+    let cases = oracle.lines().filter(|l| !l.starts_with('#'));
+    for (tree, chrome) in cases.filter_map(|l| l.split_once(" | ")) {
+        let p = page(
+            &format!("<div id=\"stage\">{}</div>", boxes_of(tree)),
+            "#stage { width: 100px; height: 100px }
+             #stage div { width: 100px; height: 100px; margin-bottom: -100px }
+             #stage .f { float: left; margin-right: -100px } #stage .a { position: absolute }
+             #stage .r { position: relative } #stage .g > div { grid-area: 1 / 1; margin: 0 }",
+            fixed(400.0, 300.0),
+        );
+        let mut order = Vec::new();
+        drawn(
+            &p,
+            &p.result.items[p.result.top.start as usize..p.result.top.end as usize],
+            &mut order,
+        );
+        let own = own.iter().find(|(t, _)| *t == tree).map(|&(_, o)| o);
+        assert_ne!(own, Some(chrome.trim()), "{tree} is as Chrome has it");
+        let (order, want) = (order.join(" "), own.unwrap_or(chrome.trim()));
+        if order != want {
+            wrong.push(format!("{tree}: {order}, not {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The markup of a case of the oracle, `name[style](children)`.
+fn boxes_of(tree: &str) -> String {
+    let mut html = String::new();
+    let mut open = Vec::new();
+    let mut rest = tree;
+    while let Some(c) = rest.chars().next() {
+        if !c.is_alphabetic() {
+            if c == ')' {
+                html += "</div>";
+            }
+            rest = &rest[1..];
+            continue;
+        }
+        let end = rest.find(|c: char| !c.is_alphanumeric()).unwrap_or(rest.len());
+        let name = &rest[..end];
+        rest = &rest[end..];
+        let (mut class, mut style) = (String::new(), String::new());
+        if let Some((words, after)) = rest.strip_prefix('[').and_then(|r| r.split_once(']')) {
+            for word in words.split(' ') {
+                match word {
+                    "o" => style += "opacity: 0.5;",
+                    "t" => style += "transform: translate(0);",
+                    "c" => style += "clip-path: inset(0);",
+                    "h" => style += "overflow: hidden;",
+                    "grid" => {
+                        class += " g";
+                        style += "display: grid;";
+                    }
+                    w => match w.strip_prefix("z=") {
+                        Some(z) => style += &format!("z-index: {z};"),
+                        None => class += &format!(" {w}"),
+                    },
+                }
+            }
+            rest = after;
+        }
+        html += &format!("<div id=\"{name}\" class=\"{class}\" style=\"{style}\">");
+        match rest.strip_prefix('(') {
+            Some(inside) => {
+                open.push(name);
+                rest = inside;
+            }
+            None => html += "</div>",
+        }
+    }
+    html
+}
+
+/// The ids of the boxes in `items` and what they hold but the page's own, in the order they're drawn.
+fn drawn<'a>(p: &'a Page, items: &[Item], out: &mut Vec<&'a str>) {
+    for item in items {
+        let Item::Box(i) = *item else { continue };
+        out.extend(p.ids(&[*item]).into_iter().filter(|&id| id != "stage"));
+        drawn(p, p.result.children(&p.result.boxes[i]), out);
+    }
+}
+
 /// Positioned boxes with no `z-index` are drawn in tree order, out-of-flow or not: an absolutely positioned box
-/// before a relative sibling is under it, one after it over it, and one held from inside a child follows that
-/// child.
+/// before a relative sibling is under it, one after it over it, and one in a child is where the child is among them.
 #[test]
 fn positioned_boxes_are_drawn_in_tree_order() {
     let p = page(

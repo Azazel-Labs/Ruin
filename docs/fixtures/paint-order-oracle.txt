@@ -1,0 +1,52 @@
+# Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+x[r z=0] y[r] | x y
+x[r z=0] y[a] | x y
+x[r z=0] y | y x
+x[r] y[r z=0] | x y
+x[r z=0] y[o] | x y
+x[o] y[r] | x y
+x[r] y[o] | x y
+x[o] y | y x
+x[t] y | y x
+x[c] y | y x
+x[o] y[f] | y x
+x[r z=1] y[r z=0] z[r] | y z x
+x[r z=0] y[r] z[r z=0] w[r] | x y z w
+x[r z=-1] y z[r z=0] w[r] | x y z w
+p(x[r z=0]) y[r] | p x y
+p(x[r z=0]) y | p y x
+p(x[r]) y | p y x
+p(x[r]) y[r] | p x y
+p(x[r]) y[r z=0] | p x y
+p(q(x[r])) y | p q y x
+p(x[a]) y | p y x
+p(x[a]) y[r] | p x y
+p[r](x[r z=0]) y[r] | p x y
+p[r](x[r z=1]) y[r] | p y x
+p[r](x[r z=1]) y[r z=1] | p x y
+p[r z=0](x[r z=9]) y[r] | p x y
+p[r](x[a z=0]) y[a] | p x y
+p[r](x[a]) y | y p x
+p[r](x[a z=0] y[r]) z[r z=0] | p x y z
+p(x[o]) y | p y x
+p(x[o]) y[r] | p x y
+p(x[t]) y[f] | p y x
+p[r](x[o] y) z[r] | p y x z
+p(x[f]) y | p y x
+p[f](x[r]) y | y p x
+p[f](x) y[r] | p x y
+p[h](x[r]) y | p y x
+p[h](x[r z=0]) y[r] | p x y
+p[h](x[r z=1]) y[r] | p y x
+p[r h](x[r z=1]) y[r] | p y x
+p[o](x[r z=1]) y[r] | p x y
+a[a z=1] b[r z=1] c[a z=1] | a b c
+p(x[a z=1]) y[r z=1] | p x y
+x[a] p(y[r z=0]) z[r] | p x y z
+p(x[r z=-1] y) z | x p y z
+p[r](x[r z=-1] y) z | x z p y
+p[r z=0](x[r z=-1] y) z | z p x y
+g[grid](x[z=0] y) z | g z y x
+g[grid](x[z=0] y[r]) z[r] | g x y z
+g[grid](x[z=1] y[r]) z[r] | g y z x
+g[grid](x y[z=-1]) z | y g z x

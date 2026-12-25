@@ -120,10 +120,19 @@ impl Near {
         i: usize,
         s: u32,
     ) {
+        // One after a box with a `z-index` of 0 goes up with it (see `ruin::layout`'s paint order).
+        let held = |n: NodeId| {
+            layout.box_index(n).is_none_or(|b| {
+                let holder = tree.ancestors(n).find_map(|a| layout.box_of(a));
+                holder.is_some_and(|h| layout.children(h).contains(&Item::Box(b)))
+            })
+        };
         let lifted = |n: NodeId| {
-            styles
-                .get(n)
-                .is_some_and(|st| st.z_index.is_some() || matches!(st.position, Position::Absolute | Position::Fixed))
+            styles.get(n).is_some_and(|st| {
+                st.z_index.is_some()
+                    || matches!(st.position, Position::Absolute | Position::Fixed)
+                    || (st.position.positioned() && !held(n))
+            })
         };
         self.around.clear();
         self.boxes.clear();

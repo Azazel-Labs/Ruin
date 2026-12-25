@@ -30,7 +30,7 @@ impl Walk<'_> {
         self.flow
             .extend_from_slice(&self.out.items[items.start as usize..items.end as usize]);
         self.out.items.truncate(items.start as usize);
-        let marker = self.collect(node, (x, y), false);
+        let marker = self.collect(node, (x, y), Holds::Nothing);
         self.out.items.insert(marker.start as usize, Item::Text(text));
         self.out.items.extend_from_slice(&self.flow[base..]);
         self.flow.truncate(base);

@@ -203,3 +203,4 @@ const LAYOUT: &str = r#"<html><head><style>
 
 mod discrete;
 mod frame_history;
+mod z_order;

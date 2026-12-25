@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf-8"><title>Paint order oracle</title>
+<style>
+#stage { width: 100px; height: 100px; }
+#stage div { width: 100px; height: 100px; margin-bottom: -100px; }
+#stage .f { float: left; margin-right: -100px; }
+#stage .a { position: absolute; }
+#stage .r { position: relative; }
+#stage .g > div { grid-area: 1 / 1; margin: 0; }
+</style>
+<div id="stage"></div>
+<pre id="result">Running</pre>
+<script>
+// The order Chrome draws overlapping boxes in, bottom to top, for trees of boxes that all cover one another. Each case
+// is a tree, `name[style](children)`; captured in paint-order-oracle.txt. `r` is relative, `a` absolute, `f` a float,
+// `z=n` a z-index, `o` half opacity, `t` a transform, `c` a clip path, `h` a clipped overflow, `grid` a grid with its items in one cell.
+const cases = [
+  'x[r z=0] y[r]',
+  'x[r z=0] y[a]',
+  'x[r z=0] y',
+  'x[r] y[r z=0]',
+  'x[r z=0] y[o]',
+  'x[o] y[r]',
+  'x[r] y[o]',
+  'x[o] y',
+  'x[t] y',
+  'x[c] y',
+  'x[o] y[f]',
+  'x[r z=1] y[r z=0] z[r]',
+  'x[r z=0] y[r] z[r z=0] w[r]',
+  'x[r z=-1] y z[r z=0] w[r]',
+  'p(x[r z=0]) y[r]',
+  'p(x[r z=0]) y',
+  'p(x[r]) y',
+  'p(x[r]) y[r]',
+  'p(x[r]) y[r z=0]',
+  'p(q(x[r])) y',
+  'p(x[a]) y',
+  'p(x[a]) y[r]',
+  'p[r](x[r z=0]) y[r]',
+  'p[r](x[r z=1]) y[r]',
+  'p[r](x[r z=1]) y[r z=1]',
+  'p[r z=0](x[r z=9]) y[r]',
+  'p[r](x[a z=0]) y[a]',
+  'p[r](x[a]) y',
+  'p[r](x[a z=0] y[r]) z[r z=0]',
+  'p(x[o]) y',
+  'p(x[o]) y[r]',
+  'p(x[t]) y[f]',
+  'p[r](x[o] y) z[r]',
+  'p(x[f]) y',
+  'p[f](x[r]) y',
+  'p[f](x) y[r]',
+  'p[h](x[r]) y',
+  'p[h](x[r z=0]) y[r]',
+  'p[h](x[r z=1]) y[r]',
+  'p[r h](x[r z=1]) y[r]',
+  'p[o](x[r z=1]) y[r]',
+  'a[a z=1] b[r z=1] c[a z=1]',
+  'p(x[a z=1]) y[r z=1]',
+  'x[a] p(y[r z=0]) z[r]',
+  'p(x[r z=-1] y) z',
+  'p[r](x[r z=-1] y) z',
+  'p[r z=0](x[r z=-1] y) z',
+  'g[grid](x[z=0] y) z',
+  'g[grid](x[z=0] y[r]) z[r]',
+  'g[grid](x[z=1] y[r]) z[r]',
+  'g[grid](x y[z=-1]) z',
+];
+function parse(text) {
+  let i = 0;
+  const list = parent => {
+    while (i < text.length && text[i] !== ')') {
+      if (text[i] === ' ') { i++; continue; }
+      const e = document.createElement('div');
+      e.dataset.n = /^\w+/.exec(text.slice(i))[0];
+      i += e.dataset.n.length;
+      if (text[i] === '[') {
+        const end = text.indexOf(']', i);
+        for (const s of text.slice(i + 1, end).split(' ')) {
+          if (s.startsWith('z=')) e.style.zIndex = s.slice(2);
+          else if (s === 'o') e.style.opacity = .5;
+          else if (s === 't') e.style.transform = 'translate(0)';
+          else if (s === 'c') e.style.clipPath = 'inset(0)';
+          else if (s === 'h') e.style.overflow = 'hidden';
+          else if (s === 'grid') { e.className = 'g'; e.style.display = 'grid'; }
+          else e.className = s;
+        }
+        i = end + 1;
+      }
+      parent.append(e);
+      if (text[i] === '(') { i++; list(e); i++; }
+    }
+  };
+  return list;
+}
+const stage = document.getElementById('stage');
+const lines = ['# ' + navigator.userAgent];
+for (const c of cases) {
+  stage.textContent = '';
+  parse(c)(stage);
+  const { x, y } = stage.getBoundingClientRect();
+  const order = document.elementsFromPoint(x + 50, y + 50).map(e => e.dataset.n).filter(Boolean).reverse();
+  lines.push(c + ' | ' + order.join(' '));
+}
+document.getElementById('result').textContent = lines.join('\n');
+</script>

@@ -722,7 +722,7 @@ impl Built {
         engine: &mut TextEngine,
         viewport: Viewport,
         mut out: LayoutResult,
-        (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<(u32, Item)>, &mut Vec<Lift>),
+        (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<Lift>, &mut Vec<Lift>),
         last: &mut [TextLayout],
     ) -> LayoutResult {
         profiling::scope!("ruin compute boxes");
@@ -757,6 +757,7 @@ impl Built {
             flow,
             positioned,
             lifted,
+            hoisted: [false; 2],
             bottom: 0.0,
             was: 0.0,
             depth: 0,
@@ -765,7 +766,7 @@ impl Built {
             texts: 0,
             last,
         };
-        let top = walk.collect(self.doc, (0.0, 0.0), true);
+        let top = walk.collect(self.doc, (0.0, 0.0), Holds::All);
         let bottom = walk.bottom;
         let texts = walk.texts;
         out.texts.truncate(texts);

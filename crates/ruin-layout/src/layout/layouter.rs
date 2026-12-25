@@ -48,7 +48,7 @@ pub struct Layouter {
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
     pub(crate) flow: Vec<Item>,
-    pub(crate) positioned: Vec<(u32, Item)>,
+    pub(crate) positioned: Vec<Lift>,
     pub(crate) lifted: Vec<Lift>,
     /// How many passes it has made.
     pub(crate) pass: u64,
@@ -560,6 +560,7 @@ impl Layouter {
             flow: &mut self.flow,
             positioned: &mut self.positioned,
             lifted: &mut self.lifted,
+            hoisted: [false; 2],
             bottom: 0.0,
             was: 0.0,
             depth: 0,

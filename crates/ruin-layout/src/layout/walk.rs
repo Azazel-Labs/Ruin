@@ -12,11 +12,14 @@ pub(crate) struct Walk<'a> {
     pub(crate) out: &'a mut LayoutResult,
     /// In-flow and positioned children of the boxes being read, innermost last.
     pub(crate) flow: &'a mut Vec<Item>,
-    /// Positioned children, each with where it stands among its holder's children in the tree (see
-    /// [`tree_place`]): they're drawn in tree order, which isn't the order they're read in.
-    pub(crate) positioned: &'a mut Vec<(u32, Item)>,
-    /// Boxes with a `z-index`, on their way up to the stacking context they're drawn in.
+    /// Positioned boxes with no `z-index`, and boxes with one of 0, on their way up to the box they're drawn in, over
+    /// what's in flow in it.
+    pub(crate) positioned: &'a mut Vec<Lift>,
+    /// Boxes with a `z-index` other than 0, on their way up to the stacking context they're drawn in.
     pub(crate) lifted: &'a mut Vec<Lift>,
+    /// Whether what's being read is in an out-of-flow box that the box to hold the `positioned` read now holds,
+    /// and the `lifted`: such a box is read after what's in flow, wherever it is in the tree.
+    pub(crate) hoisted: [bool; 2],
     /// The lowest margin edge seen, for automatic page heights.
     pub(crate) bottom: f32,
     /// The lowest margin edge of what [`Walk::reread`] checked, as it was.
@@ -35,11 +38,41 @@ pub(crate) struct Walk<'a> {
     pub(crate) last: &'a mut [TextLayout],
 }
 
-/// A box with a `z-index` on its way up to the stacking context it's drawn in (see [`Walk::collect`]).
+/// A box on its way up to the one it's drawn in (see [`Walk::collect`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Lift {
-    pub(crate) z: i32,
+    /// Its `z-index`, if it has one that counts.
+    pub(crate) z: Option<i32>,
+    pub(crate) node: crate::flow::NodeId,
     pub(crate) item: Item,
+    /// Read out of tree order (see [`Walk::hoisted`]).
+    pub(crate) hoisted: bool,
+}
+
+/// Which of the boxes on their way up a box holds, to draw them among its own (see [`Walk::collect`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holds {
+    /// Positioned boxes up to the first with a `z-index` of 0, which goes up with those after it: a box in flow
+    /// that's no stacking context.
+    Nothing,
+    /// Those with no `z-index`, or one of 0: a positioned box, which draws them as a stacking context would.
+    Positioned,
+    /// Every one: a stacking context, or what Ruin treats as one ([`keeps_lifted`]).
+    All,
+    /// Every one, with those the page holds: when there are any, the root element's children stay where they're
+    /// gathered, for the page to add its own to them and put them all in the root element.
+    WithPage,
+}
+
+impl Holds {
+    /// What a box with style `s` holds, whose `z-index` counts if `z`.
+    fn of(s: Option<&ComputedStyle>, z: bool) -> Holds {
+        match s {
+            Some(s) if keeps_lifted(s, z) => Holds::All,
+            Some(s) if s.position.positioned() => Holds::Positioned,
+            _ => Holds::Nothing,
+        }
+    }
 }
 
 /// Whether a box with style `s` keeps the boxes with a `z-index` inside it, rather than letting them up to be
@@ -90,10 +123,13 @@ impl Walk<'_> {
     ///
     /// The items are a tree for paint and hit testing, not the document's: an out-of-flow box is read under its
     /// containing block (`ruin::flow` places it against that box's border box), so it's clipped and scrolled by
-    /// what holds it and not by the boxes between. A box with a `z-index` goes further up, to the nearest box
-    /// that [`keeps_lifted`] it (`keeps`, for `node`), where the boxes lifted to it are drawn by `z-index`,
-    /// those below 0 under its in-flow content and the rest over its positioned boxes.
-    pub(crate) fn collect(&mut self, node: crate::flow::NodeId, origin: (f32, f32), keeps: bool) -> Range<u32> {
+    /// what holds it and not by the boxes between. A box with a `z-index` goes further up, to the nearest stacking
+    /// context, where those below 0 are drawn under its in-flow content and those above over the rest; one of 0 goes
+    /// no further than a positioned box, and is drawn among the positioned boxes there in tree order, as CSS 2.2's
+    /// appendix E says (`holds` says which of them `node` holds). A positioned box with none stays in the box it's
+    /// in, though CSS draws it over what comes after that one too: each would be drawn, and updated, apart from the
+    /// row or card it's in.
+    pub(crate) fn collect(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
         let (flow, positioned, lifted) = (self.flow.len(), self.positioned.len(), self.lifted.len());
         let boxes = self.boxes;
         // A flex or grid item's `z-index` counts when it isn't positioned, too.
@@ -113,11 +149,20 @@ impl Walk<'_> {
         };
         let vertical = boxes.vertical();
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
-        // Where among `kids` the last positioned child was found: they're mostly read in tree order, so the next
-        // is looked for from there, and a box of thousands of them doesn't look through all for each.
-        let mut near = 0;
-        for &child in in_flow.chain(boxes.hoisted_of(node)) {
-            let mut place = || tree_place(boxes, node, kids, child, &mut near);
+        let was_hoisted = self.hoisted;
+        if holds != Holds::Nothing {
+            self.hoisted[0] = false;
+        }
+        if matches!(holds, Holds::All | Holds::WithPage) {
+            self.hoisted[1] = false;
+        }
+        // The root element's box, once its children are read, when the page's own boxes go among them.
+        let mut root = None;
+        let read = in_flow.map(|k| (k, false));
+        for (&child, hoisted) in read.chain(boxes.hoisted_of(node).iter().map(|k| (k, true))) {
+            if hoisted {
+                self.hoisted = [true; 2];
+            }
             let turned;
             let l = if vertical {
                 turned = boxes.physical(node, child);
@@ -152,7 +197,7 @@ impl Walk<'_> {
                     self.flow.push(Item::Text(index));
                     // Its inline boxes, over it, are the block's it's in.
                     if !boxes.kids_of(child).is_empty() {
-                        let r = self.collect(child, (rect.x, rect.y), false);
+                        let r = self.collect(child, (rect.x, rect.y), Holds::Nothing);
                         for k in r.clone() {
                             let item = self.out.items[k as usize];
                             self.flow.push(item);
@@ -175,10 +220,10 @@ impl Walk<'_> {
                         *slot = Some(index as u32);
                     }
                     let style = self.styles.get(dom);
-                    let positioned = style.is_some_and(|s| s.position.positioned());
+                    let is_positioned = style.is_some_and(|s| s.position.positioned());
                     let z = style
                         .and_then(|s| s.z_index)
-                        .filter(|_| positioned || (items_stack && !boxes.out_of_flow(child)));
+                        .filter(|_| is_positioned || (items_stack && !boxes.out_of_flow(child)));
                     let back = self.enter(dom);
                     self.clipped |= fixed;
                     self.cols = placed.cols;
@@ -187,6 +232,7 @@ impl Walk<'_> {
                     if let Some(marks) = boxes.math_marks(child) {
                         self.out.math.push((index as u32, marks.clone()));
                     }
+                    let mut holds_page = false;
                     let items = if let Kind::TextBox(_, leaf) = kind {
                         let leaf = leaf as usize;
                         // The text fills the content box's width, as an anonymous block child would, and is as
@@ -208,25 +254,42 @@ impl Walk<'_> {
                             at..at + 1
                         } else {
                             // The text, then its inline boxes over it.
-                            let keeps = style.is_some_and(|s| keeps_lifted(s, z.is_some()));
-                            let r = self.collect(child, inner, keeps);
+                            let r = self.collect(child, inner, Holds::of(style, z.is_some()));
                             self.out.items.insert(r.start as usize, Item::Text(text));
                             r.start..r.end + 1
                         }
                     } else {
                         // The root element is the page's stacking context.
-                        let root = matches!(boxes.kind(node), Kind::Document);
-                        let keeps = root || style.is_some_and(|s| keeps_lifted(s, z.is_some()));
-                        self.collect(child, inner, keeps)
+                        let holds = match boxes.kind(node) {
+                            Kind::Document if self.root_holds_page(child, style) => Holds::WithPage,
+                            Kind::Document => Holds::All,
+                            _ => Holds::of(style, z.is_some()),
+                        };
+                        let r = self.collect(child, inner, holds);
+                        holds_page = holds == Holds::WithPage
+                            && (self.positioned.len() > positioned || self.lifted.len() > lifted);
+                        r
                     };
                     let items = self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items);
                     (self.depth, self.clipped) = back;
+                    if holds_page {
+                        self.cols = outer;
+                        root = Some(index);
+                        continue;
+                    }
                     self.cols = outer;
                     self.out.boxes[index].children = items;
                     let item = Item::Box(index);
+                    let lift = |hoisted| Lift {
+                        z,
+                        node: child,
+                        item,
+                        hoisted,
+                    };
                     match z {
-                        Some(z) => self.lifted.push(Lift { z, item }),
-                        None if positioned => self.positioned.push((place(), item)),
+                        Some(0) => self.positioned.push(lift(self.hoisted[0])),
+                        Some(_) => self.lifted.push(lift(self.hoisted[1])),
+                        None if is_positioned => self.positioned.push(lift(self.hoisted[0])),
                         None => self.flow.push(item),
                     }
                 }
@@ -234,18 +297,30 @@ impl Walk<'_> {
         }
         // Children are done (theirs went out first): this node's go out together.
         let start = self.out.items.len() as u32;
-        // Those lifted to it, by `z-index` and then in the order they were read (sorted stably: a box is read
-        // before what's in it, but lifted after, so its index orders them).
-        let raised = if keeps && self.lifted.len() > lifted {
-            let order = |l: &Lift| match l.item {
-                Item::Box(b) => b,
-                Item::Text(_) => usize::MAX,
-            };
-            self.lifted[lifted..].sort_by_key(|l| (l.z, order(l)));
-            let below = self.lifted[lifted..].partition_point(|l| l.z < 0);
-            let out = &mut *self.out;
-            out.items
-                .extend(self.lifted[lifted..lifted + below].iter().map(|l| l.item));
+        self.hoisted = was_hoisted;
+        if holds == Holds::WithPage && (self.positioned.len() > positioned || self.lifted.len() > lifted) {
+            return start..start;
+        }
+        // Those lifted to it, by `z-index` and then in tree order, which they were read in but for those out of flow.
+        let raised = if holds == Holds::All && self.lifted.len() > lifted {
+            let lifts = &mut self.lifted[lifted..];
+            lifts.sort_by_key(|l| l.z);
+            if lifts.iter().any(|l| l.hoisted) {
+                let mut near = 0;
+                let mut sorted = |a: &Lift, b: &Lift| a.z != b.z || in_tree_order(boxes, a.node, b.node, &mut near);
+                if !lifts.windows(2).all(|w| sorted(&w[0], &w[1])) {
+                    lifts.sort_by(|a, b| {
+                        a.z.cmp(&b.z)
+                            .then_with(|| match in_tree_order(boxes, a.node, b.node, &mut near) {
+                                _ if a.node == b.node => std::cmp::Ordering::Equal,
+                                true => std::cmp::Ordering::Less,
+                                false => std::cmp::Ordering::Greater,
+                            })
+                    });
+                }
+            }
+            let below = lifts.partition_point(|l| l.z < Some(0));
+            self.out.items.extend(lifts[..below].iter().map(|l| l.item));
             lifted + below
         } else {
             self.lifted.len()
@@ -268,17 +343,38 @@ impl Walk<'_> {
         } else {
             self.out.items.extend(self.flow.drain(flow..));
         }
-        // Positioned boxes with no `z-index` are drawn in tree order: an out-of-flow one is read after the in-flow
-        // children, but it may come before them (sorted stably, so those from inside one child keep their order).
-        self.positioned[positioned..].sort_by_key(|&(place, _)| place);
-        self.out
-            .items
-            .extend(self.positioned.drain(positioned..).map(|(_, item)| item));
-        if keeps {
+        // Then the boxes drawn over it that it holds, in tree order: those out of flow were read after the others, but may come
+        // before them.
+        if self.positioned.len() > positioned {
+            let mut held = &self.positioned[positioned..];
+            if holds == Holds::Nothing {
+                held = &held[..held.iter().position(|l| l.z.is_some()).unwrap_or(held.len())];
+            }
+            let count = held.len();
+            let (flowing, out) = held.split_at(held.partition_point(|l| !l.hoisted));
+            merge(boxes, flowing, out, &mut self.out.items);
+            self.positioned.drain(positioned..positioned + count);
+        }
+        if holds == Holds::All {
             self.out.items.extend(self.lifted[raised..].iter().map(|l| l.item));
             self.lifted.truncate(lifted);
         }
-        start..self.out.items.len() as u32
+        let end = self.out.items.len() as u32;
+        let Some(root) = root else { return start..end };
+        self.out.boxes[root].children = start..end;
+        self.out.items.push(Item::Box(root));
+        end..end + 1
+    }
+
+    /// Whether the boxes the page itself holds (those out of flow that nothing positioned is around) go among the
+    /// root element's, box `root` styled `style`, in the order they're in the tree: not when it clips what's in it.
+    fn root_holds_page(&self, root: crate::flow::NodeId, style: Option<&ComputedStyle>) -> bool {
+        let page = self.boxes.parent(root);
+        !self.boxes.out_of_flow(root)
+            && page.is_some_and(|p| self.boxes.kids_of(p).len() == 1 && !self.boxes.hoisted_of(p).is_empty())
+            && self.boxes.hoisted_of(root).is_empty()
+            && matches!(self.boxes.kind(root), Kind::Element(dom) if self.info[dom.index()].marker.is_none())
+            && style.is_some_and(|s| !s.clips())
     }
 
     /// Reads `node`, a child of the box whose border box is at `origin`, and what's under it into the result
@@ -585,30 +681,72 @@ pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
     (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
 }
 
-/// Where `child`, read under `node`, stands among `node`'s children (`kids`) in the tree: twice the index of the
-/// child that is it or holds it, plus one when it's inside that child, so that it follows the child's own box.
-/// It's looked for from `near` on, then before, and `near` is left where it was found.
-fn tree_place(
-    boxes: &Boxes,
-    node: crate::flow::NodeId,
-    kids: &[crate::flow::NodeId],
-    child: crate::flow::NodeId,
-    near: &mut usize,
-) -> u32 {
-    let mut at = child;
-    while let Some(parent) = boxes.parent(at)
-        && parent != node
-    {
-        at = parent;
+/// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
+/// where the last went, further each time, so a few among thousands compare with few of them.
+fn merge(boxes: &Boxes, a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {
+    let (mut done, mut near) = (0, 0);
+    for l in b {
+        let mut before = |k: usize| in_tree_order(boxes, a[k].node, l.node, &mut near);
+        // `a[done..lo]` go before it, and `a[hi]`, if there is one, after it.
+        let (mut lo, mut hi, mut step) = (done, done, 1);
+        while hi < a.len() && before(hi) {
+            lo = hi + 1;
+            hi = (hi + step).min(a.len());
+            step *= 2;
+        }
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if before(mid) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        out.extend(a[done..lo].iter().map(|l| l.item));
+        out.push(l.item);
+        done = lo;
     }
-    let from = (*near).min(kids.len());
-    let found = kids[from..]
-        .iter()
-        .position(|&k| k == at)
-        .map(|i| from + i)
-        .or_else(|| kids[..from].iter().position(|&k| k == at));
-    found.map_or(u32::MAX, |i| {
-        *near = i;
-        2 * i as u32 + u32::from(at != child)
+    out.extend(a[done..].iter().map(|l| l.item));
+}
+
+/// Whether box `a` comes before `b` in the tree, an ancestor before what's in it. Siblings are looked for
+/// around `near`, which is left where one was found: those compared in turn are mostly near each other.
+fn in_tree_order(boxes: &Boxes, a: crate::flow::NodeId, b: crate::flow::NodeId, near: &mut usize) -> bool {
+    let depth = |mut n| {
+        let mut depth = 0;
+        while let Some(p) = boxes.parent(n) {
+            (n, depth) = (p, depth + 1);
+        }
+        depth
+    };
+    let up = |n| boxes.parent(n).unwrap_or(n);
+    let (da, db) = (depth(a), depth(b));
+    let (mut x, mut y) = (a, b);
+    for _ in db..da {
+        x = up(x);
+    }
+    for _ in da..db {
+        y = up(y);
+    }
+    if x == y {
+        return da < db;
+    }
+    while boxes.parent(x) != boxes.parent(y) {
+        (x, y) = (up(x), up(y));
+    }
+    let kids = boxes.parent(x).map_or(&[][..], |p| boxes.kids_of(p));
+    let (Some(x), Some(y)) = (find_near(kids, x, *near), find_near(kids, y, *near)) else {
+        return true;
+    };
+    *near = x;
+    x < y
+}
+
+/// Where `k` is in `kids`, looked for from `near` out, both ways.
+fn find_near(kids: &[crate::flow::NodeId], k: crate::flow::NodeId, near: usize) -> Option<usize> {
+    let near = near.min(kids.len());
+    (0..kids.len().max(1)).find_map(|d| {
+        let at = |i: Option<usize>| i.filter(|&i| kids.get(i) == Some(&k));
+        at(near.checked_add(d)).or_else(|| at(near.checked_sub(d + 1)))
     })
 }
