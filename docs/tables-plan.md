@@ -33,7 +33,7 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 
 ## What fails, and why
 
-- About 57 `fixed-table-layout-003*` and 25 `table-anonymous-objects-*` tests have every box in its place, and differ
+- 52 `fixed-table-layout-003*` and 27 `table-anonymous-objects-*` tests have every box in its place, and differ
   from their references by a few pixels at the edges of letters. 13 of the 23 tests that passed before and don't now are
   these.
 - Shared borders are drawn over the cells' content (`collapsed-borders-painting-order-*`,
