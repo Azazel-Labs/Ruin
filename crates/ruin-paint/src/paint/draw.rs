@@ -638,9 +638,12 @@ impl<'a> Builder<'a> {
     /// in any element.)
     /// How far outside its box element `style` may draw: its outline, its outer shadows, its text's shadows, its
     /// border image's outset.
-    pub(crate) fn ink_outset(&self, style: &ComputedStyle) -> f32 {
+    pub(crate) fn ink_outset(&self, node: NodeId, style: &ComputedStyle) -> f32 {
         let outline = style.outline_style != BorderStyle::None;
-        let image = style.border_image.as_deref().filter(|b| b.shows());
+        let image = style
+            .border_image
+            .as_deref()
+            .filter(|b| b.shows() || self.track(node, Animatable::BorderImageSource).is_some());
         if !outline && image.is_none() && style.box_shadow.is_empty() && style.text_shadow.is_empty() {
             return 0.0;
         }
@@ -699,8 +702,7 @@ impl<'a> Builder<'a> {
                 let nodes = t.content.run_styles.iter().map(|r| r.node);
                 let by = nodes
                     .chain(t.content.spans.iter().map(|s| s.node))
-                    .filter_map(|n| self.styles.get(n))
-                    .map(|s| self.ink_outset(s))
+                    .filter_map(|n| Some(self.ink_outset(n, self.styles.get(n)?)))
                     .fold(0.0, f32::max);
                 grow(rect, by, &mut out);
             }
@@ -723,7 +725,7 @@ impl<'a> Builder<'a> {
                 }
                 grow(
                     b.rect,
-                    self.ink_outset(style).max(self.effect_reach(b.node, style)),
+                    self.ink_outset(b.node, style).max(self.effect_reach(b.node, style)),
                     &mut out,
                 );
                 if !clips {
@@ -1167,7 +1169,7 @@ impl<'a> Builder<'a> {
             });
         }
         let radius_end = self.cmds.len();
-        if self.border_image(style, ctx, shape.rect, border) {
+        if self.border_image(node, style, ctx, shape.rect, border) {
             return radius_end;
         }
         if border.iter().any(|&w| w > 0.0) {

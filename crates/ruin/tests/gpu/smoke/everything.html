@@ -661,6 +661,19 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="shaped"><i class="bevel" data-color="3 3 #00aa00; 12 12 #0000ff; 36 36 #00aa00"></i><i class="notch" data-color="13 13 #00aa00; 19 3 #0000ff; 27 27 #00aa00"><b></b></i><i class="squircle" data-color="1 1 #00aa00; 5 5 #0000ff; c #ffcc00"></i><i class="moved" data-color="8 8 #00aa00; 14 14 #0000ff; 32 8 #00aa00"></i></div>
 <div class="t" id="mixed"><i class="between" data-color="20 16 #005500; 90 16 #000080"></i><i class="faded" data-color="c #005580"></i><i class="lighter"><b data-color="c #00aaff"></b></i></div>
+<style>
+#placed { background: #00aa00; }
+#placed i { width: 40px; height: 32px; animation: 4s linear -2s paused both; background: #00aa00; }
+#placed .slid { background: linear-gradient(#0000ff, #0000ff) no-repeat #00aa00; background-size: 20px 100%; animation-name: slid; }
+#placed .sized { background: linear-gradient(#0000ff, #0000ff) no-repeat #00aa00; animation-name: sized; }
+#placed .masked { background: #0000ff; mask: linear-gradient(#000, #000) no-repeat; animation-name: masked; }
+#placed .framed { box-sizing: border-box; border: 8px solid #ff0000; border-image: none 1; animation-name: framed; }
+@keyframes slid { from { background-position: 0 0; } to { background-position: 200% 0; } }
+@keyframes sized { from { background-size: 0px 100%; } to { background-size: 40px 100%; } }
+@keyframes masked { from { mask-size: 10px 100%; mask-position: 0 0; } to { mask-size: 30px 100%; mask-position: 200% 0; } }
+@keyframes framed { from { border-image-source: linear-gradient(#0000aa, #0000aa); } to { border-image-source: linear-gradient(#0000ff, #0000ff); } }
+</style>
+<div class="t" id="placed"><i class="slid" data-color="10 16 #00aa00; 30 16 #0000ff"></i><i class="sized" data-color="10 16 #0000ff; 30 16 #00aa00"></i><i class="masked" data-color="10 16 #00aa00; 30 16 #0000ff"></i><i class="framed" data-color="4 16 #0000d5; 20 16 #00aa00"></i></div>
 <!-- shaped corners and moving backgrounds: end -->
 <!-- a checkbox takes no padding: start -->
 <style>

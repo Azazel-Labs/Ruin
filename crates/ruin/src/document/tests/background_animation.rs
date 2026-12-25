@@ -5,7 +5,7 @@ use super::*;
 use crate::image::Image;
 
 /// 40 by 30 boxes across the page, each with a style of its own, drawn over nothing at `time`.
-fn row(css: &str, styles: &[&str], images: &[(&str, &Arc<Image>)], time: f64) -> crate::paint::cpu::Image {
+pub(super) fn row(css: &str, styles: &[&str], images: &[(&str, &Arc<Image>)], time: f64) -> crate::paint::cpu::Image {
     let boxes: String = styles.iter().map(|s| format!("<p style=\"{s}\"></p>")).collect();
     let mut doc = Document::from_html(
         "row.html",
@@ -32,7 +32,7 @@ fn row(css: &str, styles: &[&str], images: &[(&str, &Arc<Image>)], time: f64) ->
 }
 
 /// What the box `k` along shows at `(x, y)` in it.
-fn at(image: &crate::paint::cpu::Image, k: usize, x: u32, y: u32) -> [u8; 4] {
+pub(super) fn at(image: &crate::paint::cpu::Image, k: usize, x: u32, y: u32) -> [u8; 4] {
     image.pixel(k as u32 * 40 + x, y)
 }
 

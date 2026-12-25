@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::paint::lottie::Playback;
+use crate::paint::{DECOR_IMAGES, MASK};
 
 impl Document {
     /// Sets the clock animations play by, in seconds from when they start. The next [`Document::update`]
@@ -67,7 +68,7 @@ impl Document {
         }
         if seconds != before {
             // Paint samples these and rewrites the box: a text stroke's width, where on its motion path a box is,
-            // its clip path and its background's images (an svg element's is painted again above).
+            // its clip path, its mask and its background's and border's images (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
             let boxed = |t: &Track| layout.is_some_and(|l| l.box_index(t.node).is_some());
             let shaped = |n: NodeId, p: Animatable| {
@@ -75,14 +76,16 @@ impl Document {
                 style.is_some_and(|s| crate::paint::samples_corners(s, &self.media, n, p))
             };
             let sampled = self.media.tracks.iter().filter(|t| match t.property {
-                Animatable::TextStrokeWidth | Animatable::BackgroundImage => true,
+                Animatable::TextStrokeWidth => true,
+                p if DECOR_IMAGES.contains(&p) => true,
                 Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => boxed(t),
+                p if MASK.contains(&p) => boxed(t),
                 // What a box with shaped corners draws, and the shapes.
                 p => shaped(t.node, p),
             });
             for t in sampled.filter(|t| t.at(before) != t.at(seconds)) {
                 // An inline element's background is drawn with its text, which is drawn again whole.
-                if t.property == Animatable::BackgroundImage && !boxed(t) || shaped(t.node, t.property) {
+                if DECOR_IMAGES.contains(&t.property) && !boxed(t) || shaped(t.node, t.property) {
                     self.repainted.push(t.node);
                 } else {
                     self.translated.push(t.node);

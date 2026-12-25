@@ -14,9 +14,9 @@ use std::borrow::Cow;
 struct Place<'a> {
     style: &'a ComputedStyle,
     ctx: &'a LengthCtx,
-    /// Which layer it is, and the area it's placed in.
-    k: usize,
+    /// The area it's placed in, and how it's tiled there.
     area: Rect,
+    tiling: Tiling<'a>,
     /// Where it shows, when that isn't the border box.
     clip: Option<RRect>,
     /// The border box, and what a fill of it covers.
@@ -46,11 +46,12 @@ impl Builder<'_> {
         [shape, fill]: [RRect; 2],
         now: Option<&ImagesValue>,
     ) {
+        let moved = self.background_moved(node);
         let place = |plan: &BgPlan<'_>, k: usize| Place {
             style,
             ctx,
-            k,
             area: plan.area(k),
+            tiling: Tiling::of_layer(style, k, &moved, plan.area(k)),
             clip: plan.clip(k),
             shape,
             fill,
@@ -88,6 +89,18 @@ impl Builder<'_> {
             [] | [_] => None,
             images => self.natural_between(place, images),
         };
+        self.faded(images, place.shape.rect, |b, image, share| {
+            b.bg_image(place, image, share, natural)
+        });
+    }
+
+    /// One image, or several faded across in `bounds`: `draw` draws one, as opaque as it's told.
+    pub(crate) fn faded(
+        &mut self,
+        images: &[LayerImage],
+        bounds: Rect,
+        mut draw: impl FnMut(&mut Self, &ImageValue, f32),
+    ) {
         let mut images: Vec<&LayerImage> = images.iter().collect();
         // Those that may let what's under them through first; the others keep their order.
         images.sort_by_key(|i| i.image.opaque());
@@ -95,26 +108,25 @@ impl Builder<'_> {
         let whole = images.iter().map(|i| i.weight).sum::<f32>() > 1.0 - 1e-4;
         match images[..] {
             [] => {}
-            [one] => self.bg_image(place, &one.image, one.weight, natural),
+            [one] => draw(self, &one.image, one.weight),
             _ if whole && clear <= 1 => {
                 let mut drawn = 0.0;
                 for i in &images {
                     drawn += i.weight;
                     let share = if drawn > 0.0 { i.weight / drawn } else { 0.0 };
-                    self.bg_image(place, &i.image, share, natural);
+                    draw(self, &i.image, share);
                 }
             }
             _ => {
-                // Bounded by the border box, a pixel more all round for its antialiased edge.
-                self.cmds
-                    .push(Cmd::PushClip(RRect::new(place.shape.rect, [0.0; 4]).outset(1.0)));
+                // A pixel more all round for its antialiased edge.
+                self.cmds.push(Cmd::PushClip(RRect::new(bounds, [0.0; 4]).outset(1.0)));
                 let blend = |blend| Cmd::PushLayer { opacity: 1.0, blend };
                 self.cmds.push(blend(BlendMode::Normal));
                 for (n, i) in images.iter().enumerate() {
                     if n > 0 {
                         self.cmds.push(blend(BlendMode::PlusLighter));
                     }
-                    self.bg_image(place, &i.image, i.weight, natural);
+                    draw(self, &i.image, i.weight);
                     if n > 0 {
                         self.cmds.push(Cmd::PopLayer);
                     }
@@ -166,14 +178,14 @@ impl Builder<'_> {
         let &Place {
             style,
             ctx,
-            k,
             area,
+            ref tiling,
             clip,
             shape,
             fill,
             plain,
         } = place;
-        let Some((rect, tile)) = layer_tile(style, k, area, ctx, natural) else {
+        let Some((rect, tile)) = tiling.place(area, ctx, natural) else {
             return;
         };
         // Under a border that hides what's under it, the fill stops inside it ([`Builder::edge_shapes`]).
@@ -196,14 +208,12 @@ impl Builder<'_> {
     /// The image `src` names, if it's loaded; `natural` is the size it's drawn at instead of its own while another
     /// takes its place.
     fn bg_url(&mut self, place: &Place<'_>, src: &str, natural: Option<(f32, f32)>) {
-        let Place {
-            style, ctx, k, area, ..
-        } = *place;
+        let &Place { style, ctx, area, .. } = place;
         let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
             return;
         };
         let natural = natural.or_else(|| sprite.natural_size_in((area.w, area.h)));
-        let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
+        let Some((_, tile)) = place.tiling.place(area, ctx, natural) else {
             return;
         };
         let shape = place.clip.unwrap_or(place.shape);

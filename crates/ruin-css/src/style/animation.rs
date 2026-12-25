@@ -652,7 +652,7 @@ mod tests {
     use super::*;
     use crate::dom::{Atoms, Diagnostic, SourceId};
     use crate::style::sheet::{Origin, parse_sheet};
-    use crate::style::transition::StepPosition;
+    use crate::style::transition::{Animatable, StepPosition};
     use crate::style::values::Color;
 
     fn sheet(css: &str) -> (crate::style::StyleSheet, Vec<Diagnostic>) {
@@ -685,6 +685,34 @@ mod tests {
         let (_, diags) = sheet("@keyframes { to { opacity: 0 } } @keyframes x { 120% { opacity: 0 } }");
         let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
         assert_eq!(codes, ["expected-keyframes-name", "bad-keyframe-selector"]);
+    }
+
+    /// A shorthand keeps what animates of it, and says what doesn't.
+    #[test]
+    fn a_keyframe_keeps_the_animated_parts_of_a_shorthand() {
+        for (css, kept, said) in [
+            (
+                "background: linear-gradient(red, blue) right 2px top / 10px",
+                5,
+                "of `background`, a keyframe sets only the color",
+            ),
+            (
+                "mask: linear-gradient(red, blue) 0 0 / 10px",
+                3,
+                "of `mask`, a keyframe sets only the image",
+            ),
+            (
+                "border-image: linear-gradient(red, blue) 1",
+                1,
+                "of `border-image`, a keyframe sets only the source",
+            ),
+        ] {
+            let (s, diags) = sheet(&format!("@keyframes k {{ to {{ {css} }} }}"));
+            let set = |p: &Animatable| s.keyframes[0].frames[0].declarations.iter().any(|d| p.set_by(&d.decl));
+            assert_eq!(Animatable::ALL.iter().filter(|p| set(p)).count(), kept, "{css}");
+            assert_eq!(diags.len(), 1, "{diags:?}");
+            assert!(diags[0].message.starts_with(said), "{}", diags[0].message);
+        }
     }
 
     #[test]

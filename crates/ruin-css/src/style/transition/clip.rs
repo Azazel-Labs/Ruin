@@ -86,20 +86,27 @@ impl ClipLength {
     }
 
     /// Pixels, with percentages of `basis`.
-    pub(super) fn resolve(&self, basis: f32) -> f32 {
-        // Its functions have no units but pixels and percentages left.
-        let ctx = || LengthCtx {
-            font_size: 0.0,
-            line_height: 0.0,
-            root_font_size: Root::default().font_size,
-            root_line_height: 0.0,
-            viewport: (0.0, 0.0),
-            container: (0.0, 0.0),
-            units: FontUnits::DEFAULT,
-            root_units: FontUnits::DEFAULT,
-        };
-        let functions: f32 = self.functions.iter().map(|&(w, l)| w * l.resolve(basis, &ctx())).sum();
+    pub fn resolve(&self, basis: f32) -> f32 {
+        let functions: f32 = self
+            .functions
+            .iter()
+            .map(|&(w, l)| w * l.resolve(basis, &unitless()))
+            .sum();
         self.px + self.fraction * basis + functions
+    }
+}
+
+/// What lengths with no units but pixels and percentages left resolve in.
+pub(super) fn unitless() -> LengthCtx {
+    LengthCtx {
+        font_size: 0.0,
+        line_height: 0.0,
+        root_font_size: Root::default().font_size,
+        root_line_height: 0.0,
+        viewport: (0.0, 0.0),
+        container: (0.0, 0.0),
+        units: FontUnits::DEFAULT,
+        root_units: FontUnits::DEFAULT,
     }
 }
 

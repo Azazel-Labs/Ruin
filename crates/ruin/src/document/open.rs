@@ -565,11 +565,9 @@ impl Document {
         let nodes = self.tree.descendants(self.tree.root()).filter(|&n| shows(n));
         self.repainted.extend(nodes);
         // Those on their way from it or to it, or that a keyframe shows it in.
-        let tracks = self
-            .media
-            .tracks
-            .iter()
-            .filter(|t| t.property == Animatable::BackgroundImage && t.shows_image(names));
+        let tracks = self.media.tracks.iter().filter(|t| {
+            matches!(t.property, Animatable::BackgroundImage | Animatable::BorderImageSource) && t.shows_image(names)
+        });
         self.repainted.extend(tracks.map(|t| t.node));
         // Markers can change between text and image, or change natural size. Re-enter generated
         // content through the normal style/layout path, including images that were missing before.

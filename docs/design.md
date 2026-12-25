@@ -2137,8 +2137,9 @@ test.
 
 **Background images move from one to the next.** `background-image` transitions and animates by the [CSS Images 4
 interpolation draft](https://drafts.csswg.org/css-images-4/#interpolating-gradients), further than browsers go: Chrome 159
-switches from one gradient to the next halfway, in keyframes alone. `transition: background` moves the color and the
-images; in a keyframe the `background` shorthand sets those two, with a warning for its other parts.
+switches from one gradient to the next halfway, in keyframes alone. `transition: background` moves the color, the
+images, their positions and their sizes; in a keyframe the `background` shorthand sets those, with a warning for its other
+parts.
 
 - Layers pair up from the top. Two gradients of one function, both repeating or neither, mixed in one color space and
   with as many stops, mix part by part: angle, center, radii, stops' places and colors. A repeating one is repeated to as
@@ -2154,6 +2155,17 @@ track at the clock's time and resolves them against each layer's tile. A clock t
 its few. Where all images but one are opaque, a cross-fade is those images drawn over each other, each with the opacity
 that gives it its share; otherwise it's an isolated layer that adds them, `BlendMode::PlusLighter`, which is
 `mix-blend-mode: plus-lighter` as well.
+
+`border-image-source` and a gradient `mask-image` move the same way, with one difference: from or to `none`, or an svg
+`mask`'s `url(#id)`, they switch halfway, in transitions only with `allow-discrete`. A border image's other properties
+stay the element's own. An animated mask rewrites what masks alone; one that comes or goes, or draws another number of
+commands, is a new list.
+
+`background-position-x` and `-y`, `background-size`, `mask-position` and `mask-size` go as they do in browsers: two lists
+are repeated until they end together (64 entries at most, past which they switch), and each place or size stays a sum of
+pixels and parts of the box until paint has the layer's area (`ruin::style::transition::tiles`). `auto`, `cover` and
+`contain` switch halfway, in transitions only with `allow-discrete`. Paint samples these too: a tick rewrites the layer's
+fill, with no layout and nothing uploaded but its record.
 
 **Text fill.** `-webkit-text-fill-color` sets HTML text's foreground independently of `color`. It is inherited,
 with `currentColor` (the initial value) resolved against each element's own color. Generated content,
@@ -2270,7 +2282,8 @@ canvas (the root's or body's) changes at once. Instances can name up to
 **What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
 `border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`, `border-radius`, `offset-distance`,
-`offset-rotate`, `clip-path`, `corner-shape` and `background-image`.
+`offset-rotate`, `clip-path`, `corner-shape`, `background-image`, `background-position`, `background-size`, `mask-image`,
+`mask-position`, `mask-size` and `border-image-source`.
 Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
 `padding-*`, `row-gap`, `column-gap`, `flex-basis`, `flex-grow` and `flex-shrink`, with their shorthands and logical
 names, and `font-size` (below). `transition` or a keyframe on any other property (`letter-spacing`, …), or one not built yet,
@@ -2735,7 +2748,7 @@ incremental path must match a fresh frame.
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
-| G18 | Partial | Shadow, radius, corner shape, filter/backdrop-filter, `background-image` and generated-content animations work. `mask-image`, `border-image-source` and `list-style-image` don't animate. Layout animation/FLIP is still a proposal. |
+| G18 | Partial | Shadow, radius, corner shape, filter/backdrop-filter, `background-image`, its position and size, `mask-image`, its position and size, `border-image-source` and generated-content animations work. `list-style-image` doesn't animate. Layout animation/FLIP is still a proposal. |
 | G19 | Done | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `transform-style: preserve-3d` shares one 3D space: planes sorted back to front by a BSP tree, cut where they cross, each drawn directly through its projection, hit in the same order. No equal-cost-to-2D guarantee: a change inside a scene sorts and draws that scene again (a patch, the rest of the page untouched). |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
@@ -3319,8 +3332,9 @@ differences, not a claim of complete browser compatibility. The
   beyond loops, wiggle and time, 3D, blend modes, layer styles, strokes of merged paths and twist are incomplete
   and diagnosed. The reader covers every object type and property of Lottie 1.0.1 (a test measures it).
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
-  `background-image` moves between gradients, where browsers switch, but `mask-image`, `border-image-source` and
-  `list-style-image` don't animate, and `animation-composition: add` replaces images, as in browsers. Layout properties animate by laying out again each frame they
+  `background-image` moves between gradients, where browsers switch, and `mask-image` and `border-image-source` do too.
+  `list-style-image`, `background-repeat` and the like, and the rest of a border image and a mask don't animate.
+  `animation-composition: add` replaces images, as in browsers. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and
   `letter-spacing` and other inherited text metrics don't animate. In `transition-property`,
   the inline-side logical names (`padding-inline-start`, `margin-inline-end`, `inset-inline-start`, …) select both

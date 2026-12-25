@@ -100,3 +100,39 @@ fn moving_backgrounds_match_the_cpu() {
         <div id="glass"></div><div id="gone"></div><div id="layers"></div><div id="lighter"></div></body></html>"#,
     );
 }
+
+#[test]
+fn moving_places_masks_and_border_images_match_the_cpu() {
+    assert_ticks_match(
+        "moving-places",
+        r#"<html><head><style>
+        body { margin: 0; background: #eee; display: flex; flex-wrap: wrap }
+        div { width: 80px; height: 50px; margin: 10px; box-sizing: border-box; animation: 1s linear infinite alternate;
+              background: linear-gradient(90deg, #fa3, #38c) }
+        #slide { background-size: 17px 11px; border-radius: 12px; animation-name: slide }
+        #grow { background-size: 20px 20px; animation-name: grow; transform: rotate(8deg) }
+        #sweep { mask: linear-gradient(90deg, transparent, #000, transparent) 0 0 / 40px no-repeat; animation-name: sweep }
+        #open { mask: radial-gradient(#000 60%, transparent 61%) 50% 50% no-repeat; animation-name: open }
+        #wipe { animation-name: wipe }
+        #soft { animation-name: soft }
+        #ring { border: 8px solid; border-image: linear-gradient(red, blue) 1; animation-name: ring }
+        #fade { border: 8px solid; border-image: linear-gradient(red, blue) 1 / 1 / 3px; animation-name: fade }
+        #late { border: 8px solid #333; border-image: none 1; animation-name: late }
+        @keyframes slide { from { background-position: 0 0 } to { background-position: 100% 30px } }
+        @keyframes grow { from { background-size: 4px 9px } to { background-size: 60px 100% } }
+        @keyframes sweep { from { mask-position: -40px 0 } to { mask-position: 80px 0 } }
+        @keyframes open { from { mask-size: 0px 0px } to { mask-size: 100% 100% } }
+        @keyframes wipe { from { mask-image: linear-gradient(90deg, #000, transparent 1px) }
+                          to { mask-image: linear-gradient(90deg, #000 90%, transparent) } }
+        @keyframes soft { from { mask-image: linear-gradient(#000a, transparent) }
+                          to { mask-image: radial-gradient(#000, #0002) } }
+        @keyframes ring { from { border-image-source: linear-gradient(0deg, red, blue) }
+                          to { border-image-source: linear-gradient(200deg, lime, blue 60%) } }
+        @keyframes fade { from { border-image-source: linear-gradient(#f008, #00f8) }
+                          to { border-image-source: conic-gradient(#0f08, #000, #0f08) } }
+        @keyframes late { from { border-image-source: none } to { border-image-source: radial-gradient(red, blue) } }
+        </style></head><body><div id="slide"></div><div id="grow"></div><div id="sweep">text</div><div id="open"></div>
+        <div id="wipe"></div><div id="soft">text</div><div id="ring"></div><div id="fade"></div><div id="late"></div>
+        </body></html>"#,
+    );
+}
