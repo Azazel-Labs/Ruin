@@ -29,7 +29,7 @@ test('every upstream feature survives the merge, including missing and duplicate
   const repeats = rows.filter(r => r.kind === 'function' && r.name === 'repeat()');
   assert.equal(repeats.length, 2);
   assert.deepEqual(repeats.map(r => r.status).sort(), ['missing', 'subset']);
-  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@font-palette-values' && r.name === 'font-family').status, 'missing');
+  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@font-face' && r.name === 'font-size').status, 'missing');
 });
 
 test('selectors, units, extensions and semantics have independent status', () => {
@@ -126,7 +126,7 @@ test('rows say whether every browser ships them, and the gaps can be narrowed to
   assert.match(shipsText(find('property', 'width')).label, /^In every browser since \d{4}$/);
   assert.match(shipsText(find('property', 'text-fit')).versions, /Chrome \d+/);
   const modern = filterCompatibility(rows, {status: 'gaps', ships: 'everywhere'});
-  assert(modern.some(r => r.kind === 'at-rule' && r.name === '@font-feature-values'));
+  assert(modern.some(r => r.kind === 'at-rule' && r.name === '@page'));
   assert(!modern.some(r => r.kind === 'at-rule' && r.name === '@font-face'));
   assert(!modern.some(r => r.kind === 'at-rule' && r.name === '@container'));
   assert(!modern.some(r => r.kind === 'selector' && r.name === ':has()'));
@@ -206,7 +206,7 @@ test('named counter rules expose implemented descriptors and retain their gaps',
   }
   assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'pad').status, 'planned');
   assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'speak-as').status, 'missing');
-  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@font-palette-values' && r.name === 'font-family').status, 'missing');
+  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@font-face' && r.name === 'font-size').status, 'missing');
 });
 
 test('predefined counter coverage lists its standard version and browser differences', () => {

@@ -300,7 +300,7 @@ fn emoji_page(style: &str, text: &str) -> Document {
     );
     let mut doc = Document::from_html("emoji.html", &html);
     doc.load_fonts_with(|_| Ok(EMOJI_FONT.to_vec()));
-    doc.add_fallback_font(&crate::text::FallbackFont::new(PLAIN_FONT.to_vec()));
+    doc.add_fallback_font(&FallbackFont::new(PLAIN_FONT.to_vec()));
     doc
 }
 
