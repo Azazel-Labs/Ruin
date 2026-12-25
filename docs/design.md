@@ -3130,8 +3130,9 @@ differences, not a claim of complete browser compatibility. The
   with a warning. A call that leaves out an argument with no default is invalid, as the standard's tests have it, where
   the draft's newest text gives the parameter no value.
 - **`attr()`:** names are matched in lowercase, without namespaces, and `type(<image>)`, `type(<url>)` and transform types
-  are errors. Ruin refuses a URL that an attribute gives or chooses in the value itself, but doesn't follow an attribute's
-  value through a transition or an animation, or into an `if()` that tests a custom property holding it.
+  are errors. No URL is given or chosen by an attribute's value, through custom properties, transitions and animations too.
+  What a value changes the size of isn't followed, as in the standard: a length in `em` where an attribute set the
+  font's size, or an answer from `@container`.
 - **`revert-rule`:** one that meets a `revert-layer` of the layer it uncovers falls to what's under both, where the
   standard's tentative tests have a cycle and the property unset.
 - **`@scope`:** `@import ... scope()` isn't supported. In one that's nested in a style rule, `@keyframes` and the like

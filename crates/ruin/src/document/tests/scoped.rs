@@ -284,3 +284,113 @@ p, #box::before { animation: 1s linear 0s both paused; animation-delay: -1s; hei
     let lints: Vec<_> = d.lints().iter().map(|d| d.code).collect();
     assert_eq!(lints, ["undefined-function"]);
 }
+
+/// A number that an attribute gave is known as one while it's animated or in transition, by the element and by what
+/// inherits it, so that no URL is chosen by it on the way. (As web-platform-tests' `attr-security-animation` and
+/// `-transition-*`.)
+#[test]
+fn an_attribute_in_motion_chooses_no_url() {
+    let page = |css: &str| {
+        let d = Document::from_html(
+            "told.html",
+            &format!(
+                r##"<style>
+@property --n {{ syntax: "<number>"; inherits: true; initial-value: 0 }}
+@property --o {{ syntax: "<number>"; inherits: false; initial-value: 0 }}
+#a, #b {{ height: 9px; background-image: if(style(--n > 1): url(a.png); style(--u: 5): url(a.png); else: none) }}
+{css}
+</style><div id="a" data-n="40"><div id="b"></div></div>"##
+            ),
+        );
+        d
+    };
+    let drawn = |d: &Document| {
+        ["a", "b"].map(|n| {
+            d.current()
+                .unwrap()
+                .styles
+                .get(id(d, n))
+                .unwrap()
+                .background_image
+                .is_some()
+        })
+    };
+    for (allowed, css) in [
+        (
+            false,
+            "@keyframes k { from { --n: attr(data-n number) } to { --n: 100 } } #a { animation: k 10s linear }",
+        ),
+        (
+            false,
+            "@keyframes k { from { --n: 2 } to { --n: attr(data-n number) } } #a { animation: k 10s linear }",
+        ),
+        (
+            false,
+            "@keyframes k { from { --n: 2 } } #a { --n: attr(data-n number); animation: k 10s linear }",
+        ),
+        (
+            false,
+            "@keyframes k { to { --n: 2 } } #a { --n: attr(data-n number); animation: k 10s linear }",
+        ),
+        (
+            false,
+            "@keyframes k { from, to { --n: var(--o) } } #a { --o: attr(data-n number); animation: k 10s linear }",
+        ),
+        (
+            false,
+            "@keyframes k { from, to { --n: calc(var(--v) + 1) } } #a { --v: attr(data-n number); animation: k 10s linear }",
+        ),
+        (
+            false,
+            "@keyframes k { from, to { --u: if(style(--v: 40): 5; else: 6) } } #a { --v: attr(data-n number); animation: k 10s linear }",
+        ),
+        (
+            true,
+            "@keyframes k { from { --n: 2 } to { --n: 100 } } #a { animation: k 10s linear }",
+        ),
+        (
+            true,
+            "@keyframes k { from, to { --u: 5 } } #a { --o: attr(data-n number); animation: k 10s linear }",
+        ),
+    ] {
+        let mut d = page(css);
+        for t in 0..3 {
+            step(&mut d, |d| d.set_time(f64::from(t) * 3.0 + 0.5));
+            assert_eq!(drawn(&d), [allowed; 2], "{css} at {t}");
+        }
+    }
+    // Into an attribute's value, out of one, and to one that comes to the same number.
+    let still = "#a { transition: --n 10s linear } ";
+    for (css, before, during, after) in [
+        ("#a { --n: 5 } #a.go { --n: attr(data-n number) }", true, false, false),
+        ("#a { --n: attr(data-n number) } #a.go { --n: 5 }", false, false, true),
+        ("#a { --n: 40 } #a.go { --n: attr(data-n number) }", true, false, false),
+        ("#a { --n: 5 } #a.go { --n: 40 }", true, true, true),
+    ] {
+        let mut d = page(&format!("{still}{css}"));
+        step(&mut d, |d| d.set_time(0.5));
+        assert_eq!(drawn(&d), [before; 2], "{css}, before");
+        step(&mut d, |d| {
+            let a = id(d, "a");
+            d.set_class(a, "go", true);
+        });
+        assert_eq!(drawn(&d), [during; 2], "{css}, at its start");
+        for (t, expected) in [(1.0, during), (6.0, during), (20.0, after), (21.0, after)] {
+            step(&mut d, |d| d.set_time(t));
+            assert_eq!(drawn(&d), [expected; 2], "{css} at {t}");
+        }
+    }
+    // Turned around on the way, the attribute's part in where it is stays known.
+    let mut d = page(&format!("{still}#a {{ --n: 5 }} #a.go {{ --n: attr(data-n number) }}"));
+    step(&mut d, |d| d.set_time(0.5));
+    for (t, go) in [(1.0, true), (4.0, false)] {
+        step(&mut d, |d| {
+            d.set_time(t);
+            let a = id(d, "a");
+            d.set_class(a, "go", go);
+        });
+        assert_eq!(drawn(&d), [false; 2], "at {t}");
+    }
+    step(&mut d, |d| d.set_time(30.0));
+    assert_eq!(drawn(&d), [true; 2]);
+}

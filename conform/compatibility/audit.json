@@ -402,7 +402,7 @@
         "attr()"
       ],
       "status": "subset",
-      "note": "In any property: a string, number, every unit and type() of the syntaxes @property takes, with a fallback, for pseudo-elements from their element. A value an attribute gave or chose can't hold a URL. type(<image>), type(<url>) and transforms are errors. Attribute names are matched in lowercase and have no namespaces. That a value came from an attribute isn't followed through a transition or animation, or into an if() that tests a custom property. Not supported in @position-try, which warns.",
+      "note": "In any property: a string, number, every unit and type() of the syntaxes @property takes, with a fallback, for pseudo-elements from their element. A value an attribute gave or chose can't hold a URL. type(<image>), type(<url>) and transforms are errors. Attribute names are matched in lowercase and have no namespaces. That holds through custom properties, transitions, animations and if(). Not supported in @position-try, which warns.",
       "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
     },
     {

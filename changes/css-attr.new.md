@@ -1,1 +1,1 @@
-**`attr()` works in every property.** `width: attr(data-size px, 10px)` reads an attribute as a length, with a fallback; `number`, any unit and `type(<color>)` work too, and `@property` takes `<string>`. A URL can't come from an attribute.
+**`attr()` works in every property.** `width: attr(data-size px, 10px)` reads an attribute as a length, with a fallback; `number`, any unit and `type(<color>)` work too, and `@property` takes `<string>`. An attribute never gives a URL or chooses one, through variables and animations too, so a page can't tell what it says to a server.

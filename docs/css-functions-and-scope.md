@@ -48,7 +48,9 @@ All of the functions work in `@keyframes` too, with the values of the element th
   as nesting is flattened, and matching tries it against each root the element is in. An element's roots are found
   once and remembered while its rules are matched. A sheet with no `@scope` skips all of it.
 - **An attribute can't give or choose a URL,** as the standard has it, so a page can't tell an attribute's value to a server. The
-  evaluator remembers that a value came from one until the declaration is done.
+  value itself says that it came from one, in a comment before it that no parser sees (`style::told`). So a custom property
+  has it, and so do what inherits it, what a transition or an animation passes through, and what an `if()` chooses by it. A
+  page with no `attr()` pays nothing for it.
 - **`@container` in a function is asked when it's called,** of the containers the last layout had, as rules in one are.
   A page with such a function lays out and styles again when an answer changes, as one with `@container` rules does.
 - **Keyframes are worked out for each element that plays them,** as its animation starts and when anything is styled again.
@@ -68,7 +70,7 @@ styles the same pages. At the revision in `conform/wpt/revision.txt`:
 | | Pass | Of those that read a style Ruin has |
 |---|---|---|
 | `css-mixins/functions`, `css-values/if-*` and `inherit-*` | 481 | 490 |
-| `css-values/attr-*` | 261 | 294 |
+| `css-values/attr-*` | 272 | 294 |
 | `css-cascade/scope-*` and `at-scope-*` | 181 | 195 |
 | `css-cascade/revert-rule-*` | 17 | 24 |
 
@@ -82,8 +84,8 @@ What fails:
 
 - **Functions and `if()`:** `display: table-cell` in `supports()`, as Ruin has no tables (5), `revert-layer` and
   `revert-rule` as a function's result (2), a `style()` container query (1), and a rule deleted by CSSOM (1).
-- **`attr()`:** an attribute's value followed through transitions, animations and `@starting-style` (about 13), units of
-  the font's own sizes, which the runner has no fonts for, and `type(<image>)` and `type(<url>)`.
+- **`attr()`:** units of the font's own sizes, which the runner has no fonts for, `type(<image>)`, `type(<url>)` and
+  transforms, and reading an animated value, as the runner has no clock. In none does an attribute give or choose a URL.
 - **`@scope`:** `@import ... scope()` and `@starting-style`, which Ruin doesn't have at all, and what the runner can't do
   (`<link>`, constructed sheets, animations).
 - **`revert-rule`:** a cycle with `revert-layer` (2, in a tentative test), and rules in a shadow tree (5).
@@ -98,7 +100,7 @@ in rules and in keyframes (`document/tests/scoped.rs`); and the smoke test has a
 
 - None of the functions work in `@position-try`: a warning says so.
 - `style()` queries in `@container`, in functions or out. `if(style())` does what they'd do for the element itself.
-- An attribute's value isn't followed through a transition or an animation, so one can still choose a URL that way.
+
 - `scope()` on `@import`, as Ruin has no `@import`.
 
 - The inspector points at a rule's place in its sheet, but doesn't say which `@scope` it's in, or that a nearer root won.
@@ -130,8 +132,6 @@ what it does today. If that shows up, both kinds of sheet would gain from keepin
    then `@scope`, `random()`, `attr()`, `revert-rule`, `random-item()` and keyframes. Each stands by itself. The notes in `changes/` are written.
 2. **Join it with compiled sheets,** whichever lands second: the types above, and the round trip that branch does for every
    sheet the tests parse covers them.
-3. **Follow an attribute through transitions, animations and custom properties,** before `attr()` lands if pages Ruin opens
-   may be someone else's: a mark on the custom property that has it, kept as it's sampled.
-4. **`style()` in `@container`,** which has no use of its own yet but shares its tests with `if()`'s.
-5. **The inspector says which `@scope` a rule is in,** and which branch of an `if()` was taken.
-6. **A host's seed for `random()` and `random-item()`,** for new numbers each time a page opens.
+3. **`style()` in `@container`,** which has no use of its own yet but shares its tests with `if()`'s.
+4. **The inspector says which `@scope` a rule is in,** and which branch of an `if()` was taken.
+5. **A host's seed for `random()` and `random-item()`,** for new numbers each time a page opens.
