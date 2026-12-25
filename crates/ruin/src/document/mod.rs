@@ -106,6 +106,7 @@ mod containers;
 mod controls;
 mod cues;
 mod define;
+mod deltas;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};
 mod density;
 mod discrete;

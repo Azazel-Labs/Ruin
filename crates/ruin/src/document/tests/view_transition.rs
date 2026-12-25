@@ -31,16 +31,6 @@ fn at(image: &Image, x: u32, y: u32) -> [u8; 4] {
     image.pixels[i..i + 4].try_into().unwrap()
 }
 
-fn dump(i: &Image, n: &str) {
-    if std::env::var_os("DUMP").is_some() {
-        std::fs::write(
-            format!("/tmp/{n}.raw"),
-            [&i.width.to_le_bytes()[..], &i.height.to_le_bytes()[..], &i.pixels].concat(),
-        )
-        .unwrap();
-    }
-}
-
 /// How far apart two pictures are at most, in 255ths.
 fn apart(a: &Image, b: &Image) -> u8 {
     // As much of them as both have: a page may be longer than it was.
@@ -73,14 +63,11 @@ fn a_page_fades_into_what_it_becomes() {
         "{:?}",
         doc.diagnostics()
     );
-    dump(&before, "before");
-    dump(&pixels(&mut doc), "start");
     // It starts as the page was, and the page is what it is already.
     assert!(apart(&pixels(&mut doc), &before) <= 1);
     assert_eq!(doc.hit_test(350.0, 20.0), Some(id(&doc, "a")));
     step(&mut doc, |d| d.set_time(0.5));
     let half = pixels(&mut doc);
-    dump(&half, "half");
     // Half the blue there was over half the white there is, with no dip between them.
     assert_eq!(
         at(&half, 50, 20),
@@ -97,7 +84,6 @@ fn a_page_fades_into_what_it_becomes() {
             .count(),
         0
     );
-    dump(&pixels(&mut doc), "live");
     let mut fresh = page(
         "",
         "<div class='t' style='background: #c22; margin-left: 300px'></div><p>After</p>",
@@ -294,7 +280,6 @@ fn only_what_is_named_goes_when_the_page_is_not() {
         .count();
     assert_eq!(moving, 2);
     // The page is what it is at once.
-    dump(&pixels(&mut doc), "live");
     let mut fresh = page("", "<div class='t'></div><div class='t'></div><p>Two</p>");
     assert_eq!(apart(&pixels(&mut doc), &pixels(&mut fresh)), 0);
 }

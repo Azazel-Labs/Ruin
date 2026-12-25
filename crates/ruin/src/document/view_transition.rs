@@ -27,6 +27,13 @@ pub(crate) enum Key {
     Element(NodeId),
 }
 
+/// An element with a name, and the classes its boxes in a transition are known by.
+struct Named {
+    key: Key,
+    node: NodeId,
+    classes: Arc<[Arc<str>]>,
+}
+
 /// Something as it was.
 pub(crate) struct Was {
     key: Key,
@@ -112,15 +119,15 @@ impl Document {
         let (frame, index) = self.current.as_ref()?;
         let list = &frame.display_list;
         // What a running transition shows goes on from there, its pictures as they're drawn.
-        let mut found: Vec<(Key, Arc<[Arc<str>]>, NodeId)> = Vec::new();
-        for (key, node, classes) in self.views_named() {
-            let running = match &self.view_transition {
-                Some(View::Running { groups, .. }) => groups.iter().find(|g| g.key == key).map(|g| g.node),
-                _ => None,
-            };
-            found.push((key, classes, running.unwrap_or(node)));
+        let mut found = self.views_named();
+        if let Some(View::Running { groups, .. }) = &self.view_transition {
+            for f in &mut found {
+                if let Some(g) = groups.iter().find(|g| g.key == f.key) {
+                    f.node = g.node;
+                }
+            }
         }
-        let nodes: Vec<NodeId> = found.iter().map(|f| f.2).collect();
+        let nodes: Vec<NodeId> = found.iter().map(|f| f.node).collect();
         let mut out = Vec::new();
         if let Some(key) = self.page_view() {
             let rect = self.page_rect();
@@ -132,7 +139,7 @@ impl Document {
                 picture: Arc::new(whole.over(list.canvas, rect)),
             });
         }
-        for (key, classes, node) in found {
+        for Named { key, node, classes } in found {
             let Some(mut rect) = self.view_rect(node) else {
                 continue;
             };
@@ -170,8 +177,8 @@ impl Document {
     }
 
     /// The elements that are named and drawn, but the root, in the order they're painted. One of two with a name.
-    fn views_named(&self) -> Vec<(Key, NodeId, Arc<[Arc<str>]>)> {
-        let mut out: Vec<(Key, NodeId, Arc<[Arc<str>]>)> = Vec::new();
+    fn views_named(&self) -> Vec<Named> {
+        let mut out: Vec<Named> = Vec::new();
         let Some((frame, index)) = &self.current else {
             return out;
         };
@@ -185,10 +192,14 @@ impl Document {
                 ViewName::Element => Key::Element(b.node),
                 ViewName::Named(n) => Key::Name(n.clone()),
             };
-            if Some(b.node) == root || !index.draws(i) || out.iter().any(|(k, ..)| *k == key) {
+            if Some(b.node) == root || !index.draws(i) || out.iter().any(|n| n.key == key) {
                 continue;
             }
-            out.push((key, b.node, names.classes.clone()));
+            out.push(Named {
+                key,
+                node: b.node,
+                classes: names.classes.clone(),
+            });
         }
         out
     }
@@ -264,7 +275,7 @@ impl Document {
             let r = self.page_rect();
             now.push((key, Arc::from([]), None, Rect::new(0.0, 0.0, r.w, r.h)));
         }
-        for (key, node, classes) in self.views_named() {
+        for Named { key, node, classes } in self.views_named() {
             if let Some(rect) = self.view_rect(node) {
                 now.push((key, classes, Some(node), rect));
             }
