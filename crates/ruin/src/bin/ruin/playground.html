@@ -970,12 +970,15 @@ const draw = drawOnServer;
 // box over the field being typed into. A browser doesn't say whether a screen reader is on, so it's always there;
 // ?no-access leaves it out.
 const accessLayer = document.createElement("div");
+// Until it's a layer, it would lengthen the page.
+accessLayer.hidden = true;
 let mirror = null;
 async function startAccess() {
   if (BACKEND !== "wasm" || new URLSearchParams(location.search).has("no-access")) return;
   try {
     const { AccessMirror } = await import("./ruin_access.js");
     mirror = new AccessMirror(accessLayer, askedByReader);
+    accessLayer.hidden = false;
   } catch (e) {
     console.warn("screen readers can't read the page: ruin_access.js couldn't load:", e);
     return;

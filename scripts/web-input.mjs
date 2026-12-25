@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Uses the exported playground as people do, in headless Chrome, and fails when a tap, a swipe, a click, the wheel or
 // typing doesn't do what it should: once on a phone's screen with a finger, once more with Ruin in the page instead of
-// a worker, and once in a window with a mouse and a keyboard. Then it puts the tab away, takes from Ruin what a phone's
+// a worker, and twice in a window with a mouse and a keyboard, the second time with nothing for screen readers. Then it puts the tab away, takes from Ruin what a phone's
 // browser may take meanwhile (the GPU, the network, the frames, the worker), and brings it back. Ruin's own tests can't see what goes wrong between the
 // browser's events and Ruin's: an iPhone's touches, numbered below zero, that never got through; a fling of a page at its
 // end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it, and Pages before
@@ -204,7 +204,9 @@ async function open(whole, port, name, { phone, query = "" }) {
   const touch = (type, ...points) => call("Input.dispatchTouchEvent", { type, touchPoints: points });
   const touchAt = (timestamp, type, ...points) =>
     call("Input.dispatchTouchEvent", { type, touchPoints: points, timestamp });
-  const mouse = (type, p, more = {}) => call("Input.dispatchMouseEvent", { type, ...p, ...more });
+  // A mouse's press has a pressure of a half. One with none is a screen reader's, to the page (ruin::AccessMirror).
+  const mouse = (type, p, more = {}) =>
+    call("Input.dispatchMouseEvent", { type, ...p, ...(type === "mousePressed" && { force: 0.5 }), ...more });
   return {
     ...page, until,
     // A tap (a click, with a mouse) at a place in the pane, doing `held` before it lets go. A finger's tap is 80 ms by
@@ -551,6 +553,7 @@ try {
     ["a phone", { phone: true }, byFinger],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
     ["a window", { phone: false }, byMouse],
+    ["a window, without what screen readers read", { phone: false, query: "&no-access" }, byMouse],
     ["a phone", { phone: true }, putAway],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],
   ]) {
