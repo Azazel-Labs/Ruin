@@ -617,6 +617,18 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="touched"><p id="touch-word" style="margin: 4px">Marmalade</p><i data-color="c #00aa00"></i></div>
 <!-- touch selection: end -->
+
+<!-- text parts: start (smoke.rs highlights "found") -->
+<style>
+#parts p { margin: 0; color: #f00; line-height: 1; font-size: 16px; }
+#parts span { color: #222; }
+#parts .line::first-line { color: #0000ff; background: #ffcc00; font-size: 32px; }
+#parts .letter { height: 32px; }
+#parts .letter::first-letter { float: left; font-size: 32px; color: #0000ff; }
+::highlight(smoke) { color: #0000ff; background: #00aa00; }
+</style>
+<div class="t" id="parts"><p class="line" data-size="112 48" data-color="1 1 #ffcc00; 100 1 #ffffff">One<br><span>two</span></p><p class="letter" data-ink>A<span>fter</span></p><p id="found" data-color="1 1 #00aa00">found</p></div>
+<!-- text parts: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }

@@ -22,24 +22,24 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
-- **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **Tables:** `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`
 - **Forms:** `field-sizing`, `::file-selector-button`, `::placeholder`, `::checkmark`, `::picker-icon`, `::picker()`
-- **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Overflow:** `overflow-block`, `overflow-inline`, `scrollbar-gutter`
 - **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
+- **CSS 2:** `:first`, `:left`, `:right`
 - **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
+- **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
 - **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
@@ -67,7 +67,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Fonts:** `font-width` (Firefox and Safari)
 - **View transitions:** `view-transition-scope`
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
-- **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
 - **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
@@ -76,6 +75,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Images:** `object-view-box`, `type()`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
+- **Pseudo:** `::interest-button`
 - **Position:** `overlay`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Color hdr:** `dynamic-range-limit-mix()`
@@ -193,19 +193,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
 
-### Pseudo (10, 5 everywhere, 3 most, 1 half)
-
-- `::details-content`: selector, **everywhere**
-- `::first-letter`: selector, **everywhere**
-- `::first-line`: selector, **everywhere**
-- `::highlight()`: selector, **everywhere**
-- `::target-text`: selector, **everywhere**
-- `::grammar-error`: selector, **most** (not Firefox)
-- `::selection`: selector, **most** (in all four, not yet Baseline)
-- `::spelling-error`: selector, **most** (not Firefox)
-- `::interest-button`: selector, **half** (Chrome and Edge)
-- `::search-text`: selector
-
 ### Sizing (12, 5 everywhere, 0 most, 3 half)
 
 - `contain-intrinsic-block-size`: property, **everywhere**
@@ -282,14 +269,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:high-value`: selector
 - `:low-value`: selector
 - `:optimal-value`: selector
-
-### CSS 2 (5, 3 everywhere, 2 most, 0 half)
-
-- `:first`: selector, **everywhere**
-- `:first-letter`: selector, **everywhere**
-- `:first-line`: selector, **everywhere**
-- `:left`: selector, **most** (not Firefox)
-- `:right`: selector, **most** (not Firefox)
 
 ### Page (23, 3 everywhere, 1 most, 0 half)
 
@@ -395,6 +374,12 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
+### CSS 2 (3, 1 everywhere, 2 most, 0 half)
+
+- `:first`: selector, **everywhere**
+- `:left`: selector, **most** (not Firefox)
+- `:right`: selector, **most** (not Firefox)
+
 ### Images (8, 1 everywhere, 1 most, 2 half)
 
 - `image-set()`: function, **everywhere**
@@ -446,6 +431,12 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `word-space-transform`: property
 - `wrap-after`: property
 - `wrap-before`: property
+
+### Pseudo (3, 1 everywhere, 0 most, 1 half)
+
+- `::details-content`: selector, **everywhere**
+- `::interest-button`: selector, **half** (Chrome and Edge)
+- `::search-text`: selector
 
 ### Position (2, 1 everywhere, 0 most, 1 half)
 

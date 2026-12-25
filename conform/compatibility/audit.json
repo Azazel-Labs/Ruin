@@ -570,6 +570,63 @@
     {
       "kind": "selector",
       "names": [
+        "::selection"
+      ],
+      "status": "supported",
+      "note": "The selection in the page and in text fields, inherited through highlight inheritance. Several users' selections share the style.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::highlight()"
+      ],
+      "status": "supported",
+      "note": "Ranges the host names with Document::highlight, by priority (Document::highlight_over).",
+      "evidence": "crates/ruin/src/document/highlight.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::target-text"
+      ],
+      "status": "supported",
+      "note": "The text a #:~:text= fragment quotes, found by Document::follow_fragment.",
+      "evidence": "crates/ruin/src/document/fragment.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::spelling-error",
+        "::grammar-error"
+      ],
+      "status": "subset",
+      "note": "Ranges the host's checker marks with Document::mark_text; Ruin has no checker of its own.",
+      "evidence": "crates/ruin/src/document/highlight.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":first-letter",
+        "::first-letter"
+      ],
+      "status": "subset",
+      "note": "The first letter and the punctuation around it, in line or floated. Of nested blocks with rules, the innermost's applies alone.",
+      "evidence": "crates/ruin/src/document/tests/first_letter.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":first-line",
+        "::first-line"
+      ],
+      "status": "subset",
+      "note": "The first formatted line, broken in its own font. Of nested blocks with rules, the innermost's applies alone. Case mappings that change a letter's length are left as the block's.",
+      "evidence": "crates/ruin/src/document/tests/first_line.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         ">"
       ],
       "status": "subset",
@@ -1295,7 +1352,7 @@
         ":target"
       ],
       "status": "subset",
-      "note": "The host names the target element (Document::set_target, ruin_document_set_target), as a URL's fragment would; Ruin doesn't follow fragment links itself. Changing or removing the target restyles what its selectors reach.",
+      "note": "The host names the target element (Document::set_target, ruin_document_set_target), as a URL's fragment would; Document::follow_fragment finds it from a fragment, and the browser component follows links with it. Changing or removing the target restyles what its selectors reach.",
       "evidence": "crates/ruin/src/document/tree.rs"
     },
     {

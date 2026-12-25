@@ -78,7 +78,7 @@ impl FirstLine {
         }
         let first = ParagraphParams {
             metrics: self.metrics,
-            ..params.clone()
+            ..*params
         };
         let mut p = engine.layout_around(&self.line.text, &self.line.runs, &first, bands);
         let end = p.lines.get(1).map_or(self.rest.text.len(), |l| l.range.start);
@@ -131,7 +131,7 @@ impl FirstLine {
                 ..params.metrics
             },
             max_lines: params.max_lines.map(|m| m.saturating_sub(1).max(1)),
-            ..params.clone()
+            ..*params
         };
         let under = engine.layout_around(&self.rest.text[end..], &runs, &params, &bands);
         let mut out = Paragraph {

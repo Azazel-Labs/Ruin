@@ -336,7 +336,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
-  `:scope` (the root, as there's no `@scope`), `:target` (the host names it with `Document::set_target`) and
+  `:scope` (the root, as there's no `@scope`), `:target` (the host names it with `Document::set_target`, or `Document::follow_fragment` finds it from a link's fragment) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
   `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
   `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
@@ -346,6 +346,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
   generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
+  `::first-letter` styles the letter a block's text starts with and the punctuation around it (with `float: left`, a drop cap), and
+  `::first-line` the first line, wherever it breaks. `::selection` styles what's selected, in the page and in text fields,
+  `::highlight(name)` the ranges `Document::highlight` names (what `Document::find_text` finds, say), `::spelling-error` and
+  `::grammar-error` those `Document::mark_text` marks, and `::target-text` the text a `#:~:text=` fragment quotes, with
+  `color`, `background-color`, `text-decoration`, `text-shadow` and `-webkit-text-fill-color`, none of which changes the layout.
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,

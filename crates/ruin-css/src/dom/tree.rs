@@ -425,13 +425,13 @@ pub struct Letter {
     pub len: usize,
 }
 
+/// The generated boxes before an element's children, those it has.
+type Leading = std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>;
+
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
 #[derive(Clone)]
 pub struct Rendered<'a> {
-    nodes: std::iter::Chain<
-        std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
-        std::option::IntoIter<NodeId>,
-    >,
+    nodes: std::iter::Chain<std::iter::Chain<Leading, Children<'a>>, std::option::IntoIter<NodeId>>,
     /// The `::first-letter` box to come, and what it comes before.
     letter: Option<(NodeId, NodeId)>,
     /// What comes after the `::first-letter` box just given.

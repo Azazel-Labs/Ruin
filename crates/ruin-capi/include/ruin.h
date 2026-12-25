@@ -2894,7 +2894,7 @@ typedef struct RuinTransitionEvent {
     // Border colors/radii currently report their shared track name, border-color/border-radius.
     const char *property;
     size_t property_len;
-    // RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
+    // RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER, AFTER_MARKER or FIRST_LETTER.
     uint32_t pseudo;
 } RuinTransitionEvent;
 
@@ -2927,6 +2927,9 @@ bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransit
 // The marker of an element's generated after list item.
 #define RUIN_PSEUDO_AFTER_MARKER 5u
 
+// The element's `::first-letter` animates.
+#define RUIN_PSEUDO_FIRST_LETTER 6u
+
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.
 typedef struct RuinAnimationEvent {
@@ -2941,7 +2944,8 @@ typedef struct RuinAnimationEvent {
     const char *name;
     size_t name_len;
     // The generated target: `RUIN_PSEUDO_NONE`, `RUIN_PSEUDO_BEFORE`, `RUIN_PSEUDO_AFTER`,
-    // `RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER` or `RUIN_PSEUDO_AFTER_MARKER`.
+    // `RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER`, `RUIN_PSEUDO_AFTER_MARKER` or
+    // `RUIN_PSEUDO_FIRST_LETTER`.
     uint32_t pseudo;
 } RuinAnimationEvent;
 

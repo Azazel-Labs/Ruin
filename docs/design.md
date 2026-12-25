@@ -777,6 +777,8 @@ child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combina
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
+The other pseudo-elements are `::marker`, `::first-letter`, `::first-line` (each with one colon too, but for `::marker`), and the
+highlights `::selection`, `::highlight(name)`, `::target-text`, `::spelling-error` and `::grammar-error`.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -2983,6 +2985,14 @@ differences, not a claim of complete browser compatibility. The
 
 ### Text, controls and focus
 
+- **First letters and lines:** `::first-letter` and `::first-line` style the innermost block the text is in: when an outer
+  block and an inner one both have a rule, the inner one's applies alone, where CSS nests them. An element in the line
+  inherits from it, but a value the element sets to just what its block has counts as inherited, and lengths in `em`
+  stay as they were measured in the block. A `text-transform` in the first line that would change how many bytes a
+  letter takes (`ß` to `SS`) is left as the block's. An inline element's own background in the line is as tall as its font is outside it.
+  A block with `text-fit` has no first line of its own style. Letter-by-letter exceptions of languages (Dutch `IJ`) aren't built.
+- **Highlights:** they inherit from their parent element's highlight of the same name, as in CSS. Text the page selects is
+  drawn in its own color over the usual selection color unless the page styles `::selection`.
 - **Text box trimming:** `text-box-trim` trims block containers' first and last formatted lines (through blocks
   with no padding or border between) but not inline boxes, which warn; and not vertical lines, which are left as
   they are. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own

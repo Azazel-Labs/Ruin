@@ -90,7 +90,7 @@ mod tests {
     fn a_rebased_style_inherits_from_the_other_element() {
         let from = ComputedStyle::initial();
         let mut to = ComputedStyle::initial();
-        (to.color, to.font_size, to.font_weight) = (Color::from_hex(0x12_34_56), 30.0, 700.0);
+        (to.color, to.font_size, to.font_weight) = (Color::from_hex(0x12_34_56), 30.0, 700);
         (to.letter_spacing, to.opacity) = (2.0, 0.5);
         assert_eq!(
             ComputedStyle::inherit(&from).rebased(&from, &to),

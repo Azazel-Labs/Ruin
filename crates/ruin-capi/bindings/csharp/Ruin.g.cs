@@ -1310,7 +1310,7 @@ namespace Ruin
         public nuint property_len;
 
         /// <summary>
-        /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
+        /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER, AFTER_MARKER or FIRST_LETTER.
         /// </summary>
         public uint pseudo;
     }
@@ -1346,7 +1346,8 @@ namespace Ruin
 
         /// <summary>
         /// The generated target: `RUIN_PSEUDO_NONE`, `RUIN_PSEUDO_BEFORE`, `RUIN_PSEUDO_AFTER`,
-        /// `RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER` or `RUIN_PSEUDO_AFTER_MARKER`.
+        /// `RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER`, `RUIN_PSEUDO_AFTER_MARKER` or
+        /// `RUIN_PSEUDO_FIRST_LETTER`.
         /// </summary>
         public uint pseudo;
     }
@@ -5969,6 +5970,11 @@ namespace Ruin
         /// The marker of an element's generated after list item.
         /// </summary>
         public const uint RUIN_PSEUDO_AFTER_MARKER = 5;
+
+        /// <summary>
+        /// The element's `::first-letter` animates.
+        /// </summary>
+        public const uint RUIN_PSEUDO_FIRST_LETTER = 6;
 
         /// <summary>
         /// Turns the event log on or off. Turning it off drops what's logged.

@@ -558,6 +558,13 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     doc.input(finger, Input::Key(KeyEvent::down("Escape", "Escape")));
     tick(doc, t);
 
+    // Text the app highlights, which the page's `::highlight()` colors.
+    let found = doc.find_text("found");
+    if !doc.highlight("smoke", found) {
+        fail("#found: nothing to highlight".to_owned());
+    }
+    tick(doc, t);
+
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on
     // the drawing), with one cue for the hit. A third user, whose focus nothing after moves.
     let waller = User::new(3).unwrap();
