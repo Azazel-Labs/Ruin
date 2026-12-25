@@ -35,6 +35,10 @@ iPad's pointer lights them up the same way. It has run in Apple's simulator, but
 that claims `brass-lever` draws it as a mesh of its own, with its own renderer. The page keeps the rest: the control's
 value, hover, press and focus, keys and gamepad, events, bindings and accessibility.
 
+**A page that scrolls on electronic paper.** The new sample `examples/papers3` is a shopping list for the M5Stack
+PaperS3, whose panel has no controller of its own. The list follows a finger, glides on and ticks things off, as each dot
+of ink is driven by itself, 83 frames a second. It's tested on a simulated panel, and hasn't run on a real one yet.
+
 **Ruin draws on electronic paper.** `ruin::epaper` turns a page's picture into a panel's few inks (black and white, grays,
 or with red and yellow, or Spectra 6's six), with text that stays sharp, and says how to refresh the panel: only the part
 that changed, or all of it once its ghosts need clearing. The new sample `examples/epaper` is a home dashboard for a 7.5
@@ -63,6 +67,8 @@ can open it from a debug menu: `RuinPage::show_inspector` in Bevy and macroquad,
 **Pages run on Linux without a desktop.** With the new feature `linux-console-kms`, `ruin::window::run` and `run_app` need no X11 or Wayland: the page goes straight on the screen, drawn by the CPU, and Ruin reads the keyboard, mouse, touchpad and touch screen itself, with every keyboard layout and its accents. It's for installers, kiosks and control panels. An ordinary user can run it, Ctrl+Alt+F2 still shows another console, and the same program opens a window where there's a desktop. `examples/installer` is a whole one, and the guide's "On Linux without a desktop" says how.
 
 **A 3D view can show a whole world.** `Model3d::record` keeps a drawing on the GPU, and `Draw3d::model` draws it again for almost nothing, moved (`.at`), turned (`.turn`), stretched (`.stretch`) or faded (`.fade`), in as many views as show it. A click picks a model whole, or the shapes in it by their own ids. `Draw3d::mesh` draws triangles with a color a point, for terrain.
+
+**Any texture of your game's is a picture on a page.** A camera's render target, a video or an icon from the game's content shows wherever the page names it, in an `<img>` or a `url()`: `SetImageTexture` in Unreal and Unity, `set_image_texture` in Godot, `RuinPage::set_image` in Bevy, `Renderer::set_texture` in Rust and `ruin_document_set_image_texture_as` from C. It's drawn from in place, never copied, so it moves as the game draws into it without the page being laid out again, with the page's corners, fits, masks and filters. sRGB, float and BC formats are read as they are, from the mip level that fits.
 
 **A property grid worth building an inspector on**: every row parts at one divider you drag, however deep it is, and the
 stripes follow the rows shown, through groups and nested rows. Rows can span the grid, open to show rows of their own, go
@@ -146,8 +152,15 @@ the engine reads them.
   `least_px`: build one with `Stroke::px` or `Stroke::world`. `Frame3d` gains `place`, `Frame3dJob` gains `models`,
   `Scene3d` gains `meshes`, `mesh_draws`, `models` and `model_keys`, `FlatArena` is now an `Arena3d`, and `LODS` has
   five levels where it had fewer.
+- Breaking: a renderer of your own makes a texture for each picture bigger than an icon. Free those in `RenderCore::texture_drops`, make those in `RenderCore::texture_writes`, and bind one for the draws of `PassItem::Textured`, which `RenderCore::draw_items` and `whole_draw_items` give in place of `PassItem::Image`. Binding 0 of the shader's new group 2 is that picture, beside the image atlas. [The engine guide](https://github.com/Azazel-Labs/Ruin/blob/main/docs/engines.md) has the steps.
+- Breaking: the C ABI is 24. `ruin_core_texture_writes` and `ruin_core_texture_drops` are the same for C, `RuinPassItem.texture`, `RuinImageSource.texture` and `RuinTextureSource.texture` are the id of a picture's texture, a `uint32_t`, where they were the engine's 64-bit key, and `ruin_image` reads the draw's picture when its `source` isn't 0.
+- Breaking: `set_image_atlas_budget` is `set_image_budget`, `Options::image_atlas_budget` is `image_budget`, `IMAGE_ATLAS_BUDGET` is `IMAGE_BUDGET`, and in C `ruin_core_set_image_atlas_budget` is `ruin_core_set_image_budget` and `RUIN_IMAGE_ATLAS_BUDGET` is `RUIN_IMAGE_BUDGET`. It holds all the memory pictures take, not one shared texture's, so it's 256 MiB unless you say otherwise. `RenderFallback::ExternalImage` is gone, as an engine's texture no longer makes the page build its draws again.
 - Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `update` and `round`. Code that writes out every field
   adds `..MediaScreen::default()`.
+- Breaking: values that the CSS standard refuses are errors now, as browsers refuse them, where Ruin took or guessed at them: a negative `width`, `height`, `flex-basis`, `border-width`, `outline-width` or shadow blur, a percentage as a border's width, `rgb(100%, 0, 0)` and the like that mix numbers with percentages between commas, and `border: 1px 2px solid`. The message names the value: write one the property takes, or take the declaration out.
+- Breaking: `overflow-x: hidden` alone makes `overflow-y` compute to `auto`, as CSS says, so a box that's too short for what's in it scrolls down instead of cutting it. Write `overflow: hidden` to cut both ways, or `overflow-x: clip` to cut across alone.
+- Breaking: a border image that is a gradient with `border-image-width: auto` is as wide as its slices, as in browsers, where it was as wide as the border. Leave `border-image-width` out, or set it to 1, for the border's width.
+- Breaking: in Rust, `Gradient` has `mixing` (`None` for sRGB), `GradientKind::Linear` has `to_corner` (`false` for an angle), and `Overflow` has `Clip`. Code that builds a gradient names the new fields, and a `match` on every `Overflow` needs an arm for it: `ComputedStyle::clip_axes` says which ways a box cuts.
 - Breaking: `ruin::script::Cx` is no longer `Send`, as it has the page's values. It's only ever lent to a runtime
   while a block runs, so this matters only to code that hands it to another thread.
 - Breaking: `ruin::gpu` takes wgpu 31's devices. An app whose engine still makes them with wgpu 30, as Bevy 0.20 does,
@@ -211,6 +224,9 @@ the engine reads them.
   `ruin_document_set_playing_with`.
 - A page hears two fingers: `EventKind::Gesture` has how far they panned, spread and turned, on a touch screen or a
   touchpad, for a map to zoom and turn by.
+- Gradients mix in the color space you ask for: `linear-gradient(in oklch, red, blue)`, `conic-gradient(in hsl longer hue, red, red)` and so on, for all three kinds. Colors written in newer forms, such as `oklch()` or `color()`, mix in Oklab when nothing is asked for, as in browsers. One color alone, `linear-gradient(red)`, is a gradient too.
+- `overflow: clip` can cut one way alone: `overflow-x: clip` hides what sticks out at the sides and shows what sticks out above and below.
+- `border-width`, `outline-width` and `column-rule-width` take `thin`, `medium` and `thick`, also in `border`, `outline` and `column-rule`.
 - An engine of your own connects it with one type, `ruin::reflector::PageInspector`.
 - A keyframe's `animation-timing-function` can be a variable (`var(--ease)`) or a keyword such as `inherit`, worked
   out for each element. It was ignored before, without a word. Browsers ignore a variable there, so set it on the
@@ -221,6 +237,7 @@ the engine reads them.
   [llms.txt](https://azazel-labs.github.io/Ruin/llms.txt): how to check a page, and links to the guide, the samples
   and each engine's integration. The `ruin` crate has a copy whose links are to its own version. What `ruin spec`
   prints is also [on the web](https://azazel-labs.github.io/Ruin/spec.json).
+- DDS and KTX2 pictures in BC1 to BC5 and BC7 stay compressed on GPUs that read those formats, an eighth or a quarter of the memory.
 - Labels pinned in a 3D view can make room for each other: `Document::rank_pin` gives one a rank, and one that's over
   a higher one is `:state(crowded)`, for the page's CSS to fade out.
 - `#[derive(Inspect)]` builds the rows from a struct's fields and a picker from an enum's variants, with ranges, sliders,
@@ -314,6 +331,11 @@ the engine reads them.
   compile one after another there, on the thread that draws.
 - A later animation of a property no longer hides an earlier one while it waits out its delay, or once it is over: of
   several animations of one property, the last with an effect at the time is drawn, as in browsers.
+- Pictures take only the GPU memory they need, and give it back. Every picture was packed into one shared texture that
+  only ever grew: a page-wide photo made it 16 MiB, or 64 MiB on a high-density screen, and it stayed after the photo
+  was gone. Now each picture bigger than an icon has a texture of its own, just the size it's drawn at, freed when no
+  page draws it, and only icons of 64 pixels or less share one. The photo takes 4.4 MiB, or 17.6 MiB, and nothing once
+  it's gone.
 - Where one solid of a 3D view is in front of another, `View3d::pick` and `Document::pick3d` give the one in front.
   They gave the one recorded last, even when it was hidden.
 - A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
@@ -325,6 +347,12 @@ the engine reads them.
   plays them: with Unity's `Time.captureFramerate` or Recorder, or Unreal's fixed time step.
 - In a browser, Save in the inspector and in the performance overlay downloads the recording or the frame. It said the
   operation wasn't supported.
+- `linear-gradient(to top right, ...)` and the other corners are aimed so that the middle color runs through the other two corners, as CSS says. On a box that isn't square it was drawn at 45 degrees.
+- A `background-image` set after `background: no-repeat`, or after any `background` with a position, size or repeat and no image, keeps them.
+- A property that inherits `currentColor` gets each element's own `color`, not its parent's: `border-color: inherit` in a red element is red.
+- `var(--n)px` with `--n: 20` is no longer read as `20px`. Browsers don't join them either: write `calc(var(--n) * 1px)`.
+- `overflow: clip` doesn't make a box a scroll container for layout: an inline block with it keeps its text's baseline.
+- A box with `contain: size` and `overflow: scroll` keeps room for its scrollbars when they take any.
 - The inspector outlines a shape picked in an SVG, and says how big it is and where. It said `not drawn`.
   `Document::drawn_rect` finds such a shape, or a group of them, too.
 - In the playground on a phone, a quick swipe that starts on a text field only scrolls: it could open the keyboard
