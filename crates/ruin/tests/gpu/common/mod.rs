@@ -12,6 +12,9 @@ pub const ROUNDING: u8 = 3;
 /// The share of pixels allowed to differ by more than rounding (edge pixels where `f32` math lands on the
 /// other side of a coverage threshold).
 pub const MAX_OFF: f64 = 0.001;
+/// For the page of blend modes: `color-dodge` divides by what's left of a channel, and `saturation` stretches the
+/// difference between two, so in near blacks one step of the GPU's 8 bits comes out as many.
+pub const MAX_OFF_BLEND: f64 = 0.003;
 /// For pages with 3D views, which the two renderers draw each their own way (meshes the GPU lights per pixel and
 /// the CPU per vertex, edges each smooths with its own samples: the GPU's rotated pattern, the CPU's grid, so a page
 /// of thin lines differs along most of their edges): the share of pixels allowed to differ by more than rounding, and
@@ -97,13 +100,18 @@ pub fn out_dir() -> PathBuf {
 }
 
 pub fn compare(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport, scale: f32) {
+    compare_within(name, doc, gpu, viewport, scale, MAX_OFF);
+}
+
+/// [`compare`] with `max_off` of the pixels allowed to differ by more than rounding.
+pub fn compare_within(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport, scale: f32, max_off: f64) {
     let frame = doc.frame(viewport);
     let cpu = doc.render(&frame, scale);
     let list = frame.display_list.scaled(scale);
     let gpu_image = gpu
         .renderer
         .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-    check(name, &cpu, &gpu_image, scale);
+    check_within(name, &cpu, &gpu_image, scale, max_off, None);
 }
 
 /// [`compare`], both blending in linear light: `gpu` is [`gpu_linear`]'s.

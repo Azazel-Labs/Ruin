@@ -6,16 +6,20 @@
 
 None of these depend on how fast the machine is. Each group has a limit on how much it may grow in one release. A change
 that's worth more says so in its note, with the group's name: `<!-- allow: web -->` (changes/README.md).
+
+They're Ruin's own: what an app that uses it gets. The playground and the `ruin` command have every sample in them, so
+they grow with each: `samples` says by how much, with no limit.
 """
-import io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
+import functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
 
 import common
 
 # {group: (what it is, the share it may grow by, the growth that's never worth a word)}
 GROUPS = {
-    "crate": ("What crates.io hands out, bytes", 0.10, 50_000),
-    "web": ("The web build, bytes", 0.05, 50_000),
-    "command": ("The `ruin` command and the C library, bytes", 0.05, 100_000),
+    "crate": ("Each crate's own code, packed as crates.io has it, bytes", 0.10, 50_000),
+    "web": ("Ruin in an app on the web, bytes", 0.05, 50_000),
+    "library": ("The C library, bytes", 0.05, 100_000),
+    "samples": ("What has the samples in it, bytes (no limit)", None, 0),
     "dependencies": ("Crates that building Ruin brings in", 0, 0),
     "work": ("Allocations and bytes sent to the GPU in a frame", 0.10, 64),
     "memory": ("Heap a scene holds, and at most at once, bytes", 0.10, 65_536),
@@ -26,31 +30,53 @@ PEAK = 0.50
 USES = {"document only": "", "a window": "window", "widgets in a window": "window,im,widgets", "a window without a GPU": "window-software"}
 
 
-def crates(root):
-    """What crates.io hands out, by crate: of a released version as it says, and of another as it'd be packed."""
+# What the `ruin` crate has for its command alone: that, and the samples the command offers (scripts/publish.py).
+COMMAND = ("ruin/src/bin/", "ruin/outside/examples/")
+AGENT = {"User-Agent": "careful-checks"}
+
+
+@functools.cache
+def packed(root):
+    """What each crate packs to, {crate: (its own code, all of it)}: a released version's from crates.io, and another's
+    as it'd be packed."""
     version = re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', open(f"{root}/Cargo.toml", encoding="utf-8").read(), re.M | re.S)[1]
-    out = {}
-    for crate in sorted(os.listdir(f"{root}/crates")):
-        req = urllib.request.Request(f"https://crates.io/api/v1/crates/{crate}/{version}", headers={"User-Agent": "ruin-costs"})
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                out[crate] = json.load(r)["version"]["crate_size"]
-        except urllib.error.HTTPError as e:
-            if e.code != 404:
-                raise
-    if not out:
-        with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory() as folder:
+        for crate in sorted(os.listdir(f"{root}/crates")):
+            url = f"https://static.crates.io/crates/{crate}/{crate}-{version}.crate"
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=60) as r:
+                    with tarfile.open(fileobj=io.BytesIO(r.read())) as tar:
+                        tar.extractall(folder, filter="data")
+                os.replace(f"{folder}/{crate}-{version}", f"{folder}/{crate}")
+            except urllib.error.HTTPError as e:
+                if e.code not in (403, 404):
+                    raise
+        if not os.listdir(folder):
             subprocess.run([sys.executable, f"{root}/scripts/publish.py", "--unpack", folder], check=True, stdout=sys.stderr)
-            for crate in os.listdir(folder):
-                packed = io.BytesIO()
-                with tarfile.open(fileobj=packed, mode="w:gz", compresslevel=6) as tar:
-                    tar.add(os.path.join(folder, crate), crate)
-                out[crate] = len(packed.getvalue())
-    return out
+        return {crate: (pack(folder, crate, COMMAND), pack(folder, crate)) for crate in sorted(os.listdir(folder))}
+
+
+def pack(folder, crate, leave_out=()):
+    """The bytes that `crate` in `folder` packs to, without what's under `leave_out`."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz", compresslevel=6) as tar:
+        tar.add(os.path.join(folder, crate), crate, filter=lambda f: None if (f.name + "/").startswith(leave_out) else f)
+    return len(out.getvalue())
+
+
+def crates(root):
+    return {crate: own for crate, (own, _) in packed(root).items()}
+
+
+def samples(root):
+    return {"The playground's ruin_web_bg.wasm": os.path.getsize(f"{root}/target/web/ruin_web_bg.wasm"),
+            "The `ruin` command": os.path.getsize(f"{root}/target/release/ruin"),
+            "The `ruin` crate, with its command": packed(root)["ruin"][1]}
 
 
 def files(root, paths):
-    return {os.path.basename(p): os.path.getsize(f"{root}/{p}") for p in paths}
+    """The size of each that was built: the last release may have been from before one was."""
+    return {os.path.basename(p): os.path.getsize(f"{root}/{p}") for p in paths if os.path.exists(f"{root}/{p}")}
 
 
 def dependencies(root):
@@ -84,8 +110,9 @@ def memory(root):
 
 MEASURE = {
     "crate": crates,
-    "web": lambda root: files(root, ["target/web/ruin_web_bg.wasm", "target/web/ruin_web.js"]),
-    "command": lambda root: files(root, ["target/release/ruin", "target/release/libruin_capi.so"]),
+    "web": lambda root: files(root, ["target/web-app/ruin_web_bg.wasm", "target/web-app/ruin_web.js"]),
+    "library": lambda root: files(root, ["target/release/libruin_capi.so"]),
+    "samples": samples,
     "dependencies": dependencies,
     "work": work,
     "memory": memory,
@@ -99,6 +126,8 @@ def share(group, name):
 
 def grew(group, name, old, new):
     """Whether `new` is more than `name` of the group may grow to from `old`."""
+    if share(group, name) is None:
+        return False
     return new > old * (1 + share(group, name)) and new - old > GROUPS[group][2]
 
 
