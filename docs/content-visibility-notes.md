@@ -66,6 +66,8 @@ those below it.
 1. A bench scene (a long feed, scrolled) and a CI run for its times.
 2. Not drawing the sections of a host-scrolled page that are far from its view: their borders and backgrounds are still
    in the draw list, and are moved each time one above them changes size. In a scroll container they aren't drawn.
+   Leaving out a skipped box's own decor alone (`Builder::box_decor`) looks simple and isn't: recoloring, resizing and
+   moving in place each take a box's decor to follow from its style. Giving the page the units a scroll container's
+   children are drawn in (`draw.rs`, `mark_culled`) fits better.
 3. Not computing styles for what's left out, as browsers don't. This is the largest cost left, and the hardest: the
    styles are what say which boxes are out, and `:has()`, counters and focus read them.
-4. A lint for `content-visibility: auto` with no `contain-intrinsic-size`, which takes every section to be empty.

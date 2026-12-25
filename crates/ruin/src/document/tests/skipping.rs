@@ -109,6 +109,27 @@ fn a_long_page_skips_what_the_host_has_not_scrolled_to() {
     assert_eq!(live, doc.frame(small).display_list);
 }
 
+/// In vertical lines the sections go across, and the guess is at how wide they are.
+#[test]
+fn a_long_vertical_list_is_left_out_across() {
+    let page = long_page(300, AUTO).replace(
+        "overflow-y: auto",
+        "width: 400px; overflow: auto; writing-mode: vertical-lr",
+    );
+    let mut doc = Document::from_html("vertical.html", &page);
+    step(&mut doc, |_| {});
+    assert!(shown(&doc, 0) && !shown(&doc, 40));
+    let list = id(&doc, "list");
+    for x in [500.0, 6000.0, 300.0, 0.0] {
+        step(&mut doc, |d| {
+            d.scroll_to(list, (x, 0.0));
+        });
+        assert_eq!(doc.scroll_offset(list), (x, 0.0));
+        assert!((9..90).contains(&work(&doc).1), "at {x}: {:?}", work(&doc));
+        assert!(x == 300.0 || shown(&doc, 0) == (x == 0.0), "at {x}");
+    }
+}
+
 /// Changing what's left out does no work until it's seen, and then it's as it should be.
 #[test]
 fn changes_in_content_left_out_wait_until_it_is_seen() {
@@ -313,15 +334,24 @@ fn boxes_moved_or_nested_are_shown_where_they_are_seen() {
 #[test]
 fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
     // In a list, a grid, a flex column, columns of text, and a page the host scrolls, in and out of a list of its own.
-    const KINDS: [&str; 6] = [
+    // Then in vertical lines, boxes in lines, and with what looks across sections or sticks, snaps, turns and casts.
+    const KINDS: [&str; 14] = [
         "",
         "#list { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px }",
         "#list { display: flex; flex-direction: column } section { flex: none }",
         "#list { columns: 2 }",
         "#list { height: auto; overflow: visible }",
         "section { overflow: auto; max-height: 90px; margin: 5px 0; float: left; width: 45% }",
+        "#list { writing-mode: vertical-rl; width: 300px; overflow: auto }",
+        "#list { writing-mode: vertical-lr; direction: rtl; width: 300px; overflow: auto }",
+        "section { display: inline-block; width: 30%; vertical-align: top }",
+        "#list { scroll-snap-type: y mandatory } section { scroll-snap-align: start } h2 { position: sticky; top: 0 }",
+        "section { transform: rotate(4deg) scale(0.9); box-shadow: 0 0 9px red; border: 2px solid; border-radius: 8px }",
+        "#list { counter-reset: s } section { counter-increment: s } h2::before { content: counter(s) ' ' }",
+        "section { container-type: inline-size; width: 50% } @container (min-width: 300px) { p { padding: 9px } }",
+        "section:has(.tall) + section { padding: 12px } section:nth-child(3n) { position: relative; z-index: 1; left: 9px }",
     ];
-    for seed in 0..12u64 {
+    for seed in 0..28u64 {
         let kind = KINDS[seed as usize % KINDS.len()];
         let mut s = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
         let mut roll = move |n: usize| {
@@ -345,7 +375,8 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
                     match roll(9) {
                         0..=2 => {
                             let y = roll(4000) as f32;
-                            d.scroll_to(list, (0.0, y));
+                            let x = if kind.contains("vertical-rl") { -y } else { y };
+                            d.scroll_to(list, if kind.contains("vertical") { (x, 0.0) } else { (0.0, y) });
                             d.set_page_scroll(0.0, if kind.contains("auto; overflow") { y } else { 0.0 });
                             d.take_page_shift();
                         }
