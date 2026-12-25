@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use godot::classes::rendering_device::{DataFormat, TextureUsageBits};
 use godot::classes::sub_viewport::UpdateMode;
-use godot::classes::{ColorRect, ImageTexture, RenderingServer, SubViewport, Texture2D, Texture2Drd};
+use godot::classes::{ImageTexture, RenderingServer, SubViewport, Texture2D, Texture2Drd};
 use godot::prelude::*;
 use ruin::Document;
 use ruin::image::{Format, Image, Texels};
@@ -190,21 +190,26 @@ fn run(node: &mut Gd<Node>, failures: &mut Vec<String>) -> Result<(), String> {
     let mut viewport = SubViewport::new_alloc();
     viewport.set_size(Vector2i::new(SIDE as i32, SIDE as i32));
     viewport.set_update_mode(UpdateMode::ALWAYS);
-    let mut inside = ColorRect::new_alloc();
-    inside.set_size(Vector2::new(SIDE as f32, SIDE as f32));
-    viewport.add_child(&inside);
     node.add_child(&viewport);
+    // What a node in it would draw, which it does at the frame's end.
+    let mut server = RenderingServer::singleton();
+    let world = viewport.find_world_2d().ok_or("a viewport without a world")?;
+    let inside = server.canvas_item_create();
+    server.canvas_item_set_parent(inside, world.get_canvas());
+    let whole = Rect2::new(Vector2::ZERO, Vector2::new(SIDE as f32, SIDE as f32));
     let texture = viewport.get_texture().ok_or("a viewport without a texture")?;
     let mut game = Game::new(&texture.upcast())?;
     for (what, [r, g, b]) in [
         ("a viewport", [230, 60, 20]),
         ("the viewport's next frame", [20, 90, 240]),
     ] {
-        inside.set_color(Color::from_rgba8(r, g, b, 255));
-        RenderingServer::singleton().force_draw();
+        server.canvas_item_clear(inside);
+        server.canvas_item_add_rect(inside, whole, Color::from_rgba8(r, g, b, 255));
+        server.force_draw();
         failures.extend(game.check(what, [r, g, b, 255].repeat((SIDE * SIDE) as usize), 1));
     }
     drop(game);
+    server.free_rid(inside);
     viewport.queue_free();
     Ok(())
 }

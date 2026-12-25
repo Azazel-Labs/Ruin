@@ -90,7 +90,9 @@ Varyings vs(uint vi : SV_VulkanVertexID, uint ii : SV_VulkanInstanceID)
     // and distance-field glyphs always sample the image atlas.
     uint kind = inst.head.x & 0xffffu;
     bool layer = kind == LAYER || kind == BLUR || kind == HOST;
-    v.tail.z = (layer || kind == MASKED) ? Args().Layer : Args().Images;
+    // Without selectors, an image that names a texture of its own reads the draw's.
+    uint picture = kind == IMAGE && v.tail.z != 0 ? Args().Picture : Args().Images;
+    v.tail.z = (layer || kind == MASKED) ? Args().Layer : picture;
     if ((kind == IMAGE || layer) && Args().Selectors != 0)
         v.tail.z = ((uint*)Args().Selectors)[ii];
 #endif
