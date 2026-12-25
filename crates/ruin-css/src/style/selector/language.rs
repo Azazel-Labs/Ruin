@@ -186,3 +186,8 @@ pub(super) fn parse_dir(toks: &[Token<'_>], span: Span, atoms: &mut Atoms) -> Re
         test: Inherited::Direction(rtl),
     })
 }
+
+crate::style::compiled::wire::wire! {
+    struct Language { attribute, test }
+    enum Inherited { Ranges(a), Direction(a) }
+}

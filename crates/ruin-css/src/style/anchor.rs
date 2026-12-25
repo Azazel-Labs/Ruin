@@ -482,6 +482,26 @@ fn physical(f: AnchorFn, prop: AnchorProp, rtl: bool) -> Option<AnchorFn> {
     Some(AnchorFn { what, ..f })
 }
 
+/// Interned again by whoever reads it.
+impl crate::style::compiled::wire::Wire for AnchorName {
+    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
+        self.as_str().write(w);
+    }
+    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
+        AnchorName::new(<&'static str>::read(r))
+    }
+}
+
+/// As the function it is, interned again by whoever reads it.
+impl crate::style::compiled::wire::Wire for AnchorRef {
+    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
+        self.get().write(w);
+    }
+    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
+        AnchorRef::new(AnchorFn::read(r))
+    }
+}
+
 mod tries;
 pub use tries::{PositionTryRule, PositionVisibility, Tactic, TryOption, TryOrder};
 pub(crate) use tries::{parse_fallbacks, tried_property, tried_styles};

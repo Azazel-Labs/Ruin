@@ -417,6 +417,12 @@ impl Document {
                 });
             }
         }
+        for (n, style) in self.tree.inline_styles() {
+            let span = self.tree.node(n).span;
+            urls(style.declarations(), &mut |src, _, border| {
+                want(src, self.page, span, border)
+            });
+        }
         if let Some(style) = self.atoms.get("style") {
             for n in self.tree.descendants(self.tree.root()) {
                 let Some(text) = self
@@ -684,7 +690,7 @@ impl Document {
             }
             match read(&link.href) {
                 Ok((name, css)) => {
-                    self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
+                    self.put_stylesheet(&name, Css::Text(&css), Some(link.node), Origin::Author);
                 }
                 Err(e) => self.parse_diagnostics.push(Diagnostic::error(
                     "missing-stylesheet",
@@ -698,15 +704,18 @@ impl Document {
 
     /// Adds an author style sheet, or replaces every occurrence already loaded under `name`.
     /// Linked occurrences retain their individual media conditions and document order.
-    pub fn set_stylesheet(&mut self, name: &str, css: &str) {
-        self.set_stylesheet_with_origin(name, css, Origin::Author);
+    ///
+    /// `css` is the sheet's text (a `&str` or `&String`), or a sheet that `ruin::css!` or `ruin::include_css!`
+    /// parsed when the program was compiled.
+    pub fn set_stylesheet<'a>(&mut self, name: &str, css: impl Into<Css<'a>>) {
+        self.put_stylesheet(name, css.into(), None, Origin::Author);
     }
 
     /// Adds or replaces a named sheet with an explicit cascade origin. Normal author rules beat
     /// user rules, which beat user-agent rules; important declarations reverse that order.
     /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
-    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) {
-        self.put_stylesheet(name, css, None, origin);
+    pub fn set_stylesheet_with_origin<'a>(&mut self, name: &str, css: impl Into<Css<'a>>, origin: Origin) {
+        self.put_stylesheet(name, css.into(), None, origin);
     }
 
     /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.

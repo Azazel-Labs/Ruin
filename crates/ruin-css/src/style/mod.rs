@@ -10,11 +10,13 @@ pub mod border_image;
 mod calc;
 pub mod cascade;
 pub mod cells;
+pub mod compiled;
 pub mod computed;
 pub mod container;
 pub mod corner;
 pub mod counters;
 pub mod font_face;
+pub mod inline;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
@@ -39,9 +41,11 @@ pub use cascade::{
     CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, environment_differs,
     restyle, restyle_into,
 };
+pub use compiled::{CompiledSheet, Css};
 pub use computed::ComputedStyle;
+pub use inline::{CompiledStyle, InlineStyle};
 pub use recolor::only_colors_differ;
-pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
+pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared, read_sheet_shared};
 
 use crate::dom::Status;
 use crate::dom::json;

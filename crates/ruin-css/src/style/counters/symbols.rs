@@ -129,3 +129,5 @@ impl Symbols {
 pub(super) fn bounded_join(parts: &[&str]) -> Option<String> {
     (parts.iter().flat_map(|s| s.chars()).take(257).count() <= 256).then(|| parts.concat())
 }
+
+crate::style::compiled::wire::wire! { struct Symbols { system, symbols } }

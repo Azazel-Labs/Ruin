@@ -8,7 +8,7 @@ mod nesting;
 mod shared;
 mod supports;
 
-pub use shared::{SharedSheet, parse_sheet_shared};
+pub use shared::{SharedSheet, parse_sheet_shared, read_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 
@@ -491,6 +491,8 @@ fn parse_any_sheet(
     if origin == Origin::UserAgent {
         user_agent_values(&mut rules);
     }
+    #[cfg(test)]
+    crate::style::compiled::tests::check_parsed(text);
     StyleSheet {
         condition: None,
         origin,

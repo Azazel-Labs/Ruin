@@ -409,6 +409,8 @@ fn run_raw(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f64 {
 
 /// The units a linear expression is a sum of, each a term.
 const UNITS: usize = 22;
+/// Those among them that are of a query container's size.
+const CONTAINER_UNITS: std::ops::Range<usize> = 10..14;
 
 fn unit(l: Length) -> (usize, f32) {
     match l {
@@ -571,6 +573,48 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
     }
     interned.insert(key.into(), id as u32);
     Some(Length::Calc(Calc(id as u32)))
+}
+
+/// Its unit, then how many.
+impl crate::style::compiled::wire::Wire for Length {
+    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
+        if let Length::Calc(c) = self {
+            w.count(UNITS as u32);
+            return c.write(w);
+        }
+        let (u, v) = unit(*self);
+        w.container_units |= CONTAINER_UNITS.contains(&u);
+        w.count(u as u32);
+        v.write(w);
+    }
+    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
+        match r.count() as usize {
+            UNITS => Length::Calc(<_>::read(r)),
+            u => of_unit(u, <_>::read(r)),
+        }
+    }
+}
+
+/// As its program, interned again by whoever reads it.
+impl crate::style::compiled::wire::Wire for Calc {
+    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
+        let ops = &self.program().ops;
+        w.count(ops.len() as u32);
+        ops.iter().for_each(|op| op.write(w));
+    }
+    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
+        match intern(Vec::read(r)) {
+            Some(Length::Calc(c)) => c,
+            // The table is full, where the parser refuses the declaration.
+            _ => panic!("more different calc() expressions than Ruin keeps"),
+        }
+    }
+}
+
+crate::style::compiled::wire::wire! {
+    enum Op {
+        Len(a), Num(a), Add, Sub, Mul, Div, Min(a), Max(a), Clamp, Anchor(a), Unary(a), Binary(a), Hypot(a), Progress(a)
+    }
 }
 
 #[derive(Default)]

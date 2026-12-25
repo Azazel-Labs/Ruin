@@ -10,6 +10,7 @@ use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{SourceId, Span};
 use crate::dom::site::{CodeSite, SiteId, Sites};
 use crate::hash::{FastMap, Few, Packed, SmallString};
+use crate::style::InlineStyle;
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger. Ids order by
 /// index, then generation.
@@ -404,6 +405,8 @@ pub struct Tree {
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
     upgraded: FastMap<NodeId, ()>,
+    /// Elements' own declarations as values ([`Tree::inline_style`]): nothing until one is set.
+    inline: FastMap<NodeId, InlineStyle>,
 }
 
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
@@ -439,6 +442,7 @@ impl Tree {
             states: FastMap::default(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
+            inline: FastMap::default(),
             sites: Sites::default(),
         };
         t.root = t.create(NodeKind::Document, Span::default());
@@ -654,6 +658,9 @@ impl Tree {
             if !self.upgraded.is_empty() {
                 self.upgraded.remove(&n);
             }
+            if !self.inline.is_empty() {
+                self.inline.remove(&n);
+            }
             self.free.push(n.index);
             self.len -= 1;
         }
@@ -667,6 +674,9 @@ impl Tree {
         self.sites.set(copy.index(), self.sites.of(id.index()));
         if self.is_upgraded(id) {
             self.upgraded.insert(copy, ());
+        }
+        if let Some(block) = self.inline_style(id).cloned() {
+            self.inline.insert(copy, block);
         }
         let mut child = self.node(id).first_child;
         while let Some(c) = child {
@@ -690,11 +700,42 @@ impl Tree {
         if from.is_upgraded(id) {
             self.upgraded.insert(copy, ());
         }
+        if let Some(block) = from.inline_style(id) {
+            self.inline.insert(copy, block.clone());
+        }
         for c in from.children(id) {
             let c_copy = self.graft(from, c);
             self.append(copy, c_copy);
         }
         copy
+    }
+
+    /// Element `id`'s own declarations, besides its `style` attribute's, which come after them: what
+    /// `ruin::Document::set_style` gave it. Copies keep them.
+    #[inline]
+    pub fn inline_style(&self, id: NodeId) -> Option<&InlineStyle> {
+        if self.inline.is_empty() {
+            return None;
+        }
+        self.inline.get(&id)
+    }
+
+    /// Every element with declarations of its own as values, in no order.
+    pub fn inline_styles(&self) -> impl Iterator<Item = (NodeId, &InlineStyle)> {
+        self.inline.iter().map(|(&n, b)| (n, b))
+    }
+
+    /// Gives element `id` declarations of its own, or takes them away. Whether that changes what it declares; false
+    /// for what isn't an element.
+    pub fn set_inline_style(&mut self, id: NodeId, block: Option<InlineStyle>) -> bool {
+        if self.element(id).is_none() || self.inline_style(id) == block.as_ref() {
+            return false;
+        }
+        match block {
+            Some(block) => self.inline.insert(id, block),
+            None => self.inline.remove(&id),
+        };
+        true
     }
 
     /// Element `id`'s custom states, as the app set them ([`Tree::set_custom_state`]), for `:state()`: what a
@@ -944,6 +985,8 @@ impl Iterator for Descendants<'_> {
         Some(id)
     }
 }
+
+crate::style::compiled::wire::wire! { struct ElementState(a) }
 
 #[cfg(test)]
 mod tests {

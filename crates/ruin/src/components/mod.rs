@@ -25,6 +25,7 @@
 //! `open` for an open section.
 
 use crate::document::{Document, EditError, NodeId, Template};
+use crate::style::CompiledSheet;
 
 mod behavior;
 #[cfg(feature = "browser")]
@@ -64,7 +65,10 @@ pub use spin::{SpinControl, SpinSpec};
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Kit::new`] adds it to the page as
 /// the style sheet named [`THEME_NAME`]; replace it with [`Document::set_stylesheet`] under that name.
-pub const THEME: &str = include_str!("theme.css");
+pub const THEME: &str = THEME_SHEET.text();
+
+/// [`THEME`] as it was parsed when Ruin was compiled, which a page reads faster than its text.
+pub const THEME_SHEET: &CompiledSheet = crate::include_css!("theme.css");
 
 /// The name [`Kit::new`] adds [`THEME`] under.
 pub const THEME_NAME: &str = "ruin-components";
@@ -386,7 +390,7 @@ impl Kit {
             return Err(EditError::Stale);
         }
         doc.set_class(root, ROOT_CLASS, true);
-        doc.set_stylesheet(THEME_NAME, THEME);
+        doc.set_stylesheet(THEME_NAME, THEME_SHEET);
         let catalog = CATALOG
             .iter()
             .map(|c| doc.template(c.markup))

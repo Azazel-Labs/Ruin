@@ -403,3 +403,9 @@ impl Matches {
         self.environment = None;
     }
 }
+
+crate::style::compiled::wire::wire! {
+    enum Truth { False, True, Unknown }
+    enum Node { Constant(a), Feature(a), Not(a), And(a, b), Or(a, b) }
+    struct QueryList { nodes, roots, invalid, unknown, container, block }
+}

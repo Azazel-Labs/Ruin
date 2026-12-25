@@ -2699,17 +2699,18 @@ and child-index paths; the typed-front-end work is incomplete.
 | Shared events (E1) | Implemented: readers use their own cursors instead of draining each other's events. |
 | Restyle-root set (P1) | Implemented. |
 | Element kinds | Planned typed primitive kinds rather than repeated tag-name classification. |
-| Style handles | Planned public typed inline declaration blocks. Internal computed-style interning is not this API. |
+| Style handles | Prototype: `Document::set_style` takes an `InlineStyle`, a shared value rather than a document-scoped handle, from `style!`, text or `Decl`s ([plan](compiled-css.md)). Short constructors, C and the front ends' use of it are planned. |
 | Typed geometry/effect updates | `set_effect_input` and its C equivalent are implemented. General typed plot-point updates remain. |
 | Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `ruin::components`. |
 | C front ends | Markup/tree editing and immediate-mode building are implemented. Full Rust API/widget parity is not claimed. |
-| Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. Compiled rule construction remains planned. |
+| Compile-time CSS | Prototype: `css!` and `include_css!` put a sheet's parsed rules into the program, which a document reads without parsing ([how](compiled-css.md)). |
 | Separate markup front end (L1) | Planned `ruin-markup` split, optional markup feature and front-end authoring guide. |
 | Host-content primitive (L2) | Host canvases and engine-backed images work. A general typed host-content kind with intrinsic sizing and local-coordinate input remains. |
 | General root model (L3) | Widgets can mount under an existing element, but default component construction still assumes/creates a body. Removing that assumption is separate work. |
 
 Class handles are document-scoped and reject foreign use; register them again for a replacement page after
-live reload. See [registered classes](classes.md). Planned style handles must follow the same lifetime rules.
+live reload. See [registered classes](classes.md). A style value names nothing of a document's, so it has none of this:
+any document takes it, before and after a reload.
 Preserve `Document: Send`, exclusive ownership,
 owner-thread restrictions for `Rc` front ends, and renderer handoff through resolved records/deltas. Every new
 incremental path must match a fresh frame.

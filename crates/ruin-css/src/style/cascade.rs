@@ -483,6 +483,8 @@ struct Shared {
     /// The `style` attribute of the element the style was made for, empty without one: elements with the same
     /// inline declarations share a style too.
     inline: String,
+    /// The element's own declarations as a value: held, so that no other block has its address while this lasts.
+    block: Option<crate::style::InlineStyle>,
     style: Option<StyleId>,
     viewport_dependent: bool,
     /// The size container units are of for the element it was made for.
@@ -513,7 +515,7 @@ struct Matched {
     node: NodeId,
     /// Its set's index in `Scratch::matched_sets`.
     set: u32,
-    /// Whether it has declarations of its own: a `style` attribute, or an svg element's presentation attributes.
+    /// Whether it has declarations of its own: a `style` attribute, an inline style set as a value, or an svg element's presentation attributes.
     /// Either changing restyles it as changed itself, so it's matched again.
     own: bool,
 }

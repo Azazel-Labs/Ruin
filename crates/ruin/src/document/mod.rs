@@ -159,6 +159,7 @@ mod scenes3d;
 mod select;
 mod small_text;
 mod snap;
+mod styles;
 mod stylesheet;
 mod svg;
 mod svg_image;
@@ -188,7 +189,8 @@ use crate::style::props::Decl;
 use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track, transform_pair};
 use crate::style::values::BgImage;
 use crate::style::{
-    CascadeInput, Feature, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_shared,
+    CascadeInput, Css, Feature, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_shared,
+    read_sheet_shared,
 };
 use extent::Extent;
 

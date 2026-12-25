@@ -465,3 +465,17 @@ fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
     };
     input.at_end().then_some(value)
 }
+
+crate::style::compiled::wire::wire! {
+    struct Feature { name, comparisons }
+    enum Name {
+        Width, Height, AspectRatio, Orientation, ColorScheme, ReducedMotion, Pointer, Hover, AnyPointer, AnyHover,
+        Resolution, DeviceWidth, DeviceHeight, DeviceAspectRatio, Color, ColorIndex, Monochrome, Grid, ColorGamut,
+        DynamicRange, ForcedColors, Contrast, OverflowBlock, OverflowInline, Scripting, Update, DisplayMode, Shape
+    }
+    enum Compare { Less, LessEqual, Equal, GreaterEqual, Greater }
+    enum Value {
+        Length(a), Ratio(a, b), Landscape(a), ColorScheme(a), ReducedMotion(a), Pointer(a), Hover(a), Resolution(a),
+        Integer(a), Keyword(a)
+    }
+}
