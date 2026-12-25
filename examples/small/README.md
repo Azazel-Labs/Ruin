@@ -22,7 +22,7 @@ them: a crate that wraps the device's own API does that part.
 - The element with the id `list` scrolls. Elements with a `tabindex` can have the focus, with `:focus` styles.
 - `data-alt` is a second set of classes an element can switch to: a switch that's on, say.
 - `data-also` lists the letters an element may show later, for text that changes.
-- With `Format::Paper`, for [electronic paper](../epaper/README.md), an `img` with a size and a `src`, drawn ahead of time in
+- With `Format::Paper`, for electronic paper ([asleep](../epaper/README.md) or [moving](../papers3/README.md)), an `img` with a size and a `src`, drawn ahead of time in
   black and white. `data-also` lists the other pictures it may show.
 - Up to 254 elements and pieces of text, and as many different styles.
 

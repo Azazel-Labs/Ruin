@@ -235,6 +235,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["wokwi-cli"],
     ),
     platform(
+        "papers3",
+        "The M5Stack PaperS3, on an ESP32-S3",
+        &[&["rust", "rust-for-esp32-s3", "espflash"]],
+        &["wokwi-cli"],
+    ),
+    platform(
         "pebble",
         "Pebble Time 2",
         &[SMALL_CHIPS, &["clang", "uv", "pebble-tool", "pebble-sdk"]],
@@ -288,6 +294,17 @@ pub(crate) const TOOLS: &[Tool] = &[
         version: Version::Is("1.100.0"),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
+        ..TOOL
+    },
+    Tool {
+        name: "rust-for-esp32-s3",
+        title: "Espressif's Rust, for chips that Rust itself doesn't compile for",
+        version: Version::In("examples/papers3/board/Cargo.toml", "\nrust-version = \""),
+        by_hand: &[(
+            "",
+            "Install espup as its page says (https://github.com/esp-rs/espup), run `espup install --targets esp32s3`, \
+             and set the variables it names",
+        )],
         ..TOOL
     },
     Tool {

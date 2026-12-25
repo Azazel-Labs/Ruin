@@ -1,0 +1,17 @@
+[package]
+name = "panel"
+description = "A pretend PaperS3 screen, down to its wires, to run a driver against with nothing plugged in"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+embedded-hal = "1"
+
+[lints]
+workspace = true

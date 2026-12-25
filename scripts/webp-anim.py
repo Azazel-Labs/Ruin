@@ -135,9 +135,10 @@ paths = sorted(p for p in args.frames.iterdir() if p.suffix in (".png", ".ppm"))
 if not paths:
     raise SystemExit(f"no PNG or PPM frames in {args.frames}")
 size = tuple(int(n) for n in args.size.split("x")) if args.size else None
-frames = []
+frames, shrunk = [], 1
 for path in paths:
     frame = Image.open(path).convert("RGB")
+    shrunk = size[0] / frame.width if size else 1
     # Shrunk as they're read: a clip's worth of large frames is gigabytes.
     frames.append(frame.resize(size, Image.Resampling.BOX) if size and frame.size != size else frame)
 if args.scale > 1:
@@ -159,7 +160,8 @@ if fingers.exists():
     )
     dot = dot.resize((2 * r, 2 * r), Image.Resampling.LANCZOS)
     for line in fingers.read_text().splitlines():
-        at, x, y = map(int, line.split())
+        at, x, y = (int(n) for n in line.split())
+        x, y = round(x * shrunk), round(y * shrunk)
         frames[at].paste(dot, (x * args.scale - r, y * args.scale - r), dot)
 frames = frames[args.skip :]
 if args.round is not None:

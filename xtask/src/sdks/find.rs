@@ -201,6 +201,18 @@ impl Places {
                 };
                 newest(&all.join("SDKs"))
             }
+            "rust-for-esp32-s3" => {
+                // `espup` calls it that.
+                let all = said(Command::new("rustup").args(["toolchain", "list"])).ok()?;
+                all.lines()
+                    .any(|t| t.split_whitespace().next() == Some("esp"))
+                    .then_some(())?;
+                let says = |arg: &[&str]| said(Command::new("rustc").arg("+esp").args(arg)).ok();
+                found(
+                    number(&says(&["--version"])?),
+                    says(&["--print", "sysroot"])?.trim().into(),
+                )
+            }
             "linux-screen" if os == "linux" => {
                 let libraries = ["--exists", "libinput", "libudev", "libseat", "xkbcommon"];
                 said(Command::new("pkg-config").args(libraries)).ok()?;

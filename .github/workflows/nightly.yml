@@ -6,9 +6,9 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
-# and e-paper examples a run in a simulator of their boards, the watch and car samples a run in Google's emulators, and
-# the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in their
-# engines. The CSS tests that browser makers share run too.
+# and e-paper examples a run in a simulator of their boards, the PaperS3's program a run in one of its chip, the watch
+# and car samples a run in Google's emulators, and the terminal's a run in Kitty and xterm. The samples for Godot, Bevy,
+# macroquad and Rhai are built and tested in their engines. The CSS tests that browser makers share run too.
 #
 # Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -658,6 +658,67 @@ jobs:
             examples/epaper/target/wokwi/*.png
           if-no-files-found: ignore
 
+  # The shopping list for the M5Stack PaperS3: its page compiled by Ruin, fingers on a pretend panel that knows its wires,
+  # and the program for the ESP32-S3, which takes Espressif's own Rust. Wokwi doesn't have the panel or the port it's on, so
+  # there the program works only its two cores and its memory, with a finger of its own, and has to end up with the same
+  # picture as here. That's some of the simulated minutes too, so it's only done at night and by hand, not for releases.
+  papers3:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/papers3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/papers3
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - uses: esp-rs/xtensa-toolchain@v1.7.0
+        with:
+          default: false
+          override: false
+          buildtargets: esp32s3
+          ldproxy: false
+      - name: Build it for the ESP32-S3
+        working-directory: examples/papers3/board
+        run: |
+          size="$(find "$(cd ../../.. && rustc --print sysroot)" -name llvm-size)"
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+          "$size" -A ../target/xtensa-esp32s3-none-elf/release/board | tee /dev/stderr | awk '
+            $1 ~ /^\.(vectors|trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
+            END { print "The PaperS3 program for the ESP32-S3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run it without its panel in Wokwi's simulator
+        if: ${{ !endsWith(github.ref_name, 'next') }}
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+          PAPERS3_DEMO: 1
+        run: |
+          if [ -z "$WOKWI_CLI_TOKEN" ]; then
+            echo "::notice::The PaperS3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
+            exit 0
+          fi
+          (cd board && cargo build --release --locked)
+          (cd ../.. && cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          "$WOKWI_CLI" board --timeout 30000 --fail-text panicked --expect-text "$(cat target/tmp/demo.txt)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: papers3-screens
+          path: examples/papers3/target/tmp/*.ppm
+          if-no-files-found: ignore
+
   # The Pebble example as an app for the watch, built with Pebble's SDK and used in Pebble's emulator by touch and
   # buttons (examples/pebble/emulator/check.py). Its screens must be the ones `cargo test` draws, pixel for pixel.
   pebble:
@@ -999,8 +1060,8 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, pebble,
-      standard, package, ios, wear, car, godot, engines]
+    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, papers3,
+      pebble, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

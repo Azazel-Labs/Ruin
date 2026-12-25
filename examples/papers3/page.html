@@ -1,0 +1,48 @@
+<style>
+  body { margin: 0; width: 540px; height: 960px; box-sizing: border-box; display: flex; flex-direction: column;
+    background: #fff; color: #000; font: 28px/36px Inter; font-kerning: none; font-feature-settings: "calt" 0, "liga" 0 }
+  .head { display: flex; flex-direction: column; gap: 18px; flex-shrink: 0; padding: 30px 32px 24px;
+    border-bottom: 3px solid #000 }
+  .line { display: flex; justify-content: space-between; align-items: flex-end }
+  .title { font-size: 46px; font-weight: 700; line-height: 54px }
+  .count { display: flex; justify-content: flex-end; width: 160px; height: 40px; flex-shrink: 0; font-weight: 600 }
+  .track { display: flex; box-sizing: border-box; height: 22px; border: 3px solid #000; border-radius: 11px;
+    padding: 3px }
+  .fill { flex-grow: 1; border-radius: 5px; background: #000 }
+  .list { display: flex; flex-direction: column; flex-grow: 1; height: 0; overflow-y: scroll; padding: 0 32px }
+  .item { display: flex; box-sizing: border-box; align-items: center; gap: 22px; height: 84px; flex-shrink: 0;
+    border-bottom: 1px solid #000 }
+  .box { display: flex; box-sizing: border-box; width: 38px; height: 38px; flex-shrink: 0; border: 3px solid #000;
+    border-radius: 9px; padding: 5px }
+  .tick { flex-grow: 1; border-radius: 4px }
+  .got .tick { background: #000 }
+  .what { display: flex; flex-direction: column }
+  .strike { height: 4px; margin-top: -20px; margin-bottom: 16px; flex-shrink: 0 }
+  .got .strike { background: #000 }
+  .space { flex-grow: 1 }
+  .much { font-size: 24px; line-height: 32px }
+  .foot { display: flex; flex-shrink: 0; padding: 22px 32px 28px; border-top: 3px solid #000 }
+  .again { display: flex; flex-grow: 1; box-sizing: border-box; align-items: center; justify-content: center;
+    height: 72px; border: 3px solid #000; border-radius: 18px; font-weight: 600 }
+  .pressed { background: #000; color: #fff }
+</style>
+<body><div class="head"><div class="line"><div class="title">Shopping</div><div class="count" id="bought" data-also="0123456789 of">0 of 18</div></div><div class="track"><div class="fill" id="fill"></div></div></div><div class="list" id="list"
+><div class="item" id="i0" data-alt="item got"><div class="box"><div class="tick" id="k0"></div></div><div class="what"><div>Oat milk</div><div class="strike" id="s0"></div></div><div class="space"></div><div class="much">2 l</div></div
+><div class="item" id="i1" data-alt="item got"><div class="box"><div class="tick" id="k1"></div></div><div class="what"><div>Sourdough</div><div class="strike" id="s1"></div></div><div class="space"></div><div class="much">1 loaf</div></div
+><div class="item" id="i2" data-alt="item got"><div class="box"><div class="tick" id="k2"></div></div><div class="what"><div>Eggs</div><div class="strike" id="s2"></div></div><div class="space"></div><div class="much">12</div></div
+><div class="item" id="i3" data-alt="item got"><div class="box"><div class="tick" id="k3"></div></div><div class="what"><div>Butter</div><div class="strike" id="s3"></div></div><div class="space"></div><div class="much">250 g</div></div
+><div class="item" id="i4" data-alt="item got"><div class="box"><div class="tick" id="k4"></div></div><div class="what"><div>Leeks</div><div class="strike" id="s4"></div></div><div class="space"></div><div class="much">3</div></div
+><div class="item" id="i5" data-alt="item got"><div class="box"><div class="tick" id="k5"></div></div><div class="what"><div>Potatoes</div><div class="strike" id="s5"></div></div><div class="space"></div><div class="much">1.5 kg</div></div
+><div class="item" id="i6" data-alt="item got"><div class="box"><div class="tick" id="k6"></div></div><div class="what"><div>Lemons</div><div class="strike" id="s6"></div></div><div class="space"></div><div class="much">4</div></div
+><div class="item" id="i7" data-alt="item got"><div class="box"><div class="tick" id="k7"></div></div><div class="what"><div>Smoked haddock</div><div class="strike" id="s7"></div></div><div class="space"></div><div class="much">400 g</div></div
+><div class="item" id="i8" data-alt="item got"><div class="box"><div class="tick" id="k8"></div></div><div class="what"><div>Double cream</div><div class="strike" id="s8"></div></div><div class="space"></div><div class="much">300 ml</div></div
+><div class="item" id="i9" data-alt="item got"><div class="box"><div class="tick" id="k9"></div></div><div class="what"><div>Parsley</div><div class="strike" id="s9"></div></div><div class="space"></div><div class="much">1 bunch</div></div
+><div class="item" id="i10" data-alt="item got"><div class="box"><div class="tick" id="k10"></div></div><div class="what"><div>Bay leaves</div><div class="strike" id="s10"></div></div><div class="space"></div><div class="much">1 jar</div></div
+><div class="item" id="i11" data-alt="item got"><div class="box"><div class="tick" id="k11"></div></div><div class="what"><div>Black pepper</div><div class="strike" id="s11"></div></div><div class="space"></div><div class="much">1 jar</div></div
+><div class="item" id="i12" data-alt="item got"><div class="box"><div class="tick" id="k12"></div></div><div class="what"><div>Coffee beans</div><div class="strike" id="s12"></div></div><div class="space"></div><div class="much">1 kg</div></div
+><div class="item" id="i13" data-alt="item got"><div class="box"><div class="tick" id="k13"></div></div><div class="what"><div>Dark chocolate</div><div class="strike" id="s13"></div></div><div class="space"></div><div class="much">2 bars</div></div
+><div class="item" id="i14" data-alt="item got"><div class="box"><div class="tick" id="k14"></div></div><div class="what"><div>Pears</div><div class="strike" id="s14"></div></div><div class="space"></div><div class="much">6</div></div
+><div class="item" id="i15" data-alt="item got"><div class="box"><div class="tick" id="k15"></div></div><div class="what"><div>Washing-up liquid</div><div class="strike" id="s15"></div></div><div class="space"></div><div class="much">1</div></div
+><div class="item" id="i16" data-alt="item got"><div class="box"><div class="tick" id="k16"></div></div><div class="what"><div>Batteries, AA</div><div class="strike" id="s16"></div></div><div class="space"></div><div class="much">8</div></div
+><div class="item" id="i17" data-alt="item got"><div class="box"><div class="tick" id="k17"></div></div><div class="what"><div>Something nice</div><div class="strike" id="s17"></div></div><div class="space"></div><div class="much">1</div></div
+></div><div class="foot"><div class="again" id="again" data-alt="again pressed"><div>Start over</div></div></div></body>

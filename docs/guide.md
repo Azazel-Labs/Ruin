@@ -1492,6 +1492,9 @@ On a computer that runs Linux, such as a Raspberry Pi with an e-paper HAT, that'
 a chip that sleeps on a battery, [the e-paper sample](../examples/epaper/README.md) compiles the page ahead of time, as
 [small devices](../examples/small/README.md) do. It has run in simulators, but not on a real panel yet.
 
+A panel with no controller of its own can move, if your program drives each dot of it. [The PaperS3
+sample](../examples/papers3/README.md) scrolls a list that way, on a simulated panel so far.
+
 ### Keyboards a field asks for
 
 A text field says which keyboard it wants with the attributes browsers read, and `doc.input_hints(user)` (the
