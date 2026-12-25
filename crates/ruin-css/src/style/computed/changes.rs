@@ -21,6 +21,18 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.animations.is_some()
 }
 
+/// Whether a box with this style, positioned or not, is the containing block of the absolute and fixed boxes in it: a
+/// transform, a filter, an effect, or layout or paint containment makes it one.
+pub fn holds_fixed(s: &ComputedStyle) -> bool {
+    let contain = s.containment();
+    s.has_transform()
+        || !s.filter.is_empty()
+        || !s.backdrop_filter.is_empty()
+        || s.effect.is_some()
+        || contain.layout
+        || contain.paint
+}
+
 /// Whether a style change can move or resize anything, as opposed to only changing pixels: a box's geometry,
 /// how its children flow, or how its text shapes. A change that doesn't can skip layout.
 pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {

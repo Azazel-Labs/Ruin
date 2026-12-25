@@ -1,6 +1,7 @@
 //! Reading the layout out into items, in paint order, and reading it again after an update.
 
 use super::*;
+use crate::hash::FastMap;
 
 /// Reads the computed `ruin::flow` tree back out into page coordinates.
 pub(crate) struct Walk<'a> {
@@ -33,6 +34,9 @@ pub(crate) struct Walk<'a> {
     /// Where the next text read out goes in the result's texts. A whole readout writes over the last one's,
     /// which it keeps until the end (see [`Walk::text`]).
     pub(crate) texts: usize,
+    /// The out-of-flow boxes among those being read that go in a box between them and the one they're placed against
+    /// (see [`Walk::claims_of`]).
+    pub(crate) claims: Claims,
     /// The texts of the layout the last pass made, for a whole readout to take those that stay the same from
     /// (see [`Walk::text`]); empty otherwise.
     pub(crate) last: &'a mut [TextLayout],
@@ -47,6 +51,53 @@ pub(crate) struct Lift {
     pub(crate) item: Item,
     /// Read out of tree order (see [`Walk::hoisted`]).
     pub(crate) hoisted: bool,
+}
+
+/// The out-of-flow boxes drawn in a stacking context that they aren't placed against (see [`Walk::claims_of`]). Empty,
+/// as most pages leave it, it's never looked in.
+#[derive(Debug, Default)]
+pub(crate) struct Claims {
+    /// Those each stacking context draws, until it's read, with where the border box each is placed against starts on
+    /// the page.
+    by: FastMap<crate::flow::NodeId, Vec<Placed>>,
+    /// Every one of those.
+    boxes: FastMap<crate::flow::NodeId, ()>,
+    /// The stacking contexts they're in, up to what they're placed against.
+    raised: FastMap<crate::flow::NodeId, ()>,
+}
+
+/// Why a box is read among those of another (see [`Walk::collect`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Read {
+    /// It's in flow in it.
+    Flow,
+    /// It's out of flow, and placed against it.
+    Hoisted,
+    /// It's out of flow, in it but placed against a box further out, whose border box starts here on the page.
+    Claimed((f32, f32)),
+}
+
+/// An out-of-flow box, and where the border box it's placed against starts on the page.
+type Placed = (crate::flow::NodeId, (f32, f32));
+
+impl Claims {
+    /// Whether a stacking context draws out-of-flow box `n`, and not the box it's placed against.
+    fn claimed(&self, n: crate::flow::NodeId) -> bool {
+        !self.boxes.is_empty() && self.boxes.contains_key(&n)
+    }
+
+    /// Whether box `n` is a stacking context that a box placed outside it is in.
+    fn raised(&self, n: crate::flow::NodeId) -> bool {
+        !self.raised.is_empty() && self.raised.contains_key(&n)
+    }
+
+    /// Takes the boxes that `n` draws, in the order they were found in.
+    fn take(&mut self, n: crate::flow::NodeId) -> Vec<Placed> {
+        if self.by.is_empty() {
+            return Vec::new();
+        }
+        self.by.remove(&n).unwrap_or_default()
+    }
 }
 
 /// Which of the boxes on their way up a box holds, to draw them among its own (see [`Walk::collect`]).
@@ -129,6 +180,9 @@ impl Walk<'_> {
     /// appendix E says (`holds` says which of them `node` holds). A positioned box with none stays in the box it's
     /// in, though CSS draws it over what comes after that one too: each would be drawn, and updated, apart from the
     /// row or card it's in.
+    ///
+    /// A box between an out-of-flow one and its containing block may be a stacking context, faded say, and then
+    /// draws it (see [`Walk::claims_of`]).
     pub(crate) fn collect(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
         let (flow, positioned, lifted) = (self.flow.len(), self.positioned.len(), self.lifted.len());
         let boxes = self.boxes;
@@ -156,11 +210,23 @@ impl Walk<'_> {
         if matches!(holds, Holds::All | Holds::WithPage) {
             self.hoisted[1] = false;
         }
+        // Those the boxes around it are the containing blocks of, which were read before it.
+        let mine = self.claims.take(node);
+        self.claims_of(node, origin);
         // The root element's box, once its children are read, when the page's own boxes go among them.
         let mut root = None;
-        let read = in_flow.map(|k| (k, false));
-        for (&child, hoisted) in read.chain(boxes.hoisted_of(node).iter().map(|k| (k, true))) {
-            if hoisted {
+        let in_flow = in_flow.map(|&k| (k, Read::Flow));
+        let hoisted = boxes.hoisted_of(node).iter().map(|&k| (k, Read::Hoisted));
+        let mine = mine.into_iter().map(|(k, at)| (k, Read::Claimed(at)));
+        for (child, from) in in_flow.chain(hoisted).chain(mine) {
+            let origin = match from {
+                Read::Flow | Read::Hoisted => origin,
+                Read::Claimed(at) => at,
+            };
+            if from == Read::Hoisted && self.claims.claimed(child) {
+                continue;
+            }
+            if from != Read::Flow {
                 self.hoisted = [true; 2];
             }
             let turned;
@@ -221,9 +287,14 @@ impl Walk<'_> {
                     }
                     let style = self.styles.get(dom);
                     let is_positioned = style.is_some_and(|s| s.position.positioned());
-                    let z = style
+                    let mut z = style
                         .and_then(|s| s.z_index)
                         .filter(|_| is_positioned || (items_stack && !boxes.out_of_flow(child)));
+                    // One that isn't positioned, but draws a box that is, goes where CSS has every stacking context:
+                    // among the positioned boxes.
+                    if z.is_none() && !is_positioned && self.claims.raised(child) {
+                        z = Some(0);
+                    }
                     let back = self.enter(dom);
                     self.clipped |= fixed;
                     self.cols = placed.cols;
@@ -364,6 +435,47 @@ impl Walk<'_> {
         self.out.boxes[root].children = start..end;
         self.out.items.push(Item::Box(root));
         end..end + 1
+    }
+
+    /// Finds which of the out-of-flow boxes placed against `node`, whose border box starts at `origin`, are in a
+    /// stacking context inside it: one that's faded, blended, isolated, clipped by a path or masked, which holds no
+    /// such box in layout but draws those in it, so that they fade with it. The innermost one draws it. Not when a
+    /// box from there up to `node` clips or scrolls what's in it: that isn't to happen to a box that isn't
+    /// placed against it, so it's drawn in `node`, unfaded. Nor in columns, whose boxes are moved into place.
+    fn claims_of(&mut self, node: crate::flow::NodeId, origin: (f32, f32)) {
+        let boxes = self.boxes;
+        if self.cols.is_some() {
+            return;
+        }
+        for &child in boxes.hoisted_of(node) {
+            let mut by = None;
+            let mut up = boxes.parent(child);
+            while let Some(n) = up.filter(|&n| n != node) {
+                if let Kind::Element(dom) | Kind::TextBox(dom, _) = boxes.kind(n)
+                    && let Some(s) = self.styles.get(dom)
+                {
+                    if by.is_none() && stacks(s) {
+                        by = Some(n);
+                    }
+                    if by.is_some() && (s.clips() || boxes.multicol(n).is_some()) {
+                        by = None;
+                    }
+                }
+                up = boxes.parent(n);
+            }
+            let Some(by) = by else { continue };
+            self.claims.by.entry(by).or_default().push((child, origin));
+            self.claims.boxes.insert(child, ());
+            let mut up = Some(by);
+            while let Some(n) = up.filter(|&n| n != node) {
+                if let Kind::Element(dom) | Kind::TextBox(dom, _) = boxes.kind(n)
+                    && self.styles.get(dom).is_some_and(stacks)
+                {
+                    self.claims.raised.insert(n, ());
+                }
+                up = boxes.parent(n);
+            }
+        }
     }
 
     /// Whether the boxes the page itself holds (those out of flow that nothing positioned is around) go among the

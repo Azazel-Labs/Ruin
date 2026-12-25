@@ -623,7 +623,7 @@ pub(crate) fn style_to_flow(
                 c |= crate::flow::Contain::BLOCK_SIZE;
             }
             // A transform, a filter or an effect holds out-of-flow descendants, as in CSS a transform or a filter does.
-            if s.has_transform() || !s.filter.is_empty() || !s.backdrop_filter.is_empty() || s.effect.is_some() {
+            if holds_fixed(s) {
                 c |= crate::flow::Contain::POSITIONED;
             }
             c

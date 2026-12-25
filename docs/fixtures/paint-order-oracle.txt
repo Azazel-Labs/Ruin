@@ -50,3 +50,17 @@ g[grid](x[z=0] y) z | g z y x
 g[grid](x[z=0] y[r]) z[r] | g x y z
 g[grid](x[z=1] y[r]) z[r] | g y z x
 g[grid](x y[z=-1]) z | y g z x
+p[o](x[a]) y | y p x
+p[o](x[a]) y[r] | p x y
+p[o](x[a] y) z | z p y x
+p[o](q(x[a])) y | y p q x
+p[c](x[a]) y | y p x
+p[o](x[a z=-1] y) z | z p x y
+p[o](x[a z=1]) y[r] | p x y
+w[r](p[o](x[a]) y) z | z w y p x
+w[r](p[o](x[a]) y[r]) z[r] | w p x y z
+w[r](p[c](q[o](x[a])) y) z | z w y p q x
+w[r](p[o r](x[a]) y) z | z w y p x
+p[o h](x[a]) y | y p x
+p[h](q[o](x[a])) y | p y q x
+p[o](q[h](x[a])) y | y p q x

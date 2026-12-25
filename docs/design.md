@@ -2857,7 +2857,10 @@ differences, not a claim of complete browser compatibility. The
   it and can be drawn, scrolled and updated by itself. A positioned box with no `z-index` is drawn over what's in flow
   in the box it's in, but under a later box after that one. A box that's a stacking context without being positioned
   (it fades, turns or is clipped, say) is drawn in flow, so later boxes go over it and the positioned ones around it do
-  too. A float, or a flex or grid item, is drawn with the block it's in. In each case browsers draw the box over all
+  too, unless a box that's in it is placed against one further out: then it's drawn among the positioned ones, as in CSS.
+  It draws that box, faded and cut as it is itself, but not when it, or a box between it and the containing block,
+  clips or scrolls what's in it, or in columns: the box is then drawn outside it, unfaded, where a browser fades it
+  without clipping it. A float, or a flex or grid item, is drawn with the block it's in. In each case browsers draw the box over all
   that's in flow in the stacking context (a float, or an item, over the backgrounds alone); `position: relative; z-index: 0` does that here.
 - **Logical properties:** a flow-relative declaration picks its physical side from the box's own `writing-mode`
   and `direction`, also for `inherit` (which copies the parent's value of that physical side). `revert-layer` and `revert` on a physical side don't reach a logical declaration of the same

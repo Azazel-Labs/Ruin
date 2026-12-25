@@ -65,6 +65,20 @@ const cases = [
   'g[grid](x[z=0] y[r]) z[r]',
   'g[grid](x[z=1] y[r]) z[r]',
   'g[grid](x y[z=-1]) z',
+  'p[o](x[a]) y',
+  'p[o](x[a]) y[r]',
+  'p[o](x[a] y) z',
+  'p[o](q(x[a])) y',
+  'p[c](x[a]) y',
+  'p[o](x[a z=-1] y) z',
+  'p[o](x[a z=1]) y[r]',
+  'w[r](p[o](x[a]) y) z',
+  'w[r](p[o](x[a]) y[r]) z[r]',
+  'w[r](p[c](q[o](x[a])) y) z',
+  'w[r](p[o r](x[a]) y) z',
+  'p[o h](x[a]) y',
+  'p[h](q[o](x[a])) y',
+  'p[o](q[h](x[a])) y',
 ];
 function parse(text) {
   let i = 0;

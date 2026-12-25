@@ -123,6 +123,9 @@ fn overlapping_boxes_are_drawn_in_chromes_order() {
         ("p[h](x[r]) y", "p x y"),
         ("p[h](x[r z=1]) y[r]", "p x y"),
         ("p[r h](x[r z=1]) y[r]", "p x y"),
+        // One that's faded and clips doesn't draw a box placed outside it, nor one it clips.
+        ("p[o h](x[a]) y", "p y x"),
+        ("p[h](q[o](x[a])) y", "p q y x"),
         // A float, or a grid's item, is drawn with the block it's in.
         ("p(x[f]) y", "p x y"),
         ("g[grid](x[z=0] y) z", "g y z x"),

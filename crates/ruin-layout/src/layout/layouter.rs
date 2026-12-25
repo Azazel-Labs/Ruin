@@ -566,6 +566,7 @@ impl Layouter {
             depth: 0,
             clipped: false,
             cols: None,
+            claims: Claims::default(),
             texts: read_out,
             last: &mut [],
         };

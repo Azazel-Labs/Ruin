@@ -763,6 +763,7 @@ impl Built {
             depth: 0,
             clipped: false,
             cols: None,
+            claims: Claims::default(),
             texts: 0,
             last,
         };

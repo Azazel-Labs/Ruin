@@ -12,7 +12,7 @@
 //! or text that the place alone can't tell, is told by where it is in that tree.
 
 use super::*;
-use crate::style::computed::Position;
+use crate::style::computed::{Position, stacks};
 
 /// A box whose decor a patch draws in another number of commands than it had: box `i`, where its decor was in
 /// the list before the patch and how long, and its new commands, `from..from + len` of the builder's.
@@ -120,7 +120,8 @@ impl Near {
         i: usize,
         s: u32,
     ) {
-        // One after a box with a `z-index` of 0 goes up with it (see `ruin::layout`'s paint order).
+        // One after a box with a `z-index` of 0 goes up with it, and a stacking context may too (see `ruin::layout`'s
+        // paint order).
         let held = |n: NodeId| {
             layout.box_index(n).is_none_or(|b| {
                 let holder = tree.ancestors(n).find_map(|a| layout.box_of(a));
@@ -131,7 +132,7 @@ impl Near {
             styles.get(n).is_some_and(|st| {
                 st.z_index.is_some()
                     || matches!(st.position, Position::Absolute | Position::Fixed)
-                    || (st.position.positioned() && !held(n))
+                    || ((st.position.positioned() || stacks(st)) && !held(n))
             })
         };
         self.around.clear();

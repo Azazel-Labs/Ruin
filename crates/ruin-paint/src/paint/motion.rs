@@ -4,7 +4,8 @@
 use super::*;
 use crate::paint::clip::{circle, corner_radii, ellipse, inset_box};
 use crate::style::computed::{
-    BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Ray, RaySize, RotateFollow, TransformBox,
+    BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
+    holds_fixed,
 };
 use crate::style::transition::{AnimatedValue, LayoutValue};
 
@@ -41,7 +42,7 @@ pub fn motion_transform(
     let m = style.motion();
     let own = layout.box_of(node)?;
     let ctx = style.length_ctx(styles.root, viewport);
-    let holder = holder_box(tree, layout, node);
+    let holder = holder_box(tree, styles, layout, node);
     let cb = match holder {
         Some(h) => match m.coord_box {
             CoordBox::ContentBox | CoordBox::FillBox => h.content_box(),
@@ -126,10 +127,19 @@ pub fn motion_transform(
     t.iter().all(|v| v.is_finite()).then_some(t)
 }
 
-/// The box holding `node`'s as paint finds it: the nearest up the tree whose box has it among its children (its
-/// containing block for one out of flow), else the nearest with a box.
-fn holder_box<'l>(tree: &Tree, layout: &'l LayoutResult, node: NodeId) -> Option<&'l BoxLayout> {
+/// The box holding `node`'s: the nearest up the tree whose box has it among its children, else the nearest with a box.
+/// For one out of flow, its containing block, though a stacking context inside that may draw it.
+fn holder_box<'l>(tree: &Tree, styles: &Styles, layout: &'l LayoutResult, node: NodeId) -> Option<&'l BoxLayout> {
     let own = layout.box_index(node).map(Item::Box);
+    let position = styles.get(node).map_or(Position::Static, |s| s.position);
+    if matches!(position, Position::Absolute | Position::Fixed) {
+        let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && s.position.positioned());
+        let block = tree
+            .ancestors(node)
+            .find(|&a| layout.box_index(a).is_some() && styles.get(a).is_some_and(holds));
+        // The page, which has no box, when nothing around it is.
+        return block.and_then(|b| layout.box_of(b));
+    }
     tree.ancestors(node)
         .find(|&a| {
             layout
