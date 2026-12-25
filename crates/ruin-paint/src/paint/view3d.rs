@@ -15,6 +15,7 @@
 
 pub mod fit;
 pub mod flat;
+pub mod model;
 mod pick;
 pub mod piece;
 mod raster;
@@ -33,6 +34,7 @@ use crate::paint::{Cmd, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 pub use fit::Fit;
+pub use model::{Mesh, Model3d, Placement};
 use render3d::Frame3d;
 pub use render3d::Render3d;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
@@ -144,6 +146,9 @@ pub struct Stroke {
     /// The share of its alpha it keeps where it passes behind a filled sphere or capsule: [`HIDDEN`] unless told
     /// otherwise, 1 to draw it there as in sight and 0 to leave it out.
     pub hidden: f32,
+    /// The least it's drawn wide, in pixels: a width in scene units shrinks with distance down to this
+    /// ([`Stroke::at_least`]). 0 unless told otherwise.
+    pub least_px: f32,
 }
 
 /// How faded the parts of lines behind solids are drawn unless a stroke says otherwise ([`Stroke::hidden`]).
@@ -159,6 +164,7 @@ impl Stroke {
             cap: LineCap::Round,
             join: LineJoin::Round,
             hidden: HIDDEN,
+            least_px: 0.0,
         }
     }
 
@@ -190,6 +196,15 @@ impl Stroke {
 
     pub fn join(self, join: LineJoin) -> Stroke {
         Stroke { join, ..self }
+    }
+
+    /// Draws it no thinner than `px` pixels, however far off it is: a road that's as wide as its lanes from near by
+    /// and still a line from high above.
+    pub fn at_least(self, px: f32) -> Stroke {
+        Stroke {
+            least_px: if px.is_finite() { px.max(0.0) } else { 0.0 },
+            ..self
+        }
     }
 
     /// Draws the parts of its lines behind a filled sphere or capsule with `share` of its alpha (held to 0 to 1;
@@ -265,6 +280,10 @@ pub enum Geometry {
         size: Length,
         plane: Option<[Vec3; 2]>,
     },
+    /// Triangles, their fill tinting their colors, lit from `light` where they have normals.
+    Mesh { mesh: Arc<Mesh>, light: Vec3 },
+    /// Shapes recorded once ([`Model3d`]), drawn as they were wherever `place` puts them.
+    Model { model: Model3d, place: Placement },
 }
 
 impl Geometry {
@@ -273,7 +292,11 @@ impl Geometry {
     pub fn has_lines(&self) -> bool {
         !matches!(
             self,
-            Geometry::Sphere { .. } | Geometry::Capsule { .. } | Geometry::Flat { .. }
+            Geometry::Sphere { .. }
+                | Geometry::Capsule { .. }
+                | Geometry::Flat { .. }
+                | Geometry::Mesh { .. }
+                | Geometry::Model { .. }
         )
     }
 
@@ -287,6 +310,7 @@ impl Geometry {
                 | Geometry::Capsule { .. }
                 | Geometry::Block { .. }
                 | Geometry::Flat { .. }
+                | Geometry::Mesh { .. }
         )
     }
 }
@@ -589,6 +613,38 @@ impl Added<'_> {
         self
     }
 
+    fn placement(&mut self) -> Option<&mut Placement> {
+        match &mut self.shape.as_mut()?.geometry {
+            Geometry::Model { place, .. } => Some(place),
+            _ => None,
+        }
+    }
+
+    /// Draws a model with its origin at `at`.
+    pub fn at(mut self, at: Vec3) -> Self {
+        if let Some(p) = self.placement() {
+            p.at = at;
+        }
+        self
+    }
+
+    /// Stretches a model from its origin by `by` along each axis: `[1.0, 0.0, 1.0]` draws a town flat on the
+    /// ground, lit as it is standing up. Nothing is drawn of one stretched by less than 0.
+    pub fn stretch(mut self, by: Vec3) -> Self {
+        if let Some(p) = self.placement() {
+            p.stretch = by;
+        }
+        self
+    }
+
+    /// Fades a model to `opacity`, from 0 to 1, over what's drawn before it and what's behind it.
+    pub fn fade(mut self, opacity: f32) -> Self {
+        if let Some(p) = self.placement() {
+            p.opacity = opacity.clamp(0.0, 1.0);
+        }
+        self
+    }
+
     /// Starts an arc or a sector at direction `from` (in its plane; +x unless told otherwise).
     pub fn from(mut self, from: Vec3) -> Self {
         if let Some(r) = self.round()
@@ -780,6 +836,36 @@ impl<'a> Draw3d<'a> {
             taper: 0.0,
             light,
         })
+    }
+
+    /// `mesh`'s triangles, their colors tinted by the fill, lit by the light where they have normals. An opaque one
+    /// hides what's behind it, as a block does. It has no stroke.
+    pub fn mesh(&mut self, mesh: &Arc<Mesh>) -> Added<'_> {
+        if self.fill.is_none() {
+            return Added { shape: None };
+        }
+        let light = self.light;
+        self.add(Geometry::Mesh {
+            mesh: mesh.clone(),
+            light,
+        })
+    }
+
+    /// `model`, in the colors it was recorded in: [`Added::at`], [`Added::stretch`] and [`Added::fade`] place it. Its
+    /// flat shapes are drawn over the shapes recorded before it and under those after.
+    pub fn model(&mut self, model: &Model3d) -> Added<'_> {
+        self.shapes.push(Shape3d {
+            geometry: Geometry::Model {
+                model: model.clone(),
+                place: Placement::HERE,
+            },
+            fill: None,
+            stroke: None,
+            pick: None,
+        });
+        Added {
+            shape: self.shapes.last_mut(),
+        }
     }
 
     /// `text` at `at`, an em `size` long: filled with the fill and outlined with the stroke, each line centered on

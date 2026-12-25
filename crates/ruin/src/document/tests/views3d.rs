@@ -293,3 +293,55 @@ fn a_camera_follows_a_scene_node_and_a_label_pinned_to_it() {
     });
     assert!(distance(&doc) > before * 2.5, "backs off as it grows");
 }
+
+#[test]
+fn ranked_labels_make_room_for_each_other() {
+    let page = "<style>#a{position:relative;overflow:clip;width:400px;height:200px} span{position:absolute;left:0;top:0;width:40px;height:10px} span:state(crowded){opacity:0}</style><body style='margin:0'><div id='a'><span id='x'></span><span id='y'></span><span id='z'></span></div></body>";
+    let mut doc = Document::from_html("names", page);
+    step(&mut doc, |_| {});
+    let [a, x, y, z] = ["a", "x", "y", "z"].map(|s| doc.element_by_id(s).unwrap());
+    // Ten scene units from top to bottom: twenty pixels each.
+    let camera = Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0);
+    let pin = |d: &mut Document, n: NodeId, at: f32| d.pin3d(n, a, [at, 0.0, 0.0], (0.5, 0.5));
+    step(&mut doc, |d| {
+        d.set_camera(a, camera);
+        // 30 pixels apart, each 40 wide: `y` is over both.
+        for (n, at, rank) in [(x, -1.5, 5), (y, 0.0, 9), (z, 1.5, 5)] {
+            pin(d, n, at);
+            assert!(d.rank_pin(n, Some(rank), 0.0));
+            assert!(!d.rank_pin(n, Some(rank), 0.0), "it has that already");
+        }
+    });
+    let crowded = |doc: &Document| [x, y, z].map(|n| doc.has_custom_state(n, "crowded"));
+    assert_eq!(crowded(&doc), [true, false, true]);
+    // Ranked under them, it's the one that goes: they're 60 apart.
+    step(&mut doc, |d| {
+        d.rank_pin(y, Some(1), 0.0);
+    });
+    assert_eq!(crowded(&doc), [false, true, false]);
+    // Nearer, they're 120 apart, and all have room; with 25 pixels' room each, `y` hasn't.
+    let near = Camera::look_at([0.0, 0.0, 2.5], [0.0; 3]).fov_deg(90.0);
+    step(&mut doc, |d| {
+        d.set_camera(a, near);
+    });
+    assert_eq!(crowded(&doc), [false; 3]);
+    step(&mut doc, |d| {
+        d.rank_pin(y, Some(1), 25.0);
+    });
+    assert_eq!(crowded(&doc), [false, true, false]);
+    // One out of the view takes no room, and one with no rank takes no part.
+    step(&mut doc, |d| {
+        d.set_camera(a, camera);
+        d.rank_pin(y, Some(1), 0.0);
+        pin(d, x, 50.0);
+        pin(d, z, 50.0);
+    });
+    assert!(!doc.has_custom_state(y, "crowded"));
+    step(&mut doc, |d| {
+        for n in [x, y, z] {
+            pin(d, n, 0.0);
+        }
+        d.rank_pin(x, None, 0.0);
+    });
+    assert_eq!(crowded(&doc), [false, true, false]);
+}

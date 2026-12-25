@@ -22,6 +22,19 @@ pub(crate) struct Pin {
     pub anchor: (f32, f32),
 }
 
+/// How a pinned label makes room among the others: see [`Document::rank_pin`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PinRank {
+    pub rank: i32,
+    pub room: f32,
+}
+
+/// The custom state of a label that has no room.
+const CROWDED: &str = "crowded";
+/// How much more room than it needs a crowded label waits for, in pixels: so one at the edge of its room doesn't
+/// come and go as the camera moves.
+const RETURN: f32 = 5.0;
+
 /// What a 3D view's camera keeps in view.
 #[derive(Clone, Debug)]
 pub(crate) struct Fitted {
@@ -380,6 +393,35 @@ impl Document {
         self.pins.insert(label, pin) != Some(pin)
     }
 
+    /// Has pinned label `label` make room for the others pinned in its view, as the names on a map do: it's
+    /// `:state(crowded)` while its box, with `room` pixels more on every side, is over that of a label with a
+    /// higher `rank` that's shown (of two the same, the one pinned with the lower node goes first). The page's CSS
+    /// says what that does, and can ease it:
+    ///
+    /// ```css
+    /// .name { transition: opacity 200ms }
+    /// .name:state(crowded) { opacity: 0; pointer-events: none }
+    /// ```
+    ///
+    /// Labels without a rank take no part, and nor do ones that aren't laid out (`display: none`) or are out of the
+    /// view. `None` takes the rank away. Returns whether that changed anything.
+    pub fn rank_pin(&mut self, label: NodeId, rank: Option<i32>, room: f32) -> bool {
+        if self.tree.element(label).is_none() {
+            return false;
+        }
+        let rank = rank.map(|rank| PinRank {
+            rank,
+            room: if room.is_finite() { room } else { 0.0 },
+        });
+        match rank {
+            Some(r) => self.pin_ranks.insert(label, r) != Some(r),
+            None => {
+                self.set_custom_state(label, CROWDED, false);
+                self.pin_ranks.remove(&label).is_some()
+            }
+        }
+    }
+
     /// Pins element `label` to scene node `node` of 3D view `view`, as [`Document::pin3d`] pins one to a point:
     /// to `point` in the node's own space, so it follows the node as the node and its groups move. While the
     /// node isn't in the scene, the label is hidden as one whose point is behind the camera is. Returns whether
@@ -415,6 +457,8 @@ impl Document {
             return false;
         };
         let mut moves = Vec::with_capacity(self.pins.len());
+        // The labels with ranks that are in sight: their boxes on the page.
+        let mut ranked: Vec<(NodeId, NodeId, PinRank, Rect)> = Vec::new();
         for (&label, pin) in &self.pins {
             let (Some(v), Some(l), Some(view)) = (
                 frame.layout.box_of(pin.view),
@@ -443,11 +487,50 @@ impl Document {
                 y_percent: -100.0 * anchor.1,
             };
             moves.push((label, offset));
+            if let Some(&rank) = self.pin_ranks.get(&label) {
+                let at = Rect::new(
+                    to.0 - l.rect.w * anchor.0,
+                    to.1 - l.rect.h * anchor.1,
+                    l.rect.w,
+                    l.rect.h,
+                );
+                if overlap(at, v.rect, 0.0) {
+                    ranked.push((label, pin.view, rank, at));
+                }
+            }
         }
-        let mut moved = false;
+        let mut moved = self.make_room(ranked);
         for (label, offset) in moves {
             moved |= self.set_offset(label, Some(offset));
         }
         moved
     }
+
+    /// Marks the labels of `ranked` (each with its view, its rank and its box) that have no room. Whether that
+    /// changed any.
+    fn make_room(&mut self, mut ranked: Vec<(NodeId, NodeId, PinRank, Rect)>) -> bool {
+        ranked.sort_unstable_by_key(|&(label, view, rank, _)| (view, std::cmp::Reverse(rank.rank), label));
+        let mut shown: Vec<(NodeId, Rect)> = Vec::with_capacity(ranked.len());
+        let mut changed = false;
+        for (label, view, rank, at) in ranked {
+            let more = if self.has_custom_state(label, CROWDED) {
+                RETURN
+            } else {
+                0.0
+            };
+            let crowded = (shown.iter().rev())
+                .take_while(|s| s.0 == view)
+                .any(|s| overlap(at, s.1, rank.room + more));
+            if !crowded {
+                shown.push((view, at));
+            }
+            changed |= self.set_custom_state(label, CROWDED, crowded);
+        }
+        changed
+    }
+}
+
+/// Whether `a`, with `room` more on every side, is over `b`.
+fn overlap(a: Rect, b: Rect, room: f32) -> bool {
+    a.x - room < b.x + b.w && b.x < a.x + a.w + room && a.y - room < b.y + b.h && b.y < a.y + a.h + room
 }

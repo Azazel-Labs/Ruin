@@ -823,3 +823,123 @@ fn a_capsule_hides_a_line_behind_it() {
     assert!((green(100.5) - HIDDEN).abs() < 0.05, "{}", green(100.5));
     assert!((green(75.5) - 1.0).abs() < 0.05, "{}", green(75.5));
 }
+
+/// A hut, a post, a patch of ground and a path to it.
+fn hut(d: &mut Draw3d<'_>) {
+    let ground = Mesh::new(
+        vec![
+            [-6.0, -3.0, -3.0],
+            [6.0, -3.0, -3.0],
+            [6.0, -3.0, 3.0],
+            [-6.0, -3.0, 3.0],
+        ],
+        vec![[0, 1, 2], [0, 2, 3]],
+    );
+    d.no_stroke().fill(Color::from_hex(0x3f7a4a)).mesh(&Arc::new(ground));
+    d.fill(Color::WHITE).block([0.0, -1.0, 0.0], [4.0, 4.0, 2.0]);
+    d.fill(Color::from_hex(0xf4a259)).sphere([4.0, 0.0, 0.0], World(1.0));
+    d.stroke(Stroke::world(0.2).color(Color::BLACK))
+        .segment([-6.0, -2.0, 2.0], [6.0, -2.0, 2.0]);
+}
+
+#[test]
+fn a_model_draws_what_its_shapes_do_moved_and_stretched() {
+    let camera = Camera::look_at([3.0, 4.0, 16.0], [0.0; 3]);
+    let model = Model3d::record(hut);
+    assert_eq!(model, Model3d::record(hut));
+    let [lo, hi] = model.bounds();
+    assert!(lo[1] == -3.0 && hi[1] == 1.0 && (-6.5..=-6.0).contains(&lo[0]) && (6.0..=6.5).contains(&hi[0]));
+    let own = shot(&record(camera, hut));
+    let placed = shot(&record(camera, |d| {
+        d.model(&model);
+    }));
+    assert!(own.area() > 1000.0);
+    assert_eq!(own.px, placed.px);
+
+    // Twice as wide and half as high, up two: the box's corners say where.
+    let moved = record(front(), |d| {
+        d.model(&model).at([0.0, 2.0, 0.0]).stretch([1.0, 0.5, 1.0]);
+    });
+    let by_hand = record(front(), |d| {
+        d.fill(Color::WHITE).block([0.0, 1.5, 0.0], [4.0, 2.0, 2.0]);
+    });
+    let (a, b) = (shot(&moved), shot(&by_hand));
+    for (x, y) in [(82.0, 77.0), (100.0, 85.0), (118.0, 93.0)] {
+        assert!(b.alpha(x, y) > 0.9 && a.at(x, y)[0] > 0.2, "{x} {y}");
+    }
+    assert!(a.blank() == b.blank() && a.alpha(100.0, 70.0) == 0.0);
+}
+
+#[test]
+fn a_faded_model_shows_what_is_behind_it_and_a_gone_one_draws_nothing() {
+    let model = Model3d::record(|d| {
+        d.no_stroke().fill(Color::WHITE).block([0.0; 3], [8.0, 8.0, 1.0]);
+        // Behind its front: a faded model's own solids hide each other.
+        d.fill(Color::from_hex(0xff0000))
+            .block([0.0, 0.0, -3.0], [4.0, 4.0, 1.0]);
+    });
+    let faded = |opacity: f32| {
+        shot(&record(front(), |d| {
+            d.model(&model).fade(opacity);
+        }))
+    };
+    let (whole, half) = (faded(1.0), faded(0.5));
+    assert!(whole.alpha(100.0, 100.0) > 0.99);
+    let c = half.at(100.0, 100.0);
+    assert!((c[3] - 0.5).abs() < 0.02, "{c:?}");
+    assert!((c[0] - c[1]).abs() < 0.02, "the block behind shows through: {c:?}");
+    assert!(faded(0.0).blank());
+    let mirrored = record(front(), |d| {
+        d.model(&model).stretch([-1.0, 1.0, 1.0]);
+    });
+    assert!(shot(&mirrored).blank());
+}
+
+#[test]
+fn a_line_in_units_is_never_thinner_than_its_least_width() {
+    let line = |far: f32| {
+        let v = record(Camera::look_at([0.0, 0.0, far], [0.0; 3]).fov_deg(90.0), |d| {
+            d.stroke(Stroke::world(1.0).at_least(3.0).color(Color::WHITE))
+                .segment([-1000.0, 0.0, 0.0], [1000.0, 0.0, 0.0]);
+        });
+        shot(&v).down(100.0, 60, 140, 3)
+    };
+    // A unit is 10 pixels from 10 units off, and a tenth of one from a thousand.
+    assert!((line(10.0) - 10.0).abs() < 0.3, "{}", line(10.0));
+    assert!((line(1000.0) - 3.0).abs() < 0.3, "{}", line(1000.0));
+}
+
+#[test]
+fn a_mesh_reaching_behind_the_eye_is_cut_and_picked_where_it_shows() {
+    let mesh = Arc::new(Mesh::new(
+        vec![
+            [-50.0, -2.0, 40.0],
+            [50.0, -2.0, 40.0],
+            [0.0, -2.0, -200.0],
+            [0.0, 0.0, 0.0],
+        ],
+        // The last names a point there isn't.
+        vec![[0, 1, 2], [0, 1, 9]],
+    ));
+    assert_eq!(mesh.triangles().len(), 1);
+    let v = record(front(), |d| {
+        d.no_stroke().fill(Color::WHITE).pick(7).mesh(&mesh);
+    });
+    let s = shot(&v);
+    assert!(s.alpha(100.0, 180.0) > 0.99 && s.alpha(100.0, 90.0) == 0.0);
+}
+
+#[test]
+fn models_out_of_sight_are_left_out() {
+    let model = Model3d::record(hut);
+    let v = record(front(), |d| {
+        for x in [-100.0, 0.0, 100.0] {
+            d.model(&model).at([x, 0.0, 0.0]);
+        }
+        d.model(&model).at([0.0, 0.0, 30.0]);
+    });
+    let pieces = v.pieces.get(&v.shapes);
+    let r = Render3d::new(0, pieces.clone(), front(), BOX, 1.0, 4).unwrap();
+    let seen = model::sighted(&pieces, &r.frame().unwrap());
+    assert_eq!(seen.iter().map(|m| m.nth).collect::<Vec<_>>(), [1]);
+}

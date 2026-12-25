@@ -120,6 +120,7 @@ pub const VIEW3D: ShaderSet = ShaderSet {
     entries: &[
         Entry::vertex("vs_round"),
         Entry::vertex("vs_block"),
+        Entry::vertex("vs_mesh"),
         Entry::vertex("vs_flat"),
         Entry::vertex("vs_hidden"),
         Entry::fragment("fs_lit"),

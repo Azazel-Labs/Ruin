@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use super::Vec3;
 use super::flat::Chunk;
+use super::model::{MeshPiece, Placement, Sighted, sighted, unpack_dir};
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, lit};
 
@@ -36,6 +37,8 @@ struct Tri {
     c: [[f32; 4]; 3],
     /// Its rows of samples, first and past the last.
     rows: [usize; 2],
+    /// Of a faded model: over what's behind it rather than in place of it.
+    faded: bool,
 }
 
 /// What's drawn into a view's image.
@@ -95,10 +98,22 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
         match &s.piece {
             Piece::Round(i) => t.round(i),
             Piece::Block(i) => t.block(i),
-            Piece::None => {}
+            Piece::Mesh(m) => t.triangles(m),
+            Piece::Model(_) | Piece::None => {}
         }
     }
-    t.flats = t.flat_triangles(r, jobs, least);
+    let models = sighted(&r.pieces, &frame);
+    // The faded ones over all the others.
+    for faded in [false, true] {
+        for m in models.iter().filter(|m| (m.place.opacity < 1.0) == faded) {
+            t.frame = frame.placed(m.place);
+            m.model.rounds.iter().for_each(|i| t.round(i));
+            m.model.blocks.iter().for_each(|i| t.block(i));
+            t.triangles(&m.model.mesh);
+        }
+    }
+    t.frame = frame;
+    t.flats = t.flat_triangles(r, &models, jobs, least);
     t.draw(&mut out, (w as usize, h as usize), jobs, least);
     out
 }
@@ -148,31 +163,35 @@ impl Target {
             let w = p[k][2];
             [r * a * w, g * a * w, b * a * w, a * w]
         });
-        self.tris.push(Tri { p, c, rows });
+        let faded = self.frame.place.opacity < 1.0;
+        self.tris.push(Tri { p, c, rows, faded });
     }
 
     /// An opaque sphere or capsule ([`super::piece::ROUND_FLOATS`]), tessellated as finely as its size needs,
     /// lit at its vertices. Not drawn when any of it is behind the near plane.
     fn round(&mut self, i: &[f32]) {
         let f = self.frame;
-        let (a, b) = (v3(i, 0), v3(i, 4));
+        let (a, b) = (f.place.put(v3(i, 0)), f.place.put(v3(i, 4)));
+        // One whose radius is in scene units is stretched with its model.
+        let world = i[7] == 0.0;
+        let st = if world { f.place.stretch } else { [1.0; 3] };
+        let grown = st[0].max(st[1]).max(st[2]);
         let (za, zb) = (f.view(a)[2], f.view(b)[2]);
         let r = f.units(i[3], i[7], (za + zb) / 2.0);
-        if !(r > 0.0 && r.is_finite()) || za.min(zb) - r < f.near {
+        if !(r > 0.0 && r.is_finite()) || za.min(zb) - r * grown < f.near {
             return;
         }
-        let color = [i[8], i[9], i[10], i[11]];
+        let along = if world { sub(v3(i, 4), v3(i, 0)) } else { sub(b, a) };
+        let color = [i[8], i[9], i[10], i[11] * f.place.opacity];
         let light = v3(i, 12);
         // Its axes: the second end's way, or for a sphere toward the eye, so its outline is an even polygon.
-        let z = unit(sub(b, a))
-            .or_else(|| unit(sub(f.eye, a)))
-            .unwrap_or([0.0, 0.0, 1.0]);
+        let z = unit(along).or_else(|| unit(sub(f.eye, a))).unwrap_or([0.0, 0.0, 1.0]);
         let x = unit(cross(z, [0.0, 1.0, 0.0]))
             .or_else(|| unit(cross(z, [1.0, 0.0, 0.0])))
             .unwrap_or([1.0, 0.0, 0.0]);
         let y = cross(z, x);
         // Fine enough that a side's middle is within a quarter sample of the round.
-        let px = r * f.px_per_unit(za.min(zb)) * self.ss.0.max(self.ss.1) as f32;
+        let px = r * grown * f.px_per_unit(za.min(zb)) * self.ss.0.max(self.ss.1) as f32;
         let around = ((std::f32::consts::PI * (2.0 * px).sqrt()).ceil() as u32).clamp(8, 128);
         let around = around.next_multiple_of(4);
         let (verts, index) = self
@@ -184,7 +203,8 @@ impl Target {
             .iter()
             .map(|v| {
                 let n = add(add(scale(x, v[0]), scale(y, v[1])), scale(z, v[2]));
-                let p = add(if v[3] == 0.0 { a } else { b }, scale(n, r));
+                let out = scale(n, r);
+                let p = add(if v[3] == 0.0 { a } else { b }, [0, 1, 2].map(|k| out[k] * st[k]));
                 let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
                 Some((self.project(p)?, lit(color, n, light, eye)))
             })
@@ -215,13 +235,14 @@ impl Target {
         let c = v3(i, 0);
         let taper = i[3];
         let axes = [v3(i, 4), v3(i, 8), v3(i, 12)];
-        let color = [i[16], i[17], i[18], i[19]];
+        let color = [i[16], i[17], i[18], i[19] * f.place.opacity];
         let light = v3(i, 20);
         let corners = CUBE.map(|[x, y, z]| {
             let x = if y > 0.0 { x * (1.0 - taper) } else { x };
             add(add(add(c, scale(axes[0], x)), scale(axes[1], y)), scale(axes[2], z))
         });
-        let Some(projected) = corners.iter().map(|&p| self.project(p)).collect::<Option<Vec<_>>>() else {
+        let put = corners.map(|p| f.place.put(p));
+        let Some(projected) = put.iter().map(|&p| self.project(p)).collect::<Option<Vec<_>>>() else {
             return;
         };
         // Normals through the axes' inverse: each over its length squared.
@@ -238,33 +259,109 @@ impl Target {
             if dot(n, sub(corners[face[0]], c)) < 0.0 {
                 n = scale(n, -1.0);
             }
-            if dot(n, sub(corners[face[0]], f.eye)) >= 0.0 {
+            if dot(f.place.turn(n), sub(put[face[0]], f.eye)) >= 0.0 {
                 continue;
             }
             let lit = |p: Vec3| lit(color, n, light, unit(sub(f.eye, p)).unwrap_or(f.forward));
-            let q = face.map(|i| (projected[i], lit(corners[i])));
+            let q = face.map(|i| (projected[i], lit(put[i])));
             self.tri([q[0].0, q[1].0, q[2].0], [q[0].1, q[1].1, q[2].1]);
             self.tri([q[0].0, q[2].0, q[3].0], [q[0].1, q[2].1, q[3].1]);
         }
     }
 
-    /// The view's flat shapes' triangles in the order drawn: the lines solids hide (their hidden pass) first, then
-    /// all of them. The shapes are shared out on `jobs` as bands are, by their corners ([`CORNER_WORK`]), each one's
-    /// triangles made apart and joined in order, so they're the same however many threads there are.
-    fn flat_triangles(&self, r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) -> Vec<flats::FlatTri> {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        use std::sync::{Mutex, PoisonError};
-        let chunks: Vec<(&Chunk, bool)> = [true, false]
-            .into_iter()
-            .flat_map(|hidden| {
-                let shapes = r.pieces.list.iter();
-                shapes.filter_map(move |s| s.chunk.as_ref().filter(|_| s.hides || !hidden).map(|c| (&**c, hidden)))
+    /// The triangles of `m`, both sides of them, cut where they're behind the near plane; lit at their corners where
+    /// they have normals.
+    fn triangles(&mut self, m: &MeshPiece) {
+        let f = self.frame;
+        type Corner = (Vec3, [f32; 4]);
+        let corners: Vec<Corner> = (m.verts.iter())
+            .map(|v| {
+                let p = f.place.put([0, 1, 2].map(|k| f32::from_bits(v[k])));
+                let mut c = super::piece::unpack(v[3]);
+                c[3] *= f.place.opacity;
+                if let (Some(n), Some(l)) = (unit(unpack_dir(v[4])), unit(unpack_dir(v[5]))) {
+                    c = lit(c, n, l, unit(sub(f.eye, p)).unwrap_or(f.forward));
+                }
+                (f.view(p), c)
             })
             .collect();
-        let corners: usize = chunks.iter().map(|(c, _)| c.verts.len()).sum();
+        let shown = |q: &Corner| {
+            let s = f.screen(q.0);
+            [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q.0[2]]
+        };
+        let shown: Vec<[f32; 3]> = corners.iter().map(shown).collect();
+        for t in m.index.as_chunks::<3>().0 {
+            let t = t.map(|i| i as usize);
+            if t.iter().all(|&i| corners[i].0[2] >= f.near) {
+                self.tri(t.map(|i| shown[i]), t.map(|i| corners[i].1));
+                continue;
+            }
+            // What of it is ahead of the near plane: nothing, a triangle or two.
+            let mut cut: Vec<Corner> = Vec::with_capacity(4);
+            for k in 0..3 {
+                let (a, b) = (corners[t[k]], corners[t[(k + 1) % 3]]);
+                if a.0[2] >= f.near {
+                    cut.push(a);
+                }
+                if (a.0[2] >= f.near) != (b.0[2] >= f.near) {
+                    let k = (f.near - a.0[2]) / (b.0[2] - a.0[2]);
+                    let l = |x: f32, y: f32| x + (y - x) * k;
+                    let mut q = [0, 1, 2].map(|i| l(a.0[i], b.0[i]));
+                    q[2] = f.near;
+                    cut.push((q, std::array::from_fn(|i| l(a.1[i], b.1[i]))));
+                }
+            }
+            let at: Vec<[f32; 3]> = (cut.iter())
+                .map(|q| {
+                    let s = f.screen(q.0);
+                    [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q.0[2]]
+                })
+                .collect();
+            for k in 1..cut.len().saturating_sub(1) {
+                self.tri([at[0], at[k], at[k + 1]], [cut[0].1, cut[k].1, cut[k + 1].1]);
+            }
+        }
+    }
+
+    /// The view's flat shapes' triangles in the order drawn: the lines solids hide (their hidden pass) first, then
+    /// all of them, each model's (`models`, those in sight) where the view records it. The shapes are shared out on `jobs` as bands are, by their corners ([`CORNER_WORK`]), each one's
+    /// triangles made apart and joined in order, so they're the same however many threads there are.
+    fn flat_triangles(
+        &self,
+        r: &Render3d,
+        models: &[Sighted],
+        jobs: &dyn crate::jobs::Jobs,
+        least: usize,
+    ) -> Vec<flats::FlatTri> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Mutex, PoisonError};
+        let mut chunks: Vec<(&Chunk, bool, Placement)> = Vec::new();
+        for hidden in [true, false] {
+            let (mut left, mut nth) = (models, 0);
+            for s in &r.pieces.list {
+                if let Some(c) = s.chunk.as_ref().filter(|_| s.hides || !hidden) {
+                    chunks.push((c, hidden, Placement::HERE));
+                }
+                if matches!(s.piece, Piece::Model(_)) {
+                    let (own, rest) = left.split_at(left.partition_point(|m| m.nth <= nth));
+                    let own = own.iter().filter(|m| m.model.hides || !hidden);
+                    chunks.extend(own.map(|m| (&m.model.flat, hidden, m.place)));
+                    (left, nth) = (rest, nth + 1);
+                }
+            }
+        }
+        let corners: usize = chunks.iter().map(|(c, ..)| c.verts.len()).sum();
         let threads = threads_for(jobs.threads(), corners.saturating_mul(CORNER_WORK), chunks.len(), least);
-        let make = |(c, hidden): &(&Chunk, bool), out: &mut Vec<flats::FlatTri>| {
-            flats::triangles(&self.frame, &c.verts, &c.index, *hidden, self.ss, self.size, out);
+        let make = |(c, hidden, place): &(&Chunk, bool, Placement), out: &mut Vec<flats::FlatTri>| {
+            flats::triangles(
+                &self.frame.placed(*place),
+                &c.verts,
+                &c.index,
+                *hidden,
+                self.ss,
+                self.size,
+                out,
+            );
         };
         let mut out = Vec::new();
         if threads <= 1 {
@@ -477,7 +574,7 @@ pub(super) fn pixel_span(edges: &[Edge; 3], py: usize, ss: (usize, usize), x0: u
     }
 }
 
-/// Draws opaque triangle `t` over sample rows `rows` (whole pixels) of buffers `sw` samples wide, `ss` a pixel,
+/// Draws solid triangle `t` over sample rows `rows` (whole pixels) of buffers `sw` samples wide, `ss` a pixel,
 /// where it's nearer than what's there: samples at their centers, edges shared by two triangles drawn by one
 /// (the top-left rule). Its color is worked out once a pixel, at the first sample it takes, as a GPU's
 /// multisampling does.
@@ -544,10 +641,15 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
                         continue;
                     }
                     depth[at] = z;
-                    color[at] = *shade.get_or_insert_with(|| {
+                    let src = *shade.get_or_insert_with(|| {
                         let k = 1.0 / z;
                         std::array::from_fn(|i| (w[0] * ca[i] + w[1] * cb[i] + w[2] * cc[i]) * k)
                     });
+                    color[at] = if t.faded {
+                        std::array::from_fn(|i| src[i] + color[at][i] * (1.0 - src[3]))
+                    } else {
+                        src
+                    };
                 }
             }
         }

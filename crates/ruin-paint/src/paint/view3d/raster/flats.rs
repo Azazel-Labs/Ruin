@@ -7,7 +7,7 @@ use super::super::flat::{
     CAP_SHIFT, CLOSED, CULL_BACK, DASHED, DEPTH_BIAS, EDGE, FACING, FILL, FlatVertex, HEAD, JOIN_FIRST, JOIN_SECOND,
     LINE, LIT, MODE, OUTLINE, SECOND,
 };
-use super::super::piece::{add, cross, dot, scale, sub, unit};
+use super::super::piece::{add, cross, dot, scale, sub, unit, unpack};
 use super::super::render3d::{Frame3d, lit};
 
 /// How much longer than a line's half width a miter may reach.
@@ -61,10 +61,6 @@ fn v3(v: &FlatVertex, i: usize) -> Vec3 {
     [f(v, i), f(v, i + 1), f(v, i + 2)]
 }
 
-fn unpack(c: u32) -> [f32; 4] {
-    std::array::from_fn(|k| ((c >> (8 * k)) & 0xff) as f32 / 255.0)
-}
-
 fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
     add(a, scale(sub(b, a), t))
 }
@@ -107,12 +103,28 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         }
         color[3] *= share;
     }
-    let mut a = v3(v, 0);
+    color[3] *= fr.place.opacity;
+    // A shape whose lengths are its scene's own is stretched with its model, point by point; one facing the camera or
+    // measured in pixels keeps its size round where it's put.
+    let own = v3(v, 0);
+    let local = f(v, 7) == 0.0 && flags & FACING == 0 && mode != OUTLINE && mode != HEAD;
+    let mut a = fr.place.put(own);
     let (mut u, mut vv) = (v3(v, 4), v3(v, 8));
     if flags & FACING != 0 {
         (u, vv) = (fr.right, fr.up);
     }
     let mut s = fr.units(f(v, 3), f(v, 7), fr.view(a)[2]);
+    if mode == OUTLINE && f(v, 7) == 0.0 {
+        s *= fr.place.stretch[0];
+    }
+    let at = |a: Vec3, s: f32, u: Vec3, vv: Vec3, c: Vec3| {
+        if local {
+            fr.place.put(place(own, s, u, vv, c))
+        } else {
+            place(a, s, u, vv, c)
+        }
+    };
+    let mid = || fr.view(fr.place.put(v3(v, 28)))[2];
     let c = v3(v, 12);
     let near = fr.near;
     let mut out = Placed {
@@ -127,7 +139,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         world: [0.0; 3],
     };
     if mode == FILL || mode == LIT {
-        let p = place(a, s, u, vv, c);
+        let p = at(a, s, u, vv, c);
         out.q = fr.view(p);
         out.world = p;
         if mode == LIT {
@@ -143,7 +155,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         if qt[2] < near {
             return None;
         }
-        let mut qb = fr.view(add(a, scale(sub(u, a), 1e-3)));
+        let mut qb = fr.view(add(a, scale(sub(fr.place.put(u), a), 1e-3)));
         if qb[2] < near {
             qb = qt;
         }
@@ -151,7 +163,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         let back = fr.screen(qb);
         let d = [tip[0] - back[0], tip[1] - back[1]];
         let l = len2(d);
-        let h = pixels(fr, f(v, 3), f(v, 7), fr.view(v3(v, 28))[2]);
+        let h = pixels(fr, f(v, 3), f(v, 7), mid());
         if !(l > 0.0 && h > 0.0) {
             return None;
         }
@@ -186,11 +198,11 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         u = unit(x)?;
         vv = cross(axis, u);
     }
-    let p = place(a, s, u, vv, c);
-    let o = place(a, s, u, vv, v3(v, 16));
+    let p = at(a, s, u, vv, c);
+    let o = at(a, s, u, vv, v3(v, 16));
     if flags & EDGE != 0 {
         let m = sub(scale(add(p, o), 0.5), fr.eye);
-        let (n1, n2) = (v3(v, 20), v3(v, 32));
+        let (n1, n2) = (fr.place.turn(v3(v, 20)), fr.place.turn(v3(v, 32)));
         let seen = (dot(n1, n1) > 0.0 && dot(n1, m) < 0.0) || (dot(n2, n2) > 0.0 && dot(n2, m) < 0.0);
         if !seen {
             return None;
@@ -216,8 +228,8 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         qo = mix(qo, qp, (lim - qo[2]) / (qp[2] - qo[2]));
     }
     let (sp, so) = (fr.screen(qp), fr.screen(qo));
-    let zm = fr.view(v3(v, 28))[2];
-    let hw = pixels(fr, f(v, 11), f(v, 15), zm) * 0.5;
+    let zm = mid();
+    let hw = pixels(fr, f(v, 11), f(v, 15), zm).max(f(v, 39) * fr.px) * 0.5;
     // Not a number fails this too.
     if hw.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return None;
@@ -236,7 +248,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
     let mut ext = 0.0;
     let cap = (flags >> CAP_SHIFT) & 3;
     if joined {
-        let qb = fr.view(place(a, s, u, vv, v3(v, 20)));
+        let qb = fr.view(at(a, s, u, vv, v3(v, 20)));
         ext = hw;
         if qb[2] >= lim {
             let sb = fr.screen(qb);

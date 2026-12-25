@@ -10,34 +10,42 @@
 //!   fresh view's are, so solids at the same depth draw alike however the view came to them), so an unchanged
 //!   shape writes nothing and a changed one only its own slot ([`Slots::writes`]); and its flat shapes' chunks
 //!   in a vertex and an index arena ([`FlatArena`]), each kept where it was put while its shape stays, so a
-//!   changed shape writes only its own chunk and the draws are a few runs of indices.
+//!   changed shape writes only its own chunk and the draws are a few runs of indices. Its meshes are kept in an
+//!   arena the same way.
+//! - For each model any view draws ([`crate::view3d::Model3d`]), two buffers ([`ModelBuffers`]), found by the model's
+//!   key: written once, whoever draws it and wherever it's placed.
 //!
 //! A frame of a view ([`Frame3dJob`]) is a uniform write and a draw a kind: into a color target with
 //! [`Frame3dJob::samples`] samples a pixel and a `Depth32Float` depth target, cleared to transparent and to 0, then
 //! resolved into the image's texture (RGBA8 unorm, premultiplied sRGB values, as an external texture is):
 //!
-//! 1. Blocks: the cube's indices, an instance a slot, from the block slots' buffer (vertex buffer 1).
-//! 2. Spheres and capsules: the capsule at [`Frame3dJob::lod`], an instance a slot, from the round slots' buffer.
+//! 1. Blocks: the cube's indices, an instance a slot, from the block slots' buffer (vertex buffer 1); spheres and
+//!    capsules: the capsule at [`Frame3dJob::lod`], an instance a slot, from the round slots' buffer; meshes
+//!    (`vs_mesh`): [`Scene3d::mesh_draws`] of the mesh arena.
+//! 2. The same of each of [`Frame3dJob::models`], with its own uniforms: first those that aren't faded, then those
+//!    that are, blended over (premultiplied) and writing depth too.
 //! 3. Lines hidden by solids, faded (`vs_hidden`): [`Scene3d::hidden_draws`] of the flat arena, depth compared
-//!    `Less`, not written, blended over (premultiplied).
+//!    `Less`, not written, blended over; and the models' that have any.
 //! 4. Flat shapes (`vs_flat`): [`Scene3d::flat_draws`], in recorded order, compared `Greater`, not written,
-//!    blended over.
+//!    blended over, each model's in its place among them ([`steps`]).
 //!
 //! Depth is reversed (1 at the near plane, toward 0 far away), compared `Greater` and written by solids; back
 //! faces of capsules are culled, blocks' aren't (their axes may turn them inside out). Flat vertices are
 //! [`FLAT_STRIDE`] bytes: nine `Float32x4` attributes at locations 0 to 8 and a `Uint32x4` at 9, entry points
-//! `vs_flat`, `vs_hidden` and `fs_flat`.
+//! `vs_flat`, `vs_hidden` and `fs_flat`. Mesh vertices are [`MESH_STRIDE`] bytes: a `Float32x3`, a `Unorm8x4` and
+//! two `Snorm8x4` at locations 0 to 3, drawn from both sides.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
 use crate::image::Image;
-use crate::paint::view3d::flat::{Chunk, FLAT_WORDS, FlatVertex};
+use crate::paint::view3d::flat::FLAT_WORDS;
+use crate::paint::view3d::model::{MESH_WORDS, MeshPiece, ModelPieces, sighted};
 use crate::paint::view3d::piece::{BLOCK_FLOATS, Piece, Pieces, ROUND_FLOATS, capsule_mesh, cube_mesh};
 use crate::paint::view3d::render3d::{Frame3d, Render3d, UNIFORM_FLOATS};
 
-/// The shader that draws 3D views: entry points `vs_round`, `vs_block` and `fs_lit`, its uniforms at group 0
+/// The shader that draws 3D views: entry points `vs_round`, `vs_block`, `vs_mesh` and `fs_lit`, its uniforms at group 0
 /// binding 0.
 pub const VIEW3D_SHADER: &str = include_str!("view3d.wgsl");
 
@@ -57,8 +65,11 @@ pub const CUBE_VERTEX_STRIDE: u64 = 24;
 /// The bytes of a flat vertex ([`FLAT_WORDS`] words).
 pub const FLAT_STRIDE: u64 = (FLAT_WORDS * 4) as u64;
 
+/// The bytes of a mesh's vertex ([`MESH_WORDS`] words).
+pub const MESH_STRIDE: u64 = (MESH_WORDS * 4) as u64;
+
 /// The capsules' levels of detail: points round each.
-pub const LODS: [u32; 4] = [16, 32, 64, 128];
+pub const LODS: [u32; 5] = [8, 16, 32, 64, 128];
 
 /// The shared unit meshes, uploaded once per device.
 pub struct UnitMeshes {
@@ -158,13 +169,13 @@ struct Placed {
     index: Range<u32>,
 }
 
-/// A view's flat shapes' chunks in two arenas, vertices and indices, the indices naming vertices where they are
-/// in the arena. A chunk is put once and kept in place while a shape with its hash stays (shapes the same share
+/// A view's flat shapes' chunks, or its meshes, in two arenas, vertices of `N` words and indices, the indices naming
+/// vertices where they are in the arena. A chunk is put once and kept in place while a shape with its hash stays (shapes the same share
 /// one); a gone shape's room is freed and taken by the next that fits.
-#[derive(Debug, Default)]
-pub struct FlatArena {
+#[derive(Debug)]
+pub struct Arena3d<const N: usize> {
     /// Every vertex, those in freed room too.
-    pub verts: Vec<FlatVertex>,
+    pub verts: Vec<[u32; N]>,
     pub index: Vec<u32>,
     by_hash: HashMap<u64, Placed>,
     free_verts: Vec<Range<u32>>,
@@ -173,6 +184,26 @@ pub struct FlatArena {
     dirty_index: Vec<Range<u32>>,
     /// Packed afresh since last asked: everything is to be written.
     repacked: bool,
+}
+
+/// Flat shapes' chunks.
+pub type FlatArena = Arena3d<FLAT_WORDS>;
+/// Meshes.
+pub type MeshArena = Arena3d<MESH_WORDS>;
+
+impl<const N: usize> Default for Arena3d<N> {
+    fn default() -> Self {
+        Arena3d {
+            verts: Vec::new(),
+            index: Vec::new(),
+            by_hash: HashMap::new(),
+            free_verts: Vec::new(),
+            free_index: Vec::new(),
+            dirty_verts: Vec::new(),
+            dirty_index: Vec::new(),
+            repacked: false,
+        }
+    }
 }
 
 /// `n` from the first of `free` with room, or the end of `data`, which grows.
@@ -217,14 +248,14 @@ fn runs(ranges: &mut Vec<Range<u32>>) -> Vec<Range<u32>> {
     out
 }
 
-impl FlatArena {
-    /// Holds `want` (hashes and chunks, a shape each): chunks whose shapes are gone are freed, then each new one
+impl<const N: usize> Arena3d<N> {
+    /// Holds `want` (hashes and chunks' vertices and indices, a shape each): chunks whose shapes are gone are freed, then each new one
     /// put. When more than half the room is free it's all packed again.
-    fn sync(&mut self, want: &[(u64, &Arc<Chunk>)]) {
-        let keep: HashMap<u64, &Arc<Chunk>> = want.iter().map(|&(h, c)| (h, c)).collect();
+    fn sync(&mut self, want: &[(u64, &[[u32; N]], &[u32])]) {
+        let keep: HashSet<u64> = want.iter().map(|&(h, ..)| h).collect();
         let mut freed = false;
         self.by_hash.retain(|h, p| {
-            let kept = keep.contains_key(h);
+            let kept = keep.contains(h);
             if !kept {
                 self.free_verts.push(p.verts.clone());
                 self.free_index.push(p.index.clone());
@@ -240,21 +271,16 @@ impl FlatArena {
         if free > 0 && free as usize * 2 > self.verts.len() {
             self.repack();
         }
-        for &(h, chunk) in want {
+        for &(h, chunk_verts, chunk_index) in want {
             if self.by_hash.contains_key(&h) {
                 continue;
             }
-            let verts = take(
-                &mut self.free_verts,
-                &mut self.verts,
-                chunk.verts.len() as u32,
-                [0; FLAT_WORDS],
-            );
-            let index = take(&mut self.free_index, &mut self.index, chunk.index.len() as u32, 0);
-            self.verts[verts.start as usize..verts.end as usize].copy_from_slice(&chunk.verts);
+            let verts = take(&mut self.free_verts, &mut self.verts, chunk_verts.len() as u32, [0; N]);
+            let index = take(&mut self.free_index, &mut self.index, chunk_index.len() as u32, 0);
+            self.verts[verts.start as usize..verts.end as usize].copy_from_slice(chunk_verts);
             for (d, &i) in self.index[index.start as usize..index.end as usize]
                 .iter_mut()
-                .zip(&chunk.index)
+                .zip(chunk_index)
             {
                 *d = verts.start + i;
             }
@@ -315,7 +341,7 @@ impl FlatArena {
     }
 }
 
-/// Runs of vertices and of indices written: see [`FlatArena::writes`].
+/// Runs of vertices and of indices written: see [`Arena3d::writes`].
 pub type Writes = (Vec<Range<u32>>, Vec<Range<u32>>);
 
 /// Appends index range `r` to `draws`, merged with the last when it follows on.
@@ -336,6 +362,14 @@ pub struct Scene3d {
     pub flat_draws: Vec<Range<u32>>,
     /// Those of chunks with lines faded where solids hide them.
     pub hidden_draws: Vec<Range<u32>>,
+    pub meshes: MeshArena,
+    /// The runs of the mesh arena's indices drawn.
+    pub mesh_draws: Vec<Range<u32>>,
+    /// For each model the view records, in order, how many of [`Scene3d::flat_draws`] are drawn before its own flat
+    /// shapes.
+    pub models: Vec<usize>,
+    /// The keys of the models the view draws, those drawn by models too.
+    pub model_keys: HashSet<u64>,
     /// The pieces last held, so a camera move finds nothing to do.
     held: Option<Arc<Pieces>>,
 }
@@ -348,30 +382,55 @@ impl Scene3d {
         }
         let mut rounds = Vec::new();
         let mut blocks = Vec::new();
+        let mut meshes = Vec::new();
         let mut chunks = Vec::new();
         for s in &pieces.list {
             match &s.piece {
                 Piece::Round(r) => rounds.push((s.hash, r)),
                 Piece::Block(b) => blocks.push((s.hash, b)),
-                Piece::None => {}
+                Piece::Mesh(m) => meshes.push((s.hash, &m.verts[..], &m.index[..])),
+                Piece::Model(_) | Piece::None => {}
             }
             if let Some(c) = &s.chunk {
-                chunks.push((s.hash, c));
+                chunks.push((s.hash, &c.verts[..], &c.index[..]));
             }
         }
         self.rounds.sync(&rounds);
         self.blocks.sync(&blocks);
         self.flats.sync(&chunks);
+        self.meshes.sync(&meshes);
         self.flat_draws.clear();
         self.hidden_draws.clear();
+        self.mesh_draws.clear();
+        self.models.clear();
+        self.model_keys.clear();
+        // Which of the draws come after the last model: those before it stay as they are.
+        let mut after = 0;
         for s in &pieces.list {
+            match &s.piece {
+                Piece::Mesh(_) => {
+                    if let Some(r) = self.meshes.indices(s.hash) {
+                        push_draw(&mut self.mesh_draws, r);
+                    }
+                }
+                Piece::Model(m) => {
+                    m.keys(&mut self.model_keys);
+                    after = self.flat_draws.len();
+                    self.models.push(after);
+                }
+                _ => {}
+            }
             let Some(r) = s.chunk.as_ref().and_then(|_| self.flats.indices(s.hash)) else {
                 continue;
             };
             if s.hides {
                 push_draw(&mut self.hidden_draws, r.clone());
             }
-            push_draw(&mut self.flat_draws, r);
+            if self.flat_draws.len() == after {
+                self.flat_draws.push(r);
+            } else {
+                push_draw(&mut self.flat_draws, r);
+            }
         }
         self.held = Some(pieces.clone());
         true
@@ -389,6 +448,86 @@ pub struct Frame3dJob {
     pub uniforms: [f32; UNIFORM_FLOATS],
     /// Which of [`LODS`] spheres and capsules are drawn at.
     pub lod: usize,
+    /// The models its camera may see, in the order drawn.
+    pub models: Vec<ModelJob>,
+}
+
+/// A model a frame draws.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelJob {
+    pub model: Arc<ModelPieces>,
+    /// Which of the view's models it is, or is drawn by: its place in [`Scene3d::models`].
+    pub nth: usize,
+    /// The frame's uniforms, with where the model is placed.
+    pub uniforms: [f32; UNIFORM_FLOATS],
+    /// Which of [`LODS`] its spheres and capsules are drawn at.
+    pub lod: usize,
+    /// Whether it's drawn over what's behind it rather than in place of it.
+    pub faded: bool,
+}
+
+/// What of a view's flat shapes is drawn next: see [`steps`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum FlatStep {
+    /// Some of [`Scene3d::flat_draws`].
+    Own(Range<usize>),
+    /// The flat shapes of one of [`Frame3dJob::models`].
+    Model(usize),
+}
+
+/// A view's own flat shapes and its models', in the order it records them.
+pub fn steps(scene: &Scene3d, job: &Frame3dJob) -> Vec<FlatStep> {
+    let mut out = Vec::new();
+    let mut own = 0;
+    for (k, m) in job.models.iter().enumerate() {
+        let before = scene.models.get(m.nth).copied().unwrap_or(own);
+        if before > own {
+            out.push(FlatStep::Own(own..before));
+            own = before;
+        }
+        if !m.model.flat.index.is_empty() {
+            out.push(FlatStep::Model(k));
+        }
+    }
+    if own < scene.flat_draws.len() {
+        out.push(FlatStep::Own(own..scene.flat_draws.len()));
+    }
+    out
+}
+
+/// A model's geometry as a backend keeps it: a buffer of vertices and instances and one of indices.
+#[derive(Clone, Debug, Default)]
+pub struct ModelBuffers {
+    pub verts: Vec<u32>,
+    pub index: Vec<u32>,
+    /// The bytes of `verts` its instances of the capsule and the cube, its meshes' vertices and its flat shapes' take.
+    pub rounds: Range<u64>,
+    pub blocks: Range<u64>,
+    pub mesh: Range<u64>,
+    pub flat: Range<u64>,
+    /// The indices its meshes and its flat shapes take, each counting from its own first vertex.
+    pub mesh_index: Range<u32>,
+    pub flat_index: Range<u32>,
+}
+
+impl ModelBuffers {
+    pub fn new(m: &ModelPieces) -> ModelBuffers {
+        let mut b = ModelBuffers::default();
+        let mut put = |words: &mut dyn Iterator<Item = u32>| {
+            let from = b.verts.len() as u64 * 4;
+            b.verts.extend(words);
+            from..b.verts.len() as u64 * 4
+        };
+        b.rounds = put(&mut m.rounds.iter().flatten().map(|v| v.to_bits()));
+        b.blocks = put(&mut m.blocks.iter().flatten().map(|v| v.to_bits()));
+        b.mesh = put(&mut m.mesh.verts.iter().flatten().copied());
+        b.flat = put(&mut m.flat.verts.iter().flatten().copied());
+        b.index = [&m.mesh.index[..], &m.flat.index[..]].concat();
+        let n = m.mesh.index.len() as u32;
+        b.mesh_index = 0..n;
+        b.flat_index = n..b.index.len() as u32;
+        b
+    }
 }
 
 /// What drawing a frame of `r` takes. `None` when its camera can't draw.
@@ -399,6 +538,19 @@ pub fn frame3d_job(r: &Render3d) -> Option<Frame3dJob> {
         samples: u32::from(r.samples.clamp(1, 8)),
         uniforms: frame.uniforms(),
         lod: lod(r, &frame),
+        models: sighted(&r.pieces, &frame)
+            .into_iter()
+            .map(|m| {
+                let placed = frame.placed(m.place);
+                ModelJob {
+                    nth: m.nth,
+                    uniforms: placed.uniforms(),
+                    lod: model_lod(&m.model, &placed),
+                    faded: m.place.opacity < 1.0,
+                    model: m.model,
+                }
+            })
+            .collect(),
     })
 }
 
@@ -415,6 +567,26 @@ fn lod(r: &Render3d, f: &Frame3d) -> usize {
         let radius = f.units(i[3], i[7], (za + zb) / 2.0);
         px = px.max(radius * f.px_per_unit(z));
     }
+    lod_of(px)
+}
+
+/// [`lod`] for a model, from the biggest radius in it and the nearest corner of the box round it.
+fn model_lod(m: &ModelPieces, f: &Frame3d) -> usize {
+    if m.rounds.is_empty() {
+        return 0;
+    }
+    let [lo, hi] = f.place.bounds(m.bounds);
+    let z = (0..8)
+        .map(|c| f.view([0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }))[2])
+        .fold(f32::INFINITY, f32::min)
+        .max(f.near);
+    let grown = f.place.stretch.into_iter().fold(0.0, f32::max);
+    let radius = |k: usize| f.units(m.radii[k], k as f32, z);
+    lod_of((radius(0) * grown).max(radius(1)).max(radius(2)) * f.px_per_unit(z))
+}
+
+/// The coarsest of [`LODS`] whose sides' middles are within a quarter pixel of a round `px` pixels in radius.
+fn lod_of(px: f32) -> usize {
     let around = std::f32::consts::PI * (2.0 * px).sqrt();
     LODS.iter().position(|&n| n as f32 >= around).unwrap_or(LODS.len() - 1)
 }
@@ -432,22 +604,34 @@ pub fn supported_samples(asked: u32, supported: u32) -> u32 {
         .unwrap_or(1)
 }
 
-/// The triangles a frame of `r` draws: twelve a block, the capsule at `job`'s level of detail a sphere or
+/// The triangles a frame of `r` draws, its models in sight with it: twelve a block, the capsule at `job`'s level of detail a sphere or
 /// capsule, and its chunk's for a flat shape (hidden lines not counted twice).
 pub fn triangles(r: &Render3d, job: &Frame3dJob) -> u64 {
-    let n = u64::from(LODS[job.lod.min(LODS.len() - 1)]);
-    // Rows of quads round, the equator twice: (n / 4) * 2 + 1 of them.
-    let per_round = n * (n / 2 + 1) * 2;
+    let per_round = |lod: usize| {
+        let n = u64::from(LODS[lod.min(LODS.len() - 1)]);
+        // Rows of quads round, the equator twice: (n / 4) * 2 + 1 of them.
+        n * (n / 2 + 1) * 2
+    };
+    let of = |m: &MeshPiece| m.index.len() as u64 / 3;
+    let models = job.models.iter().map(|m| {
+        let p = &m.model;
+        p.rounds.len() as u64 * per_round(m.lod)
+            + p.blocks.len() as u64 * 12
+            + of(&p.mesh)
+            + p.flat.index.len() as u64 / 3
+    });
     r.pieces
         .list
         .iter()
         .map(|s| {
             let flat = s.chunk.as_ref().map_or(0, |c| c.index.len() as u64 / 3);
             flat + match s.piece {
-                Piece::Round(_) => per_round,
+                Piece::Round(_) => per_round(job.lod),
                 Piece::Block(_) => 12,
-                Piece::None => 0,
+                Piece::Mesh(ref m) => of(m),
+                Piece::Model(_) | Piece::None => 0,
             }
         })
+        .chain(models)
         .sum()
 }

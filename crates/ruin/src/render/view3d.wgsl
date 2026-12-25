@@ -11,6 +11,10 @@ struct Camera {
     forward: vec4f,
     // Where the camera's axis meets the image, and the image's size, in its pixels.
     image: vec4f,
+    // Where what's drawn is placed (a model's shapes; everything else is where it was recorded): moved by `at`, faded
+    // to its w, after being stretched along each axis.
+    at: vec4f,
+    stretch: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> cam: Camera;
@@ -25,6 +29,16 @@ struct Lit {
     @location(1) world: vec3f,
     @location(2) color: vec4f,
     @location(3) light: vec3f,
+}
+
+// A model's point `p` in the scene.
+fn put(p: vec3f) -> vec3f {
+    return cam.at.xyz + cam.stretch.xyz * p;
+}
+
+// Which way a face whose normal is `n` in the model faces, stretched: longer or shorter than `n`.
+fn turn(n: vec3f) -> vec3f {
+    return n * cam.stretch.yzx * cam.stretch.zxy;
 }
 
 // Scene point `p` in the camera's coordinates: x right, y up, z its depth ahead.
@@ -81,15 +95,19 @@ fn vs_round(
     @location(3) color: vec4f,
     @location(4) light: vec4f,
 ) -> Lit {
-    let a = a_r.xyz;
-    let b = b_unit.xyz;
+    let a = put(a_r.xyz);
+    let b = put(b_unit.xyz);
+    // One whose radius is in scene units is stretched with its model.
+    let world = b_unit.w == 0.0;
+    let st = select(vec3f(1.0), cam.stretch.xyz, world);
+    let grown = max(st.x, max(st.y, st.z));
     let za = to_view(a).z;
     let zb = to_view(b).z;
     let r = units(a_r.w, b_unit.w, (za + zb) * 0.5);
-    if !(r > 0.0) || min(za, zb) - r < cam.eye.w {
+    if !(r > 0.0) || min(za, zb) - r * grown < cam.eye.w {
         return nothing();
     }
-    let ab = b - a;
+    let ab = select(b - a, b_unit.xyz - a_r.xyz, world);
     var z = normalize(cam.eye.xyz - a);
     if dot(ab, ab) > 0.0 {
         z = normalize(ab);
@@ -101,12 +119,12 @@ fn vs_round(
     x = normalize(x);
     let y = cross(z, x);
     let n = x * v.x + y * v.y + z * v.z;
-    let p = select(a, b, v.w > 0.5) + n * r;
+    let p = select(a, b, v.w > 0.5) + n * r * st;
     var out: Lit;
     out.position = to_clip(to_view(p));
     out.normal = n;
     out.world = p;
-    out.color = color;
+    out.color = vec4f(color.rgb, color.a * cam.at.w);
     out.light = light.xyz;
     return out;
 }
@@ -138,12 +156,12 @@ fn vs_block(
         let sy = select(-1.0, 1.0, (k & 2u) != 0u);
         let sz = select(-1.0, 1.0, (k & 4u) != 0u);
         let x = select(sx, sx * (1.0 - taper), sy > 0.0);
-        if to_view(c + u * x + v * sy + w * sz).z < cam.eye.w {
+        if to_view(put(c + u * x + v * sy + w * sz)).z < cam.eye.w {
             return nothing();
         }
     }
     let x = select(corner.x, corner.x * (1.0 - taper), corner.y > 0.0);
-    let p = c + u * x + v * corner.y + w * corner.z;
+    let p = put(c + u * x + v * corner.y + w * corner.z);
     let ny = select(face.y, taper * 0.5, face.x != 0.0);
     var n = normalize(u / dot(u, u) * face.x + v / dot(v, v) * ny + w / dot(w, w) * face.z);
     // Axes that turn the block inside out turn its normals in.
@@ -156,7 +174,25 @@ fn vs_block(
     out.position = to_clip(to_view(p));
     out.normal = n;
     out.world = p;
-    out.color = color;
+    out.color = vec4f(color.rgb, color.a * cam.at.w);
+    out.light = light.xyz;
+    return out;
+}
+
+// A mesh's vertex: its normal and its light's direction are zero where it isn't lit.
+@vertex
+fn vs_mesh(
+    @location(0) at: vec3f,
+    @location(1) color: vec4f,
+    @location(2) normal: vec4f,
+    @location(3) light: vec4f,
+) -> Lit {
+    let p = put(at);
+    var out: Lit;
+    out.position = to_clip(to_view(p));
+    out.normal = normal.xyz;
+    out.world = p;
+    out.color = vec4f(color.rgb, color.a * cam.at.w);
     out.light = light.xyz;
     return out;
 }
@@ -164,8 +200,11 @@ fn vs_block(
 // Lit as both renderers light: ambient, Lambert and a Blinn highlight, on the color's sRGB values; premultiplied.
 @fragment
 fn fs_lit(in: Lit) -> @location(0) vec4f {
+    if dot(in.light, in.light) < 0.01 {
+        return vec4f(in.color.rgb * in.color.a, in.color.a);
+    }
     let n = normalize(in.normal);
-    let l = in.light;
+    let l = normalize(in.light);
     let v = normalize(cam.eye.xyz - in.world);
     let diffuse = max(dot(n, l), 0.0);
     let h = l + v;
@@ -270,6 +309,23 @@ fn place(a: vec3f, s: f32, u: vec3f, v: vec3f, c: vec3f) -> vec3f {
     return a + s * (u * c.x + v * c.y + cross(u, v) * c.z);
 }
 
+// How a flat shape's points are placed: its frame, and whether it's stretched with its model.
+struct Placing {
+    a: vec3f,
+    s: f32,
+    u: vec3f,
+    v: vec3f,
+    local: bool,
+}
+
+fn placed(f: Placing, c: vec3f) -> vec3f {
+    let p = place(f.a, f.s, f.u, f.v, c);
+    if f.local {
+        return put(p);
+    }
+    return p;
+}
+
 fn left(d: vec2f) -> vec2f {
     return vec2f(-d.y, d.x);
 }
@@ -295,7 +351,13 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
         }
         color.a *= in.dash_side_hidden.w;
     }
-    var a = in.a_s.xyz;
+    color.a *= cam.at.w;
+    // A shape whose lengths are its scene's own is stretched with its model, point by point; one facing the camera or
+    // measured in pixels keeps its size round where it's put.
+    let world = in.u_unit.w == 0.0;
+    var shape: Placing;
+    shape.local = world && (flags & FACING) == 0u && mode != OUTLINE && mode != HEAD;
+    var a = put(in.a_s.xyz);
     var u = in.u_unit.xyz;
     var v = in.v_width.xyz;
     if (flags & FACING) != 0u {
@@ -303,13 +365,25 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
         v = cam.up.xyz;
     }
     var s = units(in.a_s.w, in.u_unit.w, to_view(a).z);
+    if mode == OUTLINE && world {
+        s *= cam.stretch.x;
+    }
+    if shape.local {
+        shape.a = in.a_s.xyz;
+    } else {
+        shape.a = a;
+    }
+    shape.s = s;
+    shape.u = u;
+    shape.v = v;
+    let zm = to_view(put(in.mid.xyz)).z;
     let c = in.c_unit.xyz;
     let near = cam.eye.w;
     var out = no_flat();
     out.flags = flags;
     out.color = color;
     if mode == FILL || mode == LIT {
-        let p = place(a, s, u, v, c);
+        let p = placed(shape, c);
         let q = to_view(p);
         // Clipped at the near plane where it reaches behind it.
         out.position = vec4f(to_clip(q).xy, near * (1.0 + DEPTH_BIAS), q.z);
@@ -326,14 +400,14 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
         if qt.z < near {
             return no_flat();
         }
-        var qb = to_view(a + (u - a) * 1e-3);
+        var qb = to_view(a + (put(u) - a) * 1e-3);
         if qb.z < near {
             qb = qt;
         }
         let tip = to_image(qt);
         let d = tip - to_image(qb);
         let l = length(d);
-        let h = pixels(in.a_s.w, in.u_unit.w, to_view(in.mid.xyz).z);
+        let h = pixels(in.a_s.w, in.u_unit.w, zm);
         if !(l > 0.0) || !(h > 0.0) {
             return no_flat();
         }
@@ -362,14 +436,18 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
         }
         u = normalize(x);
         v = cross(axis, u);
+        shape.a = a;
+        shape.s = s;
+        shape.u = u;
+        shape.v = v;
     }
-    let p = place(a, s, u, v, c);
-    let o = place(a, s, u, v, in.other_at.xyz);
+    let p = placed(shape, c);
+    let o = placed(shape, in.other_at.xyz);
     if (flags & EDGE) != 0u {
         // A block's edge: drawn where a face beside it faces the eye.
         let m = (p + o) * 0.5 - cam.eye.xyz;
-        let n1 = in.beyond_total.xyz;
-        let n2 = in.second_normal.xyz;
+        let n1 = turn(in.beyond_total.xyz);
+        let n2 = turn(in.second_normal.xyz);
         let seen = (dot(n1, n1) > 0.0 && dot(n1, m) < 0.0) || (dot(n2, n2) > 0.0 && dot(n2, m) < 0.0);
         if !seen {
             return no_flat();
@@ -398,8 +476,8 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
     }
     let sp = to_image(qp);
     let so = to_image(qo);
-    let zm = to_view(in.mid.xyz).z;
-    let hw = pixels(in.v_width.w, in.c_unit.w, zm) * 0.5;
+    // No thinner than its least width.
+    let hw = max(pixels(in.v_width.w, in.c_unit.w, zm), bitcast<f32>(in.words.w) * cam.forward.w) * 0.5;
     if !(hw > 0.0) {
         return no_flat();
     }
@@ -418,7 +496,7 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
     var ext = 0.0;
     let cap = (flags >> CAP_SHIFT) & 3u;
     if joined {
-        let qb = to_view(place(a, s, u, v, in.beyond_total.xyz));
+        let qb = to_view(placed(shape, in.beyond_total.xyz));
         if qb.z >= lim {
             let sb = to_image(qb);
             // The neighbor's way, from first end to second as this one's.

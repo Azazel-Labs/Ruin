@@ -3,12 +3,12 @@
 //! the pixels the CPU draws.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::gpu::texture_desc;
 use crate::render::{
-    BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, Frame3dJob, ROUND_STRIDE, Scene3d, Slots,
-    VIEW3D_UNIFORMS_SIZE, unit_meshes,
+    BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, FlatStep, Frame3dJob, MESH_STRIDE,
+    ModelBuffers, ROUND_STRIDE, Scene3d, Slots, VIEW3D_UNIFORMS_SIZE, steps, unit_meshes,
 };
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -23,9 +23,21 @@ pub(crate) struct Shared3d {
     /// The capsules at each level of detail: vertices, indices and how many.
     capsules: Vec<(wgpu::Buffer, wgpu::Buffer, u32)>,
     cube: (wgpu::Buffer, wgpu::Buffer, u32),
-    /// Round, block, flat and hidden-line pipelines by sample count.
-    pipelines: Mutex<HashMap<u32, std::sync::Arc<[wgpu::RenderPipeline; 4]>>>,
+    /// By sample count.
+    pipelines: Mutex<HashMap<u32, Arc<Pipelines>>>,
 }
+
+/// The pipelines that draw one sample count.
+struct Pipelines {
+    /// Rounds, blocks, flat shapes and hidden lines.
+    base: [wgpu::RenderPipeline; 4],
+    /// Meshes, then a faded model's rounds, blocks and meshes. Made for the first view with a mesh or a model, all at
+    /// once so that the first model to fade in doesn't hold up its frame.
+    models: OnceLock<[wgpu::RenderPipeline; 4]>,
+}
+
+/// The bytes from one placement's uniforms to the next in a view's buffer: what any device can start a binding at.
+const UNIFORMS_STEP: u64 = 256;
 
 fn buffer(
     device: &wgpu::Device,
@@ -59,7 +71,7 @@ impl Shared3d {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
+                    has_dynamic_offset: true,
                     min_binding_size: wgpu::BufferSize::new(VIEW3D_UNIFORMS_SIZE),
                 },
                 count: None,
@@ -99,120 +111,172 @@ impl Shared3d {
         }
     }
 
-    /// The round, block, flat and hidden-line pipelines drawing `samples` samples a pixel.
-    fn pipelines(&self, device: &wgpu::Device, samples: u32) -> std::sync::Arc<[wgpu::RenderPipeline; 4]> {
+    /// The pipelines drawing `samples` samples a pixel, those of meshes and models too when it has any (`models`).
+    fn pipelines(&self, device: &wgpu::Device, samples: u32, models: bool) -> Arc<Pipelines> {
         let mut map = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.entry(samples)
-            .or_insert_with(|| {
-                let round_attrs = wgpu::vertex_attr_array![0 => Float32x4];
-                let round_instance =
-                    wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4];
-                let block_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
-                let block_instance = wgpu::vertex_attr_array![
-                    2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
-                ];
-                let flat_attrs = wgpu::vertex_attr_array![
-                    0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
-                    5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Uint32x4
-                ];
-                // Solids write depth and replace; flat shapes test it, Greater or (hidden lines) Less, and blend.
-                let solid = (true, wgpu::CompareFunction::Greater, None, "fs_lit");
-                let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-                let make = |entry: &str,
-                            vertex: (u64, &[wgpu::VertexAttribute]),
-                            instance: Option<(u64, &[wgpu::VertexAttribute])>,
-                            cull: Option<wgpu::Face>,
-                            (write, compare, blend, fragment): (
-                    bool,
-                    wgpu::CompareFunction,
-                    Option<wgpu::BlendState>,
-                    &str,
-                )| {
-                    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                        label: Some("ruin 3D"),
-                        layout: Some(&self.pipeline_layout),
-                        vertex: wgpu::VertexState {
-                            module: &self.module,
-                            entry_point: Some(entry),
-                            compilation_options: Default::default(),
-                            buffers: &[
-                                Some(wgpu::VertexBufferLayout {
-                                    array_stride: vertex.0,
-                                    step_mode: wgpu::VertexStepMode::Vertex,
-                                    attributes: vertex.1,
-                                }),
-                                instance.map(|(stride, attributes)| wgpu::VertexBufferLayout {
-                                    array_stride: stride,
-                                    step_mode: wgpu::VertexStepMode::Instance,
-                                    attributes,
-                                }),
-                            ],
-                        },
-                        primitive: wgpu::PrimitiveState {
-                            topology: wgpu::PrimitiveTopology::TriangleList,
-                            // The meshes are wound counterclockwise seen from outside, on an image whose y is up.
-                            front_face: wgpu::FrontFace::Ccw,
-                            cull_mode: cull,
-                            ..Default::default()
-                        },
-                        depth_stencil: Some(wgpu::DepthStencilState {
-                            format: DEPTH,
-                            depth_write_enabled: Some(write),
-                            depth_compare: Some(compare),
-                            stencil: wgpu::StencilState::default(),
-                            bias: wgpu::DepthBiasState::default(),
-                        }),
-                        multisample: wgpu::MultisampleState {
-                            count: samples,
-                            ..Default::default()
-                        },
-                        fragment: Some(wgpu::FragmentState {
-                            module: &self.module,
-                            entry_point: Some(fragment),
-                            compilation_options: Default::default(),
-                            targets: &[Some(wgpu::ColorTargetState {
-                                format: FORMAT,
-                                blend,
-                                write_mask: wgpu::ColorWrites::ALL,
-                            })],
-                        }),
-                        multiview_mask: None,
-                        cache: None,
-                    })
-                };
-                std::sync::Arc::new([
-                    make(
-                        "vs_round",
-                        (CAPSULE_VERTEX_STRIDE, &round_attrs),
-                        Some((ROUND_STRIDE, &round_instance)),
-                        Some(wgpu::Face::Back),
-                        solid,
-                    ),
-                    make(
-                        "vs_block",
-                        (CUBE_VERTEX_STRIDE, &block_attrs),
-                        Some((BLOCK_STRIDE, &block_instance)),
-                        None,
-                        solid,
-                    ),
-                    make(
-                        "vs_flat",
-                        (FLAT_STRIDE, &flat_attrs),
-                        None,
-                        None,
-                        (false, wgpu::CompareFunction::Greater, over, "fs_flat"),
-                    ),
-                    make(
-                        "vs_hidden",
-                        (FLAT_STRIDE, &flat_attrs),
-                        None,
-                        None,
-                        (false, wgpu::CompareFunction::Less, over, "fs_flat"),
-                    ),
-                ])
+        let held = map.entry(samples).or_insert_with(|| {
+            Arc::new(Pipelines {
+                base: self.base(device, samples),
+                models: OnceLock::new(),
             })
-            .clone()
+        });
+        if models {
+            held.models.get_or_init(|| self.of_models(device, samples));
+        }
+        held.clone()
     }
+
+    fn base(&self, device: &wgpu::Device, samples: u32) -> [wgpu::RenderPipeline; 4] {
+        // Solids write depth and replace; flat shapes test it, Greater or (hidden lines) Less, and blend.
+        let make = |draws: Draws, compare| self.pipeline(device, samples, draws, compare);
+        let greater = wgpu::CompareFunction::Greater;
+        [
+            make(Draws::Round { faded: false }, greater),
+            make(Draws::Block { faded: false }, greater),
+            make(Draws::Flat("vs_flat"), greater),
+            make(Draws::Flat("vs_hidden"), wgpu::CompareFunction::Less),
+        ]
+    }
+
+    fn of_models(&self, device: &wgpu::Device, samples: u32) -> [wgpu::RenderPipeline; 4] {
+        [
+            Draws::Mesh { faded: false },
+            Draws::Round { faded: true },
+            Draws::Block { faded: true },
+            Draws::Mesh { faded: true },
+        ]
+        .map(|d| self.pipeline(device, samples, d, wgpu::CompareFunction::Greater))
+    }
+
+    fn pipeline(
+        &self,
+        device: &wgpu::Device,
+        samples: u32,
+        draws: Draws,
+        compare: wgpu::CompareFunction,
+    ) -> wgpu::RenderPipeline {
+        let round_attrs = wgpu::vertex_attr_array![0 => Float32x4];
+        let round_instance = wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4];
+        let block_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+        let block_instance = wgpu::vertex_attr_array![
+            2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
+        ];
+        let mesh_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Snorm8x4, 3 => Snorm8x4];
+        let flat_attrs = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+            5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Uint32x4
+        ];
+        type Attributes<'a> = (u64, &'a [wgpu::VertexAttribute]);
+        let (entry, vertex, instance, faded): (&str, Attributes<'_>, Option<Attributes<'_>>, bool) = match draws {
+            Draws::Round { faded } => (
+                "vs_round",
+                (CAPSULE_VERTEX_STRIDE, &round_attrs),
+                Some((ROUND_STRIDE, &round_instance)),
+                faded,
+            ),
+            Draws::Block { faded } => (
+                "vs_block",
+                (CUBE_VERTEX_STRIDE, &block_attrs),
+                Some((BLOCK_STRIDE, &block_instance)),
+                faded,
+            ),
+            Draws::Mesh { faded } => ("vs_mesh", (MESH_STRIDE, &mesh_attrs), None, faded),
+            Draws::Flat(entry) => (entry, (FLAT_STRIDE, &flat_attrs), None, true),
+        };
+        let flat = matches!(draws, Draws::Flat(_));
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ruin 3D"),
+            layout: Some(&self.pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &self.module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                buffers: &[
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: vertex.0,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: vertex.1,
+                    }),
+                    instance.map(|(stride, attributes)| wgpu::VertexBufferLayout {
+                        array_stride: stride,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes,
+                    }),
+                ],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                // The meshes are wound counterclockwise seen from outside, on an image whose y is up.
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: matches!(draws, Draws::Round { .. }).then_some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(!flat),
+                depth_compare: Some(compare),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                ..Default::default()
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.module,
+                entry_point: Some(if flat { "fs_flat" } else { "fs_lit" }),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: FORMAT,
+                    blend: faded.then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+
+    fn bind(&self, device: &wgpu::Device, uniforms: &wgpu::Buffer) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ruin 3D"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: uniforms,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(VIEW3D_UNIFORMS_SIZE),
+                }),
+            }],
+        })
+    }
+}
+
+/// What a pipeline draws, a faded model's over what's behind it.
+#[derive(Clone, Copy)]
+enum Draws {
+    Round {
+        faded: bool,
+    },
+    Block {
+        faded: bool,
+    },
+    Mesh {
+        faded: bool,
+    },
+    /// Flat shapes, by the vertex stage's entry point.
+    Flat(&'static str),
+}
+
+/// A buffer for `placements` placements' uniforms.
+fn uniform_buffer(device: &wgpu::Device, placements: u64) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("ruin 3D uniforms"),
+        size: placements * UNIFORMS_STEP,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 /// An instance buffer kept in step with a view's [`Slots`].
@@ -327,10 +391,22 @@ pub(crate) struct View3dGpu {
     blocks: Instances,
     flat_verts: Arena,
     flat_index: Arena,
+    mesh_verts: Arena,
+    mesh_index: Arena,
+    /// The view's own uniforms, then each model's it draws, [`UNIFORMS_STEP`] bytes apart.
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
     /// Whether a frame drew it, since the views were last looked over.
     seen: bool,
+}
+
+/// A model's geometry on the GPU, whichever views draw it.
+struct ModelGpu {
+    /// Its instances and vertices, and its indices (apart, as WebGL needs them), none where it has none.
+    verts: wgpu::Buffer,
+    index: wgpu::Buffer,
+    /// Where in them each kind is, the words let go of.
+    parts: ModelBuffers,
 }
 
 /// The multisampled color and the depth targets views draw into, by size and sample count.
@@ -340,6 +416,8 @@ type Targets = HashMap<(u32, u32, u32), (Option<wgpu::Texture>, wgpu::Texture, b
 #[derive(Default)]
 pub(crate) struct Views3d {
     views: HashMap<u64, View3dGpu>,
+    /// By their keys.
+    models: HashMap<u64, ModelGpu>,
     targets: Targets,
 }
 
@@ -375,26 +453,16 @@ impl Views3d {
             device.create_texture(&texture_desc("ruin 3D view", (size.width, size.height), FORMAT, usage))
         });
         let view = self.views.entry(key).or_insert_with(|| {
-            let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("ruin 3D uniforms"),
-                size: VIEW3D_UNIFORMS_SIZE,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("ruin 3D"),
-                layout: &shared.layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniforms.as_entire_binding(),
-                }],
-            });
+            let uniforms = uniform_buffer(device, 1);
+            let bind = shared.bind(device, &uniforms);
             View3dGpu {
                 scene: Scene3d::default(),
                 rounds: Instances::default(),
                 blocks: Instances::default(),
                 flat_verts: Arena::default(),
                 flat_index: Arena::default(),
+                mesh_verts: Arena::default(),
+                mesh_index: Arena::default(),
                 uniforms,
                 bind,
                 seen: true,
@@ -416,7 +484,43 @@ impl Views3d {
             view.flat_index
                 .sync(device, queue, &flats.index, i, wgpu::BufferUsages::INDEX, retired);
         }
-        queue.write_buffer(&view.uniforms, 0, bytemuck::cast_slice(&job.uniforms));
+        if !view.scene.meshes.verts.is_empty() {
+            let writes = view.scene.meshes.writes();
+            let (v, i) = match &writes {
+                Some((v, i)) => (Some(v.as_slice()), Some(i.as_slice())),
+                None => (None, None),
+            };
+            let meshes = &view.scene.meshes;
+            view.mesh_verts
+                .sync(device, queue, &meshes.verts, v, wgpu::BufferUsages::VERTEX, retired);
+            view.mesh_index
+                .sync(device, queue, &meshes.index, i, wgpu::BufferUsages::INDEX, retired);
+        }
+        let placements = 1 + job.models.len() as u64;
+        if view.uniforms.size() < placements * UNIFORMS_STEP {
+            view.uniforms = uniform_buffer(device, placements.next_power_of_two());
+            view.bind = shared.bind(device, &view.uniforms);
+        }
+        let step = UNIFORMS_STEP as usize / 4;
+        let mut uniforms = vec![0f32; step * (placements as usize - 1) + job.uniforms.len()];
+        let all = std::iter::once(&job.uniforms).chain(job.models.iter().map(|m| &m.uniforms));
+        for (k, u) in all.enumerate() {
+            uniforms[k * step..][..u.len()].copy_from_slice(u);
+        }
+        queue.write_buffer(&view.uniforms, 0, bytemuck::cast_slice(&uniforms));
+        for m in &job.models {
+            self.models.entry(m.model.key).or_insert_with(|| {
+                let mut parts = ModelBuffers::new(&m.model);
+                let (verts, index) = (std::mem::take(&mut parts.verts), std::mem::take(&mut parts.index));
+                let make =
+                    |words: &[u32], usage| buffer(device, queue, "ruin 3D model", bytemuck::cast_slice(words), usage);
+                ModelGpu {
+                    verts: make(&verts, wgpu::BufferUsages::VERTEX),
+                    index: make(&index, wgpu::BufferUsages::INDEX),
+                    parts,
+                }
+            });
+        }
 
         let samples = crate::render::supported_samples(job.samples, supported);
         let (color, depth, used) = self
@@ -441,7 +545,8 @@ impl Views3d {
         let out = texture.create_view(&Default::default());
         let samples_view = color.as_ref().map(|t| t.create_view(&Default::default()));
         let depth_view = depth.create_view(&Default::default());
-        let pipelines = shared.pipelines(device, samples);
+        let models = !job.models.is_empty() || !self.views[&key].scene.mesh_draws.is_empty();
+        let pipelines = shared.pipelines(device, samples, models);
         let view = &self.views[&key];
         encoder.push_debug_group(name);
         let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -471,37 +576,109 @@ impl Views3d {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        rp.set_bind_group(0, &view.bind, &[]);
+        let [round, block, flat, hidden] = &pipelines.base;
+        // The uniforms of the view's own shapes, or of the job's model `k`.
+        let place = |rp: &mut wgpu::RenderPass<'_>, k: Option<usize>| {
+            let slot = k.map_or(0, |k| k as u64 + 1);
+            rp.set_bind_group(0, &view.bind, &[(slot * UNIFORMS_STEP) as u32]);
+        };
+        let u32s = wgpu::IndexFormat::Uint32;
+        let instances = |rp: &mut wgpu::RenderPass<'_>,
+                         pipeline: &wgpu::RenderPipeline,
+                         mesh: &(wgpu::Buffer, wgpu::Buffer, u32),
+                         slots: wgpu::BufferSlice<'_>,
+                         count: u32| {
+            rp.set_pipeline(pipeline);
+            rp.set_vertex_buffer(0, mesh.0.slice(..));
+            rp.set_vertex_buffer(1, slots);
+            rp.set_index_buffer(mesh.1.slice(..), u32s);
+            rp.draw_indexed(0..mesh.2, 0, 0..count);
+        };
+        let capsule = |lod: usize| &shared.capsules[lod.min(shared.capsules.len() - 1)];
+        place(&mut rp, None);
         if let (Some(b), false) = (&view.blocks.buffer, view.scene.blocks.is_empty()) {
-            let (verts, index, count) = &shared.cube;
-            rp.set_pipeline(&pipelines[1]);
-            rp.set_vertex_buffer(0, verts.slice(..));
-            rp.set_vertex_buffer(1, b.slice(..));
-            rp.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
-            rp.draw_indexed(0..*count, 0, 0..view.scene.blocks.len());
+            instances(&mut rp, block, &shared.cube, b.slice(..), view.scene.blocks.len());
         }
         if let (Some(b), false) = (&view.rounds.buffer, view.scene.rounds.is_empty()) {
-            let (verts, index, count) = &shared.capsules[job.lod.min(shared.capsules.len() - 1)];
-            rp.set_pipeline(&pipelines[0]);
-            rp.set_vertex_buffer(0, verts.slice(..));
-            rp.set_vertex_buffer(1, b.slice(..));
-            rp.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
-            rp.draw_indexed(0..*count, 0, 0..view.scene.rounds.len());
+            instances(&mut rp, round, capsule(job.lod), b.slice(..), view.scene.rounds.len());
         }
-        if let (Some(v), Some(i)) = (&view.flat_verts.buffer, &view.flat_index.buffer) {
+        let of_models = pipelines.models.get();
+        if let (Some([mesh, ..]), Some(v), Some(i)) = (of_models, &view.mesh_verts.buffer, &view.mesh_index.buffer)
+            && !view.scene.mesh_draws.is_empty()
+        {
+            rp.set_pipeline(mesh);
             rp.set_vertex_buffer(0, v.slice(..));
-            rp.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-            for (pipeline, draws) in [
-                (&pipelines[3], &view.scene.hidden_draws),
-                (&pipelines[2], &view.scene.flat_draws),
-            ] {
-                if draws.is_empty() {
-                    continue;
+            rp.set_index_buffer(i.slice(..), u32s);
+            for r in &view.scene.mesh_draws {
+                rp.draw_indexed(r.clone(), 0, 0..1);
+            }
+        }
+        // The models' solids, the faded ones over all the others.
+        if let Some([mesh, faded_round, faded_block, faded_mesh]) = of_models {
+            for faded in [false, true] {
+                let [round, block, mesh] = if faded {
+                    [faded_round, faded_block, faded_mesh]
+                } else {
+                    [round, block, mesh]
+                };
+                for (k, m) in job.models.iter().enumerate().filter(|(_, m)| m.faded == faded) {
+                    let held = &self.models[&m.model.key];
+                    let p = &held.parts;
+                    place(&mut rp, Some(k));
+                    if !p.blocks.is_empty() {
+                        let count = (p.blocks.end - p.blocks.start) / BLOCK_STRIDE;
+                        let slots = held.verts.slice(p.blocks.clone());
+                        instances(&mut rp, block, &shared.cube, slots, count as u32);
+                    }
+                    if !p.rounds.is_empty() {
+                        let count = (p.rounds.end - p.rounds.start) / ROUND_STRIDE;
+                        let slots = held.verts.slice(p.rounds.clone());
+                        instances(&mut rp, round, capsule(m.lod), slots, count as u32);
+                    }
+                    if !p.mesh_index.is_empty() {
+                        rp.set_pipeline(mesh);
+                        rp.set_vertex_buffer(0, held.verts.slice(p.mesh.clone()));
+                        rp.set_index_buffer(held.index.slice(..), u32s);
+                        rp.draw_indexed(p.mesh_index.clone(), 0, 0..1);
+                    }
                 }
-                rp.set_pipeline(pipeline);
+            }
+        }
+        // The flat shapes of the view (some of its draws), or of the job's model `k`.
+        let own = |rp: &mut wgpu::RenderPass<'_>, draws: &[std::ops::Range<u32>]| {
+            if let (Some(v), Some(i), false) = (&view.flat_verts.buffer, &view.flat_index.buffer, draws.is_empty()) {
+                place(rp, None);
+                rp.set_vertex_buffer(0, v.slice(..));
+                rp.set_index_buffer(i.slice(..), u32s);
                 for r in draws {
                     rp.draw_indexed(r.clone(), 0, 0..1);
                 }
+            }
+        };
+        let models = &self.models;
+        let of_model = |rp: &mut wgpu::RenderPass<'_>, k: usize| {
+            let held = &models[&job.models[k].model.key];
+            place(rp, Some(k));
+            rp.set_vertex_buffer(0, held.verts.slice(held.parts.flat.clone()));
+            rp.set_index_buffer(held.index.slice(..), u32s);
+            rp.draw_indexed(held.parts.flat_index.clone(), 0, 0..1);
+        };
+        let hides = |m: &crate::render::ModelJob| m.model.hides;
+        if !view.scene.hidden_draws.is_empty() || job.models.iter().any(hides) {
+            rp.set_pipeline(hidden);
+            own(&mut rp, &view.scene.hidden_draws);
+            for (k, _) in job.models.iter().enumerate().filter(|(_, m)| hides(m)) {
+                of_model(&mut rp, k);
+            }
+        }
+        let steps = steps(&view.scene, job);
+        if !steps.is_empty() {
+            rp.set_pipeline(flat);
+        }
+        for step in steps {
+            match step {
+                FlatStep::Own(r) => own(&mut rp, &view.scene.flat_draws[r]),
+                FlatStep::Model(k) => of_model(&mut rp, k),
             }
         }
         drop(rp);
@@ -527,6 +704,8 @@ impl Views3d {
                     v.blocks.buffer.take(),
                     v.flat_verts.buffer.take(),
                     v.flat_index.buffer.take(),
+                    v.mesh_verts.buffer.take(),
+                    v.mesh_index.buffer.take(),
                 ];
                 for b in buffers.into_iter().flatten() {
                     retired.buffer(b);
@@ -537,6 +716,16 @@ impl Views3d {
         if !drew {
             return;
         }
+        // A model stays while any view records it, in its sight or not, so one that comes back into sight is there.
+        let views = &self.views;
+        self.models.retain(|key, m| {
+            let kept = views.values().any(|v| v.scene.model_keys.contains(key));
+            if !kept {
+                retired.buffer(m.verts.clone());
+                retired.buffer(m.index.clone());
+            }
+            kept
+        });
         self.targets.retain(|_, (color, depth, used)| {
             let kept = std::mem::take(used);
             if !kept {

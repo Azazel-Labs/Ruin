@@ -4,7 +4,9 @@
 //!
 //! Without a GPU the tests say so and pass.
 
-use ruin::document::view3d::{Camera, Color, Draw3d, Px, Stroke, World};
+use std::sync::Arc;
+
+use ruin::document::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Px, Stroke, World};
 use ruin::document::{Document, Viewport};
 
 use crate::common::*;
@@ -117,6 +119,97 @@ fn views_draw_what_the_cpu_draws() {
         doc.update(VIEW);
         for scale in [1.0, 2.0] {
             compare3d(&format!("views3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+        }
+    }
+}
+
+/// Rolling ground, colored by its height and lit, `n` squares on a side, `side` across. The CPU lights a mesh at its
+/// points and the GPU at its pixels, so a lit one is made of small squares.
+fn hills(n: u32, side: f32, lit: bool) -> Mesh {
+    let at = |i: u32, j: u32| {
+        let (x, z) = (i as f32 / n as f32 - 0.5, j as f32 / n as f32 - 0.5);
+        [x * side, (x * 9.0).sin() * (z * 7.0).cos() * side * 0.05, z * side]
+    };
+    let mut points = Vec::new();
+    let mut triangles = Vec::new();
+    for (j, i) in (0..=n).flat_map(|j| (0..=n).map(move |i| (j, i))) {
+        points.push(at(i, j));
+        if i < n && j < n {
+            let k = j * (n + 1) + i;
+            triangles.extend([[k, k + n + 1, k + 1], [k + 1, k + n + 1, k + n + 2]]);
+        }
+    }
+    let up = |p: &[f32; 3]| [-p[1], side * 0.1, p[1] * 0.5];
+    let green = |p: &[f32; 3]| Color::rgba(0.3 + p[1] / side * 4.0, 0.5, 0.35, 1.0);
+    let (normals, colors) = (points.iter().map(up).collect(), points.iter().map(green).collect());
+    let mesh = Mesh::new(points, triangles).colors(colors);
+    if lit { mesh.normals(normals) } else { mesh }
+}
+
+/// A village on its ground: every kind of piece a model holds.
+fn village(d: &mut Draw3d<'_>) {
+    d.no_stroke().fill(Color::WHITE).mesh(&Arc::new(hills(48, 12.0, true)));
+    let house = Model3d::record(|d| {
+        d.no_stroke()
+            .fill(Color::from_hex(0xd8c8a8))
+            .block([0.0, 0.8, 0.0], [1.6, 1.6, 1.2]);
+        d.fill(Color::from_hex(0xb4553c))
+            .block([0.0, 2.0, 0.0], [1.8, 0.8, 1.4])
+            .taper(1.0);
+    });
+    for (x, z) in [(-3.0, -2.0), (0.0, -3.0), (3.5, 1.0)] {
+        d.model(&house).at([x, 0.2, z]);
+        d.fill(Color::from_hex(0x3f7a4a)).sphere([x + 1.6, 1.0, z], World(0.6));
+    }
+    d.fill(teal()).capsule([-2.0, 0.7, 3.0], [1.0, 1.2, 4.0], World(0.5));
+    d.fill(orange()).sphere([4.0, 2.0, -4.0], Px(6.0));
+    d.no_fill()
+        .stroke(Stroke::world(0.5).at_least(3.0).color(Color::from_hex(0xece4d0)))
+        .polyline(&[[-6.0, 0.6, 0.5], [-1.0, 0.6, 0.0], [2.0, 0.6, 2.5], [6.0, 0.6, 3.0]]);
+    d.stroke(Stroke::px(2.0).color(Color::WHITE).dash(Px(6.0), Px(4.0)))
+        .ring([0.0, 1.0, 0.0], World(4.0));
+    d.stroke(Stroke::px(1.0).color(Color::BLACK))
+        .fill(Color::from_hex(0x6ca8ff).with_alpha(0.5))
+        .block([-4.5, 1.0, 3.5], [1.5, 2.0, 1.5]);
+    d.stroke(Stroke::px(2.0).color(orange()))
+        .arrow([4.0, 0.5, 4.0], [4.0, 4.0, 4.0], Px(9.0));
+    d.no_stroke().fill(Color::WHITE).disc([0.0, 5.0, 0.0], Px(4.0));
+}
+
+/// Models as they are, flattened, raised by half, grown, faded and cut by the near plane, with the view's own shapes
+/// before, among and after them; and meshes of the view's own, one of them translucent.
+#[test]
+fn models_and_meshes_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-models.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let village = Model3d::record(village);
+    let plain = Arc::new(hills(6, 40.0, false));
+    let glass = Arc::new(hills(48, 14.0, true));
+    for (yaw, pitch, rise) in [(30.0, 40.0, 0.02), (100.0, 89.9, 0.02), (150.0, 25.0, 0.5)] {
+        for v in [a, b, c] {
+            let near = if v == c { 14.0 } else { 0.1 };
+            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 34.0).fov_deg(40.0).near(near));
+            doc.draw3d(v, |d| {
+                d.fill(Color::from_hex(0x3c4a52)).mesh(&plain);
+                d.no_fill()
+                    .stroke(Stroke::px(3.0).color(teal()))
+                    .segment([-14.0, 2.0, 0.0], [14.0, 2.0, 0.0]);
+                d.model(&village).at([-7.0, 3.0, 0.0]).stretch([1.0, rise, 1.0]);
+                d.stroke(Stroke::px(3.0).color(orange()))
+                    .segment([-14.0, 5.0, 2.0], [14.0, 5.0, 2.0]);
+                d.model(&village).at([7.0, 3.0, 2.0]).fade(0.4);
+                d.model(&village).at([4.0, 3.0, -11.0]).stretch([0.5, 0.8, 0.5]);
+                d.model(&village).at([4.0, 3.0, -11.0]).fade(0.0);
+                d.no_stroke()
+                    .fill(Color::from_hex(0x6ca8ff).with_alpha(0.5))
+                    .mesh(&glass);
+            });
+        }
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(&format!("models3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
         }
     }
 }

@@ -580,7 +580,8 @@ impl Document {
         } else if turn < -180.0 {
             turn += 360.0;
         }
-        let pan = along((c1.0 - c0.0, c1.1 - c0.1), allowed);
+        let moved = (c1.0 - c0.0, c1.1 - c0.1);
+        let pan = along(moved, allowed);
         let g = Gesture {
             x: c1.0,
             y: c1.1,
@@ -588,7 +589,7 @@ impl Document {
             scale: if d0 > 0.0 { d1 / d0 } else { 1.0 },
             rotation: turn,
         };
-        let mut r = self.gesture(user, g);
+        let mut r = self.gesture(user, g, (moved.0 - pan.0, moved.1 - pan.1));
         r.taken = true;
         r
     }
@@ -760,6 +761,8 @@ impl Document {
                 for n in left {
                     self.settle_later(n, self.media.scroll_offset(n));
                 }
+                // It starts by moving nothing, for a page to know that the press it ends was no tap.
+                self.log_gesture(user, crate::document::Gesture::at(p.x, p.y));
                 return Response::over(true);
             }
             // A touch catches what's still scrolling: the user's flings, and a box under it on its way to a snap

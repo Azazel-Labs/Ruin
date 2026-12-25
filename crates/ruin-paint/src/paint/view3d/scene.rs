@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 pub use style::{PROPERTIES, Paint, Style, StyleError, parse_color};
 
-use super::{Added, Draw3d, Geometry, LIGHT, Length, Shape3d, Vec3};
+use super::{Added, Draw3d, Geometry, LIGHT, Length, Mesh, Model3d, Placement, Shape3d, Vec3};
 
 /// A node of a [`Scene`]: a handle that stays the same while the node is there, and never names another node
 /// after it's removed.
@@ -190,6 +190,22 @@ impl Shape {
         }))
     }
 
+    /// [`Draw3d::mesh`], lit by the scene's light.
+    pub fn mesh(mesh: &Arc<Mesh>) -> Shape {
+        Shape::of(Some(Geometry::Mesh {
+            mesh: mesh.clone(),
+            light: LIGHT,
+        }))
+    }
+
+    /// [`Draw3d::model`], in its own colors and light. The node's transform moves and grows it but doesn't turn it.
+    pub fn model(model: &Model3d) -> Shape {
+        Shape::of(Some(Geometry::Model {
+            model: model.clone(),
+            place: Placement::HERE,
+        }))
+    }
+
     /// [`Draw3d::text`]: set in the font of the view's element when it's drawn.
     pub fn text(at: Vec3, text: &str, size: Length) -> Shape {
         Shape {
@@ -250,13 +266,23 @@ impl Shape {
         self.modify(|a| a.taper(share))
     }
 
+    /// [`Added::stretch`].
+    pub fn stretch(self, by: Vec3) -> Shape {
+        self.modify(|a| a.stretch(by))
+    }
+
+    /// [`Added::fade`].
+    pub fn fade(self, opacity: f32) -> Shape {
+        self.modify(|a| a.fade(opacity))
+    }
+
     /// [`Added::from`].
     pub fn from(self, from: Vec3) -> Shape {
         self.modify(|a| a.from(from))
     }
 
     /// Its type's name, as a style rule would match it: `group`, `segment`, `polyline`, `ring`, `disc`, `grid`,
-    /// `arrow`, `sphere`, `capsule`, `block`, `text`, or `empty` for one its values left nothing of.
+    /// `arrow`, `sphere`, `capsule`, `block`, `text`, `mesh`, `model`, or `empty` for one its values left nothing of.
     pub fn kind(&self) -> &'static str {
         match &self.kind {
             Kind::Group => "group",
@@ -273,6 +299,8 @@ impl Shape {
                 Geometry::Capsule { .. } => "capsule",
                 Geometry::Block { .. } => "block",
                 Geometry::Flat { .. } => "text",
+                Geometry::Mesh { .. } => "mesh",
+                Geometry::Model { .. } => "model",
             },
         }
     }

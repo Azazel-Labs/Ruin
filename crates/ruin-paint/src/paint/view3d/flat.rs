@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use super::piece::{CUBE_FACES, add, capsule_mesh, cross, dot, length, pack, scale, sub, unit};
-use super::{Color, Geometry, Length, Round, Shape3d, Stroke, Vec3};
+use super::{Color, Geometry, Length, Mesh, Round, Shape3d, Stroke, Vec3};
 use crate::paint::vector::{self, LineCap, LineJoin, Polylines};
 
 /// The words of a flat vertex: nine `Float32x4` attributes (as `f32` bits) and one `Uint32x4`.
@@ -29,7 +29,7 @@ use crate::paint::vector::{self, LineCap, LineJoin, Polylines};
 /// | 24-27 | dash and gap lengths, the side of the line (±1), the share of alpha kept behind solids |
 /// | 28-31 | the shape's middle in the scene, where pixel dashes are measured; 0 |
 /// | 32-35 | a block edge's second face's normal; 0 |
-/// | 36-39 | flags ([`MODE`] and the rest), color (RGBA8, red in the low byte, straight alpha), dash units (on, then off shifted by 2), 0 |
+/// | 36-39 | flags ([`MODE`] and the rest), color (RGBA8, red in the low byte, straight alpha), dash units (on, then off shifted by 2), the least width of a line in pixels (`f32` bits) |
 pub const FLAT_WORDS: usize = 40;
 
 /// A flat vertex ([`FLAT_WORDS`]).
@@ -118,6 +118,7 @@ struct Pen {
     cap: LineCap,
     join: LineJoin,
     hidden: f32,
+    least_px: f32,
     mid: Vec3,
 }
 
@@ -236,6 +237,7 @@ impl Chunk {
                         v[27] = pen.hidden.to_bits();
                         v[28..31].copy_from_slice(&bits(pen.mid));
                         v[38] = dash_units;
+                        v[39] = pen.least_px.to_bits();
                     }));
                 }
             }
@@ -395,8 +397,32 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
                 }
             }
         }
+        Geometry::Mesh { mesh, light } => {
+            if let Some(c) = fill {
+                translucent(&mut out, mesh, c, *light);
+            }
+        }
+        // Its own pieces are drawn, not a chunk of the view's.
+        Geometry::Model { .. } => {}
     }
     out
+}
+
+/// A mesh something shows through: its triangles, lit where they have normals.
+fn translucent(out: &mut Chunk, mesh: &Mesh, tint: Color, light: Vec3) {
+    let base = out.verts.len() as u32;
+    let l = unit(light).unwrap_or([0.0, 1.0, 0.0]);
+    for (i, &p) in mesh.points().iter().enumerate() {
+        let n = mesh.normal(i);
+        let mode = if n.is_some() { LIT } else { FILL };
+        out.verts.push(Chunk::vertex(&SCENE, p, mode, mesh.color(i, tint), |w| {
+            if let Some(n) = n {
+                w[16..19].copy_from_slice(&bits(n));
+                w[20..23].copy_from_slice(&bits(l));
+            }
+        }));
+    }
+    out.index.extend(mesh.triangles().iter().flatten().map(|i| base + i));
 }
 
 fn pen(s: &Stroke, mid: Vec3) -> Pen {
@@ -407,6 +433,7 @@ fn pen(s: &Stroke, mid: Vec3) -> Pen {
         cap: s.cap,
         join: s.join,
         hidden: s.hidden.clamp(0.0, 1.0),
+        least_px: s.least_px,
         mid,
     }
 }
@@ -424,6 +451,8 @@ fn middle(g: &Geometry) -> Vec3 {
         Geometry::Polyline { .. } => [0.0; 3],
         Geometry::Ring(r) | Geometry::Disc(r) => r.center,
         Geometry::Sphere { center, .. } | Geometry::Flat { at: center, .. } | Geometry::Block { center, .. } => *center,
+        // A mesh has no lines, and a model's are measured in it.
+        Geometry::Mesh { .. } | Geometry::Model { .. } => [0.0; 3],
         Geometry::Grid { origin, u, v, cells } => add(
             *origin,
             add(
@@ -663,7 +692,7 @@ impl Chunk {
                 // Half the width, out to a miter four times that.
                 let (r, p) = reach(w(11), w(15));
                 grow = grow.max(2.0 * r);
-                px = px.max(2.0 * p);
+                px = px.max(2.0 * p.max(w(39)));
             }
         }
         if b[0][0] <= b[1][0] {

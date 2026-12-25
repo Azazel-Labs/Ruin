@@ -52,6 +52,7 @@ pub fn event_name(kind: &EventKind) -> &str {
         EventKind::Text { .. } => "text",
         EventKind::ContextMenu { .. } => "context-menu",
         EventKind::Wheel { .. } => "wheel",
+        EventKind::Gesture(_) => "gesture",
         EventKind::Scene { .. } => "scene",
         EventKind::NavBlocked { .. } => "nav-blocked",
     }
