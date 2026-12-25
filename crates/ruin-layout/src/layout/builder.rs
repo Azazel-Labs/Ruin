@@ -480,11 +480,18 @@ impl Builder<'_> {
                 continue;
             }
             let is_text = matches!(&self.tree.node(child).kind, NodeKind::Text(_));
-            // A float is never part of a text run: floating makes a box block-level. A replaced element made
-            // inline is, as an inline box.
+            // A replaced element made inline is part of a text run, as an inline box. So is a float after some of
+            // the text, beside the line it's in (see `View::place_floats`); one before it all goes first.
             let is_inline = child_style.is_some_and(|s| self.replaced.joins_runs(self.tree, child, s));
-            if is_text || (is_inline && inline_runs && !self.holds_blocks(child)) {
+            let holds = if is_inline && inline_runs {
+                self.holds(child)
+            } else {
+                Among::Text
+            };
+            let floated = inline_runs && child_style.is_some_and(floats) && run.is_some_and(|r| !self.blank(r));
+            if is_text || floated || (is_inline && inline_runs && holds != Among::Blocks) {
                 run = Some((run.map_or(child, |r| r.0), child));
+                blocks |= floated || holds == Among::Floats;
                 continue;
             }
             if child_style.is_none_or(|s| s.display == Display::None) {
@@ -657,6 +664,18 @@ impl Builder<'_> {
             return;
         }
         let Some(c) = self.leaf_content(owner, run) else {
+            // No text for its floats to be beside: they're boxes of the block, in their inline elements' own if they're
+            // in some, which `position: relative` and the like apply to.
+            if !std::mem::take(&mut self.scratch.floats).is_empty() {
+                let mut next = Some(run.0);
+                while let Some(n) = next {
+                    next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
+                    let floated = self.styles.get(n).is_some_and(floats) || self.holds(n) == Among::Floats;
+                    if floated && let Some(n) = self.element(n) {
+                        self.kids.push(n);
+                    }
+                }
+            }
             return;
         };
         let styled = match self.anonymous {
@@ -669,12 +688,14 @@ impl Builder<'_> {
         self.kids.push(n);
     }
 
-    /// Makes the boxes of the inline boxes in the text of leaf `n`, just made, its children.
+    /// Makes the boxes of the inline boxes in the text of leaf `n`, just made, its children, and after them those of
+    /// the floats in it.
     pub(crate) fn objects(&mut self, n: crate::flow::NodeId) {
-        if self.scratch.objects.is_empty() {
+        if self.scratch.objects.is_empty() && self.scratch.floats.is_empty() {
             return;
         }
         let mut objects = std::mem::take(&mut self.scratch.objects);
+        objects.extend(self.scratch.floats.drain(..).map(|f| f.0));
         let base = self.kids.len();
         for &o in &objects {
             let k = if self.stray_part(o) {
@@ -742,6 +763,7 @@ impl Builder<'_> {
             max_lines: c.max_lines,
             fit: c.fit,
             wrap_style: c.wrap_style,
+            floats: c.floats,
             room: None,
             min_content: None,
             unwrapped: None,
@@ -769,35 +791,71 @@ impl Builder<'_> {
             NodeKind::Text(_) => true,
             NodeKind::Element(_) => {
                 let inline_runs = self.styles.get(owner).is_some_and(|s| s.display.lays_out_text());
-                let joins = |s| self.replaced.joins_runs(self.tree, node, s);
-                inline_runs && self.styles.get(node).is_some_and(joins) && !self.holds_blocks(node)
+                let joins = |s| {
+                    floats(s) || (self.replaced.joins_runs(self.tree, node, s) && self.holds(node) != Among::Blocks)
+                };
+                inline_runs && self.styles.get(node).is_some_and(joins)
             }
             NodeKind::Document => false,
         }
     }
 
-    /// Whether inline element `node` holds a block-level box among the inline content in it: a block, a float or
-    /// an absolutely positioned box, in it or in an inline element in it. Such an element is laid out as a block
-    /// of its own, the text before and after the box on lines of their own around it, as browsers split an inline
-    /// box around a block in it. Read as text, the box would get no box at all.
-    pub(crate) fn holds_blocks(&self, node: NodeId) -> bool {
+    /// What inline element `node` holds among the inline content in it, in it or in an inline element in it. One
+    /// with a block or an absolutely positioned box is laid out as a block of its own, the text before and after the
+    /// box on lines of their own around it, as browsers split an inline box around a block in it. Read as text, the
+    /// box would get no box at all.
+    pub(crate) fn holds(&self, node: NodeId) -> Among {
         let Some(style) = self.styles.get(node) else {
-            return false;
+            return Among::Text;
         };
         if !style.display.is_inline() || self.replaced.is(self.tree, node) {
-            return false;
+            return Among::Text;
         }
-        self.tree.rendered(node).any(|child| match &self.tree.node(child).kind {
-            NodeKind::Element(e) => match self.styles.get(child) {
-                Some(s) if s.display == Display::None || Some(e.tag) == self.br => false,
+        let mut holds = Among::Text;
+        for child in self.tree.rendered(node) {
+            let NodeKind::Element(e) = &self.tree.node(child).kind else {
+                continue;
+            };
+            let found = match self.styles.get(child) {
+                Some(s) if s.display == Display::None || Some(e.tag) == self.br => Among::Text,
                 // Those are in an inline table there.
-                Some(_) if self.stray_part(child) => false,
-                Some(s) if !self.replaced.joins_runs(self.tree, child, s) => true,
-                Some(_) => self.holds_blocks(child),
-                None => false,
-            },
-            _ => false,
-        })
+                Some(_) if self.stray_part(child) => Among::Text,
+                Some(s) if floats(s) => Among::Floats,
+                Some(s) if !self.replaced.joins_runs(self.tree, child, s) => Among::Blocks,
+                Some(_) => self.holds(child),
+                None => Among::Text,
+            };
+            if found == Among::Blocks {
+                return found;
+            }
+            if found == Among::Floats {
+                holds = found;
+            }
+        }
+        holds
+    }
+
+    /// Whether the run of siblings `run` is nothing but white space that collapses.
+    fn blank(&self, run: (NodeId, NodeId)) -> bool {
+        let mut next = Some(run.0);
+        while let Some(n) = next {
+            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
+            let collapses = || {
+                let owner = self.tree.node(n).parent().and_then(|p| self.styles.get(p));
+                owner.is_none_or(|s| {
+                    matches!(
+                        s.white_space.collapse,
+                        WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::Discard
+                    )
+                })
+            };
+            match &self.tree.node(n).kind {
+                NodeKind::Text(t) if t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) && collapses() => {}
+                NodeKind::Element(_) if self.styles.get(n).is_none_or(|s| s.display == Display::None) => {}
+                _ => return false,
+            }
+        }
+        true
     }
 
     /// The text of a leaf made of `run`, or `None` if it's only collapsible whitespace.
@@ -880,6 +938,8 @@ impl Builder<'_> {
             let choice = self.engine.choose_for(style);
             self.leaf_trim(owner, run, choice.font)
         };
+        let floats = &self.scratch.floats;
+        let floats = (!floats.is_empty()).then(|| floats.iter().map(|f| f.1 as u32).collect());
         let style = self.styles.get(owner).expect("owner style");
         let c = LeafContent {
             content,
@@ -899,6 +959,7 @@ impl Builder<'_> {
             max_lines: style.line_clamp,
             fit: text_fit(style),
             first: None,
+            floats,
         };
         Some(if token { c } else { self.with_first_line(owner, run, c) })
     }
@@ -961,6 +1022,7 @@ impl Builder<'_> {
             leaf.fit,
             leaf.wrap_style,
         );
+        let floats = leaf.floats.clone();
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         c.text.clear();
@@ -988,12 +1050,17 @@ impl Builder<'_> {
             fit,
             wrap_style,
             first: None,
+            floats,
         })
     }
 
     /// Records that inline content (a node of a leaf's run, and what [`Builder::inline`] reads of it) is in
     /// `leaf`.
     pub(crate) fn mark(&mut self, node: NodeId, leaf: u32) {
+        // A float is a box of its own.
+        if self.styles.get(node).is_some_and(floats) {
+            return;
+        }
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.leaf = Some(leaf);
         }
@@ -1054,6 +1121,10 @@ impl Builder<'_> {
             NodeKind::Element(e) => {
                 let Some(style) = self.styles.get(node) else { return };
                 if style.display == Display::None {
+                    return;
+                }
+                if floats(style) {
+                    b.floats.push((node, b.text.len()));
                     return;
                 }
                 let around = self.styling(parent);
@@ -1247,6 +1318,17 @@ fn math_letter(b: &mut InlineBuilder, run: &mut TextRun, italic: bool) {
     }
 }
 
+/// See [`Builder::holds`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Among {
+    /// Text and inline boxes alone.
+    Text,
+    /// Floats among them.
+    Floats,
+    /// A block, or a box out of flow.
+    Blocks,
+}
+
 /// Collects the text of an inline run, collapsing whitespace the way `white-space` asks.
 #[derive(Default)]
 pub(crate) struct InlineBuilder {
@@ -1259,6 +1341,8 @@ pub(crate) struct InlineBuilder {
     pub(crate) boxes: Vec<usize>,
     /// Its inline boxes' elements, in order, for the builder to make their boxes.
     pub(crate) objects: Vec<NodeId>,
+    /// The floats in it, in order, and the byte offset of each in the text.
+    pub(crate) floats: Vec<(NodeId, usize)>,
     /// Where its preserved tabs are: the byte offset of the space standing for each, in order.
     pub(crate) tabs: Vec<usize>,
     /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
@@ -1437,6 +1521,7 @@ impl InlineBuilder {
         self.spans.clear();
         self.boxes.clear();
         self.objects.clear();
+        self.floats.clear();
         self.tabs.clear();
         self.edges.clear();
     }
@@ -1456,6 +1541,9 @@ impl InlineBuilder {
     pub(crate) fn finish_into(&mut self, runs: &mut Few<TextRun>) {
         self.trim_collapsible_tail();
         let len = self.text.len();
+        for float in &mut self.floats {
+            float.1 = float.1.min(len);
+        }
         runs.clear();
         let mut boxes = self.boxes.iter().copied().peekable();
         let mut tabs = self.tabs.iter().copied().peekable();

@@ -1,6 +1,8 @@
 //! Leaves with inline boxes in their text (`inline-block`, `inline-flex`, `inline-grid`): the boxes are the leaf's
 //! children, sized first, then laid out in its lines as glyphs are, and placed where the text puts them.
 
+use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
+use crate::flow::{BlockContext, LengthPercentageAuto, MaybeResolve};
 use crate::flow::{
     Dimension, Line, LineBaseline, OofCandidates, OofPositioningArea, RequestedAxis, ResolveOrZero, SizingMode,
 };
@@ -32,7 +34,8 @@ impl<M: Measure> View<'_, M> {
         &mut self,
         n: NodeId,
         inputs: LayoutInput,
-        bands: &[crate::text::Band],
+        bands: &mut Vec<crate::text::Band>,
+        ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
         let kind = self.boxes.nodes[index(n)].kind;
         let style = self.boxes.style_at(n).clone();
@@ -40,6 +43,25 @@ impl<M: Measure> View<'_, M> {
         // Taken while the boxes are laid out: one may hold inline boxes of its own.
         let mut objects = std::mem::take(&mut self.boxes.objects);
         let mut sized = false;
+        let floats = self.measure.floats(kind);
+        let count = floats.as_ref().map_or(0, |f| f.len());
+        let mut floated = Vec::new();
+        if let Some(floats) = &floats
+            && let (Some(width), _) | (None, AvailableSpace::Definite(width)) =
+                (inputs.known_dimensions.width, inputs.available_space.width)
+            && !width_only
+        {
+            floated = match ctx {
+                Some(ctx) => self.place_floats(n, inputs, width, floats, &mut objects, bands, ctx),
+                None => {
+                    let mut own = crate::flow::BlockFormattingContext::new();
+                    let mut ctx = own.root_block_context();
+                    ctx.set_width(width);
+                    self.place_floats(n, inputs, width, floats, &mut objects, bands, &mut ctx)
+                }
+            };
+        }
+        let bands = &*bands;
         // As a leaf is (see `sizing::measure_box`): the text measured in the content box.
         let mut output = crate::flow::compute_leaf_layout(
             inputs,
@@ -47,11 +69,14 @@ impl<M: Measure> View<'_, M> {
             |_, _| 0.0,
             |known, avail| {
                 let room = known.width.map_or(avail.width, AvailableSpace::Definite);
-                self.size_objects(n, room, &mut objects);
+                self.size_objects(n, count, room, &mut objects);
                 sized = true;
                 self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
             },
         );
+        if count > 0 && inputs.known_dimensions.width.is_none() {
+            output.size.width = self.width_with_floats(n, count, &inputs, output.size.width);
+        }
         if inputs.run_mode == RunMode::PerformLayout {
             // In a cell, its table moves them after.
             self.boxes.forget_shift(n);
@@ -60,11 +85,11 @@ impl<M: Measure> View<'_, M> {
             let width = (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0);
             if !sized {
                 // Its size was known without measuring its text: the boxes are sized in its content box.
-                self.size_objects(n, AvailableSpace::Definite(width), &mut objects);
+                self.size_objects(n, count, AvailableSpace::Definite(width), &mut objects);
             }
             // Its boxes stay as they are at other widths while they and its text still fit, if nothing about them
             // is a share of its width (see `Boxes::stretches_from`).
-            let holds = objects.positioned.is_empty() && self.boxes.boxes_hold(n);
+            let holds = count == 0 && objects.positioned.is_empty() && self.boxes.boxes_hold(n);
             let widest = objects.boxes.iter().fold(0.0f32, |w, b| w.max(b.width));
             let Objects {
                 boxes,
@@ -110,6 +135,11 @@ impl<M: Measure> View<'_, M> {
                 }
             }
             drop(positioned);
+            for (k, layout, mut found) in floated {
+                self.set_unrounded_layout(k, &layout);
+                found.translate(layout.location);
+                output.oof_candidates.append(&mut found);
+            }
             // Those this box holds are placed in it, and the rest go on up.
             output.oof_positioning_area = Some(OofPositioningArea {
                 size: Size {
@@ -148,10 +178,165 @@ impl<M: Measure> View<'_, M> {
         output
     }
 
-    /// Sizes the inline boxes of leaf `n` for text that has `room` across, into `objects`: each one's width (as
+    /// Places the floats in leaf `n`'s text, laid out `width` wide in formatting context `ctx`, one after the other: each
+    /// at the top of the line it's met in, which its text goes on beside, or under that line when it doesn't fit
+    /// beside what's on it before the float (CSS 2.2 9.5.1). `at` has their places in the text, and `bands` is
+    /// where floats narrow the lines, those here in it too when it's done. Returns each one's box, its layout and
+    /// the boxes out of flow in it.
+    #[allow(clippy::too_many_arguments)]
+    fn place_floats(
+        &mut self,
+        n: NodeId,
+        inputs: LayoutInput,
+        width: f32,
+        at: &[u32],
+        objects: &mut Objects,
+        bands: &mut Vec<crate::text::Band>,
+        ctx: &mut BlockContext<'_>,
+    ) -> Vec<(NodeId, Layout, OofCandidates)> {
+        self.size_objects(n, at.len(), AvailableSpace::Definite(width), objects);
+        let kind = self.boxes.nodes[index(n)].kind;
+        let first = self.node(n).len as usize - at.len();
+        let mut placed = Vec::with_capacity(at.len());
+        for (i, &at) in at.iter().enumerate() {
+            let k = self.boxes.kids_of(n)[first + i];
+            let ks = self.boxes.style_at(k);
+            let calc = |v, b| self.boxes.resolve_calc(v, b);
+            let Some(direction) = ks.float.float_direction() else {
+                continue;
+            };
+            let clear = ks.clear;
+            let within = Size {
+                width: Some(width),
+                height: inputs.parent_size.height,
+            };
+            let margin = ks.margin.resolve_or_zero(within, calc);
+            let (border, padding) = (
+                ks.border.resolve_or_zero(within, calc),
+                ks.padding.resolve_or_zero(within, calc),
+            );
+            // `position: relative` moves it from there alone.
+            let shift = |start: LengthPercentageAuto, end: LengthPercentageAuto, basis: Option<f32>| {
+                let start = start.maybe_resolve(basis, calc);
+                start
+                    .or_else(|| end.maybe_resolve(basis, calc).map(|v| -v))
+                    .unwrap_or(0.0)
+            };
+            let moved = match ks.position {
+                crate::flow::Position::Relative => Point {
+                    x: shift(ks.inset.left, ks.inset.right, within.width),
+                    y: shift(ks.inset.top, ks.inset.bottom, within.height),
+                },
+                _ => Point::ZERO,
+            };
+            let room = (width - margin.left - margin.right).max(0.0);
+            let (known, room) = match resolve_sizing_keyword(ks.size.width, Some(room), Some(width), calc) {
+                Some(SizingKeywordResolution::Measure(room)) => (None, room),
+                Some(SizingKeywordResolution::Exact(width)) => (Some(width), AvailableSpace::Definite(width)),
+                None => (None, AvailableSpace::Definite(room)),
+            };
+            let input = LayoutInput {
+                run_mode: RunMode::PerformLayout,
+                sizing_mode: SizingMode::InherentSize,
+                axis: RequestedAxis::Both,
+                known_dimensions: Size {
+                    width: known,
+                    height: None,
+                },
+                known_dimensions_are_definite: Size {
+                    width: known.is_some(),
+                    height: false,
+                },
+                parent_size: within,
+                available_space: Size {
+                    width: room,
+                    height: AvailableSpace::MaxContent,
+                },
+                vertical_margins_are_collapsible: Line::FALSE,
+            };
+            let mut out = self.compute_child_layout(k, input);
+            let size = out.size;
+            let outer = Size {
+                width: size.width + margin.left + margin.right,
+                height: size.height + margin.top + margin.bottom,
+            };
+            let y = match self.measure.line_at(kind, &objects.boxes, width, bands, at as usize) {
+                Some(line) if line.used > 0.0 && line.used + outer.width > line.room + SAME => line.bottom,
+                Some(line) => line.top,
+                None => 0.0,
+            };
+            let area = self.boxes.float_area(k, outer, margin, border, padding, width);
+            let corner = ctx.place_floated_box(k.into(), outer, y, direction, clear, false, area);
+            bands.clear();
+            self.float_bands(n, &inputs, ctx, bands);
+            let layout = Layout {
+                order: (first + i) as u32,
+                location: Point {
+                    x: corner.x + margin.left + moved.x,
+                    y: corner.y + margin.top + moved.y,
+                },
+                size,
+                scrollbar_size: Size::ZERO,
+                border,
+                padding,
+                margin,
+            };
+            placed.push((k, layout, out.oof_candidates.take()));
+        }
+        placed
+    }
+
+    /// The width of leaf `n`, whose text is `text` wide, with the `count` floats in it, as wide as what it's asked
+    /// for (`inputs`): side by side with the text, or each on a line of its own at its narrowest.
+    fn width_with_floats(&mut self, n: NodeId, count: usize, inputs: &LayoutInput, text: f32) -> f32 {
+        let room = inputs.available_space.width;
+        let mut floats = crate::flow::FloatIntrinsicWidthCalculator::new(room);
+        let first = self.node(n).len as usize - count;
+        for i in first..first + count {
+            let k = self.boxes.kids_of(n)[i];
+            let ks = self.boxes.style_at(k);
+            let calc = |v, b| self.boxes.resolve_calc(v, b);
+            let Some(direction) = ks.float.float_direction() else {
+                continue;
+            };
+            let clear = ks.clear;
+            let margin = ks.margin.resolve_or_zero(Size::ZERO.map(Some), calc);
+            let width = match resolve_sizing_keyword(ks.size.width, None, None, calc) {
+                Some(SizingKeywordResolution::Measure(room)) => room,
+                Some(SizingKeywordResolution::Exact(width)) => AvailableSpace::Definite(width),
+                None => room,
+            };
+            let input = LayoutInput {
+                run_mode: RunMode::ComputeSize,
+                sizing_mode: SizingMode::InherentSize,
+                axis: RequestedAxis::Horizontal,
+                known_dimensions: Size::NONE,
+                known_dimensions_are_definite: Size {
+                    width: false,
+                    height: false,
+                },
+                parent_size: Size::NONE,
+                available_space: Size {
+                    width,
+                    height: AvailableSpace::MaxContent,
+                },
+                vertical_margins_are_collapsible: Line::FALSE,
+            };
+            let width = self.compute_child_layout(k, input).size.width;
+            floats.add_float(width + margin.left + margin.right, direction, clear);
+        }
+        match room {
+            AvailableSpace::MinContent => text.max(floats.result()),
+            AvailableSpace::MaxContent => text + floats.result(),
+            AvailableSpace::Definite(room) => (text + floats.result()).min(room.max(floats.result())),
+        }
+    }
+
+    /// Sizes the inline boxes of leaf `n` (its children but the last `floats`) for text that has `room` across, into
+    /// `objects`: each one's width (as
     /// wide as its content up to the room, if its own width is `auto`), its height laid out at that width, and how
     /// far it reaches above and below its baseline.
-    fn size_objects(&mut self, n: NodeId, room: AvailableSpace, objects: &mut Objects) {
+    fn size_objects(&mut self, n: NodeId, floats: usize, room: AvailableSpace, objects: &mut Objects) {
         objects.boxes.clear();
         objects.laid.clear();
         objects.positioned.clear();
@@ -160,7 +345,7 @@ impl<M: Measure> View<'_, M> {
             width: basis,
             height: None,
         };
-        for i in 0..self.node(n).len as usize {
+        for i in 0..self.node(n).len as usize - floats {
             let k = self.boxes.kids_of(n)[i];
             let ks = self.boxes.style_at(k);
             let margin = ks

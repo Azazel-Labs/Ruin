@@ -1069,18 +1069,40 @@ impl FloatIntrinsicWidthCalculator {
             AvailableSpace::Definite(_) | AvailableSpace::MaxContent => {
                 // A float that clears a side is placed below the floats on that side, so its
                 // width does not accumulate with theirs.
-                if matches!(clear, Clear::Left | Clear::Both) {
-                    self.side_sums[0] = 0.0;
-                }
-                if matches!(clear, Clear::Right | Clear::Both) {
-                    self.side_sums[1] = 0.0;
-                }
+                self.clear(clear);
                 self.side_sums[direction as usize] += width;
                 self.contribution = self.contribution.max(self.side_sums[0] + self.side_sums[1]);
             }
             AvailableSpace::MinContent => self.contribution = self.contribution.max(width),
         };
         self.widest = self.widest.max(width);
+    }
+
+    /// What follows goes below the floats on the sides it clears.
+    fn clear(&mut self, clear: Clear) {
+        if matches!(clear, Clear::Left | Clear::Both) {
+            self.side_sums[0] = 0.0;
+        }
+        if matches!(clear, Clear::Right | Clear::Both) {
+            self.side_sums[1] = 0.0;
+        }
+    }
+
+    /// The contribution of in-flow content `width` wide that comes after the floats added so far, which it goes beside
+    /// when there's room: at its narrowest, it goes under them, as it does those it clears. Floats after it start again
+    /// from the edges.
+    pub fn beside_floats(&mut self, width: f32, clear: Clear) -> f32 {
+        self.clear(clear);
+        let floats = self.side_sums[0] + self.side_sums[1];
+        if width <= 0.0 {
+            return width;
+        }
+        self.side_sums = [0.0; 2];
+        match self.available_width {
+            AvailableSpace::Definite(available) => (width + floats).min(available).max(width),
+            AvailableSpace::MaxContent => width + floats,
+            AvailableSpace::MinContent => width,
+        }
     }
 
     /// Get the computed float contribution to intrinsic width

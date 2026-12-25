@@ -443,7 +443,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
   (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
+  go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
   and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
   leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by

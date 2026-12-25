@@ -891,6 +891,11 @@ impl Replaced {
     }
 }
 
+/// Whether an element with style `s` is floated, in a box that lays its children out as text and blocks.
+pub(crate) fn floats(s: &ComputedStyle) -> bool {
+    s.float != Float::None && !s.position.out_of_flow() && s.display != Display::None
+}
+
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
 /// where the last went, further each time, so a few among thousands compare with few of them.
 fn merge(boxes: &Boxes, a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {

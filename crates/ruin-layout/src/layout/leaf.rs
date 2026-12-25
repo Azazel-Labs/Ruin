@@ -112,6 +112,8 @@ pub(crate) struct Leaf {
     pub(crate) read: u32,
     /// Whether its nodes were removed (see [`Built::splice`]): nothing reaches it.
     pub(crate) dead: bool,
+    /// See [`LeafContent::floats`].
+    pub(crate) floats: Option<Arc<[u32]>>,
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     pub(crate) bands: Option<Arc<[Band]>>,
@@ -229,6 +231,17 @@ impl Words {
     }
 }
 
+/// See [`Leaf::line_at`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineAt {
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    /// How wide the text on it before the float is, less the spaces it ends with.
+    pub(crate) used: f32,
+    /// How wide the line may be, between the floats it's beside already.
+    pub(crate) room: f32,
+}
+
 /// A text leaf's settings, before it has a `ruin::flow` node.
 pub(crate) struct LeafContent {
     pub(crate) content: Arc<InlineText>,
@@ -245,6 +258,8 @@ pub(crate) struct LeafContent {
     pub(crate) wrap_style: crate::text::WrapStyle,
     /// Its text in its block's `::first-line`, if it starts one.
     pub(crate) first: Option<Box<FirstLine>>,
+    /// The byte offset in the text of each float in it (see [`Leaf::line_at`]).
+    pub(crate) floats: Option<Arc<[u32]>>,
 }
 
 impl Leaf {
@@ -389,6 +404,7 @@ impl Leaf {
         self.fit = c.fit;
         self.wrap_style = c.wrap_style;
         self.first = c.first;
+        self.floats = c.floats;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -458,6 +474,49 @@ impl Leaf {
             }
             found.sort_unstable_by_key(|f| f.0);
             out.extend(found.iter().map(|f| f.1));
+        }
+    }
+
+    /// The line a float at byte `at` of the text is met in, laid out `width` wide beside `bands`: the one the text
+    /// before it ends on, or the next after a line break.
+    pub(crate) fn line_at(&self, engine: &mut TextEngine, width: f32, bands: &[Band], at: usize) -> LineAt {
+        let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
+        let (text, runs) = (&self.content.text, &self.content.runs);
+        let p = if bands.is_empty() {
+            engine.layout_unaligned(text, runs, &params).0
+        } else {
+            engine.layout_around(text, runs, &params, bands)
+        };
+        let before = text[..at].trim_end_matches(' ');
+        let fresh = before.is_empty() || before.ends_with('\n');
+        let line = if fresh {
+            p.lines.iter().find(|l| l.range.start >= before.len())
+        } else {
+            p.lines.iter().rev().find(|l| l.range.start < before.len())
+        };
+        let Some(line) = line else {
+            // After a line break that ends the text, or a line that a clamp left out.
+            return LineAt {
+                top: p.height,
+                bottom: p.height,
+                used: 0.0,
+                room: width,
+            };
+        };
+        let used = if fresh {
+            0.0
+        } else {
+            let glyphs = p.glyphs[line.glyphs.clone()].iter();
+            glyphs
+                .filter(|g| (g.cluster as usize) < before.len())
+                .map(|g| g.advance)
+                .sum()
+        };
+        LineAt {
+            top: line.top,
+            bottom: line.top + line.height,
+            used,
+            room: width - line.inset[0] - line.inset[1],
         }
     }
 

@@ -256,7 +256,10 @@ pub(crate) fn determine_content_based_container_width(
             continue;
         }
 
-        max_child_width = f32_max(max_child_width, width);
+        // A plain block with a width of its own goes behind the floats rather than beside them.
+        let behind = item.is_in_same_bfc && known_dimensions.width.is_some();
+        let clear = if behind { Clear::Both } else { item.clear };
+        max_child_width = f32_max(max_child_width, float_contribution.beside_floats(width, clear));
     }
 
     max_child_width.max(float_contribution.result())
