@@ -104,6 +104,10 @@ inspect = ["ruin-css/inspect"]
 reflector = ["widgets", "event-trace", "inspect"]
 # The window host's Ctrl+Shift+W overlay, compiled out when this feature is omitted.
 inspector = ["reflector"]
+# Remote inspection, for development builds: a page on another device answers `ruin inspect` on your computer over TCP
+# or a link of your own (`ruin::remote`). It listens only once the app says so. Whoever is on the link can read the page:
+# leave it out of what ships.
+remote = ["inspect"]
 # Tracy, the profiler, shows Ruin's work: its stages on the CPU, its passes on the GPU (where they're timed: see
 # `ruin::gpu::Renderer::set_gpu_timing`) and the window's frames. Compiles Tracy's client (C++), so leave it out of
 # what ships. The program listens for a viewer on this machine alone (127.0.0.1). Other profilers need no feature
