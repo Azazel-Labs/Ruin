@@ -510,7 +510,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
-  End, Backspace, Delete and select-all edit; a click puts the caret by the point; the field scrolls to keep the
+  End, Backspace, Delete and select-all edit, taking an emoji or an accented letter whole (Backspace takes a
+  letter's accents one by one); a click puts the caret by the point; the field scrolls to keep the
   caret in view; Ctrl or Alt with the arrows moves by word, a double click selects one, and copy, cut and paste
   go through the host's clipboard. Typed text and an input method's composition come from the host
   (`Input::Text`, `Input::Compose`), the composition shown underlined in the field until it's committed;

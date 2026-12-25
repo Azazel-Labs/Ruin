@@ -128,8 +128,8 @@ values are ASCII-insensitive. Mixed-direction strings retain Unicode bidi behavi
 left/right` stays physical and `start/end` follows the block direction. Direction changes invalidate shaping
 and layout. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.
 
-Remaining work includes `unicode-bidi`, `dir="auto"`, inline bidi markup, direction-aware ellipsis/editing,
-grapheme-aware caret movement/deletion and locale-aware casing. Font coverage still matters; the app can
+Remaining work includes `unicode-bidi`, `dir="auto"`, inline bidi markup, direction-aware ellipsis/editing
+and locale-aware casing. Font coverage still matters; the app can
 supply fonts or opt into system-font fallback. An optional Fluent adapter with resource reload and end-to-end
 Fluent tests could build on the callback; no Fluent resource loader is included today. Translating labels does
 not by itself provide complete internationalization.

@@ -1,9 +1,12 @@
 //! What keys do in a text field: move the caret and selection, delete, copy, cut and paste, and Enter.
 
-use super::{EnterKey, InputMode, KeyboardMode, next, prev, word_end, word_start};
+use ruin_css::grapheme;
+
+use super::{EnterKey, InputMode, KeyboardMode};
 use crate::dom::NodeId;
 
 use crate::document::Document;
+use crate::document::characters::{word_end, word_start};
 use crate::document::focus::{Key, KeyOutcome, User};
 
 impl Document {
@@ -74,8 +77,8 @@ impl Document {
                 to(match (shift, r.is_empty(), left) {
                     (false, false, true) => r.start,
                     (false, false, false) => r.end,
-                    (_, _, true) => prev(v, e.caret),
-                    (_, _, false) => next(v, e.caret),
+                    (_, _, true) => grapheme::prev(v, e.caret),
+                    (_, _, false) => grapheme::next(v, e.caret),
                 })
             }
             Key::WordLeft if on_field => to(if shift || r.is_empty() {
