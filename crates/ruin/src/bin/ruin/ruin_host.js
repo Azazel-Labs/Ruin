@@ -3,7 +3,7 @@
 // frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
 // in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
-// `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
+// `access` (what changed for screen readers: see ruin_access.js), `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
 // input or an edit did), `kept` (what it downloaded, for a new worker to start from), `lost` (the browser took the GPU
 // device away: the page makes a new worker, and in the page itself Ruin loads afresh), `panic` and `error`.
 //
@@ -333,7 +333,7 @@ export class Host {
     }
     this.fallBackFor(message);
     const tag = message.slice(0, message.indexOf("\u001f") >>> 0);
-    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll";
+    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll" || tag === "access";
     if (!this.ruin) {
       // A start tells Ruin the settings and the page first: what was meant for the page before is moot.
       if (setting) {
@@ -434,6 +434,8 @@ export class Host {
       this.takeFiles();
       r = JSON.parse(ruin.draw(this.clock()));
       this.fetchFiles();
+      const access = ruin.access_changes();
+      if (access) this.post({ type: "access", update: access });
     } catch (e) {
       this.failed(e, true);
       return;

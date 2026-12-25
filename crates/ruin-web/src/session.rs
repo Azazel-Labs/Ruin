@@ -36,7 +36,13 @@ pub struct Session {
     /// Fonts for characters the built-in lacks, given every page loaded (see [`Session::add_fallback_font`]).
     fallbacks: Vec<FallbackFont>,
     files: SessionFiles,
+    /// The page's mirror for screen readers, while it's on, and when it was last brought up to date.
+    access: Option<(ruin::AccessMirror, f64)>,
 }
+
+/// The least time between two updates of the screen readers' mirror, in seconds, while the page changes: a reader takes
+/// longer than that to say a word.
+const ACCESS_EVERY: f64 = 0.1;
 
 impl Default for Session {
     fn default() -> Session {
@@ -59,6 +65,7 @@ impl Session {
             density: ScreenDensity::UNKNOWN,
             fallbacks: Vec::new(),
             files: SessionFiles::default(),
+            access: None,
         }
     }
 
@@ -79,6 +86,20 @@ impl Session {
         if let Some(page) = &mut self.page {
             self.files.fetched(page, src, bytes);
         }
+    }
+
+    /// What changed of the page's accessibility tree for the browser's mirror of it, as
+    /// [`ruin::AccessMirror::update`] says it, `now` seconds on any clock that goes on: `None` while the mirror is off
+    /// or nothing changed. Asked after each frame. A page that changes all the time is told a few times a second, but
+    /// a focus that moved at once.
+    pub fn access_changes(&mut self, now: f64) -> Option<String> {
+        let ((mirror, last), page) = (self.access.as_mut()?, self.page.as_ref()?);
+        page.doc.current()?;
+        if !mirror.is_stale(&page.doc) || (now - *last < ACCESS_EVERY && !mirror.focus_moved(&page.doc, User::FIRST)) {
+            return None;
+        }
+        *last = now;
+        mirror.update(&page.doc, User::FIRST)
     }
 
     /// Adds a font for characters no font a page chose nor the built-in has, to the page loaded and every page
@@ -129,6 +150,10 @@ impl Session {
                 {
                     page.doc.set_acting_as(user, player);
                 }
+                return None;
+            }
+            &Message::Access(on) => {
+                self.access = on.then(|| (ruin::AccessMirror::default(), f64::NEG_INFINITY));
                 return None;
             }
             &Message::OnScreenKeyboard(on) => {
@@ -294,6 +319,30 @@ impl Page {
                     DragPhase::Over => Input::DragOver { x, y },
                 };
                 one(self, inspector, *user, input)
+            }
+            Message::AccessAction {
+                user,
+                node,
+                action,
+                value,
+            } => {
+                use ruin::AccessAction as A;
+                let user = User::new(*user).unwrap_or(User::FIRST);
+                let action = match action.as_str() {
+                    "focus" => Some(A::Focus),
+                    "click" => Some(A::Click),
+                    "increment" => Some(A::Increment),
+                    "decrement" => Some(A::Decrement),
+                    "set" => Some(A::SetValue(value)),
+                    _ => None,
+                };
+                // The reader may be a frame behind the page.
+                let node = NodeId::from_bits(*node).filter(|&n| self.doc.tree().get(n).is_some());
+                let did = match action.zip(node) {
+                    Some((action, node)) => self.doc.access_action(user, node, action),
+                    None => ruin::KeyOutcome::Ignored,
+                };
+                reply_json(self, user, &did.into())
             }
             // The field keeps the focus, but the browser's keyboard has gone elsewhere: no text box over it till
             // it's back (see `Focus`).

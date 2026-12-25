@@ -28,6 +28,7 @@ use own::Owned;
 mod kit;
 pub(crate) mod lint;
 mod live;
+mod mirror;
 mod name;
 mod own;
 mod role;
@@ -38,6 +39,7 @@ mod tests;
 pub use kit::{accesskit_id, from_accesskit_id, kit_role};
 pub use lint::MIN_TARGET;
 pub use live::{Announcement, Announcer};
+pub use mirror::AccessMirror;
 pub use role::{Role, role_names};
 
 /// A checked or pressed state that can be mixed: a checkbox's, a toggle button's.

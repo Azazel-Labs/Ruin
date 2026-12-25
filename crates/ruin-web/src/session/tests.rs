@@ -557,3 +557,66 @@ fn a_touch_numbered_below_zero_taps() {
         "{up}"
     );
 }
+
+#[test]
+fn screen_readers_get_the_page_and_act_on_it() {
+    let mut s = session();
+    let frame = |s: &mut Session, time: f64| {
+        s.page.as_mut().unwrap().update(320.0, 200.0, time);
+        s.access_changes(time)
+    };
+    // Off until it's asked for.
+    assert_eq!(frame(&mut s, 0.0), None);
+    s.message(&Message::Access(true), 0.0);
+    let whole = frame(&mut s, 1.0).unwrap();
+    assert!(whole.starts_with(r#"{"full":true,"focus":null,"#));
+    assert!(whole.contains(r#""role":"textbox""#));
+    assert_eq!(frame(&mut s, 2.0), None);
+    // Changes right after each other are told together.
+    let score = |text: &str| Edit::SetText {
+        target: id("score"),
+        text: text.into(),
+    };
+    edit(&mut s, 0, score("1"));
+    assert!(frame(&mut s, 3.0).unwrap().contains(r#""text":"1""#));
+    edit(&mut s, 0, score("2"));
+    assert_eq!(frame(&mut s, 3.02), None);
+    edit(&mut s, 0, score("3"));
+    assert_eq!(frame(&mut s, 3.05), None);
+    let later = frame(&mut s, 3.12).unwrap();
+    assert!(later.contains(r#""text":"3""#) && !later.contains(r#""text":"2""#));
+    // The reader's focus is the page's, which is told at once; the answer says where the field is, to type into.
+    let name = page(&mut s).doc.element_by_id("name").unwrap().to_bits();
+    let ask = |node: u64, action: &str, value: &str| Message::AccessAction {
+        user: 1,
+        node,
+        action: action.into(),
+        value: value.into(),
+    };
+    let r = s.message(&ask(name, "focus", ""), 3.13).unwrap();
+    assert!(
+        r.contains(r##""outcome":"focused","target":"input#name""##) && r.contains(r#""typing":{"#),
+        "{r}"
+    );
+    assert!(frame(&mut s, 3.14).unwrap().contains(&format!(r#""focus":"{name}""#)));
+    let r = s.message(&ask(name, "set", "Ann"), 3.2).unwrap();
+    assert!(
+        r.contains(r#""outcome":"edited""#) && r.contains(r#""value":"Ann""#),
+        "{r}"
+    );
+    // A node that's gone, and an action there's none of.
+    for (node, action) in [(12345, "click"), (name, "dance")] {
+        let r = s.message(&ask(node, action, ""), 3.3).unwrap();
+        assert!(r.contains(r#""outcome":"ignored""#), "{r}");
+    }
+    // Another page is told whole.
+    s.message(
+        &Message::Load {
+            name: "next.html".into(),
+            html: "<body><h1>Next</h1></body>".into(),
+        },
+        4.0,
+    );
+    let next = frame(&mut s, 4.0).unwrap();
+    assert!(next.contains(r#""full":true"#) && next.contains("Next"));
+}
