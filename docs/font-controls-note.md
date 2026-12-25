@@ -29,9 +29,8 @@ Fonts go from 47 gaps in `docs/css-backlog.md` to 8.
   `node scripts/measure-fonts.mjs --check` measures again.
 - Live changes match a fresh frame, and the smoke page has tiles for axes, one on the way between two widths,
   a language's letters, palettes and emoji.
-- The unit tests of `ruin-css`, `ruin-layout`, `ruin-paint`, `ruin` and `ruin-capi`, clippy with every feature, layout conformance, and the GPU suite
-  on Mesa's software GPU. There `examples_match_the_cpu_reference` fails at `blend.html`, and fails the same on main, so
-  the examples after it in that test weren't compared.
+- The unit tests of `ruin-css`, `ruin-layout`, `ruin-paint`, `ruin` and `ruin-capi`, clippy with every feature, layout
+  conformance, and the GPU suite on Mesa's software GPU, every example in it compared, all pass.
 
 ## What wasn't
 
@@ -56,7 +55,7 @@ Fonts go from 47 gaps in `docs/css-backlog.md` to 8.
 
 ## Main
 
-Main is merged in as of the font units (`f8932fe6`), after 0.219.0. `ex`, `ch`, `cap` and `ic`, and
+Main is merged in as of `da7b6324`, after 0.219.0. `ex`, `ch`, `cap` and `ic`, and
 `vertical-align: middle`, are of the font an element's axes, width and size choose, at its adjusted size, as in Chrome.
 
 ## Next
