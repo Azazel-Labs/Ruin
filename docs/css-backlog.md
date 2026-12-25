@@ -63,7 +63,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 - **Fonts:** `font-width` (Firefox and Safari)
 - **View transitions:** `view-transition-scope`
-- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
+- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari)
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
@@ -77,8 +77,8 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
-- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Mixins:** `type()`, `@function`, `result` (@function)
+- **UI:** `caret-shape`, `interactivity`, `window-drag`
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
 - **Scroll snap:** `scroll-initial-target`
@@ -161,7 +161,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
 
-### Selectors (24, 7 everywhere, 5 most, 4 half)
+### Selectors (21, 7 everywhere, 5 most, 2 half)
 
 - `:buffering`: selector, **everywhere**
 - `:muted`: selector, **everywhere**
@@ -177,8 +177,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:picture-in-picture`: selector, **most** (in all four, not yet Baseline)
 - `:heading`: selector, **half** (Firefox and Safari)
 - `:heading()`: selector, **half** (Firefox and Safari)
-- `:interest-source`: selector, **half** (Chrome and Edge)
-- `:interest-target`: selector, **half** (Chrome and Edge)
 - `:blank`: selector
 - `:current`: selector
 - `:current()`: selector
@@ -186,7 +184,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:matches()`: selector
 - `:nth-col()`: selector
 - `:nth-last-col()`: selector
-- `:unchecked`: selector
 
 ### Pseudo (10, 5 everywhere, 3 most, 1 half)
 
@@ -645,17 +642,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `pointerleave()`: function
 - `pointerup()`: function
 
-### UI (8, 0 everywhere, 0 most, 6 half)
-
-- `caret-shape`: property, **half** (Chrome and Edge)
-- `interactivity`: property, **half** (Chrome and Edge)
-- `interest-delay`: property, **half** (Chrome and Edge)
-- `interest-delay-end`: property, **half** (Chrome and Edge)
-- `interest-delay-start`: property, **half** (Chrome and Edge)
-- `window-drag`: property, **half** (Chrome and Edge)
-- `caret`: property
-- `caret-animation`: property
-
 ### Mixins (7, 0 everywhere, 0 most, 3 half)
 
 - `type()`: function, **half** (Chrome and Edge)
@@ -665,6 +651,14 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `@contents`: at-rule
 - `@mixin`: at-rule
 - `@private`: at-rule
+
+### UI (5, 0 everywhere, 0 most, 3 half)
+
+- `caret-shape`: property, **half** (Chrome and Edge)
+- `interactivity`: property, **half** (Chrome and Edge)
+- `window-drag`: property, **half** (Chrome and Edge)
+- `caret`: property
+- `caret-animation`: property
 
 ### Display (3, 0 everywhere, 0 most, 2 half)
 
@@ -762,27 +756,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `voice-stress`: property
 - `voice-volume`: property
 
-### Forms (18, 0 everywhere, 0 most, 0 half)
-
-- `::field-content`: selector
-- `input-security`: property
-- `slider-orientation`: property
-- `control-value()`: function
-- `::clear-icon`: selector
-- `::color-swatch`: selector
-- `::field-component`: selector
-- `::field-separator`: selector
-- `::reveal-icon`: selector
-- `::slider-fill`: selector
-- `::slider-thumb`: selector
-- `::slider-track`: selector
-- `::step-control`: selector
-- `::step-down`: selector
-- `::step-up`: selector
-- `:high-value`: selector
-- `:low-value`: selector
-- `:optimal-value`: selector
-
 ### Fill and stroke (17, 0 everywhere, 0 most, 0 half)
 
 - `stroke-color`: property
@@ -820,6 +793,23 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `snapped`: descriptor in @container
 - `stuck`: descriptor in @container
 - `width`: descriptor in @container
+
+### Forms (14, 0 everywhere, 0 most, 0 half)
+
+- `::field-content`: selector
+- `input-security`: property
+- `slider-orientation`: property
+- `control-value()`: function
+- `::clear-icon`: selector
+- `::field-component`: selector
+- `::field-separator`: selector
+- `::reveal-icon`: selector
+- `::step-control`: selector
+- `::step-down`: selector
+- `::step-up`: selector
+- `:high-value`: selector
+- `:low-value`: selector
+- `:optimal-value`: selector
 
 ### Gcpm (9, 0 everywhere, 0 most, 0 half)
 
