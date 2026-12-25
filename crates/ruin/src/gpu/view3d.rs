@@ -288,7 +288,12 @@ impl Views3d {
         }
         if let Some((buffer, _)) = &self.uniforms {
             let mut bytes = vec![0u8; need as usize];
-            for (to, u) in bytes.chunks_exact_mut(UNIFORMS_STEP as usize).zip(placed) {
+            for (to, u) in bytes
+                .as_chunks_mut::<{ UNIFORMS_STEP as usize }>()
+                .0
+                .iter_mut()
+                .zip(placed)
+            {
                 let u: &[u8] = bytemuck::cast_slice(u);
                 to[..u.len()].copy_from_slice(u);
             }

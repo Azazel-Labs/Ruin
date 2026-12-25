@@ -149,9 +149,9 @@ impl Backend {
     }
 
     fn uniforms(&self, floats: &[f32]) -> wgpu::BindGroup {
-        let each = floats.chunks_exact(RUIN_UNIFORMS3D_FLOATS as usize);
+        let each = floats.as_chunks::<{ RUIN_UNIFORMS3D_FLOATS as usize }>().0;
         let mut bytes = vec![0u8; each.len().max(1) * STEP];
-        for (to, from) in bytes.chunks_exact_mut(STEP).zip(each) {
+        for (to, from) in bytes.as_chunks_mut::<STEP>().0.iter_mut().zip(each) {
             to[..size_of_val(from)].copy_from_slice(bytemuck::cast_slice(from));
         }
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {

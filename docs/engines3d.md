@@ -22,7 +22,10 @@ wgpu renderer alone.
 
 ## What was tested, and what wasn't
 
-Tested on x86-64 Linux, the GPU's parts on Mesa's lavapipe (Vulkan on the CPU): TESTED
+Tested on x86-64 Linux, the GPU's parts on Mesa's lavapipe (Vulkan on the CPU): the library's tests, the C API's, the C# and Lua
+bindings', the C sample, `examples/backend3d`, the smoke test and the GPU suite. One GPU test fails there, with or without this
+branch: `examples_match_the_cpu_reference` stops at `blend.html` (0.12% of its pixels), a page with no 3D view. The pages after
+it were run by themselves and match.
 
 Not tested:
 

@@ -101,7 +101,7 @@ fn what_is_wrong_is_said_where_it_is_and_the_rest_is_read() {
     let source = Source::new("bad.scene", text);
     let file = SceneFile::read_as(SourceId(0), &source);
     let said: Vec<(&str, u32, Option<&str>)> = (file.diagnostics.iter())
-        .map(|d| (d.code, source.line_col(d.span.start as u32).0, d.help.as_deref()))
+        .map(|d| (d.code, source.line_col(d.span.start).0, d.help.as_deref()))
         .collect();
     let takes = |what: &'static str| Some(what);
     assert_eq!(
