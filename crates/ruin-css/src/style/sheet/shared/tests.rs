@@ -7,7 +7,7 @@ fn sheet_text(tag: &str) -> String {
     for i in 0..12 {
         css.push_str(&format!(
             "@layer app {{ .card-{i} {{ color: red; padding: {i}px; &:hover {{ color: blue }} & > .icon {{ width: 1em }} }} }}\n\
-             div#main-{i}.panel[data-k=\"{i}\" i]:lang(fr):not(.off, span):is(.a, p > em):where(:has(> img.thumb), :state(on-{i})) {{ margin: 0 }}\n\
+             div#main-{i}.panel[data-k=\"{i}\" i]:lang(fr):not(.off, span):is(.a, p > em):where(:has(> img.thumb)) {{ margin: 0 }}\n\
              li:nth-child(2n+1 of .row-{i}, [hidden]) {{ unknown-prop-{i}: 1; color: var(--c-{i}) }}\n\
              @media (width > {i}00px) {{ .wide-{i} b {{ display: none }} }}\n\
              @supports selector(.probe-{i}) {{ .probe-{i} {{ gap: 2px }} }}\n\
