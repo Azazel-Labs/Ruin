@@ -4,7 +4,7 @@
 <title>The lamplighter's almanac</title>
 <!-- A page of an almanac whose text goes around its pictures: the moon by `shape-outside: circle()`, a crystal by the
      `polygon()` that cuts it out, a wave by a `shape()` in percentages, and a glow by where its gradient is opaque, each
-     `shape-margin` away. Hovering over the crystal morphs its cut. No code. -->
+     `shape-margin` away. The moon shines brighter under the mouse, and the crystal's cut morphs. No code. -->
 <style>
 :root { --ink: #e9e2cf; --faded: #a79f8a; --night: #141a2b; --gold: #e8b85a }
 * { box-sizing: border-box }
@@ -20,6 +20,7 @@ h2 { margin: 26px 0 8px; font-size: 21px; font-weight: 750; letter-spacing: -0.0
   background: radial-gradient(circle at 30% 26%, #0002 0 8%, #0000 9%), radial-gradient(circle at 58% 62%, #0002 0 13%, #0000 14%),
     radial-gradient(circle at 72% 30%, #0001 0 9%, #0000 10%), radial-gradient(circle at 38% 34%, #fbf3dc, #d9cba4 70%, #a8986e);
   box-shadow: 0 0 60px #f5e6b840 }
+.moon:hover { box-shadow: 0 0 60px #f5e6b8a0 }
 
 .crystal { --cut: polygon(50% 0, 92% 26%, 100% 70%, 58% 100%, 14% 82%, 0 34%);
   float: right; width: 190px; height: 230px; margin: 4px 0 10px 24px; shape-outside: var(--cut); shape-margin: 18px; clip-path: var(--cut);

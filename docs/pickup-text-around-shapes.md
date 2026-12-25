@@ -29,7 +29,13 @@ what it does for a page in docs/guide.md, and `examples/shapes.html` shows it.
 
 ## Checked here
 
-@@CHECKED@@
+- 87 floats beside Chrome 159's (docs/fixtures/shape-outside-oracle.html), line by line, and 38 pairs of clip paths halfway
+  through a transition. `examples/shapes.html` breaks its lines where Chrome does.
+- The tests of `ruin` (1,226), `ruin-css` (458), `ruin-layout` (391) and `ruin-paint` (289), the smoke test with two new tiles, the
+  layout conformance pages, and the compatibility report's. Clippy adds no warnings.
+- The GPU's tests on Mesa's software Vulkan: 173 of 174 pass. `parity::examples_match_the_cpu_reference` stops at
+  `examples/blend.html` (0.119% of its pixels off), as the `corner-shape` branch's note says it does on main. With that page left
+  out, every other example matches, `shapes.html` among them.
 
 ## Not checked
 
