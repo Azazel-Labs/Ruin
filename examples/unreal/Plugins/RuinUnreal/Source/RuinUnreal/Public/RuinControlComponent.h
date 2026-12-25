@@ -107,6 +107,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
 	FName HitBone;
 
+	/** How much of its track a gamepad's stick pulls it along in a second, pushed all the way. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
+	float PullSpeed = 1;
+
 	/** Its value, how it's used or a property it drives changed. */
 	UPROPERTY(BlueprintAssignable, Category = "Ruin")
 	FRuinControlChanged OnChanged;
@@ -162,6 +166,17 @@ public:
 
 	/** The control a trace hit, if it hit one: Hit's component is under it, or is its HitOn. */
 	static URuinControlComponent* Find(const UPrimitiveComponent* Hit, FName Bone = NAME_None);
+
+	/**
+	 * Moves a slider to Share of its way, from 0 to 1, by an input of the game's own, with no pointer and wherever the focus
+	 * is: a trigger, a lean, a hand in VR. The page takes it as its user's change. Returns whether it did.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	bool Slide(float Share);
+	/** Whether a stick can pull it now: it's a slider with a track, and has the focus. */
+	bool TakesStick() const;
+	/** Which way a stick is pushed to raise it, right and up: the way it goes seen from the front of its panel, up for away. */
+	FVector2D Way() const;
 
 	/** The pointer's ray, while it's on the control or something pressed there is still held. bOn: whether it hits it. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")

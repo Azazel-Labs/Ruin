@@ -13,9 +13,11 @@
 
 #include "CoreMinimal.h"
 #include "Components/MeshComponent.h"
+#include "InputCoreTypes.h"
 #include "RuinPanelComponent.generated.h"
 
 class UMaterialInstanceDynamic;
+class URuinControlComponent;
 class URuinView;
 
 UCLASS(ClassGroup = (Ruin), meta = (BlueprintSpawnableComponent, DisplayName = "Ruin Panel"))
@@ -125,9 +127,14 @@ public:
 	/** A gamepad's or the keyboard's key, by Unreal's name for it. Returns whether the page took it. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	bool KeyInput(FKey Key, bool bDown);
-	/** A gamepad's stick: Gamepad_LeftX, Gamepad_RightY... */
+	/**
+	 * A gamepad's stick: Gamepad_LeftX, Gamepad_RightY... The left one moves the focus, and pulls the control the game draws
+	 * (URuinControlComponent) that has the focus along its track, by how far it's pushed.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	bool AxisInput(FKey Key, float Value);
+	/** How many inputs of a gamepad's panels have had: whoever has a cursor puts it away when there are more. */
+	static uint32 GetGamepadInputs() { return GamepadInputs; }
 	/** Lets go of what was pressed and held, when the player turns to something else. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	void LetGo();
@@ -149,16 +156,30 @@ private:
 	/** A point of the panel, from (-0.5, -0.5) at the page's top left to (0.5, 0.5), and which way it faces. */
 	FVector Place(double U, double V, FVector* OutNormal = nullptr) const;
 	void SetMaterialValues();
+	/** Whether the left stick is let go. */
+	bool IsStickIdle() const { return Stick.SizeSquared() < 0.2 * 0.2; }
+	/** The control the stick can pull now, if any. */
+	URuinControlComponent* FindPulled() const;
+	void Pull(float DeltaTime);
 
 	UPROPERTY(Transient)
 	TObjectPtr<URuinView> View;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Drawn;
+	static uint32 GamepadInputs;
 	FString Opened;
 	double Clock = 0;
 	FVector2D PointerAt = FVector2D::ZeroVector;
 	bool bPointer = false;
 	bool bPressed = false;
+	/** The left stick, right and up; whether it moves the focus until it's let go, or is done until then; or what it pulls, and to where. */
+	FVector2D Stick = FVector2D::ZeroVector;
+	bool bStickMoves = false;
+	bool bStickDone = false;
+	/** The direction of the d-pad that's held, in the page's eyes. */
+	FKey HeldWay;
+	TWeakObjectPtr<URuinControlComponent> Pulled;
+	float PulledTo = 0;
 	/** Whether it had input since its last frame. */
 	bool bUsed = false;
 };

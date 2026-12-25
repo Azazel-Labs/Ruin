@@ -1,7 +1,7 @@
 //! The page's elements that the game draws in its world (`appearance: host(name)`): what `URuinControlComponent` asks of
 //! the view.
 
-use ruin::document::ControlTrack;
+use ruin::document::{AccessAction, ControlTrack, KeyOutcome, User};
 use ruin::dom::ElementState;
 use ruin::{Document, NodeId};
 
@@ -62,6 +62,15 @@ pub(crate) fn state(doc: &Document, id: &str) -> Option<[f32; 2]> {
 /// Whether a press holds the element and drags its value, as a slider's does.
 fn slides(doc: &Document, node: NodeId) -> bool {
     doc.attr(node, "type").is_some_and(|t| t.eq_ignore_ascii_case("range")) || doc.attr(node, "role") == Some("slider")
+}
+
+/// See `URuinView::slide_control`.
+pub(crate) fn slide(doc: &mut Document, id: &str, share: f32) -> Option<KeyOutcome> {
+    let node = doc.element_by_id(id)?;
+    let (min, max, ..) = doc.range(node)?;
+    let to = min + (max - min) * f64::from(share.clamp(0.0, 1.0));
+    // As a screen reader moves it: fitted to its step, with the events of a user's change, and the focus left alone.
+    Some(doc.access_action(User::FIRST, node, AccessAction::SetValue(&to.to_string())))
 }
 
 /// See `URuinView::custom_value`.
@@ -146,6 +155,30 @@ mod tests {
         doc.update(page);
         assert_eq!(state(&doc, "lever"), None);
         assert!(state(&doc, "go").is_some());
+    }
+
+    #[test]
+    fn the_game_moves_a_slider_by_an_input_of_its_own() {
+        let page = Viewport {
+            width: 300.0,
+            height: 200.0,
+            auto_height: false,
+        };
+        let mut doc = Document::from_html(
+            "kiosk",
+            r#"<input id="lever" type="range" min="20" max="30" step="1" value="25"><button id="go">Go</button>
+               <input id="off" type="range" disabled>"#,
+        );
+        doc.update(page);
+        let [lever, off] = ["lever", "off"].map(|i| doc.element_by_id(i).unwrap());
+        assert_eq!(slide(&mut doc, "lever", 0.72), Some(KeyOutcome::Edited(lever)));
+        assert_eq!(doc.value(lever), Some("27"));
+        assert_eq!(slide(&mut doc, "lever", 0.74), Some(KeyOutcome::Pressed));
+        slide(&mut doc, "lever", 9.0);
+        assert_eq!((doc.value(lever), doc.focused(User::FIRST)), (Some("30"), None));
+        slide(&mut doc, "off", 1.0);
+        assert_eq!(doc.value(off), Some("50"));
+        assert_eq!((slide(&mut doc, "go", 1.0), slide(&mut doc, "gone", 1.0)), (None, None));
     }
 
     #[test]

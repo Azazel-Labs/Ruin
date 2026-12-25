@@ -191,8 +191,37 @@ FString CheckRuinControls(UWorld* World)
 	Pad(EKeys::Gamepad_DPad_Down);
 	Need(Lever->IsFocusShown() || Go->IsFocusShown() || Gauge->IsFocusShown(), TEXT("the d-pad doesn't get to what's under the panel"));
 	View->FocusElement(TEXT("lever"));
+	Tick();
+	Pad(EKeys::Gamepad_DPad_Right);
+	Need(Go->IsFocusShown() && Lever->GetValue() == 1, TEXT("the d-pad doesn't go from the lever to the button beside it"));
 	Pad(EKeys::Gamepad_DPad_Left);
-	Need(FMath::IsNearlyEqual(Lever->GetValue(), 0.9f, 0.001f), TEXT("the d-pad doesn't move the lever"));
+	Need(Lever->IsFocusShown() && Lever->GetValue() == 1, TEXT("the d-pad doesn't go back to the lever"));
+
+	// The left stick pulls the lever along its track, by how far it's pushed: this one's comes down to the player.
+	const auto Push = [&](float X, float Y, int32 Frames)
+	{
+		Panel->AxisInput(EKeys::Gamepad_LeftX, X);
+		Panel->AxisInput(EKeys::Gamepad_LeftY, Y);
+		Tick(Frames);
+	};
+	Lever->Slide(0.2f);
+	Tick();
+	Need(FMath::IsNearlyEqual(Lever->GetValue(), 0.2f, 0.001f) && View->GetData(TEXT("power")).StartsWith(TEXT("2")), TEXT("the game's own input doesn't move the lever"));
+	Push(0, -1, 31);
+	const float Pulled = Lever->GetValue();
+	Need(Pulled > 0.59f && Pulled < 0.81f && Lever->IsFocusShown(), TEXT("the stick doesn't pull the lever"));
+	Push(0.9f, -0.4f, 4);
+	Need(Lever->IsFocusShown(), TEXT("the focus leaves the lever while the stick pulls it"));
+	Push(0, 0, 10);
+	Push(0, 0.6f, 31);
+	Need(Lever->GetValue() < Pulled && Lever->GetValue() > Pulled - 0.31f, TEXT("the stick doesn't push the lever back, slower"));
+	Push(0, 0, 1);
+	// Any other way it moves the focus, and what it gets to isn't pulled by the same push.
+	const float Stays = Lever->GetValue();
+	Push(1, 0, 2);
+	Need(Go->IsFocusShown() && Lever->GetValue() == Stays, TEXT("the stick doesn't leave the lever"));
+	Push(0, 0, 1);
+
 	View->FocusElement(TEXT("go"));
 	Pad(EKeys::Gamepad_FaceButton_Bottom);
 	Need(Went == 2, TEXT("the gamepad doesn't press the button"));

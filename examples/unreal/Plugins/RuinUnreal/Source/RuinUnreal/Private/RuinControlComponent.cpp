@@ -362,6 +362,31 @@ URuinControlComponent* URuinControlComponent::Find(const UPrimitiveComponent* Hi
 	return Whole;
 }
 
+bool URuinControlComponent::Slide(float Share)
+{
+	URuinView* Page = GetView();
+	if (Panel)
+	{
+		Panel->KeepUp();
+	}
+	return Page && Page->SlideControl(Element, Share);
+}
+
+bool URuinControlComponent::TakesStick() const
+{
+	// Focused, a slider, and not disabled.
+	return bOnPage && (State & (4 | 64 | 32)) == (4 | 64) && (Track.Kind == ERuinTrack::Line || Track.Kind == ERuinTrack::Arc);
+}
+
+FVector2D URuinControlComponent::Way() const
+{
+	const auto Handle = [this](float Share) { return GetComponentTransform().TransformPosition(Track.Motion(Share).TransformPosition(Track.Start)); };
+	const USceneComponent* Front = Panel ? static_cast<const USceneComponent*>(Panel) : this;
+	const FVector To = Front->GetComponentTransform().InverseTransformVectorNoScale(Handle(1) - Handle(0));
+	const FVector2D Way = FVector2D(-To.Y, To.Z - To.X).GetSafeNormal();
+	return Way.IsZero() ? FVector2D(1, 0) : Way;
+}
+
 bool URuinControlComponent::Point(int32 Phase, int32 Button)
 {
 	URuinView* Page = GetView();

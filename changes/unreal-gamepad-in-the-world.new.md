@@ -1,0 +1,1 @@
+In Unreal, [a gamepad works a panel in the world](examples/unreal/README.md#controls-the-game-draws) without a cursor. The d-pad goes from the page to the levers and buttons the game draws and back, the bottom button presses, and the left stick pulls a lever by how far it's pushed. The mouse's pointer steps aside until the mouse moves.

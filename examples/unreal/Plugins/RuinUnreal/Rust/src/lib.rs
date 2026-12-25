@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ferreal::prelude::*;
-use ruin::document::Pointing;
+use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
 use ruin::layout::Rect;
 use ruin::{
@@ -273,6 +273,29 @@ impl RuinView {
         let response = page.doc.point_on(User::FIRST, node, (across, down), what);
         page.act(Some(response));
         response.taken
+    }
+
+    /// Moves a slider to `share` of its way, from 0 to 1, as its user does by an input of the game's own. Returns whether
+    /// it took it.
+    #[uoverride]
+    fn slide_control(&mut self, id: &str, share: f32) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        controls::slide(&mut page.doc, id, share).is_some_and(|out| out != KeyOutcome::Ignored)
+    }
+
+    /// Moves the focus one way from the element that has it, over what its arrow keys would do: 0 up, 1 down, 2 left,
+    /// 3 right. Returns whether there was somewhere to go.
+    #[uoverride]
+    fn move_focus(&mut self, way: i32) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        let ways = [Key::Up, Key::Down, Key::Left, Key::Right];
+        let from = page.doc.focused(User::FIRST);
+        let to = usize::try_from(way)
+            .ok()
+            .and_then(|w| page.doc.focus_toward(User::FIRST, *ways.get(w)?))
+            .filter(|&n| Some(n) != from);
+        // It's there already: this is for the page's handlers.
+        to.is_some_and(|n| page.doc.access_action(User::FIRST, n, AccessAction::Focus) != KeyOutcome::Ignored)
     }
 
     /// Where an element the game draws is seen, in the page's CSS pixels, on the page or beside it: the arrow keys and

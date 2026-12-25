@@ -1,6 +1,7 @@
 #include "RuinPointerComponent.h"
 
 #include "Engine/World.h"
+#include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "UObject/UObjectIterator.h"
@@ -19,6 +20,30 @@ void URuinPointerComponent::SetRay(const FVector& Start, const FVector& Directio
 {
 	RayStart = Start;
 	RayDirection = Direction.GetSafeNormal();
+}
+
+void URuinPointerComponent::FollowDevice()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* Player = Cast<APlayerController>(Pawn ? Pawn->GetController() : GetOwner());
+	if (!Player || !bAwayForGamepad || From != ERuinPointerFrom::Cursor)
+	{
+		bAway = false;
+		return;
+	}
+	FVector2D Mouse;
+	if (Player->GetMousePosition(Mouse.X, Mouse.Y) && !Mouse.Equals(MouseAt, 1))
+	{
+		MouseAt = Mouse;
+		bAway = false;
+	}
+	const UInputDeviceSubsystem* Devices = UInputDeviceSubsystem::Get();
+	if (GamepadInputs != URuinPanelComponent::GetGamepadInputs()
+		|| (Devices && Devices->GetMostRecentlyUsedHardwareDevice(Player->GetPlatformUserId()).PrimaryDeviceType == EHardwareDevicePrimaryType::Gamepad))
+	{
+		GamepadInputs = URuinPanelComponent::GetGamepadInputs();
+		bAway = true;
+	}
 }
 
 bool URuinPointerComponent::FindRay(FVector& OutStart, FVector& OutDirection) const
@@ -57,11 +82,17 @@ bool URuinPointerComponent::TraceTo(const FVector& Start, const FVector& Directi
 void URuinPointerComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	FollowDevice();
+	Follow();
+}
+
+void URuinPointerComponent::Follow()
+{
 	FVector Start, Direction;
 	URuinPanelComponent* Found = nullptr;
 	URuinControlComponent* Control = nullptr;
 	FVector2D Point = FVector2D::ZeroVector;
-	const bool bRay = FindRay(Start, Direction);
+	const bool bRay = !bAway && FindRay(Start, Direction);
 	if (URuinControlComponent* Pressed = Held > 0 ? On.Get() : nullptr)
 	{
 		// A press keeps its control until it's let go, too. A slider's goes on along its track off the control.
@@ -124,6 +155,12 @@ void URuinPointerComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 
 bool URuinPointerComponent::Press(int32 Button, bool bDown)
 {
+	if (bAway && bDown)
+	{
+		// The mouse is used again.
+		bAway = false;
+		Follow();
+	}
 	URuinPanelComponent* Panel = Over.Get();
 	URuinControlComponent* Control = On.Get();
 	if (!Panel && !Control)

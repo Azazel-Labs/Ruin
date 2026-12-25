@@ -34,6 +34,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
 	ERuinPointerFrom From = ERuinPointerFrom::Cursor;
 
+	/**
+	 * Whether it points at nothing while its player uses a gamepad, until the mouse moves: a gamepad works a panel by the
+	 * focus (URuinPanelComponent::KeyInput and AxisInput), not by a cursor. Only for a pointer that's the mouse's.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
+	bool bAwayForGamepad = true;
+
 	/** How far it reaches, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
 	float Reach = 500;
@@ -65,6 +72,9 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	/** Looks at which device the player uses, for bAwayForGamepad. */
+	void FollowDevice();
+	void Follow();
 	bool FindRay(FVector& OutStart, FVector& OutDirection) const;
 	/** The first thing in the way, no further than Distance. */
 	bool TraceTo(const FVector& Start, const FVector& Direction, float Distance, FHitResult& Hit) const;
@@ -75,4 +85,7 @@ private:
 	FVector RayStart = FVector::ZeroVector;
 	FVector RayDirection = FVector::ForwardVector;
 	int32 Held = 0;
+	bool bAway = false;
+	FVector2D MouseAt = FVector2D(-1, -1);
+	uint32 GamepadInputs = 0;
 };

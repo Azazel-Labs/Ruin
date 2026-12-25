@@ -80,7 +80,8 @@ texture parameter `Page`, premultiplied and sRGB-encoded.
 screen, or a ray you give it (a motion controller's, say), with nothing in the way, and moves that page's pointer: hover,
 `Press`, `Wheel`. **A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, bDown)` and `Panel->AxisInput(Key,
 Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
-button presses.
+button presses. Meanwhile the mouse's `URuinPointerComponent` points at nothing, until the mouse moves; hide Unreal's own
+cursor too (`bShowMouseCursor`).
 
 ## Controls the game draws
 
@@ -115,7 +116,13 @@ animations included. So how a control answers, and how fast, stays in the CSS.
 The same `URuinPointerComponent` finds it: a control is hit where the pointer's line trace hits a mesh under it. For
 something simpler to hit than the mesh, put a box under it and give that the collision. One mesh with many controls on it
 isn't under any: give each control `HitOn` and the `HitBone` that's its own. A pointer of the game's own calls
-`PointerMove(Start, Direction)`, `PointerButton` and `PointerLeave`. The d-pad gets to it too, by where it is around the panel.
+`PointerMove(Start, Direction)`, `PointerButton` and `PointerLeave`.
+
+**With a gamepad there's no cursor.** Give the panel the gamepad's buttons and sticks, and the focus goes from the page's
+own controls to those in the world by where they are around the panel: light the one that has it by `:focus-visible`. The
+bottom button presses it, and the left stick pulls a lever along its track, by how far it's pushed (`PullSpeed`): the way
+the lever goes seen from in front of the panel, and up for away. Any other way, and the d-pad, go on to the next control. An input of the game's own, a trigger or a lean, moves it
+with `Lever->Slide(0.7f)`, wherever the focus is.
 
 A gauge is an element with `role="meter"` and `aria-valuenow`. When its element leaves the page (`data-if`), what's under the
 control is hidden.

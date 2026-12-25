@@ -52,6 +52,8 @@ public:
 	virtual TArray<float> ControlState(const FString& Id) { return {}; }
 	virtual TArray<float> CustomValue(const FString& Id, const FString& Name) { return {}; }
 	virtual bool PointOn(const FString& Id, float Across, float Down, int32 Phase, int32 Button) { return false; }
+	virtual bool SlideControl(const FString& Id, float Share) { return false; }
+	virtual bool MoveFocus(int32 Way) { return false; }
 	virtual void PlaceControl(const FString& Id, float X, float Y, float Width, float Height) {}
 	virtual TArray<float> TrackAt(const TArray<float>& Track, const TArray<float>& Ray) { return {}; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}

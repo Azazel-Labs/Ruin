@@ -10,8 +10,10 @@
 #include "PrimitiveViewRelevance.h"
 #include "SceneManagement.h"
 #include "UObject/ConstructorHelpers.h"
+#include "UObject/UObjectIterator.h"
 
 #include "Ferreal/RuinView.h"
+#include "RuinControlComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRuinPanel, Log, All);
 
@@ -168,6 +170,8 @@ void URuinPanelComponent::SetMaterialValues()
 	To->SetVectorParameterValue(TEXT("PointerColor"), PointerColor);
 }
 
+uint32 URuinPanelComponent::GamepadInputs = 0;
+
 void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -177,6 +181,7 @@ void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 	Clock += DeltaTime;
+	Pull(DeltaTime);
 	SetMaterialValues();
 	// A page nobody sees keeps its time, and isn't laid out or drawn. One that has never been drawn is, and one that's used.
 	if (Shown->GetTarget() && !WasRecentlyRendered(0.5f) && !bUsed)
@@ -342,17 +347,94 @@ void URuinPanelComponent::PointerLeave()
 bool URuinPanelComponent::KeyInput(FKey Key, bool bDown)
 {
 	bUsed = true;
+	GamepadInputs += bDown && Key.IsGamepadKey() ? 1 : 0;
+	// The stick is what moves a lever in the world, so every way of the d-pad goes on from it.
+	const FKey Ways[] = { EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right };
+	for (int32 Way = 0; Way < UE_ARRAY_COUNT(Ways); ++Way)
+	{
+		if (Key == Ways[Way])
+		{
+			if (bDown && FindPulled())
+			{
+				return View->MoveFocus(Way);
+			}
+			HeldWay = bDown ? Key : FKey();
+		}
+	}
 	return View && View->KeyOrPadInput(Key, FString(), bDown, false, 0);
 }
 
 bool URuinPanelComponent::AxisInput(FKey Key, float Value)
 {
 	bUsed = true;
-	return View && View->StickInput(Key, Value);
+	GamepadInputs += Key.IsGamepadKey() && FMath::Abs(Value) > 0.3f ? 1 : 0;
+	const bool bX = Key == EKeys::Gamepad_LeftX;
+	if (!bX && Key != EKeys::Gamepad_LeftY)
+	{
+		return View && View->StickInput(Key, Value);
+	}
+	(bX ? Stick.X : Stick.Y) = Value;
+	if (IsStickIdle())
+	{
+		Pulled = nullptr;
+	}
+	// What it moved the focus to isn't pulled by the same push: it's let go first.
+	if (!Pulled.IsValid() && !bStickDone && (bStickMoves || !FindPulled()))
+	{
+		bStickMoves = !IsStickIdle();
+		return View && View->StickInput(Key, FindPulled() ? 0 : Value);
+	}
+	bStickDone &= !IsStickIdle();
+	return true;
+}
+
+URuinControlComponent* URuinPanelComponent::FindPulled() const
+{
+	for (TObjectIterator<URuinControlComponent> It; It; ++It)
+	{
+		if (View && It->IsRegistered() && It->GetView() == View && It->TakesStick()) { return *It; }
+	}
+	return nullptr;
+}
+
+void URuinPanelComponent::Pull(float DeltaTime)
+{
+	if (HeldWay.IsValid() && FindPulled())
+	{
+		// A held direction goes on repeating in the page, and got here: it's let go, so that it doesn't step the control.
+		View->KeyOrPadInput(HeldWay, FString(), false, false, 0);
+		HeldWay = FKey();
+	}
+	if (!Pulled.IsValid() && !bStickMoves && !bStickDone && Stick.SizeSquared() > 0.3 * 0.3)
+	{
+		// The way it's first pushed says what it's for until it's let go: along the control's track, or off to another.
+		URuinControlComponent* Control = FindPulled();
+		if (Control && FMath::Abs(FVector2D::DotProduct(Stick.GetSafeNormal(), Control->Way())) > 0.7)
+		{
+			Pulled = Control;
+			PulledTo = Control->GetValue();
+		}
+		else
+		{
+			bStickDone = true;
+			View->MoveFocus(FMath::Abs(Stick.X) > FMath::Abs(Stick.Y) ? (Stick.X < 0 ? 2 : 3) : Stick.Y > 0 ? 0 : 1);
+		}
+	}
+	if (URuinControlComponent* Control = Pulled.Get())
+	{
+		const float By = FMath::Clamp((float)FVector2D::DotProduct(Stick, Control->Way()), -1.f, 1.f);
+		// Slower than it's pushed at first, for a small change. Where it gets to is kept here: the page has it to its step.
+		PulledTo = FMath::Clamp(PulledTo + By * FMath::Abs(By) * Control->PullSpeed * DeltaTime, 0.f, 1.f);
+		Control->Slide(PulledTo);
+	}
 }
 
 void URuinPanelComponent::LetGo()
 {
+	Stick = FVector2D::ZeroVector;
+	bStickMoves = bStickDone = false;
+	HeldWay = FKey();
+	Pulled = nullptr;
 	if (View)
 	{
 		View->FocusChanged(false);
