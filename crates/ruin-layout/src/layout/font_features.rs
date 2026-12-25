@@ -31,16 +31,7 @@ pub fn font_features(style: &ComputedStyle, font: FontId, engine: &TextEngine) -
             settings.extend(tags.iter().map(|&tag| (tag, u32::from(bits == 1))));
         }
     }
-    use FontVariantCaps as C;
-    let caps: &[[u8; 4]] = match style.font_variant_caps {
-        C::SMALL => &[*b"smcp"],
-        C::ALL_SMALL => &[*b"smcp", *b"c2sc"],
-        C::PETITE => &[*b"pcap"],
-        C::ALL_PETITE => &[*b"pcap", *b"c2pc"],
-        C::UNICASE => &[*b"unic"],
-        C::TITLING => &[*b"titl"],
-        _ => &[],
-    };
+    let (caps, _) = super::small_caps(style, font, engine);
     settings.extend(caps.iter().map(|&tag| (tag, 1)));
     match style.font_variant_position {
         FontVariantPosition::SUB => settings.push((*b"subs", 1)),

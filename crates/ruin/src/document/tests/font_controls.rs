@@ -40,7 +40,7 @@ fn drawn(doc: &mut Document) -> Drawn {
     let image = doc.render(&frame, 1.0);
     let mut edges: Option<[f32; 4]> = None;
     let mut ink = 0.0;
-    for (i, p) in image.pixels.chunks_exact(4).enumerate() {
+    for (i, p) in image.pixels.as_chunks::<4>().0.iter().enumerate() {
         // Black text on nothing.
         let v = f32::from(p[3]) / 255.0;
         ink += v;
@@ -95,4 +95,72 @@ fn fonts_are_drawn_as_chrome_draws_them() {
     }
     assert!(seen > 90, "{seen} cases");
     assert!(wrong.is_empty(), "{} of {seen}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_live_change_of_any_font_control_matches_a_fresh_frame() {
+    let mut doc = document("", "", "<b>Ab</b> cd <i id='i'>e1</i>");
+    doc.update(viewport());
+    let t = doc.element_by_id("t").unwrap();
+    let mut last = doc.current().unwrap().display_list.clone();
+    for css in [
+        "font-variation-settings: 'TALL' 50",
+        "font-variation-settings: 'TALL' 100, 'wdth' 80",
+        "font-stretch: condensed",
+        "font-stretch: 180%",
+        "font-optical-sizing: none",
+        "font-size: 20px",
+        "font-size: 40px; font-size-adjust: 0.8",
+        "font-size: 40px; font-size-adjust: ch-width 0.4",
+        "font-variant-caps: small-caps",
+        "font-variant-caps: all-small-caps",
+        "font-variant-caps: unicase",
+        "font-variant-caps: small-caps; font-synthesis: none",
+        "font-style: oblique 4deg",
+        "font-style: italic",
+        "",
+    ] {
+        step(&mut doc, |d| {
+            d.set_attr(t, "style", Some(css));
+        });
+        assert!(doc.diagnostics().is_empty(), "{css}: {:?}", doc.diagnostics());
+        let now = doc.current().unwrap().display_list.clone();
+        assert_ne!(now.cmds.len() + now.glyphs.len(), 0);
+        assert!(now != last, "{css} changes what's drawn");
+        last = now;
+    }
+}
+
+#[test]
+fn text_edited_in_made_small_capitals_matches_a_fresh_frame() {
+    let rows = |css: &str| {
+        format!(
+            "<style>p {{ margin: 0; {css} }}</style>{}",
+            (0..6).map(|i| format!("<p id='p{i}'>1</p>")).collect::<String>()
+        )
+    };
+    let mut doc = Document::from_html("caps.html", &rows("font-variant-caps: small-caps"));
+    doc.update(viewport());
+    for text in ["2", "ab", "aB c\u{301}", "ß", "", "Zz"] {
+        step(&mut doc, |d| {
+            for i in 0..6 {
+                let p = d.element_by_id(&format!("p{i}")).unwrap();
+                d.set_text(p, text);
+            }
+        });
+        if text == "ß" {
+            assert_eq!(doc.frame(viewport()).display_list.glyphs.len(), 12, "SS");
+        }
+    }
+}
+
+#[test]
+fn a_mark_stays_with_the_letter_made_small() {
+    let html = |t: &str| format!("<p id='p' style='font-variant-caps: small-caps'>{t}</p>");
+    let mut doc = Document::from_html("caps.html", &html("e\u{301}X"));
+    let frame = doc.frame(viewport());
+    let content = &frame.layout.texts[0].content;
+    assert_eq!(content.text.as_str(), "E\u{301}X");
+    let sizes: Vec<_> = content.runs.iter().map(|r| (r.range.clone(), r.size)).collect();
+    assert_eq!(sizes, [(0..3, 11.2), (3..4, 16.0)]);
 }

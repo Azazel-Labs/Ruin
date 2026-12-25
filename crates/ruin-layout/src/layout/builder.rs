@@ -775,9 +775,11 @@ impl Builder<'_> {
         }
         let (run, style) = (old.runs[0].clone(), old.run_styles[0].clone());
         // Text drawn in another case, or with its spaces discarded, is made by reading it again.
-        if self.styles.get(style.node).is_none_or(|s| {
-            s.text_transform != TextTransform::None || s.white_space.collapse == WhiteSpaceCollapse::Discard
-        }) {
+        if self
+            .styles
+            .get(style.node)
+            .is_none_or(|s| small_caps::rewrites(s) || s.white_space.collapse == WhiteSpaceCollapse::Discard)
+        {
             return None;
         }
         let (wrap, words, align, metrics, base_rtl, max_lines, fit, wrap_style) = (
@@ -855,7 +857,8 @@ impl Builder<'_> {
                 let style = self.styles.get(parent).expect("parent style");
                 let mut s = self.run_style(parent, style);
                 s.0.align = b.align;
-                b.text(t, style.white_space, style.text_transform, s);
+                let (_, made) = small_caps(style, s.0.font, self.engine);
+                b.text(t, style.white_space, style.text_transform, made, s);
             }
             NodeKind::Element(e) => {
                 let Some(style) = self.styles.get(node) else { return };
@@ -910,6 +913,7 @@ impl Builder<'_> {
             node,
             font: choice.font,
             synthetic_italic: choice.synthetic_italic,
+            small: false,
             spaces: match (style.white_space.collapse, style.white_space.wrap) {
                 (WhiteSpaceCollapse::BreakSpaces, true) => crate::text::SpaceHandling::BreakSpaces,
                 (
@@ -1073,12 +1077,43 @@ impl InlineBuilder {
         }
     }
 
-    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
+    /// Appends text `t` of `style`, in the letters `case` makes of it, those `made` says as small capitals.
+    pub(crate) fn text(
+        &mut self,
+        t: &str,
+        ws: WhiteSpace,
+        case: TextTransform,
+        made: Option<MadeCaps>,
+        style: (RunStyle, f32),
+    ) {
         // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
         let soft_hyphens = style.0.spacing.hyphen.is_some();
-        let letter = |b: &mut InlineBuilder, c: char| match c {
-            '\u{ad}' if !soft_hyphens => b.text.push('\u{34f}'),
-            c => case.push(c, &mut b.in_word, &mut b.text),
+        // A letter at a time, in runs of its own where some are made small capitals.
+        let mut changed = String::new();
+        let mut is_small = None;
+        let sized = |b: &mut InlineBuilder, small: bool, now: &mut Option<bool>| {
+            if now.replace(small) != Some(small) {
+                let (s, size) = style.clone();
+                let size = if small { size * SMALL_CAPS } else { size };
+                b.begin((RunStyle { small, ..s }, size));
+            }
+        };
+        let mut letter = |b: &mut InlineBuilder, c: char, now: &mut Option<bool>| match (c, made) {
+            ('\u{ad}', _) if !soft_hyphens => b.text.push('\u{34f}'),
+            (c, None) => case.push(c, &mut b.in_word, &mut b.text),
+            (c, Some(made)) => {
+                case.push(c, &mut b.in_word, &mut changed);
+                for c in changed.drain(..) {
+                    let small = made.small(c).or(*now).unwrap_or(false);
+                    sized(b, small, now);
+                    made.push(c, small, &mut b.text);
+                }
+            }
+        };
+        let space = |b: &mut InlineBuilder, now: &mut Option<bool>| {
+            if let Some(made) = made {
+                sized(b, made.small(' ') == Some(true), now);
+            }
         };
         self.begin(style.clone());
         match ws.collapse {
@@ -1086,6 +1121,7 @@ impl InlineBuilder {
                 for c in t.chars() {
                     if c == '\n' && ws.collapse == WhiteSpaceCollapse::PreserveBreaks {
                         self.line_break(style.clone());
+                        is_small = None;
                     } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
                         if ws.collapse != WhiteSpaceCollapse::Discard
@@ -1093,11 +1129,12 @@ impl InlineBuilder {
                             && !self.text.ends_with('\n')
                             && !self.collapsible_tail
                         {
+                            space(self, &mut is_small);
                             self.text.push(' ');
                             self.collapsible_tail = true;
                         }
                     } else {
-                        letter(self, c);
+                        letter(self, c, &mut is_small);
                         self.collapsible_tail = false;
                     }
                 }
@@ -1122,14 +1159,16 @@ impl InlineBuilder {
                         // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
                         '\t' => {
                             self.in_word = false;
+                            space(self, &mut is_small);
                             self.tabs.push(self.text.len());
                             self.text.push(' ');
                         }
                         c if c.is_whitespace() => {
                             self.in_word = false;
+                            space(self, &mut is_small);
                             self.text.push(c);
                         }
-                        c => letter(self, c),
+                        c => letter(self, c, &mut is_small),
                     }
                     self.collapsible_tail = false;
                 }

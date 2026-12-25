@@ -110,3 +110,11 @@ size-adjust:50% | font-size:200px | a => 50 100 | 20 30 45 70 | 1000
 ascent-override:50%;descent-override:50% | font-size:33px;line-height:1.2 | a => 16.5 39.59 | 3 3 15 16 | 152
 line-gap-override:100% |  | a => 50 200 | 20 80 45 120 | 1000
 ascent-override:normal;size-adjust:33.3% |  | aaa => 49.95 34 | 3 10 48 24 | 464
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | A A => 105 100 | 4 31 101 73 | 2350
+ | font-variant-caps:small-caps;font-optical-sizing:none;text-transform:uppercase | aa => 100 100 | 5 10 95 70 | 4800
+ | font-variant-caps:small-caps;font-optical-sizing:none;text-transform:lowercase | AA => 70 100 | 4 31 66 73 | 2350
+# Chrome leaves the small capitals it makes out of `font-size-adjust`.
+!| font-variant-caps:small-caps;font-size-adjust:1;font-optical-sizing:none | aA => 135 200 | 4 20 125 150 | 10691
+ | font-variant-caps:small-caps | aA => 85 100 | 14 10 80 73 | 2234
+ | font-variant-caps:all-small-caps;font-size:20px;font-weight:700 | aA => 14 20 | 1 6 13 15 | 99
+ | font-variant-caps:unicase;font-optical-sizing:none | 1a A! => 190 100 | 4 30 186 73 | 5126

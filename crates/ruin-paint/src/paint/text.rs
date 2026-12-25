@@ -652,7 +652,15 @@ impl<'a> Builder<'a> {
                 .filter(|s| s.visibility == Visibility::Visible && decorated(s))
                 .map(|s| s.decorations.clone());
             if let Some(d) = &decorations {
-                let by = *placed_by.get_or_insert((first.font, first.size));
+                let by = *placed_by.get_or_insert_with(|| {
+                    let small = run.is_some_and(|r| r.small);
+                    let size = if small {
+                        first.size / crate::layout::SMALL_CAPS
+                    } else {
+                        first.size
+                    };
+                    (first.font, size)
+                });
                 self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
             if let Some(run) = run {

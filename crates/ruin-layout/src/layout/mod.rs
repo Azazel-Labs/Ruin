@@ -47,6 +47,7 @@ mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
+mod small_caps;
 mod spacing;
 mod text_box;
 mod vertical;
@@ -66,6 +67,7 @@ pub use frame::Frame;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+pub use small_caps::{MadeCaps, SMALL_CAPS, small_caps};
 pub use walk::*;
 
 pub use crate::dom::SmallString;
@@ -215,6 +217,8 @@ pub struct RunStyle {
     pub node: NodeId,
     pub font: FontId,
     pub synthetic_italic: bool,
+    /// Whether it's of capitals made small, [`SMALL_CAPS`] of the text's size.
+    pub small: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
     /// Its resolved OpenType feature settings.

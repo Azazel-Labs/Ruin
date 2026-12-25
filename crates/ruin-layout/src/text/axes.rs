@@ -133,6 +133,9 @@ impl Want {
     }
 }
 
+/// Colors in the place of a palette's, by their index in it, sRGB.
+pub(crate) type Recolored = Arc<[(u16, [u8; 4])]>;
+
 /// How an instance of a face is drawn beyond its weight. The default is a face as a style that asks for nothing of the
 /// kind has it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -144,7 +147,7 @@ pub(crate) struct Look {
     /// Which palette its color glyphs are painted from.
     pub palette: u16,
     /// Colors put in the place of that palette's, sRGB.
-    pub colors: Option<Arc<[(u16, [u8; 4])]>>,
+    pub colors: Option<Recolored>,
 }
 
 impl Look {
@@ -291,8 +294,7 @@ impl Face {
     }
 
     /// Which of its palettes `palette` is, and the colors changed in it.
-    #[allow(clippy::type_complexity)]
-    fn palette(&self, palette: &FontPalette) -> (u16, Option<Arc<[(u16, [u8; 4])]>>) {
+    fn palette(&self, palette: &FontPalette) -> (u16, Option<Recolored>) {
         let all = &self.traits.palettes;
         let first = |of: fn(&PaletteFor) -> bool| all.iter().position(of).unwrap_or(0) as u16;
         match palette {

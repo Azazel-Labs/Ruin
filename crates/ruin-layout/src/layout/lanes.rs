@@ -280,9 +280,7 @@ impl Built {
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
-            || styles
-                .get(old.run_styles[0].node)
-                .is_none_or(|s| s.text_transform != TextTransform::None)
+            || styles.get(old.run_styles[0].node).is_none_or(small_caps::rewrites)
         {
             return None;
         }
