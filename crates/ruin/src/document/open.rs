@@ -154,6 +154,13 @@ impl Document {
             timing: Default::default(),
             history: Default::default(),
         };
+        // Ruin's own sheets need no host to read them.
+        let links = std::mem::take(&mut doc.pending_links).into_iter();
+        let (own, files): (Vec<_>, Vec<_>) = links.partition(|l| native::is_builtin(&l.href));
+        doc.pending_links = files;
+        for link in own {
+            doc.link_builtin(&link);
+        }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
         }
@@ -350,11 +357,11 @@ impl Document {
     }
 
     /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
-    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`]) isn't among them.
+    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`], [`TOUCH_STYLE`]) aren't among them.
     pub fn wanted_stylesheets(&self) -> Vec<String> {
         self.pending_links
             .iter()
-            .filter(|l| self.tree.get(l.node).is_some() && !native::is_builtin(&l.href))
+            .filter(|l| self.tree.get(l.node).is_some())
             .map(|l| l.href.clone())
             .collect()
     }
@@ -671,16 +678,12 @@ impl Document {
 
     /// Loads the style sheets that `link` elements name, as [`Document::load_links`] does, from `read`, which
     /// returns a sheet's name (what its diagnostics call it) and text from its `href`, or why it can't: for a
-    /// host that keeps its files somewhere other than a directory. `ruin:native` ([`NATIVE_STYLE`]) is Ruin's own,
-    /// and isn't asked for.
+    /// host that keeps its files somewhere other than a directory. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
+    /// there from the start, and aren't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
         // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
         for link in std::mem::take(&mut self.pending_links) {
             if self.tree.get(link.node).is_none() {
-                continue;
-            }
-            if native::is_builtin(&link.href) {
-                self.link_builtin(&link);
                 continue;
             }
             match read(&link.href) {
