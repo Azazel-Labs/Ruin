@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ruin::bind::{Bindings, Model, Var};
+use ruin::bind::{Bindings, Model, Record as _, Var};
 use ruin::{Button, Document, Input, Pointer, User};
 
 uniffi::setup_scaffolding!();
@@ -184,7 +184,7 @@ impl Page {
             let node = p.doc.element_by_id(id).ok_or_else(missing)?;
             let r = p.doc.element_rect(node).ok_or_else(missing)?;
             let pointer = Pointer::mouse(r.x + r.w / 2.0, r.y + r.h / 2.0);
-            let (user, button) = (User::default(), Button::Primary);
+            let (user, button) = (User::FIRST, Button::Primary);
             p.doc.input(user, Input::PointerMove(pointer));
             p.doc.input(user, Input::PointerDown { pointer, button });
             p.doc.input(user, Input::PointerUp { pointer, button });
