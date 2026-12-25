@@ -172,7 +172,7 @@ impl Document {
     /// A click on `node`, and on the control it activated.
     fn trigger_click(&mut self, node: Option<NodeId>, outcome: KeyOutcome, twice: bool) {
         let control = match outcome {
-            KeyOutcome::Activated(n) => Some(n).filter(|_| node != Some(n)),
+            KeyOutcome::Activated(n) => (node != Some(n)).then_some(n),
             _ => None,
         };
         for n in [node, control].into_iter().flatten() {

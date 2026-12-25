@@ -50,15 +50,16 @@ as that branch's were checked against Chrome 159.
 ## What's next
 
 1. Land the carousels branch, then this one.
-2. Ask for `click()` on a real menu of a game: is `event-trigger` on the button and `animation-trigger` elsewhere enough,
-   or do sounds and haptics want the same hook?
+2. Try it on a real game's menu: is `event-trigger` on the button and `animation-trigger` elsewhere enough, or do
+   sounds and haptics want the same hook?
 3. Run the web-platform-tests for `animation-triggers` once a browser passes them.
 
 ## Clashes with the other branches
 
 Merging this one meets the same files as merging the carousels branch alone does, so it makes none worse in number:
 
-- `claude/project-thread-e1u9bd`: `docs/design.md` and `docs/css-backlog.md`. Make the backlog anew rather than merge it.
+- `claude/project-thread-e1u9bd`: `docs/design.md` and `docs/css-backlog.md`. Make the backlog anew rather than merge it
+  (`node conform/compatibility/backlog.js`, after a conformance report).
 - `claude/project-thread-xsy9fp`: the cascade (`cascade.rs`, `cascader.rs`, `selector.rs`, `style/mod.rs`),
   `generated.rs`, `document/update.rs`, the smoke page, `ruin_paint.hlsl` and the backlog. `update.rs` is close to the
   1500 lines a file may have. It was over on the carousels branch, so I moved `catch_up_animations` to `clock.rs`.
