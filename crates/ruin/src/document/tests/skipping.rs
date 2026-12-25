@@ -45,9 +45,10 @@ fn a_long_list_lays_out_only_what_is_near_its_view() {
     assert!(shown(&doc, 0) && !shown(&doc, 500));
     // Scrolled bit by bit, sections come as they get near and go as they get far.
     for y in (0..3000).step_by(130) {
-        step(&mut doc, |d| {
+        let damage = step(&mut doc, |d| {
             d.scroll_to(list, (0.0, y as f32));
         });
+        assert_ne!(damage, Damage::Full, "scrolled to {y}: {:?}", doc.frame_history().last());
         let (_, texts, _) = work(&doc);
         assert!(texts < 60, "{texts} texts at {y}");
     }
@@ -60,4 +61,227 @@ fn a_long_list_lays_out_only_what_is_near_its_view() {
         assert!(work(&doc).1 < 60);
     }
     assert!(shown(&doc, 0) && !shown(&doc, 999));
+}
+
+#[test]
+fn a_long_page_skips_what_the_host_has_not_scrolled_to() {
+    let page = |auto: &str| long_page(500, auto).replace("height: 300px; overflow-y: auto", "");
+    let mut whole = Document::from_html("whole.html", &page(""));
+    whole.update(viewport());
+    let mut doc = Document::from_html("paged.html", &page(AUTO));
+    // A host that doesn't say it scrolls the page draws all of it.
+    step(&mut doc, |_| {});
+    assert_eq!(work(&doc).1, 1500);
+    let mut doc = Document::from_html("paged.html", &page(AUTO));
+    step(&mut doc, |d| d.set_page_scroll(0.0, 0.0));
+    let (all, some) = (work(&whole), work(&doc));
+    println!("whole {all:?} skipping {some:?}");
+    assert!(some.1 < 60 && some.2 * 10 < all.2, "{some:?} of {all:?}");
+    for y in [200.0, 700.0, 15000.0, 29000.0, 100.0] {
+        let damage = step(&mut doc, |d| d.set_page_scroll(0.0, y));
+        assert_ne!(damage, Damage::Full, "scrolled to {y}: {:?}", doc.frame_history().last());
+        assert!((20..110).contains(&work(&doc).1), "{:?} at {y}", work(&doc));
+        let at = doc.hit_test(10.0, y + 300.0).expect("something drawn there");
+        assert_ne!(doc.tag_name(at), Some("section"), "the content is there at {y}");
+    }
+    // A page exactly as tall as its viewport is seen from its top.
+    let small = Viewport {
+        width: 800.0,
+        height: 600.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("fixed.html", &page(AUTO));
+    doc.update(small);
+    assert!((20..60).contains(&work(&doc).1), "{:?}", work(&doc));
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(small).display_list);
+}
+
+/// Changing what's left out does no work until it's seen, and then it's as it should be.
+#[test]
+fn changes_in_content_left_out_wait_until_it_is_seen() {
+    let mut doc = Document::from_html("changes.html", &long_page(100, AUTO));
+    step(&mut doc, |_| {});
+    let list = id(&doc, "list");
+    let before = work(&doc);
+    let p = id(&doc, "p80");
+    let text = doc.tree().children(p).next().unwrap();
+    let damage = step(&mut doc, |d| {
+        d.set_text(text, "Other");
+        d.set_attr(p, "style", Some("padding: 20px"));
+    });
+    assert_eq!((damage, work(&doc)), (Damage::None, before));
+    let section = id(&doc, "s81");
+    step(&mut doc, |d| {
+        d.insert_html(section, None, "<p id=new>One <i>more</i></p>").unwrap();
+        d.remove(id(d, "p82")).unwrap();
+    });
+    assert_eq!(work(&doc), before);
+    let y = doc.element_rect(section).unwrap().y;
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, y - 100.0));
+    });
+    let h = doc.element_rect(p).unwrap().h;
+    assert!(h > 40.0, "{h}");
+    assert!(doc.element_rect(id(&doc, "new")).is_some());
+    // The same at once with it coming into view.
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, 0.0));
+        d.remove(id(d, "s0")).unwrap();
+        d.insert_html(id(d, "s1"), None, "<p id=other>One</p>").unwrap();
+        d.set_attr(id(d, "s2"), "style", Some("padding: 4px"));
+    });
+    assert!(doc.element_rect(id(&doc, "other")).is_some());
+}
+
+#[test]
+fn hidden_content_is_left_out_wherever_it_is() {
+    let mut doc = Document::from_html(
+        "hidden.html",
+        "<style>body { margin: 0; font-size: 14px } p { margin: 0 }
+        .off { content-visibility: hidden } #keep { contain-intrinsic-height: auto 5px }</style>
+        <div id=a><p>Some</p><button id=in>Press</button></div><div id=keep><p>One</p><p>Two</p></div><p id=after>After</p>",
+    );
+    step(&mut doc, |_| {});
+    let [a, keep, after, button] = ["a", "keep", "after", "in"].map(|s| id(&doc, s));
+    let (tall, y) = (doc.element_rect(keep).unwrap().h, doc.element_rect(after).unwrap().y);
+    assert!(doc.is_focusable(button));
+    step(&mut doc, |d| {
+        d.set_class(a, "off", true);
+        d.set_class(keep, "off", true);
+    });
+    assert_eq!(doc.element_rect(a).unwrap().h, 0.0);
+    assert_eq!(doc.element_rect(keep).unwrap().h, tall, "as tall as it was");
+    assert!(doc.element_rect(button).is_none() && !doc.is_focusable(button));
+    assert!(!doc.focus(User::FIRST, Some(button), FocusFrom::Script));
+    step(&mut doc, |d| {
+        d.set_class(a, "off", false);
+        d.set_class(keep, "off", false);
+    });
+    assert_eq!(doc.element_rect(after).unwrap().y, y);
+    assert!(doc.is_focusable(button));
+}
+
+#[test]
+fn what_has_the_focus_is_laid_out_and_tab_reaches_what_is_left_out() {
+    let mut doc = Document::from_html("focus.html", &long_page(100, AUTO));
+    step(&mut doc, |_| {});
+    let list = id(&doc, "list");
+    let a = id(&doc, "a70");
+    assert!(!shown(&doc, 70));
+    step(&mut doc, |d| {
+        assert!(d.focus(User::FIRST, Some(a), FocusFrom::Keyboard));
+        d.scroll_into_view(a);
+    });
+    let (r, view) = (doc.element_rect(a).unwrap(), doc.element_rect(list).unwrap());
+    assert!(r.y >= view.y && r.bottom() <= view.bottom(), "{r:?} in {view:?}");
+    // Tab goes on from there in order.
+    step(&mut doc, |d| {
+        assert_eq!(d.focus_next(User::FIRST, false), d.element_by_id("a71"));
+    });
+    // Scrolled away from, it stays, alone.
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, 0.0));
+    });
+    step(&mut doc, |_| {});
+    assert!(shown(&doc, 71) && !shown(&doc, 70) && !shown(&doc, 72));
+    step(&mut doc, |d| {
+        d.focus(User::FIRST, None, FocusFrom::Keyboard);
+    });
+    assert!(!shown(&doc, 71));
+}
+
+#[test]
+fn boxes_moved_or_nested_are_shown_where_they_are_seen() {
+    let mut doc = Document::from_html(
+        "moved.html",
+        "<style>body { margin: 0; font-size: 14px } p { margin: 0 } #port { position: relative; width: 400px; height: 200px; overflow: hidden }
+        .auto { content-visibility: auto; contain-intrinsic-size: 100px 50px }
+        .at { position: absolute; width: 100px; height: 50px } #world { position: relative } #far { left: 3000px; top: 0 } #near { left: 10px; top: 10px }
+        #turned { left: -3000px; top: 0; transform: translate(3000px, 20px) } #deep { left: 10px; top: 5000px }
+        #fixed { position: fixed; top: 10px; left: 10px }</style>
+        <div id=port><div id=world>
+        <div id=far class='at auto'><p id=pfar>Far</p></div><div id=near class='at auto'><p id=pnear>Near</p></div>
+        <div id=turned class='at auto'><p id=pturned>Turned</p></div>
+        <div id=deep class='at auto'><div class=auto><div class=auto><p id=pdeep>Deep</p></div></div></div>
+        </div><div id=fixed class=auto><p id=pfixed>Fixed</p></div></div>",
+    );
+    step(&mut doc, |_| {});
+    let seen = |doc: &Document| {
+        ["pfar", "pnear", "pturned", "pdeep", "pfixed"].map(|s| doc.element_rect(id(doc, s)).is_some())
+    };
+    assert_eq!(seen(&doc), [false, true, true, false, true]);
+    let world = id(&doc, "world");
+    // A host pans the world: what comes into the port is laid out as it does, however deep.
+    step(&mut doc, |d| {
+        d.set_translate(world, Some((0.0, -4900.0)));
+    });
+    assert_eq!(seen(&doc), [false, false, false, true, true]);
+    step(&mut doc, |d| {
+        d.set_translate(world, Some((-2900.0, 0.0)));
+    });
+    assert_eq!(seen(&doc), [true, false, false, false, true]);
+    step(&mut doc, |d| {
+        d.set_translate(world, None);
+    });
+    assert_eq!(seen(&doc), [false, true, true, false, true]);
+}
+
+/// Whatever is done to a page, its live frame is what one made afresh would be.
+#[test]
+fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
+    for seed in 0..6u64 {
+        let mut s = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+        let mut roll = move |n: usize| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 20) as usize % n
+        };
+        let page = long_page(60, AUTO).replace("<div id=list>", "<style>.off { content-visibility: hidden } .tall { padding: 30px } .none { display: none } .plain { content-visibility: visible }</style><div id=list>");
+        let mut doc = Document::from_html("random.html", &page);
+        step(&mut doc, |_| {});
+        let list = id(&doc, "list");
+        let mut made = 0;
+        for _ in 0..60 {
+            let edits = 1 + roll(3);
+            step(&mut doc, |d| {
+                for _ in 0..edits {
+                    let sections: Vec<NodeId> = d.tree().children(list).collect();
+                    let n = sections[roll(sections.len())];
+                    let inside: Vec<NodeId> = d.tree().descendants(n).skip(1).collect();
+                    match roll(9) {
+                        0..=2 => {
+                            d.scroll_to(list, (0.0, roll(4000) as f32));
+                        }
+                        3 => {
+                            let class = ["off", "tall", "none", "plain"][roll(4)];
+                            let on = roll(2) == 0;
+                            d.set_class(n, class, on);
+                        }
+                        4 if !inside.is_empty() => {
+                            let n = inside[roll(inside.len())];
+                            if d.tree().element(n).is_none() {
+                                d.set_text(n, "Another text of some length");
+                            } else {
+                                d.set_class(n, "tall", roll(2) == 0);
+                            }
+                        }
+                        5 if sections.len() > 20 => d.remove(n).unwrap(),
+                        6 => {
+                            made += 1;
+                            let html = format!("<section id=n{made}><p>New <button>one</button></p></section>");
+                            d.insert_html(list, Some(n), &html).unwrap();
+                        }
+                        7 => {
+                            d.insert_html(n, None, "<p>More</p>").unwrap();
+                        }
+                        _ => {
+                            d.focus_next(User::FIRST, roll(2) == 0);
+                        }
+                    }
+                }
+            });
+        }
+    }
 }
