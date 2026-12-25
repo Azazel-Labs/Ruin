@@ -380,7 +380,7 @@ pub(super) fn apply(
         "float" => copy!(float),
         "clear" => copy!(clear),
         "contain" => copy!(contain),
-        "container-type" => s.container.kind = p.container.kind,
+        "container-type" => (s.container.kind, s.container.scroll) = (p.container.kind, p.container.scroll),
         "container-name" => s.container.names.clone_from(&p.container.names),
         "overflow-x" => copy!(overflow_x),
         "overflow-y" => copy!(overflow_y),

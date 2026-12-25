@@ -468,6 +468,7 @@ impl Document {
         let (x, y) = self.media.scroll_offset(node);
         self.stop_snapping(node);
         self.scroll_set(node, if vertical { (x, y + by) } else { (x + by, y) });
+        self.note_scrolled(node, (x, y));
     }
 
     fn touch_move(&mut self, user: User, i: usize, last: Pointer) -> Response {

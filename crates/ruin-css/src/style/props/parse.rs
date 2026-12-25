@@ -217,12 +217,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
             push(out, Decl::Contain(v));
         }
-        "container-type" => push(out, Decl::ContainerType(crate::style::container::kind(i)?)),
+        "container-type" => {
+            let (kind, scroll) = crate::style::container::kind(i)?;
+            push(out, Decl::ContainerType(kind, scroll));
+        }
         "container-name" => push(out, Decl::ContainerName(crate::style::container::names(i)?)),
         "container" => {
             let v = crate::style::container::shorthand(i)?;
             push(out, Decl::ContainerName(v.names));
-            push(out, Decl::ContainerType(v.kind));
+            push(out, Decl::ContainerType(v.kind, v.scroll));
         }
         "overflow" | "overflow-x" | "overflow-y" => {
             let x = overflow(i)?;

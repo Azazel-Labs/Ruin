@@ -9,7 +9,9 @@
      its slides' markers; the menu beside Challenges is a scroll-target-group of plain links; and Rewards starts at
      the level reached, its scroll-initial-target. :target-current styles what's showing and :disabled an arrow
      with nowhere left to go. A story's words slide in and a challenge's bar fills as they come into view, played by
-     their timeline-triggers. Use a mouse, Tab and the arrow keys, or a gamepad: they all press the same buttons. */
+     their timeline-triggers. The list says when there's more below, and the reward that's snapped to has its number
+     grow, as their containers' scroll-state has it. Use a mouse, Tab and the arrow keys, or a gamepad: they all press
+     the same buttons. */
   :root { --ink: #f2f4ff; --dim: #a3a9c9; --line: #ffffff1c; --panel: #1b1f36; --gold: #ffcf5c; --hot: #ff6a5c }
   * { box-sizing: border-box }
   body { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; color: var(--ink);
@@ -70,6 +72,11 @@
   .menu a:target-current { color: var(--ink); background: #ffffff1c; border-left-color: var(--gold) }
   .list { overflow-y: auto; min-height: 0; scroll-behavior: smooth; scrollbar-color: #ffffff40 transparent;
     padding-right: 14px }
+  .list { container: list / scroll-state; anchor-name: --list }
+  .list::after { content: "More below"; position: absolute; position-anchor: --list; position-area: bottom center;
+    margin-bottom: 10px; padding: 7px 18px; border-radius: 17px; font-size: 13px; color: var(--ink); background: #000b;
+    pointer-events: none; opacity: 0; transition: opacity 200ms }
+  @container list scroll-state(scrollable: bottom) { .list::after { opacity: 1 } }
   .list section { padding-bottom: 26px }
   .list h3 { margin-bottom: 10px; font-size: 20px }
   .task { display: flex; align-items: center; gap: 18px; padding: 15px 20px; margin-bottom: 8px; border-radius: 12px;
@@ -96,7 +103,9 @@
   .strip::scroll-button(*):disabled { color: #ffffff50; background: none }
   .level { flex: 0 0 172px; height: 250px; border-radius: 16px; padding: 18px; scroll-snap-align: center; display: flex;
     flex-direction: column; justify-content: space-between; background: var(--panel); border: 1px solid var(--line) }
-  .level b { font-size: 32px }
+  .level { container: level / scroll-state }
+  .level b { font-size: 32px; transform-origin: 0 50%; transition: scale 200ms, color 200ms }
+  @container level scroll-state(snapped: x) { .level b { scale: 1.5; color: var(--gold) } }
   .level span { color: var(--dim) }
   .level.done { background: #26304e }
   .level.now { background: linear-gradient(160deg, #6a4bd8, #b04a9a); border-color: var(--gold);

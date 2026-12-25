@@ -39,6 +39,9 @@ pub(crate) struct Carousels {
     /// Where everything was scrolled when the states were last worked out and nothing changed; `None` once something is
     /// styled or laid out. What's painted on its own, as an animation is, leaves the states as they are.
     settled: Option<FastMap<NodeId, (f32, f32)>>,
+    /// Which way each scroll container was last scrolled by an amount, across and down: what `@container
+    /// scroll-state(scrolled)` asks. Being sent somewhere, as `scroll_to` does, leaves it.
+    pub scrolled: FastMap<NodeId, [Option<Side>; 2]>,
 }
 
 impl Carousels {
@@ -146,7 +149,7 @@ impl Document {
     }
 
     /// Where scroll container `node` will be once it's done moving.
-    fn scroll_heading(&self, node: NodeId) -> (f32, f32) {
+    pub(crate) fn scroll_heading(&self, node: NodeId) -> (f32, f32) {
         self.gliding_to(node).unwrap_or_else(|| self.media.scroll_offset(node))
     }
 

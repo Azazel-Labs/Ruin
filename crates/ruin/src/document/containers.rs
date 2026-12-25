@@ -3,21 +3,21 @@
 //! what's in it is styled again and laid out again.
 
 use super::*;
-use crate::style::container::{ContainerKind, Containers, QueryContainer};
+use crate::style::container::{ContainerKind, Containers, QueryContainer, ScrollState};
 
 /// The most layouts a frame takes for container queries: one, and one more for each level of containers whose
 /// answers changed inside others whose answers changed. Past it, a frame shows what the last layout made.
 pub(crate) const PASSES: usize = 8;
 
 /// The query containers a layout left: every element with a box whose `container-type` isn't `normal`, with its
-/// content box's size.
-pub(crate) fn of(styles: &Styles, layout: &LayoutResult) -> Containers {
-    layout
+/// content box's size and, when a rule asks, how it's scrolled and snapped to.
+pub(crate) fn of(styles: &Styles, layout: &LayoutResult, scrolling: Option<scroll_state::Scrolling<'_>>) -> Containers {
+    let mut containers: Containers = layout
         .boxes
         .iter()
         .filter_map(|b| {
             let style = styles.get(b.node)?;
-            (style.container.kind != ContainerKind::Normal).then(|| {
+            (style.container.kind != ContainerKind::Normal || style.container.scroll).then(|| {
                 let r = b.content_box();
                 let size = (r.w.max(0.0), r.h.max(0.0));
                 (
@@ -25,14 +25,31 @@ pub(crate) fn of(styles: &Styles, layout: &LayoutResult) -> Containers {
                     QueryContainer {
                         container: style.container.clone(),
                         size,
+                        state: ScrollState::default(),
                     },
                 )
             })
         })
-        .collect()
+        .collect();
+    if let Some(s) = scrolling {
+        s.answer(styles, layout, &mut containers);
+    }
+    containers
 }
 
 impl Document {
+    /// Styles and lays out again what's in the containers whose answers the last layout and scrolls changed, until
+    /// none has. `@container` queries answer from the last layout. Returns `damage` with what that changed.
+    pub(crate) fn settle_containers(&mut self, mut damage: Damage, viewport: Viewport) -> Damage {
+        for _ in 1..PASSES {
+            if !self.sync_containers() {
+                break;
+            }
+            damage = self.joined(damage, Self::update_pass, viewport);
+        }
+        damage
+    }
+
     /// Gives the rule index the live layout's query containers, and queues what's in each one whose answers (or,
     /// with container units, size) changed to be styled again. Returns whether anything was queued.
     pub(crate) fn sync_containers(&mut self) -> bool {
@@ -44,7 +61,15 @@ impl Document {
             return false;
         };
         let mut changed = Vec::new();
-        if !index.set_containers(&self.sheets, of(&frame.styles, &frame.layout), units, &mut changed) {
+        let scrolling = index.scroll_queries().then(|| scroll_state::Scrolling {
+            tree: &self.tree,
+            media: &self.media,
+            snapping: &self.input.snapping,
+            scrolled: &self.carousels.scrolled,
+            viewport: (frame.viewport.width, frame.viewport.height),
+        });
+        let next = of(&frame.styles, &frame.layout, scrolling);
+        if !index.set_containers(&self.sheets, next, units, &mut changed) {
             return false;
         }
         let mut queued = false;

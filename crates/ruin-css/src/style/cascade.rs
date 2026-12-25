@@ -79,6 +79,8 @@ pub struct RuleIndex {
     has: has::HasIndex,
     /// Whether a rule in effect is in an `@container` group.
     container_queries: bool,
+    /// Whether one of those groups has a scroll-state query.
+    scroll_queries: bool,
     /// Whether an active sheet has a length in a container unit.
     container_units: bool,
     /// The query containers of the last layout, which `@container` groups are evaluated against.
@@ -126,6 +128,7 @@ impl Default for RuleIndex {
             reads_forms: false,
             has: has::HasIndex::default(),
             container_queries: false,
+            scroll_queries: false,
             container_units: false,
             containers: crate::style::container::Containers::default(),
             generation: next_generation(),
@@ -207,6 +210,12 @@ impl RuleIndex {
         self.generation = next_generation();
     }
 
+    /// Whether a rule in effect is in a group with a scroll-state query.
+    #[doc(hidden)]
+    pub fn scroll_queries(&self) -> bool {
+        self.scroll_queries
+    }
+
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
     /// styles with [`RuleIndex::set_containers`].
     pub fn container_queries(&self) -> bool {
@@ -281,6 +290,11 @@ impl RuleIndex {
                     continue;
                 }
                 index.container_queries |= rule.container.is_some();
+                let mut group = rule.container;
+                while let Some(g) = group.map(|g| &sheet.containers[g as usize]) {
+                    index.scroll_queries |= g.query.state;
+                    group = g.parent;
+                }
                 index.container_units |= sheet.container_units;
                 for (xi, sel) in rule.selectors.iter().enumerate() {
                     let e = Entry {

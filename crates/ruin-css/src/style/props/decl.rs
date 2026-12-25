@@ -89,7 +89,8 @@ pub enum Decl {
     Float(Float),
     Clear(Clear),
     Contain(Contain),
-    ContainerType(crate::style::container::ContainerKind),
+    /// The axes it answers size queries of, and whether it answers scroll-state queries.
+    ContainerType(crate::style::container::ContainerKind, bool),
     ContainerName(crate::style::container::Names),
     OverflowX(Overflow),
     OverflowY(Overflow),

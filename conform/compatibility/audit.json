@@ -544,8 +544,45 @@
         "@container"
       ],
       "status": "subset",
-      "note": "Size queries: an optional name, then width, height, inline-size, block-size, aspect-ratio and orientation with min/max and range syntax, combined with not/and/or, nested and inside nested style rules. Each is answered by the nearest ancestor container whose container-type and container-name can answer it (the element itself for its pseudo-elements), from its content box in the last layout; a frame lays out again until containers answer as their contents were styled. style(), scroll-state() and comma-separated condition lists are not supported (unknown, with a diagnostic); em in conditions uses the initial font size.",
+      "note": "Size queries: an optional name, then width, height, inline-size, block-size, aspect-ratio and orientation with min/max and range syntax, combined with not/and/or, nested and inside nested style rules. Each is answered by the nearest ancestor container whose container-type and container-name can answer it (the element itself for its pseudo-elements), from its content box in the last layout; a frame lays out again until containers answer as their contents were styled. scroll-state() asks scrollable, scrolled and snapped of a container with container-type: scroll-state, with every keyword, none and the feature alone, as Chrome answers. scroll-state(stuck), style() and comma-separated condition lists are not supported (unknown, with a diagnostic); em in conditions uses the initial font size.",
       "evidence": "crates/ruin-css/src/style/sheet.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "width",
+        "height",
+        "inline-size",
+        "block-size",
+        "aspect-ratio",
+        "orientation"
+      ],
+      "module": "descdef-container-",
+      "status": "supported",
+      "note": "Of the nearest container that answers the axis, with min/max and range syntax. Every box is horizontal, so inline-size is the width.",
+      "evidence": "crates/ruin-css/src/style/container.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "scrollable",
+        "scrolled",
+        "snapped"
+      ],
+      "module": "descdef-container-",
+      "status": "supported",
+      "note": "Every keyword, none and the feature alone, answered from the frame's layout and scroll offsets, with the logical ones by the writing mode. html answers as a box with nothing to scroll, as the page's own scrolling is the host's.",
+      "evidence": "crates/ruin/src/document/scroll_state.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "stuck"
+      ],
+      "module": "descdef-container-",
+      "status": "missing",
+      "note": "Asks of position: sticky, which Ruin doesn't have; unknown, with a diagnostic.",
+      "evidence": "crates/ruin-css/src/style/container/state.rs"
     },
     {
       "kind": "at-rule",

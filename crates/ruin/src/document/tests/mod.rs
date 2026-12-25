@@ -113,6 +113,7 @@ mod ruby;
 mod scenes3d;
 mod scroll_animation;
 mod scroll_snap;
+mod scroll_state;
 mod scrolling;
 mod shared_sheets;
 mod siblings;

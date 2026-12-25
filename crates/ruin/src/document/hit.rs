@@ -257,7 +257,7 @@ impl Document {
     /// How far scroll container `node` can scroll in the live frame, `(x, y)`: how far its content reaches past
     /// its padding box, with its end padding, on each axis that scrolls. `None` when it isn't a scroll container
     /// in the live frame: one has `overflow: scroll` or `auto`, or `hidden` with `scroll-snap-type`,
-    /// `scroll-marker-group` or a `::scroll-button()`.
+    /// `scroll-marker-group`, `container-type: scroll-state` or a `::scroll-button()`.
     pub fn scroll_range(&self, node: NodeId) -> Option<(f32, f32)> {
         let (frame, _) = self.current.as_ref()?;
         scroll_range_in(&frame.styles, &frame.layout, node)
@@ -362,6 +362,15 @@ impl Document {
     /// `scroll-snap-stop: always` one is on the way. One still gliding (`scroll-behavior: smooth`) goes on from
     /// where it was going.
     pub fn scroll_by(&mut self, node: NodeId, delta: (f32, f32)) -> bool {
+        let from = self.scroll_heading(node);
+        let moved = self.scroll_onward(node, delta);
+        self.note_scrolled(node, from);
+        moved
+    }
+
+    /// [`Document::scroll_by`], but not a scroll by an amount as `@container scroll-state(scrolled)` has it: one that
+    /// brings something into view.
+    pub(crate) fn scroll_onward(&mut self, node: NodeId, delta: (f32, f32)) -> bool {
         let (x, y) = self.scroll_aim(node);
         self.scroll_snapped(node, (x + delta.0, y + delta.1), SnapIntent::Onward)
     }

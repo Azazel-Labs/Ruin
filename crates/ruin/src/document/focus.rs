@@ -822,7 +822,7 @@ impl Document {
             };
             let dx = by(rect.x, rect.right(), view.x, view.right());
             let dy = by(rect.y, rect.bottom(), view.y, view.bottom());
-            if (dx != 0.0 || dy != 0.0) && self.scroll_by(a, (dx, dy)) {
+            if (dx != 0.0 || dy != 0.0) && self.scroll_onward(a, (dx, dy)) {
                 (lx, ly) = left(self, a);
                 rect = self.element_rect(node)?;
                 rect.x -= owed.0 + lx;

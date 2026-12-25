@@ -12,7 +12,8 @@ the guide, the design and the change notes say what stays true.
 3. **Animation triggers** (built): `timeline-trigger`, `animation-trigger` and `trigger-scope`.
 4. **`event-trigger`** (being tried on a branch of its own): `click()`, `pointerenter()` and the rest start animations from input. Chrome 159 doesn't
    have it yet, so there's nothing to compare with but the draft. For a game's menus it would be the most useful of all.
-5. **`:snapped`** and scroll-state queries (later): style the item that's snapped to, rather than its marker.
+5. **`@container scroll-state()`** (built): style the item that's snapped to, an edge there's more past, and a header by which way
+   its box was last scrolled. `:snapped` is an older draft's name for the same, which no browser has.
 
 ## What works
 
@@ -32,20 +33,26 @@ the guide, the design and the change notes say what stays true.
   it's better to go on to the next marker. (`Document::activate_scroll_part`)
 - **A button that runs out of room keeps the focus** while it's `:disabled`, so pressing on doesn't lose the place.
 - **A button scrolls 87.5% of the view,** as Page Down does. A smooth scroll counts as being where it's going.
-- **Nothing on the page's own scrolling:** the host scrolls the page, so `html` gets no buttons or markers. A `view()`
+- **Nothing on the page's own scrolling:** the host scrolls the page, so `html` gets no buttons or markers, and answers
+  `scroll-state()` as a box with nothing to scroll. A `view()`
   trigger there counts as in view, so what waits to appear shows rather than staying hidden for good.
 - **`scroll-initial-target` moves the nearest scroll container only,** as Chrome does, and stays put until it's scrolled.
-- **`overflow: hidden` is scrolled by its style and the app, not by hand,** when it has scroll snap, a marker group or
-  scroll buttons. Any other `overflow: hidden` box still only clips, so pages pay nothing for it.
+- **`overflow: hidden` is scrolled by its style and the app, not by hand,** when it has scroll snap, a marker group,
+  scroll buttons or `container-type: scroll-state`. Any other `overflow: hidden` box still only clips, so pages pay nothing for it.
+- **What's snapped to is where a scroll container is going,** from the moment it's sent there, so an item lights up as soon as
+  it's chosen. With several in the same place it's the first, as in Chrome.
 - **Buttons are laid out after their scroll container, and Tab goes to the markers, the buttons and then the content,**
   as in Chrome 159. The draft standard has the buttons before it.
 - **An animation whose trigger is taken away stays as it was.** So does one that's `paused` when its trigger fires.
 
 ## Not built
 
-- `::scroll-button(prev)` and `(next)`, `::column::scroll-marker`, pseudo-elements inside a button or a marker, counters
-  in a button's `content`, more than one timeline for a trigger, and `timeline-trigger-range`. Each is a diagnostic or
-  listed in design.md's Status.
+- `::scroll-button(prev)` and `(next)`, pseudo-elements inside a button or a marker, and `timeline-trigger-range`: no browser
+  has them yet (Chrome 159 doesn't), so there's nothing to compare with.
+- `::column::scroll-marker`, which Chrome has: a marker for each column of a multi-column box, such as a book's pages.
+- `scroll-state(stuck)`, which needs `position: sticky`, and counters in a button's `content`.
+- Each is a diagnostic or listed in design.md's Status. (More than one timeline for a trigger needs nothing: the draft
+  now gives a trigger one.)
 - Parts have no implicit anchor. Give the scroll container an `anchor-name` and the button a `position-anchor`.
 
 ## Untested

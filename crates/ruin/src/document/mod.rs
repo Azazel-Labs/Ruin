@@ -128,6 +128,8 @@ mod field;
 mod focus;
 mod generated;
 mod history;
+mod restyle;
+mod scroll_state;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
 #[cfg(feature = "inspect")]
 pub mod inspect;

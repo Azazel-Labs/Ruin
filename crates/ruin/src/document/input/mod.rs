@@ -807,6 +807,7 @@ impl Document {
             self.stop_snapping(node);
         }
         self.scroll_set(node, (x0 + delta.0, y0 + delta.1));
+        self.note_scrolled(node, (x0, y0));
         let (x1, y1) = self.scroll_offset(node);
         let rest = |d: f32, moved: f32| if (d - moved).abs() < 0.01 { 0.0 } else { d - moved };
         (rest(delta.0, x1 - x0), rest(delta.1, y1 - y0))

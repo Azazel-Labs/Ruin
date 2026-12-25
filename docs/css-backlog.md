@@ -787,24 +787,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `pointerleave()`: function
 - `pointerup()`: function
 
-### Conditional (15, 0 everywhere, 0 most, 0 half)
-
-- `media()`: function
-- `supports()`: function
-- `@else`: at-rule
-- `@supports-condition`: at-rule
-- `@when`: at-rule
-- `aspect-ratio`: descriptor in @container
-- `block-size`: descriptor in @container
-- `height`: descriptor in @container
-- `inline-size`: descriptor in @container
-- `orientation`: descriptor in @container
-- `scrollable`: descriptor in @container
-- `scrolled`: descriptor in @container
-- `snapped`: descriptor in @container
-- `stuck`: descriptor in @container
-- `width`: descriptor in @container
-
 ### Gcpm (9, 0 everywhere, 0 most, 0 half)
 
 - `copy-into`: property
@@ -836,6 +818,15 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `components`: descriptor in @color-profile
 - `rendering-intent`: descriptor in @color-profile
 - `src`: descriptor in @color-profile
+
+### Conditional (6, 0 everywhere, 0 most, 0 half)
+
+- `media()`: function
+- `supports()`: function
+- `@else`: at-rule
+- `@supports-condition`: at-rule
+- `@when`: at-rule
+- `stuck`: descriptor in @container
 
 ### Rhythm (6, 0 everywhere, 0 most, 0 half)
 

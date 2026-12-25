@@ -222,7 +222,7 @@ fn parse_any_sheet(
                                     at(span),
                                     "a container query feature is unsupported or has an invalid value; it's unknown, even under `not`",
                                 )
-                                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation; style() and scroll-state() queries aren't supported"),
+                                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation, or scroll-state() with scrollable, scrolled or snapped; style() queries and scroll-state(stuck) aren't supported"),
                             );
                             Some(group)
                         }
@@ -232,7 +232,7 @@ fn parse_any_sheet(
                                     "invalid-container",
                                     source,
                                     at(span),
-                                    "expected an optional container name, then a condition of size features in parentheses; the rules are ignored",
+                                    "expected an optional container name, then a condition of size features in parentheses or scroll-state(); the rules are ignored",
                                 )
                                 .with_help("for example `@container sidebar (width > 400px)`"),
                             );

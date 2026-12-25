@@ -1217,6 +1217,13 @@ containers whose answers changed inside others whose answers changed. A fresh fr
 live one with the last frame's, and both settle on the same styles. A page without `@container` rules doesn't
 collect containers at all.
 
+`container-type: scroll-state` makes a box answer `scroll-state()` queries, and contains nothing. When a rule has one,
+the containers a layout left are given what they answer too: which ways they can still scroll, by their range and offset;
+which way they last went (`Carousels::scrolled`: a wheel, a drag, a key, a scroll button or `scroll_by`, not
+`scroll_to`, the focus or a marker, which send one somewhere); and which areas a scroll container is snapped to, or would be from
+where it is or is gliding to, found once for each scroll container. Each keyword is a bit of `ScrollState`, so a query
+is a mask, and only a container whose answers to the sheets' groups changed is styled again.
+
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
 Escaped punctuation does not become a selector separator or a block delimiter. An ID starting with a digit
@@ -2925,7 +2932,10 @@ differences, not a claim of complete browser compatibility. The
   answers shows what the eighth layout made. `em` and `rem` in conditions use the initial font size rather than
   the container's. Container units are read from the same last layout: an element's style carries the size they're of,
   and once any sheet or `style` attribute uses them, a container that resizes styles everything in it again, used
-  or not. Every box is horizontal, so `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`.
+  or not. Every box is horizontal, so `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`. `scroll-state(stuck)`
+  is unknown, as there's no `position: sticky`. The page's own scrolling is the host's, so `html` answers
+  `scroll-state()` as a box with nothing to scroll. Of areas that snap in the same place, the first is the one snapped to, as
+  in Chrome, though the focus or a link's target should be preferred.
 - **`:has()`:** an argument is matched by walking what it can find, with no cache shared between anchors: a
   `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
   matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written
@@ -3010,7 +3020,8 @@ differences, not a claim of complete browser compatibility. The
   it's the viewport's, which is the host's: Ruin's hosts pass nothing on past the page anyway. Only
   a box a user scrolls keeps a scroll, so the property does nothing on `overflow: hidden`.
 - **`overflow: hidden`:** in a browser it's always a scroll container, which scripts, the focus and CSS can scroll. Here
-  it is with `scroll-snap-type`, `scroll-marker-group` or a `::scroll-button()` (`Overflow::Held`), and otherwise it
+  it is with `scroll-snap-type`, `scroll-marker-group`, `container-type: scroll-state` or a `::scroll-button()`
+  (`Overflow::Held`), and otherwise it
   clips and nothing more, as most do, so it needs no transform of its own. `scroll-initial-target` alone doesn't make it
   one.
 - **Virtual lists:** rows use one template height. Variable heights are unsupported; f32 offsets lose subpixel

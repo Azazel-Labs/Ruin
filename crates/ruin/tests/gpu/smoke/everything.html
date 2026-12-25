@@ -689,5 +689,19 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="carousel" data-color="56 20 #00aa00; 56 50 #0000ff; 14 78 #ffcc00; 46 78 #ffcc00; 78 78 #00aa00"><div class="items"><i></i><i class="start"></i><i class="last"></i></div></div>
 <div class="t" id="triggers"><i class="go" data-color="c #00aa00"></i><i class="wait" data-color="c #0000ff"></i></div>
 <!-- carousels: end -->
+<!-- scroll-state queries: start -->
+<style>
+/* The second of three starts it: that's the one snapped to, and there's more both ways. */
+#scroll-state { overflow: hidden; }
+#scroll-state .items { display: flex; width: 112px; height: 90px; overflow: auto hidden; scrollbar-width: none; container: items / scroll-state; scroll-snap-type: x mandatory; }
+#scroll-state .item { flex: none; width: 112px; height: 90px; scroll-snap-align: start; container: item / scroll-state; }
+#scroll-state .start { scroll-initial-target: nearest; }
+#scroll-state .item b { display: block; height: 40px; background: #f00; }
+#scroll-state .item u { display: block; height: 40px; margin-top: 10px; background: #f00; }
+@container item scroll-state(snapped: x) { #scroll-state .item b { background: #00aa00; } }
+@container items scroll-state((scrollable: left) and (scrollable: right) and (scrolled: none)) { #scroll-state .item u { background: #0000ff; } }
+</style>
+<div class="t" id="scroll-state" data-color="56 20 #00aa00; 56 70 #0000ff"><div class="items"><div class="item"><b></b></div><div class="item start"><b></b><u></u></div><div class="item"><b></b></div></div></div>
+<!-- scroll-state queries: end -->
 </body>
 </html>

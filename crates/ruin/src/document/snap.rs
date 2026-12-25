@@ -10,7 +10,9 @@
 pub(crate) mod pick;
 
 use crate::document::Document;
-use crate::dom::NodeId;
+use crate::dom::{NodeId, Tree};
+use crate::layout::LayoutResult;
+use crate::style::cascade::Styles;
 use crate::style::computed::{ComputedStyle, SnapAlign};
 use pick::{Intent, Position};
 
@@ -46,7 +48,7 @@ impl Snapping {
     }
 
     /// `node`'s glide, while it has one.
-    fn glide(&self, node: NodeId) -> Option<Glide> {
+    pub(crate) fn glide(&self, node: NodeId) -> Option<Glide> {
         self.glides.iter().find(|g| g.node == node).copied()
     }
 }
@@ -62,9 +64,9 @@ struct Settle {
 /// A scroll container gliding to `to`: along each axis a critically damped spring from the speed `v` (pixels a
 /// second), at its `rate`, so it starts as fast as it was going and never passes where it stops.
 #[derive(Clone, Copy, Debug)]
-struct Glide {
+pub(crate) struct Glide {
     node: NodeId,
-    to: [f32; 2],
+    pub to: [f32; 2],
     v: [f32; 2],
     rate: [f32; 2],
 }
@@ -74,8 +76,108 @@ struct Snaps {
     mandatory: bool,
     /// Along x and y: the positions, or `None` where it doesn't snap that way.
     axes: [Option<Vec<Position>>; 2],
+    /// The snap areas those are of.
+    areas: [Vec<NodeId>; 2],
     /// How near a position `proximity` snaps, along each axis.
     reach: [f32; 2],
+}
+
+impl Snaps {
+    /// Where scroll container `node`'s snap areas let it snap, in a layout that has it scroll as far as `range`.
+    fn of(
+        tree: &Tree,
+        styles: &Styles,
+        layout: &LayoutResult,
+        viewport: (f32, f32),
+        node: NodeId,
+        range: (f32, f32),
+    ) -> Option<Snaps> {
+        let style = styles.get(node)?;
+        let snap = style.snap();
+        let port = layout.box_of(node)?.padding_box();
+        let ctx = |s: &ComputedStyle| s.length_ctx(styles.root, viewport);
+        let c = ctx(style);
+        // The snapport: the padding box less `scroll-padding`, in the content's coordinates at offset 0.
+        let pad = |i: usize, of: f32| snap.padding[i].map_or(0.0, |l| l.resolve(of, &c));
+        let ports = [
+            [pad(3, port.w), port.w - pad(1, port.w)],
+            [pad(0, port.h), port.h - pad(2, port.h)],
+        ];
+        let ranges = [range.0, range.1];
+        let mut axes: [Option<Vec<Position>>; 2] = [0, 1].map(|a| snap.axis.has(a).then(Vec::new));
+        let mut areas = [Vec::new(), Vec::new()];
+        // Its snap areas: the boxes it scrolls with no scroll container between, and their own boxes.
+        let mut stack: Vec<NodeId> = tree.children(node).collect();
+        while let Some(n) = stack.pop() {
+            let Some(s) = styles.get(n) else { continue };
+            let inner = crate::paint::scrolls(s);
+            if !inner {
+                stack.extend(tree.children(n));
+            }
+            let area = s.snap();
+            if area.align == [SnapAlign::None; 2] {
+                continue;
+            }
+            let Some(b) = layout.box_of(n) else { continue };
+            let m = ctx(s);
+            let margin = |i: usize| area.margin[i].resolve(0.0, &m);
+            let spans = [
+                [b.rect.x - port.x - margin(3), b.rect.right() - port.x + margin(1)],
+                [b.rect.y - port.y - margin(0), b.rect.bottom() - port.y + margin(2)],
+            ];
+            for (a, positions) in axes.iter_mut().enumerate() {
+                let Some(positions) = positions else { continue };
+                let align = match area.align[a] {
+                    SnapAlign::None => continue,
+                    SnapAlign::Start => 0,
+                    SnapAlign::End => 1,
+                    SnapAlign::Center => 2,
+                };
+                positions.push(Position {
+                    offset: pick::align(align, spans[a], ports[a], ranges[a]),
+                    always: area.always,
+                });
+                areas[a].push(n);
+            }
+        }
+        Some(Snaps {
+            mandatory: snap.mandatory,
+            axes,
+            areas,
+            reach: ports.map(|[a, b]| PROXIMITY * (b - a).max(0.0)),
+        })
+    }
+
+    /// Where a scroll from `from` that ends at `end` snaps to, along each axis it does.
+    fn end(&self, from: (f32, f32), end: (f32, f32), intent: Intent) -> [Option<f32>; 2] {
+        let (from, end) = ([from.0, from.1], [end.0, end.1]);
+        [0, 1].map(|a| {
+            let positions = self.axes[a].as_ref()?;
+            pick::pick(positions, from[a], end[a], intent, !self.mandatory, self.reach[a])
+        })
+    }
+}
+
+/// The snap areas scroll container `node`, scrolled or on its way to `at`, is snapped to or would be, across and down:
+/// the first of those that snap in the same place.
+pub(crate) fn targets(
+    tree: &Tree,
+    styles: &Styles,
+    layout: &LayoutResult,
+    viewport: (f32, f32),
+    node: NodeId,
+    range: (f32, f32),
+    at: (f32, f32),
+) -> [Option<NodeId>; 2] {
+    let Some(snaps) = Snaps::of(tree, styles, layout, viewport, node, range) else {
+        return [None; 2];
+    };
+    let to = snaps.end(at, at, Intent::Nearest);
+    [0, 1].map(|a| {
+        // They're found last to first, what's in an area after it.
+        let i = snaps.axes[a].as_ref()?.iter().rposition(|p| Some(p.offset) == to[a])?;
+        Some(snaps.areas[a][i])
+    })
 }
 
 impl Document {
@@ -109,60 +211,10 @@ impl Document {
 
     /// Where scroll container `node`'s snap areas let it snap, in the live frame's layout.
     fn snap_positions(&mut self, node: NodeId) -> Option<Snaps> {
-        let (w, h) = self.kept_scroll_range(node)?;
+        let range = self.kept_scroll_range(node)?;
         let (frame, _) = self.current.as_ref()?;
-        let style = frame.styles.get(node)?;
-        let snap = style.snap();
-        let port = frame.layout.box_of(node)?.padding_box();
         let viewport = (frame.viewport.width, frame.viewport.height);
-        let ctx = |s: &ComputedStyle| s.length_ctx(frame.styles.root, viewport);
-        let c = ctx(style);
-        // The snapport: the padding box less `scroll-padding`, in the content's coordinates at offset 0.
-        let pad = |i: usize, of: f32| snap.padding[i].map_or(0.0, |l| l.resolve(of, &c));
-        let ports = [
-            [pad(3, port.w), port.w - pad(1, port.w)],
-            [pad(0, port.h), port.h - pad(2, port.h)],
-        ];
-        let ranges = [w, h];
-        let mut axes: [Option<Vec<Position>>; 2] = [0, 1].map(|a| snap.axis.has(a).then(Vec::new));
-        // Its snap areas: the boxes it scrolls with no scroll container between, and their own boxes.
-        let mut stack: Vec<NodeId> = self.tree.children(node).collect();
-        while let Some(n) = stack.pop() {
-            let Some(s) = frame.styles.get(n) else { continue };
-            let inner = crate::paint::scrolls(s);
-            if !inner {
-                stack.extend(self.tree.children(n));
-            }
-            let area = s.snap();
-            if area.align == [SnapAlign::None; 2] {
-                continue;
-            }
-            let Some(b) = frame.layout.box_of(n) else { continue };
-            let m = ctx(s);
-            let margin = |i: usize| area.margin[i].resolve(0.0, &m);
-            let spans = [
-                [b.rect.x - port.x - margin(3), b.rect.right() - port.x + margin(1)],
-                [b.rect.y - port.y - margin(0), b.rect.bottom() - port.y + margin(2)],
-            ];
-            for (a, positions) in axes.iter_mut().enumerate() {
-                let Some(positions) = positions else { continue };
-                let align = match area.align[a] {
-                    SnapAlign::None => continue,
-                    SnapAlign::Start => 0,
-                    SnapAlign::End => 1,
-                    SnapAlign::Center => 2,
-                };
-                positions.push(Position {
-                    offset: pick::align(align, spans[a], ports[a], ranges[a]),
-                    always: area.always,
-                });
-            }
-        }
-        Some(Snaps {
-            mandatory: snap.mandatory,
-            axes,
-            reach: ports.map(|[a, b]| PROXIMITY * (b - a).max(0.0)),
-        })
+        Snaps::of(&self.tree, &frame.styles, &frame.layout, viewport, node, range)
     }
 
     /// Where scroll container `node` snaps to after a scroll from `from` that ends at `end`, each axis on its
@@ -178,16 +230,8 @@ impl Document {
             return None;
         }
         let snaps = self.snap_positions(node)?;
-        let (from, end) = ([from.0, from.1], [end.0, end.1]);
-        let mut to = end;
-        for a in 0..2 {
-            if let Some(positions) = &snaps.axes[a]
-                && let Some(p) = pick::pick(positions, from[a], end[a], intent, !snaps.mandatory, snaps.reach[a])
-            {
-                to[a] = p;
-            }
-        }
-        Some((to[0], to[1]))
+        let [x, y] = snaps.end(from, end, intent);
+        Some((x.unwrap_or(end.0), y.unwrap_or(end.1)))
     }
 
     /// Scrolls scroll container `node` toward `end`, landing where it snaps if it does: at once, or gliding there

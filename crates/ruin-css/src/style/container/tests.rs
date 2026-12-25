@@ -1,5 +1,5 @@
 use super::*;
-use crate::dom::{Atoms, Diagnostic, SourceId};
+use crate::dom::{Atoms, Diagnostic, Side, SourceId};
 use crate::style::props::{Decl, parse};
 use crate::style::sheet::{Origin, StyleSheet, parse_sheet};
 use crate::style::token::tokenize;
@@ -19,16 +19,25 @@ fn container_properties_parse() {
     let p = |name: &str, value: &str| parse(name, &tokenize(value));
     assert_eq!(
         p("container-type", "inline-size"),
-        Ok(vec![Decl::ContainerType(ContainerKind::InlineSize)])
+        Ok(vec![Decl::ContainerType(ContainerKind::InlineSize, false)])
     );
     assert_eq!(
         p("container-type", "SIZE"),
-        Ok(vec![Decl::ContainerType(ContainerKind::Size)])
+        Ok(vec![Decl::ContainerType(ContainerKind::Size, false)])
     );
-    assert!(matches!(
-        p("container-type", "scroll-state"),
-        Err(DeclError::UnsupportedValue { .. })
-    ));
+    let kind = |kind, scroll| Ok(vec![Decl::ContainerType(kind, scroll)]);
+    assert_eq!(p("container-type", "scroll-state"), kind(ContainerKind::Normal, true));
+    assert_eq!(
+        p("container-type", "Scroll-State size"),
+        kind(ContainerKind::Size, true)
+    );
+    assert_eq!(
+        p("container-type", "inline-size scroll-state"),
+        kind(ContainerKind::InlineSize, true)
+    );
+    for bad in ["scroll-state normal", "normal size", "scroll-state scroll-state", ""] {
+        assert!(p("container-type", bad).is_err(), "{bad}");
+    }
     assert!(p("container-type", "size inline-size").is_err());
     assert_eq!(
         p("container-name", "card Side"),
@@ -42,14 +51,14 @@ fn container_properties_parse() {
         p("container", "card / size"),
         Ok(vec![
             Decl::ContainerName(names(&["card"])),
-            Decl::ContainerType(ContainerKind::Size)
+            Decl::ContainerType(ContainerKind::Size, false)
         ])
     );
     assert_eq!(
         p("container", "none"),
         Ok(vec![
             Decl::ContainerName(None),
-            Decl::ContainerType(ContainerKind::Normal)
+            Decl::ContainerType(ContainerKind::Normal, false)
         ])
     );
     assert!(p("container", "/ size").is_err());
@@ -79,12 +88,12 @@ fn container_rules_parse_into_groups() {
     // Sizes against a container's content box.
     let mut scratch = Vec::new();
     let q = &s.containers[0].query;
-    assert!(q.matches_size((11.0, 4.0), &mut scratch));
-    assert!(!q.matches_size((10.0, 4.0), &mut scratch));
-    assert!(!q.matches_size((11.0, 80.0), &mut scratch));
+    assert!(q.matches_container((11.0, 4.0), ScrollState::default(), &mut scratch));
+    assert!(!q.matches_container((10.0, 4.0), ScrollState::default(), &mut scratch));
+    assert!(!q.matches_container((11.0, 80.0), ScrollState::default(), &mut scratch));
     let q = &s.containers[3].query;
-    assert!(q.matches_size((0.0, 0.0), &mut scratch));
-    assert!(!q.matches_size((5.0, 0.0), &mut scratch));
+    assert!(q.matches_container((0.0, 0.0), ScrollState::default(), &mut scratch));
+    assert!(!q.matches_container((5.0, 0.0), ScrollState::default(), &mut scratch));
 }
 
 #[test]
@@ -125,6 +134,50 @@ fn container_rules_report_what_they_cant_answer() {
             s.rules.len(),
             usize::from(code == "unsupported-container-feature"),
             "{css}"
+        );
+    }
+}
+
+#[test]
+fn scroll_state_queries_read_a_scroll_container() {
+    let css = "@container scroll-state(scrollable: right) { a { color: red } }
+         @container scroll-state((scrollable: top) or (not (scrolled))) { a { color: red } }
+         @container (width > 50px) and scroll-state(snapped: both) { a { color: red } }
+         @container not scroll-state(snapped: none) { a { color: red } }
+         @container scroll-state(not (scrollable: inline-end)) { a { color: red } }";
+    let (s, codes) = sheet(css);
+    assert!(codes.is_empty(), "{codes:?}");
+    let sides = [Side::Up, Side::Left, Side::Right, Side::Down];
+    let holds = |state: ScrollState| -> Vec<bool> {
+        let mut scratch = Vec::new();
+        (s.containers.iter())
+            .map(|g| g.query.matches_container((100.0, 100.0), state, &mut scratch))
+            .collect()
+    };
+    let mut state = ScrollState::default();
+    assert_eq!(holds(state), [false, true, false, false, true]);
+    state.scrolled(Side::Down, sides);
+    assert_eq!(holds(state), [false, false, false, false, true]);
+    state.scrollable(Side::Right, sides);
+    state.snapped(true, true, false);
+    assert_eq!(holds(state), [true, false, true, true, false]);
+    assert!(s.containers[2].query.size && s.containers[2].query.state);
+    // What can't be asked of says so, and is unknown even under `not`.
+    for bad in [
+        "stuck: top",
+        "scrollable: both",
+        "snapped: top",
+        "scrollable right",
+        "snapped:",
+        "width > 1px",
+    ] {
+        let css = format!("@container not scroll-state({bad}) {{ a {{ color: red }} }}");
+        let (s, codes) = sheet(&css);
+        assert_eq!(codes, ["unsupported-container-feature"], "{bad}");
+        assert!(
+            !s.containers[0]
+                .query
+                .matches_container((1.0, 1.0), ScrollState::default(), &mut Vec::new())
         );
     }
 }

@@ -17,6 +17,7 @@ mod display_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::style::container::{ScrollState, StateFeature};
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, lowercase, name_eq};
 use feature::Feature;
@@ -56,6 +57,7 @@ impl Truth {
 enum Node {
     Constant(Truth),
     Feature(Feature),
+    State(StateFeature),
     Not(usize),
     And(usize, usize),
     Or(usize, usize),
@@ -75,6 +77,9 @@ pub struct QueryList {
     /// Whether a container query reads the block axis (`height`, `block-size`, `aspect-ratio`, `orientation`),
     /// which only `container-type: size` answers.
     pub(crate) block: bool,
+    /// Whether a container query reads a size, and whether it reads a scroll state.
+    pub(crate) size: bool,
+    pub(crate) state: bool,
 }
 
 impl QueryList {
@@ -155,7 +160,7 @@ impl QueryList {
     }
 
     /// A container query's condition (`@container`'s, after its name): size features combined with `not`, `and`
-    /// and `or`. `None` when it isn't one; `style()` and other queries that aren't of size are unknown.
+    /// and `or`, and scroll-state queries. `None` when it isn't one; `style()` and others are unknown.
     pub(crate) fn parse_container(toks: &[Token<'_>]) -> Option<Self> {
         let mut result = Self {
             container: true,
@@ -169,9 +174,9 @@ impl QueryList {
         Some(result)
     }
 
-    /// Whether a container query holds for a container's content box size.
-    pub(crate) fn matches_size(&self, size: (f32, f32), scratch: &mut Vec<Truth>) -> bool {
-        self.evaluate(Environment::from(size), scratch)
+    /// Whether a container query holds for a container's content box size and scroll state.
+    pub(crate) fn matches_container(&self, size: (f32, f32), state: ScrollState, scratch: &mut Vec<Truth>) -> bool {
+        self.evaluate_in(Environment::from(size), state, scratch)
     }
 
     /// Evaluate for a host environment, or a viewport tuple with default preferences.
@@ -181,17 +186,17 @@ impl QueryList {
     }
 
     fn evaluate(&self, environment: Environment, scratch: &mut Vec<Truth>) -> bool {
+        self.evaluate_in(environment, ScrollState::default(), scratch)
+    }
+
+    fn evaluate_in(&self, environment: Environment, state: ScrollState, scratch: &mut Vec<Truth>) -> bool {
+        let truth = |holds| if holds { Truth::True } else { Truth::False };
         scratch.clear();
         for node in &self.nodes {
             let value = match *node {
                 Node::Constant(v) => v,
-                Node::Feature(f) => {
-                    if f.matches(environment) {
-                        Truth::True
-                    } else {
-                        Truth::False
-                    }
-                }
+                Node::Feature(f) => truth(f.matches(environment)),
+                Node::State(f) => truth(f.matches(state)),
                 Node::Not(a) => scratch[a].not(),
                 Node::And(a, b) => scratch[a].and(scratch[b]),
                 Node::Or(a, b) => scratch[a].or(scratch[b]),
@@ -211,23 +216,38 @@ impl QueryList {
     fn parenthesized(&mut self, toks: &[Token<'_>]) -> Option<(Vec<usize>, Vec<Option<usize>>)> {
         let ends = components::ends(toks)?;
         let mut values = vec![None; toks.len()];
+        // Where a scroll-state query's own condition is: `scroll-state((snapped: x) and (scrollable: left))`.
+        let states: Vec<(usize, usize)> = (0..toks.len())
+            .filter(|&i| self.container && matches!(toks[i].tok, Tok::Function(n) if name_eq(n, "scroll-state")))
+            .map(|i| (i, ends[i]))
+            .collect();
         for i in (0..toks.len()).rev() {
             if !matches!(toks[i].tok, Tok::LParen | Tok::Function(_)) {
                 continue;
             }
             let inner = &toks[i + 1..ends[i]];
-            values[i] = Some(if toks[i].tok == Tok::LParen {
-                self.condition(toks, i + 1, ends[i], &ends, &values, true)
-                    .unwrap_or_else(|| {
-                        let feature = Feature::parse(inner, self.container);
-                        if let Some(f) = feature {
-                            self.block |= f.reads_block();
-                        }
-                        self.push(feature.map_or(Node::Constant(Truth::Unknown), Node::Feature))
-                    })
-            } else {
-                self.push(Node::Constant(Truth::Unknown))
-            });
+            let state = states.iter().any(|&(a, b)| (a..b).contains(&i));
+            values[i] = Some(
+                if state && (toks[i].tok == Tok::LParen || states.iter().any(|&(a, _)| a == i)) {
+                    self.condition(toks, i + 1, ends[i], &ends, &values, true)
+                        .unwrap_or_else(|| {
+                            self.state = true;
+                            self.push(StateFeature::parse(inner).map_or(Node::Constant(Truth::Unknown), Node::State))
+                        })
+                } else if toks[i].tok == Tok::LParen {
+                    self.condition(toks, i + 1, ends[i], &ends, &values, true)
+                        .unwrap_or_else(|| {
+                            let feature = Feature::parse(inner, self.container);
+                            if let Some(f) = feature {
+                                self.size = true;
+                                self.block |= f.reads_block();
+                            }
+                            self.push(feature.map_or(Node::Constant(Truth::Unknown), Node::Feature))
+                        })
+                } else {
+                    self.push(Node::Constant(Truth::Unknown))
+                },
+            );
         }
         Some((ends, values))
     }
