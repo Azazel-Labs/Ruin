@@ -29,21 +29,21 @@ pub(crate) enum Truth {
 }
 
 impl Truth {
-    fn not(self) -> Self {
+    pub(crate) fn not(self) -> Self {
         match self {
             Self::False => Self::True,
             Self::True => Self::False,
             Self::Unknown => Self::Unknown,
         }
     }
-    fn and(self, rhs: Self) -> Self {
+    pub(crate) fn and(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::False, _) | (_, Self::False) => Self::False,
             (Self::True, Self::True) => Self::True,
             _ => Self::Unknown,
         }
     }
-    fn or(self, rhs: Self) -> Self {
+    pub(crate) fn or(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::True, _) | (_, Self::True) => Self::True,
             (Self::False, Self::False) => Self::False,

@@ -261,6 +261,9 @@ impl<'a> Cascader<'a> {
         let epoch = (self.index.generation, [w.to_bits(), h.to_bits()]);
         if self.scratch.epoch != epoch {
             self.let_go(styles, |_, _| true);
+            if std::mem::take(&mut self.scratch.called) {
+                self.scratch.vars.clear();
+            }
             self.scratch.epoch = epoch;
         }
     }
@@ -621,6 +624,8 @@ impl<'a> Cascader<'a> {
             seen,
             viewport_dependent: false,
             reads_environment: false,
+            own: false,
+            called: false,
             reported: false,
             siblings: crate::style::calc::tree::Siblings {
                 tree,
@@ -653,6 +658,7 @@ impl<'a> Cascader<'a> {
             customs,
             custom,
             fixing,
+            called,
             ..
         } = &mut self.scratch;
         let matched = &*matched;
@@ -742,6 +748,8 @@ impl<'a> Cascader<'a> {
             customs,
             custom,
             registry: &self.index.properties,
+            functions: &self.index.functions,
+            called,
             samples: samples_of(Some(node)),
             fixing,
             environment: &self.environment,
@@ -944,6 +952,11 @@ pub(crate) struct Ctx<'a> {
     pub(crate) viewport_dependent: bool,
     /// Whether a value read `env()` or `light-dark()`, so the host changing either restyles.
     pub(crate) reads_environment: bool,
+    /// Whether a value was worked out with the element's parent (`inherit()`) or its font size, so that it's not
+    /// that of another element with the same custom properties.
+    pub(crate) own: bool,
+    /// Whether one was worked out with an `if()`, an `inherit()` or an `@function`.
+    pub(crate) called: bool,
     /// Whether anything was reported, seen before or not.
     pub(crate) reported: bool,
     /// Where the element is among its siblings, for `sibling-index()` and `sibling-count()`.
@@ -992,6 +1005,10 @@ pub(crate) struct Work<'a, 'c, 'f> {
     pub(crate) custom: &'a mut Vec<(Arc<str>, Arc<str>)>,
     /// The registered custom properties.
     pub(crate) registry: &'a crate::style::property::Registry,
+    /// The `@function`s in effect.
+    pub(crate) functions: &'a crate::style::function::Functions,
+    /// See [`Scratch`].
+    pub(crate) called: &'a mut bool,
     /// The values of the element's running transitions and animations of custom properties, taken by its
     /// cascade.
     pub(crate) samples: Option<&'a [crate::style::property::Sample]>,

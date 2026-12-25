@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 pub(crate) mod components;
+mod functions;
 mod layers;
 mod nesting;
 mod shared;
@@ -89,6 +90,8 @@ pub struct StyleSheet {
     pub properties: Vec<crate::style::property::Rule>,
     /// Its `@position-try` rules, in source order; the last in cascade order of a name wins.
     pub position_tries: Vec<crate::style::anchor::PositionTryRule>,
+    /// Its `@function` rules, in source order; the last in cascade order of a name wins.
+    pub functions: Vec<crate::style::function::Function>,
     /// Its `@font-face` rules, in source order.
     pub font_faces: Vec<crate::style::font_face::FontFaceRule>,
 }
@@ -127,6 +130,7 @@ fn parse_any_sheet(
     let mut properties = Vec::new();
     let mut position_tries = Vec::new();
     let mut font_faces = Vec::new();
+    let mut functions = Vec::new();
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
@@ -374,6 +378,19 @@ fn parse_any_sheet(
                     i = end;
                     continue;
                 }
+                if lower == "function" {
+                    let mut reader = functions::Reader {
+                        text,
+                        source,
+                        base,
+                        atoms,
+                        media: &mut media_groups,
+                        diags,
+                    };
+                    functions.extend(reader.rule(&toks[i + 1..end], span, media, layer));
+                    i = end;
+                    continue;
+                }
                 if lower == "font-face" {
                     if let Some(mut rule) =
                         crate::style::font_face::rule(text, &toks[i + 1..end], source, base, span, diags)
@@ -401,7 +418,7 @@ fn parse_any_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes, @position-try or @font-face",
+                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes, @position-try, @function or @font-face",
                     ),
                 };
                 diags.push(
@@ -488,6 +505,12 @@ fn parse_any_sheet(
             }
         }
     }
+    // What `if()`s ask of the page's environment changes styles as `@media` does, so it's kept with those.
+    media_groups.extend(
+        crate::style::function::media_tests(&toks)
+            .into_iter()
+            .map(|query| crate::style::media::Group { parent: None, query }),
+    );
     if origin == Origin::UserAgent {
         user_agent_values(&mut rules);
     }
@@ -500,6 +523,7 @@ fn parse_any_sheet(
         counter_styles,
         properties,
         position_tries,
+        functions,
         font_faces,
         layers,
         layer_declarations,
@@ -632,6 +656,10 @@ fn parse_keyframes(
                 diags.push(crate::style::calc::tree::unsupported_in(source, d.span, "a keyframe"));
                 continue;
             }
+            if crate::style::function::pending(&d.decl) {
+                diags.push(crate::style::function::unsupported_in(source, d.span, "a keyframe"));
+                continue;
+            }
             match &d.decl {
                 Decl::AnimationTimingFunction(e) => {
                     easing = e.first().cloned();
@@ -736,6 +764,12 @@ fn parse_position_try(
             ));
         } else if crate::style::calc::tree::pending(&d.decl) {
             diags.push(crate::style::calc::tree::unsupported_in(
+                source,
+                d.span,
+                "`@position-try`",
+            ));
+        } else if crate::style::function::pending(&d.decl) {
+            diags.push(crate::style::function::unsupported_in(
                 source,
                 d.span,
                 "`@position-try`",
@@ -1135,6 +1169,11 @@ pub fn decl_error(
         )
         .with_help(reason),
     }
+}
+
+/// Whether `text`, an `@supports` condition, holds; `None` when it isn't one.
+pub(crate) fn supports(text: &str, atoms: &mut Atoms) -> Option<bool> {
+    supports::evaluate(text, &tokenize(text), atoms)
 }
 
 /// The keyword of `syntax` that `value`, one word, is likely a typo of.

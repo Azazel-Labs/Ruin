@@ -117,6 +117,7 @@ impl Parsed {
             counter_styles: _,
             properties: _,
             position_tries: _,
+            functions: _,
             font_faces,
         } = &mut sheet;
         *sheet_source = source;

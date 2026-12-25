@@ -1,4 +1,5 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
+mod calls;
 mod cascader;
 pub(crate) mod functions;
 mod has;
@@ -51,6 +52,8 @@ pub struct RuleIndex {
     counter_styles: Arc<crate::style::counters::named::Registry>,
     /// The registered custom properties in effect (`@property`, and the host's).
     properties: Arc<crate::style::property::Registry>,
+    /// The `@function`s in effect.
+    functions: Arc<crate::style::function::Functions>,
     /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
     host_properties: Arc<[Arc<crate::style::property::Registration>]>,
     by_id: FastMap<Atom, Vec<Entry>>,
@@ -104,6 +107,7 @@ impl Default for RuleIndex {
         Self {
             counter_styles: crate::style::counters::named::Registry::for_sheets(&[], &media, &layers),
             properties: Arc::default(),
+            functions: Arc::default(),
             host_properties: Arc::from([]),
             media,
             layers,
@@ -264,6 +268,7 @@ impl RuleIndex {
         let mut order = 0u32;
         index.counter_styles = crate::style::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
         index.properties = crate::style::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
+        index.functions = crate::style::function::Functions::for_sheets(sheets, &index.media, &index.layers);
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             let origin = match sheet.origin {
@@ -432,6 +437,9 @@ struct Scratch {
     known: Option<KnownAtoms>,
     /// See [`Work`].
     vars: FastMap<VarKey, Resolved>,
+    /// Whether one of `vars` was worked out with an `if()` or an `@function`, whose answers are of the rules and the
+    /// environment: they're kept as long as `epoch` is.
+    called: bool,
     /// The `env()` variables `vars` were resolved with.
     variables: crate::style::media::Variables,
     /// The system's accent color they were resolved with.

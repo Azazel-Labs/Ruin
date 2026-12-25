@@ -22,6 +22,7 @@ mod text_fill;
 mod text_stroke;
 mod tree_counting;
 mod wide;
+mod wpt;
 
 #[test]
 fn empty_rule_index_keeps_standard_counters_for_inline_only_pages() {

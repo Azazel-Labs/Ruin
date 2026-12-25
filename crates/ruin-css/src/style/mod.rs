@@ -15,6 +15,7 @@ pub mod container;
 pub mod corner;
 pub mod counters;
 pub mod font_face;
+pub mod function;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
