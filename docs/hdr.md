@@ -130,7 +130,8 @@ The rest of the GPU suite passes there too.
 
 ## What's next, in order
 
-1. **On an HDR display:** `ruin view examples/glow.html --hdr`, and tune `Bloom` and the tone curve by eye.
+1. **On an HDR display:** `ruin view examples/glow.html --hdr`, and tune `Bloom` and the tone curve by eye. On an SDR
+   display the curve turns the star's orange pink, as it takes bright colors toward white: that's the thing to tune first.
 2. **The playground with `?hdr` on the same display,** in Chrome and Safari, beside the window: they should match.
 3. **The engines.** One that draws a page into its scene before its own bloom needs only the `Blend::Linear` renderer, or
    its shaders, into the scene's float target. The Bevy plugin draws pages after the camera's post-processing, so there
