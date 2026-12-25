@@ -249,8 +249,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             }
         }
         if let Some((size, axes)) = own {
-            style.font_size_base = Some(size).filter(|&own| own != style.font_size);
-            style.font_axes_base = (axes != FontAxes::of(style)).then(|| Arc::new(axes));
+            let size = Some(size).filter(|&own| own != style.font_size);
+            let axes = (axes != FontAxes::of(style)).then(|| Arc::new(axes));
+            style.set_own(|o| (o.font_size, o.font_axes) = (size, axes));
         }
     }
     if environment.screen.grid {
@@ -278,6 +279,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     }
     style.animation_origin = (style.animations.is_some() && !animation_origin.is_empty())
         .then(|| animation_origin.into_iter().map(|d| d.decl).collect());
+    if let Some(samples) = samples {
+        style.sample_shown(samples);
+    }
     // Registered values in relative lengths are the element's: its children inherit them in pixels.
     registered::finish(style, parent, late, root, viewport, &matched, work);
 }

@@ -354,6 +354,7 @@ impl Document {
                 self.motion_captures.restyled = true;
             }
             profiling::scope!("ruin restyle", &format!("{} roots", roots.len()));
+            frame.styles.leaving = true;
             crate::style::restyle_into(
                 CascadeInput {
                     tree: &self.tree,
@@ -369,6 +370,7 @@ impl Document {
                 &mut frame.diagnostics,
                 changes,
             );
+            frame.styles.leaving = false;
         }
         // Generated boxes follow their elements' new styles; one made or taken away is a splice.
         if !frame.styles.generated.is_empty()

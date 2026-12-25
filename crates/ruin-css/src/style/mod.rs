@@ -34,6 +34,7 @@ mod recolor;
 pub mod selector;
 pub mod shape;
 pub mod sheet;
+pub mod shown;
 #[doc(hidden)]
 pub mod table_hints;
 pub mod token;

@@ -813,7 +813,7 @@ mod transition {
 
     wire! {
         enum Easing { CubicBezier(a), Steps(a, b), Linear(a) }
-        enum TransitionProperty { All, One(a), Many(a), Custom(a), Other(a), Font(a) }
+        enum TransitionProperty { All, One(a), Many(a), Custom(a), Other(a), Font(a), Display, Visibility }
         enum TransitionBehavior { Normal, AllowDiscrete }
         enum StepPosition { Start, End, None, Both }
         enum Animatable {

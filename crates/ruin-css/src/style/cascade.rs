@@ -458,6 +458,9 @@ pub struct Styles {
     /// element (or generated box): restyles give them to the elements in place of their own (see
     /// [`crate::style::property::Sample`]). The document sets them before each restyle.
     pub custom_samples: crate::style::property::Samples,
+    /// Whether restyles leave an element that goes to `display: none` shown, where its `transition` has it stay until
+    /// the end: the caller starts that from `transition_from`, and has it in `custom_samples` from then on.
+    pub leaving: bool,
     /// What a restyle keeps for the next.
     scratch: Scratch,
 }

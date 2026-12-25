@@ -5,6 +5,8 @@
 //! the declarations that read them with `var()` follow, and so do the descendants that inherit them. Nothing is
 //! restyled while nothing animates, and a fresh frame computes its styles with the same samples.
 
+mod shown;
+
 use super::*;
 use crate::document::input::TouchControls;
 use crate::style::StyleChange;
@@ -23,9 +25,14 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating, touch: &Tou
     let mut by_node: FastMap<NodeId, Vec<Sample>> = FastMap::default();
     // One that ended has the element's own value: it's taken away at this update.
     for t in tracks.iter().filter(|t| time < t.end()) {
+        let value = match shown::is(&t.name) {
+            true => shown::at(t, time),
+            false => Some(t.at(time)),
+        };
+        let Some(value) = value else { continue };
         by_node.entry(t.node).or_default().push(Sample {
             name: t.name.clone(),
-            value: Arc::from(t.at(time).to_css()),
+            value: Arc::from(value.to_css()),
             transition: true,
         });
     }
@@ -159,6 +166,12 @@ impl Restyle<'_> {
     }
 }
 
+/// Whether what `node` is in is drawn, whether or not it is.
+fn placed(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
+    let parent = tree.get(node).and_then(|n| n.parent());
+    parent.is_none_or(|p| rendered(tree, styles, p))
+}
+
 /// The value of registered property `name` in custom properties `custom`, computed by its syntax.
 fn value_in(
     registration: &crate::style::property::Registration,
@@ -186,18 +199,22 @@ pub(crate) fn transition(
     let time = media.time;
     for (node, was) in from {
         let node = *node;
-        let Some(style) = styles.get(node).filter(|_| rendered(tree, styles, node)) else {
+        let Some(style) = styles.get(node).filter(|_| placed(tree, styles, node)) else {
             continue;
         };
+        shown::start(media, node, was, style);
+        if style.display == crate::style::computed::Display::None {
+            continue;
+        }
         for &f in AnimatedFont::ALL {
             font(f, media, node, was, style);
         }
         if !registry.is_empty() {
             let before = was.custom_base.as_ref().unwrap_or(&was.custom);
             let after = style.custom_base.as_ref().unwrap_or(&style.custom);
-            // (The font's tracks are kept or stopped by [`font`].)
+            // (The tracks of properties that aren't custom are kept or stopped where they're started.)
             let covered = |name: &str| {
-                AnimatedFont::named(name).is_some() || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name))
+                !name.starts_with("--") || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name))
             };
             // A running track whose property no longer transitions stops.
             let lo = media.properties.partition_point(|t| t.node < node);
@@ -261,10 +278,14 @@ pub(crate) fn transition(
     }
     media.properties.retain(|t| {
         time < t.end()
-            && (AnimatedFont::named(&t.name).is_some() || registry.get(&t.name).is_some())
+            && (!t.name.starts_with("--") || registry.get(&t.name).is_some())
             && tree.get(t.node).is_some()
             && styles.get(t.node).is_some()
-            && rendered(tree, styles, t.node)
+            && match shown::is(&t.name) {
+                // One that leaves was styled as gone, where every element was styled afresh: it's yet to have a sample.
+                true => placed(tree, styles, t.node),
+                false => rendered(tree, styles, t.node),
+            }
     });
 }
 
@@ -286,11 +307,11 @@ fn font(f: AnimatedFont, media: &mut Media, node: NodeId, was: &AnimatedValues, 
     let (before, to, drawn) = if f == AnimatedFont::Size {
         (
             px(was.font_size_base.unwrap_or(was.font_size)),
-            px(style.font_size_base.unwrap_or(style.font_size)),
+            px(style.font_size_base().unwrap_or(style.font_size)),
             px(was.font_size),
         )
     } else {
-        let own = style.font_axes_base.as_deref().map(|a| a.value(f));
+        let own = style.font_axes_base().map(|a| a.value(f));
         (
             was.font_axes_base.as_deref().unwrap_or(&was.font_axes).value(f),
             own.unwrap_or_else(|| FontAxes::of(style).value(f)),

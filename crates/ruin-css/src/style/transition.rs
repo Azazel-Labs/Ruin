@@ -492,6 +492,10 @@ pub enum TransitionProperty {
     /// the text of what's inside, so each runs like a registered custom property. Its value of the time is cascaded into
     /// the element, which is restyled and laid out again.
     Font(&'static [AnimatedFont]),
+    /// `display`, with `allow-discrete`: what goes to `none` stays until the end (see [`crate::style::shown`]).
+    Display,
+    /// `visibility`: what goes to `hidden` is visible until the end.
+    Visibility,
     /// A property Ruin doesn't animate: it changes at once. Its declaration is reported.
     Other(Arc<str>),
 }
@@ -716,6 +720,31 @@ impl Transitions {
     /// How `f` transitions, if it does: as [`Transitions::of`].
     pub fn of_font(&self, f: AnimatedFont) -> Option<Timing> {
         self.timing(|q| matches!(q, TransitionProperty::Font(of) if of.contains(&f)))
+    }
+
+    /// Whether the property list still covers a running `display` transition.
+    pub fn covers_display(&self) -> bool {
+        self.property
+            .iter()
+            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::Display))
+    }
+
+    /// How `display` transitions, if it does: as [`Transitions::of`], with `allow-discrete` alone.
+    pub fn of_display(&self) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::Display))
+            .filter(|t| t.behavior == TransitionBehavior::AllowDiscrete)
+    }
+
+    /// Whether the property list still covers a running `visibility` transition.
+    pub fn covers_visibility(&self) -> bool {
+        self.property
+            .iter()
+            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::Visibility))
+    }
+
+    /// How `visibility` transitions, if it does: as [`Transitions::of`].
+    pub fn of_visibility(&self) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::Visibility))
     }
 
     /// The timing of the last entry that's `all` or `names`, if it runs for any time.
@@ -1109,12 +1138,14 @@ pub struct AnimatedValues {
     /// The custom properties without running transitions and animations of them, where they differ: what a
     /// transition of a registered property headed for ([`ComputedStyle::custom_base`]).
     pub custom_base: Option<crate::style::computed::CustomProperties>,
-    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`]).
+    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`](crate::style::ComputedStyle::font_size_base)).
     pub font_size: f32,
     pub font_size_base: Option<f32>,
     /// As the size: drawn, and without a running transition or animation of them.
     pub font_axes: FontAxes,
     pub font_axes_base: Option<Arc<FontAxes>>,
+    /// Whether it shows: its `display` and `visibility`.
+    pub shown: crate::style::shown::Shown,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,
@@ -1168,9 +1199,10 @@ impl AnimatedValues {
             custom: style.custom.clone(),
             custom_base: style.custom_base.clone(),
             font_size: style.font_size,
-            font_size_base: style.font_size_base,
+            font_size_base: style.font_size_base(),
             font_axes: FontAxes::of(style),
-            font_axes_base: style.font_axes_base.clone(),
+            font_axes_base: style.font_axes_base().cloned(),
+            shown: crate::style::shown::Shown::of(style),
             layout: LayoutValues::of(style),
         }
     }

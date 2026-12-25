@@ -653,7 +653,7 @@ impl<'a> Cascader<'a> {
         // One over the page has a place there of its own.
         let raised = tree.top_layer_place(node);
         let opens = raised.is_some() || tree.is_opener(node);
-        let slot = if s.no_share || sampled || opens {
+        let mut slot = if s.no_share || sampled || opens {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -699,7 +699,12 @@ impl<'a> Cascader<'a> {
                     && (inline.is_empty() || e.inline == inline)
                     && e.block.as_ref().map(InlineStyle::address) == block.map(InlineStyle::address)
             });
-            if let Some(e) = found {
+            // One on its way out has a style of the time, as one with samples does.
+            let leaves = |id: &StyleId| {
+                let was = styles.id(node).filter(|_| styles.leaving);
+                was.is_some_and(|was| styles.style(*id).leaves_from(styles.style(was)))
+            };
+            if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(leaves)) {
                 e.used = s.shared_clock;
                 if e.viewport_dependent {
                     styles.viewport_dependent = true;
@@ -739,6 +744,7 @@ impl<'a> Cascader<'a> {
             s.matched.clear();
             s.matched.extend_from_slice(&s.matched_sets[set as usize]);
         }
+        let was = styles.id(node).filter(|_| styles.leaving);
         // The parent's style is read while the rest of the store is written.
         let Styles {
             slab,
@@ -920,6 +926,13 @@ impl<'a> Cascader<'a> {
                 && style.placed_by_anchor()
             {
                 style.set_anchoring(|a| a.default = Some(AnchorName::opener(by.index())));
+            }
+        }
+        if let Some(was) = was {
+            let was = &slab[was.0 as usize];
+            if style.leaves_from(was) {
+                style.stay_as(was);
+                slot = None;
             }
         }
         if let Some(tried) = crate::style::anchor::tried_styles(

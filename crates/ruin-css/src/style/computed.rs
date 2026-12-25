@@ -922,11 +922,9 @@ pub struct ComputedStyle {
     pub measured: Option<Arc<FontUnits>>,
     /// Pixels.
     pub font_size: f32,
-    /// While a transition or animation of `font-size` gives the element a size of the time (in `font_size`):
-    /// what it has without one, which a transition heads for (not inherited).
-    pub font_size_base: Option<f32>,
-    /// The same of its weight, slant, width and axes.
-    pub font_axes_base: Option<Arc<crate::style::transition::FontAxes>>,
+    /// What it has itself of what a transition or animation gives it for now, where there's one (not inherited; see
+    /// [`crate::style::shown`]).
+    pub own: Option<Arc<crate::style::shown::Own>>,
     pub font_weight: u16,
     pub font_style: FontStyle,
     pub line_height: LineHeight,
@@ -1292,8 +1290,7 @@ impl ComputedStyle {
             font_family: Arc::from([Arc::from("sans-serif")]),
             measured: None,
             font_size: 16.0,
-            font_size_base: None,
-            font_axes_base: None,
+            own: None,
             font_weight: 400,
             font_style: FontStyle::Normal,
             line_height: LineHeight::Normal,
@@ -1376,8 +1373,7 @@ impl ComputedStyle {
             font_family: parent.font_family.clone(),
             measured: parent.measured.clone(),
             font_size: parent.font_size,
-            font_size_base: None,
-            font_axes_base: None,
+            own: None,
             font_weight: parent.font_weight,
             font_style: parent.font_style,
             line_height: parent.line_height,
