@@ -2,3 +2,5 @@
 
 - `Document::ray3d` gives the ray under a point of a 3D view: what a click is on where there's no shape to pick.
 - `Mesh::matte` lights a mesh with no highlight, for earth, cloth and plaster.
+
+<!-- allow: web crate -->
