@@ -200,7 +200,7 @@ impl CityDemo {
             rise: 0.0,
         };
         let whole = given.len() < 3;
-        let spot = nav.snap(&world.roads, START, Class::Avenue).map(|s| s.0);
+        let spot = nav.snap(&world.roads, START, Class::Highway).map(|s| s.0);
         let car = Car::new(&world.roads, spot.unwrap_or(nav::Spot { edge: 0, along: 0.0 }));
         let labels = Labels::new(doc, page.map, &world, car.at);
         let mut demo = CityDemo {
@@ -957,7 +957,7 @@ mod tests {
     fn every_place_can_be_driven_to() {
         let world = World::new();
         let nav = Nav::new(&world.roads);
-        let from = nav.snap(&world.roads, START, Class::Avenue).unwrap().0;
+        let from = nav.snap(&world.roads, START, Class::Highway).unwrap().0;
         let mut wrong = Vec::new();
         for p in &PLACES {
             let (to, _, off) = nav.stop(&world.roads, p.at).unwrap();
