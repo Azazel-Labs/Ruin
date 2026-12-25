@@ -1,6 +1,8 @@
 //! The texture of an HDR renderer's colors past white ([`RenderCore::lights`](crate::render::RenderCore::lights)).
 
-use crate::gpu::{Renderer, texture_desc};
+use std::sync::Arc;
+
+use crate::gpu::{Blend, Pipelines, Renderer, texture_desc};
 use crate::render::LIGHTS_WIDTH;
 
 /// The palette's texture, and the queue its colors that move with the clock are written through.
@@ -60,6 +62,28 @@ impl Palette {
 }
 
 impl Renderer {
+    /// [`Renderer::with_blend`], drawing colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, rather than
+    /// clipped to it: into `format` targets, which must be float ones (`Rgba16Float`).
+    ///
+    /// With [`Blend::Srgb`] a page looks as it does in 8 bits, and what the target holds is sRGB-encoded, on past 1
+    /// along the curve (what wgpu calls `ExtendedSrgb`): [`HdrOutput`](crate::gpu::HdrOutput) blooms it and makes it what a display takes.
+    /// With [`Blend::Linear`] it's linear light, 1 being white, as an engine's HDR scene is, for the engine to bloom and
+    /// tone map with the rest.
+    pub fn hdr(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
+        use wgpu::TextureFormat::{Rgba16Float, Rgba32Float};
+        profiling::scope!("ruin create renderer");
+        assert!(
+            matches!(format, Rgba16Float | Rgba32Float),
+            "colors brighter than white take a float target format, not {format:?}"
+        );
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend, true)))
+    }
+
+    /// Whether it draws colors brighter than white as they are ([`Renderer::hdr`]).
+    pub fn is_hdr(&self) -> bool {
+        self.shared.hdr
+    }
+
     /// Brings the palette's texture up to the core's. Returns whether it's another texture, to bind.
     pub(crate) fn sync_lights(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         let Some(palette) = &mut self.lights else { return false };

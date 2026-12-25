@@ -106,26 +106,6 @@ fn draw(gpu: &mut Gpu, output: &mut HdrOutput, size: (u32, u32)) -> Light {
     }
 }
 
-/// The page last drawn, as `output` shows it: 8 bits a channel, premultiplied.
-fn show(gpu: &Gpu, output: &mut HdrOutput, size: (u32, u32)) -> Image {
-    let texture = target(gpu, size, output.format());
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    let light = gpu.renderer.core().has_light();
-    output.render(
-        &gpu.device,
-        &gpu.queue,
-        &mut encoder,
-        &texture.create_view(&Default::default()),
-        light,
-    );
-    gpu.queue.submit([encoder.finish()]);
-    Image {
-        width: size.0,
-        height: size.1,
-        pixels: read(gpu, &texture, 4),
-    }
-}
-
 fn target(gpu: &Gpu, (width, height): (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: None,
@@ -197,8 +177,7 @@ fn an_ordinary_page_looks_the_same() {
             .render_image(&plain.device, &plain.queue, &list, doc.engine_mut());
         lit.renderer.prepare(&lit.device, &lit.queue, &list, doc.engine_mut());
         assert!(!lit.renderer.core().has_light(), "{name}");
-        draw(&mut lit, &mut output, (want.width, want.height));
-        let got = show(&lit, &mut output, (want.width, want.height));
+        let got = output.capture(&mut lit.renderer, &lit.device, &lit.queue, (want.width, want.height));
         check(&format!("hdr-{name}"), &want, &got, 1.0);
         assert_eq!(output.passes(), 1, "{name}");
     }
@@ -311,8 +290,7 @@ fn lamp(gpu: &mut Gpu, output: &mut HdrOutput, class: &str) -> Image {
     doc.set_attr(body, "class", Some(class));
     let list = doc.frame(VIEW).display_list;
     gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-    draw(gpu, output, (200, 100));
-    show(gpu, output, (200, 100))
+    output.capture(&mut gpu.renderer, &gpu.device, &gpu.queue, (200, 100))
 }
 
 fn at(image: &Image, x: u32, y: u32) -> [i32; 3] {

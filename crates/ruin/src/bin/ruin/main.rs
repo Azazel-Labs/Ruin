@@ -60,6 +60,8 @@ struct Args {
     deck: bool,
     gpu: bool,
     overdraw: bool,
+    /// Draw with an HDR renderer, and bloom what's past white.
+    hdr: bool,
     browser: bool,
     size_given: bool,
     time: f64,
@@ -181,6 +183,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         deck: false,
         gpu: false,
         overdraw: false,
+        hdr: false,
         browser: false,
         size_given: false,
         time: 0.0,
@@ -345,6 +348,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--deck" => args.deck = true,
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
+            "--hdr" if args.command == "render" => args.hdr = true,
             "--browser" => args.browser = true,
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
@@ -604,6 +608,12 @@ fn run(args: Args) -> Result<ExitCode, String> {
             };
             doc.set_system_fonts(args.system_fonts);
             args.look.apply(doc);
+            if args.hdr {
+                doc.set_media_screen(MediaScreen {
+                    high_dynamic_range: true,
+                    ..doc.media_screen()
+                });
+            }
             samples::add_fallback_fonts(doc);
             doc.set_effects(samples::effects());
             doc.set_layouts(samples::layouts());
@@ -672,7 +682,13 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 }
                 _ => {
                     eprint!("{}", doc.render_diagnostics(&diagnostics));
-                    let mut image = if args.gpu || args.overdraw {
+                    let mut image = if args.hdr {
+                        if canvases.is_some() {
+                            return Err("--hdr can't draw a page's canvases yet".into());
+                        }
+                        let list = frame.display_list.scaled(args.scale);
+                        hdr_image(&list, doc.engine_mut())?
+                    } else if args.gpu || args.overdraw {
                         let (device, queue) = ruin::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
                         let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
                         let list = frame.display_list.scaled(args.scale);
@@ -713,6 +729,19 @@ fn run(args: Args) -> Result<ExitCode, String> {
         }
         other => Err(help::unknown_command(other)),
     }
+}
+
+/// `list` as an HDR renderer draws it and [`ruin::gpu::HdrOutput`] shows it on a display with nothing past white.
+fn hdr_image(
+    list: &ruin::paint::DisplayList,
+    engine: &mut dyn ruin::text::GlyphSource,
+) -> Result<ruin::paint::cpu::Image, String> {
+    let (device, queue, mut renderer) =
+        ruin::gpu::headless_renderer_hdr(ruin::gpu::Blend::Srgb).ok_or("no GPU adapter for --hdr")?;
+    let mut output = ruin::gpu::HdrOutput::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+    renderer.prepare(&device, &queue, list, engine);
+    let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+    Ok(output.capture(&mut renderer, &device, &queue, size))
 }
 
 fn s(n: usize) -> &'static str {

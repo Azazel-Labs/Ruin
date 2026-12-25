@@ -339,28 +339,6 @@ impl Renderer {
         Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend, false)))
     }
 
-    /// [`Renderer::with_blend`], drawing colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, rather than
-    /// clipped to it: into `format` targets, which must be float ones (`Rgba16Float`).
-    ///
-    /// With [`Blend::Srgb`] a page looks as it does in 8 bits, and what the target holds is sRGB-encoded, on past 1
-    /// along the curve (what wgpu calls `ExtendedSrgb`): [`HdrOutput`] blooms it and makes it what a display takes.
-    /// With [`Blend::Linear`] it's linear light, 1 being white, as an engine's HDR scene is, for the engine to bloom and
-    /// tone map with the rest.
-    pub fn hdr(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
-        use wgpu::TextureFormat::{Rgba16Float, Rgba32Float};
-        profiling::scope!("ruin create renderer");
-        assert!(
-            matches!(format, Rgba16Float | Rgba32Float),
-            "colors brighter than white take a float target format, not {format:?}"
-        );
-        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend, true)))
-    }
-
-    /// Whether it draws colors brighter than white as they are ([`Renderer::hdr`]).
-    pub fn is_hdr(&self) -> bool {
-        self.shared.hdr
-    }
-
     /// How it blends.
     pub fn blend(&self) -> Blend {
         self.shared.blend

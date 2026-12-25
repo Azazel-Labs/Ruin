@@ -1,6 +1,8 @@
 //! An HDR page on a display ([`crate::render::hdr`]): the textures and pipelines its passes are drawn with.
 
-use crate::gpu::{is_srgb, texture_desc};
+use crate::gpu::capture::read_back;
+use crate::gpu::{Blend, Renderer, is_srgb, texture_desc};
+use crate::paint::cpu::Image;
 use crate::render::hdr::{self, Bloom, Display, Encoding, Pass, Stage, Surface};
 
 /// The format of the page's texture and the bloom's.
@@ -264,6 +266,31 @@ impl HdrOutput {
         encoder.pop_debug_group();
     }
 
+    /// The page `renderer` (made as [`HdrOutput`] says) last prepared or patched, `size` big, as this shows it. It must
+    /// be one for `Rgba8Unorm`.
+    pub fn capture(
+        &mut self,
+        renderer: &mut Renderer,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: (u32, u32),
+    ) -> Image {
+        let size = (size.0.max(1), size.1.max(1));
+        let texture = device.create_texture(&texture_desc(
+            "ruin image",
+            size,
+            self.format,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        ));
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("ruin hdr image"),
+        });
+        renderer.render(&mut encoder, self.page(device, size));
+        self.render(device, queue, &mut encoder, &view, renderer.core().has_light());
+        read_back(device, queue, encoder, &texture, Blend::Srgb)
+    }
+
     /// Makes the passes for a page of `size`, their textures and what they're bound with.
     fn make(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32), light: bool) {
         hdr::passes(&mut self.passes, size, self.display, self.bloom, light);
@@ -273,7 +300,10 @@ impl HdrOutput {
             _ => None,
         });
         let levels = levels.max().unwrap_or(0);
-        self.levels.truncate(levels);
+        // Kept while nothing's bright, as what glows often comes and goes; but not without a bloom.
+        if self.bloom.strength <= 0.0 {
+            self.levels.clear();
+        }
         while self.levels.len() < levels {
             let k = self.levels.len() as u32;
             self.levels
@@ -300,7 +330,7 @@ impl HdrOutput {
                 Surface::Page | Surface::Target => page,
             };
             let bloom = match pass.stage {
-                Stage::Out => self.levels.first().unwrap_or(&self.none),
+                Stage::Out if levels > 0 => &self.levels[0],
                 _ => &self.none,
             };
             self.binds.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
