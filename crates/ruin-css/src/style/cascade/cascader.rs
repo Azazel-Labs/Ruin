@@ -746,6 +746,10 @@ impl<'a> Cascader<'a> {
         if in_svg_parent {
             style.transform_origin = (crate::style::values::Length::ZERO, crate::style::values::Length::ZERO);
         }
+        #[cfg(feature = "inspect")]
+        if let (Some(trace), Some(block)) = (&mut self.trace, block) {
+            trace.set(block);
+        }
         let mut work = Work {
             #[cfg(feature = "inspect")]
             trace: self.trace.as_mut(),

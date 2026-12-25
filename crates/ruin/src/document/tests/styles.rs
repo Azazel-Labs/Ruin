@@ -1,6 +1,7 @@
 //! `Document::set_style`: declarations as values, against the same in a `style` attribute and a fresh frame.
 
 use super::*;
+use crate::jobs::Pool;
 use crate::style::InlineStyle;
 use crate::style::props::Decl;
 use crate::style::values::{Length, Size};
@@ -177,4 +178,55 @@ fn a_value_a_style_cant_read_is_reported_and_left_out() {
     assert!(doc.set_style(n, crate::style! { content: {quoted} }));
     doc.update(viewport());
     assert!(doc.current().unwrap().diagnostics.is_empty());
+}
+
+/// On threads as on one, on svg and MathML elements as on others, with changes that reach many elements at once.
+#[test]
+fn styles_draw_the_same_on_threads_and_in_svg_and_mathml() {
+    let mut html = String::from(
+        "<style>body { margin: 0 } i { display: inline-block; width: 9px; height: 9px } .on i { background: green }</style>
+        <math id=math><mfrac id=frac><mn>1</mn><mi id=x>x</mi></mfrac></math>
+        <svg id=svg width=40 height=40><rect id=rect width=20 height=20 fill=red /></svg><div id=many>",
+    );
+    for i in 0..600 {
+        html.push_str(&format!("<i id=i{i}>a</i>"));
+    }
+    let pages = [Pool::serial(), Pool::new(crate::jobs::Scoped(4))].map(|jobs| {
+        let mut set = Document::from_html("p", &html);
+        let mut attr = Document::from_html("p", &html);
+        set.set_jobs(jobs);
+        let mut lists = Vec::new();
+        for (step, css) in [
+            "width: 12px; color: red",
+            "width: 3cqw; font-size: 20px; fill: blue",
+            "opacity: 0.5; padding: 2px",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let style = InlineStyle::parse(css).unwrap();
+            for id in ["math", "frac", "x", "svg", "rect", "many"]
+                .map(String::from)
+                .into_iter()
+                .chain((0..600).step_by(step + 1).map(|i| format!("i{i}")))
+            {
+                let n = set.element_by_id(&id).unwrap();
+                assert!(set.set_style(n, &style), "{id}");
+                attr.set_attr(n, "style", Some(css));
+            }
+            for doc in [&mut set, &mut attr] {
+                let many = doc.element_by_id("many").unwrap();
+                doc.set_class(many, "on", step == 1);
+                doc.update(viewport());
+                assert_eq!(
+                    doc.current().unwrap().display_list.clone(),
+                    doc.frame(viewport()).display_list
+                );
+            }
+            lists.push(set.current().unwrap().display_list.clone());
+            assert_eq!(lists[step], attr.current().unwrap().display_list, "{css}");
+        }
+        lists
+    });
+    assert_eq!(pages[0], pages[1]);
 }

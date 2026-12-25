@@ -292,6 +292,7 @@ impl Document {
                         (raw.trim().to_string(), format!("{}:{line}:{column}", src.name))
                     }
                     DeclarationSite::Inline => (format!("{name}: {:?}", d.resolved), "inline style".to_string()),
+                    DeclarationSite::Set => (format!("{name}: {:?}", d.resolved), "set by the program".to_string()),
                     DeclarationSite::Presentation => (
                         format!("{name}: {:?}", d.resolved),
                         "presentation attribute".to_string(),

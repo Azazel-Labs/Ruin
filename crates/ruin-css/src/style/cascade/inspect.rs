@@ -1,6 +1,7 @@
 //! On-demand provenance from the real cascade. No history is retained on styled elements.
 use super::*;
 use crate::dom::Span;
+use crate::style::InlineStyle;
 
 mod inheritance;
 pub use inheritance::{CascadeTarget, PropertySource, PropertyStep, PropertyTrace};
@@ -17,6 +18,8 @@ pub enum DeclarationSite {
     },
     /// The current style attribute; authored markup offsets may no longer describe it.
     Inline,
+    /// The element's own [`InlineStyle`], which the program gave it (`Document::set_style`).
+    Set,
     /// SVG attributes and HTML list-numbering hints, read from the current element.
     Presentation,
 }
@@ -109,6 +112,16 @@ impl Trace {
             sites,
             matches: FastMap::default(),
             records: Vec::new(),
+        }
+    }
+
+    /// The element's own declarations, which aren't of a rule or an attribute.
+    pub(super) fn set(&mut self, style: &InlineStyle) {
+        for d in style.declarations() {
+            self.sites.insert(
+                d as *const Declaration as usize,
+                (DeclarationSite::Set, (u32::MAX, u32::MAX)),
+            );
         }
     }
 
