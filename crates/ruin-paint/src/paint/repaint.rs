@@ -38,6 +38,9 @@ pub fn patch(
         Some(Fallback::ScrolledIntoNewChunk)
     } else if propagated != index.propagated {
         Some(Fallback::CanvasOwnerChanged)
+    } else if canvas != list.canvas && media.view_transition.is_some() {
+        // The transition's picture of the page is filled with it.
+        Some(Fallback::ViewTransition)
     } else if index.boxes.len() != layout.boxes.len() {
         Some(Fallback::BoxCountChanged)
     } else if index.texts.len() != layout.texts.len() {
@@ -771,6 +774,16 @@ pub(crate) fn patch_with(
             redraw::queue(redraws, index, layout, r.i as usize)?;
         }
         redraw::plan(index, near, holders, layout, styles, redraws)?;
+    }
+    if let Some(view) = &b.media.view_transition {
+        // A box it shows isn't drawn with what holds it but with its picture, so neither is drawn again whole here.
+        // Nor does what drew nothing find its place by what holds it.
+        let shows = |b: &BoxLayout| view.takes(b.node) || view.pictures.contains_key(&b.node);
+        if (redraws.iter()).any(|r| r.drew_nothing() || r.boxes(layout).iter().any(shows))
+            || resizes.iter().any(|r| r.was == 0)
+        {
+            return Err(Fallback::ViewTransition);
+        }
     }
     list.canvas = canvas;
     list.size = layout.size;

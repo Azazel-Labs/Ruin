@@ -49,6 +49,9 @@ pub enum Fallback {
     RedrawUnplaced,
     /// Two boxes to draw again whole meet in the list.
     RedrawsOverlap,
+    /// A running view transition shows what changed: a new layout, the page's color, or a box to draw again whole that
+    /// holds one it shows apart.
+    ViewTransition,
     /// A 3D transform or a perspective came, went or changed what it holds.
     Projection,
     /// An element became a scroll container or stopped being one.
@@ -90,7 +93,7 @@ pub enum Fallback {
 
 impl Fallback {
     /// Every reason, in order.
-    pub const ALL: [Fallback; 36] = [
+    pub const ALL: [Fallback; 37] = [
         Fallback::FirstFrame,
         Fallback::Restructured,
         Fallback::ViewportResized,
@@ -110,6 +113,7 @@ impl Fallback {
         Fallback::RedrawHoldsScroller,
         Fallback::RedrawUnplaced,
         Fallback::RedrawsOverlap,
+        Fallback::ViewTransition,
         Fallback::Projection,
         Fallback::ScrollerChanged,
         Fallback::MaskChanged,
@@ -235,6 +239,11 @@ impl Fallback {
                 "redraw-unplaced",
                 "a box drawn again whole drew nothing before, and its place in the list couldn't be found",
                 "",
+            ),
+            Fallback::ViewTransition => (
+                "view-transition",
+                "a running view transition shows what changed: a new layout, the page's color or a box around what it shows apart",
+                "change the page before the transition's first update, and what else moves with transforms",
             ),
             Fallback::RedrawsOverlap => ("redraws-overlap", "two boxes drawn again whole meet in the list", ""),
             Fallback::Projection => (

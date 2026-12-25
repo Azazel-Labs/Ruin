@@ -12,7 +12,7 @@ const VIEW: Viewport = Viewport {
 const PAGE: &str = "<html><head><style>body{margin:0;background:#dde;font-size:14px}\
     .row{display:flex;gap:8px;padding:8px}.card{width:60px;height:40px;background:linear-gradient(#28c,#c2a);\
     border-radius:9px;border:2px solid #123;box-shadow:0 3px 8px #0008;color:#fff;overflow:hidden}\
-    .big{width:180px;height:120px}</style><style>RULES</style></head><body><div class='row' id='row'>\
+    .lit{color:#fd0;background:#262}.big{width:180px;height:120px}</style><style>RULES</style></head><body><div class='row' id='row'>\
     <div class='card one' id='a'>One</div><div class='card' id='b'>Two</div><div class='card' id='c'>Three</div></div>\
     <p id='p'>Some text of the page</p></body></html>";
 
@@ -46,7 +46,12 @@ fn run(name: &str, rules: &str, change: impl FnOnce(&mut Document)) {
     change(&mut doc);
     for (k, time) in [0.0, 0.1, 0.35, 0.6, 0.9, 1.0].into_iter().enumerate() {
         doc.set_time(time);
+        // Halfway, something else on the page changes how it looks, and is patched in.
+        if k == 3 {
+            class(&mut doc, "b", "card lit");
+        }
         let damage = doc.update(VIEW);
+        assert!(k != 3 || damage != Damage::Full, "{name}");
         draw(&format!("{name}-{k}"), &mut doc, &mut gpu, &damage);
     }
     assert!(!doc.is_animating());
