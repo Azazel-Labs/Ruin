@@ -239,7 +239,7 @@ impl Document {
 
     fn popover_kind(&self, node: NodeId) -> Option<PopoverKind> {
         // An input's own picker is one without the attribute, which a page's `[popover]` rules are for.
-        if self.tag_name(node) == Some("ruin-picker") {
+        if self.tag_name(node) == Some("ruin-chooser") {
             return Some(PopoverKind::Auto);
         }
         let v = self.attr(node, "popover")?.trim();

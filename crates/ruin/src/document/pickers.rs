@@ -1,5 +1,5 @@
 //! What `<input type="date">` and its kin, and `<input type="color">`, open to choose a value from: a calendar, or
-//! sliders for a color's hue, saturation and value. Each is a `ruin-picker` in the input, shown as a popover, so it's
+//! sliders for a color's hue, saturation and value. Each is a `ruin-chooser` in the input, shown as a popover, so it's
 //! drawn over the page, and Escape or a press outside closes it.
 //!
 //! A calendar is a `ruin-calendar-head` (two `ruin-calendar-step`s around a `ruin-calendar-title`) over
@@ -90,7 +90,7 @@ enum Shape {
     Colors(Colors),
 }
 
-/// An input's `ruin-picker`, kept in it once it has been opened.
+/// An input's `ruin-chooser`, kept in it once it has been opened.
 #[derive(Debug)]
 struct Panel {
     input: NodeId,
@@ -182,7 +182,7 @@ impl Document {
         }
         let class = if kind.is_some() { "calendar" } else { "colors" };
         let attrs = [("class", class), ("tabindex", "-1"), ("navscope", "")];
-        let panel = self.build_element("ruin-picker", &attrs);
+        let panel = self.build_element("ruin-chooser", &attrs);
         let shape = match kind {
             Some(kind) => Shape::Calendar(self.make_calendar(panel, kind)),
             None => Shape::Colors(self.make_colors(panel)),

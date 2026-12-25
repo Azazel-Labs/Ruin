@@ -50,6 +50,22 @@
   .native-tabs { position: fixed; z-index: 1; display: flex; box-sizing: border-box }
   .native-tabs a { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none }
 
+  /* Dialogs, popovers and what a date or a color opens. */
+  :is(dialog, [popover], ruin-chooser) {
+    border: 1px solid var(--native-line); border-radius: 10px; color: var(--native-text);
+    /* A surface may be see-through, for the page under it. */
+    background: linear-gradient(var(--native-surface), var(--native-surface)), var(--native-page);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 25%);
+  }
+  dialog { padding: 20px; border-radius: 14px }
+  dialog::backdrop { background: rgb(0 0 0 / 35%) }
+  input[type="color"] { border: 1px solid var(--native-line); border-radius: 6px; background: var(--native-surface) }
+  ruin-swatch { border-radius: 3px }
+  ruin-field { border-color: var(--native-line); border-radius: 5px; background: transparent }
+  ruin-field:focus, ruin-day:focus-visible, ruin-calendar-step:focus-visible, ruin-slider:focus-visible {
+    outline-color: var(--native-accent);
+  }
+
   /* The menu a right click opens in a field: a list, where a touch selection's is a bar. */
   ruin-edit-menu.context { flex-direction: column; min-width: 8rem }
   ruin-edit-menu.context > ruin-edit-item[aria-disabled="true"] { background: transparent; opacity: 0.4 }

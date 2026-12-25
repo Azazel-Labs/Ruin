@@ -66,7 +66,7 @@ fn a_calendar_opens_under_its_field_and_chooses_a_day() {
     let d = id(&doc, "d");
     let icon = part(&doc, d, "ruin-picker-icon", 0);
     assert_eq!(press(&mut doc, icon), KeyOutcome::Pressed);
-    let panel = part(&doc, d, "ruin-picker", 0);
+    let panel = part(&doc, d, "ruin-chooser", 0);
     assert!(doc.drawn_rect(panel).unwrap().w > 190.0);
     let (field, at) = (doc.drawn_rect(d).unwrap(), doc.drawn_rect(panel).unwrap());
     assert!(
@@ -183,7 +183,7 @@ fn a_color_is_chosen_with_sliders_or_its_code() {
     assert_eq!(doc.value(c), Some("#ff0000"));
     assert_eq!(doc.value(id(&doc, "none")), Some("#000000"));
     press(&mut doc, c);
-    let panel = part(&doc, c, "ruin-picker", 0);
+    let panel = part(&doc, c, "ruin-chooser", 0);
     assert_eq!(doc.open_panel_of(c), Some(panel));
     let [hue, saturation] = [0, 1].map(|k| part(&doc, c, "ruin-slider", k));
     assert_eq!(doc.focused(U), Some(hue));

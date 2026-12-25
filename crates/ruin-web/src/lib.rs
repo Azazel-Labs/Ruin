@@ -40,6 +40,18 @@ pub use session::{Pane, Session, edit_json, reply_json, set_declaration};
 /// The largest image side the CPU draws, in device pixels.
 pub const CPU_MAX_SIDE: u32 = 8192;
 
+/// The day it is where the browser is, for the page's calendars: Rust has no clock of its own there.
+#[cfg(target_arch = "wasm32")]
+fn today() -> String {
+    let now = wasm_bindgen_futures::js_sys::Date::new_0();
+    format!(
+        "{:04}-{:02}-{:02}",
+        now.get_full_year(),
+        now.get_month() + 1,
+        now.get_date()
+    )
+}
+
 /// A page kept between frames.
 pub struct Page {
     pub doc: Document,
@@ -76,6 +88,8 @@ impl Page {
         doc.set_effects(samples::effects());
         doc.set_layouts(samples::layouts());
         doc.set_event_log(true);
+        #[cfg(target_arch = "wasm32")]
+        doc.set_today(&today());
         // One browser tries every player of a sample: pressing into a player's UI plays as them. An app may choose
         // otherwise.
         doc.set_player_input(ruin::PlayerInput::Follow);
