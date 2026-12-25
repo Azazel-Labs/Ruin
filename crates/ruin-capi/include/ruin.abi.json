@@ -4658,7 +4658,7 @@
      "kind": "struct",
      "name": "RuinAccessNode",
      "docs": "One node of the page as assistive technology sees it: an element, or a run of text. Its strings are the\ndocument's, as the array it's in is; one with a null `ptr` isn't there.",
-     "size": {"64": 272, "32": 200},
+     "size": {"64": 288, "32": 208},
      "align": {"64": 8, "32": 8},
      "fields": [
       {
@@ -4853,6 +4853,14 @@
        "null": "empty",
        "offset": {"64": 256, "32": 192},
        "docs": "`horizontal` or `vertical`."
+      },
+      {
+       "name": "language",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 272, "32": 200},
+       "docs": "The language it's in, by its `lang` or that of what's around it: a tag such as `pt-BR`."
       }
      ]
     },

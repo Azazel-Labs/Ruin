@@ -23,6 +23,9 @@ release.
   a feature that's on unless turned off.
 - **Text fields in Ruin's window and in Bevy**: the caret is told, so Orca says each letter, word and line that the arrow keys come to, in
   a field of one line and of several, and what's selected. Before, it said nothing as the caret moved, nor what was in a field.
+- **The language** of the page and of what's in it (`lang`) is told, on the web, in Ruin's window, in Godot, in Bevy and through the C
+  API, so that a reader that has several voices picks the one that speaks it. No voice was there to hear it: Orca's words are
+  the same.
 - **A select's options**: a reader couldn't choose one, in any host. Pressing an option closed the list with nothing chosen,
   as the option itself isn't what's drawn. Now it's chosen, it's where it's drawn, and the arrow keys' place in the list is
   told. The Unity tests found it.
@@ -75,12 +78,18 @@ release.
 - On Linux, AccessKit gives something with an `aria-roledescription` no role that Orca can read, in Ruin's window and in Godot.
   That's to be fixed in AccessKit.
 - Godot has no headings or landmarks: they're panels, named in words on Windows and macOS.
-- A page can't tell a reader its language.
+- Unity takes no language for what it reads.
 
 ## Next
 
-1. Hand the tree to Unreal, whose support is experimental.
-2. A person who uses a screen reader reads `scripts/orca/*.txt`: they're what Orca says now, and nobody has approved them yet. Once
+1. Letter by letter on the web. The text box over a field (`ime` in `playground.html`) is emptied after each word, so a reader finds
+   nothing in it as the arrow keys move. It would have to keep the line that the caret is on, and its selection, as Ruin says
+   them after each key. What depends on the empty box, and needs phones and input methods to try it on: what each edit
+   changed is worked out from the box's end, an input method's window opens where the box's text ends, and an answer that
+   comes late from the worker mustn't put back text that has been typed over since. A region that says the letter instead
+   won't do: the reader says "blank" for the empty box as well.
+2. Hand the tree to Unreal, whose support is experimental.
+3. A person who uses a screen reader reads `scripts/orca/*.txt`: they're what Orca says now, and nobody has approved them yet. Once
    the nightly's job has passed for a while, take its `continue-on-error` away.
-3. An engine's web build (Unity's, Godot's) could read the page through `ruin_access.js`, given a C function that returns
+4. An engine's web build (Unity's, Godot's) could read the page through `ruin_access.js`, given a C function that returns
    `AccessMirror::update`'s JSON. None of the samples builds for the web with the C library yet, so there's nothing to try it in.

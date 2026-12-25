@@ -140,7 +140,7 @@ fn a_host_reads_what_a_node_controls() {
     // SAFETY: the test owns the document, and reads what it lends before the next call.
     unsafe {
         let html = c"<body><button id=b aria-controls='p q nothing gone'>More</button><p id=p>One</p><p id=q>Two</p>
-            <p id=gone style='display:none'>Three</p><input id=f aria-label=Name value=Ann></body>";
+            <p id=gone style='display:none'>Three</p><input id=f aria-label=Name value=Ann lang=fr></body>";
         let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         let find = |id: &CStr| ruin_document_element(doc, id.as_ptr(), RUIN_NUL);
         assert!(copied(doc, ruin_document_access_controls).is_empty());
@@ -154,6 +154,8 @@ fn a_host_reads_what_a_node_controls() {
         // Only the actions a host here can ask for.
         let nodes = copied(doc, ruin_document_access_nodes);
         let field = nodes.iter().find(|n| n.node == find(c"f")).unwrap();
+        assert_eq!(text(field.language).as_deref(), Some("fr"));
+        assert_eq!(text(nodes[0].language), None);
         assert_eq!(
             field.actions,
             RUIN_ACCESS_CAN_FOCUS | RUIN_ACCESS_CAN_SET_VALUE | RUIN_ACCESS_CAN_SCROLL_INTO_VIEW

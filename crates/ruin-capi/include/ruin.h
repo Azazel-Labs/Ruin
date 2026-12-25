@@ -3014,6 +3014,8 @@ typedef struct RuinAccessNode {
     RuinStr has_popup;
     // `horizontal` or `vertical`.
     RuinStr orientation;
+    // The language it's in, by its `lang` or that of what's around it: a tag such as `pt-BR`.
+    RuinStr language;
 } RuinAccessNode;
 
 // What a live region (`aria-live`, `role="status"`, `alert` or `log`) says of a change.

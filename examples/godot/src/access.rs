@@ -216,6 +216,9 @@ fn write(
             put(what, text.to_variant());
         }
     }
+    if let Some(language) = &n.language {
+        put("set_language", (&**language).to_variant());
+    }
     if let Some(b) = n.bounds {
         put(
             "set_bounds",

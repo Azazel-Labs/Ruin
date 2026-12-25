@@ -498,6 +498,7 @@ struct RuinAccessNode {
     RuinStr current;
     RuinStr has_popup;
     RuinStr orientation;
+    RuinStr language;
 };
 struct RuinAnnouncement {
     RuinNode node;
@@ -1865,7 +1866,7 @@ return {
         RuinEnvVariables = { 72, 72 },
         RuinAttr = { 32, 16 },
         RuinClass = { 16, 16 },
-        RuinAccessNode = { 272, 200 },
+        RuinAccessNode = { 288, 208 },
         RuinAnnouncement = { 32, 24 },
         RuinAccessControl = { 16, 16 },
         RuinAccessUpdate = { 48, 32 },

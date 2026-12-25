@@ -185,6 +185,9 @@ impl AccessTree {
                 k.add_action(action);
             }
         }
+        if let Some(l) = &n.language {
+            k.set_language(l.as_ref());
+        }
         if let Some(d) = &n.role_description {
             k.set_role_description(d.as_str());
         }

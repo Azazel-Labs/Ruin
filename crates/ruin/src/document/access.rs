@@ -15,6 +15,7 @@
 //! an earlier one, for a host that sends a screen reader only what changed.
 
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use crate::dom::{NodeId, NodeKind};
 use crate::hash::{FastMap, FastSet};
@@ -261,6 +262,9 @@ pub struct AccessNode {
     pub actions: Actions,
     /// What it's called in place of its role's name (`aria-roledescription`): "slide", "card".
     pub role_description: Option<String>,
+    /// The language it's in, a tag such as `pt-BR`: its `lang`, or the nearest around it that has one. `None` when nothing
+    /// says.
+    pub language: Option<Arc<str>>,
     /// The keys that act on it (`aria-keyshortcuts`), as `Control+S`.
     pub key_shortcuts: Option<String>,
     /// Which of a set is current (`aria-current`): `page`, `step`, `location`, `date`, `time` or `true`.
@@ -392,6 +396,7 @@ impl AccessTree {
                 let mut list = doc.blank_node(picker, Role::ListBox, self.nodes[up].node);
                 list.name = self.nodes[at].name.clone();
                 list.bounds = doc.drawn_rect(picker);
+                list.language = self.nodes[at].language.clone();
                 list.children = options;
                 self.nodes[at].controls = vec![picker];
                 let after = self.nodes[up].children.iter().position(|&c| c == select);
@@ -549,6 +554,7 @@ impl Document {
             bounds: (view.w > 0.0).then_some(view),
             actions: Actions::default(),
             role_description: None,
+            language: None,
             key_shortcuts: None,
             current: None,
             has_popup: None,
@@ -569,7 +575,34 @@ impl Document {
                 .find(|n| tree.index.contains_key(n))
                 .filter(|&n| n != root || f == root)
         });
+        self.name_languages(&mut tree);
         tree
+    }
+
+    /// Gives each node of `tree` its language.
+    fn name_languages(&self, tree: &mut AccessTree) {
+        // Most pages have a language in one place, or in none.
+        if self.atoms.get("lang").is_none() {
+            return;
+        }
+        let mut known: FastMap<NodeId, Option<Arc<str>>> = FastMap::default();
+        let root = self.tree.root();
+        for n in &mut tree.nodes {
+            // The page's is on its `<html>`.
+            let from = match n.node == root {
+                true => (self.tree.children(root))
+                    .find(|&c| self.tag_name(c) == Some("html"))
+                    .unwrap_or(root),
+                false => n.node,
+            };
+            let said = std::iter::once(from)
+                .chain(self.tree.ancestors(from))
+                .find_map(|n| self.attr(n, "lang").map(|l| (n, l.trim())));
+            if let Some((at, lang)) = said {
+                let lang = || (!lang.is_empty()).then(|| Arc::from(lang));
+                n.language = known.entry(at).or_insert_with(lang).clone();
+            }
+        }
     }
 
     /// The `<title>`'s text.
@@ -698,6 +731,7 @@ impl Document {
             bounds: None,
             actions: Actions::default(),
             role_description: None,
+            language: None,
             key_shortcuts: None,
             current: None,
             has_popup: None,

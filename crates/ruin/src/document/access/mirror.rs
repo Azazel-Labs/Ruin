@@ -230,9 +230,13 @@ struct Attrs<'a> {
 impl Attrs<'_> {
     /// `name` as `value`, unless that's empty.
     fn text(&mut self, name: &str, value: &str) {
-        if value.is_empty() {
-            return;
+        if !value.is_empty() {
+            self.put(name, value);
         }
+    }
+
+    /// `name` as `value`, whatever that is.
+    fn put(&mut self, name: &str, value: &str) {
         let _ = write!(self.out, "{}\"{name}\":", if self.first { "" } else { "," });
         self.first = false;
         write_string(self.out, value);
@@ -280,6 +284,11 @@ impl Attrs<'_> {
 fn write_attrs(attrs: &mut Attrs<'_>, tree: &AccessTree, n: &AccessNode, field: bool) {
     attrs.text("aria-description", &n.description);
     attrs.maybe("aria-roledescription", n.role_description.as_deref());
+    // A browser has it from what's around it, too: what isn't there says that nothing tells.
+    let around = n.parent.and_then(|p| tree.get(p)).map(|p| &p.language);
+    if around.map_or(n.language.is_some(), |l| *l != n.language) {
+        attrs.put("lang", n.language.as_deref().unwrap_or(""));
+    }
     attrs.maybe("aria-keyshortcuts", n.key_shortcuts.as_deref());
     attrs.maybe("aria-current", n.current.as_deref());
     attrs.maybe("aria-haspopup", n.has_popup.as_deref());
@@ -510,5 +519,25 @@ mod tests {
         // Another page is whole again.
         let other = doc("<body>Hello</body>");
         assert!(m.update(&other, User::FIRST).unwrap().starts_with(r#"{"full":true"#));
+    }
+
+    #[test]
+    fn a_language_is_said_where_it_changes() {
+        let mut d = doc(
+            "<html lang=en><body><h1 id=h>One</h1><div role=group aria-label=Deux lang=fr id=g><button id=b>Trois</button>
+            <button id=u lang=''>?</button></div></body></html>",
+        );
+        let mut mirror = AccessMirror::default();
+        let json = mirror.update(&d, User::FIRST).unwrap();
+        assert_eq!(json.matches("\"lang\":").count(), 3);
+        assert!(json.contains(r#""role":"document","text":null,"click":false,"field":false,"attrs":{"lang":"en"}"#));
+        assert!(node(&d, &json, "g").unwrap().contains(r#""lang":"fr""#));
+        assert!(node(&d, &json, "u").unwrap().contains(r#""lang":"""#));
+        // What's in the group has its language still, and isn't sent.
+        let g = d.element_by_id("g").unwrap();
+        d.set_attr(g, "lang", Some("de"));
+        let json = mirror.update(&d, User::FIRST).unwrap();
+        assert!(node(&d, &json, "g").unwrap().contains(r#""lang":"de""#));
+        assert_eq!(node(&d, &json, "b"), None);
     }
 }

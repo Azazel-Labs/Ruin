@@ -334,6 +334,8 @@ pub struct RuinAccessNode {
     pub has_popup: RuinStr,
     /// `horizontal` or `vertical`.
     pub orientation: RuinStr,
+    /// The language it's in, by its `lang` or that of what's around it: a tag such as `pt-BR`.
+    pub language: RuinStr,
 }
 
 /// What a live region (`aria-live`, `role="status"`, `alert` or `log`) says of a change.
@@ -484,6 +486,7 @@ impl Feed {
                 current,
                 has_popup,
                 orientation,
+                language,
             ] = std::array::from_fn(|_| strings.next());
             self.nodes.push(RuinAccessNode {
                 node: handle_of(n.node),
@@ -519,13 +522,14 @@ impl Feed {
                 current,
                 has_popup,
                 orientation,
+                language,
             });
         }
     }
 }
 
 /// A node's strings, in the order [`Feed::fill`] takes them back.
-fn texts(n: &AccessNode) -> [Option<&str>; 9] {
+fn texts(n: &AccessNode) -> [Option<&str>; 10] {
     [
         Some(n.name.as_str()),
         Some(n.description.as_str()).filter(|s| !s.is_empty()),
@@ -536,6 +540,7 @@ fn texts(n: &AccessNode) -> [Option<&str>; 9] {
         n.current.as_deref(),
         n.has_popup.as_deref(),
         n.orientation.as_deref(),
+        n.language.as_deref(),
     ]
 }
 

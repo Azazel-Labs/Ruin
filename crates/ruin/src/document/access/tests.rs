@@ -482,3 +482,33 @@ fn a_fields_text_is_its_lines_and_the_caret() {
     let c = id(&d, "c");
     assert_eq!(select(&mut d, c, [(0, 0); 2]), KeyOutcome::Ignored);
 }
+
+#[test]
+fn nodes_have_their_language() {
+    let mut d = doc(
+        r#"<html lang="en"><body><p id=a>One <span lang=" pt-BR ">dois</span></p>
+        <button id=b lang="fr">Trois</button><button id=c lang="">?</button></body></html>"#,
+    );
+    let language = |d: &Document, role, name: &str| {
+        let t = d.access_tree(User::FIRST);
+        t.find(role, name).unwrap().language.as_deref().map(str::to_owned)
+    };
+    let said = |s: &str| Some(s.to_owned());
+    assert_eq!(d.access_tree(User::FIRST).root().language.as_deref(), Some("en"));
+    assert_eq!(language(&d, Role::StaticText, "One"), said("en"));
+    assert_eq!(language(&d, Role::StaticText, "dois"), said("pt-BR"));
+    assert_eq!(language(&d, Role::Button, "Trois"), said("fr"));
+    assert_eq!(language(&d, Role::Button, "?"), None, "it's said to be in none");
+    // Another is a change, though nothing is drawn again for it.
+    let (before, was) = (d.access_revision(), d.access_tree(User::FIRST));
+    let b = d.element_by_id("b").unwrap();
+    d.set_attr(b, "lang", Some("de"));
+    d.update(viewport());
+    assert_ne!(d.access_revision(), before);
+    assert_eq!(language(&d, Role::Button, "Trois"), said("de"));
+    assert_eq!(d.access_tree(User::FIRST).changes(&was).changed, [b]);
+    assert_eq!(
+        doc("<body><p>One</p></body>").access_tree(User::FIRST).root().language,
+        None
+    );
+}

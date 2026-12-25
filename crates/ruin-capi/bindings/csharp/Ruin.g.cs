@@ -1330,6 +1330,11 @@ namespace Ruin
         /// `horizontal` or `vertical`.
         /// </summary>
         public RuinStr orientation;
+
+        /// <summary>
+        /// The language it's in, by its `lang` or that of what's around it: a tag such as `pt-BR`.
+        /// </summary>
+        public RuinStr language;
     }
 
     /// <summary>
