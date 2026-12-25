@@ -1,0 +1,16 @@
+[package]
+name = "ruin-unity-player"
+description = "Carries out what the Unity package asked of the graphics card, with wgpu, and checks the pictures"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[workspace]
+
+[dependencies]
+wgpu = { version = "31.0.1", features = ["naga-ir", "spirv"] }
+png = "0.18"
+
+[profile.dev]
+opt-level = 1

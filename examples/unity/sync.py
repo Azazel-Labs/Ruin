@@ -4,7 +4,7 @@
 Run it from anywhere, before opening the project and after changing Ruin: `python examples/unity/sync.py`
 (`--debug` for a debug build). The library has Ruin's inspector in it, which RuinOverlay opens in the editor and in
 development builds: give it `--no-inspector` for the game you ship. It copies the library into Runtime/Plugins,
-Ruin.g.cs, Ruin.cs and Model.cs into Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from
+Ruin.g.cs, Ruin.cs, Model.cs and View3D.cs into Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from
 Ruin's sources, so git ignores them.
 Close Unity first: the editor keeps a native library it has loaded open until it quits.
 """
@@ -35,8 +35,8 @@ shaders = runtime / "Shaders"
 for folder in (plugins, bindings, shaders):
     folder.mkdir(parents=True, exist_ok=True)
 shutil.copy2(built, plugins / library)
-for name in ("Ruin.g.cs", "Ruin.cs", "Model.cs"):
+for name in ("Ruin.g.cs", "Ruin.cs", "Model.cs", "View3D.cs"):
     shutil.copy2(root / "crates" / "ruin-capi" / "bindings" / "csharp" / name, bindings / name)
-for name in ("ruin_paint.hlsl", "ruin_fx.hlsl"):
+for name in ("ruin_paint.hlsl", "ruin_fx.hlsl", "ruin_view3d.hlsl"):
     shutil.copy2(root / "crates" / "ruin-capi" / "shaders" / name, shaders / name)
 print(f"copied {built.name}, the C# bindings and the shaders into {runtime}")

@@ -233,3 +233,31 @@ fn pointers_hover_press_and_click_scene_nodes_and_their_groups() {
     );
     assert_eq!(scene_events(&doc), []);
 }
+
+#[test]
+fn a_scene_file_is_shown_and_read_again_in_its_place() {
+    let mut doc = Document::from_html("scene file", PAGE);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    let file = |fill: &str| {
+        format!("<scene><camera eye='0 0 10' /><disc name='dot' center='0 0 0' radius='1' fill='{fill}' /></scene>")
+    };
+    step(&mut doc, |d| {
+        assert!(d.load_scene3d(a, "dot.scene", &file("var(--ink)")))
+    });
+    assert_eq!(fills(&doc, a), [Some(Color::from_hex(0x3dd6c6))]);
+    assert_eq!(
+        doc.view3d(a).unwrap().camera,
+        Camera::look_at([0.0, 0.0, 10.0], [0.0; 3])
+    );
+    assert!(doc.diagnostics().is_empty());
+
+    step(&mut doc, |d| assert!(d.load_scene3d(a, "dot.scene", &file("nothing"))));
+    let wrong = doc.diagnostics();
+    assert_eq!(wrong.iter().map(|d| d.code).collect::<Vec<_>>(), ["invalid-value"]);
+    assert!(doc.render_diagnostics(&wrong).starts_with("dot.scene:1:"));
+    // Put right, nothing is wrong any more.
+    step(&mut doc, |d| assert!(d.load_scene3d(a, "dot.scene", &file("white"))));
+    assert_eq!(fills(&doc, a), [Some(Color::WHITE)]);
+    assert!(doc.diagnostics().is_empty());
+}

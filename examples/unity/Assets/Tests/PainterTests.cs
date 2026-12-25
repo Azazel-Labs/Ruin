@@ -243,6 +243,75 @@ public sealed unsafe class PainterTests
         }
     }
 
+    // 3D views, whose edges the two smooth each their own way: every pipeline, a camera that moves, and shapes that change.
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
+    public IEnumerator ViewsInThreeDimensionsAreDrawnTheSame([Values(1u, 4u)] uint samples)
+    {
+        const string page = @"<body style='margin:0;background:#9cc4e4;font-family:inter'><div id='stage'
+            style='position:absolute;left:20px;top:20px;width:700px;height:500px;border-radius:24px'></div></body>";
+        const long mayDiffer = 30000;
+        var failures = new List<string>();
+        var points = new[] { new RuinVec3(-3, 0, 3), new RuinVec3(3, 0, 3), new RuinVec3(3, 0, 6), new RuinVec3(-3, 0, 6) };
+        using (var doc = Document.FromHtml(page))
+        using (var mesh = new Mesh3D(points, new uint[] { 0, 1, 2, 0, 2, 3 }))
+        {
+            var view = new View3D(doc, doc.Element("stage"), Eye(0));
+            view.SetSamples(samples);
+            using (Model3D house = view.Record(House))
+            {
+                Shapes(view, doc, house, mesh, 1);
+                Frame(doc);
+                Compare(doc, "a 3D view", $"first-{samples}", failures, mayDiffer);
+                Assert.IsTrue(painter.DrawsViews, "the GPU draws it");
+                yield return null;
+                view.SetCamera(Eye(0.6f));
+                Frame(doc);
+                Compare(doc, "a 3D view", $"moved-{samples}", failures, mayDiffer);
+                yield return null;
+                Shapes(view, doc, house, mesh, 0.4f);
+                Frame(doc);
+                Compare(doc, "a 3D view", $"faded-{samples}", failures, mayDiffer);
+                yield return null;
+                doc.SetAttribute(doc.Element("stage"), "style", "width:300px;height:400px");
+                Frame(doc);
+                Compare(doc, "a 3D view", $"resized-{samples}", failures, mayDiffer);
+            }
+        }
+        Assert.IsEmpty(failures, string.Join("\n", failures));
+    }
+
+    static RuinCamera Eye(float turn) =>
+        View3D.LookAt(new RuinVec3(Mathf.Sin(turn) * 14, 8, Mathf.Cos(turn) * 14), default);
+
+    static void House(Drawing3D d)
+    {
+        d.Fill(0xffb8d4e4);
+        d.Block(new RuinVec3(0, 0.9f, 0), new RuinVec3(3, 1.8f, 2.2f));
+        d.Style(new RuinStyle3d
+        {
+            fill_on = 1, fill = 0xff3c55b4, stroke_on = 1, stroke = 0xff202830, width = RuinLength3d.Px(1.5f),
+        });
+        d.Block(new RuinVec3(0, 2.4f, 0), new RuinVec3(3.5f, 1.2f, 2.6f), 1);
+        d.Fill(0xff50b070);
+        d.Sphere(new RuinVec3(2.6f, 1.6f, 0.4f), RuinLength3d.World(0.9f));
+        d.Capsule(new RuinVec3(2.6f, 0, 0.4f), new RuinVec3(2.6f, 1.2f, 0.4f), RuinLength3d.World(0.2f));
+    }
+
+    static void Shapes(View3D view, Document doc, Model3D house, Mesh3D mesh, float opacity) => view.Draw(d =>
+    {
+        d.Fill(0xff308050);
+        d.Block(new RuinVec3(0, -0.5f, 0), new RuinVec3(14, 1, 14));
+        d.Model(house, RuinTransform3d.At(new RuinVec3(-3, 0, 0), 30), opacity);
+        d.Model(house, RuinTransform3d.At(new RuinVec3(2, 0, -3), 110));
+        d.Fill(0xb0d09030);
+        d.Mesh(mesh);
+        // Fainter where the houses hide it.
+        RuinException.Check(RuinNative.ruin_view3d_hidden_lines(doc.Raw, 0.3f), "ruin_view3d_hidden_lines");
+        d.Stroke(0xff2030ff, RuinLength3d.Px(3));
+        d.Segment(new RuinVec3(-6, 1, -5), new RuinVec3(6, 1, 4));
+    });
+
     // A layer more keeps what the others hold: the text and the first shape, drawn before.
     [UnityTest]
     [Timeout(20 * 60 * 1000)]
@@ -358,10 +427,11 @@ public sealed unsafe class PainterTests
         Assert.IsTrue(painter.Draw(doc));
     }
 
-    void Compare(Document doc, string page, string phase, List<string> failures) =>
-        Compare(doc.Raw, page, phase, failures);
+    void Compare(Document doc, string page, string phase, List<string> failures, long mayDiffer = PastRoundingPerMillion) =>
+        Compare(doc.Raw, page, phase, failures, mayDiffer);
 
-    void Compare(RuinDocument* doc, string page, string phase, List<string> failures)
+    void Compare(RuinDocument* doc, string page, string phase, List<string> failures,
+        long mayDiffer = PastRoundingPerMillion)
     {
         byte[] cpu = Document.RenderCpu(doc, out uint width, out uint height);
         RenderTexture texture = painter.Texture;
@@ -397,7 +467,7 @@ public sealed unsafe class PainterTests
             + (painter.Skipped > 0 ? $", {painter.Skipped} items not drawn" : "");
         Debug.Log("ruin painter: " + line);
         // A page with a canvas of the game's own isn't drawn whole by either.
-        if (painter.Skipped == 0 && (drawn != wanted || past * 1000000 > total * PastRoundingPerMillion))
+        if (painter.Skipped == 0 && (drawn != wanted || past * 1000000 > total * mayDiffer))
         {
             string stem = Path.Combine(Pictures, $"{Path.GetFileNameWithoutExtension(page)}-{phase}");
             Save(stem + "-cpu.png", cpu, width, height);

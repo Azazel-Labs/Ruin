@@ -26,6 +26,7 @@
 //!
 //! [`Scene::record`] draws it into a [`Draw3d`], each shape picked as its node ([`SceneNode::from_pick`]).
 
+mod file;
 mod record;
 mod style;
 
@@ -34,6 +35,7 @@ mod tests;
 
 use std::sync::Arc;
 
+pub use file::SceneFile;
 pub use style::{PROPERTIES, Paint, Style, StyleError, parse_color};
 
 use super::{Added, Draw3d, Geometry, LIGHT, Length, Mesh, Model3d, Placement, Shape3d, Vec3};

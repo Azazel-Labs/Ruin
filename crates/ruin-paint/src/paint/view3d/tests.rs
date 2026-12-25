@@ -1050,3 +1050,37 @@ fn a_model_is_picked_whole_or_by_what_is_in_it() {
     };
     assert_eq!(pick(&over, 70.0, 100.0), Some(4));
 }
+
+#[test]
+fn a_transform_places_a_model_as_turning_and_stretching_it_does() {
+    let axis = [0.3, 1.0, -0.2];
+    let by = scene::Transform::translate([1.0, 0.0, 0.5])
+        .rotate(axis, 30.0)
+        .scale3([1.0, 2.0, 0.5]);
+    let model = Model3d::record(|d| {
+        d.segment([0.0; 3], [1.0; 3]);
+    });
+    let mut view = View3d::new(Camera::orbit([0.0; 3], 0.0, 0.0, 9.0));
+    view.record(|d| {
+        d.model(&model).fade(0.5).placed(by);
+        d.model(&model)
+            .at([1.0, 0.0, 0.5])
+            .stretch([1.0, 2.0, 0.5])
+            .turn(axis, 30.0)
+            .fade(0.5);
+        // One that isn't finite leaves it where it was.
+        d.model(&model)
+            .at([1.0; 3])
+            .placed(scene::Transform::translate([f32::NAN; 3]));
+    });
+    let places: Vec<Placement> = (view.shapes().iter())
+        .filter_map(|s| match &s.geometry {
+            Geometry::Model { place, .. } => Some(*place),
+            _ => None,
+        })
+        .collect();
+    for (a, b) in places[0].floats().iter().zip(places[1].floats()) {
+        assert!((a - b).abs() < 1e-5, "{:?} and {:?}", places[0], places[1]);
+    }
+    assert_eq!(places[2].at, [1.0; 3]);
+}

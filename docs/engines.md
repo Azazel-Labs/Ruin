@@ -171,6 +171,9 @@ The C API hands over both parts:
   records through device addresses and a bindless heap instead, in about 80 lines.
 - `ruin_shader_wgsl()` is the WGSL whole, with wgpu's bindings, and `ruin_shader_wgsl_core()` is its math alone.
 - `ruin_fx_shader_*` are the same four for the effect shader.
+- `ruin_view3d_shader_wgsl()` and `ruin_view3d_shader_hlsl()` draw 3D views, whole, for an engine that draws them itself
+  (`ruin_core_set_draws_3d`). One that doesn't gets each view's picture among the texture writes, drawn on the CPU and
+  sent again whenever its camera moves. [`examples/backend3d`](../examples/backend3d/README.md) draws them, in 400 lines.
 
 The vertex math gives clip space with +y up, as Direct3D, Metal and wgpu take it. Vulkan's has +y down, so
 negate y in the entry point (the reference bindings do when `RUIN_CLIP_Y_DOWN` is defined), or flip the

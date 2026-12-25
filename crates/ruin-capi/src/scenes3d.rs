@@ -11,6 +11,8 @@
 //!
 //! Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
 //! the scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.
+//!
+//! Meshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.
 
 #![cfg_attr(abi, values(RuinShape3dKind = RUIN_SHAPE3D_*))]
 #![cfg_attr(abi, values(RuinSceneLayer = RUIN_SCENE_OWN RUIN_SCENE_OVERRIDES RUIN_SCENE_HOVER RUIN_SCENE_ACTIVE))]
@@ -172,6 +174,24 @@ unsafe fn shape(s: &RuinShape3d) -> Result<Shape, Fail> {
     })
 }
 
+/// The transform `t` says, all zeros no turn.
+pub(crate) fn transform(t: &RuinTransform3d) -> Result<Transform, Fail> {
+    let rotate = match t.rotate {
+        [0.0, 0.0, 0.0, 0.0] => [0.0, 0.0, 0.0, 1.0],
+        q => q,
+    };
+    let t = Transform {
+        translate: vec3(t.translate),
+        rotate,
+        scale: vec3(t.scale),
+    };
+    if t.valid() {
+        Ok(t)
+    } else {
+        Err(Fail::range("a transform that isn't finite"))
+    }
+}
+
 /// View `view`'s scene, made empty the first time it's asked for.
 fn scene(d: &mut RuinDocument, view: RuinNode) -> Result<&mut Scene, Fail> {
     let v = d.node(view)?;
@@ -192,6 +212,24 @@ fn parent(scene: &Scene, n: u64) -> Result<Option<SceneNode>, Fail> {
     if n == 0 { Ok(None) } else { node(scene, n).map(Some) }
 }
 
+/// Adds a node with shape `s` to `view`'s scene, in `parent`.
+pub(crate) fn add(d: &mut RuinDocument, view: RuinNode, parent: u64, s: Shape) -> Result<u64, Fail> {
+    let scene = scene(d, view)?;
+    let n = match self::parent(scene, parent)? {
+        Some(p) => scene.add_to(p, s).expect("the parent is in the scene"),
+        None => scene.add(s),
+    };
+    Ok(n.to_bits())
+}
+
+/// Makes node `n` of `view`'s scene shape `s`.
+pub(crate) fn set(d: &mut RuinDocument, view: RuinNode, n: u64, s: Shape) -> Result<(), Fail> {
+    let scene = scene(d, view)?;
+    let n = node(scene, n)?;
+    scene.set_shape(n, s);
+    Ok(())
+}
+
 /// Text from the host, or `None` for an empty string.
 ///
 /// # Safety
@@ -199,6 +237,44 @@ fn parent(scene: &Scene, n: u64) -> Result<Option<SceneNode>, Fail> {
 unsafe fn text<'a>(ptr: *const c_char, len: usize, what: &str) -> Result<Option<&'a str>, Fail> {
     // SAFETY: as the caller promises.
     Ok(Some(unsafe { utf8(ptr, len, what) }?).filter(|t| !t.is_empty()))
+}
+
+/// Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its
+/// camera where the file's `<camera>` is, if it has one:
+///
+/// ```xml
+/// <scene>
+///   <camera eye="0 0 6" />
+///   <text name="score" at="0 1 0" size="0.6" fill="white">3 : 1</text>
+///   <arc name="clock" center="0 0 0" radius="1" from="90" sweep="270" normal="0 0 1" stroke="gold" />
+/// </scene>
+/// ```
+///
+/// Its nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under
+/// `name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for
+/// `RUIN_NUL`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_scene_load(
+    doc: *mut RuinDocument,
+    view: RuinNode,
+    name: *const c_char,
+    name_len: usize,
+    markup: *const c_char,
+    markup_len: usize,
+) -> RuinStatus {
+    // SAFETY: the caller promises a live/null document and readable strings.
+    unsafe {
+        with_status(doc, |d| {
+            let (name, markup) = (utf8(name, name_len, "name")?, utf8(markup, markup_len, "markup")?);
+            let loaded = NodeId::from_bits(view).is_some_and(|n| d.doc.load_scene3d(n, name, markup));
+            loaded
+                .then_some(())
+                .ok_or_else(|| Fail::range("the view isn't an element"))
+        })
+    }
 }
 
 /// Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
@@ -221,12 +297,7 @@ pub unsafe extern "C" fn ruin_scene_add(
         with_status(doc, |d| {
             let s = shape.as_ref().ok_or_else(|| Fail::null("shape"))?;
             let s = self::shape(s)?;
-            let scene = scene(d, view)?;
-            let n = match self::parent(scene, parent)? {
-                Some(p) => scene.add_to(p, s).expect("the parent is in the scene"),
-                None => scene.add(s),
-            };
-            put(out_node, n.to_bits());
+            put(out_node, add(d, view, parent, s)?);
             Ok(())
         })
     }
@@ -249,10 +320,7 @@ pub unsafe extern "C" fn ruin_scene_set_shape(
         with_status(doc, |d| {
             let s = shape.as_ref().ok_or_else(|| Fail::null("shape"))?;
             let s = self::shape(s)?;
-            let scene = scene(d, view)?;
-            let n = self::node(scene, node)?;
-            scene.set_shape(n, s);
-            Ok(())
+            set(d, view, node, s)
         })
     }
 }
@@ -309,18 +377,7 @@ pub unsafe extern "C" fn ruin_scene_set_transform(
     // SAFETY: the caller promises a live/null document.
     unsafe {
         with_status(doc, |d| {
-            let rotate = match transform.rotate {
-                [0.0, 0.0, 0.0, 0.0] => [0.0, 0.0, 0.0, 1.0],
-                q => q,
-            };
-            let t = Transform {
-                translate: vec3(transform.translate),
-                rotate,
-                scale: vec3(transform.scale),
-            };
-            if !t.valid() {
-                return Err(Fail::range("a transform that isn't finite"));
-            }
+            let t = self::transform(&transform)?;
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
             scene.set_transform(n, t);

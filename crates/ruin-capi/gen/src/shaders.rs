@@ -127,6 +127,38 @@ float4 ruin_picture(float2 p, uint source)
 }
 #endif";
 
+/// The WGSL shader `wgsl`, bindings and entry points and all, as HLSL headed by `header`: for one with only uniforms,
+/// which an engine binds, or with `RUIN_OWN_UNIFORMS` defined sets itself.
+pub fn whole_hlsl(wgsl: &str, header: &str) -> Result<String, String> {
+    let lines: Vec<String> = hlsl(wgsl)?
+        .lines()
+        .map(|l| {
+            let l = single_parens(l);
+            // `cbuffer cam : register(b0) { Camera cam; }`, or the engine's own way to it.
+            match l.strip_prefix("cbuffer ").and_then(|c| c.split_once("{ ")) {
+                Some((_, inside)) => {
+                    let own = inside.trim_end_matches(" }");
+                    format!("#ifdef RUIN_OWN_UNIFORMS\nstatic {own}\n#else\n{l}\n#endif")
+                }
+                None => l,
+            }
+        })
+        .collect();
+    Ok(format!("{}\n{}\n", comment(header), lines.join("\n").trim_end()))
+}
+
+/// `text` as lines of a comment.
+fn comment(text: &str) -> String {
+    let line = |l: &str| {
+        if l.is_empty() {
+            "//\n".to_owned()
+        } else {
+            format!("// {l}\n")
+        }
+    };
+    text.lines().map(line).collect()
+}
+
 /// The math of the shader made of `core` and `prelude` (WGSL), as HLSL: see the module docs. `header` heads it, as
 /// lines of a comment, and `guard` names its include guard.
 pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result<String, String> {
@@ -206,12 +238,7 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
     if defined.contains(&PICTURE) {
         kept.push(PICTURE_HLSL.to_owned());
     }
-    let mut out = String::new();
-    for line in header.lines() {
-        out.push_str(if line.is_empty() { "//" } else { "// " });
-        out.push_str(line);
-        out.push('\n');
-    }
+    let mut out = comment(header);
     out.push_str(&format!("\n#ifndef {guard}\n#define {guard}\n\n"));
     out.push_str(&kept.join("\n\n"));
     out.push_str(&format!("\n\n#endif // {guard}\n"));
