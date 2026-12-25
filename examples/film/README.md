@@ -45,8 +45,9 @@ colors. The dragon, the two people and the two places are from [the visual novel
 
 ## Narration
 
-Read warmly and without hurry, as over a nature film. The times are the film's, and the subtitles', so there's a breath
-around each line.
+The narrator is Frederick Surrey, a voice made with [ElevenLabs](https://elevenlabs.io). [`voice`](voice) has a sound for each
+line, and [`voice/lines.txt`](voice/lines.txt) says when in its scene each one starts. The times here are the film's, and
+the subtitles'.
 
 | At | Line |
 |---|---|
