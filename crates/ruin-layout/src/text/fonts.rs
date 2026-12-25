@@ -82,7 +82,7 @@ impl TextEngine {
     }
 
     /// Lets go of every shaped paragraph, when what fonts are chosen or fall back has changed.
-    fn forget_shaped(&mut self) {
+    pub(super) fn forget_shaped(&mut self) {
         self.chosen.clear();
         self.shaped.clear();
         self.entries.clear();

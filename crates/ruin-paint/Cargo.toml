@@ -19,6 +19,8 @@ autotests = false
 threads = ["ruin-layout/threads"]
 # Formulas' lines and signs: ruin's feature `math`.
 math = ["ruin-layout/math"]
+# Frames as a terminal's cells: ruin's feature `terminal`.
+terminal = []
 
 [dependencies]
 ruin-css.workspace = true

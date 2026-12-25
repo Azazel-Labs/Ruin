@@ -3279,6 +3279,15 @@ differences, not a claim of complete browser compatibility. The
   pixels against the page's, and a virtual machine every night uses the sample installer. No real screen has been
   tried. A changed screen while it runs, rotation, several screens, blanking an idle screen, gamepads, an accessibility
   tree and GPU drawing remain open.
+- **A terminal:** the feature `terminal` lays a page out on a terminal's grid and draws it in characters, or in pixels by
+  Kitty's graphics or Sixel. The grid is the cascade's: where `@media (grid)` matches, computed styles are brought to
+  whole cells of 8 by 16 CSS pixels and text to one size in a font whose every character is one or two cells
+  (`ruin-css`'s `style::cells`, `ruin-layout`'s `text::cells`), so layout, paint and input know nothing of it. The
+  painter (`ruin-paint`'s `paint::cells`) puts a mark in the display list for each character and line, draws it with the
+  CPU renderer at 8 by 16 pixels a cell and reads each cell's colors back, so opacity, clips and overlaps are the
+  renderer's own. Tests replay what's written on an emulated terminal and compare it with a fresh screen. Letters
+  in transforms that turn or scale them, right-to-left text on terminals that reorder it themselves, an accessibility
+  tree (the terminal's text is what a screen reader gets) and emoji that terminals disagree on the width of remain open.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. Gamepads in the native window, several OS

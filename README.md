@@ -251,6 +251,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   `linux-console-kms` feature the page goes straight on the screen (KMS), and Ruin reads the keyboard, mouse and touch
   screen itself ([example](examples/installer/README.md), [how](docs/guide.md#on-linux-without-a-desktop)). Anywhere
   else, draw into memory with `ruin::paint::cpu::Renderer` and copy the RGBA8 pixels to your screen.
+- **A terminal:** the same page drawn in text, borders and block characters, with the mouse, over SSH too, or in real
+  pixels where the terminal shows images ([example](examples/terminal/README.md), [how](docs/guide.md#in-a-terminal)).
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
   and Ruin's flexbox layout and a small painter show it in 62 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).
@@ -319,6 +321,11 @@ The small ones, the phones, the watches and a car, each recorded in its emulator
 <b>Apple Watch</b></td>
 </tr>
 </table>
+
+And in a terminal, first in characters, then in the pixels some terminals can show. The program can be on another
+machine, over SSH:
+
+<a href="examples/terminal/README.md"><img src="examples/terminal/noodles.webp" width="100%" alt="A noodle counter in Windows Terminal: a mouse picks the broth and the toppings, which land in the bowl, a name is typed, and the order is cooked and called out; on the way the page goes from characters to pixels and back"></a>
 
 ```sh
 cargo add ruin --features window,im,widgets

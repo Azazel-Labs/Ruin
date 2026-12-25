@@ -246,6 +246,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["linux-screen"]],
         &["linux-vm"],
     ),
+    platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
 ];
 
 pub(crate) const TOOLS: &[Tool] = &[
@@ -860,6 +861,17 @@ pub(crate) const TOOLS: &[Tool] = &[
              for them",
         )],
         elsewhere: "The machine runs on Linux",
+        ..TOOL
+    },
+    Tool {
+        name: "linux-terminals",
+        title: "Kitty and xterm on a screen of no one's, to try the sample in",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install kitty xterm xvfb xdotool imagemagick python3-pil openssh-server fonts-dejavu-core, or \
+             your system's names for them",
+        )],
+        elsewhere: "The check runs on Linux; the sample runs in the terminal you have",
         ..TOOL
     },
 ];

@@ -55,6 +55,9 @@ linux-console-kms = ["window-software", "dep:drm", "dep:input", "dep:libseat", "
 # clipboard-rs (iOS). Without it the window keeps a clipboard of its own, unless you give it yours
 # (`ruin::window::Options::clipboard`). Does nothing without a window feature.
 system-clipboard = []
+# A page in a terminal, over SSH too: `ruin::terminal`. Its text is the terminal's own, its borders box-drawing
+# characters and the rest block characters, or real pixels in a terminal that shows them (Kitty's graphics, Sixel).
+terminal = ["ruin-paint/terminal", "dep:termina", "dep:signal-hook"]
 # The activity an Android app's window runs in: a window there needs one of these, not both. `android-native-activity`
 # is the system's own NativeActivity, which needs no Java in the app. `android-game-activity` is AndroidX's
 # GameActivity, which the app's Gradle build brings; screen readers (`access`) need it. Neither does anything elsewhere.
@@ -135,6 +138,14 @@ katex-rs = { workspace = true, optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { workspace = true, optional = true, features = ["naga-ir"] }
 wgpu-30 = { workspace = true, optional = true, features = ["naga-ir"] }
+
+# A terminal is a program's on these; a browser has none.
+[target.'cfg(any(unix, windows))'.dependencies]
+termina = { workspace = true, optional = true }
+
+# What tells a program it's to end, or its terminal has another size.
+[target.'cfg(unix)'.dependencies]
+signal-hook = { workspace = true, optional = true }
 
 # arboard has no clipboard for phones.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

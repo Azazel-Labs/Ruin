@@ -82,7 +82,7 @@ jobs:
         run: |
           cargo check -p ruin --no-default-features --locked
           for feature in threads wgpu wgpu-30 wgpu-30,precompiled window window-software system-clipboard math screen im bind components browser web \
-            widgets event-trace inspect reflector inspector script access tracy tracy-lan linux-console-kms surface cli; do
+            widgets event-trace inspect reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
           done
@@ -294,6 +294,13 @@ jobs:
           cargo clippy --all-targets --locked -- -D warnings
           cargo clippy --no-default-features --all-targets --locked -- -D warnings
           cargo test --no-default-features --locked
+      # The nightly uses it in real terminals.
+      - name: Check the sample for terminals
+        working-directory: examples/terminal
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
 
   # Ruin as an embedded Linux device runs it: 64-bit ARM, drawn by the CPU, with no GPU code in the build. Its own tests
   # (layout, text, the CPU renderer), the software window presenting under Xvfb, and the conformance pages, whose boxes

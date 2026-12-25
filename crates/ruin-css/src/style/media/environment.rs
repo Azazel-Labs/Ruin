@@ -86,7 +86,11 @@ pub enum UpdateRate {
 
 /// The output device as a whole, beyond the viewport: its display mode, the screen's size in CSS pixels, which
 /// `device-width`, `device-height` and `device-aspect-ratio` read (`None` for the viewport's size), how often it
-/// can show something new, whether it's round, as a watch's is (`shape`), and whether it has colors.
+/// can show something new, whether it's round, as a watch's is (`shape`), whether it has colors, and whether it draws
+/// characters on a grid rather than pixels, as a terminal does (`grid`).
+///
+/// On a grid every page is laid out in whole cells of 8 by 16 CSS pixels ([`crate::style::cells`]): text in a font
+/// that's one cell a character, borders and spacing a cell or more.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Screen {
     pub display_mode: DisplayMode,
@@ -96,6 +100,7 @@ pub struct Screen {
     /// The bits of gray a pixel has on a screen without colors, for `monochrome`: 1 on black and white e-paper. 0, as
     /// it is at first, is a screen with colors, for `color`.
     pub monochrome: u8,
+    pub grid: bool,
 }
 
 /// Accuracy of the primary pointing device, including a non-pointing primary input.

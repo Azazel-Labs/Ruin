@@ -42,7 +42,16 @@ impl Document {
     }
 
     /// Update the screen for media queries, from the next update.
+    ///
+    /// One that says it's a character grid, as a terminal is, has every page laid out in whole cells of 8 by 16 CSS
+    /// pixels, its text in a font that's a cell a character.
     pub fn set_media_screen(&mut self, screen: MediaScreen) {
+        if screen.grid != self.media_screen.grid {
+            if screen.grid {
+                self.engine.add_cells();
+            }
+            self.current = None;
+        }
         self.media_screen = screen;
     }
 

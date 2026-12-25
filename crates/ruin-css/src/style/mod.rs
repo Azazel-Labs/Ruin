@@ -9,6 +9,7 @@ pub mod animation;
 pub mod border_image;
 mod calc;
 pub mod cascade;
+pub mod cells;
 pub mod computed;
 pub mod container;
 pub mod corner;
@@ -270,6 +271,54 @@ ruin-keyboard[data-layout="dpad"] ruin-key:is([data-key="shift"], [data-key="sym
 ruin-key.on { background-color: #5b6270 }
 ruin-key.locked { background-color: #7a8396 }
 ruin-key:focus { background-color: #2f6fdf }
+@media (grid) {
+  body { margin: 0 }
+  h1, h2, h3, h4, h5, h6 { margin: 1em 0 }
+  ul, ol, dd, blockquote, figure { margin-inline-start: 0; padding-inline-start: 4ch }
+  a:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
+  button, select, input, textarea { border: none; border-radius: 0; padding: 0 1ch }
+  input, textarea, select { min-width: 8ch }
+  button:focus-visible, select:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
+  input:focus, textarea:focus { outline: none; background-color: #dbe6fb }
+  input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus {
+    background-color: transparent;
+  }
+  ruin-caret { background-color: transparent }
+  ruin-caret.on { animation: none }
+  ruin-shown, ruin-text, ruin-option, ruin-group { min-height: 1em }
+  ruin-option, ruin-group { padding: 0 1ch }
+  ruin-list { margin: 0 -1ch; padding: 0 }
+  ruin-arrow { width: 1ch; height: 1em; margin: 0 0 0 1ch; border: none; transform: none }
+  ruin-arrow::before { content: "▾" }
+  input[type="checkbox"], input[type="radio"] {
+    width: 3ch; min-width: 0; height: 1em; margin: 0 1ch 0 0; padding: 0; background-color: transparent; color: inherit;
+  }
+  input[type="checkbox"]:checked, input[type="radio"]:checked, input[type="checkbox"]:indeterminate,
+  input[type="checkbox"]:disabled, input[type="radio"]:disabled { background-color: transparent }
+  input[type="checkbox"]::before { content: "[" }
+  input[type="checkbox"]::after { content: "]" }
+  input[type="radio"]::before { content: "(" }
+  input[type="radio"]::after { content: ")" }
+  input[type="checkbox"] > ruin-check, input[type="radio"] > ruin-check,
+  input[type="checkbox"]:indeterminate > ruin-check {
+    width: 1ch; height: 1em; margin: 0; border: none; transform: none; background-color: transparent;
+  }
+  input[type="checkbox"] > ruin-check::before { content: "x" }
+  input[type="checkbox"]:indeterminate > ruin-check::before { content: "-" }
+  input[type="radio"] > ruin-check::before { content: "•" }
+  input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+    outline: none; background-color: #2f6fdf; color: #fff;
+  }
+  input[type="range"] { height: 1em; margin: 0; padding: 0 1ch; min-width: 12ch; color: inherit }
+  input[type="range"]:focus-visible { outline: none; background-color: #2f6fdf }
+  ruin-track { height: 1em; border-radius: 0; background-color: rgba(128, 128, 128, 0.35) }
+  ruin-fill { border-radius: 0 }
+  ruin-thumb {
+    width: 1ch; height: 1em; margin: 0 -1ch 0 0; border: none; border-radius: 0; background-color: currentColor;
+    box-shadow: none;
+  }
+  ruin-handle, ruin-keyboard { display: none }
+}
 "#;
 
 fn status_json(s: Status) -> String {

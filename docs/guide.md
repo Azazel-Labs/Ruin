@@ -780,8 +780,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
-  range screen that scrolls: `color`, `color-index`, `grid`, `color-gamut`,
-  `dynamic-range`, `overflow-block`, `overflow-inline` and `scripting` (`enabled`) answer as one does.
+  range screen that scrolls: `color`, `color-index`, `color-gamut`, `dynamic-range`, `overflow-block`,
+  `overflow-inline` and `scripting` (`enabled`) answer as one does.
+  `grid` matches [in a terminal](#in-a-terminal) alone.
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
   (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`. The first
@@ -1286,6 +1287,55 @@ runs, turning the screen off after a while, gamepads, drawing on the GPU, and sc
 ignored. What only a window has does nothing: a title, full screen, a locked mouse, the inspector's own window (it opens
 in the page). It has run on a simulated screen and in a virtual machine, which CI and the nightly use, and not yet on
 a real computer's screen.
+
+### In a terminal
+
+With the feature `terminal`, a page runs in a terminal: the same HTML and CSS, laid out on the terminal's grid and
+drawn in its characters. It works over SSH, needs no window system and no GPU, and builds for Windows, macOS, Linux and
+the BSDs.
+
+```toml
+ruin = { version = "…", default-features = false, features = ["terminal"] }
+```
+
+```rust
+use ruin::terminal::{Options, run_app};
+
+run_app(page, &Options::default(), |doc, frame| {
+    if doc.events().iter().any(|e| Some(e.node) == done && e.kind == EventKind::Activated) {
+        frame.close();
+    }
+})?;
+```
+
+The function is called before each frame: when there was input, while something on the page moves, and when it asked to
+be (`Frame::again_in`, or a `Waker` from another thread). Between those the program sleeps. `ruin::terminal::run` shows a
+file, and again whenever it changes. [The sample](../examples/terminal) is a noodle counter that takes orders.
+
+- **The grid.** `@media (grid)` matches, as CSS has it for terminals. A cell is `1ch` by `1lh`, or 8 by 16 CSS pixels,
+  so a page for a window keeps its proportions, and lengths come to whole cells. `@media (grid: 0)` is for everywhere
+  else.
+- **Text** is the terminal's own, in one size: bold, italic, underlined and struck through as the page has it. Text of
+  64px or more is drawn large, out of block characters.
+- **Borders** are box-drawing characters, joined where they meet: light, heavy from 3px, double, dashed or dotted, with
+  round corners where there's a `border-radius`. Each takes a cell. A box a pixel high or wide is a rule.
+- **Everything else** (images, `<svg>`, gradients, charts) is block characters in two colors a cell. Box shadows and blurs
+  are drawn too, but seldom worth it.
+- **Input** is what a window's is: the mouse with hover, drags and the wheel, Tab, the arrows, typing and pasting.
+  Copying goes to the clipboard of the machine the terminal is on, where the terminal allows it. Few terminals say when
+  a key is let go, so elsewhere each press is a whole one: `Frame::keys` has the ones the page didn't take. Ctrl+C
+  closes the page (`Options::ctrl_c_closes`).
+- **Colors** are the page's own where the terminal has them all, and else the nearest of 256 or 16. Where the page draws
+  nothing, the terminal's own background shows. `prefers-color-scheme` follows whether that's dark.
+- **Real pixels:** with `Drawing::Pixels`, a terminal that shows images gets the page as a window would show it, in its
+  own fonts and off the grid: by Kitty's graphics protocol or by Sixel, which has 256 colors for each part of the
+  screen and leaves its last row free. `Frame::can_draw_pixels` says whether it does, and `Frame::set_drawing` switches
+  while it runs. Others get characters, and so does tmux unless it was built with Sixel.
+- **Slow lines.** Only what changed is sent, and a new frame waits until the terminal has shown those before it, so
+  input isn't stuck behind old pictures.
+- **Leaving.** The terminal is put back when the page closes, when the program panics (its message is printed after,
+  where it can be read), and on Unix when it's told to end. `std::process::exit` skips that, as it skips everything: use
+  `Frame::close`, and exit once `run_app` returns. Nothing can put it back after `kill -9`; `reset` does.
 
 ### A watch app
 
@@ -2267,6 +2317,7 @@ feature `precompiled` alone.
 | `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
 | `ruin::window` | `window`, or `window-software` without the GPU; `linux-console-kms` for Linux [without a desktop](#on-linux-without-a-desktop) | A window for a page: GPU or native CPU rendering, reloaded live |
 | `ruin::surface` | `surface` | A page drawn on the CPU into a [window something else made](#a-window-something-else-made), by its raw handle |
+| `ruin::terminal` | `terminal` | A page [in a terminal](#in-a-terminal): characters, or pixels where it shows images |
 | `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
 
 Not published, in the same repository:

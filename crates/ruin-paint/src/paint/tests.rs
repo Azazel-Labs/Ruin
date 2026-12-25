@@ -74,6 +74,16 @@ fn draw(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image) {
 
 /// [`draw`], with the text engine it drew with (holding the page's fonts).
 fn draw_with_engine(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image, TextEngine) {
+    draw_on(body, css, (w, h).into())
+}
+
+/// [`draw_with_engine`] on the screen `environment` says.
+pub(super) fn draw_on(
+    body: &str,
+    css: &str,
+    environment: crate::style::media::Environment,
+) -> (DisplayList, cpu::Image, TextEngine) {
+    let (w, h) = environment.viewport;
     let mut atoms = Atoms::default();
     let html = format!("<html><body>{body}</body></html>");
     let m = parse(SourceId(0), &html, &mut atoms);
@@ -88,7 +98,7 @@ fn draw_with_engine(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu:
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
     let sheets = vec![ua, author];
-    let index = RuleIndex::new(&sheets, (w, h));
+    let index = RuleIndex::new(&sheets, environment);
     let styles = compute(
         CascadeInput {
             tree: &m.tree,
@@ -102,6 +112,9 @@ fn draw_with_engine(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu:
     );
     assert!(diags.is_empty(), "{diags:?}");
     let mut engine = TextEngine::new();
+    if environment.screen.grid {
+        engine.add_cells();
+    }
     let viewport = Viewport {
         width: w,
         height: h,

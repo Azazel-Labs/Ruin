@@ -123,6 +123,25 @@ fn a_screen_without_colors_says_how_many_grays_it_has() {
 }
 
 #[test]
+fn a_terminal_is_a_grid() {
+    let terminal = Environment {
+        screen: Screen {
+            grid: true,
+            ..Screen::default()
+        },
+        ..Environment::from((640.0, 384.0))
+    };
+    for (text, expected) in [
+        ("(grid)", true),
+        ("(grid: 1)", true),
+        ("(grid: 0)", false),
+        ("not (grid)", false),
+    ] {
+        assert_eq!(matches(text, terminal), expected, "{text}");
+    }
+}
+
+#[test]
 fn host_contrast_forced_colors_and_display_mode_answer_queries() {
     for (contrast, more, less, custom) in [
         (Contrast::NoPreference, false, false, false),

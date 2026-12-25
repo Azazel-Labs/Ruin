@@ -247,8 +247,14 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         style.font_size_base = Some(style.font_size).filter(|&own| own != px.max(0.0));
         style.font_size = px.max(0.0);
     }
+    if environment.screen.grid {
+        crate::style::cells::snap_font(style);
+    }
     for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
+    }
+    if environment.screen.grid {
+        crate::style::cells::snap(style, root, viewport);
     }
     style.animation_origin = (style.animations.is_some() && !animation_origin.is_empty())
         .then(|| animation_origin.into_iter().map(|d| d.decl).collect());

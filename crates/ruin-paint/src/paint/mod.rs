@@ -13,6 +13,8 @@ mod background;
 mod border_image;
 mod builder;
 pub mod capture;
+#[cfg(feature = "terminal")]
+pub mod cells;
 mod clip;
 pub mod cpu;
 mod decor;

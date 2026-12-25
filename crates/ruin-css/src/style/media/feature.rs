@@ -276,7 +276,8 @@ impl Feature {
                 Name::DeviceHeight => sh > 0.0,
                 Name::Color | Name::ColorGamut => environment.screen.monochrome == 0,
                 Name::Monochrome => environment.screen.monochrome > 0,
-                Name::ColorIndex | Name::Grid => false,
+                Name::ColorIndex => false,
+                Name::Grid => environment.screen.grid,
                 Name::ForcedColors => environment.preferences.forced_colors,
                 Name::Contrast => environment.preferences.contrast != Contrast::NoPreference,
                 Name::DynamicRange
@@ -321,6 +322,7 @@ impl Feature {
                 let own = match self.name {
                     Name::Color if environment.screen.monochrome == 0 => 8,
                     Name::Monochrome => environment.screen.monochrome,
+                    Name::Grid => u8::from(environment.screen.grid),
                     _ => 0,
                 };
                 op.test(f64::from(own), f64::from(n))

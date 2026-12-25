@@ -24,6 +24,7 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
+mod cells;
 mod emoji;
 mod features;
 mod field;
@@ -37,6 +38,7 @@ mod system;
 mod trim;
 mod woff2;
 
+pub use cells::{CellChar, cells_of};
 pub use features::FontFeatures;
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
@@ -835,6 +837,8 @@ pub struct TextEngine {
     shaper: Shaper,
     /// Shapers for laying out on other threads at once (see [`TextEngine::workers`]).
     workers: Vec<TextWorker>,
+    /// The first of the faces of a character grid ([`TextEngine::add_cells`]), once they're added.
+    cells: Option<usize>,
     /// Every font instance's outline source, in `fonts`' order, and the outlines loaded.
     glyphs: Glyphs,
     builtin: usize,
@@ -1252,6 +1256,7 @@ impl TextEngine {
             own_way: Vec::new(),
             shaper: Shaper::new(),
             workers: Vec::new(),
+            cells: None,
             glyphs: Glyphs::new(),
             builtin: 0,
             shaped: FastMap::default(),

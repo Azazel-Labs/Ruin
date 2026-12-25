@@ -6,8 +6,9 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
-# and e-paper examples a run in a simulator of their boards, and the watch and car samples a run in Google's emulators. The
-# samples for Godot, Bevy, macroquad and Rhai are built and tested in their engines.
+# and e-paper examples a run in a simulator of their boards, the watch and car samples a run in Google's emulators, and
+# the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in their
+# engines.
 #
 # Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -447,6 +448,45 @@ jobs:
           path: |
             examples/installer/vm/out/*.png
             examples/installer/vm/out/*.log
+
+  # The sample for terminals in a real Kitty and xterm on a screen of no one's, in characters and in pixels, and over SSH:
+  # it's used with a mouse and keys, and the shell must be back as it was.
+  terminal:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/terminal
+      - name: Install the terminals, and what uses them
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y kitty xterm xvfb xdotool imagemagick python3-pil openssh-server fonts-dejavu-core \
+            libgl1-mesa-dri
+          sudo systemctl start ssh
+          mkdir -p ~/.ssh
+          ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+          chmod 700 ~ ~/.ssh
+          chmod 600 ~/.ssh/authorized_keys
+      - run: cargo test --locked && cargo build --locked
+        working-directory: examples/terminal
+      - name: Order some noodles
+        working-directory: examples/terminal
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1280x900x24" python3 check.py target/debug/noodles
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal
+          path: examples/terminal/target/check
 
   # The Game Boy Advance example's cartridge, played in the mGBA emulator with no window: every picture must be the one
   # its tests' pretend console shows, and on time.
@@ -918,8 +958,8 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, software, playdate, arm32, musl, library, installer, gba, esp32, epaper, pebble, package, ios,
-      wear, car, godot, engines]
+    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, pebble, package,
+      ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

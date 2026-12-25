@@ -27,6 +27,7 @@
 //!   screen.
 //! - `surface` (feature `surface`) draws it on the CPU into a window something else made, by its raw handle: an audio
 //!   plugin's, or one from another windowing library.
+//! - `terminal` (feature `terminal`) shows the page in a terminal: characters, or real pixels where it shows images.
 //!
 //! What writes the page is yours to choose too: markup and CSS, edits from Rust ([`Document::set_text`],
 //! [`Document::insert_template`] and the rest), or `im` (feature `im`), which builds it from Rust code every
@@ -106,6 +107,9 @@ pub use ruin_macros::css;
 
 #[cfg(any(feature = "window", feature = "window-software"))]
 pub mod window;
+
+#[cfg(all(feature = "terminal", any(unix, windows)))]
+pub mod terminal;
 
 #[cfg(feature = "im")]
 pub mod im;
