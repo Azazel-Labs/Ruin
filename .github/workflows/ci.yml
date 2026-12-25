@@ -45,6 +45,12 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      - name: Look for a merge's conflict markers
+        run: |
+          if git grep -nE '^(<{7}|\|{7}|>{7}) '; then
+            echo '::error::A merge left its conflict markers in these lines'
+            exit 1
+          fi
       - name: Keep Rust files under 1500 lines
         run: python3 scripts/long-files.py
       - name: Check portable benchmark source exports
