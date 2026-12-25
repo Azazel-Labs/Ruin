@@ -215,8 +215,16 @@ fn what_a_texture_takes() {
                 texture_binding_view_dimension: None,
             });
             let report = gpu.device.generate_allocator_report();
-            let taken = report.and_then(|r| r.allocations.iter().find(|a| a.name.contains("measured")).map(|a| a.size));
-            println!("{format:?} {side}x{side}: {} bytes of pixels, takes {taken:?}", side * side * texel);
+            let taken = report.and_then(|r| {
+                r.allocations
+                    .iter()
+                    .find(|a| a.name.contains("measured"))
+                    .map(|a| a.size)
+            });
+            println!(
+                "{format:?} {side}x{side}: {} bytes of pixels, takes {taken:?}",
+                side * side * texel
+            );
             drop(texture);
             gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         }
