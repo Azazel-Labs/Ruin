@@ -11,7 +11,8 @@ it fits most engines.
 Ruin's C API (`ruin.h`) splits the work like this:
 
 - **Ruin owns:** markup, style, layout, text, input, animation clocks, and the draw data: nine buffers of
-  records, a mask atlas, an image atlas, the sizes of the layer targets, and the list of passes and their items.
+  records, a mask atlas, an atlas of small images, a texture for each bigger picture, the sizes of the layer targets, and
+  the list of passes and their items.
 - **The engine owns:** every GPU object. Each frame it copies the writes Ruin lists into its buffers and
   textures, then draws the passes with Ruin's paint shader, in its own render passes, between its own.
 
@@ -36,6 +37,12 @@ There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description
    textures, but Vulkan, D3D12 and Metal don't. The atlas grows a layer at a time: when there are more layers of the
    size it had, copy the old texture's into the new one's first, as the core sends only what's new. A new size, or
    fewer layers, starts empty.
+
+   Only pictures of 64 texels or less a side share the image atlas. Any other has a texture of its own: free those
+   `ruin_core_texture_drops` names once the GPU is done with them, then make one for each of `ruin_core_texture_writes`, of
+   its size and format, and fill it with its pixels. Keep them by their ids. A write with a `key` is one of the engine's own
+   textures ([below](#engine-textures-as-images)). When the GPU reads BC1 to BC5 and BC7, say so with
+   `ruin_core_set_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
 2. **Copy.** Copy the buffer writes, the atlas writes (each into its `layer`) and the image writes, then call
    `ruin_core_clear_writes`.
    With frames in flight, the GPU may still be reading last frame's records, so stage the bytes and copy them on
@@ -79,7 +86,7 @@ through a function it declares and leaves undefined:
 |---|---|
 | `ruin_globals()` | the pass's `RuinGlobals`, 32 bytes at `globals_offset` in `RUIN_BUFFER_GLOBALS` |
 | `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)`, `ruin_cold(i)` | record `i` of the clip, stop, transform and cold buffers |
-| `ruin_atlas(p)`, `ruin_image(p, source)` | the red of the mask atlas at (`p.x`, `p.y & 4095`) in layer `p.y >> 12`, and texel `p` of the selected image texture; uniform bindings ignore `source` |
+| `ruin_atlas(p)`, `ruin_image(p, source)` | the red of the mask atlas at (`p.x`, `p.y & 4095`) in layer `p.y >> 12`, and texel `p` of the image atlas when `source` is 0, else of the picture the draw has bound. With a selector for each instance, `source` is what you wrote to it |
 | `ruin_layer(p, source)`, `ruin_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
 | `ruin_linear_blend()` | nothing: a constant that says whether the target blends in linear light. HLSL has it already, false unless `RUIN_LINEAR_BLEND` is defined as 1; WGSL bindings define it |
 
@@ -96,7 +103,7 @@ a pipeline of each with the same vertex function and bindings, and draw a pass i
 
 For optional mixed-image batching, resolve `ruin_core_image_sources` into a backend-owned table indexed by
 global instance index, use `ruin_core_pass_items_batched`, and write the selected image slot to the reserved
-flat `Varyings.tail.z` after the vertex math. External IMAGE instances select their host texture; other IMAGE
+flat `Varyings.tail.z` after the vertex math. IMAGE instances it lists select their picture's texture; other IMAGE
 instances and FIELD glyphs select the atlas. Enable the device's non-uniform sampled-image feature and annotate
 descriptor accesses accordingly. Keep the ordinary getter and a uniform shader variant as the fallback.
 
@@ -106,7 +113,7 @@ linear. Images, the atlases and engine textures stay sRGB-encoded behind non-sRG
 clear to is sRGB, so convert it.
 
 For images plus unmasked composites, use `ruin_core_pass_items_bindless` and resolve
-`ruin_core_texture_sources` instead. An entry with `pass == RUIN_NO_PASS` supplies an opaque image key;
+`ruin_core_texture_sources` instead. An entry with `pass == RUIN_NO_PASS` supplies a picture's texture id;
 otherwise resolve that pass's `target`, including late backdrop passes. LAYER, BLUR and HOST instances select
 that primary texture in `tail.z`. MASKED keeps the draw's layer slot and separate mask binding; FIELD always
 uses the image atlas. Annotate the layer accessor's non-uniform access too. Only contiguous global instance
@@ -142,6 +149,10 @@ ABI 22 makes the mask atlas a texture array that grows a layer at a time, so a p
 shapes and text: `ruin_core_atlas_layers`, `RuinAtlasWrite.layer`, `RuinAtlasStats.layers` and `max_layers`, and
 `ruin_atlas(p)` reads layer `p.y >> 12` (`RUIN_ATLAS_LAYER_ROWS` is 4096). A backend that kept a plain texture must bind
 an array, even while it has one layer.
+ABI 24 gives every picture bigger than an icon a texture of its own, freed when nothing draws it. A backend makes and frees them
+(`ruin_core_texture_writes`, `ruin_core_texture_drops`), and binds `RuinPassItem.texture`, now a `uint32_t` id rather than the
+engine's key, beside the image atlas (`RUIN_GROUP_PICTURE`) for a `RUIN_ITEM_IMAGE`; `ruin_image` reads it when `source` isn't 0. `RuinImageSource` and
+`RuinTextureSource` have the id too. `ruin_core_set_image_budget` replaces `ruin_core_set_image_atlas_budget`.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.
@@ -362,26 +373,36 @@ In Unreal, `URuinControlComponent` does all of it from an actor's meshes: [Contr
 
 `ruin_document_set_image_texture` associates an image address with a nonzero 64-bit host key and dimensions.
 Markup can use it in `<img src="engine://preview">`, backgrounds, sprite fragments and nine-slice borders.
-The render core emits `RUIN_ITEM_IMAGE` with that key and an instance range. Bind the named texture as the
-image texture (`ruin_image_texel`, group 0 binding 6 in wgpu), draw the range, then restore the image atlas.
+`ruin_core_texture_writes` gives the key with the id the core draws it by, as it does for any picture with a texture of
+its own, and `RUIN_ITEM_IMAGE` gives the id and an instance range. Bind the engine's texture itself, at the write's mip `level`, and draw the range.
 All existing image sampling, tinting, clipping, transforms and layer composition still apply.
 
 The host owns the texture and synchronizes writes before Ruin samples it. Supply a single-sample 2D texture
-of the declared size, premultiplied sRGB-encoded colors through a non-sRGB view; resolve MSAA first. Do not
+of the declared size; resolve MSAA first. Its colors are premultiplied and sRGB-encoded, read through a non-sRGB view, unless
+`ruin_document_set_image_texture_as` says otherwise: straight alpha (`RUIN_TEXTURE_STRAIGHT`), linear light, as an sRGB or a
+float format gives (`RUIN_TEXTURE_LINEAR`), alpha that means nothing, as in many render targets (`RUIN_TEXTURE_OPAQUE`), and
+how many mip levels it has, of which Ruin draws from the one nearest the size it's shown at. The shader converts, so nothing is copied. Do not
 sample the current render target. Contents can change each frame without a document update, atlas copy or
 GPU readback. Resize by replacing the image source and backend binding together. Missing keys must produce
 a backend diagnostic. Optional RGBA8 reference pixels support CPU rendering; otherwise CPU output is
-transparent. External images sample mip zero on both paths. Changes to an external image command and
+transparent. Changes to an external image command and
 structural splices involving external images rebuild GPU draw data; transform-only patches still work.
 
-Rust constructs `Image::external` or adds a key to a CPU reference with `Image::with_texture`. wgpu's
+Rust constructs `Image::external` or adds a key to a CPU reference with `Image::with_texture`, and says how its texels are
+read with `Image::with_texels`; `ruin::gpu::texture_image` makes the image a wgpu texture needs. wgpu's
 `Renderer::set_texture` binds the key and retains the texture handle; removing a binding restores the CPU
 reference. Lumina uses a key-to-bindless-slot map and demonstrates an animated render target inside markup.
 For a wgpu resize, register the new texture under a new key, replace the image source with that key and size,
 prepare the updated document, then remove the old binding. This keeps in-flight frames on their old texture.
-The Godot and Unreal adapters do not expose this registration yet; their ordinary image paths are unchanged.
-The C pass item is now 32 bytes and includes `uint64_t texture`: rebuild all C/C++ backends against `ruin.h`.
-The ABI version is 4 as of 0.97.0; 0.96.0 introduced this layout but mistakenly retained the old ABI number 3.
+
+The engine plugins do all of it, given a name and a texture:
+
+| | |
+|---|---|
+| Unreal | `SetImageTexture(Src, Texture)` on a view or widget: a `UTexture2D` or a render target |
+| Unity | `RuinOverlay.SetImageTexture(src, texture)`: any 2D `Texture`, a `RenderTexture` among them |
+| Godot | `set_image_texture(src, texture)`: any `Texture2D`, a `ViewportTexture` among them |
+| Bevy | `RuinPage::set_image(src, handle)`: a `Handle<Image>`, a camera's target among them |
 
 ## Gaps the Lumina port found
 

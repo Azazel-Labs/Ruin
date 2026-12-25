@@ -640,16 +640,19 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   names beside it, and a host gives its own with
   `Document::load_image(src, bytes)` or `set_image(src, image)`; one that fetches them in its own time asks
   `wanted_images` what the page names, and says which it couldn't have with `image_failed` (`wanted_animations` and
-  `animation_failed` do the same for Lottie files). The GPU keeps images in an atlas of their own,
-  held to a budget (`RenderCore::set_image_atlas_budget`, 64 MiB to begin with), made only once a page draws one.
+  `animation_failed` do the same for Lottie files). On the GPU, icons
+  (64 pixels or less a side) share a texture, and every other image has its own, of the mip level it's drawn at alone, freed when
+  the page no longer draws it. A few drawn lately are kept, within a budget (`RenderCore::set_image_budget`, 256 MiB to begin
+  with); a page that draws more than that at once has its biggest images at half their size. BC1 to BC5 and BC7 images stay
+  compressed there, when the GPU reads them.
   For game art, `src="sheet.png#xywh=32,0,16,16"` (pixels or `percent:`) draws one region of a sprite sheet, which
-  is loaded once and shares its atlas space with every other region of it. `image-tint: <color>` multiplies an
+  is loaded once and shares its texture with every other region of it. `image-tint: <color>` multiplies an
   image, a background image or a border image by a color (`currentColor` works). `border-image` and its longhands
   draw nine-slice frames from URL images or procedural gradients: the source is cut into corners, sides and a middle, and the sides and middle are
   stretched, repeated, rounded or spaced. Spacing keeps at most nine image commands even for large repeat
   counts, with equal gaps before, between and after whole tiles; a region too small for one tile stays empty.
   Engine textures can also be image sources: `Image::external` in Rust or `ruin_document_set_image_texture`
-  in C associates an address with a host texture key. wgpu and Lumina sample it directly, including render
+  in C associates an address with a host texture key. Every backend samples it in place, including render
   targets updated each frame, with optional CPU reference pixels. See [the engine contract](engines.md#engine-textures-as-images).
   Lumina batches compatible adjacent engine/atlas images and unmasked layer composites, retaining immutable
   texture-selector tables across draws; unchanged tables upload no selector bytes.
@@ -2395,8 +2398,8 @@ only after a present, so the page records frames as fast as the display shows th
 
 An engine with a renderer of its own (a console's, Unreal's, a custom one on Vulkan or D3D12) draws Ruin with
 `ruin::render`, the core under the wgpu renderer, with no GPU API attached. A `RenderCore` turns display lists
-into draw data and patches it as they change; a backend owns nine buffers, an atlas texture array, an image atlas texture
-and a texture per layer, and after each call copies what the core lists, then replays its passes with one pipeline:
+into draw data and patches it as they change; a backend owns nine buffers, an atlas texture array, an atlas texture of small
+images, a texture for each bigger one and a texture per layer, and after each call copies what the core lists, then replays its passes with one pipeline:
 
 ```rust
 let mut core = ruin::render::RenderCore::new(max_texture_size);
@@ -2409,6 +2412,8 @@ my_gpu.ensure_atlas(core.atlas_size(), core.atlas_layers()); // R8, an array of 
 for w in core.atlas_writes() { my_gpu.copy_to_atlas(w.layer, w.x, w.y, w.width, w.height, w.pixels); }
 if core.image_writes().next().is_some() { my_gpu.ensure_image_atlas(core.image_atlas_size()); } // RGBA8
 for w in core.image_writes() { my_gpu.copy_to_image_atlas(w.x, w.y, w.width, w.height, w.pixels); }
+for id in core.texture_drops() { my_gpu.free_picture(*id); } // once the GPU is done with it
+for w in core.texture_writes() { my_gpu.make_picture(w.id, w.width, w.height, w.format, &w.bytes()); } // or your own, by w.key
 for w in core.writes() { my_gpu.copy_to_buffer(w.buffer, w.offset, w.data); }
 core.clear_writes();
 for (i, pass) in core.passes().iter().enumerate().rev() {
@@ -2504,8 +2509,9 @@ for (;;) {
 `my_backend_draw` is yours, and it's short:
 
 1. Grow nine buffers to `ruin_core_capacity` and an R8 atlas texture array to `ruin_core_atlas_layers` layers of
-   `ruin_core_atlas_size`, copying the layers it had, and, once a page draws an image, an RGBA8 image atlas to
-   `ruin_core_image_atlas_size`.
+   `ruin_core_atlas_size`, copying the layers it had, and, once a page draws an icon, an RGBA8 image atlas to
+   `ruin_core_image_atlas_size`. Free the bigger pictures' textures in `ruin_core_texture_drops`, and make those in
+   `ruin_core_texture_writes`.
 2. Copy `ruin_core_atlas_writes`, `ruin_core_image_writes` and `ruin_core_writes`, then call
    `ruin_core_clear_writes`.
 3. Make a texture for each of `ruin_core_targets`.

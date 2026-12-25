@@ -460,10 +460,10 @@ findings and proposed improvements; no GPU speedup has been measured. The portab
 of Vulkan, Slang and descriptor-set layouts.
 
 **Already in place.** [RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang) reads instances, colors,
-clips, cold records, gradient stops, transforms and pass globals through device addresses. An 80-byte root block
-holds eight addresses and four texture heap indices; Lumina passes its address through push constants. Effects
-have a separate 16-byte root. The engine supplies texture slots for opaque image keys without copying those images
-into Ruin's atlas. The shared coverage and animation math comes from the generated HLSL, so the Vulkan host does
+clips, cold records, gradient stops, transforms and pass globals through device addresses. An 88-byte root block
+holds eight addresses and five texture heap indices; Lumina passes its address through push constants. Effects
+have a separate 16-byte root. Pictures bigger than icons have textures, and slots, of their own, and the engine supplies slots
+for its own textures, which are never copied. The shared coverage and animation math comes from the generated HLSL, so the Vulkan host does
 not maintain a second paint implementation. The shader accesses textures through the engine's descriptor heap;
 buffer addresses do not remove image descriptors. See the Vulkan guidance on
 [buffer device addresses](https://docs.vulkan.org/guide/latest/buffer_device_address.html) and
@@ -479,13 +479,13 @@ The self-test reports sample-specific counters, not GPU timing or a general perf
 
 **Mixed images and composites (implemented).** `Pass::image_batches` and the C API's `ruin_core_pass_items_batched`
 merge adjacent image/instance runs only when their global instance indices are contiguous. The portable records
-and ordinary pass stream are unchanged. `ruin_core_image_sources` supplies opaque keys and instance indices;
+and ordinary pass stream are unchanged. `ruin_core_image_sources` supplies pictures' texture ids and instance indices;
 Lumina resolves them into a backend-owned array of heap slots, defaulting other entries to the image atlas.
 The vertex wrapper passes the selector in the reserved flat `tail.z` varying; the shared `ruin_image(p, source)`
 accessor samples it with `NonUniformResourceIndex`. Distance-field glyphs still select the atlas.
 
 `Pass::texture_batches` and `ruin_core_pass_items_bindless` also merge unmasked layer composites into
-adjacent contiguous runs. `ruin_core_texture_sources` gives each external image's opaque key or composite's
+adjacent contiguous runs. `ruin_core_texture_sources` gives each picture's texture id or composite's
 source pass. Lumina resolves the source pass to its target heap slot, including late backdrop passes. The
 same flat selector reaches `ruin_layer(p, source)` for LAYER, BLUR and HOST instances; MASKED keeps its per-draw
 layer and separate mask texture. No second selector buffer, larger instance record or extra pass is needed.
@@ -517,8 +517,8 @@ on host slot rebinding or forced replacement. The new self-test also rebinds slo
 command list: both generations match independent unbatched output, and earlier draws keep their original
 image selection. CPU/GPU comparisons and the inspector overlay pass at both animation times.
 
-**The remaining costs are visible in the adapter.** Without batching, external images resolve an opaque key
-through `TextureSources` and replace the draw's `Images` slot. Composites with gaps in global instance order
+**The remaining costs are visible in the adapter.** Without batching, a picture with its own texture resolves its
+id through `Pictures` to the draw's `Picture` slot. Composites with gaps in global instance order
 and masked composites still draw separately. The shader fetches a cold record and follows clip and transform
 indices when the item needs them.
 These are offsets in directly addressed arrays, not descriptor lookups. Removing every index would enlarge
@@ -1820,6 +1820,17 @@ the budget the masks of big shapes give up room, those that can be drawn from th
 the resolution, and `RenderCore::left_out` says when something still didn't fit. `ruin::gpu`'s texture has two layers
 from the start on Metal, OpenGL and in browsers (8 MiB, not 4): wgpu makes a texture of one layer that isn't an array,
 which OpenGL can't view as one, and an Intel Mac runs out of graphics memory drawing with such views.
+
+**Pictures.** An image drawn at 64 texels or less a side, a tile among them, shares one RGBA8 texture with others like it, so a page's
+icons are one draw. Every other picture has a texture of its own, of the one mip level it's drawn at, bound beside the shared
+one, so text and icons go on in the same draw as a picture and only two different pictures cut it. 64 is where a texture stops costing much more than its
+texels: D3D12 gives the smallest one 64 KB, Vulkan on an Intel GPU 8 KB and Metal 16 KB, and an icon of 32 by 32 is
+4 KB. The core knows what draws each texture. One that nothing draws goes at the next change to the page, but for the last few drawn whose picture is still
+loaded, in case it comes back (a tab, a hover): a sixteenth of the budget at most. When the pictures on the page pass the budget, the biggest are drawn from a
+smaller mip level. A picture of BC blocks stays in them, in a texture of its own however small, as blocks can't share one with RGBA8;
+where the GPU doesn't read them it's decoded. An engine's texture is drawn from in place: at the mip level that fits, with straight alpha or
+linear light converted as the shader reads it, since a copy would cost as much as the texture each time it changes. Both go
+through `RenderCore::texture_writes`, so a backend has one path for the two.
 
 **Svg text.** Paint, not layout, sets svg text: a `text` element's characters, and its `tspan`s', with white space
 collapsed, are shaped by the page's text engine in segments, a new one at each `tspan` that sets `x`, `y`, `dx` or

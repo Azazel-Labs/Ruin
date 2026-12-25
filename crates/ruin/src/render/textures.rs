@@ -2,9 +2,8 @@
 //! from, and a host's render target is drawn from as it is, by the same path.
 //!
 //! An instance names the texture it reads in its cold record ([`Cold::tracks`], 0 for the shared image atlas, which
-//! stays bound beside it), so a
-//! picture is an instance like any other: it's patched, spliced, hidden and kept as the rest are. Only when a pass
-//! is drawn are its runs cut where the texture they need changes ([`PassItem::Textured`]).
+//! stays bound beside it), so a picture is an instance like any other: it's patched, spliced, hidden and kept as the
+//! rest are. Only when a pass is drawn are its runs cut where the texture they need changes ([`PassItem::Textured`]).
 //!
 //! A picture of GPU blocks (BC1 to BC7) keeps them on a GPU that reads them ([`RenderCore::set_blocks`]), and the shader
 //! does what decoding them would have.

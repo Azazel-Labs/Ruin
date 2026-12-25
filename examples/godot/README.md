@@ -113,11 +113,24 @@ Its methods read and change the page's elements, by `id`:
 - Focus and place: `focus_element`, `get_focused_element`, `activate_element`, `scroll_to_element`,
   `get_element_rect`, `get_element_at`.
 - What the page's markup reads and calls: `set_data`, `get_data`, `set_function` and `set_handler` ([below](#a-page-that-shows-the-games-values)).
+- The game's textures as pictures on the page: `set_image_texture` ([below](#the-games-textures-on-a-page)).
 - The page: `load_html` shows markup from a string, `reload` opens the page again, `is_page_loaded` and
   `get_diagnostics` say how it went.
 
 Those that change an element return whether the page has it. Godot's help (F1) has them all. See
 [demo.gd](project/demo.gd) for a game's side.
+
+### The game's textures on a page
+
+Any `Texture2D` can be a picture on the page, what a camera draws into a `SubViewport` among them:
+
+```gdscript
+set_image_texture("minimap", $MinimapViewport.get_texture())  # <img src="minimap">, or url(minimap) in the page's styles
+```
+
+The page draws from the texture itself, which is never copied, so what the camera draws shows each frame, with the page's
+corners, fits, masks and filters. Say `true` after it for a viewport whose background is transparent. It stays for the pages opened after
+this one, and `null` takes it back.
 
 ### A page that shows the game's values
 
