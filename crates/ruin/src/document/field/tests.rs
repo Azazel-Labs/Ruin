@@ -98,7 +98,7 @@ fn fields_show_values_and_placeholders() {
 
     let doc = Document::from_html(
         "check.html",
-        r#"<input type="date"><input type="checkbox"><input type="range">"#,
+        r#"<input type="color"><input type="date"><input type="submit"><input type="checkbox"><input type="range">"#,
     );
     let d = doc.diagnostics();
     assert_eq!(d.len(), 1, "{d:?}");

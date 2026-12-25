@@ -707,7 +707,7 @@ impl Document {
         let focusable = self.is_focusable(node);
         s.set(AccessStates::FOCUSABLE, focusable);
         s.set(AccessStates::FOCUSED, walk.focused == Some(node));
-        let disabled = self.attr(node, "disabled").is_some()
+        let disabled = self.is_disabled(node)
             || self.is_disabled_option(node)
             || std::iter::once(node).chain(self.tree.ancestors(node)).any(|a| {
                 self.attr(a, "aria-disabled")

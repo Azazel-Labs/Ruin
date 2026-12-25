@@ -165,17 +165,17 @@ impl Replaced {
             })
     }
 
-    /// Whether `node` is an `input` the user types into: neither a toggle nor a slider.
+    /// Whether `node` is an `input` the user types into: neither a toggle, a slider nor a button.
     fn is_text_input(&self, tree: &Tree, node: NodeId) -> bool {
-        let slider = || {
+        let other = || {
             let kind = self.type_attr.and_then(|a| tree.element(node)?.attr(a));
-            kind.is_some_and(|t| t.value.eq_ignore_ascii_case("range"))
+            kind.is_some_and(|t| t.value.eq_ignore_ascii_case("range") || is_button_type(&t.value))
         };
-        self.is_input(tree, node) && !self.is_toggle(tree, node) && !slider()
+        self.is_input(tree, node) && !self.is_toggle(tree, node) && !other()
     }
 
     /// The width a form control takes where its `width` is `auto`, as in browsers: a text field's 150px, a
-    /// textarea's 180px, a slider's 129px, a button's or a select's content. Like an `auto` width, it gives way
+    /// textarea's 180px, a slider's 129px, a button's, a file input's or a select's content. Like an `auto` width, it gives way
     /// where it would be stretched: in a column flex container or a grid (`item_stretches_auto_width`).
     /// A checkbox's or radio button's is its style's 13px, which it keeps.
     pub(crate) fn control_width(&self, tree: &Tree, node: NodeId) -> Option<crate::flow::Dimension> {
@@ -195,6 +195,8 @@ impl Replaced {
                 Some(crate::flow::Dimension::length(13.0))
             } else if kind.eq_ignore_ascii_case("range") {
                 Some(crate::flow::Dimension::length(129.0))
+            } else if is_button_type(kind) {
+                Some(crate::flow::Dimension::fit_content())
             } else {
                 Some(crate::flow::Dimension::length(150.0))
             }
@@ -1543,4 +1545,11 @@ fn ruby_align(style: &ComputedStyle) -> Option<crate::text::TextAlign> {
         (RubyAlign::SpaceBetween, _) => crate::text::TextAlign::SpaceBetween,
         (RubyAlign::SpaceAround, _) => crate::text::TextAlign::SpaceAround,
     })
+}
+
+/// Whether an `input` of this `type` is one a user presses, which is as wide as what it says.
+fn is_button_type(kind: &str) -> bool {
+    ["submit", "reset", "button", "image", "file"]
+        .iter()
+        .any(|t| kind.trim().eq_ignore_ascii_case(t))
 }

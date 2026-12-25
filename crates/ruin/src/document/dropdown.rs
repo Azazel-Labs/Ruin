@@ -203,7 +203,7 @@ impl Document {
         }
         if let Some(i) = self.select_index(node) {
             match name {
-                "disabled" if self.attr(node, "disabled").is_some() => self.close_select(i),
+                "disabled" if self.is_disabled(node) => self.close_select(i),
                 "multiple" | "size" => self.reshape_select(i),
                 _ => {}
             }
@@ -653,6 +653,22 @@ impl Document {
         Some(option.is_some_and(|o| self.choose(i, o)))
     }
 
+    /// Puts select `node` back to its options with `selected`. Returns whether that changed what's chosen.
+    pub(crate) fn reset_select(&mut self, node: NodeId) -> bool {
+        let Some(i) = self.select_index(node) else { return false };
+        let was = self.selects.list[i].picked.clone();
+        let picked = (self.options_of(node).into_iter())
+            .filter(|&o| self.attr(o, "selected").is_some())
+            .collect();
+        self.selects.list[i].picked = picked;
+        self.sync_select(i);
+        for &o in &was {
+            let on = self.selects.list[i].picked.contains(&o);
+            self.set_state(o, ElementState::CHECKED, on);
+        }
+        self.selects.list[i].picked != was
+    }
+
     /// The option select `node` has chosen (the first, when it's `multiple`); `None` when it has none or isn't a
     /// select.
     pub fn selected_option(&self, node: NodeId) -> Option<NodeId> {
@@ -755,7 +771,7 @@ impl Document {
             return None;
         }
         if let Some(i) = self.select_index(node) {
-            if self.attr(node, "disabled").is_some() {
+            if self.is_disabled(node) {
                 return Some(KeyOutcome::Ignored);
             }
             if self.selects.list[i].list {
@@ -794,7 +810,7 @@ impl Document {
     pub(crate) fn select_key(&mut self, user: User, node: NodeId, key: Key, shift: bool) -> Option<KeyOutcome> {
         let i = self.select_index(node)?;
         self.reset_select_search(user);
-        if self.attr(node, "disabled").is_some() {
+        if self.is_disabled(node) {
             return None;
         }
         if self.selects.list[i].list {

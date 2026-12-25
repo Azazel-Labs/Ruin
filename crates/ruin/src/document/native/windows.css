@@ -132,13 +132,13 @@
   }
   .native-choice label:has(:checked)::after { content: ""; position: absolute; left: calc(50% - 8px); bottom: 0; width: 16px; height: 3px; border-radius: 1.5px; background: var(--native-accent) }
 
-  button, select {
+  button, input:where([type="submit"], [type="reset"], [type="button"]), select {
     min-height: 32px; padding: 3px 11px 5px; border: 1px solid; border-color: var(--native-edge-top) var(--native-edge) var(--native-edge-bottom);
     border-radius: 4px; background: var(--native-control); background-clip: padding-box; color: var(--native-text); font-size: 0.875rem; line-height: 1.25rem;
   }
-  :is(button, select):hover { background: var(--native-hover) }
-  button:active { border-color: var(--native-edge); background: var(--native-pressed); color: var(--native-dim) }
-  :is(button, select):disabled { border-color: var(--native-edge); background: light-dark(rgb(249 249 249 / 0.3), rgb(255 255 255 / 0.043)); color: var(--native-off) }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"]), select):hover { background: var(--native-hover) }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"])):active { border-color: var(--native-edge); background: var(--native-pressed); color: var(--native-dim) }
+  :is(button, input:where([type="submit"], [type="reset"], [type="button"]), select):disabled { border-color: var(--native-edge); background: light-dark(rgb(249 249 249 / 0.3), rgb(255 255 255 / 0.043)); color: var(--native-off) }
   .native-primary {
     width: fit-content; margin: 24px 0 0; border: 1px solid; border-color: rgb(255 255 255 / 0.08) rgb(255 255 255 / 0.08) light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.14));
     background: var(--native-accent); background-clip: border-box; color: var(--native-on-accent);
@@ -147,17 +147,17 @@
   .native-primary:active { border-color: transparent; background: color-mix(in srgb, var(--native-accent) 80%, transparent); color: color-mix(in srgb, var(--native-on-accent) 70%, transparent) }
   .native-primary:disabled { border-color: transparent; background: light-dark(rgb(0 0 0 / 0.217), rgb(255 255 255 / 0.158)); color: light-dark(#ffffff, rgb(255 255 255 / 0.53)) }
 
-  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]), textarea {
     box-sizing: border-box; min-height: 32px; padding: 4px 10px 6px; border: 1px solid var(--native-edge); border-bottom-color: var(--native-strong); border-radius: 4px;
     background: var(--native-control); background-clip: padding-box; color: var(--native-text); font-size: 0.875rem; line-height: 1.25rem;
   }
-  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):hover { background: var(--native-hover) }
-  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]), textarea):hover { background: var(--native-hover) }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]), textarea):focus {
     padding-bottom: 5px; border-bottom: 2px solid var(--native-accent); outline: none; background: light-dark(#ffffff, rgb(30 30 30 / 0.7));
   }
   :is(input, textarea):disabled { color: var(--native-off) }
   :is(input, textarea)::placeholder { color: var(--native-dim) }
-  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) {
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"]) {
     flex: none; width: 220px; margin-left: auto; border: 1px solid var(--native-edge); border-bottom-color: var(--native-strong); background: var(--native-control); text-align: left;
   }
 

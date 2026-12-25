@@ -101,6 +101,14 @@ impl Document {
         out
     }
 
+    /// What text area `node` starts with.
+    pub(super) fn area_default(&self, node: NodeId) -> String {
+        self.tree
+            .children(node)
+            .find(|&c| self.tag_name(c) == Some("ruin-default"))
+            .map_or_else(String::new, |d| self.text_inside(d))
+    }
+
     /// Takes in `node` added under a text area, or its text changed: a change to the area's starting value, for
     /// the next update to take in. What the area makes in itself isn't one.
     pub(crate) fn area_content_changed(&mut self, node: NodeId) {

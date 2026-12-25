@@ -26,8 +26,10 @@ mod part;
 mod parts;
 pub use part::PartTest;
 pub use parts::PSEUDO_ELEMENTS;
+#[doc(hidden)]
+pub mod dates;
 mod forms;
-pub use forms::{FormAtoms, validity};
+pub use forms::{FormAtoms, disabled, validity};
 pub(crate) use logical::SubjectKey;
 mod element;
 pub(crate) use element::HIGHLIGHTS;
@@ -110,7 +112,7 @@ pub enum Pseudo {
     Invalid,
     UserValid,
     UserInvalid,
-    /// A number field with a `min` or `max`, or a slider, whose value is in its range (`:in-range`) or not
+    /// A number or date field with a `min` or `max`, or a slider, whose value is in its range (`:in-range`) or not
     /// (`:out-of-range`).
     InRange,
     OutOfRange,
@@ -1106,8 +1108,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::FocusVisible => n.state.contains(ElementState::FOCUS_VISIBLE),
             Pseudo::FocusWithin => n.state.contains(ElementState::FOCUS_WITHIN),
             Pseudo::By(state, users) => n.users.get(*state) & users != 0,
-            Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
-            Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
+            Pseudo::Disabled => forms::is_disabled(tree, node, e, &ma.forms),
+            Pseudo::Enabled => !forms::is_disabled(tree, node, e, &ma.forms),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
             Pseudo::Open => forms::open(n, e, &ma.forms),
             Pseudo::Modal => n.state.contains(ElementState::MODAL),

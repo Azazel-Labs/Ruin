@@ -389,6 +389,19 @@ impl Document {
             .find(|&n| self.tree.element(n).is_some_and(|e| e.tag == form))
     }
 
+    /// Puts checkbox, radio button or slider `node` back to what its attributes say. Returns whether that changed it.
+    pub(crate) fn reset_control(&mut self, node: NodeId) -> bool {
+        let Some(i) = self.control_index(node) else {
+            return false;
+        };
+        if self.controls.list[i].kind == Kind::Range {
+            let value = self.attr(node, "value").unwrap_or("").to_owned();
+            return self.set_control_value(i, &value);
+        }
+        let on = self.attr(node, "checked").is_some();
+        self.set_control_checked(i, on)
+    }
+
     /// Takes in a change to an attribute of a control.
     pub(crate) fn control_attr_changed(&mut self, node: NodeId, name: &str) {
         let Some(i) = self.control_index(node) else { return };
@@ -463,7 +476,7 @@ impl Document {
             None => self.label_target(node)?,
         };
         let i = self.control_index(target)?;
-        if self.attr(target, "disabled").is_some() {
+        if self.is_disabled(target) {
             return Some(KeyOutcome::Ignored);
         }
         // A user's toggle ends a checkbox's indeterminate state.
@@ -505,7 +518,7 @@ impl Document {
     /// group (focusing the radio button checked). `None` when the key isn't the control's.
     pub(crate) fn control_key(&mut self, node: NodeId, key: Key) -> Option<KeyOutcome> {
         let i = self.control_index(node)?;
-        if self.attr(node, "disabled").is_some() {
+        if self.is_disabled(node) {
             return None;
         }
         match self.controls.list[i].kind {
@@ -521,7 +534,7 @@ impl Document {
                     .into_iter()
                     .filter(|&j| {
                         let n = self.controls.list[j].node;
-                        j == i || (self.attr(n, "disabled").is_none() && self.is_focusable(n))
+                        j == i || (!self.is_disabled(n) && self.is_focusable(n))
                     })
                     .collect();
                 let at = group.iter().position(|&j| j == i)?;
@@ -562,7 +575,7 @@ impl Document {
         std::iter::once(node)
             .chain(self.tree.ancestors(node))
             .find(|&n| self.control_kind(n) == Some(Kind::Range))
-            .filter(|&n| self.attr(n, "disabled").is_none())
+            .filter(|&n| !self.is_disabled(n))
     }
 
     /// Moves slider `node` to where `user`'s pointer, at page point (`x`, `y`), is along its track. Returns whether

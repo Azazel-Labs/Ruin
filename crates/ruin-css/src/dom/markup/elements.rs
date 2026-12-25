@@ -49,6 +49,14 @@ pub const ELEMENTS: &[ElementSpec] = &[
         "dialog",
         "A box over the page, hidden until it's opened: with `open`, a `command=\"show-modal\"` button, or `Document::show_modal`, which keeps the user in it (`:modal`) and draws its `::backdrop` over the rest",
     ),
+    el(
+        "fieldset",
+        "A bordered block of controls; `disabled` disables all of them but those in its first `legend`",
+    ),
+    el(
+        "legend",
+        "What a fieldset is called: a block as wide as its text, inside the border",
+    ),
     el("address", "Block container, italic"),
     el("blockquote", "Block container, indented 40px each side"),
     el("figure", "Block container, indented 40px each side"),
@@ -187,7 +195,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     ),
     el(
         "input",
-        "Single-line text entry, edited by each user apart with their own caret and selection, from a physical keyboard or a built-in on-screen one (`value`, `placeholder`, `maxlength`, `type=\"password\"`); or a checkbox, radio button or slider (`type=\"checkbox\"`, `\"radio\"`, `\"range\"`, with `checked`, `name`, `min`, `max`, `step`)",
+        "Single-line text entry, edited by each user apart with their own caret and selection, from a physical keyboard or a built-in on-screen one (`value`, `placeholder`, `maxlength`, `type=\"password\"`); a date or time as text (`\"date\"`, `\"time\"`, `\"month\"`, `\"week\"`, `\"datetime-local\"`); a checkbox, radio button or slider (`type=\"checkbox\"`, `\"radio\"`, `\"range\"`, with `checked`, `name`, `min`, `max`, `step`); a button (`\"submit\"`, `\"reset\"`, `\"button\"`, `\"image\"`); files, which the app asks for (`\"file\"`, `Document::choose_files`); or nothing shown (`\"hidden\"`)",
     ),
     el(
         "select",

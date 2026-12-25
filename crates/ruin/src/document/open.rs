@@ -137,6 +137,7 @@ impl Document {
             navigation_focus: 0,
             domain: None,
             fields: Default::default(),
+            buttons: Default::default(),
             controls: Default::default(),
             definitions: Default::default(),
             selects: Default::default(),

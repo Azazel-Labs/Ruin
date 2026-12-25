@@ -69,12 +69,20 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Fewest characters a text field's value needs once the user edits it, or it's `:invalid` (an empty value is left to `required`)",
     ),
     (
+        "pattern",
+        "A regular expression that all of a text field's value has to match, or it's `:invalid` (an empty value is left to `required`)",
+    ),
+    (
+        "accept",
+        "The files a file input takes, which the app's file dialog reads: `image/*,.pdf`",
+    ),
+    (
         "min",
-        "Lowest value of a range input (0 when left out), or of a number field (`:out-of-range` below it)",
+        "Lowest value of a range input (0 when left out), or of a number or date field (`:out-of-range` below it)",
     ),
     (
         "max",
-        "Highest value of a range input (100 when left out, and never below `min`), or of a number field (`:out-of-range` above it)",
+        "Highest value of a range input (100 when left out, and never below `min`), or of a number or date field (`:out-of-range` above it)",
     ),
     (
         "step",
@@ -82,7 +90,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "for",
-        "The `id` of the checkbox or radio button a label activates; without it, the first one it holds",
+        "The `id` of the control a label is of; without it, the first one it holds. A click on the label checks it, presses it or puts the focus in it",
     ),
     (
         "placeholder",
