@@ -139,6 +139,12 @@ impl RecordView {
         }
     }
 
+    /// The page whose frames were recorded is another now: their element ids name nothing.
+    #[cfg(feature = "remote")]
+    pub(crate) fn page_gone(&mut self) {
+        self.opened = !self.recorder.frames().is_empty();
+    }
+
     /// Adds what the renderer did with the page's update `frame`, when it's one recorded.
     pub(crate) fn note_render(&mut self, page: &Document, frame: u64, note: RenderNote) {
         if self.opened {

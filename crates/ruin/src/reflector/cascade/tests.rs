@@ -120,18 +120,7 @@ fn large_reports_are_explicitly_bounded_only_in_the_panel() {
     let node = page.element_by_id("target").unwrap();
     let report = page.inspect_cascade(node, viewport()).unwrap();
     assert!(report.declarations.len() >= 250);
-    let text = describe(
-        &page,
-        &report,
-        &Request {
-            node: Some(node),
-            ancestors: false,
-            defaults: false,
-            refresh: 0,
-            property: String::new(),
-        },
-        None,
-    );
+    let (text, _) = cascade::text(&page, node, &CascadeAsk::default());
     assert!(text.contains("Showing 200 of 250 declarations"));
 }
 

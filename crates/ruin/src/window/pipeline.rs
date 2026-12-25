@@ -17,7 +17,7 @@ use crate::window::app::Textures;
 use crate::window::gfx::{Gfx, NewSurface, Surfaces, View};
 use crate::window::input::Input;
 use crate::window::software::change_of;
-use crate::window::{DELTAS, POLL, Page, RepaintHandle, system};
+use crate::window::{DELTAS, Page, RepaintHandle, system};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
 #[derive(Clone, Debug)]
@@ -84,6 +84,9 @@ pub(crate) struct Frame {
     /// The page's update this frame is, and the perf overlay over it.
     pub(crate) page_frame: Option<u64>,
     pub(crate) perf: crate::window::overlay::OverlayFrame,
+    /// A viewer on another device is to be told what the renderer did with the frame.
+    #[cfg(feature = "remote")]
+    pub(crate) watched: bool,
     #[cfg(feature = "inspector")]
     pub(crate) inspector: crate::window::inspector::InspectorFrame,
     /// What the page wants of a host with no window to ask it of.
@@ -99,6 +102,10 @@ impl Frame {
     fn is_watched(&self) -> bool {
         #[cfg(feature = "inspector")]
         if self.inspector.visible {
+            return true;
+        }
+        #[cfg(feature = "remote")]
+        if self.watched {
             return true;
         }
         self.perf.visible
@@ -576,7 +583,7 @@ pub(crate) fn page_thread(
         if Instant::now() >= next_poll {
             page.poll_files();
             page.tell_file_drag(false);
-            next_poll = Instant::now() + POLL;
+            next_poll = Instant::now() + page.poll_every();
         }
         if !page.needs_frame() {
             #[cfg(all(target_os = "ios", feature = "window"))]
@@ -606,6 +613,11 @@ pub(crate) fn page_thread(
             page.doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
         }
         page.doc.record_delta(&damage, page.scale, &mut frame.delta);
+        #[cfg(feature = "remote")]
+        {
+            page.record_remote(damage != Damage::None);
+            frame.watched = page.remote_watches();
+        }
         page.record_perf(&mut frame.perf);
         frame.page_frame = page.doc.frame_history().last().map(|r| r.frame);
         #[cfg(feature = "inspector")]

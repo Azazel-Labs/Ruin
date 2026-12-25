@@ -85,6 +85,8 @@ window (`--inspector-in-page` starts it there) and **Window** sends it back out.
 Float) to float it over the page, moved by its bar and sized from any edge; Dock puts it back on the right edge.
 The `ruin` command has the inspector when it's installed with the `inspector` feature, as above; `cli` alone leaves
 it out.
+A page that runs in another program, or on another device, is inspected from a window of its own with
+`ruin inspect` ([how](inspector.md#a-page-on-another-device), feature `remote`).
 Embedded Rust window apps opt in with `ruin` features `window,inspector`; shipping builds can leave it out.
 C hosts build `ruin-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](engines.md#development-inspector).

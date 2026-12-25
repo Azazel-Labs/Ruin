@@ -43,6 +43,8 @@ impl Page {
         profiling::scope!("ruin check files");
         #[cfg(feature = "script")]
         self.poll_scripts();
+        #[cfg(feature = "remote")]
+        self.poll_remote();
         if self.watched.is_empty() {
             return;
         }

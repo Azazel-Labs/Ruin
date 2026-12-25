@@ -22,7 +22,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
     panel.sync(&mut overlay, &page, true, 0.0);
-    assert!(panel.reflector.motion.capture.is_none());
+    assert!(panel.reflector.motion.motion.capture.is_none());
     toggle(&mut overlay);
     panel.sync(&mut overlay, &page, false, 0.0);
     assert!(
@@ -63,12 +63,13 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
     assert!(!panel.reflector.motion.text.peek().contains("opacity:.7"));
     toggle(&mut overlay);
     panel.sync(&mut overlay, &page, false, 0.0);
-    assert!(panel.reflector.motion.capture.is_none());
+    assert!(panel.reflector.motion.motion.capture.is_none());
     toggle(&mut overlay);
     panel.sync(&mut overlay, &page, false, 0.0);
     assert!(
         panel
             .reflector
+            .motion
             .motion
             .capture
             .as_ref()
@@ -83,6 +84,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
         panel
             .reflector
             .motion
+            .motion
             .capture
             .as_ref()
             .unwrap()
@@ -90,7 +92,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
     );
     panel.select(None);
     panel.sync(&mut overlay, &page, false, 0.0);
-    assert!(panel.reflector.motion.capture.is_none());
+    assert!(panel.reflector.motion.motion.capture.is_none());
 }
 
 #[test]
@@ -251,7 +253,7 @@ fn motion_is_lazy_and_refreshes_on_clock_only_frames() {
 #[test]
 fn debug_values_are_bounded_while_formatting() {
     let large = vec!["é"; 100_000];
-    let shown = value(&large);
+    let shown = crate::outline::motion::value(&large);
     assert_eq!(shown.chars().count(), 181);
     assert!(shown.ends_with('…'));
 }
