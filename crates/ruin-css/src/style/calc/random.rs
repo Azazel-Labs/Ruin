@@ -19,6 +19,8 @@ pub(crate) struct Key {
     /// Each property has its own (`property-scoped`), and each `random()` in it (`property-index-scoped`, `auto`).
     property: bool,
     index: bool,
+    /// What a browser writes in place of those two in a value it computed (`ua-width-1`), as a page made from one has.
+    computed: Option<String>,
     /// The author's own, from 0 to 1 (`fixed 0.5`).
     fixed: Option<f32>,
 }
@@ -28,6 +30,7 @@ const AUTO: Key = Key {
     element: true,
     property: true,
     index: true,
+    computed: None,
     fixed: None,
 };
 
@@ -67,7 +70,10 @@ impl Key {
             } else if name_eq(w, "property-scoped") || name_eq(w, "property-index-scoped") {
                 key.property = true;
                 key.index = name_eq(w, "property-index-scoped");
-                (!was.property).then_some(())?;
+                (!was.property && was.computed.is_none()).then_some(())?;
+            } else if w.get(..3).is_some_and(|start| start.eq_ignore_ascii_case("ua-")) {
+                key.computed = Some(w.to_owned());
+                (!was.property && was.computed.is_none()).then_some(())?;
             } else {
                 return None;
             }
@@ -84,6 +90,10 @@ impl Key {
         }
         let mut h = hash(self.name.as_deref().unwrap_or_default());
         for (on, part) in [
+            (
+                self.computed.is_some(),
+                hash(self.computed.as_deref().unwrap_or_default()),
+            ),
             (self.property, at.property),
             (self.index, u64::from(at.index) + 1),
             (self.element, at.element),
@@ -257,6 +267,8 @@ mod tests {
         );
         assert_ne!(base("auto", "width", 1), base("auto", "width", 2));
         assert_ne!(base("auto", "width", 1), base("auto", "height", 1));
+        assert_eq!(base("ua-a", "width", 1), base("ua-a", "height", 2));
+        assert_ne!(base("ua-a", "width", 1), base("ua-b", "width", 1));
         assert_eq!(base("fixed 0.25", "width", 1), 0.25);
         assert!(base("fixed 1", "width", 1) < 1.0);
         for wrong in [
@@ -265,7 +277,8 @@ mod tests {
             "fixed 0.5 --a",
             "auto --a",
             "--a --b",
-            "ua-a",
+            "ua-a ua-b",
+            "ua-a property-scoped",
             "element-scoped 1",
         ] {
             assert_eq!(Key::parse(&tokenize(wrong)), None, "{wrong}");
