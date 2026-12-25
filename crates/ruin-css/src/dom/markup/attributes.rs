@@ -555,6 +555,27 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "aria-setsize",
         "How many items its set has, when not all of it is on the page",
     ),
+    (
+        "aria-rowcount",
+        "How many rows a table or grid has, when not all are on the page (`-1` for not known)",
+    ),
+    (
+        "aria-colcount",
+        "How many columns a table or grid has, when not all are on the page (`-1` for not known)",
+    ),
+    (
+        "aria-rowindex",
+        "The row this is, counting from 1; the rows after it count on",
+    ),
+    (
+        "aria-colindex",
+        "The column this is, counting from 1; the cells after it count on",
+    ),
+    ("aria-rowspan", "How many rows a cell that isn't a `td` or `th` covers"),
+    (
+        "aria-colspan",
+        "How many columns a cell that isn't a `td` or `th` covers",
+    ),
     ("aria-controls", "The `id`s of the elements this one changes"),
     (
         "aria-activedescendant",
@@ -571,14 +592,8 @@ pub const PLANNED_ARIA: &[&str] = &[
     "aria-flowto",
     "aria-details",
     "aria-errormessage",
-    "aria-colcount",
-    "aria-colindex",
     "aria-colindextext",
-    "aria-colspan",
-    "aria-rowcount",
-    "aria-rowindex",
     "aria-rowindextext",
-    "aria-rowspan",
     "aria-sort",
     "aria-autocomplete",
     "aria-multiline",

@@ -1,0 +1,2 @@
+- A screen reader no longer hears an element that is itself `hidden` or `display: none`.
+- A table with `role="none"` takes its rows and cells out of the accessibility tree, and leaves what's in them.
