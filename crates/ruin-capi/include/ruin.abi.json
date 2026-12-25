@@ -4936,6 +4936,30 @@
      "docs": "The marker of an element's generated after list item."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_SCROLL_MARKER_GROUP",
+     "type": "u32",
+     "value": 6,
+     "docs": "A scroll container's `::scroll-marker-group`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_SCROLL_MARKER",
+     "type": "u32",
+     "value": 7,
+     "docs": "The element's `::scroll-marker`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START",
+     "type": "u32",
+     "value": 12,
+     "docs": "A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end."
+    },
+    {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START", "type": "u32", "value": 13, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END", "type": "u32", "value": 14, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END", "type": "u32", "value": 15, "docs": ""},
+    {
      "kind": "struct",
      "name": "RuinAnimationEvent",
      "docs": "Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and\n`animationcancel`.",
@@ -5168,7 +5192,13 @@
       "RUIN_PSEUDO_AFTER",
       "RUIN_PSEUDO_MARKER",
       "RUIN_PSEUDO_BEFORE_MARKER",
-      "RUIN_PSEUDO_AFTER_MARKER"
+      "RUIN_PSEUDO_AFTER_MARKER",
+      "RUIN_PSEUDO_SCROLL_MARKER_GROUP",
+      "RUIN_PSEUDO_SCROLL_MARKER",
+      "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START",
+      "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START",
+      "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END",
+      "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END"
      ]
     }
    ]

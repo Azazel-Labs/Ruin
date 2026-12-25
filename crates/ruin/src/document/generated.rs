@@ -153,6 +153,7 @@ impl Sync<'_, '_> {
                 && let Some(old) = styles.get(n)
                 && old != style
                 && (old.transitions.is_some() || style.transitions.is_some())
+                && !tree.is_new_part(n)
             {
                 let from = AnimatedValues::of(old);
                 styles.transition_from.push((n, from));

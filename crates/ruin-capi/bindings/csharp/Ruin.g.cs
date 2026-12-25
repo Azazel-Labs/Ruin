@@ -5971,6 +5971,27 @@ namespace Ruin
         public const uint RUIN_PSEUDO_AFTER_MARKER = 5;
 
         /// <summary>
+        /// A scroll container's `::scroll-marker-group`.
+        /// </summary>
+        public const uint RUIN_PSEUDO_SCROLL_MARKER_GROUP = 6;
+
+        /// <summary>
+        /// The element's `::scroll-marker`.
+        /// </summary>
+        public const uint RUIN_PSEUDO_SCROLL_MARKER = 7;
+
+        /// <summary>
+        /// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+        /// </summary>
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START = 12;
+
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START = 13;
+
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END = 14;
+
+        public const uint RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 15;
+
+        /// <summary>
         /// Turns the event log on or off. Turning it off drops what's logged.
         ///
         /// Safety:

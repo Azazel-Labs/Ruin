@@ -105,6 +105,7 @@ impl Document {
             }
             damage = self.joined(damage, Self::update_pass, viewport);
         }
+        self.tree.parts_shown();
         if self.sync_deferred_focus() | self.sync_navigation_focus() {
             damage = self.joined(damage, Self::update_pass, viewport);
         }

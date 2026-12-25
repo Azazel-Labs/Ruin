@@ -2927,6 +2927,21 @@ bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransit
 // The marker of an element's generated after list item.
 #define RUIN_PSEUDO_AFTER_MARKER 5u
 
+// A scroll container's `::scroll-marker-group`.
+#define RUIN_PSEUDO_SCROLL_MARKER_GROUP 6u
+
+// The element's `::scroll-marker`.
+#define RUIN_PSEUDO_SCROLL_MARKER 7u
+
+// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+#define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START 12u
+
+#define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START 13u
+
+#define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END 14u
+
+#define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END 15u
+
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.
 typedef struct RuinAnimationEvent {

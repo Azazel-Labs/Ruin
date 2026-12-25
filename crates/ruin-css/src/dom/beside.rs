@@ -69,6 +69,8 @@ pub(super) struct Parts {
     origin: FastMap<NodeId, NodeId>,
     /// Elements' markers.
     markers: FastMap<NodeId, NodeId>,
+    /// Those made since the last frame, which nothing has shown yet.
+    new: Vec<NodeId>,
 }
 
 impl Tree {
@@ -149,6 +151,7 @@ impl Tree {
         assert!(to.is_none(), "the box's slot is taken");
         *to = Some(part);
         self.parts.origin.insert(part, node);
+        self.parts.new.push(part);
         let parent = self.node(node).parent();
         self.node_mut(part).parent = parent;
         if let Some(p) = parent {
@@ -160,6 +163,18 @@ impl Tree {
     pub fn set_scroll_marker(&mut self, node: NodeId, marker: NodeId) {
         self.parts.markers.insert(node, marker);
         self.parts.origin.insert(marker, node);
+        self.parts.new.push(marker);
+    }
+
+    /// Whether `node` is a scroll button, marker or group that no frame has shown yet: it's made, then styled for how
+    /// far its scroll container is scrolled, which is how it first looks rather than a change.
+    pub fn is_new_part(&self, node: NodeId) -> bool {
+        self.parts.new.contains(&node)
+    }
+
+    /// Notes that a frame shows every scroll button, marker and group there is.
+    pub fn parts_shown(&mut self) {
+        self.parts.new.clear();
     }
 
     /// Takes a box beside a scroll container out of the tree. Returns whether `id` was one.
