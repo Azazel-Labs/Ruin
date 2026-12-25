@@ -12,6 +12,8 @@ use super::trace::{between, contours, crossing, cut, dense, long, simplify, stre
 /// What kind of road it is, the smallest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
+    /// A park's: walked, not driven.
+    Path,
     Lane,
     Street,
     Avenue,
@@ -23,6 +25,7 @@ impl Class {
     /// How wide it is.
     pub fn width(self) -> f32 {
         match self {
+            Class::Path => 0.42,
             Class::Lane => 0.62,
             Class::Street => 0.9,
             Class::Avenue => 1.3,
@@ -34,6 +37,7 @@ impl Class {
     /// How fast it's driven, in units a second: a unit is ten meters.
     pub fn speed(self) -> f32 {
         match self {
+            Class::Path => 0.15,
             Class::Lane => 0.8,
             Class::Street => 1.1,
             Class::Avenue => 1.5,
@@ -96,6 +100,7 @@ fn ground_of(i: usize) -> Vec<P> {
 fn named(k: usize, class: Class) -> String {
     let word = WORDS[(k * 29 + 11) % WORDS.len()];
     let kinds: &[&str] = match class {
+        Class::Path => &["Walk"],
         Class::Lane => &["Lane", "Close", "Row"],
         Class::Street => &["Street", "Street", "Place"],
         Class::Avenue => &["Avenue", "Boulevard"],

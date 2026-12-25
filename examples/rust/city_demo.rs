@@ -9,7 +9,7 @@
 
 use ruin::document::{Document, EventCursor, EventKind, FocusFrom, Key, PadButton, User};
 use ruin::dom::NodeId;
-use ruin::view3d::{Color, Draw3d, LineCap, LineJoin, Stroke, Vec3};
+use ruin::view3d::{Color, Draw3d, Length, LineCap, LineJoin, Stroke, Vec3};
 
 #[path = "city_demo/built.rs"]
 mod built;
@@ -62,6 +62,7 @@ const ROUTE_EDGE: u32 = 0x5b1f10;
 /// Where the player's going.
 struct Trip {
     place: Option<usize>,
+    /// Where it was put, which may be off the road the route ends on.
     at: P,
     name: String,
     route: Route,
@@ -265,7 +266,7 @@ impl CityDemo {
 
     /// Finds the way to `at`, a place's or a spot on the map.
     fn set_waypoint(&mut self, doc: &mut Document, at: P, place: Option<usize>) {
-        let Some((to, on, off)) = self.nav.snap(&self.world.roads, at, Class::Main) else {
+        let Some((to, _, off)) = self.nav.snap(&self.world.roads, at, Class::Main) else {
             return;
         };
         let way = self.world.roads.edges[to.edge as usize].way;
@@ -290,7 +291,7 @@ impl CityDemo {
         }
         self.trip = Some(Trip {
             place,
-            at: if place.is_some() { at } else { on },
+            at,
             name,
             laid: self.world.laid(&route),
             route,
@@ -664,7 +665,7 @@ impl CityDemo {
         let end = lerp(t.done, total, 1.0 - (1.0 - shown).powi(3));
         // Far off, only the points that show.
         let gap = look.far * 0.0035;
-        let lift = 0.24 + look.far * 0.0008;
+        let lift = 0.3 + look.far * 0.0008;
         let mut line: Vec<Vec3> = Vec::new();
         let mut last = f32::NEG_INFINITY;
         let from = [self.car.at[0], self.car.high, self.car.at[1]];
@@ -692,6 +693,22 @@ impl CityDemo {
         d.no_fill();
         d.stroke(stroke(8.0, 1.15, ROUTE_EDGE)).polyline(&line);
         d.stroke(stroke(5.0, 0.8, ROUTE)).polyline(&line);
+        // The rest of the way is on foot.
+        if shown >= 1.0
+            && let Some((end, _)) = t.laid.last()
+        {
+            let up = |p: P, h: f32| [p[0], h * look.rise.max(0.02) + lift, p[1]];
+            let from = [end[0], end[2]];
+            let n = (dist(from, t.at) / 1.5).ceil().clamp(1.0, 60.0) as usize;
+            let walk: Vec<Vec3> = (0..=n)
+                .map(|i| {
+                    let p = [0, 1].map(|k| lerp(from[k], t.at[k], i as f32 / n as f32));
+                    up(p, self.world.land.height(p).max(0.0))
+                })
+                .collect();
+            let dots = stroke(4.0, 0.3, ROUTE).dash(Length::Px(0.5), Length::Px(8.0));
+            d.stroke(dots).polyline(&walk);
+        }
         d.no_stroke();
     }
 
@@ -699,7 +716,7 @@ impl CityDemo {
     fn draw_car(&self, d: &mut Draw3d<'_>) {
         let c = &self.car;
         let (w, r) = (c.way, [-c.way[1], c.way[0]]);
-        let y = c.high * self.look.rise + 0.12;
+        let y = c.high * self.look.rise + 0.22;
         let mut part = |ahead: f32, side: f32, up: f32, size: Vec3, taper: f32, color: u32| {
             let at = [
                 c.at[0] + w[0] * ahead + r[0] * side,
