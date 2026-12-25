@@ -6904,6 +6904,20 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_take_touch_tick",
+     "docs": "Whether a finger pressed a touch control since this was last asked: a button, a d-pad's direction, or a stick far\nenough up to lock. For the phone's motor to tick then.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_touch_away",
+     "docs": "Whether the players left the touch controls for a gamepad or the keyboard, by the input the page got or what the\nhost said (ruin_document_set_playing_with): the page's root matches `:state(touch-away)`, and `ruin:touch` doesn't\nshow the controls, until a finger touches the page again.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_set_touch_editing",
      "docs": "Lets the players move and resize the touch controls that have an `id`, or stops it: while it's on, a finger drags a\ncontrol, a second one resizes it, and none of them plays.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [

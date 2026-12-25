@@ -1176,6 +1176,8 @@ function answer(r) {
   if (r.gesture && !r.taken) inputStatus = `pinch ×${r.gesture.scale.toFixed(2)} (the host's to zoom by)`;
   if (r.dropped) inputStatus += ": " + r.dropped.map((i) => i.name || i.value || i.type).join(", ");
   dragTaken = r.taken;
+  // A touch control was pressed. Safari has no way to a phone's motor.
+  if (r.tick) navigator.vibrate?.(8);
   if (r.copied != null) {
     copied = r.copied;
     // From a worker the answer comes after the browser's copy event: the text goes on the clipboard from here.

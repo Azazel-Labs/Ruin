@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{EventKind, TouchPadChange, Viewport};
+use crate::document::{EventKind, FocusFrom, TouchPadChange, Viewport};
 use crate::layout::Rect;
 
 const P1: User = User::FIRST;
@@ -665,4 +665,195 @@ fn the_look_marks_what_can_be_moved() {
     doc.set_touch_editing(false);
     doc.update(viewport());
     assert_eq!(doc.current().unwrap().display_list, before);
+}
+
+const RUN: &str = r#"<div id="s" class="field" touch-control="left-stick" touch-origin="floating" touch-lock></div>"#;
+
+#[test]
+fn a_curve_makes_a_stick_finer_near_its_middle() {
+    let mut doc =
+        game(r#"<div id="s" class="stick" touch-control="left-stick" touch-dead-zone="0" touch-curve="2"></div>"#);
+    down(&mut doc, 1, 100.0, 300.0);
+    to(&mut doc, 1, 125.0, 300.0);
+    assert!(near(left(&doc), (0.25, 0.0)), "{:?}", left(&doc));
+    to(&mut doc, 1, 150.0, 300.0);
+    assert!(near(left(&doc), (1.0, 0.0)), "it still goes all the way");
+}
+
+#[test]
+fn a_run_locks_past_the_top_and_a_thumb_takes_it_back() {
+    let mut doc = game(RUN);
+    let s = id(&doc, "s");
+    down(&mut doc, 1, 200.0, 300.0);
+    to(&mut doc, 1, 205.0, 240.0);
+    assert!(doc.has_custom_state(s, "full") && !doc.has_custom_state(s, "lock"));
+    to(&mut doc, 1, 210.0, 210.0);
+    assert!(doc.has_custom_state(s, "lock"));
+    up(&mut doc, 1, 210.0, 210.0);
+    assert_eq!(left(&doc), (0.0, -1.0), "straight on, though the thumb is gone");
+    assert!(doc.has_custom_state(s, "locked") && !doc.has_custom_state(s, "lock"));
+    assert!(active(&doc, "s"));
+    doc.set_time(1.0);
+    doc.update(viewport());
+    assert_eq!(left(&doc), (0.0, -1.0));
+    // Another finger is no news to it, and one on the stick is.
+    down(&mut doc, 2, 600.0, 100.0);
+    assert_eq!(left(&doc), (0.0, -1.0));
+    down(&mut doc, 1, 200.0, 300.0);
+    assert_eq!(left(&doc), (0.0, 0.0));
+    assert!(!doc.has_custom_state(s, "locked"));
+    up(&mut doc, 1, 200.0, 300.0);
+    assert!(!active(&doc, "s"));
+
+    // Sideways, or not far enough, it lets go as ever.
+    for (x, y) in [(300.0, 300.0), (200.0, 230.0)] {
+        down(&mut doc, 1, 200.0, 300.0);
+        to(&mut doc, 1, x, y);
+        up(&mut doc, 1, x, y);
+        assert_eq!(left(&doc), (0.0, 0.0), "{x} {y}");
+    }
+}
+
+#[test]
+fn a_locked_run_ends_when_its_stick_is_hidden_or_the_window_loses_its_input() {
+    let mut doc = game(RUN);
+    let lock = |doc: &mut Document| {
+        down(doc, 1, 200.0, 300.0);
+        to(doc, 1, 200.0, 200.0);
+        up(doc, 1, 200.0, 200.0);
+        assert_eq!(left(doc), (0.0, -1.0));
+    };
+    lock(&mut doc);
+    let s = id(&doc, "s");
+    doc.set_attr(s, "style", Some("visibility: hidden"));
+    doc.update(viewport());
+    assert_eq!(left(&doc), (0.0, 0.0));
+    doc.set_attr(s, "style", Some("visibility: visible"));
+    doc.update(viewport());
+    lock(&mut doc);
+    doc.input(P1, Input::Blur);
+    assert_eq!(left(&doc), (0.0, 0.0));
+}
+
+fn away(doc: &Document) -> bool {
+    let root = doc.tree().children(doc.tree().root()).next().unwrap();
+    assert_eq!(doc.touch_away(), doc.has_custom_state(root, "touch-away"));
+    doc.touch_away()
+}
+
+fn pad(doc: &mut Document, by: User, button: PadButton) {
+    for down in [true, false] {
+        doc.input(by, Input::Pad { button, down });
+    }
+}
+
+#[test]
+fn the_controls_are_put_away_for_a_gamepad_or_keys_and_a_finger_brings_them_back() {
+    let mut doc = game(r#"<div id="s" class="stick" touch-control="left-stick"></div><input id="ui">"#);
+    let key = |doc: &mut Document, key: &str| {
+        doc.input(P1, Input::Key(crate::document::KeyEvent::down(key, "")));
+    };
+    assert!(!away(&doc), "nobody did anything yet");
+    pad(&mut doc, P1, PadButton::South);
+    assert!(away(&doc));
+    // Unseen, it still works.
+    down(&mut doc, 1, 100.0, 300.0);
+    to(&mut doc, 1, 150.0, 300.0);
+    assert!(!away(&doc));
+    assert!(near(left(&doc), (1.0, 0.0)));
+    pad(&mut doc, P1, PadButton::East);
+    assert!(!away(&doc), "a thumb is on them");
+    up(&mut doc, 1, 150.0, 300.0);
+
+    for k in ["AudioVolumeUp", "BrowserBack"] {
+        key(&mut doc, k);
+        assert!(!away(&doc), "{k} is the phone's own");
+    }
+    doc.input(P1, Input::PointerMove(Pointer::mouse(10.0, 10.0)));
+    doc.input(P1, Input::PointerMove(Pointer::mouse(90.0, 10.0)));
+    assert!(!away(&doc), "a mouse works them");
+    let ui = id(&doc, "ui");
+    doc.focus(P1, Some(ui), FocusFrom::Pointer);
+    key(&mut doc, "a");
+    assert!(!away(&doc), "typed on the phone's keyboard");
+    doc.focus(P1, None, FocusFrom::Pointer);
+    key(&mut doc, "w");
+    assert!(away(&doc));
+
+    // Two on a tablet: one of them plays by touch.
+    down(&mut doc, 1, 700.0, 10.0);
+    up(&mut doc, 1, 700.0, 10.0);
+    pad(&mut doc, User::new(2).unwrap(), PadButton::South);
+    assert!(!away(&doc));
+}
+
+#[test]
+fn a_gamepad_with_the_touch_controls_in_it_puts_nothing_away() {
+    let mut doc = game(&format!(
+        r#"{RUN}<div id="b" class="round" style="left: 600px" touch-control="south" touch-toggle></div>"#
+    ));
+    down(&mut doc, 1, 200.0, 300.0);
+    to(&mut doc, 1, 200.0, 200.0);
+    up(&mut doc, 1, 200.0, 200.0);
+    down(&mut doc, 1, 630.0, 30.0);
+    up(&mut doc, 1, 630.0, 30.0);
+    let (axis, value) = (PadAxis::LeftY, -1.0);
+    doc.input(P1, Input::Axis { axis, value });
+    let (button, down) = (PadButton::South, true);
+    doc.input(P1, Input::Pad { button, down });
+    assert!(!away(&doc));
+    assert_eq!(doc.playing_with(P1), None, "nor shows a gamepad's buttons");
+    // A real one does, and what nobody sees lets go.
+    pad(&mut doc, P1, PadButton::East);
+    assert!(away(&doc));
+    assert_eq!(doc.touch_pad(P1), TouchPad::default());
+}
+
+#[test]
+fn controls_that_come_while_a_gamepad_is_played_are_put_away() {
+    let mut doc = game("");
+    pad(&mut doc, P1, PadButton::South);
+    let body = doc.body().unwrap();
+    let html = r#"<div id="s" class="stick" touch-control="left-stick"></div>"#;
+    doc.insert_html(body, None, html).unwrap();
+    doc.use_touch_style();
+    doc.set_time(1.0);
+    doc.update(viewport());
+    assert!(away(&doc));
+    let opacity = |doc: &Document| {
+        let (frame, _) = doc.current.as_ref().unwrap();
+        frame.styles.get(id(doc, "s")).unwrap().opacity
+    };
+    assert_eq!(opacity(&doc), 0.0);
+    down(&mut doc, 1, 100.0, 300.0);
+    doc.update(viewport());
+    assert_eq!(opacity(&doc), 1.0, "at once");
+}
+
+#[test]
+fn each_press_is_one_tick_of_the_motor() {
+    let mut doc = game(&format!(
+        r#"{RUN}<div id="b" class="round" style="left: 600px" touch-control="south east"></div>
+        <div id="own" class="round" style="left: 700px" touch-control="button"></div>
+        <div id="d" class="stick" style="left: 600px" touch-control="dpad"></div>"#
+    ));
+    let ticks = |doc: &mut Document, x: f32, y: f32, way: &[(f32, f32)]| {
+        let mut n = Vec::new();
+        down(doc, 1, x, y);
+        n.push(doc.take_touch_tick());
+        for &(x, y) in way {
+            to(doc, 1, x, y);
+            n.push(doc.take_touch_tick());
+        }
+        up(doc, 1, x, y);
+        assert!(!doc.take_touch_tick(), "letting go is none");
+        n
+    };
+    assert_eq!(ticks(&mut doc, 630.0, 30.0, &[(640.0, 30.0)]), [true, false]);
+    assert_eq!(ticks(&mut doc, 730.0, 30.0, &[]), [true]);
+    // Right, still right, and down with it.
+    let way = [(690.0, 300.0), (695.0, 300.0), (685.0, 335.0)];
+    assert_eq!(ticks(&mut doc, 650.0, 300.0, &way), [false, true, false, true]);
+    let way = [(200.0, 250.0), (200.0, 200.0), (200.0, 190.0)];
+    assert_eq!(ticks(&mut doc, 200.0, 300.0, &way), [false, false, true, false]);
 }

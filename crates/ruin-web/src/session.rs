@@ -228,7 +228,13 @@ impl Page {
                 return inspector_reply(page, inspector);
             }
             let r = page.doc.input(user, input);
-            reply_json(page, user, &r)
+            let mut json = reply_json(page, user, &r);
+            if page.doc.take_touch_tick() {
+                // `tick`: a finger pressed a touch control, for the phone's motor.
+                json.pop();
+                json.push_str(",\"tick\":true}");
+            }
+            json
         };
         match m {
             Message::Pointer { user, event } => one(self, inspector, *user, pointer_input(event)),

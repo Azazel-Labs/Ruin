@@ -623,3 +623,22 @@ fn screen_readers_get_the_page_and_act_on_it() {
     let next = frame(&mut s, 4.0).unwrap();
     assert!(next.contains(r#""full":true"#) && next.contains("Next"));
 }
+
+/// The browser hears once of a touch control going down, to tick the phone's motor by.
+#[test]
+fn a_touch_control_pressed_says_so_once() {
+    let mut s = session();
+    let html = r#"<body style="margin: 0"><div touch-control="south" style="width: 100px; height: 50px"></div></body>"#;
+    let load = Message::Load {
+        name: "game.html".into(),
+        html: html.into(),
+    };
+    s.message(&load, 0.0);
+    page(&mut s).update(320.0, 200.0, 0.0);
+    let ticks = ["down", "move", "up"].map(|phase| {
+        let message = format!("pointer|1|{phase}|touch|1|50|25|0|0.5|0|0|0|40|40|1").replace('|', "\u{1f}");
+        let reply = s.message(&Message::decode(&message).unwrap(), 1.0).unwrap();
+        reply.ends_with(",\"tick\":true}")
+    });
+    assert_eq!(ticks, [true, false, false]);
+}

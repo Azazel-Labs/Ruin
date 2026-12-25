@@ -290,6 +290,25 @@ pub(crate) fn take_knob(app: &AndroidApp, on: bool) {
     });
 }
 
+/// Ticks the phone's motor as one of its own keys does, unless the user has that off. It needs no permission.
+pub(crate) fn tick() {
+    // HapticFeedbackConstants.VIRTUAL_KEY.
+    const VIRTUAL_KEY: i32 = 1;
+    let Some(app) = app() else { return };
+    ask_main(&app, "tick the motor", |env| {
+        let decor = decor(env)?;
+        if !decor.is_null() {
+            env.call_method(
+                &decor,
+                jni_str!("performHapticFeedback"),
+                jni_sig!("(I)Z"),
+                &[JValue::from(VIRTUAL_KEY)],
+            )?;
+        }
+        Ok(())
+    });
+}
+
 /// Makes the icons on the system's bars dark, for a light page, or light.
 pub(crate) fn dark_bar_icons(dark: bool) {
     // WindowInsetsController's APPEARANCE_LIGHT_STATUS_BARS and APPEARANCE_LIGHT_NAVIGATION_BARS, and the flags of

@@ -62,6 +62,10 @@ pub(super) struct Spec {
     pub button: bool,
     pub origin: Origin,
     pub dead_zone: f32,
+    /// What how far a stick is out is raised to: 1 for as far as the thumb is, more for finer moves near the middle.
+    pub curve: f32,
+    /// Whether a stick let go of well past its top stays there.
+    pub lock: bool,
     /// The ways a stick goes, across and down.
     pub along: [bool; 2],
     /// Whether a d-pad has diagonals.
@@ -73,6 +77,14 @@ pub(super) struct Spec {
 const DEAD_ZONE: f32 = 0.1;
 /// The largest dead zone: past it there's no stick left.
 const MOST_DEAD: f32 = 0.9;
+
+/// The least and most a stick's curve can be.
+const CURVES: (f32, f32) = (1.0, 4.0);
+
+fn curve(value: &str) -> Option<f32> {
+    let v: f32 = value.trim().parse().ok()?;
+    (CURVES.0..=CURVES.1).contains(&v).then_some(v)
+}
 
 fn dead_zone(value: &str) -> Option<f32> {
     let v: f32 = value.trim().parse().ok()?;
@@ -93,6 +105,7 @@ impl Document {
         }
         let mut spec = Spec {
             dead_zone: DEAD_ZONE,
+            curve: 1.0,
             along: [true; 2],
             diagonals: true,
             ..Spec::default()
@@ -124,6 +137,10 @@ impl Document {
         if let Some(v) = self.attr(node, "touch-dead-zone").and_then(dead_zone) {
             spec.dead_zone = v;
         }
+        if let Some(v) = self.attr(node, "touch-curve").and_then(curve) {
+            spec.curve = v;
+        }
+        spec.lock = matches!(spec.motion, Motion::Stick(..)) && self.attr(node, "touch-lock").is_some();
         match self.attr(node, "touch-axis").map(str::trim) {
             Some("x") => spec.along = [true, false],
             Some("y") => spec.along = [false, true],
@@ -220,6 +237,16 @@ impl Document {
         {
             let text = format!("`touch-dead-zone` can't be `{}`", a.value.as_str());
             let help = format!("it's a share of the stick's way, from 0 to {MOST_DEAD}");
+            wrong(a.value_span, "touch-control-value", text, help);
+        }
+        if let Some(a) = named("touch-curve")
+            && curve(&a.value).is_none()
+        {
+            let text = format!("`touch-curve` can't be `{}`", a.value.as_str());
+            let help = format!(
+                "it's what how far the stick is out is raised to, from {} (as far as the thumb is) to {}",
+                CURVES.0, CURVES.1
+            );
             wrong(a.value_span, "touch-control-value", text, help);
         }
     }
