@@ -500,7 +500,7 @@ impl TextEngine {
                 line_box: self
                     .fonts
                     .get(r.font.0 as usize)
-                    .map(|f| line_box(f, r.size, line_height)),
+                    .map(|f| line_box(f, r.line_size(), line_height)),
             };
             self.push_spans(&mut spans, text, r, span);
         }

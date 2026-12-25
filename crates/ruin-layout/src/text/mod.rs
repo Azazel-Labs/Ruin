@@ -251,6 +251,16 @@ pub struct TextRun {
     pub spacing: RunSpacing,
 }
 
+impl TextRun {
+    /// The size its line is set for ([`RunSpacing::line_size`]).
+    fn line_size(&self) -> f32 {
+        match self.spacing.line_size {
+            0.0 => self.size,
+            size => size,
+        }
+    }
+}
+
 /// Physical alignment; the layout caller resolves CSS start/end using the containing block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextAlign {
@@ -570,8 +580,9 @@ fn ascii_line(
     let height = run
         .line_height
         .or(metrics.height)
-        .unwrap_or(fm.line_height as f32 * run.size);
-    let own = LineStrut::new(fm.ascender as f32 * run.size, -fm.descender as f32 * run.size, height);
+        .unwrap_or(fm.line_height as f32 * run.line_size());
+    let line_size = run.line_size();
+    let own = LineStrut::new(fm.ascender as f32 * line_size, -fm.descender as f32 * line_size, height);
     let strut = metrics.strut.unwrap_or(own);
     let metrics = LineStrut {
         above: own.above.max(strut.above),
@@ -820,7 +831,7 @@ impl SharedFonts<'_> {
             edges: run.edges,
             spaces: run.spaces,
             line_height,
-            line_box: Some(line_box(font, run.size, line_height)),
+            line_box: Some(line_box(font, run.line_size(), line_height)),
         }];
         let pair = [font, builtin];
         let list = &pair[..if run.font == self.fallback { 1 } else { 2 }];

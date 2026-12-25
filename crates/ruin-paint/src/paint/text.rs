@@ -653,7 +653,7 @@ impl<'a> Builder<'a> {
                 .map(|s| s.decorations.clone());
             if let Some(d) = &decorations {
                 let by = *placed_by.get_or_insert_with(|| {
-                    let small = run.is_some_and(|r| r.small);
+                    let small = run.is_some_and(|r| r.spacing.line_size != 0.0);
                     let size = if small {
                         first.size / crate::layout::SMALL_CAPS
                     } else {

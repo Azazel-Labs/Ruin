@@ -913,7 +913,6 @@ impl Builder<'_> {
             node,
             font: choice.font,
             synthetic_italic: choice.synthetic_italic,
-            small: false,
             spaces: match (style.white_space.collapse, style.white_space.wrap) {
                 (WhiteSpaceCollapse::BreakSpaces, true) => crate::text::SpaceHandling::BreakSpaces,
                 (
@@ -1093,9 +1092,13 @@ impl InlineBuilder {
         let mut is_small = None;
         let sized = |b: &mut InlineBuilder, small: bool, now: &mut Option<bool>| {
             if now.replace(small) != Some(small) {
-                let (s, size) = style.clone();
-                let size = if small { size * SMALL_CAPS } else { size };
-                b.begin((RunStyle { small, ..s }, size));
+                let (mut s, mut size) = style.clone();
+                if small {
+                    // Its lines are still the text's.
+                    s.spacing.line_size = size;
+                    size *= SMALL_CAPS;
+                }
+                b.begin((s, size));
             }
         };
         let mut letter = |b: &mut InlineBuilder, c: char, now: &mut Option<bool>| match (c, made) {

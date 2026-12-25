@@ -217,8 +217,6 @@ pub struct RunStyle {
     pub node: NodeId,
     pub font: FontId,
     pub synthetic_italic: bool,
-    /// Whether it's of capitals made small, [`SMALL_CAPS`] of the text's size.
-    pub small: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
     /// Its resolved OpenType feature settings.
