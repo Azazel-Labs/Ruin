@@ -16,6 +16,8 @@ use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
 use crate::hash::{FastHasher, FastMap};
+use crate::style::computed::{FontControls, FontStyle};
+use crate::style::font_face::FaceSettings;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -24,6 +26,8 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
+mod axes;
+mod bolder;
 mod cells;
 mod emoji;
 mod features;
@@ -33,11 +37,14 @@ mod glyphs;
 mod ink;
 #[cfg(feature = "math")]
 mod math;
+mod patch;
 mod shaping;
 mod system;
 mod trim;
 mod woff2;
 
+pub use axes::FontAsk;
+use axes::{Look, Traits, Want};
 pub use cells::{CellChar, cells_of};
 pub use features::FontFeatures;
 pub use field::{
@@ -170,6 +177,27 @@ struct Face {
     system: bool,
     /// The characters it draws (CSS `unicode-range`), inclusive ranges in order; every one it has when `None`.
     ranges: Option<Ranges>,
+    /// What its file has: axes, features and palettes.
+    traits: Arc<Traits>,
+    /// What an `@font-face` rule says of how it's drawn.
+    settings: FaceSettings,
+}
+
+impl Face {
+    /// A face of `family`, in any case, that draws face `index` of the font file `data` as it is.
+    fn new(family: &str, data: Arc<Vec<u8>>, index: u32, info: FaceInfo) -> Face {
+        let traits = Traits::of(&data, index);
+        Face {
+            family: family.trim().to_ascii_lowercase(),
+            data,
+            index,
+            info,
+            system: false,
+            ranges: None,
+            traits,
+            settings: FaceSettings::default(),
+        }
+    }
 }
 
 /// Inclusive ranges of characters, in order.
@@ -823,7 +851,12 @@ impl SharedFonts<'_> {
 pub struct TextEngine {
     faces: Vec<Face>,
     fonts: Vec<ShapingFont>,
-    instances: FastMap<(usize, u16), FontId>,
+    /// Font instances by their face, weight and what else they're drawn by: its place in `looks`.
+    instances: FastMap<(usize, u16, u32), FontId>,
+    /// How instances are drawn beyond their weights, the first as fonts come.
+    looks: Vec<Look>,
+    /// Whether any face has an axis for the size it's drawn at, so that sizes choose apart.
+    sized: bool,
     /// Each font instance's face and weight, in `fonts`' order.
     instance_of: Vec<(usize, u16)>,
     /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
@@ -899,7 +932,10 @@ pub struct TextEngine {
 struct Chosen {
     families: Box<[Arc<str>]>,
     weight: u16,
-    italic: bool,
+    style: FontStyle,
+    /// The size asked for, to a whole pixel, where it tells: 0 where it doesn't.
+    size: u32,
+    controls: FontControls,
     choice: FontChoice,
 }
 
@@ -1250,6 +1286,8 @@ impl TextEngine {
             faces: Vec::new(),
             fonts: Vec::new(),
             instances: FastMap::default(),
+            looks: vec![Look::default()],
+            sized: false,
             instance_of: Vec::new(),
             ranges: Vec::new(),
             segments: FastMap::default(),
@@ -1288,17 +1326,13 @@ impl TextEngine {
         // Every engine shares the built-in fonts' bytes, copied once.
         static BUILTIN: OnceLock<[Arc<Vec<u8>>; 2]> = OnceLock::new();
         let [upright, italic] = BUILTIN.get_or_init(|| [Arc::new(INTER.to_vec()), Arc::new(INTER_ITALIC.to_vec())]);
-        let face = |data: &Arc<Vec<u8>>, italic| Face {
-            family: "inter".into(),
-            data: data.clone(),
-            index: 0,
-            info: FaceInfo {
+        let face = |data: &Arc<Vec<u8>>, italic| {
+            let info = FaceInfo {
                 italic,
                 variable_weight: Some((100, 900)),
                 ..FaceInfo::default()
-            },
-            system: false,
-            ranges: None,
+            };
+            Face::new("inter", data.clone(), 0, info)
         };
         e.faces.push(face(upright, false));
         e.faces.push(face(italic, true));

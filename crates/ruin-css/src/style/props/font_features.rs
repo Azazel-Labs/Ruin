@@ -89,6 +89,11 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
     Ok(())
 }
 
+/// `normal`, or feature tags with their values: what `font-feature-settings` takes, here and in `@font-face`.
+pub(crate) fn feature_settings(i: &mut Input<'_, '_>) -> Option<FontFeatureSettings> {
+    settings(i).ok()
+}
+
 fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclError>> {
     if i.eat_ident("normal") {
         return Ok(None);

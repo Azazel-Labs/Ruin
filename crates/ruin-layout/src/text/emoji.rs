@@ -215,7 +215,7 @@ impl TextEngine {
         if self.system_fonts {
             for name in PLATFORM {
                 if self.load_system(name) {
-                    faces.extend(self.registered_face(name, 400, false));
+                    faces.extend(self.registered_face(name, Want::plain(400, false)));
                 }
             }
         }

@@ -317,6 +317,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextCombine(v) => s.text_combine = *v,
         Decl::WhiteSpaceCollapse(v) => s.white_space.collapse = *v,
         Decl::TextWrapMode(v) => s.white_space.wrap = *v,
+        Decl::FontControl(v) => v.apply(s),
         Decl::Spacing(v) => v.apply(s, s.font_size, &s.length_ctx(root, viewport)),
         Decl::OverflowWrap(v) => s.overflow_wrap = *v,
         Decl::WordBreak(v) => s.word_break = *v,

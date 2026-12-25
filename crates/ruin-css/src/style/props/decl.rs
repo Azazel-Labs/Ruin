@@ -215,6 +215,8 @@ pub enum Decl {
     TextWrapMode(bool),
     /// A text spacing, justification, wrapping style or hyphenation property.
     Spacing(Spacing),
+    /// An axis, width, optical size, synthesis, size adjustment or palette of the font.
+    FontControl(FontControl),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
     TextOverflow(TextOverflow),

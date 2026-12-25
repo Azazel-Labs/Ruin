@@ -18,7 +18,7 @@ impl Builder<'_> {
             return LineTrim::default();
         }
         let style = self.styles.get(owner).expect("owner style");
-        let size = style.font_size;
+        let size = self.engine.drawn_size(font, style);
         let e = self.engine.font_edges(font);
         let over = |edge: TextBoxEdge| match edge.over {
             TextEdge::Text | TextEdge::Alphabetic => TrimEdge::Metric(e.ascent * size),

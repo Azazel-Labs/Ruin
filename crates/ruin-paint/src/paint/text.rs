@@ -917,10 +917,15 @@ impl<'a> Builder<'a> {
             .glyphs
             .iter()
             .find(|g| span.range.contains(&(g.cluster as usize)))
-            .map(|g| g.font);
-        let (ascent, descent) = font.map_or((0.8, 0.2), |f| {
+            .map(|g| (g.font, g.size));
+        let (ascent, descent) = font.map_or((0.8, 0.2), |(f, size)| {
             let (a, d, _) = self.engine.metrics(f);
-            (a, d)
+            // Of the font size, which text of an adjusted size isn't drawn at.
+            let drawn = match style.font_controls().size_adjust {
+                crate::style::computed::FontSizeAdjust::To(..) if style.font_size > 0.0 => size / style.font_size,
+                _ => 1.0,
+            };
+            (a * drawn, d * drawn)
         });
         // Its running padding transitions, as its text was laid out with them.
         use crate::style::transition::layout::PADDINGS;

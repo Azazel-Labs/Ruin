@@ -172,6 +172,7 @@ impl Decl {
             Self::WhiteSpaceCollapse(..) => "white-space-collapse",
             Self::TextWrapMode(..) => "text-wrap-mode",
             Self::Spacing(v) => v.name(),
+            Self::FontControl(v) => v.name(),
             Self::OverflowWrap(..) => "overflow-wrap",
             Self::WordBreak(..) => "word-break",
             Self::TextOverflow(..) => "text-overflow",
@@ -283,6 +284,7 @@ impl Decl {
 pub(super) fn canonical(name: &str) -> &str {
     match name {
         "word-wrap" => "overflow-wrap",
+        "font-stretch" => "font-width",
         "-webkit-line-clamp" => "line-clamp",
         other => other,
     }

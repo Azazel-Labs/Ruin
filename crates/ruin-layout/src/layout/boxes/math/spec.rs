@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::dictionary::Form;
 use crate::dom::{Element, NodeId, Tree};
 use crate::style::ComputedStyle;
-use crate::style::computed::{Display, FontStyle, MathShift, MathStyle, TextAlign, TextDirection};
+use crate::style::computed::{Display, MathShift, MathStyle, TextAlign, TextDirection};
 use crate::style::math::{Name, Names, Tag};
 use crate::style::token::tokenize;
 use crate::style::values::{Input, Length, LengthCtx};
@@ -177,13 +177,7 @@ impl MathSpec {
         let e = tree.element(node)?;
         // `display: math` on an element that isn't MathML's lays it out as a block.
         let role = Role::of(names.tag(e)?);
-        let font = engine
-            .choose(
-                &style.font_family,
-                style.font_weight,
-                style.font_style == FontStyle::Italic,
-            )
-            .font;
+        let font = engine.choose_for(style).font;
         let rtl = style.direction == TextDirection::Rtl;
         let bare = e.attrs.is_empty();
         let extent = |name: Name| {
@@ -212,7 +206,7 @@ impl MathSpec {
                 TextAlign::End => f32::from(u8::from(!rtl)),
             },
             font,
-            size: style.font_size,
+            size: engine.drawn_size(font, style),
             k: engine.font_math(font).constants.clone(),
             extents: Extents {
                 width: extent(Name::Width),

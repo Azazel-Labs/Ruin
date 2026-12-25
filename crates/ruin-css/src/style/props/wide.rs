@@ -223,6 +223,16 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-variant-east-asian",
             "font-variant-alternates",
             "font-variant-numeric",
+            "font-width",
+            "font-variation-settings",
+            "font-optical-sizing",
+            "font-size-adjust",
+            "font-palette",
+        ],
+        "font-synthesis" => &[
+            "font-synthesis-weight",
+            "font-synthesis-style",
+            "font-synthesis-small-caps",
         ],
         "font-variant" => &[
             "font-variant-ligatures",
@@ -718,6 +728,7 @@ pub(super) fn apply(
             }
         }
         _ if text_spacing::copy(name, s, p) => {}
+        _ if font_controls::copy(name, s, p) => {}
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }
 }

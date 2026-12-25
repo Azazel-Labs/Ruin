@@ -6,6 +6,7 @@ mod changes;
 mod color_adjust;
 mod custom_layout;
 mod decor;
+mod font_controls;
 mod font_features;
 mod image;
 mod look;
@@ -26,6 +27,7 @@ pub use changes::{affects_layout, holds_fixed, may_fade, stacks};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
+pub use font_controls::*;
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use look::HostLook;
@@ -336,6 +338,15 @@ pub enum BorderStyle {
 pub enum FontStyle {
     Normal,
     Italic,
+    /// `oblique`, leaning this many whole degrees to the right (14 where it isn't said).
+    Oblique(i8),
+}
+
+impl FontStyle {
+    /// Whether its letters lean: an italic or an oblique of some angle.
+    pub fn leans(self) -> bool {
+        !matches!(self, FontStyle::Normal | FontStyle::Oblique(0))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -794,6 +805,9 @@ pub struct ComputedStyle {
     pub font_variant_east_asian: FontVariantEastAsian,
     pub font_variant_alternates: FontVariantAlternates,
     pub font_variant_numeric: FontVariantNumeric,
+    /// `font-variation-settings`, `font-width`, `font-optical-sizing`, `font-synthesis-*`, `font-size-adjust` and
+    /// `font-palette` (inherited; see [`ComputedStyle::font_controls`]): `None` while all are initial.
+    pub font_control: Option<Arc<FontControls>>,
     /// `text-fit` (inherited): how the lines of the blocks it applies to are scaled to their width.
     pub text_fit: TextFit,
     /// Shadows under the text, the first on top, their lengths in pixels (inherited as computed).
@@ -1119,6 +1133,7 @@ impl ComputedStyle {
             font_variant_east_asian: FontVariantEastAsian(0),
             font_variant_alternates: FontVariantAlternates(0),
             font_variant_numeric: FontVariantNumeric(0),
+            font_control: None,
             text_fit: TextFit::default(),
             text_shadow: Arc::from([]),
             text_shadow_set: false,
@@ -1196,6 +1211,7 @@ impl ComputedStyle {
             font_variant_east_asian: parent.font_variant_east_asian,
             font_variant_alternates: parent.font_variant_alternates,
             font_variant_numeric: parent.font_variant_numeric,
+            font_control: parent.font_control.clone(),
             text_fit: parent.text_fit,
             text_shadow: parent.text_shadow.clone(),
             letter_spacing: parent.letter_spacing,
@@ -1271,8 +1287,14 @@ impl ComputedStyle {
 
     /// The line height in pixels, given the font's own line height (in em) for `normal`.
     pub fn line_height_px(&self, font_line_height_em: f32) -> f32 {
+        self.line_height_at(font_line_height_em, self.font_size)
+    }
+
+    /// [`ComputedStyle::line_height_px`] for text drawn at `size` pixels, which `font-size-adjust` makes other than
+    /// its `font_size`: `normal` is of the size drawn, and a number still of the font size.
+    pub fn line_height_at(&self, font_line_height_em: f32, size: f32) -> f32 {
         match self.line_height {
-            LineHeight::Normal => font_line_height_em * self.font_size,
+            LineHeight::Normal => font_line_height_em * size,
             LineHeight::Number(n) => n * self.font_size,
             LineHeight::Px(px) => px,
         }

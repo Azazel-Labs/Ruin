@@ -8,6 +8,7 @@ use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 
 pub use glyphux_gpu::glyphux::color::{ColorArt, ColorPicture};
 
+use super::axes::Look;
 use crate::text::{FontId, Outline, OutlineSegment};
 
 /// Where a renderer gets the outlines of the glyphs it hasn't drawn before: a [`TextEngine`](crate::text::TextEngine),
@@ -27,16 +28,19 @@ pub trait GlyphSource {
     }
 }
 
-/// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it, at
-/// which weight and optical size.
+/// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it, and at
+/// which point of its axes.
 #[derive(Clone, Debug)]
 pub struct GlyphFont {
     data: Arc<Vec<u8>>,
     index: u32,
-    weight: Option<f32>,
-    optical_size: Option<f32>,
+    axes: Arc<[([u8; 4], f32)]>,
+    /// How far its outlines are pushed out, in em, for a bold it lacks.
+    bolder: f32,
     /// Whether it has glyphs in colors of its own.
     color: bool,
+    /// Which palette those are painted from.
+    palette: u16,
     /// How far under where the font puts them its pictures are drawn, in em.
     lowered: f64,
 }
@@ -47,14 +51,20 @@ pub(super) fn has_color(data: &[u8], index: u32) -> bool {
 }
 
 impl GlyphFont {
-    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, weight: Option<f32>, optical_size: Option<f32>) -> GlyphFont {
+    /// Face `index` of `data` at `axes`, drawn otherwise as `look` says.
+    pub(crate) fn new(mut data: Arc<Vec<u8>>, index: u32, axes: Vec<([u8; 4], f32)>, look: &Look) -> GlyphFont {
         let color = has_color(&data, index);
+        if let Some(colors) = look.colors.as_deref().filter(|_| color) {
+            // A copy of the file: a palette is a few bytes of it, but the reader takes it whole.
+            super::patch::palette(Arc::<Vec<u8>>::make_mut(&mut data), index, look.palette, colors);
+        }
         GlyphFont {
             data,
             index,
-            weight,
-            optical_size,
+            axes: axes.into(),
+            bolder: f32::from(look.bolder) / 1024.0,
             color,
+            palette: look.palette,
             lowered: 0.0,
         }
     }
@@ -66,11 +76,10 @@ impl GlyphFont {
 
     fn parse(&self) -> Option<Font<'_>> {
         let mut font = Font::from_bytes(&self.data, self.index, FontScaling::EmNormalized).ok()?;
-        if let Some(w) = self.weight {
-            font.set_variation("wght", w);
-        }
-        if let Some(size) = self.optical_size {
-            font.set_variation("opsz", size);
+        for (tag, v) in self.axes.iter() {
+            if let Ok(tag) = std::str::from_utf8(tag) {
+                font.set_variation(tag, *v);
+            }
         }
         Some(font)
     }
@@ -79,7 +88,10 @@ impl GlyphFont {
         if !self.color {
             return None;
         }
-        let mut art = self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()?;
+        let mut art = self
+            .parse()?
+            .color_art(u16::try_from(glyph).ok()?, self.palette, color)
+            .ok()?;
         if let ColorArt::Picture(picture) = &mut art {
             picture.origin[1] -= self.lowered;
         }
@@ -92,7 +104,7 @@ impl GlyphFont {
         let shape = self
             .parse()
             .and_then(|f| Some(f.glyph_by_index(u16::try_from(glyph).ok()?).ok()?.shape));
-        let contours: Vec<Vec<OutlineSegment>> = shape
+        let mut contours: Vec<Vec<OutlineSegment>> = shape
             .map(|shape| {
                 shape
                     .contours
@@ -110,6 +122,9 @@ impl GlyphFont {
                     .collect()
             })
             .unwrap_or_default();
+        if self.bolder != 0.0 {
+            super::bolder::push_out(&mut contours, self.bolder);
+        }
         contours.into()
     }
 }

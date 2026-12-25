@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::{ComputedStyle, FontStyle};
+use super::ComputedStyle;
 use crate::style::values::{Color, ColorValue, Length, Root};
 
 /// The lines `text-decoration-line` draws through text.
@@ -244,7 +244,7 @@ impl ComputedStyle {
                 Some(DecorationFont {
                     family: self.font_family.clone(),
                     weight: self.font_weight,
-                    italic: self.font_style != FontStyle::Normal,
+                    italic: self.font_style.leans(),
                     size: self.font_size,
                 }),
             ),

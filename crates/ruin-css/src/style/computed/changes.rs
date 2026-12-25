@@ -124,6 +124,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.font_variant_east_asian != b.font_variant_east_asian
         || a.font_variant_alternates != b.font_variant_alternates
         || a.font_variant_numeric != b.font_variant_numeric
+        || a.font_control != b.font_control
         || a.text_fit != b.text_fit
         || a.ruby != b.ruby
         || a.math != b.math

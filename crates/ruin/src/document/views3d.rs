@@ -304,15 +304,11 @@ impl Document {
     /// What text in 3D view `node` is set with ([`Draw3d::text`]): the document's text engine, in the font of the
     /// element `node` (sans-serif before it's styled), for shapes recorded with [`View3d::add_with`].
     pub fn letters3d(&mut self, node: NodeId) -> Letters<'_> {
-        let (families, weight, italic) = match self.current().and_then(|f| f.styles.get(node)) {
-            Some(s) => (
-                s.font_family.clone(),
-                s.font_weight,
-                s.font_style == crate::style::computed::FontStyle::Italic,
-            ),
-            None => (Arc::from([Arc::from("sans-serif")]), 400, false),
+        let style = self.current().and_then(|f| f.styles.get(node)).cloned();
+        let choice = match style {
+            Some(s) => self.engine.choose_for(&s),
+            None => self.engine.choose(&["sans-serif".into()], 400, false),
         };
-        let choice = self.engine.choose(&families, weight, italic);
         Letters::new(&mut self.engine, choice)
     }
 

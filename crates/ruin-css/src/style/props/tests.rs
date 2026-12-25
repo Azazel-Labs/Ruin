@@ -3,6 +3,7 @@ use crate::style::token::tokenize;
 
 mod backgrounds;
 mod decor;
+mod font_controls;
 mod font_features;
 mod image;
 mod math;
@@ -384,12 +385,10 @@ fn font_shorthand_expands() {
     ] {
         assert!(matches!(parse_str("font", v), Err(DeclError::Invalid { .. })), "{v}");
     }
-    for v in ["condensed 12px serif", "caption"] {
-        assert!(
-            matches!(parse_str("font", v), Err(DeclError::UnsupportedValue { .. })),
-            "{v}"
-        );
-    }
+    assert!(matches!(
+        parse_str("font", "caption"),
+        Err(DeclError::UnsupportedValue { .. })
+    ));
 }
 
 #[test]

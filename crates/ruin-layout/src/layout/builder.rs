@@ -183,10 +183,9 @@ impl Replaced {
         t.line_baseline = if slider || self.is_toggle(tree, node) {
             crate::flow::LineBaseline::BorderBottom
         } else {
-            let italic = style.font_style == FontStyle::Italic;
-            let font = engine.choose(&style.font_family, style.font_weight, italic).font;
+            let font = engine.choose_for(style).font;
             let (ascent, descent, _) = engine.metrics(font);
-            crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * style.font_size)
+            crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * engine.drawn_size(font, style))
         };
     }
 
@@ -705,13 +704,10 @@ impl Builder<'_> {
             self.built.spare.push_front(content);
             return None;
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
-        let height = style.line_height_px(natural);
+        let size = self.engine.drawn_size(choice.font, style);
+        let height = style.line_height_at(natural, size);
         let trim = if token {
             // A formula's parts are as tall as their ink, which MathML spaces them by.
             let ink = Some(crate::text::TrimEdge::Ink { fallback: 0.0 });
@@ -731,11 +727,7 @@ impl Builder<'_> {
             metrics: crate::text::LineMetrics {
                 // Each run has its own, or its fonts' for `normal`.
                 height: None,
-                strut: Some(crate::text::LineStrut::new(
-                    ascent * style.font_size,
-                    descent * style.font_size,
-                    height,
-                )),
+                strut: Some(crate::text::LineStrut::new(ascent * size, descent * size, height)),
                 trim,
             },
             base_rtl: style.direction == TextDirection::Rtl,
@@ -912,11 +904,8 @@ impl Builder<'_> {
     }
 
     pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (RunStyle, f32) {
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
+        let size = self.engine.drawn_size(choice.font, style);
         let run = RunStyle {
             node,
             font: choice.font,
@@ -931,14 +920,14 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
-            features: font_features(style),
+            features: font_features(style, choice.font, self.engine),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,
                 _ => Some(style.lh()),
             },
             align: RunAlign::default(),
         };
-        (run, style.font_size)
+        (run, size)
     }
 
     /// What an inline element (`style`) puts before and after its text, in logical order: its margin, border and
@@ -970,11 +959,10 @@ impl Builder<'_> {
     /// out in its own font.
     fn own_align(&mut self, style: &ComputedStyle, parent: &ComputedStyle, boxed: bool) -> RunAlign {
         let mut metrics = |s: &ComputedStyle| {
-            let choice = self
-                .engine
-                .choose(&s.font_family, s.font_weight, s.font_style == FontStyle::Italic);
-            let (ascent, descent, line) = self.engine.metrics(choice.font);
-            (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
+            let font = self.engine.choose_for(s).font;
+            let (ascent, descent, line) = self.engine.metrics(font);
+            let size = self.engine.drawn_size(font, s);
+            (ascent * size, descent * size, s.line_height_at(line, size))
         };
         let size = parent.font_size;
         let mut a = RunAlign::default();

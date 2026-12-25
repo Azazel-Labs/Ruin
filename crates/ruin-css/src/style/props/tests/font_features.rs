@@ -148,7 +148,7 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
     }
     assert!(parse_str("font", "small-caps small-caps 16px serif").is_err());
     assert_eq!(parse_str("font-variant", "inherit").unwrap().len(), 6);
-    assert_eq!(parse_str("font", "inherit").unwrap().len(), 13);
+    assert_eq!(parse_str("font", "inherit").unwrap().len(), 18);
 }
 
 #[test]

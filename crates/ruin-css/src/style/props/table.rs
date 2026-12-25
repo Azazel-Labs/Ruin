@@ -50,6 +50,9 @@ pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length
 pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
 
+/// What `font-width` and its older name, `font-stretch`, take.
+const FONT_WIDTH: &str = "normal | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded | <percentage [0,∞]>";
+
 /// Every property Ruin knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
     p("all", "cascade", "initial | inherit | unset | revert | revert-layer"),
@@ -526,11 +529,15 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | bold | bolder | lighter | <number 1-1000>",
     ),
-    inh("font-style", "text", "normal | italic | oblique"),
+    inh(
+        "font-style",
+        "text",
+        "normal | italic | oblique <angle [-90deg,90deg]>?",
+    ),
     inh(
         "font",
         "text",
-        "[<font-style> || <font-weight> || small-caps || normal]? <font-size>[/<line-height>]? <font-family>",
+        "[<font-style> || <font-weight> || small-caps || [ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded] || normal]? <font-size>[/<line-height>]? <font-family>",
     ),
     inh("line-height", "text", "normal | <number> | <length> | <percentage>"),
     inh(
@@ -605,6 +612,28 @@ pub const PROPERTIES: &[PropSpec] = &[
         "normal | [<string (4 printable ASCII characters)> [on | off | <integer [0,∞]>]?]#",
     ),
     inh("font-kerning", "text", "auto | normal | none"),
+    inh(
+        "font-variation-settings",
+        "text",
+        "normal | [<string (4 printable ASCII characters)> <number>]#",
+    ),
+    inh("font-width", "text", FONT_WIDTH),
+    inh("font-stretch", "text", FONT_WIDTH),
+    inh("font-optical-sizing", "text", "auto | none"),
+    inh(
+        "font-synthesis",
+        "text",
+        "none | [weight || style || small-caps || position]",
+    ),
+    inh("font-synthesis-weight", "text", "auto | none"),
+    inh("font-synthesis-style", "text", "auto | none | oblique-only"),
+    inh("font-synthesis-small-caps", "text", "auto | none"),
+    inh(
+        "font-size-adjust",
+        "text",
+        "none | [ex-height | cap-height | ch-width | ic-width | ic-height]? [from-font | <number [0,∞]>]",
+    ),
+    inh("font-palette", "text", "normal | light | dark | <dashed-ident>"),
     inh(
         "font-variant-ligatures",
         "text",

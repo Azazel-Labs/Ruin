@@ -302,11 +302,8 @@ impl Builder<'_> {
                 anchor: style.svg.text_anchor,
             });
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
+        let size = self.engine.drawn_size(choice.font, style);
         let index = s.styles.len() as u32;
         s.styles.push((node, choice.synthetic_italic));
         let tspan = self.atoms.get("tspan");
@@ -343,11 +340,11 @@ impl Builder<'_> {
                     match s.runs.last_mut() {
                         Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
                         _ => s.runs.push(TextRun {
-                            features: crate::layout::font_features(style),
+                            features: crate::layout::font_features(style, choice.font, self.engine),
                             line_height: None,
                             range: a..b,
                             font: choice.font,
-                            size: style.font_size,
+                            size,
                             style: index,
                             letter_spacing: style.letter_spacing,
                             inline_box: None,
