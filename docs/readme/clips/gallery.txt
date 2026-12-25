@@ -1,8 +1,8 @@
 # The widget gallery: every control, one style sheet of tokens.
 wait 0.4
-click 42 96 0.6
+click 122 96 0.6
 wait 0.15
-click 42 96 0.2
+click 122 96 0.2
 click 22 138 0.5
 click 22 160 0.4
 click 122 182 0.4

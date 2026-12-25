@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Records the README's clips (docs/readme/*.webp) with `ruin record`, from the examples and the steps in
 # docs/readme/clips/. Needs ffmpeg with libwebp on the path for clips of a sensible size, and Python with Pillow
-# for the lossy ones.
+# and NumPy for the lossy ones.
 #
 #   scripts/readme-clips.sh            every clip
 #   scripts/readme-clips.sh drag menu  only these
@@ -16,7 +16,9 @@ command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-
 # keeps flat UI exact and small. Glow, gradients and blur would run to megabytes lossless, so they're lossy, but
 # at quality 90 or more: below that, text softens and edges smear, which reads as Ruin drawing them badly. Lossy
 # clips are recorded as frames and encoded by scripts/webp-anim.py: ffmpeg's lossy animated WebP leaves blocks of
-# earlier frames behind wherever fine detail changes.
+# earlier frames behind wherever fine detail changes. The 3D ones are recorded at twice the size and shrunk, as a
+# high-density screen shows them: 3D views draw one sample a pixel, so their edges are jagged at 1x. `--skip N`
+# leaves a lossy clip's first frames out.
 clips=(
   "effects|examples/effects.html|960x600|--quality 90"
   "blend|examples/blend.html|880x550|--fps 20 --quality 90"
@@ -27,7 +29,7 @@ clips=(
   "inspector|examples/hero.html|1120x630|"
   "code-inspector|editor.rs|1200x680|"
   "table|table.rs|960x600|"
-  "hud|hud.rs|960x540|--fps 15 --quality 90"
+  "hud|hud.rs|960x540|--fps 15 --quality 90 --skip 1"
   "im|im.rs|960x600|"
   "widgets|widgets.rs|960x600|"
   "layout|examples/flex-cards.html|960x440|--no-cursor"
@@ -48,15 +50,15 @@ clips=(
   "property|examples/property.html|960x540|--quality 92"
   "cards-3d|examples/cards-3d.html|880x300|--seconds 6.4 --no-cursor --quality 90"
   "library|examples/library.html|960x540|--quality 90"
-  "radar|examples/radar.html|960x540|--fps 24 --quality 90"
-  "molecule|examples/molecule.html|960x540|--fps 24 --quality 90"
+  "radar|examples/radar.html|960x540|--scale 2 --fps 24 --quality 90"
+  "molecule|examples/molecule.html|960x540|--scale 2 --fps 24 --quality 90"
   "city|examples/city.html|960x540|--fps 15 --quality 78"
   "visual-novel|examples/visual-novel.html|960x540|--fps 12 --quality 75"
-  "orbits|examples/orbits.html|960x540|--fps 24 --quality 90"
+  "orbits|examples/orbits.html|960x540|--scale 2 --fps 24 --quality 90"
   "achievements|examples/achievements.html|960x540|--fps 24 --quality 90"
   "loot|examples/loot.html|960x540|--fps 15 --quality 80"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
-  "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 90"
+  "lottie|examples/loader.html|670x360|--seconds 3 --no-cursor --quality 90"
   "glass|examples/backdrop-animation.html|720x320|--seconds 6 --no-cursor --quality 90"
 )
 
@@ -74,10 +76,15 @@ for clip in "${clips[@]}"; do
     quality=${BASH_REMATCH[1]}
     fps=30
     if [[ "$extra" =~ --fps\ ([0-9]+) ]]; then fps=${BASH_REMATCH[1]}; fi
+    skip=0
+    if [[ "$extra" =~ --skip\ ([0-9]+) ]]; then skip=${BASH_REMATCH[1]}; fi
+    extra=${extra/--quality $quality/}
+    extra=${extra/--skip $skip/}
     frames=$(mktemp -d)
     # shellcheck disable=SC2086 # extra is a list of options
-    "$ruin" record "$page" -o "$frames/" --size "$size" --gpu "${steps[@]}" ${extra/--quality $quality/}
-    python scripts/webp-anim.py "$frames" "docs/readme/$name.webp" --fps "$fps" --quality "$quality"
+    "$ruin" record "$page" -o "$frames/" --size "$size" --gpu "${steps[@]}" $extra
+    python scripts/webp-anim.py "$frames" "docs/readme/$name.webp" --fps "$fps" --quality "$quality" \
+      --size "$size" --skip "$skip"
     rm -rf "$frames"
   else
     # shellcheck disable=SC2086 # extra is a list of options

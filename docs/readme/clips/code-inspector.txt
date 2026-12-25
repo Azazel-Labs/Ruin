@@ -14,17 +14,17 @@ move "Crate B" 0.8
 wait 0.3
 click
 wait 1.2
-click 1010 148 0.8
+click 1010 80 0.8
 wait 0.3
-type "editor_demo.rs:343" 0.06
+type "editor_demo.rs:387" 0.06
 wait 1.2
-move 1000 316 0.6
+move 1000 136 0.6
 wait 0.6
-move 1000 356 0.5
+move 1000 176 0.5
 wait 0.6
-move 1000 396 0.5
+move 1000 216 0.5
 wait 0.6
-move 1000 456 0.5
+move 1000 256 0.5
 wait 0.8
 click "Close" 0.8
 wait 0.6
