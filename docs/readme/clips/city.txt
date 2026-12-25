@@ -15,9 +15,9 @@ wait 0.6
 click #sort-2 0.8
 wait 0.6
 click #listed-11 0.5
-wait 2.2
+wait 1.7
 click #go 0.7
-wait 9.0
+wait 7.4
 click #stop 0.6
 wait 1.2
 move 480 300 0.4

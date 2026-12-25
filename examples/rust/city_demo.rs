@@ -702,7 +702,7 @@ impl CityDemo {
         let end = lerp(t.done, total, 1.0 - (1.0 - shown).powi(3));
         // Far off, only the points that show.
         let gap = look.far * 0.0035;
-        let lift = 0.3 + look.far * 0.0008;
+        let lift = 0.42 + look.far * 0.0008;
         let mut line: Vec<Vec3> = Vec::new();
         let mut last = f32::NEG_INFINITY;
         let from = [self.car.at[0], self.car.high, self.car.at[1]];
@@ -719,13 +719,15 @@ impl CityDemo {
         if line.len() < 2 {
             return;
         }
+        // Seen through what's in front of it, but not through the car it starts under.
+        let through = if self.driving && look.far < 60.0 { 0.0 } else { 0.4 };
         let stroke = |px: f32, world: f32, c: u32| {
             Stroke::world(world)
                 .at_least(px * wide)
                 .color(Color::from_hex(c))
                 .cap(LineCap::Round)
                 .join(LineJoin::Round)
-                .hidden(0.4)
+                .hidden(through)
         };
         d.no_fill();
         d.stroke(stroke(8.0, 1.15, ROUTE_EDGE)).polyline(&line);
@@ -736,15 +738,13 @@ impl CityDemo {
         {
             let up = |p: P, h: f32| [p[0], h * look.rise.max(0.02) + lift, p[1]];
             let from = [end[0], end[2]];
-            let n = (dist(from, t.at) / 1.5).ceil().clamp(1.0, 60.0) as usize;
-            let walk: Vec<Vec3> = (0..=n)
-                .map(|i| {
-                    let p = [0, 1].map(|k| lerp(from[k], t.at[k], i as f32 / n as f32));
-                    up(p, self.world.land.height(p).max(0.0))
-                })
-                .collect();
-            let dots = stroke(4.0, 0.3, ROUTE).dash(Length::Px(0.5), Length::Px(8.0));
-            d.stroke(dots).polyline(&walk);
+            // As far apart on screen from any height.
+            let n = (dist(from, t.at) / (look.far * 0.012)).ceil().clamp(1.0, 80.0) as usize;
+            d.no_stroke().fill(Color::from_hex(ROUTE));
+            for i in 1..n {
+                let p = [0, 1].map(|k| lerp(from[k], t.at[k], i as f32 / n as f32));
+                d.disc(up(p, self.world.land.height(p).max(0.0)), Length::Px(2.6 * wide));
+            }
         }
         d.no_stroke();
     }
