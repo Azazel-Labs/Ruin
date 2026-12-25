@@ -41,7 +41,9 @@ Some scenes measure Ruin against itself and run only when asked for by key (`--s
 scales with hover, focus and breakpoint variants, nested components, custom properties, layers, `@media`,
 `@container`, `@supports` and `@keyframes`, and some browser-only parts Ruin reports). `parse-sheet` parses it
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
-updates 30 such panels, as an app that builds many documents does.
+updates 30 such panels, as an app that builds many documents does. `document` scrolls a document of 1,000 sections of
+text whose sections have `content-visibility: auto`, and `open-document` goes from nothing to its first frame;
+`document-whole` and `open-document-whole` do the same without it.
 
 ## Running it
 

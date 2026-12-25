@@ -11,6 +11,7 @@
 //! - `ruin_give_back`: `Document::give_back`, a frame's damage ranges handed back to be reused.
 //! - `ruin_splice`: `Damage::Splice`, commands cut out and put in, and the GPU renderer's `splice`.
 //! - `ruin_scroll`: `Document::scroll_to`, scroll containers.
+//! - `ruin_content_visibility`: `content-visibility`, content left out while it's away from the view.
 //! - `ruin_virtual_list`: `VirtualList`, rows only for what's in view.
 //! - `ruin_list_edits`: `VirtualList::insert` and `remove`, items added and taken out keeping rows bound.
 //! - `ruin_insert_clone`: `Document::insert_clone` and `remove`, elements added and taken out from Rust.
@@ -125,6 +126,7 @@ fn main() {
             doc("pub fn give_back_splice(") && gpu.contains("pub fn splice("),
         ),
         ("ruin_scroll", doc("pub fn scroll_to(")),
+        ("ruin_content_visibility", doc("pub fn take_page_shift(")),
         ("ruin_virtual_list", doc("pub struct VirtualList")),
         (
             "ruin_list_edits",

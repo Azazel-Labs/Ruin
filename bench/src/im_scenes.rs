@@ -117,7 +117,9 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         | Scene::Hud
         | Scene::ParseSheet
         | Scene::ParseFrame
-        | Scene::ParseMany => unreachable!("a scene for Ruin only"),
+        | Scene::ParseMany
+        | Scene::Document { .. }
+        | Scene::OpenDocument { .. } => unreachable!("a scene for Ruin only"),
         Scene::Startup => {
             let d = Dashboard::new();
             startup(gpu, submit, frames, || {
