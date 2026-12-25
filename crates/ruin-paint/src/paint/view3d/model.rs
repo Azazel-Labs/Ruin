@@ -22,8 +22,9 @@ use super::{Camera, Color, Draw3d, Geometry, Shape3d, Vec3, View3d};
 /// the fill it's drawn with tints, and a normal, which has it lit; without normals it's drawn in its plain colors.
 ///
 /// ```
+/// # extern crate ruin_paint as ruin;
 /// use std::sync::Arc;
-/// use ruin::view3d::{Camera, Color, Mesh, View3d};
+/// use ruin::paint::view3d::{Camera, Color, Mesh, View3d};
 ///
 /// let slope = Mesh::new(vec![[0.0; 3], [4.0, 1.0, 0.0], [0.0, 0.0, -4.0]], vec![[0, 1, 2]])
 ///     .colors(vec![Color::from_hex(0x3f6b45), Color::WHITE, Color::from_hex(0x3f6b45)]);
@@ -408,7 +409,8 @@ impl Placement {
 /// are picked by the ids they were recorded with: the rooms of a house, the regions of a map.
 ///
 /// ```
-/// use ruin::view3d::{Camera, Color, Model3d, View3d};
+/// # extern crate ruin_paint as ruin;
+/// use ruin::paint::view3d::{Camera, Color, Model3d, View3d};
 ///
 /// let house = Model3d::record(|d| {
 ///     d.no_stroke().fill(Color::from_hex(0xc3c9cd)).block([0.0, 0.5, 0.0], [1.4, 1.0, 1.0]);

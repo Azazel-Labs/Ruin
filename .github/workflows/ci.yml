@@ -331,6 +331,11 @@ jobs:
         run: >-
           cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
           --locked --lib
+      # The examples in the docs of the crates under `ruin`, which have no `ruin` to name: its own are the nightly's.
+      - name: Test the examples in the docs
+        run: >-
+          cargo test -p ruin-css -p ruin-layout -p ruin-paint --no-default-features
+          --features ruin-layout/threads,ruin-layout/math --locked --doc
       - name: Present the CPU's pixels in a native window
         run: >-
           xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
