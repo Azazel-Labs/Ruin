@@ -9,12 +9,22 @@ const CASES: &str = include_str!("../../../fonts/axes/cases.txt");
 fn document(descriptors: &str, style: &str, text: &str) -> Document {
     let html = format!(
         "<style>@font-face {{ font-family: F; src: url(axes.ttf); {descriptors} }}
+        @font-face {{ font-family: G; src: url(plain.ttf) }}
+        @font-face {{ font-family: H; src: url(axes.ttf) }}
+        @font-face {{ font-family: I; src: url(inter.ttf) }}
         body {{ margin: 0 }}
         #t {{ position: absolute; left: 100px; top: 150px; font: 100px F; white-space: pre; {style} }}
         </style><div id='t'>{text}</div>"
     );
     let mut doc = Document::from_html("axes.html", &html);
-    doc.load_fonts_with(|_| Ok(FONT.to_vec()));
+    doc.load_fonts_with(|name| {
+        Ok(match name {
+            "plain.ttf" => PLAIN_FONT,
+            "inter.ttf" => crate::text::INTER,
+            _ => FONT,
+        }
+        .to_vec())
+    });
     doc
 }
 
@@ -294,12 +304,13 @@ const PLAIN_FONT: &[u8] = include_bytes!("../../../fonts/emoji/Plain.ttf");
 fn emoji_page(style: &str, text: &str) -> Document {
     let html = format!(
         "<style>@font-face {{ font-family: E; src: url(e.ttf) }}
+        @font-face {{ font-family: P; src: url(p.ttf) }}
         body {{ margin: 0 }}
         #t {{ position: absolute; left: 100px; top: 150px; font: 100px E; color: #f0f; {style} }}
         </style><div id='t'>{text}</div>"
     );
     let mut doc = Document::from_html("emoji.html", &html);
-    doc.load_fonts_with(|_| Ok(EMOJI_FONT.to_vec()));
+    doc.load_fonts_with(|name| Ok(if name == "p.ttf" { PLAIN_FONT } else { EMOJI_FONT }.to_vec()));
     doc.add_fallback_font(&FallbackFont::new(PLAIN_FONT.to_vec()));
     doc
 }
@@ -342,4 +353,35 @@ fn a_live_change_of_how_emoji_are_drawn_matches_a_fresh_frame() {
     }
     assert!(pages.windows(2).all(|p| p[0] != p[1]));
     assert!(pages[0] == pages[3]);
+}
+
+/// An emoji is drawn in a color font the text doesn't name, in the palette it asks for.
+#[test]
+fn an_emoji_of_another_font_takes_the_palette() {
+    let rule = "</style><style>@font-palette-values --a { font-family: E; override-colors: 0 #102030 }
+        #t { font-palette: --a; font-family: sans-serif }";
+    let mut doc = emoji_page(&format!("}} {rule} #t {{"), "\u{1f600}");
+    let frame = doc.frame(viewport());
+    let r = frame.layout.box_of(doc.element_by_id("t").unwrap()).unwrap().rect;
+    let image = doc.render(&frame, 1.0);
+    let [r, g, b, _] = image.pixel((r.x + r.w / 2.0) as u32, (r.y + r.h / 2.0) as u32);
+    assert_eq!([r, g, b], [0x10, 0x20, 0x30], "{:?}", doc.diagnostics());
+}
+
+/// Typing a character its font lacks, and taking it out again, matches a page that had it, with the shortcuts for text
+/// alone in its run.
+#[test]
+fn a_live_change_of_what_a_font_lacks_matches_a_fresh_frame() {
+    let mut doc = document(
+        "unicode-range: U+41, U+78",
+        "font-family: F, G, I; font-size-adjust: from-font",
+        "xx",
+    );
+    doc.update(viewport());
+    let t = doc.element_by_id("t").unwrap();
+    for typed in ["Ax", "A\u{26ab}n", "An", "\u{26ab}", "n\u{301}A", "x"] {
+        step(&mut doc, |d| {
+            d.set_text(t, typed);
+        });
+    }
 }

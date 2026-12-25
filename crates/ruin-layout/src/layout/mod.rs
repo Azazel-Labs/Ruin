@@ -67,6 +67,7 @@ pub use frame::Frame;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+pub(crate) use small_caps::is_mark;
 pub use small_caps::{MadeCaps, SMALL_CAPS, small_caps};
 pub use walk::*;
 
@@ -216,6 +217,7 @@ pub struct RunStyle {
     /// The element whose computed style gives the run its color.
     pub node: NodeId,
     pub font: FontId,
+    pub later: crate::text::LaterFonts,
     pub synthetic_italic: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,

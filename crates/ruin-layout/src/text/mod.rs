@@ -30,6 +30,7 @@ mod axes;
 mod bolder;
 mod cells;
 mod emoji;
+mod families;
 mod features;
 mod field;
 mod fonts;
@@ -46,6 +47,7 @@ mod woff2;
 pub use axes::FontAsk;
 use axes::{Look, Traits, Want};
 pub use cells::{CellChar, cells_of};
+pub use families::LaterFonts;
 pub use features::FontFeatures;
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
@@ -218,6 +220,8 @@ pub struct FontChoice {
     pub font: FontId,
     /// No italic face matched, so glyphs are slanted when drawn.
     pub synthetic_italic: bool,
+    /// The families named after the font's, for characters it lacks.
+    pub later: LaterFonts,
 }
 
 /// A run of text in one font and size.
@@ -226,6 +230,8 @@ pub struct TextRun {
     /// Byte range in the paragraph's text.
     pub range: Range<usize>,
     pub font: FontId,
+    /// What characters `font` lacks are drawn in before the fallback fonts.
+    pub later: LaterFonts,
     /// Pixels per em.
     pub size: f32,
     /// Absolute line height for this run; None uses the paragraph default or the font metrics.
@@ -574,8 +580,9 @@ fn ascii_line(
     if run.spaces != SpaceHandling::Hang && text.ends_with(' ') {
         return false;
     }
-    // Digits may be emoji, or be drawn as text in a font that has them in color.
-    if run.emoji != FontVariantEmoji::Normal {
+    // Digits may be emoji, or be drawn as text in a font that has them in color, and a font named before the run's may
+    // have some of its characters.
+    if run.emoji != FontVariantEmoji::Normal || run.later.any_before() {
         return false;
     }
     // The built-in font is made the first time the general way lays out with it.
@@ -825,6 +832,11 @@ impl SharedFonts<'_> {
         ) else {
             return false;
         };
+        if run.later.any_before()
+            || run.later != LaterFonts::default() && text.chars().any(|c| !c.is_control() && !font.has_glyph(c))
+        {
+            return false;
+        }
         let line_height = run.line_height.or(metrics.height);
         let spans = [Span {
             range: run.range.clone(),
@@ -919,6 +931,8 @@ pub struct TextEngine {
     /// Recent [`TextEngine::choose`] calls and what they chose, the newest last: elements styled alike ask with
     /// the same family list.
     chosen: Vec<Chosen>,
+    /// The lists of families [`LaterFonts`] number, from 1.
+    later: Vec<families::Later>,
     /// Whether families are looked for among the installed fonts, and which have been, by lowercase name, with
     /// whether any face was found.
     system_fonts: bool,
@@ -1183,7 +1197,7 @@ fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Optio
     base_rtl.hash(&mut h);
     for r in runs {
         r.range.hash(&mut h);
-        r.font.hash(&mut h);
+        (r.font, r.later).hash(&mut h);
         r.size.to_bits().hash(&mut h);
         line_bits(r.line_height).hash(&mut h);
         r.style.hash(&mut h);
@@ -1322,6 +1336,7 @@ impl TextEngine {
             free_entries: Vec::new(),
             spare: VecDeque::new(),
             chosen: Vec::new(),
+            later: Vec::new(),
             ids: Vec::new(),
             spans: Vec::new(),
             laid: Paragraphs::default(),

@@ -360,6 +360,7 @@ impl Builder<'_> {
                                 line_height: None,
                                 range: a..b,
                                 font: choice.font,
+                                later: choice.later,
                                 size,
                                 style: index,
                                 letter_spacing: style.letter_spacing,

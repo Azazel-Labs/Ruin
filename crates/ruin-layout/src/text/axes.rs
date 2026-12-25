@@ -174,6 +174,11 @@ pub(crate) fn bolder(size: f32) -> u8 {
     }
 }
 
+/// The least size thickened as `size` is.
+pub(crate) fn bolder_from(size: f32) -> f32 {
+    [30.0, 20.0, 12.0].into_iter().find(|&s| size >= s).unwrap_or(1.0)
+}
+
 impl Face {
     /// The widths it's for, in percent.
     fn widths(&self) -> (f32, f32) {
@@ -298,7 +303,7 @@ impl Face {
     }
 
     /// Which of its palettes `palette` is, and the colors changed in it.
-    fn palette(&self, palette: &FontPalette) -> (u16, Option<Recolored>) {
+    pub(super) fn palette(&self, palette: &FontPalette) -> (u16, Option<Recolored>) {
         let all = &self.traits.palettes;
         let first = |of: fn(&PaletteFor) -> bool| all.iter().position(of).unwrap_or(0) as u16;
         match palette {

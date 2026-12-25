@@ -85,6 +85,9 @@ const suites = [
     font: "axes/Axes.ttf",
     page: (src, [descriptors, style, text]) => `<!doctype html><style>
       @font-face { font-family: F; src: ${src}; ${descriptors} }
+      @font-face { font-family: G; src: ${url("emoji/Plain.ttf")} }
+      @font-face { font-family: H; src: ${src} }
+      @font-face { font-family: I; src: ${/family:(F,)?I/.test(style) ? url("InterVariable.ttf") : "local(none)"} }
       body { margin: 0; background: #fff }
       #t { position: absolute; left: 100px; top: 150px; font: 100px F; white-space: pre; ${style} }
       </style><div id=t>${text}</div>`,
