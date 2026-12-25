@@ -63,7 +63,8 @@ const VIEW3D: &str =
 naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
 
 ruin.h's \"3D views on the backend's GPU\" says how each pipeline draws with it. Its uniforms are at register b0, and
-its vertices' attributes have the semantics LOC0 to LOC9. Positions have +y up, as Direct3D, Metal and wgpu want.";
+its vertices' attributes have the semantics LOC0 to LOC9. Positions have +y up, as Direct3D, Metal and wgpu want. With
+RUIN_OWN_UNIFORMS defined they're a variable, `cam`, that every entry point of yours sets before it calls one here.";
 
 /// What ruin-capi-gen writes for the crate at `crate_dir` (crates/ruin-capi): each file's path and contents,
 /// the header first.

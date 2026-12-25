@@ -110,6 +110,23 @@ for shader in Paint:RUIN_PLAIN Paint:RUIN_PAGE Paint:RUIN_PATH Paint:RUIN_FILTER
     done
 done
 
+# And its 3D views' shader: every pass, with what each defines.
+for pass in Block Round Mesh FadedBlock FadedRound FadedMesh Flat Hidden; do
+    {
+        cat "$unity/RuinDraw.hlsl"
+        sed -n "/Name \"$pass\"/,/ENDHLSL/p" "$unity/Resources/Ruin/RuinView3D.shader" | grep '#define'
+        echo '#define RUIN_OWN_UNIFORMS'
+        cat ruin_view3d.hlsl
+        sed '/#include "Packages/d; /#define RUIN_OWN_UNIFORMS/d' "$unity/RuinView3D.hlsl"
+    } >"$work/unity3d.hlsl"
+    for stage in "Vertex vs_6_0" "Fragment ps_6_0"; do
+        set -- $stage
+        for version in 2021 2018; do
+            run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unity3d.hlsl" -Fo "$work/unity3d.dxil"
+        done
+    done
+done
+
 # The example's native canvas shader has its own coverage contract, with no Ruin math dependency.
 sed '/^#include "\/Engine\/Public\/Platform.ush"$/d' \
     ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinDemoCanvas.usf >"$work/canvas.hlsl"

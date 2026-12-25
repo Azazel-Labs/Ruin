@@ -17,6 +17,9 @@ wgpu renderer alone.
 - **Engines on their own GPU:** `ruin_core_set_draws_3d` and `ruin_core_passes3d`, with the shader in WGSL and HLSL.
   `examples/backend3d` draws them knowing the C API alone. A camera move in its village sends 1,760 bytes, where the picture
   was 1,600,000.
+- **Unity:** the package's `RuinViews.cs` draws the passes, with `RuinView3D.shader`. It hasn't run in Unity yet, but it has run
+  without it: `examples/unity/offline` compiles the package's own C# and shaders and plays what they ask for on a GPU. 27
+  frames in three setups match the CPU's.
 - **Scene files:** `SceneFile`, `Document::load_scene3d`, `ruin_scene_load`.
 - **A fix:** faded models no longer show the far sides of their blocks on the GPU.
 
@@ -29,8 +32,10 @@ it were run by themselves and match.
 
 Not tested:
 
-- Any engine. Unity, Unreal and Godot still get each view's picture from the CPU, as before.
-- The HLSL with dxc or fxc. glslang compiles all seven entry points; CI's shader check runs dxc on it.
+- Any engine itself. Unity's part is written but hasn't been opened in Unity: what that has to show is listed under "Without
+  Unity" in [its README](../examples/unity/README.md#without-unity). Unreal and Godot still get each view's picture from the CPU.
+- The HLSL with fxc, which Unity uses for Direct3D 11. dxc 1.8 compiles all of it, as HLSL 2018 and 2021, with no warnings
+  (`scripts/check-hlsl.sh`).
 - A real GPU, and speed on one: only bytes sent were measured.
 - macOS, Windows and ARM.
 
@@ -42,14 +47,20 @@ Not tested:
 - Voxels are written and read as arrays, not by a callback for each. An index out of a mesh's points is refused, not skipped.
 - A backend asks once to draw views itself. One that doesn't is given pictures, so no engine breaks.
 - `ruin_core_passes3d` is called before `ruin_core_texture_writes`, which then has no pixels for those views.
+- Unity's draws take no vertex buffers, so its shader reads vertices from raw buffers. For that the HLSL lets a wrapper set the
+  uniforms itself (`RUIN_OWN_UNIFORMS`).
+- Unity culls nothing: which way round a triangle counts as facing depends on the graphics API there. The shader leaves out the
+  far sides of faded spheres itself, and depth hides the rest.
 - The sample backend is a workspace of its own, so the C API never depends on a GPU API.
 - Scene files are markup, not JSON ([why](scene3d.md#questions-and-what-settled-them)).
 
 ## Next
 
-1. **Unity, Unreal and Godot draw the passes.** Each needs the eight pipelines and a pass a view: Unity in `RuinPainter.cs`, where it
-   makes a texture for each write; Godot in `pictures.rs`; Unreal beside its paint shader. This is what players would notice.
-2. **Timelines** in the scene model, then in files, then `<scene>` in a page.
-3. **glTF models** read into scene nodes, and textures on meshes.
-4. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
+1. **Open the Unity sample and run its tests.** `python examples/unity/sync.py`, then the Test Runner's
+   `ViewsInThreeDimensionsAreDrawnTheSame`, on Direct3D 11, 12 and Vulkan.
+2. **Unreal and Godot draw the passes.** Each needs the eight pipelines and a pass a view: Godot in `pictures.rs`, Unreal beside
+   its paint shader.
+3. **Timelines** in the scene model, then in files, then `<scene>` in a page.
+4. **glTF models** read into scene nodes, and textures on meshes.
+5. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
    voxels of the host's own, one call for many places of a model, and classes for Lua and Python.

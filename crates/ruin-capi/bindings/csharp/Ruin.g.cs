@@ -10571,6 +10571,10 @@ namespace Ruin
         // The first three replace what's drawn. `RUIN_PIPELINE3D_FADED_BLOCK`, `_FADED_ROUND` and `_FADED_MESH` are the same, blended
         // over it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise
         // seen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.
+        //
+        // An engine that binds no vertex buffers, or no constant buffers of its own, wraps the HLSL: with `RUIN_OWN_UNIFORMS` defined
+        // its uniforms are a variable, `cam`, for a wrapper's entry points to set, and its entry points are functions to call with
+        // what a wrapper read. The Unity package's `RuinView3D.shader` is made so.
 
         /// <summary>
         /// The floats of a call's uniforms (`ruin_core_uniforms3d`).
