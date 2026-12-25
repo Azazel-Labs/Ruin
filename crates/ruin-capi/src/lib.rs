@@ -92,6 +92,8 @@ pub mod touch;
 
 pub mod text;
 
+pub mod marks;
+
 pub mod window;
 
 pub mod strings;
