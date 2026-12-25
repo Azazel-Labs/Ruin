@@ -109,6 +109,12 @@ pub struct RenderCore {
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
     pub(crate) patch_clips: Vec<usize>,
+    /// Whether the last patch changed more than colors and gradients' stops: moved, resized or reshaped what it draws,
+    /// or what's around it.
+    pub(crate) patch_reshaped: bool,
+    /// How many times what's hidden was worked out, for the tests.
+    #[cfg(test)]
+    pub(crate) occlusions: u32,
     /// The 3D views' images a patch changed (a view's image keeps its texture key and size while its camera or
     /// shapes change, so it's patched in place), put in their pass items once it's patched.
     pub(crate) patch_views3d: Vec<Arc<Image>>,
@@ -251,6 +257,9 @@ impl RenderCore {
             filter_logs: Vec::new(),
             moved: Vec::new(),
             patch_clips: Vec::new(),
+            patch_reshaped: true,
+            #[cfg(test)]
+            occlusions: 0,
             view: None,
             plain_view: true,
             occluder_candidates: Vec::new(),

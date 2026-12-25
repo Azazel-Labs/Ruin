@@ -35,9 +35,20 @@ const HIDDEN_SCAN: usize = 1 << 16;
 /// occluders for it to be: an instance that shows in more, or saves less, is drawn whole.
 const TRIM_PIECES: usize = 16;
 const TRIM_SAVES: u64 = 16 * 16;
+/// The most instances looked at together, as one rectangle around them all, for whether any is near an occluder.
+const QUIET_RUN: u32 = 256;
 /// The most rectangles what shows of an instance is cut into on the way: an occluder that would cut it into more
 /// is passed over, and what it covers drawn.
 const SHOWING_PIECES: usize = 16;
+
+/// What a transform does to what's inside it, as [`RenderCore::drawn_at`] remembers it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Placed {
+    Unknown,
+    /// Only moves it, this far.
+    Moves(f32, f32),
+    Other,
+}
 
 /// An occluder found: its pass, its item and instance there, and the whole device pixels it covers.
 #[derive(Clone, Copy, Debug)]
@@ -146,15 +157,17 @@ struct Cells {
     query: u32,
 }
 
-/// The most cells a grid has across or down.
-const CELLS: i32 = 64;
+/// The most cells a grid has: about 64 by 64 pixels each over a page 1600 wide and 12,000 tall, so that each lists
+/// only the few occluders over it.
+const CELLS: i64 = 8192;
 
 impl Cells {
     /// Over `within` (whole pixels), the occluders `mine` (in paint order) meeting it.
     fn build(&mut self, mine: &[Occluder], within: [i32; 4]) {
         let (w, h) = (within[2] - within[0], within[3] - within[1]);
         self.shift = 5;
-        while (w >> self.shift) >= CELLS || (h >> self.shift) >= CELLS {
+        let cells = |shift: u32| (i64::from((w.max(1) - 1) >> shift) + 1) * (i64::from((h.max(1) - 1) >> shift) + 1);
+        while cells(self.shift) > CELLS {
             self.shift += 1;
         }
         self.origin = [within[0], within[1]];
@@ -220,8 +233,11 @@ impl Cells {
         for r in r0..=r1 {
             for c in c0..=c1 {
                 let cell = (r * self.cols + c) as usize;
-                for &j in &self.list[self.starts[cell] as usize..self.starts[cell + 1] as usize] {
-                    if (j as usize) < from || self.seen[j as usize] == self.query {
+                // Each cell's are in paint order: those drawn before the instance are skipped at once.
+                let listed = &self.list[self.starts[cell] as usize..self.starts[cell + 1] as usize];
+                let after = listed.partition_point(|&j| (j as usize) < from);
+                for &j in &listed[after..] {
+                    if self.seen[j as usize] == self.query {
                         continue;
                     }
                     self.seen[j as usize] = self.query;
@@ -320,9 +336,47 @@ impl RenderCore {
         self.occlude();
     }
 
+    /// After a patch that added instances from `added_from` on: [`RenderCore::occlude_after`], unless it only
+    /// recolored what it draws (a theme switched, a button hovered) and left each instance as opaque or as
+    /// translucent as it was. What's hidden is worked out from where instances are, their clips, transforms and
+    /// shapes, and which are opaque: none of that changed, so what's hidden is as it was.
+    pub(crate) fn occlude_patched(&mut self, added_from: usize) {
+        let recolored = !self.patch_reshaped
+            && added_from == self.cpu_hot.len()
+            && self.patch_writes.is_empty()
+            && self.patch_colds.is_empty()
+            && self.patch_clips.is_empty();
+        // Walked beside the candidates, which are in order, as the ranges recolored are.
+        let candidates = &self.occluder_candidates;
+        let opaque = |k: usize| {
+            k < self.cpu_hot.len()
+                && opaque_rect(&self.cpu_hot[k], self.cpu_colors[k], &self.cpu_colds, &self.cpu_stops)
+        };
+        let as_was = |mut r: Range<u32>| {
+            let mut c = candidates.partition_point(|&j| j < r.start);
+            r.all(|i| {
+                let was = candidates.get(c) == Some(&i);
+                c += usize::from(was);
+                opaque(i as usize) == was
+            })
+        };
+        // The canvas's color is the first instance's.
+        let same = recolored
+            && self.patch_colors.iter().cloned().all(as_was)
+            && self.patch_restopped.iter().map(|&i| i..i + 1).all(as_was)
+            && as_was(0..1);
+        if !same {
+            self.occlude_after(added_from);
+        }
+    }
+
     /// Works out what's hidden again, as the records and passes are now.
     pub(crate) fn occlude(&mut self) {
         profiling::scope!("ruin occlusion");
+        #[cfg(test)]
+        {
+            self.occlusions += 1;
+        }
         for h in &mut self.hidden {
             h.clear();
         }
@@ -516,7 +570,7 @@ impl RenderCore {
             self.trims.resize_with(self.passes.len(), Vec::new);
         }
         let mut scanned = 0;
-        let mut moving = Vec::new();
+        let (mut moving, mut placed) = (Vec::new(), Vec::new());
         let (mut showing, mut spare) = (Vec::new(), Vec::new());
         let (mut cells, mut near) = (Cells::default(), Vec::new());
         let mut at = 0;
@@ -552,21 +606,48 @@ impl RenderCore {
                 let PassItem::Instances(r) = item else {
                     continue;
                 };
-                for i in r.clone() {
+                // Instances to look at one by one, up to here.
+                let (mut next, mut loud) = (r.start, r.start);
+                while next < r.end {
+                    let i = next;
                     if k == last.item && i >= last.index {
                         break 'items;
                     }
+                    while after < mine.len() && (mine[after].item, mine[after].index) <= (k, i) {
+                        after += 1;
+                    }
+                    // A run of them up to the next occluder that none drawn after them comes near is passed over
+                    // whole: a card's border and text, between its body and the next card's.
+                    if i >= loud {
+                        let to = match mine.get(after) {
+                            Some(o) if o.item == k => o.index.min(r.end),
+                            _ => r.end,
+                        };
+                        let clear = |d: [i32; 4]| {
+                            cells.near(mine, after, d, &mut near);
+                            near.is_empty()
+                        };
+                        match self.quiet_run(i, to, visible, clear, &mut moving, &mut placed) {
+                            Ok(end) => {
+                                scanned += (end - i) as usize;
+                                if scanned > HIDDEN_SCAN {
+                                    break 'items;
+                                }
+                                next = end;
+                                continue;
+                            }
+                            Err(end) => loud = end.max(i + 1),
+                        }
+                    }
+                    next += 1;
                     scanned += 1;
                     if scanned > HIDDEN_SCAN {
                         break 'items;
                     }
-                    let Some(d) = self.drawn_at(i, visible, &mut moving) else {
+                    let Some(d) = self.drawn_at(i, visible, &mut moving, &mut placed) else {
                         continue;
                     };
                     // Under one drawn after it, or what those drawn after it leave showing.
-                    while after < mine.len() && (mine[after].item, mine[after].index) <= (k, i) {
-                        after += 1;
-                    }
                     cells.near(mine, after, d, &mut near);
                     let over = near.iter().map(|&j| mine[j as usize].covers);
                     let under = over
@@ -617,8 +698,9 @@ impl RenderCore {
 
     /// The whole device pixels instance `i` may draw where `visible`, if nothing but a patch moves it (a pixel
     /// wider each way through a transform, which the shader works out in its own arithmetic): `None` when a
-    /// transition may move it, or it draws nothing. `moving` remembers which transforms transitions move.
-    fn drawn_at(&self, i: u32, visible: [f32; 4], moving: &mut Vec<u8>) -> Option<[i32; 4]> {
+    /// transition may move it, or it draws nothing. `moving` remembers which transforms transitions move, and
+    /// `placed` which only move, and by how much: most of a page's instances are inside a few.
+    fn drawn_at(&self, i: u32, visible: [f32; 4], moving: &mut Vec<u8>, placed: &mut Vec<Placed>) -> Option<[i32; 4]> {
         let hot = &self.cpu_hot[i as usize];
         if hot.kind & !KIND != 0 || hot_words(hot).iter().all(|&w| w == 0) {
             return None;
@@ -634,7 +716,10 @@ impl RenderCore {
             if self.moved_by_clock(k, moving) {
                 return None;
             }
-            let b = xf_at(&self.xf_info, k).device_bounds(r);
+            let b = match self.placed(k, placed) {
+                Placed::Moves(e, f) => [r[0] + e, r[1] + f, r[2] + e, r[3] + f],
+                _ => xf_at(&self.xf_info, k).device_bounds(r),
+            };
             r = [b[0] - 1.0, b[1] - 1.0, b[2] + 1.0, b[3] + 1.0];
         }
         let b = intersect(intersect(r, self.cpu_clips[hot.clip as usize].bounds), visible);
@@ -647,6 +732,77 @@ impl RenderCore {
             b[2].ceil() as i32,
             b[3].ceil() as i32,
         ])
+    }
+
+    /// What transform `k` does, remembered in `placed`.
+    fn placed(&self, k: usize, placed: &mut Vec<Placed>) -> Placed {
+        if placed.len() < self.xf_info.len() {
+            placed.resize(self.xf_info.len(), Placed::Unknown);
+        }
+        if placed[k] == Placed::Unknown {
+            let xf = xf_at(&self.xf_info, k);
+            placed[k] = if xf.moves_only() {
+                Placed::Moves(xf.fwd[4], xf.fwd[5])
+            } else {
+                Placed::Other
+            };
+        }
+        placed[k]
+    }
+
+    /// The instances from `from` on, before `to`, through the same transform (one that only moves) and in the same
+    /// clip, and no shadow: `Ok` and where they end when `clear` says nothing drawn after the first is near
+    /// where any of them may draw ([`RenderCore::drawn_at`], which takes in each), or when none draws; `Err` and
+    /// where they end when it isn't, or `Err(from)` when there aren't two such.
+    fn quiet_run(
+        &self,
+        from: u32,
+        to: u32,
+        visible: [f32; 4],
+        clear: impl FnOnce([i32; 4]) -> bool,
+        moving: &mut Vec<u8>,
+        placed: &mut Vec<Placed>,
+    ) -> Result<u32, u32> {
+        let first = &self.cpu_hot[from as usize];
+        let (xform, clip) = (first.transform, first.clip);
+        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        let mut end = from;
+        while end < to.min(from.saturating_add(QUIET_RUN)) {
+            let hot = &self.cpu_hot[end as usize];
+            if hot.transform != xform || hot.clip != clip || hot.kind & KIND == SHADOW {
+                break;
+            }
+            // Those [`RenderCore::drawn_at`] finds draw nothing are left out: one of another kind, or of no size.
+            let [x, y, w, h] = hot.rect;
+            if hot.kind & !KIND == 0 && w > 0.0 && h > 0.0 {
+                b = [b[0].min(x), b[1].min(y), b[2].max(x + w), b[3].max(y + h)];
+            }
+            end += 1;
+        }
+        if end < from + 2 {
+            return Err(from);
+        }
+        let k = xform as usize;
+        if k != 0 {
+            if self.moved_by_clock(k, moving) {
+                return Ok(end);
+            }
+            let Placed::Moves(e, f) = self.placed(k, placed) else {
+                return Err(from);
+            };
+            b = [b[0] + e - 1.0, b[1] + f - 1.0, b[2] + e + 1.0, b[3] + f + 1.0];
+        }
+        let b = intersect(intersect(b, self.cpu_clips[clip as usize].bounds), visible);
+        if is_empty(b) || b.iter().any(|v| !v.is_finite()) {
+            return Ok(end);
+        }
+        let d = [
+            b[0].floor() as i32,
+            b[1].floor() as i32,
+            b[2].ceil() as i32,
+            b[3].ceil() as i32,
+        ];
+        if clear(d) { Ok(end) } else { Err(end) }
     }
 
     /// Whether a transition moves transform `k`, or one around it, or one is [`XfInfo::loose`]: the clips inside

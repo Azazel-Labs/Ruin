@@ -309,3 +309,88 @@ fn opaque_gradients_tiled_and_turned_hide_what_they_cover() {
         assert_eq!(under, [true, true, false, true, false, true], "@{scale}x: {hidden:?}");
     }
 }
+
+/// Cards over a page, as a dashboard is, switched to a dark theme and back, and one turned translucent: a patch that
+/// only recolors leaves what's hidden as it was without working it out again, and one that turns an occluder
+/// translucent works it out again. Either way what's left out is a fresh core's.
+#[test]
+fn a_theme_switch_keeps_what_is_hidden() {
+    let mut html = String::from(
+        r##"<html id="root"><head><style>
+        :root { --bg: #f4f5f7; --panel: #ffffff; --line: #dde0e8 }
+        .dark { --bg: #12141a; --panel: #1b1e27; --line: #2a2f3c }
+        body { margin: 0; background: var(--bg) }
+        .card { position: absolute; width: 120px; height: 80px; background: var(--panel); border: 1px solid var(--line) }
+        .under { position: absolute; width: 40px; height: 40px; background: #c33 }
+        .see { background: #fff8 }
+        </style></head><body>"##,
+    );
+    for i in 0..6 {
+        let (x, y) = (10 + (i % 3) * 130, 10 + (i / 3) * 100);
+        html += &format!(
+            r#"<div class="under" style="left: {}px; top: {}px"></div>"#,
+            x + 20,
+            y + 20
+        );
+        html += &format!(r#"<div class="card" id="c{i}" style="left: {x}px; top: {y}px"></div>"#);
+    }
+    html += "</body></html>";
+    let mut doc = Document::from_html("theme.html", &html);
+    let root = doc.element_by_id("root").unwrap();
+    let card = doc.element_by_id("c4").unwrap();
+    doc.update(VIEW);
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    core.prepare(&list, doc.engine_mut());
+    assert_eq!(hidden_count(&core), 6, "every red box is under its card");
+    type Step = (&'static str, bool, usize, Box<dyn Fn(&mut Document)>);
+    let steps: Vec<Step> = vec![
+        ("dark", false, 6, Box::new(move |d| _ = d.set_class(root, "dark", true))),
+        (
+            "light",
+            false,
+            6,
+            Box::new(move |d| _ = d.set_class(root, "dark", false)),
+        ),
+        (
+            "translucent",
+            true,
+            5,
+            Box::new(move |d| _ = d.set_class(card, "see", true)),
+        ),
+        (
+            "dark again",
+            false,
+            5,
+            Box::new(move |d| _ = d.set_class(root, "dark", true)),
+        ),
+        (
+            "opaque",
+            true,
+            6,
+            Box::new(move |d| _ = d.set_class(card, "see", false)),
+        ),
+    ];
+    for (name, again, hidden, change) in steps {
+        change(&mut doc);
+        let damage = doc.update(VIEW);
+        let was = core.occlusions;
+        match &damage {
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&doc.current().unwrap().display_list, ranges, 1.0);
+                assert!(core.patch(&list, ranges, doc.engine_mut()), "{name}: patched");
+            }
+            other => panic!("{name}: a paint-only change: {other:?}"),
+        }
+        doc.give_back_damage(damage);
+        assert_eq!(core.occlusions > was, again, "{name}: worked out again");
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(
+            drawn_culled(&mut core),
+            drawn_culled(&mut fresh),
+            "{name}: what's left out"
+        );
+        assert_eq!(hidden_count(&core), hidden, "{name}");
+    }
+}

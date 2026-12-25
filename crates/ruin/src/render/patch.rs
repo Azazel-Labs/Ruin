@@ -21,7 +21,7 @@ impl RenderCore {
         let patched = self.try_patch(list, ranges, engine);
         if patched.is_ok() {
             self.xf_seen.clear();
-            self.occlude_after(hot_was);
+            self.occlude_patched(hot_was);
             self.swap_views3d();
         } else {
             self.build(list, engine, false);
@@ -1349,6 +1349,15 @@ impl RenderCore {
             self.advance(list.time);
         }
         let shapes_changed = bind_shape_radii(list, &self.records, &self.xf_info, &mut self.track_records);
+        // Whether anything but colors and gradients' stops changed, for what's hidden ([`RenderCore::occlude_patched`]).
+        self.patch_reshaped = !moves.is_empty()
+            || xforms_from < usize::MAX
+            || written_from < written_to
+            || clips_moved > 0
+            || retrack
+            || shapes_changed
+            || list.size != self.page
+            || !grown.is_empty();
         if retrack || shapes_changed {
             self.write(Src::Tracks, 0..self.track_records.len());
             self.uploaded += size_of_val(self.track_records.as_slice()) as u64;
