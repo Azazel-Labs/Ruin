@@ -33,8 +33,11 @@ pub trait App {
 #[allow(dead_code, reason = "the sample draws with it; the bench draws no canvases")]
 pub trait Canvases: Send + Sync {
     fn draw(&self, canvas: &CanvasDraw<'_>, encoder: &mut wgpu::CommandEncoder);
-    fn gpu_lost(&self) -> bool;
     fn paint(&self, slot: &HostSlot, time: f64, scale: f32) -> Option<Image>;
+    /// Given here, as the sample of a release before 0.219 doesn't have it.
+    fn gpu_lost(&self) -> bool {
+        false
+    }
 }
 
 /// A canvas to draw on the GPU, as the playground has it.
