@@ -25,7 +25,7 @@ pub struct Beside {
     pub sides: [Side; 4],
     /// Its `::scroll-marker-group`.
     pub group: Option<NodeId>,
-    /// Whether the group is after it (`scroll-marker-group: after`), not before its buttons.
+    /// Whether the group is after it (`scroll-marker-group: after`), past its buttons, not before it.
     pub group_after: bool,
     /// Whether the group's markers are tabs, of which one is a stop of Tab, rather than links.
     pub tabs: bool,
@@ -52,7 +52,14 @@ impl Beside {
         } else {
             (self.group, None)
         };
-        [first, a, b, c, d, Some(node), last]
+        [first, Some(node), a, b, c, d, last]
+    }
+
+    /// The scroll container `node` and its boxes, as Tab goes through them: its markers and buttons, then what's in it,
+    /// wherever they're laid out, as Chrome has it.
+    fn focused(&self, node: NodeId) -> [Option<NodeId>; 6] {
+        let [a, b, c, d] = self.buttons;
+        [self.group, a, b, c, d, Some(node)]
     }
 
     fn boxes(&self) -> impl Iterator<Item = NodeId> {
@@ -297,7 +304,7 @@ impl Tree {
     }
 
     /// `root`'s elements, and the boxes beside scroll containers with the markers in them, in the order Tab goes
-    /// through them: a scroll container's boxes are around it.
+    /// through them: a scroll container's boxes are before it.
     pub fn focus_order(&self, root: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         let plain = (!self.has_beside()).then(|| self.descendants(root));
         let mut stack = if plain.is_none() { vec![root] } else { Vec::new() };
@@ -306,7 +313,7 @@ impl Tree {
             let at = stack.len();
             for c in self.children(n) {
                 match self.beside(c) {
-                    Some(b) => stack.extend(b.around(c).into_iter().flatten()),
+                    Some(b) => stack.extend(b.focused(c).into_iter().flatten()),
                     None => stack.push(c),
                 }
             }

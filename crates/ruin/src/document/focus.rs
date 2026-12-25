@@ -1096,7 +1096,7 @@ impl Document {
         let mut at = Some(from);
         while let Some(n) = at {
             at = self.tree.node(n).parent().filter(|_| Some(n) != scope);
-            let Some((w, h)) = self.kept_scroll_range(n) else {
+            let Some((w, h)) = self.hand_scroll_range(n) else {
                 continue;
             };
             let Some(view) = self

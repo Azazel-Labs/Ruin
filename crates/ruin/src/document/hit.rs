@@ -256,7 +256,8 @@ impl Document {
 
     /// How far scroll container `node` can scroll in the live frame, `(x, y)`: how far its content reaches past
     /// its padding box, with its end padding, on each axis that scrolls. `None` when it isn't a scroll container
-    /// (`overflow: scroll` or `auto`) in the live frame.
+    /// in the live frame: one has `overflow: scroll` or `auto`, or `hidden` with `scroll-snap-type`,
+    /// `scroll-marker-group` or a `::scroll-button()`.
     pub fn scroll_range(&self, node: NodeId) -> Option<(f32, f32)> {
         let (frame, _) = self.current.as_ref()?;
         scroll_range_in(&frame.styles, &frame.layout, node)
@@ -270,6 +271,15 @@ impl Document {
         let r = self.scroll_range(node)?;
         self.scroll_ranges.push((node, r));
         Some(r)
+    }
+
+    /// How far a user scrolls `node` by hand: [`Document::scroll_range`], but for the axes only its style and the app
+    /// scroll (`overflow: hidden`). `None` when that's all of them.
+    pub(crate) fn hand_scroll_range(&mut self, node: NodeId) -> Option<(f32, f32)> {
+        let (w, h) = self.kept_scroll_range(node)?;
+        let s = self.current.as_ref()?.0.styles.get(node)?;
+        let (x, y) = (s.overflow_x.user_scrolls(), s.overflow_y.user_scrolls());
+        (x || y).then_some((if x { w } else { 0.0 }, if y { h } else { 0.0 }))
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
@@ -371,11 +381,14 @@ impl Document {
         let mut delta = delta;
         let mut at = node;
         while let Some(n) = at {
-            if let Some((w, h)) = self.kept_scroll_range(n) {
+            if let Some((w, h)) = self.hand_scroll_range(n) {
                 let (sx, sy) = self.media.scroll_offset(n);
                 let moves = |d: f32, s: f32, range: f32| (d < 0.0 && s > 0.0) || (d > 0.0 && s < range);
                 if moves(delta.0, sx, w) || moves(delta.1, sy, h) {
-                    return (Some(n), delta);
+                    // An axis only its style scrolls stays where it is.
+                    let (all_x, all_y) = self.kept_scroll_range(n).unwrap_or_default();
+                    let by = |d: f32, range: f32, all: f32| if range < all { 0.0 } else { d };
+                    return (Some(n), (by(delta.0, w, all_x), by(delta.1, h, all_y)));
                 }
                 delta = self.kept_by(n, delta);
                 if delta == (0.0, 0.0) {
@@ -395,7 +408,7 @@ impl Document {
         while let Some(n) = at
             && rest != (0.0, 0.0)
         {
-            if self.kept_scroll_range(n).is_some() {
+            if self.hand_scroll_range(n).is_some() {
                 rest = self.kept_by(n, rest);
             }
             at = self.tree.node(n).parent();
@@ -411,7 +424,7 @@ impl Document {
         while let Some(n) = at
             && n != scroller
         {
-            if self.kept_scroll_range(n).is_some() {
+            if self.hand_scroll_range(n).is_some() {
                 delta = self.kept_by(n, delta);
             }
             at = self.tree.node(n).parent();

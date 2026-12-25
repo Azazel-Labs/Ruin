@@ -357,8 +357,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Carousels, tabs and menus without code:** a scroll container (`overflow: auto` or `scroll`) gets buttons and
   markers from its style. `::scroll-button(up | right | down | left)`, the logical `block-start`, `block-end`,
   `inline-start` and `inline-end`, or `*` for all four, makes a button where its `content` isn't `none`. It scrolls
-  most of a page, matches `:disabled` when there's nothing further that way, and stands before its scroll container
-  (`left`, `up`) or after it. An element's `::scroll-marker` is a link to it, gathered in the
+  most of a page, matches `:disabled` when there's nothing further that way, and stands after its scroll container. An element's `::scroll-marker` is a link to it, gathered in the
   `::scroll-marker-group` that its scroll container's `scroll-marker-group: before | after` makes, or
   `scroll-marker-group: before tabs` for a tab list, where one marker takes Tab and the arrow keys move between them.
   `:target-current`, `:target-before` and `:target-after` style the marker of what's scrolled to and those around it.
@@ -366,8 +365,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `scroll-initial-target: nearest` starts a scroll container at an element. They take the mouse, touch, the keyboard
   and a gamepad's d-pad like any button, and a screen reader reads them, by `content: "" / "The words it says"` where
   a marker is only a dot. Buttons and markers are siblings of the scroll container, laid out where a flex, grid or
-  `position-anchor` puts them. Use `overflow: auto` with `scrollbar-width: none`, not `hidden`, which doesn't
-  scroll. See `examples/carousels.html`, which has no code at all.
+  `position-anchor` puts them. With `overflow: hidden` they're all
+  that scrolls it: a wheel, a drag or a key doesn't. See `examples/carousels.html`, which has no code at all.
 - **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.

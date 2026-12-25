@@ -612,7 +612,7 @@ impl Document {
     ) -> (Option<NodeId>, (f32, f32), Option<usize>) {
         let axis = usize::from(delta.0.abs() <= delta.1.abs());
         if let (Some(n), _) = self.scroller_from(origin, railed(delta, Some(axis))) {
-            let (w, h) = self.kept_scroll_range(n).unwrap_or_default();
+            let (w, h) = self.hand_scroll_range(n).unwrap_or_default();
             let both = if axis == 0 { h > 0.0 } else { w > 0.0 };
             let rail = (!both).then_some(axis);
             let reach = self.reaching(origin, n, railed(delta, rail));

@@ -2982,8 +2982,9 @@ differences, not a claim of complete browser compatibility. The
   the next one, and a button that becomes `:disabled` keeps it. The page's own scrolling is the host's, so the root
   element makes no buttons or group. The `prev` and `next` buttons, `::column::scroll-marker`, and pseudo-elements
   inside a button or marker are unsupported. Counters are empty in a button's `content` and in alternative text.
-  A button or marker has no anchor of its own: name its scroll container with `anchor-name`. `overflow: hidden` isn't
-  a scroll container here, so it gets none. `scroll-initial-target` moves the nearest scroll container only.
+  A button or marker has no anchor of its own: name its scroll container with `anchor-name`. The buttons
+  are laid out after their scroll container and take Tab after its markers, as in Chrome; the draft puts them before
+  it. `scroll-initial-target` moves the nearest scroll container only.
 - **Animation triggers:** `event-trigger` and the `timeline-trigger-range` shorthand are unsupported, and a trigger has
   one timeline, not a list. A `view()` trigger with no scroll container around it, on a page its host scrolls, is
   always active. An animation with both a scroll-driven `animation-timeline` and a trigger ignores the trigger. A
@@ -3007,7 +3008,11 @@ differences, not a claim of complete browser compatibility. The
 - **Overscroll:** Ruin draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:
   contain` and `none` both just keep the scroll; a host that draws its own effect reads the value. On the root
   it's the viewport's, which is the host's: Ruin's hosts pass nothing on past the page anyway. Only
-  `overflow: scroll | auto` boxes are scroll containers here, so the property does nothing on `overflow: hidden`.
+  a box a user scrolls keeps a scroll, so the property does nothing on `overflow: hidden`.
+- **`overflow: hidden`:** in a browser it's always a scroll container, which scripts, the focus and CSS can scroll. Here
+  it is with `scroll-snap-type`, `scroll-marker-group` or a `::scroll-button()` (`Overflow::Held`), and otherwise it
+  clips and nothing more, as most do, so it needs no transform of its own. `scroll-initial-target` alone doesn't make it
+  one.
 - **Virtual lists:** rows use one template height. Variable heights are unsupported; f32 offsets lose subpixel
   precision for content around 16 million pixels long. Virtualization bounds rendered rows, not all host data.
 

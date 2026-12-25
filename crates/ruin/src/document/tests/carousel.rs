@@ -95,10 +95,11 @@ fn buttons_and_markers_are_boxes_beside_the_scroll_container() {
     let [left, right] = buttons(&doc);
     let marks = markers(&doc);
     assert_eq!(marks.len(), 5);
-    // The buttons come before the container on a line, the group after it.
-    let (cy, ch) = (rect(&doc, c).1, rect(&doc, c).3);
-    assert!(rect(&doc, left).1 < cy && rect(&doc, left).0 < rect(&doc, right).0);
-    assert_eq!(rect(&doc, marks[0]), (0.0, cy + ch, 10.0, 10.0));
+    // The buttons come after the container on a line, and the group after them, as in Chrome.
+    let end = rect(&doc, c).1 + rect(&doc, c).3;
+    assert!(rect(&doc, left).1 >= end && rect(&doc, left).0 < rect(&doc, right).0);
+    assert_eq!(rect(&doc, marks[0]).0, 0.0);
+    assert!(rect(&doc, marks[0]).1 >= rect(&doc, right).1 + 19.9);
     assert_eq!(rect(&doc, marks[1]).0, 20.0);
     // They're no one's children, and the document says which element each is of.
     let body = doc.tree().node(c).parent().unwrap();
@@ -154,10 +155,12 @@ fn a_marker_scrolls_to_its_element_and_is_current() {
 
 #[test]
 fn tab_a_pad_and_enter_use_them() {
-    let mut doc = page("");
+    let mut doc = page("#c::scroll-marker-group { margin-top: 20px }");
     let ([_, right], marks) = (buttons(&doc), markers(&doc));
-    // Tab skips the disabled button, and goes to the group's markers after the container.
-    step(&mut doc, |d| assert_eq!(d.focus_next(U, false), Some(right)));
+    // Tab goes to the markers first, wherever they are, then the buttons but the disabled one, as in Chrome.
+    for want in marks.iter().chain([&right]) {
+        step(&mut doc, |d| assert_eq!(d.focus_next(U, false), Some(*want)));
+    }
     step(&mut doc, |d| {
         assert!(matches!(d.key_down(U, Key::Enter, false), KeyOutcome::Scrolled(_)))
     });
@@ -357,4 +360,46 @@ fn an_anchored_button_follows_its_carousel_in_a_scroll_container() {
         assert_eq!((b.x, b.y), (200.0, 80.0 - y));
         assert_eq!(c.y, 80.0 - y);
     }
+}
+
+/// `overflow: hidden` with `css` for the scroll container: what a wheel over it, its right button and its last marker
+/// scroll it to.
+fn hidden(css: &str) -> [f32; 3] {
+    let mut doc = page(&format!("#c {{ overflow: hidden; {css} }}"));
+    let c = id(&doc, "c");
+    let (cx, cy) = (rect(&doc, c).0 + 50.0, rect(&doc, c).1 + 30.0);
+    doc.input(U, Input::PointerMove(Pointer::mouse(cx, cy)));
+    let mut at = [0.0; 3];
+    step(&mut doc, |d| _ = d.input(U, Input::Wheel { dx: 150.0, dy: 0.0 }));
+    at[0] = x(&doc);
+    let right = buttons(&doc)[1];
+    click(&mut doc, right);
+    at[1] = x(&doc);
+    let last = markers(&doc)[4];
+    click(&mut doc, last);
+    at[2] = x(&doc);
+    assert!(doc.scrollbars_of(c).iter().all(Option::is_none));
+    at
+}
+
+#[test]
+fn overflow_hidden_is_scrolled_by_its_style_and_the_app_alone() {
+    assert_eq!(hidden(""), [0.0, 200.0, 800.0]);
+    assert_eq!(hidden("scrollbar-width: auto; scroll-snap-type: none")[0], 0.0);
+    // One axis hidden and the other not: a wheel moves only that.
+    let html = r#"<style>body { margin: 0 } #c { width: 100px; height: 100px; overflow: hidden auto;
+        scroll-snap-type: y proximity } #in { width: 300px; height: 300px }</style><body><div id="c"><div id="in">"#;
+    let mut doc = Document::from_html("hidden.html", html);
+    doc.update(viewport());
+    let c = id(&doc, "c");
+    doc.input(U, Input::PointerMove(Pointer::mouse(50.0, 50.0)));
+    step(&mut doc, |d| _ = d.input(U, Input::Wheel { dx: 40.0, dy: 40.0 }));
+    assert_eq!(doc.scroll_offset(c), (0.0, 40.0));
+    step(&mut doc, |d| _ = d.scroll_to(c, (30.0, 40.0)));
+    assert_eq!(doc.scroll_offset(c), (30.0, 40.0));
+    // Without anything that scrolls it, it only clips.
+    step(&mut doc, |d| {
+        _ = d.set_attr(c, "style", Some("scroll-snap-type: none; overflow: hidden"))
+    });
+    assert_eq!(doc.scroll_range(c), None);
 }
