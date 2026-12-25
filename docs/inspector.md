@@ -251,6 +251,10 @@ An app of your own says where to listen, in the window's options:
 let options = Options { remote: Some(ruin::remote::Listen::Here(ruin::remote::PORT)), ..Options::default() };
 ```
 
+That reaches a phone too, with nothing on a network: `adb forward tcp:7878 tcp:7878` leads there over the USB cable, and
+an iPhone simulator has the Mac's own address. An Android app needs the permission `android.permission.INTERNET` to
+listen at all. `cargo xtask android --run --inspect` does all of it for [the sample](../examples/android/README.md).
+
 `Listen::Network` is heard by other computers. `AppFrame::remote()` then has the code for the app to show
 (`Device::code`): on a phone nobody sees what's printed. An engine, or an app that draws its pages itself, keeps a
 `ruin::remote::Device` and calls `follow` for each page after its update and `poll` once a frame; while no viewer is
@@ -261,6 +265,9 @@ Whoever is on the link can read the page, and what input does in it, and change 
 goes over it isn't encrypted: use it on a network you trust, and leave `remote` out of what ships. The device counts
 what a frame costs after its update was timed, one frame in twenty while the Cost section is open; that takes it time,
 but isn't in the times it reports.
+
+A page compiled ahead for a small device, such as a Playdate, has a [smaller way to be looked
+into](../examples/small/README.md#looking-into-it) that ends in the same window.
 
 ## Report API and shipping builds
 

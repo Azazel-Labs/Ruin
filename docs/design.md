@@ -719,13 +719,21 @@ The compiler that baked the page keeps the names, selectors and source lines on 
 program, so the device sends numbers and the viewer puts the words back. That module has to fit where 60 KB is all of
 Ruin, so its size is a budget to set first. The same viewer opens both.
 
+A first one is in `examples/small`: `ruin_small::inspect` on the device, 4 KB of the Playdate's program, and
+`ruin-small-inspect` on the computer. The device answers in lines of text, as a serial console carries them. There's no
+file of names to keep: the computer has the page's HTML, makes the elements' numbers as the compiler did, and keeps a copy
+of the page in step with the device's focus, scrolling, texts and classes. That copy and the device's screen are what it
+shows `ruin inspect`, as two pages. It also says which boxes the device has elsewhere than Ruin does. Why something was
+drawn again is worked out from what changed on the page, so a redraw for another reason has none. The Playdate's menu runs
+it in the stand-in for the console, not yet on one.
+
 **Safety.** A link lets whoever is on it read the page and change it. It's never in a build by default, a network one
 listens on this device alone unless the host says otherwise, and then takes a code shown on the device. Five wrong
 codes lock it until it makes another. What's sent isn't encrypted, the code included, so a network has to be one you
 trust. The other way round, the viewer opens only files that are on the computer, and refuses a frame with shapes at no
 place or of endless size, but a device that means harm can still send one that takes all its time or memory to draw.
 
-A phone and the Playdate are next: one has all of Ruin, the other none of it, and between them they show whether the
+A phone and a real Playdate are next: one has all of Ruin, the other none of it, and between them they show whether the
 split above is right.
 
 ### Standards policy and remaining audit

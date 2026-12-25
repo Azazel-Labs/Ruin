@@ -18,7 +18,7 @@ const NONE: u8 = 255;
 const PARTS: f32 = 16.0;
 
 /// The kinds of color a screen can have. `CLEAR`, in the compiled page, is none.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Format {
     /// Black and white, with patterns of dots for grays: how dark, from white at 0 to black at 16. The Playdate's.
     Dots,
@@ -116,6 +116,20 @@ struct Node {
 }
 
 impl Baked {
+    fn new(view: Viewport, format: Format) -> Baked {
+        Baked {
+            view,
+            format,
+            nodes: Vec::new(),
+            styles: Vec::new(),
+            texts: Vec::new(),
+            ids: Vec::new(),
+            faces: Vec::new(),
+            pictures: Vec::new(),
+            radii: BTreeSet::new(),
+        }
+    }
+
     /// `letters` are the ones the element itself may show, if it has text.
     fn style(&mut self, s: &ComputedStyle, letters: Option<&str>) -> u8 {
         let view = (self.view.width, self.view.height);
@@ -566,6 +580,7 @@ fn corner(radius: i16) -> Vec<u8> {
 /// The page as Rust, for a program to include as a module. In it are:
 /// - `Ui`, the page to give `ruin_small::Page`, and its tables: `NODES`, `STYLES`, `TEXTS`, `FACES` and `GLYPHS`.
 /// - Each element's `id` in capitals, with its place in `NODES`. The one with the id `list` scrolls.
+/// - `SUM`, which `ruin-small-inspect` knows the page by.
 /// - `ROWS`, the elements with a `tabindex`, which can have the focus.
 /// - `CORNERS`, how much of each pixel of a rounded corner is covered, of 15, by its radius.
 ///
@@ -582,17 +597,7 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     let mut doc = open(html, format);
     let frame = doc.frame(view);
     let body = doc.body().expect("a body");
-    let mut b = Baked {
-        view,
-        format,
-        nodes: Vec::new(),
-        styles: Vec::new(),
-        texts: Vec::new(),
-        ids: Vec::new(),
-        faces: Vec::new(),
-        pictures: Vec::new(),
-        radii: BTreeSet::new(),
-    };
+    let mut b = Baked::new(view, format);
     b.node(&doc, body, NONE, NONE);
     if format == Format::Paper {
         b.find_pictures(&doc, &frame);
@@ -644,6 +649,7 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     let (color, clear) = format.names();
     let mut out = String::from("use ruin_small::{AlignContent, AlignItems, Compiled, Face, Node, St};\n");
     writeln!(out, "pub type Color = {color};\npub const CLEAR: Color = {clear};").unwrap();
+    writeln!(out, "pub const SUM: u32 = {};", sum(html, width, height, format)).unwrap();
     if !b.ids.iter().any(|(id, _)| id == "LIST") {
         out.push_str("pub const LIST: usize = ruin_small::NONE as usize;\n");
     }
@@ -735,6 +741,29 @@ impl Compiled for Ui {{
     )
     .unwrap();
     out
+}
+
+/// The page as Ruin has it, and the element or text that each of the compiled page's `NODES` is, for a tool that puts names
+/// to what a device says of them.
+pub fn original(html: &str, width: u32, height: u32, format: Format) -> (Document, Vec<NodeId>) {
+    let view = Viewport {
+        width: width as f32,
+        height: height as f32,
+        auto_height: false,
+    };
+    let doc = open(html, format);
+    let mut b = Baked::new(view, format);
+    b.node(&doc, doc.body().expect("a body"), NONE, NONE);
+    let nodes = b.nodes.iter().map(|n| n.at).collect();
+    (doc, nodes)
+}
+
+/// `SUM` in the compiled page: another for another page, size or screen.
+pub fn sum(html: &str, width: u32, height: u32, format: Format) -> u32 {
+    // FNV-1a.
+    let rest = format!("{width}x{height}{format:?}");
+    let bytes = html.bytes().chain(rest.bytes());
+    bytes.fold(0x811c_9dc5, |sum, b| (sum ^ b as u32).wrapping_mul(0x0100_0193))
 }
 
 fn open(html: &str, format: Format) -> Document {

@@ -73,6 +73,15 @@ mod tests {
     use crate::remote::{Listen, TcpLink, Viewer, ViewerEvent};
 
     /// A page in a window that sleeps when idle is woken by what's asked of it.
+    /// Nobody can look into an app that didn't ask for it, and one that did is heard on this computer alone unless it asks
+    /// for more.
+    #[test]
+    fn an_app_isnt_heard_unless_it_says_so() {
+        assert!(Options::default().remote.is_none());
+        let host = Listen::Here(0).host().unwrap();
+        assert!(host.address().unwrap().ip().is_loopback());
+    }
+
     #[test]
     fn a_viewer_captures_an_idle_page() {
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

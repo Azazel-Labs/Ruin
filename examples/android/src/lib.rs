@@ -20,6 +20,9 @@ fn android_main(app: AndroidApp) {
         system_fonts: true,
         // A still page draws nothing, which saves the battery.
         event_driven: true,
+        // On the phone alone: the computer gets there over the USB cable (`adb forward`), so no network can.
+        #[cfg(feature = "inspect")]
+        remote: Some(ruin::remote::Listen::Here(ruin::remote::PORT)),
         ..Options::default()
     };
     let ran = run_app(

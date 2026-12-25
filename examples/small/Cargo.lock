@@ -326,6 +326,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruin-small-inspect"
+version = "0.0.0"
+dependencies = [
+ "ruin",
+ "ruin-small-bake",
+]
+
+[[package]]
 name = "ruin-small-std"
 version = "0.0.0"
 dependencies = [

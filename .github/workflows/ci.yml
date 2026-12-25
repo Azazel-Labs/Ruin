@@ -464,17 +464,22 @@ jobs:
         working-directory: examples/small
         run: |
           cargo fmt --all --check
-          cargo clippy --workspace --lib --tests --locked -- -D warnings
+          cargo clippy --workspace --lib --bins --tests --locked -- -D warnings
+          cargo clippy -p ruin-small --lib --features inspect --locked -- -D warnings
           cargo test --locked
       - run: cargo fmt --all --check
       - run: |
           cargo clippy --workspace --lib --locked -- -D warnings
-          cargo clippy --test run --locked -- -D warnings
-      - run: cargo test --locked
+          cargo clippy --test run --test inspect --example inspected --features inspect --locked -- -D warnings
+      - run: cargo test --locked --features inspect
       - name: Play it in a stand-in for the Playdate
-        run: cargo build --release -p lantern_bay --locked && python3 stand_in.py
+        run: |
+          cargo build --release -p lantern_bay --locked && python3 stand_in.py
+          cargo build --release -p lantern_bay --features inspect --locked && python3 stand_in.py --inspect
       - name: Build it for the Playdate's chip
-        run: ./device.sh | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          ./device.sh --features inspect
+          ./device.sh | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

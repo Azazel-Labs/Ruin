@@ -25,19 +25,32 @@ Between two programs over TCP, each seen working:
 The app was run with the CPU renderer, and with the GPU one on Mesa's software Vulkan. Ruin's own tests, Clippy and the
 docs pass on x86-64 Linux with `inspector,window-software,remote`.
 
+### Pages compiled ahead, for a Playdate and the like
+
+`ruin_small::inspect` is a debug module for the device, and `ruin-small-inspect` passes what it says to `ruin inspect`:
+the device's screen, what it drew again, why and how long that took, and a copy of the page to look into. [How to try it
+with no Playdate](../examples/playdate/README.md#looking-into-it). It adds 4 KB to the Playdate's 66. The menu's own library
+answered it in the repository's stand-in for the console.
+
+Choices there: the device speaks in lines of text and only when asked, sends no names, and nothing can be changed from
+the computer. The computer needs the HTML file the program was built from.
+
 ## What's untested
 
 - A real graphics card, and any system but Linux. `remote,reflector` type-checks for Windows, Android, iOS and
   WebAssembly, no more than that.
-- A phone, a console, or two computers on a real network: both ends were always on one machine.
+- A phone (the Android and iOS samples type-check with it, and no more), a console, or two computers on a real network: both ends were always on one machine.
+- A real Playdate: its program with the module builds for the chip, no more.
 - A real serial port. The packets that make up for a link that loses bytes were tested against a made-up bad link.
 - CI: no run was started for this branch.
 
 ## What's next
 
 1. The renderer's own costs for a remote frame. What's shown is counted on the device as if the frame were drawn afresh.
-2. A phone app that shows the code (`AppFrame::remote().code()`): it's printed to stderr, which a phone doesn't show.
-3. The small module for devices that can't run all this, such as a Playdate.
+2. A phone, over the cable, which needs no code: `cargo xtask android --run --inspect`, then `ruin inspect
+   127.0.0.1:7878`. On a network, an app has to show its code itself (`AppFrame::remote().code()`), as a phone shows
+   nobody what's printed.
+3. The small module (below) on a real Playdate, and in the other examples for small devices.
 
 ## Choices made, all easy to change
 

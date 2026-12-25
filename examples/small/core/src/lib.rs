@@ -19,6 +19,9 @@ pub mod epaper;
 #[path = "../../../../crates/ruin-layout/src/flow/mod.rs"]
 #[allow(dead_code, unused_imports, unused_macros, clippy::all)]
 mod flow;
+/// What `ruin-small-inspect` on a computer asks of the page, for builds that aren't shipped.
+#[cfg(feature = "inspect")]
+pub mod inspect;
 mod tree;
 
 pub use area::Area;
