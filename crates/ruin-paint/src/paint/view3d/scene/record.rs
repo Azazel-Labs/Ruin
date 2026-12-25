@@ -3,18 +3,21 @@
 
 use std::sync::Arc;
 
+use super::super::model::turned;
 use super::super::{
     Added, Color, Draw3d, Geometry, HIDDEN, Length, LineCap, LineJoin, Placement, Px, Round, Stroke, Vec3, World,
 };
 use super::{Kind, Node, Paint, Scene, SceneNode, Style, Transform};
 
 /// A transform as a matrix: `m` (rows) times a point, plus `t`; `s` the scale it gives lengths, the cube root of
-/// how it scales volumes, exactly 1 for one that only turns and moves; `identity` whether it only moves.
+/// how it scales volumes, exactly 1 for one that only turns and moves; `turn` how it turns, a unit quaternion;
+/// `identity` whether it only moves.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Affine {
     m: [Vec3; 3],
     t: Vec3,
     s: f32,
+    turn: [f32; 4],
     identity: bool,
 }
 
@@ -23,6 +26,7 @@ impl Affine {
         m: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         t: [0.0; 3],
         s: 1.0,
+        turn: [0.0, 0.0, 0.0, 1.0],
         identity: true,
     };
 
@@ -47,6 +51,7 @@ impl Affine {
             m,
             t: t.translate,
             s,
+            turn: t.rotate.map(|v| v / l2.sqrt()),
             identity: !turned && sc == [1.0; 3],
         }
     }
@@ -81,6 +86,7 @@ impl Affine {
             m: [0, 1, 2].map(|i| [cols[0][i], cols[1][i], cols[2][i]]),
             t: self.point(inner.t),
             s: self.s * inner.s,
+            turn: turned(self.turn, inner.turn),
             identity: false,
         }
     }
@@ -157,14 +163,9 @@ impl Affine {
                 },
                 light,
             },
-            // A placement can't turn one, so it's moved and grown evenly.
             Geometry::Model { model, place } => Geometry::Model {
                 model: model.clone(),
-                place: Placement {
-                    at: p(place.at),
-                    stretch: place.stretch.map(|v| v * self.s),
-                    opacity: place.opacity,
-                },
+                place: Placement::new(self.t, self.m, self.turn).then(place),
             },
         }
     }

@@ -176,7 +176,7 @@ fn village(d: &mut Draw3d<'_>) {
     d.no_stroke().fill(Color::WHITE).disc([0.0, 5.0, 0.0], Px(4.0));
 }
 
-/// Models as they are, flattened, raised by half, grown, faded and cut by the near plane, with the view's own shapes
+/// Models as they are, flattened, raised by half, grown, turned, faded and cut by the near plane, with the view's own shapes
 /// before, among and after them; and meshes of the view's own, one of them translucent.
 #[test]
 fn models_and_meshes_draw_what_the_cpu_draws() {
@@ -185,6 +185,12 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
     doc.update(VIEW);
     let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
     let village = Model3d::record(village);
+    let leaning = Model3d::record(|d| {
+        d.model(&village)
+            .turn([0.0, 1.0, 0.0], 35.0)
+            .turn([1.0, 0.0, 0.0], 25.0)
+            .stretch([0.5; 3]);
+    });
     let plain = Arc::new(hills(6, 40.0, false));
     let glass = Arc::new(hills(48, 14.0, true));
     for (yaw, pitch, rise) in [(30.0, 40.0, 0.02), (100.0, 89.9, 0.02), (150.0, 25.0, 0.5)] {
@@ -202,6 +208,12 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
                 d.model(&village).at([7.0, 3.0, 2.0]).fade(0.4);
                 d.model(&village).at([4.0, 3.0, -11.0]).stretch([0.5, 0.8, 0.5]);
                 d.model(&village).at([4.0, 3.0, -11.0]).fade(0.0);
+                // Turned, over on its side, and turned within a model that's flattened.
+                d.model(&village)
+                    .at([-4.0, 3.0, 11.0])
+                    .turn([0.2, 1.0, 0.1], 70.0)
+                    .stretch([0.6, 0.9, 0.4]);
+                d.model(&leaning).at([10.0, 4.0, 11.0]).stretch([1.0, rise, 0.7]);
                 d.no_stroke()
                     .fill(Color::from_hex(0x6ca8ff).with_alpha(0.5))
                     .mesh(&glass);

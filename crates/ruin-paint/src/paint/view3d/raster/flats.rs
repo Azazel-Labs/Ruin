@@ -104,18 +104,20 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         color[3] *= share;
     }
     color[3] *= fr.place.opacity;
-    // A shape whose lengths are its scene's own is stretched with its model, point by point; one facing the camera or
-    // measured in pixels keeps its size round where it's put.
+    // A shape whose lengths are its scene's own is stretched and turned with its model, point by point; one facing the
+    // camera or measured in pixels keeps its size round where it's put.
     let own = v3(v, 0);
     let local = f(v, 7) == 0.0 && flags & FACING == 0 && mode != OUTLINE && mode != HEAD;
     let mut a = fr.place.put(own);
     let (mut u, mut vv) = (v3(v, 4), v3(v, 8));
     if flags & FACING != 0 {
         (u, vv) = (fr.right, fr.up);
+    } else if !local && mode != HEAD {
+        (u, vv) = (fr.place.spin(u), fr.place.spin(vv));
     }
     let mut s = fr.units(f(v, 3), f(v, 7), fr.view(a)[2]);
     if mode == OUTLINE && f(v, 7) == 0.0 {
-        s *= fr.place.stretch[0];
+        s *= fr.place.grown();
     }
     let at = |a: Vec3, s: f32, u: Vec3, vv: Vec3, c: Vec3| {
         if local {
@@ -144,6 +146,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
         out.world = p;
         if mode == LIT {
             let n = unit(place([0.0; 3], 1.0, u, vv, v3(v, 16))).unwrap_or([0.0, 0.0, 1.0]);
+            let n = if local { fr.place.spin(n) } else { n };
             let eye = unit(sub(fr.eye, p)).unwrap_or(fr.forward);
             out.normal = n;
             out.color = lit(color, n, v3(v, 20), eye);
@@ -202,7 +205,7 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
     let o = at(a, s, u, vv, v3(v, 16));
     if flags & EDGE != 0 {
         let m = sub(scale(add(p, o), 0.5), fr.eye);
-        let (n1, n2) = (fr.place.turn(v3(v, 20)), fr.place.turn(v3(v, 32)));
+        let (n1, n2) = (fr.place.facing(v3(v, 20)), fr.place.facing(v3(v, 32)));
         let seen = (dot(n1, n1) > 0.0 && dot(n1, m) < 0.0) || (dot(n2, n2) > 0.0 && dot(n2, m) < 0.0);
         if !seen {
             return None;

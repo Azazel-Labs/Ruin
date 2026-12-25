@@ -174,8 +174,7 @@ impl Target {
         let (a, b) = (f.place.put(v3(i, 0)), f.place.put(v3(i, 4)));
         // One whose radius is in scene units is stretched with its model.
         let world = i[7] == 0.0;
-        let st = if world { f.place.stretch } else { [1.0; 3] };
-        let grown = st[0].max(st[1]).max(st[2]);
+        let grown = if world { f.place.grown() } else { 1.0 };
         let (za, zb) = (f.view(a)[2], f.view(b)[2]);
         let r = f.units(i[3], i[7], (za + zb) / 2.0);
         if !(r > 0.0 && r.is_finite()) || za.min(zb) - r * grown < f.near {
@@ -185,7 +184,11 @@ impl Target {
         let color = [i[8], i[9], i[10], i[11] * f.place.opacity];
         let light = v3(i, 12);
         // Its axes: the second end's way, or for a sphere toward the eye, so its outline is an even polygon.
-        let z = unit(along).or_else(|| unit(sub(f.eye, a))).unwrap_or([0.0, 0.0, 1.0]);
+        let eye = || {
+            let d = sub(f.eye, a);
+            unit(if world { f.place.unspin(d) } else { d })
+        };
+        let z = unit(along).or_else(eye).unwrap_or([0.0, 0.0, 1.0]);
         let x = unit(cross(z, [0.0, 1.0, 0.0]))
             .or_else(|| unit(cross(z, [1.0, 0.0, 0.0])))
             .unwrap_or([1.0, 0.0, 0.0]);
@@ -204,7 +207,12 @@ impl Target {
             .map(|v| {
                 let n = add(add(scale(x, v[0]), scale(y, v[1])), scale(z, v[2]));
                 let out = scale(n, r);
-                let p = add(if v[3] == 0.0 { a } else { b }, [0, 1, 2].map(|k| out[k] * st[k]));
+                let (n, out) = if world {
+                    (f.place.spin(n), f.place.way(out))
+                } else {
+                    (n, out)
+                };
+                let p = add(if v[3] == 0.0 { a } else { b }, out);
                 let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
                 Some((self.project(p)?, lit(color, n, light, eye)))
             })
@@ -259,9 +267,10 @@ impl Target {
             if dot(n, sub(corners[face[0]], c)) < 0.0 {
                 n = scale(n, -1.0);
             }
-            if dot(f.place.turn(n), sub(put[face[0]], f.eye)) >= 0.0 {
+            if dot(f.place.facing(n), sub(put[face[0]], f.eye)) >= 0.0 {
                 continue;
             }
+            let n = f.place.spin(n);
             let lit = |p: Vec3| lit(color, n, light, unit(sub(f.eye, p)).unwrap_or(f.forward));
             let q = face.map(|i| (projected[i], lit(put[i])));
             self.tri([q[0].0, q[1].0, q[2].0], [q[0].1, q[1].1, q[2].1]);
@@ -280,7 +289,7 @@ impl Target {
                 let mut c = super::piece::unpack(v[3]);
                 c[3] *= f.place.opacity;
                 if let (Some(n), Some(l)) = (unit(unpack_dir(v[4])), unit(unpack_dir(v[5]))) {
-                    c = lit(c, n, l, unit(sub(f.eye, p)).unwrap_or(f.forward));
+                    c = lit(c, f.place.spin(n), l, unit(sub(f.eye, p)).unwrap_or(f.forward));
                 }
                 (f.view(p), c)
             })

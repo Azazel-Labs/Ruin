@@ -11,10 +11,14 @@ struct Camera {
     forward: vec4f,
     // Where the camera's axis meets the image, and the image's size, in its pixels.
     image: vec4f,
-    // Where what's drawn is placed (a model's shapes; everything else is where it was recorded): moved by `at`, faded
-    // to its w, after being stretched along each axis.
+    // Where what's drawn is placed (a model's shapes; everything else is where it was recorded): stretched and turned
+    // by `across`, `rise` and `deep` (a matrix's rows, the most it stretches in the first's w), then moved by `at` and
+    // faded to its w. Normals are turned by `turn`, a unit quaternion.
     at: vec4f,
-    stretch: vec4f,
+    across: vec4f,
+    rise: vec4f,
+    deep: vec4f,
+    turn: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> cam: Camera;
@@ -33,12 +37,30 @@ struct Lit {
 
 // A model's point `p` in the scene.
 fn put(p: vec3f) -> vec3f {
-    return cam.at.xyz + cam.stretch.xyz * p;
+    return cam.at.xyz + way(p);
 }
 
-// Which way a face whose normal is `n` in the model faces, stretched: longer or shorter than `n`.
-fn turn(n: vec3f) -> vec3f {
-    return n * cam.stretch.yzx * cam.stretch.zxy;
+// Where a model's direction `v` points in the scene, as long as it's stretched.
+fn way(v: vec3f) -> vec3f {
+    return vec3f(dot(cam.across.xyz, v), dot(cam.rise.xyz, v), dot(cam.deep.xyz, v));
+}
+
+// Direction `v` turned by unit quaternion `q`.
+fn spun(q: vec4f, v: vec3f) -> vec3f {
+    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+// A model's unit normal turned as it is: what lights it.
+fn spin(n: vec3f) -> vec3f {
+    return spun(cam.turn, n);
+}
+
+// Which way a face whose normal is `n` in the model faces, stretched and turned: longer or shorter than `n`.
+fn facing(n: vec3f) -> vec3f {
+    let a = cam.across.xyz;
+    let b = cam.rise.xyz;
+    let c = cam.deep.xyz;
+    return vec3f(dot(cross(b, c), n), dot(cross(c, a), n), dot(cross(a, b), n));
 }
 
 // Scene point `p` in the camera's coordinates: x right, y up, z its depth ahead.
@@ -99,8 +121,7 @@ fn vs_round(
     let b = put(b_unit.xyz);
     // One whose radius is in scene units is stretched with its model.
     let world = b_unit.w == 0.0;
-    let st = select(vec3f(1.0), cam.stretch.xyz, world);
-    let grown = max(st.x, max(st.y, st.z));
+    let grown = select(1.0, cam.across.w, world);
     let za = to_view(a).z;
     let zb = to_view(b).z;
     let r = units(a_r.w, b_unit.w, (za + zb) * 0.5);
@@ -108,7 +129,8 @@ fn vs_round(
         return nothing();
     }
     let ab = select(b - a, b_unit.xyz - a_r.xyz, world);
-    var z = normalize(cam.eye.xyz - a);
+    let eye = cam.eye.xyz - a;
+    var z = normalize(select(eye, spun(vec4f(-cam.turn.xyz, cam.turn.w), eye), world));
     if dot(ab, ab) > 0.0 {
         z = normalize(ab);
     }
@@ -119,10 +141,10 @@ fn vs_round(
     x = normalize(x);
     let y = cross(z, x);
     let n = x * v.x + y * v.y + z * v.z;
-    let p = select(a, b, v.w > 0.5) + n * r * st;
+    let p = select(a, b, v.w > 0.5) + select(n * r, way(n * r), world);
     var out: Lit;
     out.position = to_clip(to_view(p));
-    out.normal = n;
+    out.normal = select(n, spin(n), world);
     out.world = p;
     out.color = vec4f(color.rgb, color.a * cam.at.w);
     out.light = light.xyz;
@@ -172,7 +194,7 @@ fn vs_block(
     }
     var out: Lit;
     out.position = to_clip(to_view(p));
-    out.normal = n;
+    out.normal = spin(n);
     out.world = p;
     out.color = vec4f(color.rgb, color.a * cam.at.w);
     out.light = light.xyz;
@@ -190,7 +212,7 @@ fn vs_mesh(
     let p = put(at);
     var out: Lit;
     out.position = to_clip(to_view(p));
-    out.normal = normal.xyz;
+    out.normal = spin(normal.xyz);
     out.world = p;
     out.color = vec4f(color.rgb, color.a * cam.at.w);
     out.light = light.xyz;
@@ -309,7 +331,7 @@ fn place(a: vec3f, s: f32, u: vec3f, v: vec3f, c: vec3f) -> vec3f {
     return a + s * (u * c.x + v * c.y + cross(u, v) * c.z);
 }
 
-// How a flat shape's points are placed: its frame, and whether it's stretched with its model.
+// How a flat shape's points are placed: its frame, and whether it's stretched and turned with its model.
 struct Placing {
     a: vec3f,
     s: f32,
@@ -352,8 +374,8 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
         color.a *= in.dash_side_hidden.w;
     }
     color.a *= cam.at.w;
-    // A shape whose lengths are its scene's own is stretched with its model, point by point; one facing the camera or
-    // measured in pixels keeps its size round where it's put.
+    // A shape whose lengths are its scene's own is stretched and turned with its model, point by point; one facing the
+    // camera or measured in pixels keeps its size round where it's put.
     let world = in.u_unit.w == 0.0;
     var shape: Placing;
     shape.local = world && (flags & FACING) == 0u && mode != OUTLINE && mode != HEAD;
@@ -363,10 +385,13 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
     if (flags & FACING) != 0u {
         u = cam.right.xyz;
         v = cam.up.xyz;
+    } else if !shape.local && mode != HEAD {
+        u = spin(u);
+        v = spin(v);
     }
     var s = units(in.a_s.w, in.u_unit.w, to_view(a).z);
     if mode == OUTLINE && world {
-        s *= cam.stretch.x;
+        s *= cam.across.w;
     }
     if shape.local {
         shape.a = in.a_s.xyz;
@@ -389,7 +414,8 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
         out.position = vec4f(to_clip(q).xy, near * (1.0 + DEPTH_BIAS), q.z);
         out.world = p;
         if mode == LIT {
-            out.normal = normalize(u * in.other_at.x + v * in.other_at.y + cross(u, v) * in.other_at.z);
+            let n = normalize(u * in.other_at.x + v * in.other_at.y + cross(u, v) * in.other_at.z);
+            out.normal = select(n, spin(n), shape.local);
             out.light = in.beyond_total.xyz;
         }
         return out;
@@ -446,8 +472,8 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
     if (flags & EDGE) != 0u {
         // A block's edge: drawn where a face beside it faces the eye.
         let m = (p + o) * 0.5 - cam.eye.xyz;
-        let n1 = turn(in.beyond_total.xyz);
-        let n2 = turn(in.second_normal.xyz);
+        let n1 = facing(in.beyond_total.xyz);
+        let n2 = facing(in.second_normal.xyz);
         let seen = (dot(n1, n1) > 0.0 && dot(n1, m) < 0.0) || (dot(n2, n2) > 0.0 && dot(n2, m) < 0.0);
         if !seen {
             return no_flat();

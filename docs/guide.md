@@ -984,6 +984,11 @@ let new = cursor.read(&doc); // what's come in since this cursor last read
 doc.update(viewport);
 ```
 
+Two fingers on a touch screen or a touchpad are an `EventKind::Gesture`: how far they panned, spread and turned since
+the last one, and where they are, for a map to zoom and turn by. Set `touch-action: none` on the element to get all of
+the pan, or the page scrolls by it first. The first one moves nothing. It comes before the `Release` that ends the first
+finger's press, so a page that takes a release for a tap knows this one wasn't.
+
 An app's own control raises events of its own on the page with `Document::emit`: a name with a hyphen in it,
 so it's never one of Ruin's, and a detail string. They go in the same log, as `EventKind::Custom`, and `ui!`
 takes them by name (`on:knob-change`). Its look follows custom states that `:state()` matches:
@@ -1713,13 +1718,19 @@ let tile = Model3d::record(|d| {
 // Each frame:
 doc.draw3d(map, |d| {
     d.model(&tile).at([64.0, 0.0, 0.0]).stretch([1.0, 0.3, 1.0]).fade(0.5);
+    for c in &cars {
+        d.pick(c.id).model(&car).at(c.at).turn([0.0, 1.0, 0.0], c.heading);
+    }
 });
 ```
 
-`.at` moves it, `.stretch` sizes it along x, y and z (0.02 up and down lays a city flat as a map), and `.fade` draws it
-see-through, for a level of detail to come in by. What shows a big world records it in squares, coarse and fine, draws
-the ones in sight and lets go of the rest: a model is freed once nobody holds it and no view draws it. Shapes in a model
-can't be picked.
+`.at` moves it, `.turn` turns it round an axis, `.stretch` sizes it along its own x, y and z (0.02 up and down lays a
+city flat as a map), and `.fade` draws it see-through, for a level of detail to come in by. The light stays where it is
+as a model turns. What shows a big world records it in squares, coarse and fine, draws
+the ones in sight and lets go of the rest: a model is freed once nobody holds it and no view draws it.
+
+A model drawn with a pick id is picked whole, as the cars are here. Drawn without one, its shapes are picked by the ids
+they were recorded with, such as the rooms of a building. Where solids are behind each other, the nearest is picked.
 
 `examples/city.html` with `examples/rust/city_demo.rs` (the playground's City) is a whole island drawn this way, as a
 game's map screen shows one: from its coast and highways down to its streets, where the map tilts and the buildings

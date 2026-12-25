@@ -456,20 +456,19 @@ impl View3d {
         }
     }
 
-    /// The pick id of the shape at point `at` (in the coordinates `content` is in) drawn last, of those with one:
-    /// a point on a solid (where a ray from the eye meets it), inside its fill, or on its stroke or within `slop`
-    /// pixels of it; for text, in the box round its letters.
+    /// The pick id of the shape at point `at` (in the coordinates `content` is in), of those with one: a point on a
+    /// solid (where a ray from the eye meets it), inside its fill, or on its stroke or within `slop` pixels of it; for
+    /// text, in the box round its letters. Of several it's the last recorded, but the nearest solid stands for them
+    /// all. A model's is its own, or without one that of the shape in it ([`Model3d`]).
     pub fn pick(&self, content: Rect, at: Point, slop: f32) -> Option<u64> {
         let frame = self.frame(content)?;
         let at = [at[0] - content.x, at[1] - content.y];
         let pieces = self.pieces.get(&self.shapes);
-        self.shapes
-            .iter()
-            .zip(&pieces.list)
-            .rev()
-            .filter(|(s, _)| s.pick.is_some())
-            .find(|(s, p)| pick::hits(&frame, p, &s.geometry, at, slop))
-            .and_then(|(s, _)| s.pick)
+        let mut found = pick::Found::new(frame, at, slop);
+        for (s, p) in self.shapes.iter().zip(&pieces.list) {
+            found.look(&frame, s.pick, p, matches!(s.geometry, Geometry::Flat { .. }));
+        }
+        found.pick()
     }
 
     /// Where scene point `point` is drawn in content box `content`, if it's in front of the near plane.
@@ -623,16 +622,26 @@ impl Added<'_> {
     /// Draws a model with its origin at `at`.
     pub fn at(mut self, at: Vec3) -> Self {
         if let Some(p) = self.placement() {
-            p.at = at;
+            *p = p.moved(at);
         }
         self
     }
 
-    /// Stretches a model from its origin by `by` along each axis: `[1.0, 0.0, 1.0]` draws a town flat on the
+    /// Turns a model `deg` degrees round `axis`, through its origin: counterclockwise looking down the axis toward the
+    /// origin, so round `[0.0, 1.0, 0.0]` it turns left seen from above. The light stays where it is, and shades it as
+    /// it's turned.
+    pub fn turn(mut self, axis: Vec3, deg: f32) -> Self {
+        if let Some(p) = self.placement() {
+            *p = p.turned(axis, deg);
+        }
+        self
+    }
+
+    /// Stretches a model from its origin by `by` along each of its own axes: `[1.0, 0.0, 1.0]` draws a town flat on the
     /// ground, lit as it is standing up. Nothing is drawn of one stretched by less than 0.
     pub fn stretch(mut self, by: Vec3) -> Self {
         if let Some(p) = self.placement() {
-            p.stretch = by;
+            *p = p.stretched(by);
         }
         self
     }
@@ -706,7 +715,8 @@ impl<'a> Draw3d<'a> {
     fn add(&mut self, geometry: Geometry) -> Added<'_> {
         let filled = geometry.has_area();
         let fill = self.fill.filter(|_| filled);
-        if fill.is_none() && self.stroke.is_none() {
+        // A model has colors of its own.
+        if fill.is_none() && self.stroke.is_none() && !matches!(geometry, Geometry::Model { .. }) {
             return Added { shape: None };
         }
         self.shapes.push(Shape3d {
@@ -851,8 +861,9 @@ impl<'a> Draw3d<'a> {
         })
     }
 
-    /// `model`, in the colors it was recorded in: [`Added::at`], [`Added::stretch`] and [`Added::fade`] place it. Its
-    /// flat shapes are drawn over the shapes recorded before it and under those after.
+    /// `model`, in the colors it was recorded in: [`Added::at`], [`Added::turn`], [`Added::stretch`] and [`Added::fade`]
+    /// place it. Its flat shapes are drawn over the shapes recorded before it and under those after. With a pick id it's
+    /// picked whole; without one, its shapes are picked by theirs.
     pub fn model(&mut self, model: &Model3d) -> Added<'_> {
         self.shapes.push(Shape3d {
             geometry: Geometry::Model {
@@ -861,7 +872,7 @@ impl<'a> Draw3d<'a> {
             },
             fill: None,
             stroke: None,
-            pick: None,
+            pick: self.pick,
         });
         Added {
             shape: self.shapes.last_mut(),

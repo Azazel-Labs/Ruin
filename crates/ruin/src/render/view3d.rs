@@ -582,9 +582,8 @@ fn model_lod(m: &ModelPieces, f: &Frame3d) -> usize {
         .map(|c| f.view([0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }))[2])
         .fold(f32::INFINITY, f32::min)
         .max(f.near);
-    let grown = f.place.stretch.into_iter().fold(0.0, f32::max);
     let radius = |k: usize| f.units(m.radii[k], k as f32, z);
-    lod_of((radius(0) * grown).max(radius(1)).max(radius(2)) * f.px_per_unit(z))
+    lod_of((radius(0) * f.place.grown()).max(radius(1)).max(radius(2)) * f.px_per_unit(z))
 }
 
 /// The coarsest of [`LODS`] whose sides' middles are within a quarter pixel of a round `px` pixels in radius.

@@ -198,7 +198,8 @@ impl Shape {
         }))
     }
 
-    /// [`Draw3d::model`], in its own colors and light. The node's transform moves and grows it but doesn't turn it.
+    /// [`Draw3d::model`], in its own colors and light. It's picked whole, as its node. A scale that
+    /// mirrors other shapes leaves it as it is.
     pub fn model(model: &Model3d) -> Shape {
         Shape::of(Some(Geometry::Model {
             model: model.clone(),
@@ -264,6 +265,11 @@ impl Shape {
     /// [`Added::taper`].
     pub fn taper(self, share: f32) -> Shape {
         self.modify(|a| a.taper(share))
+    }
+
+    /// [`Added::turn`].
+    pub fn turn(self, axis: Vec3, deg: f32) -> Shape {
+        self.modify(|a| a.turn(axis, deg))
     }
 
     /// [`Added::stretch`].
@@ -345,21 +351,13 @@ impl Transform {
     /// The transform turned a further `deg` degrees round `axis` (counterclockwise looking down it toward the
     /// origin, as the right hand turns). An axis that isn't a direction leaves it as it was.
     pub fn rotate(self, axis: Vec3, deg: f32) -> Transform {
-        let l = super::len(axis);
-        if !(l > 0.0 && l.is_finite() && deg.is_finite()) {
-            return self;
+        match super::model::turn_round(axis, deg) {
+            Some(q) => Transform {
+                rotate: super::model::turned(q, self.rotate),
+                ..self
+            },
+            None => self,
         }
-        let (s, c) = (deg.to_radians() / 2.0).sin_cos();
-        let q = [axis[0] / l * s, axis[1] / l * s, axis[2] / l * s, c];
-        let p = self.rotate;
-        // q then p's turn: q * p.
-        let rotate = [
-            q[3] * p[0] + q[0] * p[3] + q[1] * p[2] - q[2] * p[1],
-            q[3] * p[1] - q[0] * p[2] + q[1] * p[3] + q[2] * p[0],
-            q[3] * p[2] + q[0] * p[1] - q[1] * p[0] + q[2] * p[3],
-            q[3] * p[3] - q[0] * p[0] - q[1] * p[1] - q[2] * p[2],
-        ];
-        Transform { rotate, ..self }
     }
 
     /// The transform scaled by `by` on every axis.
