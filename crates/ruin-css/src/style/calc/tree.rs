@@ -152,6 +152,8 @@ pub(crate) struct Siblings<'a> {
     pub(crate) tree: &'a Tree,
     names: &'a Atoms,
     pub(crate) node: NodeId,
+    /// Whether it's a pseudo-element's cascade.
+    pub(crate) generated: bool,
     pub(crate) memo: &'a mut Memo,
     /// Its index and count, once asked for.
     pub(crate) found: Option<(u32, u32)>,
@@ -169,6 +171,7 @@ impl<'a> Siblings<'a> {
             tree,
             names,
             node,
+            generated: false,
             memo,
             found: None,
             asked: false,
@@ -185,6 +188,7 @@ impl<'a> Siblings<'a> {
 
     /// Goes on to pseudo-element `kind`, or the element for 0.
     pub(crate) fn pseudo(&mut self, kind: u32) {
+        self.generated = kind != 0;
         self.place.element = self.node.to_bits() ^ u64::from(kind) << 32;
     }
 

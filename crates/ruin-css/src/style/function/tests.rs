@@ -71,7 +71,7 @@ fn says_whats_wrong_with_a_rule() {
             "invalid-value",
         ),
         (
-            "@function --gap() { result: 1px; @container (width > 1px) { result: 2px } }",
+            "@function --gap() { result: 1px; @layer a { result: 2px } }",
             "unsupported-in-function",
         ),
     ] {

@@ -773,6 +773,7 @@ impl<'a> Cascader<'a> {
             custom,
             registry: &self.index.properties,
             functions: &self.index.functions,
+            containers: &self.index.containers,
             called,
             samples: samples_of(Some(node)),
             fixing,
@@ -1041,6 +1042,8 @@ pub(crate) struct Work<'a, 'c, 'f> {
     pub(crate) registry: &'a crate::style::property::Registry,
     /// The `@function`s in effect.
     pub(crate) functions: &'a crate::style::function::Functions,
+    /// The query containers of the last layout.
+    pub(crate) containers: &'a crate::style::container::Containers,
     /// See [`Scratch`].
     pub(crate) called: &'a mut bool,
     /// The values of the element's running transitions and animations of custom properties, taken by its

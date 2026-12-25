@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::style::computed::{Content, ContentPart};
+use crate::style::container::{ContainerKind, QueryContainer};
 
 /// Counts what passes of the reads in the file `RUIN_WPT_READS` names, listing the others.
 #[test]
@@ -58,6 +59,11 @@ fn recorded_reads() {
 fn check(file: &str, reads: &[Vec<&str>]) -> Result<bool, String> {
     let mut any = false;
     let mut actual = None;
+    // One that's not followed by an `--expected` is what the browser said.
+    let alone = |actual: Option<(String, Vec<Diagnostic>, String)>| match actual {
+        Some((a, diags, value)) if !same(&a, &value) => Err(format!("`{a}`, not `{value}` {:?}", codes(&diags))),
+        _ => Ok(()),
+    };
     // A browser says a URL whole, and Ruin keeps it as the page has it.
     let folder = format!(
         "http://wpt.test/{}/",
@@ -86,11 +92,11 @@ fn check(file: &str, reads: &[Vec<&str>]) -> Result<bool, String> {
                 .map(|v| substitute(v, style, 0).unwrap_or_default());
             let found = found.unwrap_or_default();
             if prop == "--actual" {
-                actual = Some((found, d.diags));
+                alone(actual.replace((found, d.diags, value.to_owned())))?;
                 continue;
             }
             if prop == "--expected" {
-                let (a, diags) = actual.take().unwrap_or_default();
+                let (a, diags, _) = actual.take().unwrap_or_default();
                 assert_eq!(
                     found.is_empty(),
                     value.is_empty(),
@@ -160,11 +166,7 @@ fn check(file: &str, reads: &[Vec<&str>]) -> Result<bool, String> {
             return Err(format!("`{prop}` isn't `{value}` {:?}", codes(&d.diags)));
         }
     }
-    if let Some((a, diags)) = actual
-        && !a.is_empty()
-    {
-        return Err(format!("`{a}`, not nothing {:?}", codes(&diags)));
-    }
+    alone(actual)?;
     Ok(any)
 }
 
@@ -251,19 +253,40 @@ fn page(html: &str, extra: Option<(&str, &str)>) -> Doc {
         }
         m.tree = d.tree;
     }
-    let index = RuleIndex::new(&sheets, (800.0, 600.0));
-    let styles = compute(
-        CascadeInput {
-            tree: &m.tree,
-            atoms: &mut atoms,
-            sheets: &sheets,
-            index: &index,
-            source: SourceId(0),
-            viewport: (800.0, 600.0),
-            fonts: None,
-        },
-        &mut diags,
-    );
+    let mut index = RuleIndex::new(&sheets, (800.0, 600.0));
+    let mut styled = |index: &RuleIndex, diags: &mut Vec<Diagnostic>| {
+        compute(
+            CascadeInput {
+                tree: &m.tree,
+                atoms: &mut atoms,
+                sheets: &sheets,
+                index,
+                source: SourceId(0),
+                viewport: (800.0, 600.0),
+                fonts: None,
+            },
+            diags,
+        )
+    };
+    let mut styles = styled(&index, &mut diags);
+    // A container is as big as it says, or as wide as a block in the body.
+    if index.container_queries() {
+        for _ in 0..2 {
+            let px = |s: &Size, auto: f32| match s {
+                Size::Length(Length::Px(px)) => *px,
+                _ => auto,
+            };
+            let containers = m.tree.descendants(m.tree.root()).filter_map(|n| {
+                let s = styles.get(n)?;
+                let size = (px(&s.width, 784.0), px(&s.height, 0.0));
+                let container = s.container.clone();
+                (container.kind != ContainerKind::Normal).then_some((n, QueryContainer { container, size }))
+            });
+            let containers = containers.collect();
+            index.set_containers(&sheets, containers, false, &mut Vec::new());
+            styles = styled(&index, &mut Vec::new());
+        }
+    }
     Doc {
         tree: m.tree,
         atoms,

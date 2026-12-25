@@ -141,3 +141,36 @@ fn values_from_functions_conditions_and_parents_follow_changes() {
     }
     assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
 }
+
+#[test]
+fn a_function_asks_the_container_around_its_element() {
+    let mut d = Document::from_html(
+        "containers.html",
+        r##"<style>
+@function --size() {
+  result: 1px;
+  @container (width > 100px) { result: 2px; @container (height > 100px) { result: 3px } }
+}
+section { container-type: size; height: 50px; width: 90px }
+section div { width: --size(); height: 5px; container-type: size }
+section::before { content: ""; display: block; height: --size() }
+</style>
+<section id="s"><div id="a"></div></section><section id="t"><div id="b"></div></section><div id="out"></div>"##,
+    );
+    for (n, (style, a)) in [
+        ("", 1.0),
+        ("width: 120px", 2.0),
+        ("width: 120px; height: 120px", 3.0),
+        ("width: 80px", 1.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        step(&mut d, |d| {
+            let s = id(d, "s");
+            d.set_attr(s, "style", Some(style));
+        });
+        assert_eq!([width(&d, "a"), width(&d, "b")], [a, 1.0], "{n}");
+    }
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+}

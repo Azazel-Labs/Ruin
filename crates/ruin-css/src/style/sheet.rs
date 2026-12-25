@@ -227,33 +227,7 @@ fn parse_any_sheet(
                         i = end;
                         continue;
                     }
-                    let group = match crate::style::container::Group::parse(&toks[i + 1..open], container) {
-                        Ok(group) => Some(group),
-                        Err(crate::style::container::PreludeError::Unknown(group)) => {
-                            diags.push(
-                                Diagnostic::warning(
-                                    "unsupported-container-feature",
-                                    source,
-                                    at(span),
-                                    "a container query feature is unsupported or has an invalid value; it's unknown, even under `not`",
-                                )
-                                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation; style() and scroll-state() queries aren't supported"),
-                            );
-                            Some(group)
-                        }
-                        Err(crate::style::container::PreludeError::Invalid) => {
-                            diags.push(
-                                Diagnostic::error(
-                                    "invalid-container",
-                                    source,
-                                    at(span),
-                                    "expected an optional container name, then a condition of size features in parentheses; the rules are ignored",
-                                )
-                                .with_help("for example `@container sidebar (width > 400px)`"),
-                            );
-                            None
-                        }
-                    };
+                    let group = container_group(&toks[i + 1..open], container, source, at(span), diags);
                     let Some(group) = group else {
                         i = end;
                         continue;
@@ -444,6 +418,7 @@ fn parse_any_sheet(
                         base,
                         atoms,
                         media: &mut media_groups,
+                        containers: &mut container_groups,
                         diags,
                     };
                     functions.extend(reader.rule(&toks[i + 1..end], span, media, layer));
@@ -592,6 +567,44 @@ fn parse_any_sheet(
         containers: container_groups,
         scopes,
         container_units,
+    }
+}
+
+/// An `@container`'s name and condition, reporting what's wrong with them: `None` when its rules are ignored.
+fn container_group(
+    prelude: &[Token<'_>],
+    parent: Option<u32>,
+    source: SourceId,
+    at: Span,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<crate::style::container::Group> {
+    use crate::style::container::{Group, PreludeError};
+    match Group::parse(prelude, parent) {
+        Ok(group) => Some(group),
+        Err(PreludeError::Unknown(group)) => {
+            diags.push(
+                Diagnostic::warning(
+                    "unsupported-container-feature",
+                    source,
+                    at,
+                    "a container query feature is unsupported or has an invalid value; it's unknown, even under `not`",
+                )
+                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation; style() and scroll-state() queries aren't supported"),
+            );
+            Some(group)
+        }
+        Err(PreludeError::Invalid) => {
+            diags.push(
+                Diagnostic::error(
+                    "invalid-container",
+                    source,
+                    at,
+                    "expected an optional container name, then a condition of size features in parentheses; the rules are ignored",
+                )
+                .with_help("for example `@container sidebar (width > 400px)`"),
+            );
+            None
+        }
     }
 }
 

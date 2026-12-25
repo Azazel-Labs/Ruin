@@ -1,7 +1,7 @@
-//! Reading an `@function` rule: its prelude, then its body's declarations, with the `@media` and `@supports` blocks
-//! they're in.
+//! Reading an `@function` rule: its prelude, then its body's declarations, with the `@media`, `@container` and
+//! `@supports` blocks they're in.
 
-use super::{at_rule_header_end, matching_brace, supports, unclosed_rule};
+use super::{at_rule_header_end, container_group, matching_brace, supports, unclosed_rule};
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 use crate::style::function::{Function, Local, local, prelude};
 use crate::style::media::{Group, QueryList};
@@ -14,6 +14,7 @@ pub(super) struct Reader<'r> {
     pub(super) base: u32,
     pub(super) atoms: &'r mut Atoms,
     pub(super) media: &'r mut Vec<Group>,
+    pub(super) containers: &'r mut Vec<crate::style::container::Group>,
     pub(super) diags: &'r mut Vec<Diagnostic>,
 }
 
@@ -70,13 +71,15 @@ impl Reader<'_> {
 
     fn body(&mut self, toks: &[Token<'_>], mut media: Option<u32>) -> Vec<Local> {
         let mut out = Vec::new();
-        // Where to go on after each block being read, where that ends, and the media group there.
-        let mut stack: Vec<(usize, usize, Option<u32>)> = Vec::new();
+        // Where to go on after each block being read, where that ends, and the media and container
+        // groups there.
+        let mut stack: Vec<(usize, usize, Option<u32>, Option<u32>)> = Vec::new();
+        let mut container = None;
         let (mut i, mut limit) = (0, toks.len());
         loop {
             if i >= limit {
                 let Some(outer) = stack.pop() else { break };
-                (i, limit, media) = outer;
+                (i, limit, media, container) = outer;
                 continue;
             }
             match toks[i].tok {
@@ -96,10 +99,17 @@ impl Reader<'_> {
                             let query = QueryList::parse_reported(prelude, self.source, at, self.diags);
                             let id = self.media.len() as u32;
                             self.media.push(Group { parent: media, query });
-                            Some(Some(id))
+                            Some((Some(id), container))
+                        }
+                        "container" if block => {
+                            container_group(prelude, container, self.source, at, self.diags).map(|group| {
+                                let id = self.containers.len() as u32;
+                                self.containers.push(group);
+                                (media, Some(id))
+                            })
                         }
                         "supports" if block => match supports::evaluate(self.text, prelude, self.atoms) {
-                            Some(true) => Some(media),
+                            Some(true) => Some((media, container)),
                             Some(false) => None,
                             None => {
                                 self.diags.push(Diagnostic::error(
@@ -119,16 +129,17 @@ impl Reader<'_> {
                                     at,
                                     format!("`@{name}` isn't supported in a function yet and is ignored"),
                                 )
-                                .with_help("use `@media`, `@supports`, or `if()` in a value"),
+                                .with_help("use `@media`, `@container`, `@supports`, or `if()` in a value"),
                             );
                             None
                         }
                     };
                     let next = (close + 1).min(limit);
                     match inside {
-                        Some(group) => {
-                            stack.push((next, limit, media));
-                            (i, limit, media) = (header + 1, close.min(limit), group);
+                        Some((in_media, in_container)) => {
+                            stack.push((next, limit, media, container));
+                            (i, limit) = (header + 1, close.min(limit));
+                            (media, container) = (in_media, in_container);
                         }
                         None => i = next,
                     }
@@ -149,7 +160,7 @@ impl Reader<'_> {
                     local(
                         self.text,
                         &toks[i..end],
-                        media,
+                        [media, container],
                         self.source,
                         self.base,
                         self.diags,

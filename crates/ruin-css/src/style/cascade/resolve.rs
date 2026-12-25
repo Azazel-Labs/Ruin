@@ -24,6 +24,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         parent,
         registry,
         functions: work.functions,
+        containers: work.containers,
         environment,
         against: Against::of(style, environment),
         root,

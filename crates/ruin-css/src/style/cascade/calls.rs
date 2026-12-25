@@ -194,6 +194,7 @@ pub(crate) struct Around<'a> {
     pub(crate) parent: &'a ComputedStyle,
     pub(crate) registry: &'a Registry,
     pub(crate) functions: &'a Functions,
+    pub(crate) containers: &'a crate::style::container::Containers,
     pub(crate) environment: &'a Environment,
     /// What `env()` and `light-dark()` are for the declaration.
     pub(crate) against: Against<'a>,
@@ -772,7 +773,8 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                 found: Some(value),
             })
             .collect();
-        for local in f.body.iter() {
+        let body: Vec<_> = f.body.iter().filter(|l| self.in_container(f, l.container)).collect();
+        for &local in &body {
             let Some(name) = &local.name else { continue };
             let given = Given::Written(&local.value);
             match variables.iter_mut().find(|v| *v.name == **name) {
@@ -789,7 +791,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         }
         let count = variables.len();
         self.frames[frame - 1].variables = variables;
-        let result = f.body.iter().rfind(|l| l.name.is_none()).and_then(|l| {
+        let result = body.iter().rfind(|l| l.name.is_none()).and_then(|l| {
             let text = self.substitute(&l.value, frame)?;
             let found = self.typed(&text, &f.returns);
             if found.is_none() {
@@ -805,6 +807,26 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         self.forgive(failure);
         self.frames.truncate(frame - 1);
         result
+    }
+
+    /// Whether `group`, one of `f`'s sheet's, holds for the element.
+    fn in_container(&mut self, f: &Function, group: Option<u32>) -> bool {
+        let Some(group) = group else { return true };
+        self.own = true;
+        // Its pseudo-elements ask the element itself, whose size is no other's.
+        self.siblings.alone |= self.siblings.generated;
+        let Around {
+            functions, containers, ..
+        } = self.element.around;
+        crate::style::container::holds(
+            functions.containers(&f.name),
+            group,
+            self.siblings.tree,
+            self.siblings.node,
+            self.siblings.generated,
+            containers,
+            &mut Vec::new(),
+        )
     }
 
     /// `if(condition: value; ...)`: the value of the first condition that holds, or nothing.

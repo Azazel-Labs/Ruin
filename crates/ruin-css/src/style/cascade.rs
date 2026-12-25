@@ -269,6 +269,7 @@ impl RuleIndex {
         index.counter_styles = crate::style::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
         index.properties = crate::style::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
         index.functions = crate::style::function::Functions::for_sheets(sheets, &index.media, &index.layers);
+        index.container_queries = index.functions.ask_containers();
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             // An element that starts or ends a scope, or stops, changes what applies to all that's in it.

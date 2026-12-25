@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::dom::{Diagnostic, SourceId, Span};
 use crate::hash::FastMap;
+use crate::style::container::Group;
 
 use crate::style::property::{Invalid, Syntax, SyntaxError};
 use crate::style::props::CssWide;
@@ -32,6 +33,8 @@ pub struct Local {
     pub value: Arc<str>,
     /// Its innermost media group in the sheet, if in one.
     pub media: Option<u32>,
+    /// Its innermost `@container` group in the sheet, if in one inside the function.
+    pub container: Option<u32>,
 }
 
 /// An `@function` rule of a sheet.
@@ -62,6 +65,8 @@ impl Function {
 #[derive(Clone, Debug, Default)]
 pub struct Functions {
     by_name: FastMap<Arc<str>, Function>,
+    /// The `@container` groups of the sheet each one with some in its body is from.
+    containers: FastMap<Arc<str>, Arc<[Group]>>,
 }
 
 impl Functions {
@@ -85,6 +90,7 @@ impl Functions {
                 }
             }
         }
+        let mut containers = FastMap::default();
         let by_name = winners
             .into_iter()
             .map(|(name, (_, (si, fi)))| {
@@ -92,10 +98,13 @@ impl Functions {
                 if f.body.iter().any(|l| !media.active(si, l.media)) {
                     f.body = f.body.iter().filter(|l| media.active(si, l.media)).cloned().collect();
                 }
+                if f.body.iter().any(|l| l.container.is_some()) {
+                    containers.insert(name.clone(), Arc::from(&*sheets[si].containers));
+                }
                 (name, f)
             })
             .collect();
-        Arc::new(Functions { by_name })
+        Arc::new(Functions { by_name, containers })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -104,6 +113,16 @@ impl Functions {
 
     pub fn get(&self, name: &str) -> Option<&Function> {
         self.by_name.get(name)
+    }
+
+    /// Whether one asks how big a container is.
+    pub(crate) fn ask_containers(&self) -> bool {
+        !self.containers.is_empty()
+    }
+
+    /// The groups that the `container`s of `name`'s body are places in.
+    pub(crate) fn containers(&self, name: &str) -> &[Group] {
+        self.containers.get(name).map_or(&[], |g| &**g)
     }
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
@@ -365,12 +384,12 @@ fn css_type(text: &str, toks: &[Token<'_>], at: Span, unchecked: &mut Vec<(Span,
     }
 }
 
-/// Reads one declaration of a function's body, `toks`, into `out`. One that isn't `result` or a custom property is
+/// Reads one declaration of a function's body, `toks`, into `out`, with the media and container groups it's in. One that isn't `result` or a custom property is
 /// reported and left out.
 pub(crate) fn local(
     text: &str,
     toks: &[Token<'_>],
-    media: Option<u32>,
+    [media, container]: [Option<u32>; 2],
     source: SourceId,
     base: u32,
     diags: &mut Vec<Diagnostic>,
@@ -430,6 +449,7 @@ pub(crate) fn local(
         name,
         value: Arc::from(span_text(text, value)),
         media,
+        container,
     });
 }
 
