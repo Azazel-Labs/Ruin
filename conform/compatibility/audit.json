@@ -10,8 +10,8 @@
         "ornaments()",
         "annotation()"
       ],
-      "status": "planned",
-      "note": "Named font alternates require @font-feature-values; valid functions produce a warning. historical-forms is supported without named definitions.",
+      "status": "subset",
+      "note": "Names given by @font-feature-values rules for the family of the font the text is drawn in, the last in cascade order. A name no rule gives for that family asks for nothing.",
       "evidence": "crates/ruin-css/src/style/props/font_features.rs",
       "definitions": [
         {
@@ -26,7 +26,7 @@
         "font-variant-position"
       ],
       "status": "subset",
-      "note": "Applies the font's OpenType features only. Missing small/petite capitals and sub/superscripts are not synthesized; petite caps do not fall back to small caps. See design.md Status.",
+      "note": "The font's OpenType features. Small capitals a font lacks are its capitals at 0.7 of the size, unless font-synthesis-small-caps is none, and petite ones fall back to small ones; sub/superscripts are not synthesized. See design.md Status.",
       "evidence": "crates/ruin-layout/src/layout/font_features.rs"
     },
     {
@@ -36,7 +36,7 @@
         "font-variant-alternates"
       ],
       "status": "subset",
-      "note": "All implemented variant longhands reset together. Alternates support historical-forms; named functions need planned @font-feature-values. font-variant-emoji remains outside the subset.",
+      "note": "All implemented variant longhands reset together. font-variant-emoji remains outside the subset.",
       "evidence": "crates/ruin-css/src/style/props/font_features.rs"
     },
     {
@@ -515,7 +515,7 @@
       ],
       "module": "descdef-font-face-",
       "status": "subset",
-      "note": "font-weight takes a weight or a range (a variable font is drawn across it, as far as its wght axis goes; auto takes the font's own). font-style: oblique is drawn as italic. src: format() and tech() hints pass over files Ruin doesn't read (WOFF 1, SVG and color-font techs other than COLR and CPAL).",
+      "note": "font-weight takes a weight or a range (a variable font is drawn across it, as far as its wght axis goes; auto, the default, takes the axis's whole range, and 400 without one). font-style: oblique takes one or two angles, which a slnt axis is drawn between. src: format() and tech() hints pass over files Ruin doesn't read (WOFF 1, SVG and color-font techs other than COLR and CPAL).",
       "evidence": "crates/ruin-css/src/style/font_face.rs"
     },
     {
@@ -535,16 +535,62 @@
         "font-feature-settings",
         "font-variation-settings",
         "font-named-instance",
-        "font-language-override",
         "size-adjust",
         "ascent-override",
         "descent-override",
         "line-gap-override"
       ],
       "module": "descdef-font-face-",
+      "status": "subset",
+      "note": "font-width, also as font-stretch, is one or two widths, auto (the default) the wdth axis's range. The metric overrides take one value, not one for each writing mode. Metrics are rounded to the font's own units. Chrome has no font-named-instance.",
+      "evidence": "crates/ruin-css/src/style/font_face.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-language-override"
+      ],
+      "module": "descdef-font-face-",
       "status": "planned",
       "note": "Reported with a warning and ignored.",
       "evidence": "crates/ruin-css/src/style/font_face.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@font-palette-values",
+        "@font-feature-values",
+        "@stylistic",
+        "@styleset",
+        "@character-variant",
+        "@swash",
+        "@ornaments",
+        "@annotation"
+      ],
+      "status": "subset",
+      "note": "In cascade order by origin, layer and source, with media and supports conditions, a rule in no layer over those in layers. The last palette rule of a name for the font's family holds whole; the last value of a name for it holds.",
+      "evidence": "crates/ruin-css/src/style/font_values.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-family",
+        "base-palette",
+        "override-colors"
+      ],
+      "module": "descdef-font-palette-values-",
+      "status": "subset",
+      "note": "Colors are kept in 8-bit sRGB; one that depends on the element (currentcolor) is invalid.",
+      "evidence": "crates/ruin-css/src/style/font_values.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "palette-mix()"
+      ],
+      "status": "excluded",
+      "note": "Palettes aren't mixed: name one of the font's, or an @font-palette-values rule.",
+      "evidence": "crates/ruin-css/src/style/props/font_controls.rs"
     },
     {
       "kind": "at-rule",

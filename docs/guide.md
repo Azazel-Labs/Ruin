@@ -670,13 +670,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
   `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
-  `-alternates` longhands (`historical-forms` only for alternates). These inherit and work in HTML and SVG;
-  explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
-  features: capitals and sub/superscripts are not synthesized. Named alternate functions need the planned
-  `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
+  `-alternates` longhands. These inherit and work in HTML and SVG; explicit feature settings override the variants and
+  kerning. Fonts must supply the requested OpenType features, but for small capitals, which are made of a font's capitals
+  when it has none. `@font-feature-values` names a font's alternates, stylistic sets and swashes for
+  `font-variant-alternates: styleset(fancy)` to use. `font` resets these settings, including numeric variants.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
   annotations out side by side over all its bases. A ruby stays on one line.
+- **Variable fonts:** `font-weight`, `font-width` (or `font-stretch`), `font-style: oblique 8deg` and
+  `font-optical-sizing` set a font's own axes, and `font-variation-settings: "GRAD" 80` any other. `font-size-adjust` keeps
+  a fallback's lowercase as tall as the first choice's; `font-synthesis` turns off the bold, italic and small capitals made
+  for fonts that lack them; and `font-palette` picks a color font's palette, `light`, `dark` or one an
+  `@font-palette-values` rule names, with colors of your own in it.
 - **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
   (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
   `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
@@ -738,7 +743,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
   `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the page,
-  with `font-weight` (a variable font's range too), `font-style` and `unicode-range`; `Document::open` reads
+  with `font-weight`, `font-width` and `font-style` (a variable font's ranges too), `unicode-range`, settings of its axes and
+  features, and `size-adjust` with the ascent, descent and line gap overrides, to give a fallback the first font's
+  measures; `Document::open` reads
   them, and a host that keeps its files elsewhere hands them over with `load_fonts_with`, or `wanted_fonts`
   and `load_font` (`ruin_document_load_font` in C). Text in a face still loading is drawn in the next font of
   its `font-family`.
