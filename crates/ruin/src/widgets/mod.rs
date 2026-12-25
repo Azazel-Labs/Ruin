@@ -54,11 +54,11 @@ use std::rc::Rc;
 use crate::bind::{Binding, Bindings};
 pub use crate::bind::{Var, bind};
 use crate::components::{self as c, Component, Kit, Made, Parts};
+pub use crate::css;
 #[doc(hidden)]
 pub use crate::document::view3d as __view3d;
 pub use crate::document::{CodeSite, Document, EditError, Event, EventKind, NodeId};
 use crate::document::{EventCursor, FocusFrom, User};
-pub use ruin_macros::css;
 #[doc(hidden)]
 pub use ruin_macros::scene as __scene;
 #[doc(hidden)]

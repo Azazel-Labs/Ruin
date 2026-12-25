@@ -573,6 +573,28 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
     Some(Length::Calc(Calc(id as u32)))
 }
 
+/// As its program, interned again by whoever reads it.
+impl crate::style::compiled::wire::Wire for Calc {
+    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
+        let ops = &self.program().ops;
+        w.count(ops.len() as u32);
+        ops.iter().for_each(|op| op.write(w));
+    }
+    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
+        match intern(Vec::read(r)) {
+            Some(Length::Calc(c)) => c,
+            // The table is full, where the parser refuses the declaration.
+            _ => panic!("more different calc() expressions than Ruin keeps"),
+        }
+    }
+}
+
+crate::style::compiled::wire::wire! {
+    enum Op {
+        Len(a), Num(a), Add, Sub, Mul, Div, Min(a), Max(a), Clamp, Anchor(a), Unary(a), Binary(a), Hypot(a), Progress(a)
+    }
+}
+
 #[derive(Default)]
 struct Parser {
     ops: Vec<Op>,

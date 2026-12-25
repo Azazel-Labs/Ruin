@@ -945,6 +945,8 @@ impl Iterator for Descendants<'_> {
     }
 }
 
+crate::style::compiled::wire::wire! { struct ElementState(a) }
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -161,7 +161,12 @@ impl Document {
     /// Adds the sheet of Ruin's own that `link` names, or reports that there's none by that name.
     pub(super) fn link_builtin(&mut self, link: &StyleLink) {
         if link.href == NATIVE_STYLE {
-            self.put_stylesheet(NATIVE_STYLE, sheet(self.platform), Some(link.node), Origin::Author);
+            self.put_stylesheet(
+                NATIVE_STYLE,
+                Css::Text(sheet(self.platform)),
+                Some(link.node),
+                Origin::Author,
+            );
         } else {
             self.parse_diagnostics.push(
                 Diagnostic::error(

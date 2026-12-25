@@ -279,3 +279,9 @@ pub(super) fn trailing_comma(args: &Input<'_, '_>) -> bool {
         .find(|t| t.tok != Tok::Whitespace)
         .is_some_and(|t| t.tok == Tok::Comma)
 }
+
+crate::style::compiled::wire::wire! {
+    enum Unary { Abs, Sign, Sin, Cos, Tan, Asin, Acos, Atan, Sqrt, Exp, Ln }
+    enum Strategy { Nearest, Up, Down, ToZero }
+    enum Binary { Pow, Log, Atan2, Mod, Rem, Round(a) }
+}

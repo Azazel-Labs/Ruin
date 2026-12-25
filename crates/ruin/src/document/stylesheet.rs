@@ -18,10 +18,10 @@ pub(crate) fn condition(
 
 impl Document {
     /// Insert a distinct link occurrence, or replace every occurrence of a named source.
-    pub(crate) fn put_stylesheet(&mut self, name: &str, css: &str, linked: Option<NodeId>, origin: Origin) {
-        let source = self.sources.add(name, css);
+    pub(crate) fn put_stylesheet(&mut self, name: &str, css: Css<'_>, linked: Option<NodeId>, origin: Origin) {
+        let source = self.sources.add(name, css.text());
         let mut diagnostics = Vec::new();
-        let (sheet, shared) = parse_sheet_shared(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
+        let (sheet, shared) = read_sheet_shared(css, source, origin, &mut self.atoms, &mut diagnostics);
         if let Some(owner) = linked {
             let order: FastMap<_, _> = self
                 .tree

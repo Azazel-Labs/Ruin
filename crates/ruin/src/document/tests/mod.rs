@@ -31,6 +31,7 @@ mod bidi;
 mod children_splice;
 mod classes;
 mod clip_path_animation;
+mod compiled;
 mod containers;
 mod containment;
 mod corner_shapes;

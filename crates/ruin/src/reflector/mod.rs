@@ -34,6 +34,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use crate::document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, User};
+use crate::style::CompiledSheet;
 use crate::style::computed::{Display, PointerEvents, Visibility};
 use crate::widgets::{DockLayout, Reply, TreeMove, Ui, Var, ui};
 
@@ -67,7 +68,8 @@ mod tests;
 mod tests_sections;
 
 /// The panel's own styles, on top of the components' theme.
-pub const STYLE: &str = include_str!("reflector.css");
+pub const STYLE: &str = STYLE_SHEET.text();
+const STYLE_SHEET: &CompiledSheet = crate::include_css!("reflector.css");
 
 /// One element of a page's outline.
 #[derive(Clone, Debug, PartialEq)]
@@ -402,7 +404,7 @@ impl Reflector {
     /// Builds the panel into element `root` of document `panel`, adding its styles.
     pub fn mount(panel: &mut Document, root: NodeId) -> Result<Reflector, EditError> {
         let mut ui = Ui::mount(panel, root)?;
-        panel.set_stylesheet("ruin-reflector", STYLE);
+        panel.set_stylesheet("ruin-reflector", STYLE_SHEET);
         let selected = ui.var(None::<NodeId>);
         let picking = ui.var(false);
         let open_source = ui.var(None::<CodeSite>);
