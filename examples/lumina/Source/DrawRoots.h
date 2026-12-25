@@ -15,16 +15,17 @@ namespace RuinLumina
         std::uint64_t Instances = 0, Colors = 0, Colds = 0, Clips = 0;
         std::uint64_t Stops = 0, Xforms = 0, Globals = 0, Selectors = 0;
         std::uint32_t Atlas = 0, Images = 0, Layer = 0, MaskLayer = 0;
+        std::uint32_t Picture = 0, Reserved = 0;
 
         auto Key() const
         {
             // Name every field; neither padding nor a hash collision defines identity.
-            return std::array<std::uint64_t, 10>{Instances, Colors, Colds, Clips, Stops, Xforms, Globals, Selectors,
+            return std::array<std::uint64_t, 11>{Instances, Colors, Colds, Clips, Stops, Xforms, Globals, Selectors,
                 std::uint64_t(Atlas) | (std::uint64_t(Images) << 32),
-                std::uint64_t(Layer) | (std::uint64_t(MaskLayer) << 32)};
+                std::uint64_t(Layer) | (std::uint64_t(MaskLayer) << 32), std::uint64_t(Picture)};
         }
     };
-    static_assert(sizeof(PaintArgs) == 80, "PaintArgs matches RuinPaint.slang");
+    static_assert(sizeof(PaintArgs) == 88, "PaintArgs matches RuinPaint.slang");
 
     struct EffectArgs
     {

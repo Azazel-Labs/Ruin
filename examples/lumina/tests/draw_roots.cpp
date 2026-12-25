@@ -16,7 +16,7 @@ int main()
     auto Upload = [&](const PaintArgs& A) { Stored.push_back(A); return std::uint64_t(Stored.size()) * 128; };
     DrawRoots<PaintArgs> Roots;
     Roots.Begin();
-    const PaintArgs Base{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    const PaintArgs Base{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
     const auto First = Roots.Get(Base, Upload);
     assert(Roots.Get(Base, Upload) == First && Stored.size() == 1);
 
@@ -33,7 +33,7 @@ int main()
         assert(Address != First && Roots.Get(Changed, Upload) == Address);
         assert(Roots.Get(Base, Upload) == First);
     }
-    std::uint32_t PaintArgs::* const Textures[] = {&PaintArgs::Atlas, &PaintArgs::Images, &PaintArgs::Layer, &PaintArgs::MaskLayer};
+    std::uint32_t PaintArgs::* const Textures[] = {&PaintArgs::Atlas, &PaintArgs::Images, &PaintArgs::Layer, &PaintArgs::MaskLayer, &PaintArgs::Picture};
     for (auto Member : Textures)
     {
         PaintArgs Changed = Base;
@@ -43,7 +43,7 @@ int main()
         assert(Roots.Get(Base, Upload) == First);
     }
     assert(Stored.front().Key() == Base.Key()); // no later lookup overwrote an earlier root
-    assert(Roots.Stats().Copies == 13 && Roots.Stats().Reuses == 25);
+    assert(Roots.Stats().Copies == 14 && Roots.Stats().Reuses == 27);
     assert(Roots.Stats().PayloadBytes == Stored.size() * sizeof(PaintArgs));
 
     // New Draw/frame invocation: never return a pointer into a retired transient

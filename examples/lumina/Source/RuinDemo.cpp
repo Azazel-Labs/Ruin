@@ -353,8 +353,31 @@ namespace
             A.Failures += B.Failures;
             return A;
         }
-        // Borrowed bindless slots. The engine owns and synchronizes the textures.
+        // Borrowed bindless slots of the engine's own textures by the keys pages were given. The engine owns and
+        // synchronizes the textures. They have one mip level here; with more, a slot is a view of the level Ruin asks for
+        // (RuinTextureWrite::level).
         std::unordered_map<uint64, uint32> TextureSources;
+
+        // A picture with a texture of its own, by Ruin's id: Ruin's, or the engine's by its key.
+        struct FPicture
+        {
+            FTexture Own;
+            uint64   Key = 0;
+        };
+        std::unordered_map<uint32, FPicture> Pictures;
+
+        uint32 PictureSlot(uint32 Id) const
+        {
+            const auto Picture = Pictures.find(Id);
+            Check(Picture != Pictures.end(), "resolve a picture's id");
+            if (Picture->second.Key == 0)
+            {
+                return Picture->second.Own.Slot;
+            }
+            const auto Source = TextureSources.find(Picture->second.Key);
+            Check(Source != TextureSources.end(), "resolve engine texture key");
+            return Source->second;
+        }
 
         // The host's drawing for a <canvas>, called between Ruin's render passes with none open.
         using FHostDraw = void (*)(void* User, RHI::FCmdListH CL, RHI::FTextureH Target, EFormat Format,
@@ -374,6 +397,11 @@ namespace
             FreeTexture(Atlas);
             FreeTexture(Images);
             FreeTexture(Empty);
+            for (auto& [Id, Picture] : Pictures)
+            {
+                FreeTexture(Picture.Own);
+            }
+            Pictures.clear();
             for (FTexture& Target : Targets)
             {
                 FreeTexture(Target);
@@ -457,6 +485,35 @@ namespace
                 RHI::Barriers::TransferToTransfer(CL);
             }
 
+            // Pictures' own textures: those nothing draws any more go, then the new ones are made. They're RGBA8, as
+            // ruin_core_set_blocks wasn't called; an engine that reads BC formats keeps such files compressed.
+            size_t DropCount = 0;
+            const uint32_t* Drops = ruin_core_texture_drops(Core, &DropCount);
+            for (size_t I = 0; I < DropCount; ++I)
+            {
+                if (const auto Picture = Pictures.find(Drops[I]); Picture != Pictures.end())
+                {
+                    FreeTexture(Picture->second.Own);
+                    Pictures.erase(Picture);
+                }
+            }
+            size_t PictureCount = 0;
+            const RuinTextureWrite* PictureWrites = ruin_core_texture_writes(Core, &PictureCount);
+            for (size_t I = 0; I < PictureCount; ++I)
+            {
+                const RuinTextureWrite& W = PictureWrites[I];
+                FPicture& Picture = Pictures[W.id];
+                FreeTexture(Picture.Own);
+                // A 3D view's key is one the engine never gave: its pixels are Ruin's to upload.
+                Picture.Key = W.key != 0 && TextureSources.contains(W.key) ? W.key : 0;
+                if (Picture.Key == 0)
+                {
+                    Picture.Own = MakeTexture(W.width, W.height, EFormat::RGBA8_UNORM,
+                                              RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::TransferDst,
+                                              "Ruin picture");
+                }
+            }
+
             size_t WriteCount = 0;
             const RuinBufferWrite* Writes = ruin_core_writes(Core, &WriteCount);
 
@@ -473,6 +530,10 @@ namespace
             for (size_t I = 0; I < ImageCount; ++I)
             {
                 Total += (ImageWrites[I].len + 15) & ~uint64(15);
+            }
+            for (size_t I = 0; I < PictureCount; ++I)
+            {
+                Total += Pictures[PictureWrites[I].id].Key == 0 ? (PictureWrites[I].len + 15) & ~uint64(15) : 0;
             }
 
             if (Total > 0)
@@ -523,6 +584,16 @@ namespace
                 };
                 CopyTexels(Masks, MaskCount, Atlas);
                 CopyTexels(ImageWrites, ImageCount, Images);
+                for (size_t I = 0; I < PictureCount; ++I)
+                {
+                    const RuinTextureWrite& W = PictureWrites[I];
+                    const FPicture& Picture = Pictures[W.id];
+                    if (Picture.Key == 0)
+                    {
+                        const RuinAtlasWrite Whole { 0, 0, W.width, W.height, 0, W.pixels, W.len };
+                        CopyTexels(&Whole, 1, Picture.Own);
+                    }
+                }
 
                 if (Staging)
                 {
@@ -587,9 +658,7 @@ namespace
                     Check(Sources[I].instance < TextureSlots.size(), "validate texture selector index");
                     if (Sources[I].pass == RUIN_NO_PASS)
                     {
-                        const auto Source = TextureSources.find(Sources[I].texture);
-                        Check(Source != TextureSources.end(), "resolve engine texture key");
-                        TextureSlots[Sources[I].instance] = Source->second;
+                        TextureSlots[Sources[I].instance] = PictureSlot(Sources[I].texture);
                         ++TextureDraws;
                     }
                     else
@@ -656,7 +725,7 @@ namespace
                         bOpen = false;
                     }
                 };
-                auto Args = [&](uint32 Layer, uint32 MaskLayer, uint32 Image = UINT32_MAX)
+                auto Args = [&](uint32 Layer, uint32 MaskLayer, uint32 Picture = UINT32_MAX)
                 {
                     FRuinArgs A;
                     A.Instances = Buffers[RUIN_BUFFER_INSTANCES].Gpu;
@@ -668,7 +737,8 @@ namespace
                     A.Globals = Globals;
                     A.Selectors = Selectors;
                     A.Atlas = Atlas.Slot;
-                    A.Images = Image == UINT32_MAX ? Images.Slot : Image;
+                    A.Images = Images.Slot;
+                    A.Picture = Picture == UINT32_MAX ? Empty.Slot : Picture;
                     A.Layer = Layer;
                     A.MaskLayer = MaskLayer;
                     return PaintRoots.Get(A, [](const FRuinArgs& RootArgs) { return RHI::CopyTransient(RootArgs); });
@@ -796,10 +866,8 @@ namespace
                         }
                         case RUIN_ITEM_IMAGE:
                         {
-                            const auto Source = TextureSources.find(Item.texture);
-                            Check(Source != TextureSources.end(), "resolve engine texture key");
                             Open();
-                            RHI::CmdDraw(CL, Args(Empty.Slot, Empty.Slot, Source->second), 4, Item.end - Item.first, 0, Item.first);
+                            RHI::CmdDraw(CL, Args(Empty.Slot, Empty.Slot, PictureSlot(Item.texture)), 4, Item.end - Item.first, 0, Item.first);
                             ++TextureDraws;
                             break;
                         }

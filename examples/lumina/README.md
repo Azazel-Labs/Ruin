@@ -47,7 +47,8 @@ straight-alpha image cannot encode, and requires both root and offscreen effect 
 shows the registration, reach and paint callbacks. `RuinFx.slang` binds Ruin's shared effect math to Lumina;
 effect draws restore the paint pipeline and scissor before later UI items.
 The self-test also compares the engine image against an independent CPU scene reference and requires an
-external texture draw. `FRuinBackend::TextureSources` maps keys to borrowed bindless slots; the host keeps
+external texture draw. A picture bigger than an icon has a texture of its own, which `FRuinBackend::Pictures` keeps by
+Ruin's id until Ruin says it's no longer drawn. `FRuinBackend::TextureSources` maps keys to borrowed bindless slots; the host keeps
 the texture alive and finishes rendering it before Ruin samples it. Rebuild against the new 32-byte
 `RuinPassItem` ABI when updating this example.
 
@@ -64,14 +65,14 @@ not timing measurements. `tests/draw_roots.cpp` tests complete keys, collisions,
 upload failures and bypass mode without Lumina or a GPU; CI compiles it as C++17.
 
 `ruin_core_pass_items_bindless` merges adjacent, contiguous image/instance/unmasked-composite ranges. The
-adapter resolves `ruin_core_texture_sources` image keys and layer pass targets into an immutable per-instance
+adapter resolves `ruin_core_texture_sources` picture ids and layer pass targets into an immutable per-instance
 heap-slot buffer and uses Slang's `NonUniformResourceIndex`. LAYER, BLUR and HOST kinds select their layer;
 MASKED keeps per-draw layer/mask bindings, and distance-field glyphs keep the atlas. Host callbacks, effects,
 masks, backdrop copies and pass boundaries remain ordered. Late backdrop passes still run at the copy site.
 ABI 8 adds the source argument to `ruin_layer`; ABI 9 adds independent border-color selectors in existing
 track-header bits. The current ABI 10 adds corner-track references in existing radius bindings.
 Rebuild the C library, generated header, shared math and shader wrappers together.
-The 80-byte paint root includes the selector buffer address; the portable GPU records are unchanged.
+The 88-byte paint root includes the selector buffer address and the slot of the draw's picture; the portable GPU records are unchanged.
 `ImageSelectors.h` retains the complete
 resolved table in a persistent, immutable allocation. Identical tables reuse its address across draws and
 frame slots without uploading. Changed instance counts, ordering, atlas slots, layer target slots or borrowed

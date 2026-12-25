@@ -27,6 +27,8 @@ RUIN_VK_BINDING(5, 0) StructuredBuffer<Cold> ruin_colds : register(t5, space0);
 RUIN_VK_BINDING(6, 0) Texture2D<float4> ruin_image_texture : register(t6, space0);
 RUIN_VK_BINDING(0, 1) Texture2D<float4> ruin_layer_texture : register(t0, space1);
 RUIN_VK_BINDING(1, 1) Texture2D<float4> ruin_mask_texture : register(t1, space1);
+// The one picture a draw's IMAGE instances read when they aren't the atlas's: RUIN_GROUP_PICTURE.
+RUIN_VK_BINDING(0, 2) Texture2D<float4> ruin_picture_texture : register(t0, space2);
 
 Globals ruin_globals() { return ruin_globals_record; }
 Clip ruin_clip(uint i) { return ruin_clips[i]; }
@@ -35,8 +37,15 @@ Xform ruin_xform(uint i) { return ruin_xforms[i]; }
 Cold ruin_cold(uint i) { return ruin_colds[i]; }
 // 4096 rows of p.y are a layer (RUIN_ATLAS_LAYER_ROWS).
 float ruin_atlas(int2 p) { return ruin_atlas_texture.Load(int4(p.x, p.y & 4095, p.y >> 12, 0)).r; }
-// The portable backend binds one texture per draw; its per-instance selector is unused.
-float4 ruin_image(int2 p, uint source) { return ruin_image_texture.Load(int3(p, 0)); }
+// Source 0 is the image atlas, and any other the picture this draw has bound (RUIN_ITEM_IMAGE's texture).
+float4 ruin_image(int2 p, uint source)
+{
+    if (source != 0)
+    {
+        return ruin_picture_texture.Load(int3(p, 0));
+    }
+    return ruin_image_texture.Load(int3(p, 0));
+}
 float4 ruin_layer(int2 p, uint source) { return ruin_layer_texture.Load(int3(p, 0)); }
 float4 ruin_mask_layer(int2 p) { return ruin_mask_texture.Load(int3(p, 0)); }
 

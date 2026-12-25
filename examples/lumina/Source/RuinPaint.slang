@@ -33,10 +33,12 @@ struct FRuinArgs
     uint64_t Xforms;      // RUIN_BUFFER_XFORMS: Xform, 64 bytes each
     uint64_t Globals;     // this pass's Globals: RUIN_BUFFER_GLOBALS plus the pass's globals_offset
     uint64_t Selectors;   // optional primary texture heap slot per global instance index
-    uint     Atlas;       // heap slots: the R8 mask atlas, the RGBA8 image atlas,
+    uint     Atlas;       // heap slots: the R8 mask atlas, the RGBA8 atlas of small images,
     uint     Images;
     uint     Layer;       // and the composite's layer and mask textures (a 1 by 1 texture when unused)
     uint     MaskLayer;
+    uint     Picture;     // the bigger picture this draw reads, or the engine's texture
+    uint     Reserved;
 };
 
 FRuinArgs* Args() { return (FRuinArgs*)Root.Args; }
@@ -60,7 +62,7 @@ float4 ruin_image(int2 p, uint source)
 #ifdef RUIN_BINDLESS_TEXTURES
     return TextureHeap[NonUniformResourceIndex(source)].Load(int3(p, 0));
 #else
-    return TextureHeap[Args().Images].Load(int3(p, 0));
+    return TextureHeap[source != 0 ? Args().Picture : Args().Images].Load(int3(p, 0));
 #endif
 }
 float4 ruin_layer(int2 p, uint source)
