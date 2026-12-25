@@ -2103,6 +2103,15 @@ fn blend_mixed(mode: u32, b: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
     if mode == 0u || s.a <= 0.0 {
         return s;
     }
+    // `plus-lighter`: what composites over b to their sum.
+    if mode == 16u {
+        let sum = min(b + s, vec4(1.0));
+        if sum.a >= 1.0 {
+            return sum;
+        }
+        let a = s.a / (1.0 - b.a);
+        return vec4(s.rgb + b.rgb * a, a);
+    }
     let cs = clamp(s.rgb / s.a, vec3(0.0), vec3(1.0));
     var cb = vec3(0.0);
     if b.a > 0.0 {
@@ -3175,8 +3184,14 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
                 let k = p - v.rect.xy;
                 let b = encoded(ruin_mask_layer(vec2<i32>(k + v.radii.zw)));
                 cov = param;
-                let s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
-                src = ink(blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, s));
+                var s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+                let mode = v.tail.w >> MASKED_BLEND_SHIFT;
+                // A sum is of the layer as faded as it is, not a sum that's faded.
+                if mode == 16u {
+                    s *= param;
+                    cov = 1.0;
+                }
+                src = ink(blend_mixed(mode, b, s));
             } else {
                 // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
                 // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).

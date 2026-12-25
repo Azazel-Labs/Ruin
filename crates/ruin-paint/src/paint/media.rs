@@ -110,6 +110,8 @@ pub struct Media {
     /// at most for each. They aren't drawn by the renderers: their values restyle their elements each update, so
     /// what reads them with `var()` follows.
     pub properties: Vec<crate::style::property::Track>,
+    /// The running view transition, if there's one.
+    pub view_transition: Option<Arc<ViewTransition>>,
 }
 
 /// A host value that takes precedence over an effect's CSS input and its transition.

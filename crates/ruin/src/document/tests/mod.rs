@@ -139,6 +139,7 @@ mod trail;
 mod transforms3d;
 mod tree_counting;
 mod vector_effect;
+mod view_transition;
 mod viewport_height;
 mod views3d;
 mod web_fonts;

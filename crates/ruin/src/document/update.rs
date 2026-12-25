@@ -65,6 +65,7 @@ impl Document {
             self.timing.last = UpdateTimings::default();
         }
         self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
+        self.finish_view_transition();
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
@@ -83,6 +84,10 @@ impl Document {
                 break;
             }
             damage = self.joined(damage, Self::update_pass, viewport);
+        }
+        if self.place_view_transition() {
+            self.update_pass(viewport);
+            damage = Damage::Full;
         }
         if self.sync_deferred_focus() | self.sync_navigation_focus() {
             damage = self.joined(damage, Self::update_pass, viewport);
@@ -624,7 +629,10 @@ impl Document {
         );
         nodes.append(translated);
         nodes.append(repainted);
-        let mut patchable = true;
+        // A view transition draws the page's boxes elsewhere than they're laid out, which a patch follows only while
+        // they stay as they are.
+        let viewing = self.media.view_transition.is_some();
+        let mut patchable = !viewing || (!relayout && changes.is_empty() && scrolled.is_empty());
         // Why the list is built again, if it is.
         let mut why = None;
         // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
@@ -687,7 +695,7 @@ impl Document {
                     let old = std::mem::replace(&mut frame.layout, layout);
                     enter(&mut self.media, &frame.styles, &frame.layout, size, entering);
                     let (restyled, laid_out) = (nodes.len(), texts.len());
-                    patchable = layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
+                    patchable = !viewing && layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
                     if !patchable {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
@@ -706,7 +714,7 @@ impl Document {
                     (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
                     // Rows added to a scroll container or taken out of it, and children added to or taken out of
                     // other boxes, are spliced into the list, with where they went, and what moved patched after.
-                    if !patchable {
+                    if !patchable && !viewing {
                         watch.lap(Stage::Layout);
                         reshaped = crate::paint::splice(
                             &mut frame.display_list,
@@ -788,7 +796,7 @@ impl Document {
                 );
             }
             watch.lap(Stage::Animate);
-        } else if !restyled && !followed && !self.selections.stale {
+        } else if !restyled && !followed && !self.selections.stale && (patchable || scrolled.is_empty()) {
             if scrolled.is_empty() {
                 self.history.path(PaintPath::None, None);
                 return Damage::None;

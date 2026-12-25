@@ -18,6 +18,15 @@ pub fn mixed(mode: BlendMode, b: [f32; 4], s: [f32; 4]) -> [f32; 4] {
     if s[3] <= 0.0 {
         return s;
     }
+    if mode == BlendMode::PlusLighter {
+        // What composites over `b` to their sum: `s` as strong as what `b` leaves uncovered needs.
+        let sum: [f32; 4] = std::array::from_fn(|i| (b[i] + s[i]).min(1.0));
+        if sum[3] >= 1.0 {
+            return sum;
+        }
+        let a = s[3] / (1.0 - b[3]);
+        return [s[0] + b[0] * a, s[1] + b[1] * a, s[2] + b[2] * a, a];
+    }
     let unmul = |c: [f32; 4]| match c[3] > 0.0 {
         true => [c[0] / c[3], c[1] / c[3], c[2] / c[3]].map(|v| v.clamp(0.0, 1.0)),
         false => [0.0; 3],
@@ -38,7 +47,7 @@ fn eight_bit(c: [f32; 4]) -> [f32; 4] {
 pub fn blended(mode: BlendMode, cb: [f32; 3], cs: [f32; 3]) -> [f32; 3] {
     let each = |f: fn(f32, f32) -> f32| [f(cb[0], cs[0]), f(cb[1], cs[1]), f(cb[2], cs[2])];
     match mode {
-        BlendMode::Normal => cs,
+        BlendMode::Normal | BlendMode::PlusLighter => cs,
         BlendMode::Multiply => each(|b, s| b * s),
         BlendMode::Screen => each(screen),
         BlendMode::Overlay => each(|b, s| hard_light(s, b)),

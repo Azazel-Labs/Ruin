@@ -198,6 +198,7 @@ pub fn splice(
         space: NO_CMD,
         unit: NO_CMD,
         plane: None,
+        showing: None,
     };
     let restyled = nodes.len();
     let diffed = diff(&mut work, &b, index, old, nodes, texts);
@@ -336,6 +337,7 @@ pub fn slide(
         space: NO_CMD,
         unit: NO_CMD,
         plane: None,
+        showing: None,
     };
     // Out of view: their commands out of the list, and all they hold in their units, as a build leaves them.
     let mut units = std::mem::take(&mut index.units);

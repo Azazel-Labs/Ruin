@@ -170,6 +170,7 @@ mod transition;
 mod tree;
 mod typeahead;
 mod update;
+mod view_transition;
 mod views3d;
 mod virtual_list;
 mod web_fonts;
@@ -327,6 +328,8 @@ pub struct Document {
     looks: looks::Looks,
     /// The elements with a transition of `layout`.
     gliders: glide::Gliders,
+    /// The view transition that's starting or running: see [`Document::start_view_transition`].
+    view_transition: Option<view_transition::View>,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

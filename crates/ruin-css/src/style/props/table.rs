@@ -412,10 +412,12 @@ pub const PROPERTIES: &[PropSpec] = &[
         "box",
         "<'position-try-order'>? <'position-try-fallbacks'>",
     ),
+    p("view-transition-name", "paint", "none | match-element | <custom-ident>"),
+    p("view-transition-class", "paint", "none | <custom-ident>+"),
     p(
         "mix-blend-mode",
         "paint",
-        "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",
+        "plus-lighter | normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",
     ),
     p("filter", "paint", "none | <filter-function>+"),
     // Both filter lists share the Animatable registry and Filter Effects interpolation.

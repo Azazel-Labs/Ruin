@@ -454,6 +454,8 @@ pub(super) fn apply(
         "position-try-fallbacks" => s.set_anchoring(|a| a.fallbacks = p.position_try_fallbacks().into()),
         "position-try-order" => s.set_anchoring(|a| a.try_order = p.position_try_order()),
         "position-visibility" => s.set_anchoring(|a| a.visibility = p.position_visibility()),
+        "view-transition-name" => s.set_view_transition(|v| v.name = p.view_transition_name().clone()),
+        "view-transition-class" => s.set_view_transition(|v| v.classes = p.view_transition_class().into()),
         "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => resolved!(filter),
         "backdrop-filter" => resolved!(backdrop_filter),

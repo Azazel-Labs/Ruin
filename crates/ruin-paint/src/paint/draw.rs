@@ -36,6 +36,9 @@ impl<'a> Builder<'a> {
         let Some(style) = self.styles.get(layout.boxes[i].node) else {
             return;
         };
+        if self.shown_elsewhere(layout.boxes[i].node) {
+            return;
+        }
         let fades = self.fades(layout.boxes[i].node) || fade::keeps_fade(style);
         if (style.opacity <= 0.0 && !fades) || self.media.hides(layout.boxes[i].node) || self.media.host_draws(style) {
             return;
@@ -68,8 +71,10 @@ impl<'a> Builder<'a> {
         // A blend mode draws it into a layer too, mixed with what's under it as the layer's composited.
         let (opacity, faded, boxed_parent) = self.fade_around(layout.boxes[i].node, style);
         let blend = style.mix_blend_mode;
-        let layer = opacity < 1.0 || faded || blend != BlendMode::Normal;
-        let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
+        // A view transition's two pictures of one thing add up in a layer of their own.
+        let pair = (self.media.view_transition.as_ref()).is_some_and(|v| v.pairs.contains(&layout.boxes[i].node));
+        let layer = opacity < 1.0 || faded || blend != BlendMode::Normal || pair;
+        let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal || pair;
         let layer_at = self.cmds.len();
         if layer {
             self.cmds.push(match isolated {
@@ -295,6 +300,7 @@ impl<'a> Builder<'a> {
         self.lottie_content(b, style);
         self.image_content(b, style);
         self.view_content(b, style);
+        self.view_picture(b);
     }
 
     /// A 3D view's shapes, through its camera, in its content box and clipped to it, rounded as the padding

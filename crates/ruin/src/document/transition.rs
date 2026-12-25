@@ -277,12 +277,15 @@ pub(crate) fn transition(
     let mut index = 0;
     let sort = !added.is_empty();
     media.tracks.append(&mut added);
+    let view = media.view_transition.clone();
     media.tracks.retain(|t| {
         index += 1;
         if gone.next_if_eq(&(index - 1)).is_some() {
             return false;
         }
         let stays = t.animation.is_some()
+            // Those of a view transition's boxes are its own.
+            || view.as_ref().is_some_and(|v| time < t.end() && v.drives(t.node))
             // A box's way to where it's laid out is started and turned by the layout (see [`glide`]).
             || t.property == Animatable::Place
                 && time < t.end()

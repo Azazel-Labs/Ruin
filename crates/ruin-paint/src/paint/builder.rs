@@ -63,6 +63,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) unit: u32,
     /// The box being drawn as a plane of a 3D scene, the scene placing it (see [`Builder::scene`]).
     pub(crate) plane: Option<u32>,
+    /// While a view transition draws, the element its picture is being drawn of.
+    pub(crate) showing: Option<NodeId>,
 }
 
 /// Glyphs a patch may leave in no run before the list is built again instead, at least; or as many as are in
@@ -285,10 +287,9 @@ pub fn rebuild(
         space: NO_CMD,
         unit: NO_CMD,
         plane: None,
+        showing: None,
     };
-    for &item in layout.root() {
-        b.item(item);
-    }
+    b.page();
     page_bar_cmds(&mut b.cmds, root_element(tree), styles, media);
     *index = b.index.take().unwrap_or_default();
     // What wasn't moved from the old list is emptied to fill again, and its buffers kept for the next build.
