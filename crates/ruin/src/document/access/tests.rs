@@ -430,7 +430,7 @@ fn the_revision_changes_with_the_tree() {
 fn places(d: &Document) -> Vec<(Role, String, TablePlace)> {
     let t = d.access_tree(User::FIRST);
     t.iter()
-        .filter_map(|n| Some((n.role, d.content_text(n.node, 0, false), n.table?)))
+        .filter_map(|n| Some((n.role, d.content_text(&d.owned(), n.node, 0, false), n.table?)))
         .filter(|n| n.0 != Role::Row)
         .collect()
 }
