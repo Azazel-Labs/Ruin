@@ -804,8 +804,40 @@ fn strokes(d: &mut Draw3d<'_>, lines: &[(Class, Vec<[f32; 3]>)], level: u32) {
     }
 }
 
+/// The dashes between a highway's lanes, `line` its middle.
+fn lanes(sheet: &mut Sheet, line: &[[f32; 3]]) {
+    const EVERY: f32 = 1.3;
+    let white = mix(color(0xffffff), paint(Class::Highway).0, 0.15);
+    let lift = 0.07 + 0.03 * (Class::Highway as u8 as f32) + 0.02;
+    // How far along the last dash began.
+    let mut next = 0.3;
+    let mut done = 0.0;
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+        while next < done + l {
+            let ends = [next, (next + 0.5 * EVERY).min(done + l)].map(|s| (s - done) / l);
+            let across = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+            for lane in [-0.52, 0.52] {
+                let corner = |t: f32, side: f32| {
+                    let [x, z, y] = [0, 1, 2].map(|k| lerp(a[k], b[k], t));
+                    [x + across[0] * (lane + side), y + lift, z + across[1] * (lane + side)]
+                };
+                let ring = [(ends[0], 0.035), (ends[1], 0.035), (ends[1], -0.035), (ends[0], -0.035)];
+                let ring = ring.map(|(t, side)| sheet.point(corner(t, side), white));
+                sheet.fan(&ring);
+            }
+            next += EVERY;
+        }
+        done += l;
+    }
+}
+
 /// Roads as strips of ground, their edges under them.
 fn ribbons(sheet: &mut Sheet, lines: &[(Class, Vec<[f32; 3]>)]) {
+    for (_, line) in lines.iter().filter(|l| l.0 == Class::Highway) {
+        lanes(sheet, line);
+    }
     for edges in [true, false] {
         for (class, line) in lines {
             if line.len() < 2 {
