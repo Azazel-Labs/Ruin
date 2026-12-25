@@ -86,10 +86,10 @@ other projects must reduce maintenance and satisfy Ruin's contracts, not introdu
 
 The existing default is premultiplied sRGB rendering, with 8-bit color/target assumptions in several paths.
 Keep SDR a first-class fast path. **A first version is in, off unless an app asks for it:** an HDR renderer that
-keeps colors past white, and an output step that blooms them and encodes them for a display ([hdr.md](hdr.md) says how,
+keeps colors past white, an output step that blooms them and encodes them for a display, and a window with both ([hdr.md](hdr.md) says how,
 what's tested and what isn't). It has no emissive buffer beside the color: what's past white where it shows is what
-glows, so hidden, clipped or faded content leaks no light by construction. What follows is the whole plan; HDR windows,
-the web, the C API and HDR images are still to come.
+glows, so hidden, clipped or faded content leaks no light by construction. What follows is the whole plan; the web, the C
+API and HDR images are still to come, and none of it has been on an HDR display.
 
 - Define an explicit working/output color contract: primaries, transfer functions, reference white, exposure,
   alpha and texture metadata. Ordinary CSS colors remain authored as sRGB. The HDR path converts inputs at
@@ -3141,8 +3141,7 @@ differences, not a claim of complete browser compatibility. The
   not planned: frames are already a few draw calls and the cost is shading, which they don't change.
 - **HDR and emission:** the default renderer follows premultiplied sRGB conventions and contains 8-bit
   assumptions. Colors past white (`color(srgb-linear 4 2 1)`) are clipped by channel there, as browsers clip them.
-  `Renderer::hdr` keeps them, but in blend modes, effects, 3D views and tints, which clip to white; HDR windows aren't
-  in yet ([hdr.md](hdr.md)). The SDR fast path must not pay for disabled features.
+  `Renderer::hdr` keeps them, but in blend modes, effects, 3D views and tints, which clip to white ([hdr.md](hdr.md)). The SDR fast path must not pay for disabled features.
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.

@@ -8,6 +8,7 @@ use winit::window::Window;
 use crate::document::{DisplayList, GlyphSource, ListChange};
 use crate::window::Options;
 use crate::window::gfx::View;
+use crate::window::hdr::HdrWindow;
 use crate::window::recover::{self, Loss};
 use crate::window::software::Overlays;
 use crate::window::start::{self, Start};
@@ -25,8 +26,10 @@ pub(crate) struct Gpu {
     /// The last texture taken fit the window less well than it could (it was suboptimal): the surface is configured
     /// again before the next is taken, since it can't be while one is held.
     suboptimal: bool,
-    /// The format Ruin draws in: the surface's, without sRGB encoding.
+    /// The format Ruin draws in: the surface's, without sRGB encoding, or a float one with `hdr`.
     pub(crate) view_format: wgpu::TextureFormat,
+    /// What brings a page with colors past white to the surface; none unless the app asked for it.
+    hdr: Option<HdrWindow>,
     pub(crate) renderer: Renderer,
     /// What draws the page until the shaders it needs have compiled; the renderer's list is behind meanwhile.
     start: Option<Start>,
@@ -176,9 +179,9 @@ impl Gpu {
             .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
             .or_else(|| caps.formats.first().copied())
             .ok_or("the window's surface has no formats")?;
-        let view_format = format.remove_srgb_suffix();
+        let mut view_format = format.remove_srgb_suffix();
         let size = crate::window::system::size(&window);
-        let config = wgpu::SurfaceConfiguration {
+        let mut config = wgpu::SurfaceConfiguration {
             // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it; and in,
             // so the frame kept from the last is copied in rather than drawn whole.
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
@@ -200,16 +203,30 @@ impl Gpu {
             },
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
+        let hdr = options.hdr.then(|| {
+            view_format = crate::gpu::HdrOutput::PAGE_FORMAT;
+            let hdr = HdrWindow::new(&surface, &adapter, &device, &mut config);
+            if options.log_events {
+                println!("{}", hdr.described());
+            }
+            hdr
+        });
         recover::configure(&surface, &device, &config)?;
         // The CPU renderer draws the page till the shaders have compiled; then a frame is asked for, which the GPU
         // draws. Where it can't, the first frame waits for them.
-        let start = Start::new(&config, !options.transparent, options.canvases.clone(), again);
+        let start = match hdr {
+            Some(_) => None,
+            None => Start::new(&config, !options.transparent, options.canvases.clone(), again),
+        };
         let ask = Arc::downgrade(&window);
-        let mut renderer = Renderer::new_in_background(&device, view_format, move || {
-            if let Some(window) = ask.upgrade() {
-                window.request_redraw();
-            }
-        });
+        let mut renderer = match hdr {
+            Some(_) => Renderer::hdr(&device, view_format, crate::gpu::Blend::Srgb),
+            None => Renderer::new_in_background(&device, view_format, move || {
+                if let Some(window) = ask.upgrade() {
+                    window.request_redraw();
+                }
+            }),
+        };
         renderer.set_samples3d_supported(crate::gpu::samples3d_supported(&adapter, &device));
         // Nothing's under the page in a window of its own: it's on white, as in a browser, or on nothing for the
         // desktop to show through.
@@ -235,6 +252,7 @@ impl Gpu {
             config,
             suboptimal: false,
             view_format,
+            hdr,
             renderer,
             start,
             again,
@@ -346,6 +364,9 @@ impl Gpu {
             (self.config.width, self.config.height) = view.0;
             self.suboptimal = false;
             surface.configure(&self.device, &self.config);
+            if let Some(hdr) = &mut self.hdr {
+                hdr.follow(surface, &self.adapter);
+            }
         }
         self.renderer.set_view(view.0, view.1);
         #[cfg(target_os = "ios")]
@@ -381,10 +402,15 @@ impl Gpu {
             self.show(texture);
             return true;
         }
-        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(self.view_format),
+        let shown = texture.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.config.format.remove_srgb_suffix()),
             ..Default::default()
         });
+        // Past white, the page is drawn into a texture of its own, which is then brought to the window.
+        let target = match &mut self.hdr {
+            Some(hdr) => hdr.output.page(&self.device, view.0).clone(),
+            None => shown.clone(),
+        };
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin window frame"),
         });
@@ -421,6 +447,12 @@ impl Gpu {
         #[cfg(feature = "inspector")]
         if let Some(inspector) = &mut self.inspector {
             inspector.render((&self.device, &self.queue), view.0, &mut encoder, &target);
+        }
+        if let Some(hdr) = &mut self.hdr {
+            // A canvas may hold anything.
+            let light = self.canvases.is_some() || self.renderer.core().has_light();
+            hdr.output
+                .render(&self.device, &self.queue, &mut encoder, &shown, light);
         }
         {
             profiling::scope!("ruin submit");

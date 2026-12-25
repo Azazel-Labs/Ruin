@@ -10,7 +10,7 @@ ruin: render, check and inspect Ruin pages
 usage:
   ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--hdr] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
+               [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--hdr] [--inspector-in-page]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
@@ -63,8 +63,8 @@ spec     prints the supported HTML and CSS subset as JSON
 --scale  device pixels per CSS pixel (default 1)
 --time   seconds into the page's animations to draw (default 0)
 --gpu    render and record with the GPU renderer instead (the same pixels, to within rounding)
---hdr    render with the GPU, colors brighter than white (color(srgb-linear 4 2 1)) kept and shown as a bloom
-         around them
+--hdr    keep colors brighter than white (color(srgb-linear 4 2 1)), on the GPU: render shows them as a glow
+         around them, and view as they are on an HDR display, with a weaker glow
 --overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, blue
          1 to 2, cyan 4, green 6, yellow 8, orange 12, red 16, magenta 24, white 32 or more), and print what
          the frame asks of the GPU: render passes, draws, instances and fragments by kind, and the overdraw

@@ -348,7 +348,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--deck" => args.deck = true,
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
-            "--hdr" if args.command == "render" => args.hdr = true,
+            "--hdr" if matches!(args.command.as_str(), "render" | "view") => args.hdr = true,
             "--browser" => args.browser = true,
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
@@ -506,6 +506,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.perf_overlay = args.perf_overlay;
             options.perf_overlay_key = Some("Ctrl+Shift+P".into());
             options.vsync = args.vsync;
+            options.hdr = args.hdr;
             // A viewer's window: Escape closes it, and what the page's controls do is printed.
             options.escape_closes = true;
             options.log_events = true;

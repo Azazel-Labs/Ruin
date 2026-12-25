@@ -4,7 +4,9 @@ How Ruin draws colors brighter than white, what works, what nobody has tried yet
 G23 of [design.md](design.md#optional-hdr-and-emissive-bloom), and a prototype: the parts below work and are tested,
 but nothing here has run on an HDR display or a real GPU.
 
-To see it: `ruin render examples/glow.html --hdr -o glow.png`, against the same without `--hdr`.
+To see it: `ruin render examples/glow.html --hdr -o glow.png`, against the same without `--hdr`, or
+`ruin view examples/glow.html --hdr`, which prints what it found the display to show. **That window is the thing to try
+first on an HDR display.** With the display's HDR off, or on a system that doesn't say, it has the glow alone.
 
 ## In a page
 
@@ -30,11 +32,12 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
 | The app has | It uses |
 |---|---|
 | An ordinary window or target | Nothing: `Renderer::new`, as before |
+| One of Ruin's windows | `Options::hdr`, off at first |
 | An SDR display, and wants the glow | `Renderer::hdr(device, HdrOutput::PAGE_FORMAT, Blend::Srgb)` and an `HdrOutput` |
 | An HDR display | The same, with `HdrOutput::set_display` saying what the display takes and its headroom |
 | An engine that blooms and tone maps its scene | `Renderer::hdr(device, format, Blend::Linear)` into the scene's float target, and no `HdrOutput` |
 
-`MediaScreen::high_dynamic_range` answers `dynamic-range: high`. The app sets it.
+`MediaScreen::high_dynamic_range` answers `dynamic-range: high`. The app sets it, but for one of Ruin's windows.
 
 ## How it works
 
@@ -65,15 +68,18 @@ that takes CI's bench.
 On the CPU standing in for a GPU (lavapipe), in `crates/ruin/tests/gpu/hdr.rs`, reading back floats: an ordinary page
 is the same through the HDR renderer; every kind of drawing keeps its light; a frame patched, spliced or moved by the
 clock is what a fresh one is; light blooms only where it shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts
-white and what's past it where it should be.
+white and what's past it where it should be. The window has been open on a virtual screen (Xvfb), with the glow alone; how
+it reads what Windows and macOS say of a display has a test of its own.
 
 ## What needs a real machine
 
-- **An HDR display.** Whether white matches the desktop's white beside it, whether the glow should be weaker than
+- **An HDR display.** Whether the window gets one at all: it takes an scRGB surface (`Rgba16Float`, linear) when the
+  system says there's room past white. Whether white matches the desktop's white beside it, whether the glow should be weaker than
   1 / headroom, and whether the ease toward the display's peak looks right. The numbers are tested; the look isn't.
 - **A real GPU.** The time of the bloom at 4K, the time an HDR renderer takes to compile its shader (it has no
   precompiled one), and that the ordinary shader's time hasn't moved.
-- **Windows' and macOS' own numbers.** `Surface::display_hdr_info` in wgpu 31 has no answer on this machine.
+- **Windows' and macOS' own numbers.** `Surface::display_hdr_info` in wgpu 31 has no answer on this machine. On macOS it
+  answers on the main thread alone, so the headroom is read as the window opens and not followed after.
 
 ## What doesn't work yet
 
@@ -81,12 +87,14 @@ white and what's past it where it should be.
   never make any: `brightness(4)` of a white box is white.
 - Images and external textures are 8-bit. A canvas the host draws can be past white already, as it draws into the target.
 - The CPU renderer, a terminal and e-paper draw SDR.
+- A window on Linux glows but never goes past white, as wgpu can't ask the display there. A see-through window with
+  `Options::hdr` hasn't been tried, and one that loses its GPU to the CPU renderer still says `dynamic-range: high`.
 - The C API, the web build and the engine integrations can't ask for it.
 - `ruin render --hdr` draws no canvases.
 
 ## What's next, in order
 
-1. **On an HDR display:** try a window with it, and tune `Bloom` and the tone curve by eye.
+1. **On an HDR display:** `ruin view examples/glow.html --hdr`, and tune `Bloom` and the tone curve by eye.
 2. **The web:** an `rgba16float` canvas in `ExtendedSrgb`, with `dynamic-range` from the browser's own media query.
 3. **The C API and Bevy:** a flag on the renderer for light, and the screen's range. Bevy draws in linear light with a
    bloom of its own, so it needs only the `Blend::Linear` renderer.
