@@ -2,9 +2,9 @@
 //!
 //! A view records its shapes afresh each frame and tells what changed by hashing them. That's cheap for a gizmo and
 //! dear for a town. A [`Model3d`] is recorded once, off the frame, and a view that draws it
-//! ([`super::Draw3d::model`]) records one shape however much is in it: where it is, how far it's stretched and how
-//! faded it is ([`Placement`]). A GPU renderer keeps a model's geometry in buffers of its own while any view draws
-//! it, so moving, raising and fading one writes a few floats, and two views (a map and its minimap) share it.
+//! ([`super::Draw3d::model`]) records one shape however much is in it: where it is, how far it's turned and
+//! stretched and how faded it is ([`Placement`]). A GPU renderer keeps a model's geometry in buffers of its own while any view draws
+//! it, so moving, turning, raising and fading one writes a few floats, and two views (a map and its minimap) share it.
 //!
 //! So a scene too big to draw at once is cut into models by the app, which draws the ones in sight at the detail
 //! they're seen at. One the camera can't see at all costs a test of its box.
@@ -13,10 +13,10 @@ use std::hash::Hasher;
 use std::sync::{Arc, OnceLock};
 
 use super::flat::Chunk;
-use super::piece::{BLOCK_FLOATS, Piece, Pieces, ROUND_FLOATS, Shaped, pack, unit};
+use super::piece::{BLOCK_FLOATS, Piece, Pieces, ROUND_FLOATS, Shaped, add, cross, dot, pack, scale, sub, unit};
 use super::render3d::Frame3d;
 use super::text::Letters;
-use super::{Camera, Color, Draw3d, Shape3d, Vec3, View3d};
+use super::{Camera, Color, Draw3d, Geometry, Shape3d, Vec3, View3d};
 
 /// Triangles in a 3D view: terrain, a hull, anything the other shapes don't make. Each point can have a color, which
 /// the fill it's drawn with tints, and a normal, which has it lit; without normals it's drawn in its plain colors.
@@ -182,15 +182,43 @@ impl MeshPiece {
     }
 }
 
-/// Where a model is drawn: its points stretched along each axis from its own origin, then moved, and how opaque.
+/// Turn `p` then turn `q`, as unit quaternions (x, y, z then w).
+pub(crate) fn turned(q: [f32; 4], p: [f32; 4]) -> [f32; 4] {
+    [
+        q[3] * p[0] + q[0] * p[3] + q[1] * p[2] - q[2] * p[1],
+        q[3] * p[1] - q[0] * p[2] + q[1] * p[3] + q[2] * p[0],
+        q[3] * p[2] + q[0] * p[1] - q[1] * p[0] + q[2] * p[3],
+        q[3] * p[3] - q[0] * p[0] - q[1] * p[1] - q[2] * p[2],
+    ]
+}
+
+/// The turn by `deg` degrees round `axis`, counterclockwise looking down it toward the origin, as a unit quaternion:
+/// `None` when the axis isn't a direction.
+pub(crate) fn turn_round(axis: Vec3, deg: f32) -> Option<[f32; 4]> {
+    let axis = unit(axis).filter(|_| deg.is_finite())?;
+    let (s, c) = (deg.to_radians() / 2.0).sin_cos();
+    Some([axis[0] * s, axis[1] * s, axis[2] * s, c])
+}
+
+/// Direction `v` turned by unit quaternion `q`.
+fn spun(q: [f32; 4], v: Vec3) -> Vec3 {
+    let a = [q[0], q[1], q[2]];
+    let t = add(cross(a, v), scale(v, q[3]));
+    add(v, scale(cross(a, t), 2.0))
+}
+
+/// Where a model is drawn: its points stretched along each axis from its own origin, turned, then moved; and how
+/// opaque.
 ///
-/// Its light stays its own: however a model is stretched, its faces are lit as they were recorded, so buildings
+/// Its light turns round it as it turns, but stretching leaves its faces lit as they were recorded, so buildings
 /// rising out of a flat map keep their shades. Lengths in scene units stretch with it, but for lines' widths.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
     pub at: Vec3,
-    /// 1 leaves an axis as it is, 0 flattens it.
-    pub stretch: Vec3,
+    /// How its points are turned and stretched, by rows.
+    grid: [Vec3; 3],
+    /// How it's turned, a unit quaternion: what its faces' normals turn by.
+    turn: [f32; 4],
     /// From 0, nothing drawn, to 1. A faded model's solids still hide each other.
     pub opacity: f32,
 }
@@ -205,36 +233,120 @@ impl Placement {
     /// A model as it was recorded.
     pub const HERE: Placement = Placement {
         at: [0.0; 3],
-        stretch: [1.0; 3],
+        grid: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        turn: [0.0, 0.0, 0.0, 1.0],
         opacity: 1.0,
     };
 
-    /// Where the model's point `p` is in the scene.
-    pub fn put(&self, p: Vec3) -> Vec3 {
-        [0, 1, 2].map(|k| self.at[k] + self.stretch[k] * p[k])
+    /// Points turned and stretched by `grid` (rows) and moved to `at`, normals turned by `turn`.
+    pub(crate) fn new(at: Vec3, grid: [Vec3; 3], turn: [f32; 4]) -> Placement {
+        let mut p = Placement {
+            at,
+            grid,
+            turn,
+            opacity: 1.0,
+        };
+        // A model isn't mirrored: its faces would be inside out.
+        if dot(grid[0], cross(grid[1], grid[2])) < 0.0 {
+            p.grid = grid.map(|r| [-r[0], r[1], r[2]]);
+        }
+        p
     }
 
-    /// Which way a face whose normal is `n` in the model faces, stretched: longer or shorter than `n`, and nothing
-    /// where it's flattened edge on.
-    pub(crate) fn turn(&self, n: Vec3) -> Vec3 {
-        let s = self.stretch;
-        [n[0] * s[1] * s[2], n[1] * s[2] * s[0], n[2] * s[0] * s[1]]
+    /// Its origin at `at`.
+    pub(crate) fn moved(self, at: Vec3) -> Placement {
+        Placement { at, ..self }
+    }
+
+    /// Stretched by `by` along the model's own axes; by less than 0, never drawn.
+    pub(crate) fn stretched(self, by: Vec3) -> Placement {
+        let grid = if by.iter().all(|v| *v >= 0.0) && self.grid[0][0].is_finite() {
+            self.grid.map(|r| [r[0] * by[0], r[1] * by[1], r[2] * by[2]])
+        } else {
+            [[f32::INFINITY; 3]; 3]
+        };
+        Placement { grid, ..self }
+    }
+
+    /// Turned a further `deg` degrees round `axis`, through its origin.
+    pub(crate) fn turned(self, axis: Vec3, deg: f32) -> Placement {
+        match turn_round(axis, deg) {
+            Some(q) if self.grid[0][0].is_finite() => {
+                let columns = [0, 1, 2].map(|k| spun(q, self.grid.map(|r| r[k])));
+                Placement {
+                    grid: [0, 1, 2].map(|i| columns.map(|c| c[i])),
+                    turn: turned(q, self.turn),
+                    ..self
+                }
+            }
+            _ => self,
+        }
+    }
+
+    /// Where the model's point `p` is in the scene.
+    pub fn put(&self, p: Vec3) -> Vec3 {
+        add(self.at, self.way(p))
+    }
+
+    /// Where the model's direction `v` points in the scene, as long as it's stretched.
+    pub(crate) fn way(&self, v: Vec3) -> Vec3 {
+        self.grid.map(|r| dot(r, v))
+    }
+
+    /// Unit normal `n` turned as the model is: what lights it.
+    pub(crate) fn spin(&self, n: Vec3) -> Vec3 {
+        if self.turn[3] == 1.0 { n } else { spun(self.turn, n) }
+    }
+
+    /// The scene's direction `v` in the model, but for how it's stretched.
+    pub(crate) fn unspin(&self, v: Vec3) -> Vec3 {
+        let [x, y, z, w] = self.turn;
+        spun([-x, -y, -z, w], v)
+    }
+
+    /// Which way a face whose normal is `n` in the model faces, stretched and turned: longer or shorter than `n`, and
+    /// nothing where it's flattened edge on.
+    pub(crate) fn facing(&self, n: Vec3) -> Vec3 {
+        let [a, b, c] = self.grid;
+        [dot(cross(b, c), n), dot(cross(c, a), n), dot(cross(a, b), n)]
+    }
+
+    /// The most it stretches along any of the model's axes.
+    pub fn grown(&self) -> f32 {
+        let column = |k: usize| self.grid.iter().map(|r| r[k] * r[k]).sum::<f32>().sqrt();
+        column(0).max(column(1)).max(column(2))
+    }
+
+    /// The model's point and direction that scene point `p` and direction `d` are: `None` where it's flattened.
+    pub(crate) fn into_model(&self, p: Vec3, d: Vec3) -> Option<[Vec3; 2]> {
+        let [a, b, c] = self.grid;
+        let det = dot(a, cross(b, c));
+        // The inverse's columns.
+        let inverse = [cross(b, c), cross(c, a), cross(a, b)].map(|v| scale(v, 1.0 / det));
+        let of = |v: Vec3| {
+            add(
+                add(scale(inverse[0], v[0]), scale(inverse[1], v[1])),
+                scale(inverse[2], v[2]),
+            )
+        };
+        let out = [of(sub(p, self.at)), of(d)];
+        out.iter().flatten().all(|v| v.is_finite()).then_some(out)
     }
 
     /// This one after `inner`: what places a model that a model placed by this one draws.
     pub fn then(&self, inner: &Placement) -> Placement {
+        let columns = [0, 1, 2].map(|k| self.way(inner.grid.map(|r| r[k])));
         Placement {
             at: self.put(inner.at),
-            stretch: [0, 1, 2].map(|k| self.stretch[k] * inner.stretch[k]),
+            grid: [0, 1, 2].map(|i| columns.map(|c| c[i])),
+            turn: turned(self.turn, inner.turn),
             opacity: self.opacity * inner.opacity,
         }
     }
 
-    /// Whether it can be drawn: finite, not mirrored and not wholly faded.
+    /// Whether it can be drawn: finite and not wholly faded.
     pub(crate) fn valid(&self) -> bool {
-        self.at.iter().all(|v| v.is_finite())
-            && self.stretch.iter().all(|v| *v >= 0.0 && v.is_finite())
-            && self.opacity > 0.0
+        self.at.iter().chain(self.grid.iter().flatten()).all(|v| v.is_finite()) && self.opacity > 0.0
     }
 
     /// The box round `bounds` as it's placed.
@@ -242,11 +354,48 @@ impl Placement {
         if lo[0] > hi[0] {
             return [lo, hi];
         }
-        [self.put(lo), self.put(hi)]
+        // Each axis by itself: where its least and its greatest end go.
+        let mut out = [self.at; 2];
+        for (i, r) in self.grid.iter().enumerate() {
+            for k in 0..3 {
+                let (a, b) = (r[k] * lo[k], r[k] * hi[k]);
+                out[0][i] += a.min(b);
+                out[1][i] += a.max(b);
+            }
+        }
+        out
+    }
+
+    /// Its floats as the shaders take them: `at, opacity`, its grid's rows, the most it stretches after the first, and
+    /// its turn.
+    pub(crate) fn floats(&self) -> [f32; 20] {
+        let ([x, y, z], [a, b, c], q) = (self.at, self.grid, self.turn);
+        [
+            x,
+            y,
+            z,
+            self.opacity,
+            a[0],
+            a[1],
+            a[2],
+            self.grown(),
+            b[0],
+            b[1],
+            b[2],
+            0.0,
+            c[0],
+            c[1],
+            c[2],
+            0.0,
+            q[0],
+            q[1],
+            q[2],
+            q[3],
+        ]
     }
 
     pub(crate) fn hash(&self, h: &mut impl Hasher) {
-        for v in self.at.iter().chain(&self.stretch).chain([&self.opacity]) {
+        for v in self.floats() {
             h.write_u32(v.to_bits());
         }
     }
@@ -255,8 +404,8 @@ impl Placement {
 /// Shapes recorded once, to draw in any view as one ([`super::Draw3d::model`]): a tile of a map, a building, a prop.
 /// A copy is the same model, and costs nothing.
 ///
-/// A model isn't picked: record a shape over it with a pick id, or work out from the point under the pointer what's
-/// there.
+/// One drawn with a pick id ([`Draw3d::pick`]) is picked whole, wherever a shape of it is. Drawn without one, its shapes
+/// are picked by the ids they were recorded with: the rooms of a house, the regions of a map.
 ///
 /// ```
 /// use ruin::view3d::{Camera, Color, Model3d, View3d};
@@ -345,11 +494,23 @@ pub struct ModelPieces {
     pub hides: bool,
     /// The models it draws, over the rest of it.
     pub models: Vec<PlacedModel>,
+    /// What of it is picked by itself, in recorded order.
+    pub(crate) picks: Vec<Picked>,
     pub bounds: [Vec3; 2],
     /// How many pixels lengths in pixels reach past the box.
     pub px: f32,
     /// The biggest radius of its rounds in each unit: scene units, pixels and shares of the view's height.
     pub radii: [f32; 3],
+}
+
+/// A shape of a model that's picked by itself.
+#[derive(Clone, Debug)]
+pub(crate) struct Picked {
+    /// Its pick id: `None` for a model without one, whose shapes are picked by theirs.
+    pub id: Option<u64>,
+    pub shape: Arc<Shaped>,
+    /// Whether it's text, picked in the box round its letters.
+    pub text: bool,
 }
 
 /// Equal when they draw the same.
@@ -375,9 +536,17 @@ impl ModelPieces {
             px: pieces.px,
             ..ModelPieces::default()
         };
-        for s in &pieces.list {
+        for (s, shape) in pieces.list.iter().zip(shapes) {
             h.write_u64(s.hash);
             m.add(s);
+            let within = matches!(&s.piece, Piece::Model(p) if !p.model.picks.is_empty());
+            if shape.pick.is_some() || within {
+                m.picks.push(Picked {
+                    id: shape.pick,
+                    shape: s.clone(),
+                    text: matches!(shape.geometry, Geometry::Flat { .. }),
+                });
+            }
         }
         m.key = h.finish();
         m

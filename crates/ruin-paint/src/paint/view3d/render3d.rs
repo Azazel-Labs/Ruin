@@ -80,7 +80,7 @@ pub struct Frame3d {
 }
 
 /// The floats of [`Frame3d::uniforms`].
-pub const UNIFORM_FLOATS: usize = 28;
+pub const UNIFORM_FLOATS: usize = 40;
 
 impl Frame3d {
     /// The camera's axes: `None` for one that can't draw.
@@ -180,10 +180,10 @@ impl Frame3d {
     }
 
     /// What the shaders take as uniforms: `eye, near, right, focal, up, height, forward, px, center, size`, and
-    /// where it's placed: `at, opacity, stretch, 0`.
+    /// where it's placed ([`Placement`]'s floats).
     pub fn uniforms(&self) -> [f32; UNIFORM_FLOATS] {
         let [e, r, u, f] = [self.eye, self.right, self.up, self.forward];
-        [
+        let camera = [
             e[0],
             e[1],
             e[2],
@@ -204,15 +204,11 @@ impl Frame3d {
             self.center[1],
             self.size.0 as f32,
             self.size.1 as f32,
-            self.place.at[0],
-            self.place.at[1],
-            self.place.at[2],
-            self.place.opacity,
-            self.place.stretch[0],
-            self.place.stretch[1],
-            self.place.stretch[2],
-            0.0,
-        ]
+        ];
+        let mut out = [0.0; UNIFORM_FLOATS];
+        out[..20].copy_from_slice(&camera);
+        out[20..].copy_from_slice(&self.place.floats());
+        out
     }
 }
 

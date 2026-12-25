@@ -943,3 +943,110 @@ fn models_out_of_sight_are_left_out() {
     let seen = model::sighted(&pieces, &r.frame().unwrap());
     assert_eq!(seen.iter().map(|m| m.nth).collect::<Vec<_>>(), [1]);
 }
+
+/// A house of two rooms, each picked by itself: a red one to the left and a wider white one to the right.
+fn rooms(d: &mut Draw3d<'_>) {
+    d.no_stroke().fill(Color::from_hex(0xff0000));
+    d.pick(1).block([-3.0, 0.0, 0.0], [2.0, 4.0, 2.0]);
+    d.fill(Color::WHITE);
+    d.pick(2).block([2.0, 0.0, 0.0], [4.0, 4.0, 2.0]);
+}
+
+/// Whether two pictures are the same but for rounding.
+fn same(a: &Shot, b: &Shot) -> bool {
+    let apart = |k: usize| {
+        let (x, y) = ((k % 200) as f32 + 0.5, (k / 200) as f32 + 0.5);
+        let (a, b) = (a.at(x, y), b.at(x, y));
+        (0..4).any(|c| (a[c] - b[c]).abs() > 0.012)
+    };
+    // A sample on an edge may go either way.
+    (0..200 * 200).filter(|&k| apart(k)).count() < 12
+}
+
+#[test]
+fn a_turned_model_is_where_its_shapes_would_be_and_lit_there() {
+    let model = Model3d::record(rooms);
+    let up = [0.0, 1.0, 0.0];
+    // To the left, seen from above.
+    let (sin, cos) = 40f32.to_radians().sin_cos();
+    let by_hand = record(Camera::look_at([2.0, 9.0, 15.0], [0.0; 3]), |d| {
+        let across = |x: f32| [1.0 + x * cos, 0.5, -x * sin];
+        d.no_stroke().fill(Color::from_hex(0xff0000));
+        d.block(across(-6.0), [4.0, 4.0, 2.0]).along([cos, 0.0, -sin], up);
+        d.fill(Color::WHITE)
+            .block(across(4.0), [8.0, 4.0, 2.0])
+            .along([cos, 0.0, -sin], up);
+    });
+    let by_hand = shot(&by_hand);
+    let placed = |f: &dyn Fn(&mut Draw3d<'_>)| shot(&record(Camera::look_at([2.0, 9.0, 15.0], [0.0; 3]), f));
+    let turned = placed(&|d| {
+        d.model(&model)
+            .at([1.0, 0.5, 0.0])
+            .turn(up, 40.0)
+            .stretch([2.0, 1.0, 1.0]);
+    });
+    assert!(by_hand.area() > 2000.0 && same(&by_hand, &turned));
+    // In two turns, one of them inside another model.
+    let within = Model3d::record(|d| {
+        d.model(&model).turn(up, 15.0).stretch([2.0, 1.0, 1.0]);
+    });
+    let twice = placed(&|d| {
+        d.model(&within).at([1.0, 0.5, 0.0]).turn(up, 10.0).turn(up, 15.0);
+    });
+    assert!(same(&by_hand, &twice));
+    // And as a node of a scene.
+    use super::scene::{Scene, Shape, Transform};
+    let mut scene = Scene::new();
+    scene.set_light(LIGHT);
+    let node = scene.add(Shape::model(&model));
+    let at = Transform::translate([1.0, 0.5, 0.0])
+        .rotate(up, 40.0)
+        .scale3([2.0, 1.0, 1.0]);
+    assert!(scene.set_transform(node, at));
+    let node = placed(&|d| scene.record(d, &|_| None));
+    assert!(same(&by_hand, &node));
+}
+
+#[test]
+fn a_model_is_picked_whole_or_by_what_is_in_it() {
+    let model = Model3d::record(rooms);
+    let pick = |f: &dyn Fn(&mut Draw3d<'_>), x: f32, y: f32| record(front(), f).pick(BOX, [x, y], 3.0);
+    let whole = |d: &mut Draw3d<'_>| {
+        d.pick(9).model(&model);
+    };
+    assert_eq!(pick(&whole, 70.0, 100.0), Some(9));
+    assert_eq!(pick(&whole, 120.0, 100.0), Some(9));
+    assert_eq!(pick(&whole, 85.0, 100.0), None, "between the rooms");
+    let rooms = |d: &mut Draw3d<'_>| {
+        d.model(&model);
+    };
+    assert_eq!(pick(&rooms, 70.0, 100.0), Some(1));
+    assert_eq!(pick(&rooms, 120.0, 100.0), Some(2));
+    // Half round, the rooms change sides; in another model, and stretched too.
+    let within = Model3d::record(|d| {
+        d.model(&model).turn([0.0, 1.0, 0.0], 180.0).stretch([1.0, 0.5, 1.0]);
+    });
+    let turned = |d: &mut Draw3d<'_>| {
+        d.model(&within);
+    };
+    assert_eq!(pick(&turned, 130.0, 100.0), Some(1));
+    assert_eq!(pick(&turned, 80.0, 100.0), Some(2));
+    assert_eq!(pick(&turned, 130.0, 85.0), None, "over it, now it's half as high");
+    // The nearest solid, whichever was recorded last; and what's drawn over it since.
+    let behind = |d: &mut Draw3d<'_>| {
+        d.model(&model);
+        d.no_stroke()
+            .fill(Color::WHITE)
+            .pick(3)
+            .sphere([-3.0, 0.0, -6.0], World(2.0));
+    };
+    assert_eq!(pick(&behind, 70.0, 100.0), Some(1));
+    let over = |d: &mut Draw3d<'_>| {
+        d.model(&model);
+        d.no_fill()
+            .stroke(Stroke::px(2.0).color(Color::BLACK))
+            .pick(4)
+            .segment([-5.0, 0.0, 2.0], [5.0, 0.0, 2.0]);
+    };
+    assert_eq!(pick(&over, 70.0, 100.0), Some(4));
+}
