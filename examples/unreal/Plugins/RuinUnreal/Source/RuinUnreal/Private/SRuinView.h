@@ -29,6 +29,10 @@ public:
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual void OnMouseLeave(const FPointerEvent& MouseEvent) override;
+	virtual FReply OnTouchStarted(const FGeometry& MyGeometry, const FPointerEvent& TouchEvent) override;
+	virtual FReply OnTouchMoved(const FGeometry& MyGeometry, const FPointerEvent& TouchEvent) override;
+	virtual FReply OnTouchEnded(const FGeometry& MyGeometry, const FPointerEvent& TouchEvent) override;
+	virtual void OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent) override;
 	virtual FReply OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 	virtual FReply OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
@@ -41,6 +45,7 @@ public:
 
 private:
 	FReply Pointer(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& MouseEvent);
+	bool Touch(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& TouchEvent);
 	bool Key(const FKeyEvent& InKeyEvent, bool bDown);
 
 	TWeakObjectPtr<URuinViewBase> Owner;
@@ -48,6 +53,8 @@ private:
 #if RUIN_INSPECTOR
 	mutable FSlateBrush InspectorBrush;
 #endif
+	/** The fingers on the page, by Slate's numbers. One it didn't take is the game's. */
+	TSet<int32> Fingers;
 	double LastTick = -1.0;
 	/** The page's time, in seconds. */
 	double Clock = 0.0;
