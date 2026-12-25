@@ -17,6 +17,8 @@ struct Reported {
     node: NodeId,
     target: (NodeId, PseudoElement),
     name: Arc<str>,
+    /// Which one of that name it is (see [`Timeline::nth`]).
+    nth: u32,
     phase: Phase,
     /// Seconds of it played as of the last sync, for a cancel.
     elapsed: f64,
@@ -31,12 +33,9 @@ impl Reporter {
 
     pub(super) fn needs_clock(&self, timelines: &[Timeline]) -> bool {
         self.on
-            && timelines.iter().any(|t| {
-                t.held.is_none()
-                    && self
-                        .find(t.node, &t.name)
-                        .is_ok_and(|i| self.reported[i].phase != Phase::Ended)
-            })
+            && timelines
+                .iter()
+                .any(|t| t.held.is_none() && self.find(t).is_ok_and(|i| self.reported[i].phase != Phase::Ended))
     }
 
     pub(super) fn retain(
@@ -51,7 +50,7 @@ impl Reporter {
             if !live(&r.node) && live(&r.target.0) && r.phase != Phase::Ended {
                 let elapsed = timelines
                     .iter()
-                    .find(|t| t.node == r.node && t.name == r.name)
+                    .find(|t| t.node == r.node && t.is(&r.name, r.nth))
                     .map_or(r.elapsed, |t| t.phase(time).1);
                 emit(AnimationEvent {
                     node: r.target.0,
@@ -75,7 +74,7 @@ impl Reporter {
             if let Some(t) = timelines[lo..]
                 .iter()
                 .take_while(|t| t.node == report.node)
-                .find(|t| t.name == report.name)
+                .find(|t| t.is(&report.name, report.nth))
             {
                 report.elapsed = t.phase(time).1;
             }
@@ -85,7 +84,7 @@ impl Reporter {
     pub(super) fn sample_node(&mut self, node: NodeId, timelines: &[Timeline], time: f64) {
         let first = self.reported.partition_point(|r| r.node < node);
         for report in self.reported[first..].iter_mut().take_while(|r| r.node == node) {
-            if let Some(t) = timelines.iter().find(|t| t.name == report.name) {
+            if let Some(t) = timelines.iter().find(|t| t.is(&report.name, report.nth)) {
                 report.elapsed = t.phase(time).1;
             }
         }
@@ -96,7 +95,7 @@ impl Reporter {
     pub(super) fn report(&mut self, on: bool, timelines: &[Timeline], time: f64, tree: &Tree) {
         if on && !self.on {
             for t in timelines.iter().filter(|t| !t.user_agent()) {
-                if let Err(at) = self.find(t.node, &t.name) {
+                if let Err(at) = self.find(t) {
                     let (phase, elapsed) = t.phase(time);
                     self.reported.insert(
                         at,
@@ -104,6 +103,7 @@ impl Reporter {
                             node: t.node,
                             target: event_target(tree, t.node),
                             name: t.name.clone(),
+                            nth: t.nth,
                             phase,
                             elapsed,
                             found: true,
@@ -118,17 +118,17 @@ impl Reporter {
         self.on = on;
     }
 
-    /// Where animation `name` of `node` is in the reported list, or where it would go.
-    fn find(&self, node: NodeId, name: &str) -> Result<usize, usize> {
+    /// Where animation `t` is in the reported list, or where it would go.
+    fn find(&self, t: &Timeline) -> Result<usize, usize> {
         self.reported
-            .binary_search_by(|r| (r.node, &*r.name).cmp(&(node, name)))
+            .binary_search_by(|r| (r.node, &r.name, r.nth).cmp(&(t.node, &t.name, t.nth)))
     }
 
-    /// `find` for a report at `lo` or after, where those of `node` start if it has any.
-    fn find_from(&self, lo: usize, node: NodeId, name: &str) -> Result<usize, usize> {
+    /// `find` for a report at `lo` or after, where those of its element start if it has any.
+    fn find_from(&self, lo: usize, t: &Timeline) -> Result<usize, usize> {
         let mut i = lo;
-        while let Some(r) = self.reported.get(i).filter(|r| r.node == node) {
-            match (*r.name).cmp(name) {
+        while let Some(r) = self.reported.get(i).filter(|r| r.node == t.node) {
+            match (&r.name, r.nth).cmp(&(&t.name, t.nth)) {
                 std::cmp::Ordering::Less => i += 1,
                 std::cmp::Ordering::Equal => return Ok(i),
                 std::cmp::Ordering::Greater => break,
@@ -166,7 +166,7 @@ impl Reporter {
             while self.reported.get(lo).is_some_and(|r| r.node < t.node) {
                 lo += 1;
             }
-            let found = self.find_from(lo, t.node, &t.name);
+            let found = self.find_from(lo, t);
             let at = match found {
                 Ok(i) => i,
                 Err(at) => {
@@ -175,6 +175,7 @@ impl Reporter {
                         node: t.node,
                         target: event_target(tree, t.node),
                         name: t.name.clone(),
+                        nth: t.nth,
                         phase: now,
                         elapsed,
                         found: true,

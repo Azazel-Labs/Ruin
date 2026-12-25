@@ -22,6 +22,8 @@ pub(crate) struct CustomTrack {
     pub name: Arc<str>,
     /// Its `@keyframes` rule's name.
     animation: Arc<str>,
+    /// Which one of that name it is (see [`Timeline::nth`]).
+    nth: u32,
     /// The animation's timing (its delay, iterations, direction, fill and where it's held); its stops are
     /// `stops`.
     timing: Animation,
@@ -150,6 +152,7 @@ impl CustomTrack {
             node,
             name: property,
             animation: name.clone(),
+            nth: timeline.nth,
             timing: Animation {
                 name: name.clone(),
                 delay: timing.delay,
@@ -201,7 +204,7 @@ impl CustomTrack {
 
     /// Takes the start and hold of its animation's timeline again, after a restart.
     pub(super) fn follow(&mut self, timeline: &Timeline) {
-        if timeline.node == self.node && timeline.name == self.animation {
+        if timeline.node == self.node && timeline.is(&self.animation, self.nth) {
             self.start = timeline.start;
             self.timing.held = timeline.held;
         }
