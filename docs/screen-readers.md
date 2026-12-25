@@ -50,6 +50,9 @@ release.
 - With Ruin in a worker, Tab never leaves the page for the rest of the site: Ruin answers too late to let go of the key.
   That was so before.
 - `aria-controls` isn't in the C API.
+- On Linux, AccessKit gives something with an `aria-roledescription` no role that Orca can read, in Ruin's window and in Godot.
+  That's to be fixed in AccessKit.
+- Godot has no headings or landmarks: they're panels, named in words on Windows and macOS.
 - A page can't tell a reader its language.
 
 ## Next

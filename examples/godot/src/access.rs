@@ -194,8 +194,10 @@ fn write(
         put("set_popup_type", 1.to_variant());
         put("set_extra_info", n.value.as_deref().unwrap_or("").to_variant());
     }
-    // What Godot has no role for is said in words.
+    // What Godot has no role for is said in words. Not on Linux: there AccessKit gives such a thing no role at all, and
+    // its answer to what it's called in words is under a name (`GetLocalizedRoleName`) that readers don't ask by.
     let said = n.role_description.clone().or_else(|| match (n.role, n.level) {
+        _ if cfg!(target_os = "linux") => None,
         (Role::Heading, Some(level)) => Some(format!("heading {level}")),
         (r, _) if role == PANEL && r != Role::Group && r != Role::Generic => Some(r.name().to_string()),
         _ => None,

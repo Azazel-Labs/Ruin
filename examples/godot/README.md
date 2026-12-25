@@ -174,8 +174,9 @@ it is on the gamepad in use, or its key for the keyboard and mouse.
 In Godot 4.5 and newer a screen reader reads the page as part of the game: what each thing on it is, its name, value and
 state, where the focus is, and what `aria-live` announces. What the reader clicks or steps is the user's own input, signals
 included. There's nothing to turn on: Godot does it while a reader runs, unless the project's **Accessibility > General**
-settings say otherwise. To have it without one, for a tool that shows the elements, start Godot with `--accessibility always`. Godot has no headings and no
-landmarks, so the page's are named in words.
+settings say otherwise. To have it without one, for a tool that shows the elements, start Godot with
+`--accessibility always`. Godot has no headings and no landmarks: they're panels, which it names in words on Windows and
+macOS.
 
 ## C#
 
