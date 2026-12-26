@@ -265,3 +265,54 @@ fn corner_radius_interpolates_before_overlap_reduction_and_keeps_color_tracks() 
         );
     }
 }
+
+#[test]
+fn inline_elements_of_one_line_animate_their_own_backgrounds_and_borders() {
+    // Three of one color at times of their own, one that never changes, and one over several lines.
+    let html = r#"<html><head><style>
+        body { margin: 10px; width: 220px; background: white; font-size: 16px }
+        i { background: black; border: 1px solid black }
+        #a { animation: lit 1s linear 1s both } #b { animation: lit 1s linear both } #c { animation: lit 1s linear 2s both }
+        #d { animation: edge 3s linear both }
+        @keyframes lit { from { background-color: black } to { background-color: white } }
+        @keyframes edge { from { border-color: black } to { border-color: white } }
+    </style></head><body><p><i id="a">one</i> and <i id="b">two</i> <i>still</i> <i id="c">three words that wrap onto
+        more lines</i> <i id="d">edge</i></p></body></html>"#;
+    let vp = Viewport {
+        width: 240.0,
+        height: 180.0,
+        auto_height: false,
+    };
+    for mode in ["horizontal-tb", "vertical-rl"] {
+        let html = html.replace("font-size: 16px", &format!("font-size: 16px; writing-mode: {mode}"));
+        let mut doc = Document::from_html("inline.html", &html);
+        doc.update(vp);
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        for t in [0.0, 0.5, 1.5, 2.25, 3.0] {
+            doc.set_time(t);
+            assert_eq!(doc.update(vp), Damage::None);
+            let frame = doc.current().unwrap().clone();
+            assert_eq!(frame.display_list, doc.frame(vp).display_list, "fresh at {t}");
+            let mut still = Document::from_html("still.html", &html);
+            let gray = |from: f64, over: f64| {
+                let v = ((t - from) / over).clamp(0.0, 1.0) * 100.0;
+                format!("color-mix(in srgb, white {v}%, black)")
+            };
+            for (id, property, from, over) in [
+                ("a", "background-color", 1.0, 1.0),
+                ("b", "background-color", 0.0, 1.0),
+                ("c", "background-color", 2.0, 1.0),
+                ("d", "border-color", 0.0, 3.0),
+            ] {
+                let style = format!("animation: none; {property}: {}", gray(from, over));
+                still.set_attr(still.element_by_id(id).unwrap(), "style", Some(&style));
+            }
+            let expected = still.frame(vp);
+            assert!(still.diagnostics().is_empty(), "{:?}", still.diagnostics());
+            let (actual, expected) = (doc.render(&frame, 1.0), still.render(&expected, 1.0));
+            let error = (actual.pixels.iter().zip(&expected.pixels)).map(|(a, b)| a.abs_diff(*b));
+            let error = error.max().unwrap_or(0);
+            assert!(error <= 2, "{mode} at {t}: off by {error}");
+        }
+    }
+}

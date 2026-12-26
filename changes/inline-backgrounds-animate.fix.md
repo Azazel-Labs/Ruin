@@ -1,0 +1,1 @@
+When several inline elements in one text animate their background or border color, each one plays its own animation, on every line it's on. Before, those of one color all played on the first of them, and one that wrapped changed only on its first line.
