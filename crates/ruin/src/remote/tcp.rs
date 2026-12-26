@@ -42,6 +42,8 @@ impl Listen {
 #[derive(Debug)]
 pub struct TcpHost {
     listener: TcpListener,
+    /// Hears the other kind of address, where the system gives each a socket of its own.
+    also: Option<TcpListener>,
     open_to_others: bool,
     viewer: Option<(TcpStream, Instant)>,
     greeted: bool,
@@ -56,17 +58,38 @@ impl TcpHost {
 
     /// Listens on every network the device is on, at `port`. The [`Device`](super::Device) then has a code to show.
     pub fn network(port: u16) -> io::Result<TcpHost> {
-        // Both kinds of address where the system has them on one socket.
-        TcpHost::at((Ipv6Addr::UNSPECIFIED, port).into()).or_else(|_| TcpHost::at((Ipv4Addr::UNSPECIFIED, port).into()))
+        let mut tries = 0;
+        loop {
+            let mut host = match TcpHost::at((Ipv6Addr::UNSPECIFIED, port).into()) {
+                Ok(host) => host,
+                Err(e) if e.kind() == ErrorKind::AddrInUse => return Err(e),
+                // A system without IPv6.
+                Err(_) => return TcpHost::at((Ipv4Addr::UNSPECIFIED, port).into()),
+            };
+            // One socket hears both kinds of address on Linux, a Mac and phones, and only its own on Windows and OpenBSD.
+            #[allow(deprecated, reason = "it can't be changed any more, but it can be read")]
+            if !host.listener.only_v6().unwrap_or(true) {
+                return Ok(host);
+            }
+            match listen((Ipv4Addr::UNSPECIFIED, host.address()?.port()).into()) {
+                Ok(listener) => {
+                    host.also = Some(listener);
+                    return Ok(host);
+                }
+                // The port that was free for one was taken for the other.
+                Err(_) if port == 0 && tries < 20 => tries += 1,
+                Err(e) => return Err(e),
+            }
+        }
     }
 
     /// Listens at `address`: with a code unless it's this device's own.
     pub fn at(address: SocketAddr) -> io::Result<TcpHost> {
-        let listener = TcpListener::bind(address)?;
-        listener.set_nonblocking(true)?;
+        let listener = listen(address)?;
         Ok(TcpHost {
             open_to_others: !is_here(listener.local_addr()?.ip()),
             listener,
+            also: None,
             viewer: None,
             greeted: false,
             visit: 0,
@@ -88,14 +111,22 @@ impl TcpHost {
             self.hang_up();
         }
         // Whatever goes wrong with one connection is that one's trouble.
-        while let Ok((stream, _)) = self.listener.accept() {
-            if self.viewer.is_none() && ready(&stream).is_ok() {
-                self.viewer = Some((stream, Instant::now()));
-                self.greeted = false;
-                self.visit += 1;
+        for listener in [Some(&self.listener), self.also.as_ref()].into_iter().flatten() {
+            while let Ok((stream, _)) = listener.accept() {
+                if self.viewer.is_none() && ready(&stream).is_ok() {
+                    self.viewer = Some((stream, Instant::now()));
+                    self.greeted = false;
+                    self.visit += 1;
+                }
             }
         }
     }
+}
+
+fn listen(address: SocketAddr) -> io::Result<TcpListener> {
+    let listener = TcpListener::bind(address)?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
 }
 
 fn is_here(ip: IpAddr) -> bool {

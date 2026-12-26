@@ -238,6 +238,33 @@ fn refused(both: &mut Both) -> Refusal {
     })
 }
 
+/// The guide has a viewer connect to `192.168.1.20:7878`: IPv6 alone, which is all one socket hears on Windows, refuses it.
+#[test]
+fn a_network_link_is_heard_at_both_kinds_of_address() {
+    if cfg!(windows) && std::env::var_os("CI").is_none() {
+        // Listening to a network has Windows ask about its firewall, on the screen of whoever runs this.
+        return;
+    }
+    let mut host = TcpHost::network(0).unwrap();
+    let port = host.address().unwrap().port();
+    let mut hears = |address: &str| {
+        let mut link = TcpLink::connect(&format!("{address}:{port}")).unwrap();
+        link.send(b"hello").unwrap();
+        let mut got = [0; 8];
+        let heard = (0..500).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            host.receive(&mut got).unwrap() > 0
+        });
+        assert!(heard && got.starts_with(b"hello"), "{address}");
+        host.hang_up();
+    };
+    hears("127.0.0.1");
+    // Not every machine has IPv6.
+    if std::net::TcpListener::bind("[::1]:0").is_ok() {
+        hears("[::1]");
+    }
+}
+
 /// On a network the device shows a code, says nothing of its pages without it, and stops listening to guesses.
 #[test]
 fn a_network_link_takes_the_code_the_device_shows() {
