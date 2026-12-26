@@ -1,0 +1,1 @@
+- `ruin playground` opens at once, and draws on the CPU until the GPU is ready. Without a graphics card on Windows it could take over a minute to answer.

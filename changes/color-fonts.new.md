@@ -1,0 +1,1 @@
+**Every kind of color font is drawn.** Fonts with only `SVG ` glyphs work, on the CPU and the GPU: gradients, masks, strokes, style sheets and the text's own color. So do the iPhone's own emoji, which are in a format of Apple's, and the Mac's emoji that face the other way.

@@ -1,0 +1,181 @@
+-- Ruin's LuaJIT bindings, tested against the ruin_capi library: every function's export, the structs' sizes, and a
+-- page driven as a game drives one. From the repository's root:
+--     RUIN_CAPI_LIB=target/debug/libruin_capi.so luajit crates/ruin-capi/bindings/lua/tests/run.lua
+local here = arg[0]:match "^(.*)[/\\]tests[/\\]" or "."
+package.path = here .. "/?.lua;" .. package.path
+
+local ffi = require "ffi"
+local ruin = require "ruin"
+local C, K = ruin.C, ruin.K
+
+local failed = 0
+local function test(name, f)
+    local ok, e = xpcall(f, debug.traceback)
+    print((ok and "ok   " or "FAIL ") .. name .. (ok and "" or ": " .. e))
+    failed = failed + (ok and 0 or 1)
+end
+
+local function equal(got, want)
+    if got ~= want then
+        error(("got %q, not %q"):format(tostring(got), tostring(want)), 2)
+    end
+end
+
+local function raises(what, f, ...)
+    local ok, e = pcall(f, ...)
+    assert(not ok, "it raised nothing")
+    assert(tostring(e):find(what, 1, true), ("%q isn't in %q"):format(what, tostring(e)))
+end
+
+test("every function is exported", function()
+    local file = assert(io.open(here .. "/ruin_native.lua"))
+    local source = file:read "*a"
+    file:close()
+    -- What needs a feature comes after this line.
+    source = source:match "^(.-)// Only in a library built with" or source
+    local count = 0
+    for name in source:gmatch "[ *](ruin_[%w_]+)%(" do
+        assert(C[name], name)
+        count = count + 1
+    end
+    assert(count > 300, count)
+end)
+
+test("the structs are the sizes the description says", function()
+    for name, size in pairs(K.sizes) do
+        local want = ffi.abi "64bit" and size[1] or size[2]
+        assert(ffi.sizeof(name) == want, name .. " is " .. ffi.sizeof(name) .. " bytes, not " .. want)
+    end
+end)
+
+test("a page with nothing bound updates and draws", function()
+    local page = ruin.page "<html style='background:#f00'></html>"
+    equal(page:diagnostics(), "")
+    equal(page:update(8, 4), true)
+    equal(page:update(8, 4), false)
+    local image = page:draw()
+    equal(image.width, 8)
+    equal(image.height, 4)
+    equal(image:bytes(), ("\255\0\0\255"):rep(32))
+end)
+
+test("the page follows the state: values, records and lists", function()
+    local state = { gold = 3, on = true, hero = { name = "Ada", level = 2 }, bag = { "rope" }, shop = {}, skip = print }
+    local page = ruin.page [[
+        <p id="a">{{gold}} {{on}} {{hero.name}} {{hero.level}}</p>
+        <div id="b"><i data-for="item in bag">{{item}},</i></div>
+        <div id="c"><i data-for="item in shop">{{item.name}}={{item.price}};</i></div>
+        <p id="d" data-if="!shop">none</p>]]
+    page:bind { state = state }
+    page:update(300, 200)
+    equal(page:text "a", "3 true Ada 2")
+    equal(page:text "b", "rope,")
+    equal(page:text "d", "none")
+    state.gold, state.on, state.hero = 4, false, { name = "Grace", level = 9 }
+    state.bag[2] = "lamp"
+    state.shop[1] = { name = "Map", price = 40, notes = { 1, 2 } }
+    state.shop[2] = { name = "Key" }
+    page:update(300, 200)
+    equal(page:text "a", "4 false Grace 9")
+    equal(page:text "b", "rope,lamp,")
+    equal(page:text "c", "Map=40;Key=;")
+    state.gold, state.shop = nil, nil
+    page:update(300, 200)
+    equal(page:text "a", " false Grace 9")
+    equal(page:text "c", "")
+end)
+
+test("markup calls Lua functions and handlers", function()
+    local state, got = { n = 1 }, {}
+    local page = ruin.page [[<p id="p">{{twice(n)}}</p><p id="bad">{{broken(n)}}</p>
+        <button id="b" data-on-activated="hit(n, 'x')">Go</button>]]
+    page:bind {
+        state = state,
+        functions = {
+            twice = function(n) return n * 2 .. "!" end,
+            broken = function(n) error("on purpose " .. n) end,
+        },
+        handlers = {
+            hit = function(n, word)
+                got[#got + 1] = n .. word
+                state.n = n + 1
+            end,
+        },
+    }
+    page:update(300, 200)
+    equal(page:text "p", "2!")
+    assert(page:problems():find "on purpose")
+    equal(page:problems(), "")
+    assert(page:click "b")
+    page:update(300, 200)
+    page:click "b"
+    page:update(300, 200)
+    equal(table.concat(got, " "), "1x 2x")
+    equal(page:text "p", "6!")
+end)
+
+test("typing writes the state", function()
+    local state = { name = "Ada" }
+    local page = ruin.page [[<input id="i" data-value="name"><p id="p">{{name}}</p>]]
+    page:bind { state = state }
+    page:update(300, 200)
+    page:key("Tab", true)
+    page:key("End", true)
+    assert(page:type "é!")
+    page:update(300, 200)
+    equal(state.name, "Adaé!")
+    equal(page:text "p", "Adaé!")
+    state.name = "Bo"
+    page:update(300, 200)
+    equal(page:text "p", "Bo")
+end)
+
+test("errors say what to do, at the caller's line", function()
+    raises("run.lua:", function() local page = ruin.open "nowhere.html" return page end)
+    local page = ruin.page "<p id='p'>{{gold}}</p>"
+    page:bind { state = { gold = 1 } }
+    local function update() page:update(10, 10) end
+    raises("bound already", page.bind, page, {})
+    raises('no element with the id "q"', page.text, page, "q")
+    page.state.gold = {}
+    raises("keeps its kind", update)
+    raises("run.lua:", update)
+    page.state.gold = 1
+    page.state.late = 1
+    raises("`late`", update)
+    raises("must name its parameters", function()
+        ruin.page("<p>"):bind { handlers = { any = function(...) end } }
+    end)
+end)
+
+test("pages are freed, by hand and by the collector", function()
+    local page = ruin.page "<p>{{f(1)}}</p>"
+    page:bind { functions = { f = function(n) return n end } }
+    page:free()
+    page:free()
+    for i = 1, 200 do
+        local p = ruin.page "<p>{{f(1)}}{{n}}</p>"
+        p:bind { state = { n = i }, functions = { f = function(n) return n end } }
+        p:update(20, 20)
+        p:draw()
+    end
+    collectgarbage()
+    collectgarbage()
+end)
+
+test("a thousand frames, compiled, are right", function()
+    local state = { n = 0, rows = { { v = 0 }, { v = 0 }, { v = 0 } } }
+    local page = ruin.page [[<p id="p">{{n}}</p><p id="r"><b data-for="r in rows">{{r.v}} </b></p>]]
+    page:bind { state = state }
+    for i = 1, 1000 do
+        state.n = i
+        state.rows[i % 3 + 1] = { v = i }
+        page:mouse_moved(i % 50, 5)
+        page:update(100, 100)
+    end
+    equal(page:text "p", "1000")
+    equal(page:text "r", "999 1000 998 ")
+end)
+
+print(failed == 0 and "all passed" or failed .. " failed")
+os.exit(failed == 0 and 0 or 1)

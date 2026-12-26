@@ -1,0 +1,22 @@
+# A loadout picked by clicking cards: :has() styles each card, the count and the Equip button by what's checked.
+wait 0.5
+move #shield 0.5
+wait 0.2
+move #staff 0.4
+wait 0.2
+click #staff 0.3
+wait 0.5
+click #bow 0.5
+wait 0.5
+click #cloak 0.5
+wait 0.5
+click #amulet 0.6
+wait 0.8
+click #amulet 0.4
+wait 0.6
+click #bow 0.5
+wait 0.4
+click #draught 0.5
+wait 0.6
+leave
+wait 0.6

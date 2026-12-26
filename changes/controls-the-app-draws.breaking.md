@@ -1,0 +1,1 @@
+Breaking: in ruin-css, `ComputedStyle` gains `host_look` and `Decl` gains `Appearance`. Code that builds a `ComputedStyle` field by field names it too (`None`), and a `match` on every `Decl` needs another arm.

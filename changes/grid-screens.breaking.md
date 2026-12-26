@@ -1,0 +1,1 @@
+Breaking: `MediaScreen` has another field, `grid`, which says the screen is a grid of characters, as a terminal is, for `@media (grid)`. Code that writes out every field of `MediaScreen` adds `grid: false`, or ends in `..MediaScreen::default()`.

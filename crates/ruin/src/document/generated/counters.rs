@@ -1,0 +1,186 @@
+//! Counter instances follow tree scopes; values survive descendant edits to their instance.
+//! A discovery pass resolves automatic reversed starts without rescanning counter subtrees.
+use crate::hash::FastMap;
+use crate::style::counters::{Operations, Reference};
+use std::sync::Arc;
+#[derive(Clone)]
+struct Instance {
+    id: usize,
+    depth: usize,
+    value: i32,
+    reversed: bool,
+}
+#[derive(Default)]
+struct Initial {
+    value: i32,
+    auto: bool,
+    total: i64,
+    last: i64,
+    finished: bool,
+}
+#[derive(Default)]
+pub(super) struct Counters {
+    names: FastMap<Arc<str>, Vec<Instance>>,
+    scopes: Vec<Vec<(Arc<str>, usize)>>,
+    shadows: Vec<Vec<(Arc<str>, usize)>>,
+    initial: Vec<Initial>,
+    seeds: Option<Vec<i32>>,
+    next: usize,
+}
+impl Counters {
+    pub fn with_seeds(seeds: Vec<i32>) -> Self {
+        Self {
+            seeds: Some(seeds),
+            ..Self::default()
+        }
+    }
+    pub fn seeds(&self) -> Vec<i32> {
+        self.initial
+            .iter()
+            .map(|i| {
+                if i.auto {
+                    i.total
+                        .saturating_add(i.last)
+                        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+                } else {
+                    i.value
+                }
+            })
+            .collect()
+    }
+    pub fn trim(&mut self, depth: usize) {
+        while self.scopes.len() > depth + 1 {
+            for (name, id) in self.scopes.pop().unwrap() {
+                self.discard(&name, id);
+            }
+        }
+        self.scopes.resize_with(depth + 1, Vec::new);
+        self.shadows.resize_with(depth + 1, Vec::new);
+    }
+    fn discard(&mut self, name: &Arc<str>, id: usize) {
+        if let Some(values) = self.names.get_mut(name) {
+            if values.last().is_some_and(|v| v.id == id) {
+                values.pop();
+            }
+            if values.is_empty() {
+                self.names.remove(name);
+            }
+        }
+    }
+    pub fn enter(&mut self, depth: usize) {
+        self.trim(depth);
+        // Parent instances win over same-name resets on preceding siblings. Only newly named
+        // sibling counters carry forward. Containment treats the boundary as a new root.
+        for (name, id) in std::mem::take(&mut self.shadows[depth]) {
+            self.discard(&name, id);
+        }
+    }
+    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, barrier: Option<usize>, reversed: bool) {
+        let id = self.next;
+        self.next += 1;
+        let start = self.seeds.as_ref().map_or(value.unwrap_or(0), |seeds| seeds[id]);
+        if self.seeds.is_none() {
+            self.initial.push(Initial {
+                value: start,
+                auto: value.is_none(),
+                ..Initial::default()
+            });
+        }
+        let values = self.names.entry(name.clone()).or_default();
+        if values.last().is_some_and(|v| v.depth == depth) {
+            values.pop();
+        }
+        self.scopes[depth].push((name.clone(), id));
+        if values.last().is_some_and(|v| barrier.is_none_or(|b| v.depth > b)) {
+            self.shadows[depth].push((name.clone(), id));
+        }
+        values.push(Instance {
+            id,
+            depth,
+            value: start,
+            reversed,
+        });
+    }
+    fn ensure(&mut self, name: &Arc<str>, depth: usize, barrier: Option<usize>) {
+        if self
+            .names
+            .get(name)
+            .and_then(|v| v.last())
+            .is_none_or(|v| barrier.is_some_and(|b| v.depth <= b))
+        {
+            self.create(name, depth, Some(0), barrier, false);
+        }
+    }
+    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, list_item: bool) {
+        let empty = Operations::default();
+        let ops = ops.unwrap_or(&empty);
+        for op in ops.reset.iter() {
+            self.create(
+                &op.name,
+                depth,
+                op.start.value(),
+                barrier,
+                matches!(op.start, crate::style::counters::Start::Reversed(_)),
+            );
+        }
+        let mut trace: FastMap<usize, (i64, Option<i32>)> = FastMap::default();
+        let implicit = if list_item && !ops.increment.iter().any(|op| &*op.name == "list-item") {
+            let name: Arc<str> = "list-item".into();
+            self.ensure(&name, depth, barrier);
+            let reversed = self.names.get(&name).unwrap().last().unwrap().reversed;
+            Some(crate::style::counters::Change {
+                name,
+                value: if reversed { -1 } else { 1 },
+            })
+        } else {
+            None
+        };
+        for op in ops.increment.iter().chain(implicit.iter()) {
+            self.ensure(&op.name, depth, barrier);
+            let c = self.names.get_mut(&op.name).unwrap().last_mut().unwrap();
+            let delta = op.value;
+            c.value = c.value.saturating_add(delta);
+            if self.seeds.is_none() && self.initial[c.id].auto {
+                let event = trace.entry(c.id).or_default();
+                event.0 = event.0.saturating_add(i64::from(delta));
+            }
+        }
+        for op in ops.set.iter() {
+            self.ensure(&op.name, depth, barrier);
+            let c = self.names.get_mut(&op.name).unwrap().last_mut().unwrap();
+            c.value = op.value;
+            if self.seeds.is_none() && self.initial[c.id].auto {
+                trace.entry(c.id).or_default().1 = Some(c.value);
+            }
+        }
+        for (id, (delta, set)) in trace {
+            let initial = &mut self.initial[id];
+            if initial.finished {
+                continue;
+            }
+            let negated = delta.saturating_neg();
+            if negated != 0 {
+                initial.last = negated;
+            }
+            initial.total = initial.total.saturating_add(set.map_or(negated, i64::from));
+            initial.finished = set.is_some();
+        }
+    }
+    pub fn read(&mut self, reference: &Reference, depth: usize, emit: bool) -> String {
+        // Reading an unknown counter instantiates zero; containment does not hide outer reads.
+        self.ensure(&reference.name, depth, None);
+        if !emit {
+            return String::new();
+        }
+        let values = self.names.get(&reference.name).unwrap();
+        if let Some(separator) = &reference.separator {
+            values
+                .iter()
+                .map(|v| reference.style.format(v.value))
+                .collect::<Vec<_>>()
+                .join(separator)
+        } else {
+            reference.style.format(values.last().unwrap().value)
+        }
+    }
+}

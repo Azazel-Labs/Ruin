@@ -1,0 +1,61 @@
+[package]
+name = "bevy_ruin"
+description = "Ruin in Bevy: HTML and CSS pages as a game's UI, drawn on Bevy's own GPU device"
+version = "0.0.0"
+edition = "2024"
+# Bevy 0.20's own. Ruin's crates build on older ones, one reason this isn't in their workspace.
+rust-version = "1.97.1"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Bevy never becomes a dependency of Ruin's crates.
+[workspace]
+
+[features]
+default = ["bevy_ui"]
+# Draws pages after Bevy's own UI, so they're over it. Without it the order of the two isn't set; leave it out of a
+# game that doesn't use `bevy_ui`.
+bevy_ui = ["bevy/bevy_ui_render"]
+# Ruin's shaders are compiled for Direct3D 12 as the game builds, on Windows, rather than as it starts. It needs DXC,
+# from the Windows SDK, to build; the game needs nothing.
+precompiled = ["ruin/precompiled-linear"]
+# Ruin's inspector, over the page under the mouse on Ctrl+Shift+W: for development, not for a game you ship.
+inspector = ["ruin/reflector"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", features = ["wgpu-30"] }
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "bevy_asset",
+    "bevy_camera",
+    "bevy_clipboard",
+    "bevy_core_pipeline",
+    "bevy_log",
+    "bevy_render",
+    "bevy_window",
+    "gamepad",
+    "gestures",
+    "keyboard",
+    "mouse",
+    "touch",
+] }
+# The version Bevy draws with, which Ruin's feature `wgpu-30` is for: one device for the two.
+wgpu = { version = "30", default-features = false }
+
+# To open the system's keyboard again when a field is tapped: a phone's windows are always winit's.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["bevy_winit"] }
+
+[dev-dependencies]
+bevy = { version = "0.20.1", features = ["file_watcher"] }
+# The cake game's, as in Bevy's own example.
+chacha20 = { version = "0.10", default-features = false, features = ["rng"] }
+rand = "0.10"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

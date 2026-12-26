@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 5: what’s in the box</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 29.8 seconds. What is in the parcel: a close look, then two boxes on their way, there and back. */
+  body { background: #cfe0ff; }
+  .sky { position: absolute; inset: 0 -340px; background: #cfe0ff; }
+  .cloud { position: absolute; height: 54px; border-radius: 27px; background: #fff; animation: cloud 29.8s linear both; }
+  @keyframes cloud { to { translate: -90px 0; } }
+  .cliff { position: absolute; top: 540px; height: 300px; border: 4px solid var(--ink); }
+  .cliff b { position: absolute; top: 14px; font-size: 25px; font-weight: 900; letter-spacing: .02em; }
+  .cl { left: -340px; width: 760px; background: var(--tomato); border-radius: 0 34px 0 0; } .cl b { left: 384px; color: var(--paper); }
+  .cr { left: 840px; width: 800px; background: var(--mint); border-radius: 34px 0 0 0; } .cr b { right: 384px; }
+  .bridge { position: absolute; left: 416px; top: 540px; width: 430px; height: 18px; box-sizing: border-box; border: 4px solid var(--ink); background: repeating-linear-gradient(90deg, #c98a1b 0 26px, #141414 26px 30px); }
+
+  .bx { position: absolute; left: 0; top: 0; width: 112px; height: 112px; }
+  .crate { position: absolute; left: 0; top: 0; width: 112px; height: 90px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, #e2b46a 0 47px, #f2d9a4 47px 57px, #e2b46a 57px); }
+  .crate b { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 27px; font-weight: 900; }
+  .flap { position: absolute; top: -1px; width: 58px; height: 10px; box-sizing: border-box; border: 4px solid var(--ink); background: #cf9d4f; z-index: 1; }
+  .flap.fl { left: 0; transform-origin: 0 50%; } .flap.fr { right: 0; transform-origin: 100% 50%; }
+  .way { position: absolute; left: 0; top: 0; width: 112px; height: 112px; transform-origin: 50% 100%; }
+  .one { z-index: 6; animation: one 29.8s linear both; }
+  @keyframes one { 0% { translate: 270px 428px; scale: 1 1 } 38.26% { translate: 270px 428px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 45.97% { translate: 860px 428px; scale: 1 1 } 48.32% { translate: 860px 428px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 49.33% { translate: 884px 428px; scale: 1 1 } 72.48% { translate: 884px 428px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 81.21% { translate: 270px 428px; scale: 1 1 } 88.59% { translate: 270px 428px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 100% { translate: 560px 428px; scale: 1 1 } 100% { translate: 560px 428px; scale: 1 1 } }
+  .two { z-index: 5; animation: two-1 16.7s linear both, two-2 13.1s linear 16.7s forwards; }
+  @keyframes two-1 { 0% { translate: 146px 428px; scale: 1 1 } 70.06% { translate: 146px 428px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 83.83% { translate: 700px 428px; scale: 1 1 } 85.03% { translate: 700px 428px; scale: 1 1; animation-timing-function: ease-in-out } 85.75% { translate: 700px 428px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 88.08% { translate: 840px 318px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 90.42% { translate: 980px 428px; scale: 1 1 } 91.02% { translate: 980px 428px; scale: 1.1 .85 } 92.1% { translate: 980px 428px; scale: 1 1 } 94.61% { translate: 980px 428px; scale: 1 1; animation-timing-function: ease-in-out } 95.33% { translate: 980px 428px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 97.66% { translate: 857px 318px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 100% { translate: 734px 428px; scale: 1 1 } }
+  @keyframes two-2 { 0% { translate: 734px 428px; scale: 1 1 } .76% { translate: 734px 428px; scale: 1.1 .85 } 2.14% { translate: 734px 428px; scale: 1 1 } 40.46% { translate: 734px 428px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 60.31% { translate: 146px 428px; scale: 1 1 } 100% { translate: 146px 428px; scale: 1 1 } }
+  .small { position: absolute; left: 0; top: 0; animation: show 0.01s linear 10.95s both; }
+  @keyframes show { from { opacity: 0; } }
+  .one .fl { animation: lid 2.4s linear 18.95s both; } .one .fr { animation: lidr 2.4s linear 18.95s both; }
+  .two .fl { animation: lid 2.4s linear 19.45s both; } .two .fr { animation: lidr 2.4s linear 19.45s both; }
+  @keyframes lid { 0% { rotate: 0deg; } 8%, 92% { rotate: -115deg; } 100% { rotate: 0deg; } }
+  @keyframes lidr { 0% { rotate: 0deg; } 8%, 92% { rotate: 115deg; } 100% { rotate: 0deg; } }
+  .num { animation: gone .2s linear 20.8s forwards; }
+  .crate .three { animation: pop-in .3s var(--boing) 25.4s both; }
+
+  /* The close look: one big box, and what comes out of it. */
+  .close { position: absolute; left: 0; top: 0; width: 1280px; height: 540px; transform-origin: 306px 540px; animation: shrink .7s cubic-bezier(.5, 0, .3, 1) 10.3s both; z-index: 20; }
+  @keyframes shrink { 99% { opacity: 1; } to { transform: scale(.32); opacity: 0; } }
+  .big { position: absolute; left: 470px; top: 330px; width: 340px; height: 210px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 14px; background: linear-gradient(90deg, #e2b46a 0 146px, #f2d9a4 146px 184px, #e2b46a 184px); animation: drop-in .5s cubic-bezier(.5, 0, .9, .6) .5s both; }
+  @keyframes drop-in { from { translate: 0 -620px; } }
+  .big::after { content: "changes"; position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 44px; font-weight: 900; letter-spacing: -.03em; }
+  .big .e { width: 52px; height: 52px; border-width: 5px; top: 44px; } .big .e::after { left: 12px; top: 12px; width: 18px; height: 18px; }
+  .big .flap { width: 172px; height: 16px; top: -6px; border-width: 5px; }
+  .big .fl { left: -5px; animation: open-l .4s var(--boing) 2.4s both; } .big .fr { right: -5px; animation: open-r .4s var(--boing) 2.4s both; }
+  @keyframes open-l { to { rotate: -140deg; } } @keyframes open-r { to { rotate: 140deg; } }
+  .slip { position: absolute; box-sizing: border-box; padding: 14px 20px 16px; border: 4px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink); animation: out .55s var(--out) var(--at) both, back .35s cubic-bezier(.6, 0, .9, .5) 7.3s forwards; }
+  @keyframes out { from { translate: var(--fx) var(--fy); scale: .1; opacity: 0; } 20% { opacity: 1; } }
+  @keyframes back { to { translate: var(--fx) var(--fy); scale: .1; opacity: 0; } }
+  .slip b { display: block; font-size: 19px; font-weight: 800; letter-spacing: .06em; color: var(--soft); }
+  .slip p { display: flex; align-items: center; gap: 14px; margin: 10px 0 0; font-size: 29px; font-weight: 900; letter-spacing: -.02em; }
+  .slip p i { width: 74px; height: 42px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 12px; }
+  .slip em { font-style: normal; font-size: 26px; }
+  .lets { position: relative; width: 250px; height: 92px; margin-top: 8px; }
+  .lets span { position: absolute; top: 0; font-size: 54px; line-height: 60px; font-weight: 900; }
+  .lets u { position: absolute; top: 62px; width: 3px; height: 12px; background: var(--tomato); }
+  .lets s { position: absolute; top: 72px; font-size: 17px; font-weight: 800; color: var(--tomato); text-decoration: none; }
+  .clock { left: 520px; top: 110px; width: 240px; text-align: center; animation: out .5s var(--out) 7.75s both; }
+  .clock svg { display: block; width: 84px; height: 84px; margin: 6px auto 0; }
+  .hand { transform-origin: 42px 42px; animation: tick 3s linear 7.75s both; }
+  @keyframes tick { to { rotate: 200deg; } }
+
+  .sent { animation: pop-in .35s var(--boing) var(--at) both, gone .2s linear var(--end) forwards; }
+  /* The one that draws nods off, wakes, takes in both, and draws once. */
+  .draws { left: 1080px; top: 382px; animation: pop-in .4s var(--boing) 11.1s both; transform-origin: 50% 100%; z-index: 3; }
+  .draws .e { z-index: 3; }
+  .lid { position: absolute; top: 36px; width: 28px; height: 28px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #f0c987; z-index: 4; animation: gone .05s linear 18.4s forwards; }
+  .lid::after { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 3px; background: var(--ink); }
+  .zzz { position: absolute; left: 118px; top: -20px; color: var(--cobalt); font-size: 30px; font-weight: 900; opacity: 0; animation: zzz 1.8s linear var(--at) 3; }
+  @keyframes zzz { 0% { opacity: 0; transform: translate(0, 0) scale(.5) rotate(-10deg); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(34px, -84px) scale(1.25) rotate(14deg); } }
+  .pic { position: absolute; left: 30px; top: 56px; width: 84px; height: 34px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 9px; background: #b9b0a0; text-align: center; font-size: 19px; line-height: 27px; font-weight: 900; color: var(--paper); }
+  .new { background: var(--tomato); animation: show .01s linear 20.35s both; }
+  .new.b2 { border-width: 3px; box-shadow: 4px 4px 0 var(--ink); }
+  .flash { position: absolute; inset: 8px; background: #fff; border-radius: 6px; animation: flash .5s linear 20.25s both; z-index: 5; }
+  @keyframes flash { 0% { opacity: 0; } 20% { opacity: .95; } 100% { opacity: 0; } }
+  .fly { position: absolute; padding: 5px 12px 7px; border: 3px solid var(--ink); border-radius: 10px; background: var(--mustard); font-size: 20px; font-weight: 900; white-space: nowrap; z-index: 9; animation: fly .7s cubic-bezier(.3, 0, .6, 1) var(--at) both; }
+  @keyframes fly { 0% { translate: 0 0; opacity: 0; scale: .4; } 25% { translate: 0 -90px; opacity: 1; scale: 1; } 80% { opacity: 1; } 100% { translate: var(--dx) -40px; opacity: 0; scale: .5; } }
+  .count { position: absolute; right: 60px; top: 150px; padding: 12px 20px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink); font-size: 25px; font-weight: 800; rotate: 2deg; animation: pin .5s var(--boing) 18.9s both, gone .3s linear 24.6s forwards; }
+  .count p { display: flex; justify-content: space-between; gap: 26px; margin: 0; } .count b { color: var(--tomato); font-weight: 900; }
+  .count b i { position: absolute; right: 20px; font-style: normal; }
+
+  /* The page has more to say, but no box to put it in. */
+  .page { left: 262px; top: 382px; transform-origin: 50% 100%; animation: pop-in .4s var(--boing) 11.1s both; z-index: 2; }
+  .page.pg { left: 14px; }
+  .tap .g + .g { animation: tap .3s ease-in-out 17s 24 alternate; }
+  @keyframes tap { from { rotate: 0deg; } to { rotate: -26deg; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="sky"></div>
+    <i class="cloud" style="left: 860px; top: 70px; width: 190px"></i><i class="cloud" style="left: 1230px; top: 120px; width: 210px"></i><i class="cloud" style="left: 470px; top: 180px; width: 130px; height: 38px"></i><i class="cloud" style="left: -250px; top: 220px; width: 180px"></i>
+    <div class="bridge"></div><div class="cliff cl"><b>PAGE THREAD</b></div><div class="cliff cr"><b>RENDER THREAD</b></div>
+    <div class="pg page tap" style="--lx: 5px"><i class="g" style="left: 36px"></i><i class="g" style="left: 74px"></i><svg class="paper" viewBox="0 0 116 136"><path d="M3 3 H82 L113 34 V133 H3 Z"/><path class="fold" d="M82 3 V34 H113 Z"/><path class="l" d="M20 62 H96"/><path class="l hot" d="M20 82 H84"/><path class="l" d="M20 102 H92"/></svg><i class="e" style="left: 22px; top: 18px"></i><i class="e" style="left: 54px; top: 18px"></i><span class="word sent" style="left: 66px; top: -52px; --at: 17.4s; --end: 24.6s">no box, no frame</span></div>
+    <div class="dr draws" style="--lx: -4px; --ly: 2px"><i class="g" style="left: 48px"></i><i class="g" style="left: 96px"></i><div class="canvas"><div class="pic">Play</div><div class="pic new b2">Play</div><div class="flash"></div></div><svg class="beret" viewBox="0 0 84 36"><path d="M5 27 C5 8 26 3 46 5 C68 6 82 16 78 26 C66 34 16 36 5 27 Z M44 5 L50 -1" fill="#2348ff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></svg><i class="e" style="left: 44px; top: 36px"></i><i class="e" style="left: 78px; top: 36px"></i><i class="lid" style="left: 44px"></i><i class="lid" style="left: 78px"></i><b class="zzz" style="--at: 12s">z</b><b class="zzz" style="--at: 12.9s">z</b></div>
+    <div class="small"><div class="way two"><div class="bx trot " style="--lx: 4px; --blink: -.8s"><i class="g" style="left: 32px"></i><i class="g" style="left: 74px"></i><i class="flap fl"></i><i class="flap fr"></i><div class="crate"><i class="e" style="left: 24px; top: 16px"></i><i class="e" style="left: 56px; top: 16px"></i><b class="num">2</b></div></div></div><div class="way one"><div class="bx trot " style="--lx: 4px"><i class="g" style="left: 32px"></i><i class="g" style="left: 74px"></i><i class="flap fl"></i><i class="flap fr"></i><div class="crate"><i class="e" style="left: 24px; top: 16px"></i><i class="e" style="left: 56px; top: 16px"></i><b class="num">1</b><b class="three">3</b></div></div></div></div>
+    <span class="word sent" style="left: 905px; top: 340px; background: var(--mustard); --at: 15.1s; --end: 17s">me first?</span>
+    <span class="tab sent" style="left: 700px; top: 360px; --at: 15.9s; --end: 18.6s; font-size: 25px">1, then 2</span>
+    <span class="fly" style="left: 890px; top: 400px; --dx: 220px; --at: 19.1s">tomato</span><span class="fly" style="left: 740px; top: 400px; --dx: 370px; --at: 19.6s">a shadow</span>
+    <div class="count"><p>boxes opened <b class="pop" style="--at: 19.7s">2</b></p><p>times drawn <b class="pop" style="--at: 20.4s">1</b></p></div>
+    <div class="close"><div class="big"><i class="flap fl"></i><i class="flap fr"></i><i class="e" style="left: 106px"></i><i class="e" style="left: 172px"></i></div>
+      <div class="slip" style="left: 150px; top: 170px; width: 330px; --at: 3.6s; --fx: 300px; --fy: 150px"><b>ITEM 2: RECTANGLE</b><p><i style="background: #b9b0a0"></i><em>→</em><i style="background: var(--tomato)"></i>tomato</p></div>
+      <div class="slip" style="left: 800px; top: 150px; width: 310px; --at: 4.8s; --fx: -310px; --fy: 170px"><b>ITEM 4: LETTERS</b><div class="lets"><span style="left: 0px">P</span><u style="left: 2px"></u><s style="left: -3px">0</s><span style="left: 48px">l</span><u style="left: 50px"></u><s style="left: 45px">16</s><span style="left: 84px">a</span><u style="left: 86px"></u><s style="left: 81px">24</s><span style="left: 136px">y</span><u style="left: 138px"></u><s style="left: 133px">37</s></div></div>
+      <div class="slip clock" style="--at: 7.75s; --fx: 0px; --fy: 200px"><b>THE TIME</b><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="37" fill="#fff" stroke="#141414" stroke-width="5"/><path d="M42 42 V26" stroke="#141414" stroke-width="6" stroke-linecap="round"/><path class="hand" d="M42 42 L42 14" stroke="#ff4f2b" stroke-width="5" stroke-linecap="round"/></svg></div></div>
+    <div class="note" style="--at: .9s"><b>What’s in the <i>box</i></b><p>as Ruin’s own window sends it</p></div>
+    <div class="say" style="--at: .7s; --for: 2.2s"><span>So what is in that little parcel?</span></div>
+    <div class="say" style="--at: 3.3s; --for: 3.9s"><span>Which items on the list changed, and what they are now.</span></div>
+    <div class="say" style="--at: 7.6s; --for: 3.1s"><span>If only the clock moved, the box is almost empty.</span></div>
+    <div class="say" style="--at: 11.2s; --for: 5.2s"><span>Each one builds on the last, so they go in order, and none may be lost.</span></div>
+    <div class="say" style="--at: 16.9s; --for: 4s"><span>If drawing falls behind, it opens what is waiting, and draws once.</span></div>
+    <div class="say" style="--at: 21.4s; --for: 4.2s"><span>There are only two boxes. Empty ones go back, to be filled again.</span></div>
+    <div class="say" style="--at: 26.1s; --for: 3.3s"><span>So the page can never get too far ahead.</span></div>
+    <div class="wipe open" style="background: #2348ff"></div>
+    <div class="wipe shut" style="background: #cfe0ff; --at: 29.45s"></div>
+  </div>
+</body>
+</html>

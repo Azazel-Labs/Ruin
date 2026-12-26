@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<title>Spine: health</title>
+<link rel="stylesheet" href="suit.css">
+<style>
+  body { padding: 14px 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; transition: color .3s; }
+  body.low { color: var(--warn); }
+  body.bad { color: var(--bad); }
+  .cell { flex: 1; position: relative; clip-path: polygon(0 14%, 50% 0, 100% 14%, 100% 100%, 50% 86%, 0 100%); background: #0c2026; }
+  .cell i { position: absolute; inset: 0; background: currentColor; transform-origin: bottom; transition: transform .35s cubic-bezier(.2,.9,.3,1); }
+  /* The suit has these as parts of its own (BerthPilot.cpp), which take their light from here. */
+  @property --glow { syntax: "<number>"; inherits: false; initial-value: 0; }
+  .cell { appearance: host(vertebra); --hue: currentColor; --glow: calc(0.08 + var(--full) * 3.2); transition: --glow .35s cubic-bezier(.2,.9,.3,1); }
+  .hurt .cell { animation: flash .45s linear; }
+  .bad .cell { animation: throb .8s ease-in-out infinite; }
+  @keyframes flash { 0%, 40% { --glow: 20; } 20%, 60% { --glow: 1; } }
+  @keyframes throb { 50% { --glow: 0.3; } }
+  .hurt .cell i { animation: hurt .45s linear; }
+  .bad .cell i { animation: beat .8s ease-in-out infinite; }
+  @keyframes hurt { 0%, 40% { background: #fff; } 20%, 60% { background: var(--bad); } }
+  @keyframes beat { 50% { opacity: .35; } }
+</style>
+</head>
+<!-- `health` is 0 to 1, and `cells` how full each one is, from the top. -->
+<body data-class-low="health < 0.6" data-class-bad="health < 0.3" data-class-hurt="hurt">
+  <div class="cell" data-for="cell, i in cells" data-attr-id="'cell-' + i" data-attr-style="'--full: ' + cell"><i data-attr-style="'transform: scaleY(' + cell + ')'"></i></div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[package]
+name = "ruin-paint"
+description = "Ruin's CPU renderer as a crate of its own, as the bench's scenes name it (see ../../Cargo.toml)"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[dependencies]
+ruin = { path = "../../../crates/ruin" }

@@ -1,0 +1,23 @@
+#include "Interfaces/IPluginManager.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#include "ShaderCore.h"
+
+#include "RuinShaders.h"
+
+IMPLEMENT_GLOBAL_SHADER(FRuinPaintVS, "/Plugin/RuinUnreal/Private/RuinPaint.usf", "MainVS", SF_Vertex);
+IMPLEMENT_GLOBAL_SHADER(FRuinPaintPS, "/Plugin/RuinUnreal/Private/RuinPaint.usf", "MainPS", SF_Pixel);
+
+/** Maps the plugin's Shaders folder to /Plugin/RuinUnreal, before the engine compiles its global shaders. */
+class FRuinRenderModule : public IModuleInterface
+{
+public:
+	virtual void StartupModule() override
+	{
+		const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("RuinUnreal"));
+		check(Plugin.IsValid());
+		AddShaderSourceDirectoryMapping(TEXT("/Plugin/RuinUnreal"), FPaths::Combine(Plugin->GetBaseDir(), TEXT("Shaders")));
+	}
+};
+
+IMPLEMENT_MODULE(FRuinRenderModule, RuinRender)

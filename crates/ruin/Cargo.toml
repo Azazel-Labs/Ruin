@@ -1,0 +1,272 @@
+[package]
+name = "ruin"
+description = "UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way: HTML and CSS, immediate mode like ImGui, or declarative like Slate."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+# The repository's, with its links made whole by scripts/publish.py.
+readme = "../../README.md"
+# Tests aren't built from crates.io, so they aren't published, nor are the fonts only ruin-layout and the tests read.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs",
+           "fonts/InterVariable*.ttf", "fonts/InterSubset*", "fonts/features/"]
+keywords = ["ui", "gui", "gamedev", "css", "wgpu"]
+categories = ["gui", "game-development", "rendering"]
+autotests = false
+autoexamples = false
+autobins = false
+
+[features]
+# The document, the CPU renderer, threads and math by default: an engine with a renderer of its own (a console's, a
+# commercial engine's) compiles no GPU or windowing code.
+default = ["threads", "system-clipboard", "math"]
+# MathML: `<math>` in a page laid out and drawn as a formula, with the STIX Two Math font built in (400 KB). Without
+# it, neither is in what you ship, and `<math>` is a diagnostic.
+math = ["ruin-layout/math", "ruin-paint/math"]
+# Big batches of work (a thousand texts changing at once, a first layout) split across rayon's global thread pool.
+# Without it, they run on the thread that updates the document, unless you give it a job system of your own
+# (`Document::set_jobs`).
+threads = ["ruin-layout/threads", "ruin-paint/threads"]
+# The GPU renderer, on wgpu: `ruin::gpu`.
+wgpu = ["dep:wgpu", "ruin-precompiled?/wgpu"]
+# The same renderer on wgpu 30, for an app whose engine makes its devices with it, as Bevy 0.20 does. `ruin::gpu` takes
+# one version's devices: with `wgpu` on too, by this crate or another, it's the newer one's.
+wgpu-30 = ["dep:wgpu-30", "ruin-precompiled?/wgpu-30"]
+# The GPU renderer's shaders are compiled for Direct3D 12 as your program builds, rather than as it starts: a first
+# launch there waits only for the driver, and later ones for nothing. It needs DXC, from the Windows SDK, and does
+# nothing on Vulkan, Metal or the web. A device of your own takes them when it has `ruin::gpu::wanted_features`. It
+# goes with `wgpu`, `window` or `wgpu-30`, and does nothing without one.
+precompiled = ["dep:ruin-precompiled"]
+# The same for targets that blend in linear light (`Blend::Linear`), which have shaders of their own.
+precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
+# A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
+# renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
+window = ["wgpu", "window-software", "gamepads", "dep:objc2-quartz-core"]
+# The window reads gamepads (`ruin::window::Gamepads`), with gilrs, on Windows, macOS and Linux with glibc. `window` has
+# it; add it to `window-software` for a device with one. Building it on Linux takes libudev's headers (Debian's
+# libudev-dev, Fedora's systemd-devel). It does nothing without a window feature, nor on other systems.
+gamepads = ["dep:gilrs"]
+# A window drawn only by the CPU renderer, with no GPU dependency: no gamepads either, unless `gamepads` is on.
+window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit", "dep:zbus"]
+# The window's page straight on the screen where Linux has no window system (an installer, a kiosk, a Raspberry Pi's
+# screen): `ruin::window::Kms`. With one running it opens a window as ever. Building it takes the headers of libinput,
+# libudev, libseat and libxkbcommon (Debian's libinput-dev, libudev-dev, libseat-dev and libxkbcommon-dev), and running
+# it takes the libraries. It does nothing on other systems.
+linux-console-kms = ["window-software", "dep:drm", "dep:input", "dep:libseat", "dep:xkbcommon", "dep:rustix"]
+# The window copies and pastes through the system's clipboard, with arboard, or on phones JNI (Android) and
+# clipboard-rs (iOS). Without it the window keeps a clipboard of its own, unless you give it yours
+# (`ruin::window::Options::clipboard`). Does nothing without a window feature.
+system-clipboard = []
+# A page in a terminal, over SSH too: `ruin::terminal`. Its text is the terminal's own, its borders box-drawing
+# characters and the rest block characters, or real pixels in a terminal that shows them (Kitty's graphics, Sixel).
+terminal = ["ruin-paint/terminal", "dep:termina", "dep:signal-hook"]
+# The activity an Android app's window runs in: a window there needs one of these, not both. `android-native-activity`
+# is the system's own NativeActivity, which needs no Java in the app. `android-game-activity` is AndroidX's
+# GameActivity, which the app's Gradle build brings; screen readers (`access`) need it. Neither does anything elsewhere.
+android-native-activity = ["winit?/android-native-activity"]
+android-game-activity = ["winit?/android-game-activity"]
+# A page in a window something else made, by its raw handle, drawn on the CPU: `ruin::surface`. For an audio plugin,
+# whose window the music app owns, or a windowing library of your own.
+surface = ["dep:softbuffer", "dep:raw-window-handle"]
+# The density of the screen a native window is on (`ruin::screen`), for hosts that make their own windows.
+screen = ["dep:windows-sys"]
+# Screen readers: the page's accessibility tree (`Document::access_tree`) given to the platform's accessibility API
+# (UI Automation, NSAccessibility, AT-SPI) through AccessKit, in Ruin's window, and as AccessKit's tree updates for
+# hosts of your own (`ruin::AccessTree::to_accesskit`).
+access = ["dep:accesskit", "dep:accesskit_winit", "dep:winit"]
+# Immediate mode: the UI built from Rust code every frame, as with Dear ImGui (`ruin::im`).
+im = ["components"]
+# Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
+bind = []
+# Script blocks in any language: `<script type="...">` run by runtimes the host registers, reloaded live
+# (`ruin::script`), which can give the page's markup its values.
+script = ["bind"]
+# The markup and default theme of buttons, sliders, windows and the rest, for pages and builders of your own
+# (`ruin::components`), and `ruin::css!`, a style sheet written in Rust and checked as it compiles. Immediate mode
+# builds its widgets from them.
+components = ["dep:ruin-macros"]
+# Experimental: the browser component, which shows web pages written for browsers (`ruin::components::browser`).
+# Its API may change in any release.
+browser = ["components"]
+# The browser component reads `http:` and `https:` pages (`ruin::components::browser::Web`), with ureq.
+web = ["browser", "dep:ureq"]
+# Retained widgets: a tree built once that follows values in Rust, with events that bubble, and the ui! macro
+# (`ruin::widgets`).
+widgets = ["components", "bind"]
+# Bounded development event observers without a widget or window dependency.
+event-trace = []
+# On-demand cascade and live motion reports without widgets or a window.
+inspect = ["ruin-css/inspect"]
+# The inspector: a page's outline, each element's box, attributes, computed style and problems, as data and as a
+# panel (`ruin::reflector`).
+reflector = ["widgets", "event-trace", "inspect"]
+# The window host's Ctrl+Shift+W overlay, compiled out when this feature is omitted.
+inspector = ["reflector"]
+# Remote inspection, for development builds: a page on another device answers `ruin inspect` on your computer over TCP
+# or a link of your own (`ruin::remote`). It listens only once the app says so. Whoever is on the link can read the page:
+# leave it out of what ships.
+remote = ["inspect", "event-trace"]
+# Tracy, the profiler, shows Ruin's work: its stages on the CPU, its passes on the GPU (where they're timed: see
+# `ruin::gpu::Renderer::set_gpu_timing`) and the window's frames. Compiles Tracy's client (C++), so leave it out of
+# what ships. The program listens for a viewer on this machine alone (127.0.0.1). Other profilers need no feature
+# here: turn theirs on in the `profiling` crate.
+tracy = ["tracy-lan", "tracy-client?/only-localhost"]
+# `tracy` for a program on another device than its viewer: it listens on every network the device is on, and Windows
+# asks to let each new build through the firewall. With `tracy` on too, it stays on this machine.
+tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
+# The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
+# layout, serve the playground. Add `inspector` for the window's inspector.
+cli = ["threads", "wgpu", "window", "system-clipboard", "math", "im", "widgets", "web", "dep:katex-rs"]
+
+[dependencies]
+ruin-css.workspace = true
+ruin-layout.workspace = true
+ruin-paint.workspace = true
+ruin-macros = { workspace = true, optional = true }
+profiling.workspace = true
+tracy-client = { workspace = true, optional = true }
+png.workspace = true
+image-webp.workspace = true
+bytemuck.workspace = true
+wgpu = { workspace = true, optional = true }
+wgpu-30 = { workspace = true, optional = true }
+softbuffer = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
+winit = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+accesskit = { workspace = true, optional = true }
+accesskit_winit = { workspace = true, optional = true }
+# The notebook sample reads LaTeX with it: only the `ruin` command has the samples.
+katex-rs = { workspace = true, optional = true }
+
+# Native GPU renderers hand their devices shaders parsed once in the process (`ShaderSource::Naga`); the web hands
+# the browser the text.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { workspace = true, optional = true, features = ["naga-ir"] }
+wgpu-30 = { workspace = true, optional = true, features = ["naga-ir"] }
+
+# A terminal is a program's on these; a browser has none.
+[target.'cfg(any(unix, windows))'.dependencies]
+termina = { workspace = true, optional = true }
+
+# What tells a program it's to end, or its terminal has another size.
+[target.'cfg(unix)'.dependencies]
+signal-hook = { workspace = true, optional = true }
+
+# arboard has no clipboard for phones.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+arboard = { workspace = true, optional = true }
+
+# The systems whose gamepads gilrs reads. A static musl program has no libudev to link.
+[target.'cfg(any(windows, target_os = "macos", all(target_os = "linux", target_env = "gnu")))'.dependencies]
+gilrs = { workspace = true, optional = true }
+
+# What Android tells only its Java side: the clipboard, the text size, its bars and keyboard. winit has it already.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { workspace = true, optional = true }
+
+# What iOS tells only through UIKit: dark mode, the text size, where the keyboard is, and the clipboard. And the layer a
+# frame is shown in, which wgpu has already.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = { workspace = true, optional = true }
+objc2-ui-kit = { workspace = true, optional = true }
+objc2-quartz-core = { workspace = true, optional = true }
+clipboard-rs = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+ruin-precompiled = { workspace = true, optional = true }
+# What the user set in Windows: the accent color, the text size, whether things move. wgpu has it already.
+windows = { workspace = true, optional = true }
+windows-sys = { version = "0.52", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Registry",
+    "Win32_UI_HiDpi",
+] }
+
+# The same on a Mac. arboard has it already.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { workspace = true, optional = true }
+
+# The same on a Linux desktop, which tells it by D-Bus. accesskit has it already, with the feature `access`; without
+# that it's about 50 crates and 1 MB more.
+[target.'cfg(target_os = "linux")'.dependencies]
+drm = { workspace = true, optional = true }
+input = { workspace = true, optional = true }
+libseat = { workspace = true, optional = true }
+xkbcommon = { workspace = true, optional = true }
+rustix = { workspace = true, optional = true }
+zbus = { workspace = true, optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
+
+# The workspace's lints, but unsafe code is denied rather than forbidden: `screen` asks Windows for the screen's
+# density, and allows it there alone. Every unsafe block says why it's sound.
+[lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[[bin]]
+name = "ruin"
+path = "src/bin/ruin/main.rs"
+required-features = ["cli"]
+doc = false
+
+[[example]]
+name = "fx_lightning"
+path = "examples/fx/lightning.rs"
+required-features = ["wgpu"]
+
+[[test]]
+name = "fx_parity"
+path = "tests/fx/parity.rs"
+required-features = ["wgpu"]
+
+[[test]]
+name = "document_threads"
+path = "tests/document/threads.rs"
+
+[[example]]
+name = "window_game"
+path = "examples/window/game.rs"
+required-features = ["window"]
+
+[[example]]
+name = "window_gamepads"
+path = "examples/window/gamepads.rs"
+required-features = ["window"]
+
+[[example]]
+name = "gpu_engine_canvas"
+path = "examples/gpu/engine_canvas.rs"
+required-features = ["wgpu"]
+
+[[test]]
+name = "gpu"
+path = "tests/gpu/gpu.rs"
+required-features = ["wgpu"]
+
+[[test]]
+name = "gpu_smoke"
+path = "tests/gpu/smoke.rs"
+required-features = ["im", "wgpu"]
+
+[[example]]
+name = "bind_shop"
+path = "examples/bind/shop.rs"
+required-features = ["bind"]
+test = true
+
+[[example]]
+name = "im_stats"
+path = "examples/im/stats.rs"
+required-features = ["im"]

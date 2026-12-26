@@ -1,0 +1,118 @@
+# Ruin in Lumina
+
+Ruin drawn by a C++ engine's own renderer: [Lumina](https://github.com/MrDrElliot/LuminaEngine) (Vulkan, Slang,
+a bindless "no graphics API" RHI). No wgpu: the host takes Ruin's draw data through the C API (`ruin.h`),
+uploads it with `RHI::Malloc` and draws it with Ruin's own paint math (`ruin_shader_hlsl`, HLSL that Slang
+compiles) and `RuinPaint.slang`, which binds it in Lumina's model. Each draw points to an immutable root block
+of device addresses and heap slots, with no vertex buffers or per-draw descriptor sets.
+
+Press **Ctrl+Shift+W** for the widget inspector; Escape closes it. Pick selects a page element without clicking
+it. The inspector's tree, computed properties, attributes, diagnostics and highlight are a separate C document,
+drawn through a separate instance of the same backend. Closing releases its CPU and GPU scene; borrowed overlay
+handles are fetched each frame. The self-test opens, closes and reopens it and compares its GPU output against
+the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
+
+What it shows:
+
+- A page laid out and animated by Ruin, drawn over the engine's frame (a backdrop and a spinning triangle).
+- The page's `<canvas>` with Lumina drawing inside it, between Ruin's passes, clipped to its rounded corners.
+- Layers, a mask, gradients, text, a hover transition and a keyframe animation, all through the one pipeline.
+- Lumina's window input forwarded to the page: pointer, wheel, keys and text. Density comes from the OS.
+- A C immediate-mode panel mounted beside the markup, using the same document, input and renderer.
+- A custom C++ effect registered through the C API, with typed CSS inputs, antialiased shapes, gradients,
+  dashes and glow. It draws at the root and inside a clipped, filtered opacity layer; the button uses lightning.
+- Triangle antialiasing, enabled by default: switch between hard edges and analytic coverage, and adjust its
+  transition width from 0.5 to 2 target pixels. This applies to the host's background triangle and its canvas.
+- An engine render target sampled by a rounded markup image through a 64-bit texture key, with no atlas copy
+  or readback during normal rendering. The same scene updates on the GPU every frame.
+- Optional bindless batching: adjacent engine/atlas images and unmasked composites share instanced draws
+  on capable devices. Without it, instances that opaque ones drawn after them hide in part are drawn scissored
+  to the rectangles of them that show (`ruin_core_pass_items_trimmed`): a page's background around a panel,
+  not under it.
+- Direct typed effect inputs: the AA width control also sets the custom effect's radius without editing CSS.
+
+`Source/Scene.slang` draws the host's triangle. The AA mode draws a padded quad, computes signed distances
+to the triangle edges in target pixels, and blends premultiplied coverage over the backdrop. Padding lets
+the outside half of the edge contribute, unlike fading only the fragments inside a rasterized triangle.
+It needs no multisampled targets and works inside Ruin's rounded canvas layers. Ruin's own UI edges
+already use its paint shader's antialiasing; this switch controls only the host's drawing.
+
+`-selftest` renders at two fixed times offscreen and compares both with Ruin's CPU renderer, including
+time-only effect updates. It writes the last frame's
+`ruin-gpu.ppm`, `ruin-cpu.ppm` and `ruin-shot.ppm`, and exits non-zero if the frames differ.
+It also compares hard triangles and 0.5/2-pixel AA against a CPU reference, writing `triangle-hard.ppm`,
+`triangle-aa-half.ppm` and `triangle-aa-wide.ppm`. A mismatch or a missing AA fringe fails the self-test.
+The UI comparison draws over opaque black in both renderers, preserving additive light that a transparent
+straight-alpha image cannot encode, and requires both root and offscreen effect draws. `CustomEffect.h`
+shows the registration, reach and paint callbacks. `RuinFx.slang` binds Ruin's shared effect math to Lumina;
+effect draws restore the paint pipeline and scissor before later UI items.
+The self-test also compares the engine image against an independent CPU scene reference and requires an
+external texture draw. A picture bigger than an icon has a texture of its own, which `FRuinBackend::Pictures` keeps by
+Ruin's id until Ruin says it's no longer drawn. `FRuinBackend::TextureSources` maps keys to borrowed bindless slots; the host keeps
+the texture alive and finishes rendering it before Ruin samples it. Rebuild against the new 32-byte
+`RuinPassItem` ABI when updating this example.
+
+`DrawRoots.h` reuses a paint or effect root when its complete address/texture tuple repeats within one
+`FRuinBackend::Draw` invocation. It preserves every draw, scissor, pipeline switch and pass boundary. The CPU
+hash table retains its allocation between invocations, but invalidates every stored GPU address: transient
+memory belongs to Lumina's current frame slot and is recycled only after its completion fence. Root blocks
+are never rewritten after upload. Buffer growth, different pass globals and changes to any texture slot
+produce different keys.
+
+The self-test also renders with reuse disabled, requires byte-identical output, and prints root requests,
+copies, reuse count and copied payload bytes (excluding allocator alignment). These are functional counters,
+not timing measurements. `tests/draw_roots.cpp` tests complete keys, collisions, table growth, invalidation,
+upload failures and bypass mode without Lumina or a GPU; CI compiles it as C++17.
+
+`ruin_core_pass_items_bindless` merges adjacent, contiguous image/instance/unmasked-composite ranges. The
+adapter resolves `ruin_core_texture_sources` picture ids and layer pass targets into an immutable per-instance
+heap-slot buffer and uses Slang's `NonUniformResourceIndex`. LAYER, BLUR and HOST kinds select their layer;
+MASKED keeps per-draw layer/mask bindings, and distance-field glyphs keep the atlas. Host callbacks, effects,
+masks, backdrop copies and pass boundaries remain ordered. Late backdrop passes still run at the copy site.
+ABI 8 adds the source argument to `ruin_layer`; ABI 9 adds independent border-color selectors in existing
+track-header bits. The current ABI 10 adds corner-track references in existing radius bindings.
+Rebuild the C library, generated header, shared math and shader wrappers together.
+The 88-byte paint root includes the selector buffer address and the slot of the draw's picture; the portable GPU records are unchanged.
+`ImageSelectors.h` retains the complete
+resolved table in a persistent, immutable allocation. Identical tables reuse its address across draws and
+frame slots without uploading. Changed instance counts, ordering, atlas slots, layer target slots or borrowed
+image slots create a new allocation; `RHI::Retire` protects the old one through submitted and still-recording
+command lists. Shutdown and removal of all external images and composites retire the retained table.
+When batching is enabled, the adapter still resolves and compares the table on the CPU for each invocation,
+and changes upload the whole table (four bytes per global instance),
+not a sparse patch. Borrowed texture lifetime remains the host's responsibility.
+
+`tests/image_selectors.cpp` covers reuse across frames, replacement, empty scenes, allocation failures and
+retirement without a GPU. The native self-test forces fresh copies for the independent rendering, checks that
+repeated draws upload zero selector bytes, and rebinds slots between draws on one command list. Both old and new
+generations must match their unbatched references. These are functional checks, not GPU timing measurements.
+
+`-selftest` also requires fewer pass items than image-only batching and byte-identical batched/unbatched pixels
+with layer/blur/mask/backdrop content and two distinct engine images interleaved with an atlas image, host slot
+rebinding on the second frame, and fewer draws when batching is enabled. `-selftest -uniform-images` compiles
+and runs the fallback shader without requiring non-uniform indexing. That path does not enumerate or resolve
+selector tables. The normal capability check reads the feature actually
+enabled on the Vulkan device. Borrowed slots/textures and selector allocations must live until GPU completion.
+
+## Building
+
+1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector`.
+2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
+   if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
+3. Copy this folder to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set up.
+4. Set `RUIN_ROOT` to the Ruin checkout. Without it, the build looks for Ruin beside the engine's folder.
+5. Run `LuminaBuild.bat Build RuinDemo -Configuration=Development`, then
+   `Binaries\Windows64\RuinDemo-Editor-Development.exe [-selftest]`.
+
+For iteration with `cargo build -p ruin-capi --features inspector`, set `RUIN_PROFILE=debug` before building the demo. The default
+is `release`. `Scene.slang`, `RuinPaint.slang` and `RuinFx.slang` are copied beside the executable by the build rules.
+
+For a shipping configuration, build the C library without `--features inspector` (its default) and set
+`RUIN_INSPECTOR=0` before building RuinDemo. This compiles out the sample's inspector adapter and excludes the
+reflector/widgets from the C library. Its capability query remains available and returns false. Keep separate
+build artifacts if development and shipping variants are needed at once.
+
+## What integrating took
+
+See [docs/engines.md](../../docs/engines.md): what a foreign renderer has to do, and what Ruin changed to make
+it easier.

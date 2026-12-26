@@ -1,0 +1,66 @@
+# The README's "Tried by humans" table counts these (scripts/ratings/ratings.py, which reads the first two answers by
+# their exact words: change them in both places; its tests check that they match).
+name: Rate Ruin
+description: Tried Ruin somewhere? Say how it went. It takes about a minute.
+title: "Rating: "
+labels: [rating]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tests can tell us that Ruin works. Only people can tell us whether it's any good.
+
+        This opens a public issue under your GitHub name, and your stars go into the README's
+        [Tried by humans](https://github.com/Azazel-Labs/Ruin#tried-by-humans) table. A rating of 3 or more closes
+        itself once it's counted. A lower one stays open for us to look into.
+  - type: dropdown
+    id: place
+    attributes:
+      label: Where did you use Ruin?
+      description: Used it in more than one place? Send a rating for each.
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Web browser on a computer
+        - Web browser on a phone or tablet
+        - Unreal Engine
+        - Unity
+        - Godot
+        - Bevy
+        - A custom engine, through the C API
+        - Embedded Linux device
+    validations:
+      required: true
+  - type: dropdown
+    id: stars
+    attributes:
+      label: How did it go?
+      options:
+        - "5 stars: great"
+        - "4 stars: good, with rough edges"
+        - "3 stars: OK"
+        - "2 stars: frustrating"
+        - "1 star: it didn't really work"
+    validations:
+      required: true
+  - type: textarea
+    id: bad
+    attributes:
+      label: What felt bad, or could be better?
+      description: This is the part that gets things fixed. "Nothing" is a fine answer too.
+      placeholder: Scrolling stuttered on my phone, and small text looked blurry.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Ruin?
+      description: It's in your Cargo.toml or Cargo.lock. Leave it empty if you used the online playground.
+      placeholder: "0.213.0"
+  - type: input
+    id: device
+    attributes:
+      label: What did you run it on?
+      description: The device, graphics card, browser or engine version, whichever you know.
+      placeholder: Pixel 9, Chrome

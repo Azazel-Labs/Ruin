@@ -1,0 +1,10 @@
+# .NET build output.
+bin/
+obj/
+# What sync.py copies in: the native library, the C# bindings and the shaders' math, made from the Rust sources.
+/Runtime/Plugins/
+/Runtime/Bindings/
+/Runtime/Shaders/
+/Runtime/Plugins.meta
+/Runtime/Bindings.meta
+/Runtime/Shaders.meta

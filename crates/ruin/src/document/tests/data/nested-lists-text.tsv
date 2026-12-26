@@ -1,0 +1,9 @@
+list:before	before 0
+list:before:marker	[0] 
+list:after	after 3
+list:after:marker	<3> 
+a:marker	2. 
+b:before	inner 3
+b:before:marker	C. 
+b:marker	3. 
+c:marker	4. 

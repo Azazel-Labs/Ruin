@@ -1,0 +1,890 @@
+//! The page as assistive technology sees it: [`Document::access_tree`] builds an [`AccessTree`] of what's on the
+//! page for a screen reader, a test or an agent driving it, and [`Document::access_action`] acts on it as one
+//! would.
+//!
+//! Each [`AccessNode`] is an element (or a run of text) with a [`Role`], a name, a description, a value, its
+//! states (focused, disabled, checked, expanded, selected...), where it's drawn and what can be done to it. Roles
+//! come from `role` attributes or from tags, names from `aria-labelledby`, `aria-label`, `<label>`s, `alt`,
+//! content and `title`, states from the document's own (a checkbox's check, a select's choice, a slider's value)
+//! and from `aria-*` attributes. Elements that mean nothing more than their content (a `div`, a `span`) are left
+//! out, their content in their place, unless something about them needs them kept: a name, the focus, an
+//! action. Elements hidden from view, or by `aria-hidden="true"`, are left out with what's in them.
+//!
+//! The tree is built fresh from the live frame each call: [`AccessTree::changes`] says which nodes differ from
+//! an earlier one, for a host that sends a screen reader only what changed.
+
+use std::fmt::Write as _;
+
+use crate::dom::{NodeId, NodeKind};
+use crate::hash::FastMap;
+use crate::layout::Rect;
+use crate::style::computed::Visibility;
+
+use crate::document::{Document, FocusFrom, KeyOutcome, User};
+
+#[cfg(feature = "access")]
+mod kit;
+pub(crate) mod lint;
+mod name;
+mod role;
+#[cfg(test)]
+mod tests;
+
+#[cfg(feature = "access")]
+pub use kit::{accesskit_id, from_accesskit_id, kit_role};
+pub use lint::MIN_TARGET;
+pub use role::{Role, role_names};
+
+/// A checked or pressed state that can be mixed: a checkbox's, a toggle button's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Toggled {
+    False,
+    True,
+    /// Some of what it stands for is on and some off: an indeterminate checkbox, `aria-checked="mixed"`.
+    Mixed,
+}
+
+/// How a screen reader announces changes in a node's content: `aria-live`, or what an `alert`, `status` or `log`
+/// role implies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Live {
+    /// When the user is idle.
+    Polite,
+    /// At once, interrupting.
+    Assertive,
+}
+
+/// A numeric value and its bounds: a slider's, a number field's, a progress bar's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AccessRange {
+    pub value: f64,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    /// What [`AccessAction::Increment`] moves it by; `None` when it moves to any value.
+    pub step: Option<f64>,
+}
+
+macro_rules! flags {
+    ($(#[$m:meta])* $name:ident { $($(#[$fm:meta])* $flag:ident = $bit:expr,)* }) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+        pub struct $name(u16);
+
+        impl $name {
+            $($(#[$fm])* pub const $flag: $name = $name(1 << $bit);)*
+
+            /// Whether every flag of `other` is set.
+            #[inline]
+            pub fn contains(self, other: $name) -> bool {
+                self.0 & other.0 == other.0
+            }
+
+            fn set(&mut self, flag: $name, on: bool) {
+                if on {
+                    self.0 |= flag.0;
+                } else {
+                    self.0 &= !flag.0;
+                }
+            }
+
+            /// The names of the flags set, lowercase, in the order they're declared.
+            pub fn names(self) -> impl Iterator<Item = &'static str> {
+                [$(($name::$flag, stringify!($flag))),*]
+                    .into_iter()
+                    .filter(move |(f, _)| self.contains(*f))
+                    .map(|(_, n)| n)
+            }
+        }
+    };
+}
+
+flags! {
+    /// What's true of an [`AccessNode`] besides its role and value.
+    AccessStates {
+        /// It can take the focus.
+        FOCUSABLE = 0,
+        /// It has the user's focus.
+        FOCUSED = 1,
+        /// `disabled`, or `aria-disabled="true"` on it or what holds it.
+        DISABLED = 2,
+        /// `required` or `aria-required="true"`.
+        REQUIRED = 3,
+        /// Its value breaks a constraint (`:invalid`), or `aria-invalid` says so.
+        INVALID = 4,
+        /// `readonly` or `aria-readonly="true"`.
+        READ_ONLY = 5,
+        /// A list box or grid that can choose any number of its items.
+        MULTISELECTABLE = 6,
+        /// A dialog that keeps the user in it (`aria-modal="true"`).
+        MODAL = 7,
+        /// `aria-busy="true"`: its content is changing, to be read once it's done.
+        BUSY = 8,
+        /// A password field: its value is shown as dots, and read as such.
+        PROTECTED = 9,
+        /// It's drawn outside every scroll container's view, or the page's: on the page, but not on screen.
+        OFFSCREEN = 10,
+    }
+}
+
+flags! {
+    /// What [`Document::access_action`] can do to an [`AccessNode`].
+    Actions {
+        FOCUS = 0,
+        CLICK = 1,
+        SET_VALUE = 2,
+        INCREMENT = 3,
+        DECREMENT = 4,
+        SCROLL_INTO_VIEW = 5,
+        EXPAND = 6,
+        COLLAPSE = 7,
+    }
+}
+
+/// Something done to an [`AccessNode`], as a screen reader or a test does it: see [`Document::access_action`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AccessAction<'a> {
+    /// Moves the user's focus to it, shown as keyboard focus is.
+    Focus,
+    /// Activates it as a click does: a button or link is activated, a checkbox toggled, a select opened.
+    Click,
+    /// Replaces a text field's value, or moves a slider to a number given as text.
+    SetValue(&'a str),
+    /// Moves a slider or number field a step up or down.
+    Increment,
+    Decrement,
+    /// Scrolls the scroll containers it's in to show it.
+    ScrollIntoView,
+    /// Opens or closes a select.
+    Expand,
+    Collapse,
+}
+
+/// One node of an [`AccessTree`]: an element, or a run of text, as assistive technology sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccessNode {
+    /// The element or text node it is.
+    pub node: NodeId,
+    pub role: Role,
+    /// What it's called: its label, its text, its `alt`. Empty when nothing names it.
+    pub name: String,
+    /// What else is said about it: `aria-describedby`, `aria-description`, or a `title` that didn't name it.
+    pub description: String,
+    /// Its value as text: a text field's, a select's choice, a slider's number (or `aria-valuetext`).
+    pub value: Option<String>,
+    /// A text field's `placeholder`.
+    pub placeholder: Option<String>,
+    /// Its numeric value, for a slider, a number field, a progress bar or `aria-valuenow`.
+    pub range: Option<AccessRange>,
+    /// A heading's level (`h3` is 3), or `aria-level`.
+    pub level: Option<u32>,
+    pub checked: Option<Toggled>,
+    /// A toggle button's `aria-pressed`.
+    pub pressed: Option<Toggled>,
+    /// Whether what it controls is shown: an open select, `aria-expanded`.
+    pub expanded: Option<bool>,
+    /// An option's, a tab's, a row's.
+    pub selected: Option<bool>,
+    pub states: AccessStates,
+    pub live: Option<Live>,
+    /// Where it's drawn, in page pixels, with scrolling and transforms ([`Document::drawn_rect`]); `None` when it
+    /// has no box (a text node's is its element's).
+    pub bounds: Option<Rect>,
+    pub actions: Actions,
+    /// What it's called in place of its role's name (`aria-roledescription`): "slide", "card".
+    pub role_description: Option<String>,
+    /// The keys that act on it (`aria-keyshortcuts`), as `Control+S`.
+    pub key_shortcuts: Option<String>,
+    /// Which of a set is current (`aria-current`): `page`, `step`, `location`, `date`, `time` or `true`.
+    pub current: Option<String>,
+    /// What it opens (`aria-haspopup`): `menu`, `listbox`, `tree`, `grid`, `dialog` or `true`.
+    pub has_popup: Option<String>,
+    /// Which way it runs (`aria-orientation`): `horizontal` or `vertical`.
+    pub orientation: Option<String>,
+    /// Its place in its set and the set's size (`aria-posinset`, `aria-setsize`), when not all of it is on the
+    /// page.
+    pub position: Option<(u32, u32)>,
+    /// The elements it changes (`aria-controls`).
+    pub controls: Vec<NodeId>,
+    /// The item a composite widget's focus is on (`aria-activedescendant`).
+    pub active_descendant: Option<NodeId>,
+    /// The node it's in; `None` for the root.
+    pub parent: Option<NodeId>,
+    pub children: Vec<NodeId>,
+}
+
+/// The page as assistive technology sees it, built by [`Document::access_tree`]: nodes in document order, the
+/// root (the document, [`Role::Document`]) first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AccessTree {
+    nodes: Vec<AccessNode>,
+    index: FastMap<NodeId, u32>,
+    focus: Option<NodeId>,
+}
+
+/// What changed between two [`AccessTree`]s: see [`AccessTree::changes`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AccessChanges {
+    /// Nodes that are new, or differ in anything: role, name, states, bounds, children.
+    pub changed: Vec<NodeId>,
+    /// Nodes that were there and aren't now.
+    pub removed: Vec<NodeId>,
+    /// Whether the focus moved.
+    pub focus: bool,
+}
+
+impl AccessChanges {
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.removed.is_empty() && !self.focus
+    }
+}
+
+impl AccessTree {
+    /// The root: the document.
+    pub fn root(&self) -> &AccessNode {
+        &self.nodes[0]
+    }
+
+    /// The node for element or text `node`, if it's in the tree.
+    pub fn get(&self, node: NodeId) -> Option<&AccessNode> {
+        self.index.get(&node).map(|&i| &self.nodes[i as usize])
+    }
+
+    /// Every node, in document order.
+    pub fn iter(&self) -> impl Iterator<Item = &AccessNode> {
+        self.nodes.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    /// The node that has the user's focus: the focused element, or the nearest node holding it when it isn't in
+    /// the tree itself. `None` when nothing has the focus.
+    pub fn focus(&self) -> Option<NodeId> {
+        self.focus
+    }
+
+    /// The first node with `role` and the name `name` (white space collapsed), in document order.
+    pub fn find(&self, role: Role, name: &str) -> Option<&AccessNode> {
+        let name = name::collapse(name);
+        self.nodes.iter().find(|n| n.role == role && n.name == name)
+    }
+
+    /// The nodes with `role`, in document order.
+    pub fn with_role(&self, role: Role) -> impl Iterator<Item = &AccessNode> {
+        self.nodes.iter().filter(move |n| n.role == role)
+    }
+
+    /// What differs from `before`, an earlier tree of the same document.
+    pub fn changes(&self, before: &AccessTree) -> AccessChanges {
+        let changed = self
+            .nodes
+            .iter()
+            .filter(|n| before.get(n.node) != Some(n))
+            .map(|n| n.node)
+            .collect();
+        let removed = before
+            .nodes
+            .iter()
+            .filter(|n| !self.index.contains_key(&n.node))
+            .map(|n| n.node)
+            .collect();
+        AccessChanges {
+            changed,
+            removed,
+            focus: self.focus != before.focus,
+        }
+    }
+
+    /// The tree as indented text, a line a node: its role, name, value and states, as `- button "Save"
+    /// [focused]`. For tests to compare, and agents to read; bounds are left out.
+    pub fn snapshot(&self) -> String {
+        let mut out = String::new();
+        if !self.nodes.is_empty() {
+            self.write_node(&mut out, 0, 0);
+        }
+        out
+    }
+
+    fn write_node(&self, out: &mut String, i: usize, depth: usize) {
+        let n = &self.nodes[i];
+        let _ = write!(out, "{:width$}- {}", "", n.role.name(), width = depth * 2);
+        if !n.name.is_empty() {
+            let _ = write!(out, " {:?}", n.name);
+        }
+        if let Some(l) = n.level {
+            let _ = write!(out, " [level={l}]");
+        }
+        if let Some(v) = n.value.as_ref().filter(|v| !v.is_empty()) {
+            let _ = write!(out, " [value={v:?}]");
+        }
+        for (what, t) in [("checked", n.checked), ("pressed", n.pressed)] {
+            match t {
+                Some(Toggled::True) => {
+                    let _ = write!(out, " [{what}]");
+                }
+                Some(Toggled::Mixed) => {
+                    let _ = write!(out, " [{what}=mixed]");
+                }
+                _ => {}
+            }
+        }
+        if let Some(e) = n.expanded {
+            out.push_str(if e { " [expanded]" } else { " [collapsed]" });
+        }
+        if n.selected == Some(true) {
+            out.push_str(" [selected]");
+        }
+        for s in n.states.names().filter(|s| *s != "FOCUSABLE" && *s != "OFFSCREEN") {
+            let _ = write!(out, " [{}]", s.to_ascii_lowercase().replace('_', "-"));
+        }
+        if !n.description.is_empty() {
+            let _ = write!(out, " ({:?})", n.description);
+        }
+        out.push('\n');
+        // Text that only repeats its holder's name, as a heading's or a link's does, says nothing more.
+        if let [only] = n.children.as_slice()
+            && let Some(c) = self.get(*only)
+            && c.role == Role::StaticText
+            && c.name == n.name
+        {
+            return;
+        }
+        for c in &n.children {
+            if let Some(&ci) = self.index.get(c) {
+                self.write_node(out, ci as usize, depth + 1);
+            }
+        }
+    }
+}
+
+/// What building the tree carries down it.
+struct Walk {
+    focused: Option<NodeId>,
+    /// The viewport, for [`AccessStates::OFFSCREEN`].
+    view: Rect,
+}
+
+impl Document {
+    /// The page as assistive technology sees it, as of the live frame: see [`AccessTree`]. `user`'s focus is the
+    /// tree's.
+    pub fn access_tree(&self, user: User) -> AccessTree {
+        let view = self.current.as_ref().map_or(Rect::default(), |(f, _)| Rect {
+            x: 0.0,
+            y: 0.0,
+            w: f.viewport.width,
+            h: f.viewport.height,
+        });
+        let walk = Walk {
+            focused: self.focused(user),
+            view,
+        };
+        let mut tree = AccessTree::default();
+        let root = self.tree.root();
+        tree.nodes.push(AccessNode {
+            node: root,
+            role: Role::Document,
+            name: self.page_title(),
+            description: String::new(),
+            value: None,
+            placeholder: None,
+            range: None,
+            level: None,
+            checked: None,
+            pressed: None,
+            expanded: None,
+            selected: None,
+            states: AccessStates::default(),
+            live: None,
+            bounds: (view.w > 0.0).then_some(view),
+            actions: Actions::default(),
+            role_description: None,
+            key_shortcuts: None,
+            current: None,
+            has_popup: None,
+            orientation: None,
+            position: None,
+            controls: Vec::new(),
+            active_descendant: None,
+            parent: None,
+            children: Vec::new(),
+        });
+        tree.index.insert(root, 0);
+        let mut children = Vec::new();
+        self.access_children(&walk, root, 0, &mut tree, &mut children);
+        tree.nodes[0].children = children;
+        tree.focus = walk.focused.and_then(|f| {
+            std::iter::once(f)
+                .chain(self.tree.ancestors(f))
+                .find(|n| tree.index.contains_key(n))
+                .filter(|&n| n != root || f == root)
+        });
+        tree
+    }
+
+    /// The `<title>`'s text.
+    fn page_title(&self) -> String {
+        let title = self
+            .tree
+            .descendants(self.tree.root())
+            .find(|&n| self.tag_name(n) == Some("title"));
+        title.map_or_else(String::new, |t| self.content_text(t, 0, true))
+    }
+
+    /// Adds what's in `node` to `tree`, under the node at `parent`, and lists what it added at the top in `out`.
+    fn access_children(&self, walk: &Walk, node: NodeId, parent: usize, tree: &mut AccessTree, out: &mut Vec<NodeId>) {
+        let select = self.select_shape(node).is_some();
+        for c in self.tree.children(node) {
+            if select && !matches!(self.tag_name(c), Some("option" | "optgroup")) {
+                continue;
+            }
+            self.access_node(walk, c, parent, tree, out);
+        }
+    }
+
+    fn access_node(&self, walk: &Walk, node: NodeId, parent: usize, tree: &mut AccessTree, out: &mut Vec<NodeId>) {
+        if self.access_hidden(node) {
+            return;
+        }
+        let parent_id = tree.nodes[parent].node;
+        if let NodeKind::Text(t) = &self.tree.node(node).kind {
+            if t.trim().is_empty() {
+                return;
+            }
+            let (name, _) = self.access_name(node, Role::StaticText);
+            let mut n = self.blank_node(node, Role::StaticText, parent_id);
+            n.name = name;
+            n.bounds = self.tree.node(node).parent().and_then(|p| self.drawn_rect(p));
+            push(tree, n, out);
+            return;
+        }
+        let Some(tag) = self.tag_name(node) else { return };
+        if matches!(
+            tag,
+            "head" | "script" | "style" | "title" | "meta" | "link" | "template"
+        ) {
+            return;
+        }
+        let shown = self
+            .current
+            .as_ref()
+            .is_none_or(|(f, _)| f.styles.get(node).is_some_and(|s| s.visibility == Visibility::Visible));
+        let role = if shown { self.element_role(node, tag) } else { None };
+        let Some(role) = role else {
+            // Nothing of its own: its content goes in its place.
+            self.access_children(walk, node, parent, tree, out);
+            return;
+        };
+        let n = self.element_node(walk, node, role, parent_id);
+        let at = push(tree, n, out);
+        if !role.hides_content() {
+            let mut children = Vec::new();
+            self.access_children(walk, node, at, tree, &mut children);
+            tree.nodes[at].children = children;
+        }
+    }
+
+    /// An element's role, or `None` when it's nothing but its content: a `div` or `span` with nothing to keep it
+    /// (no name, no focus, no action), `role="none"`, the `html` and `body` elements.
+    fn element_role(&self, node: NodeId, tag: &str) -> Option<Role> {
+        let focusable = self.is_focusable(node);
+        let mut presentation = false;
+        if let Some(r) = self.attr(node, "role") {
+            for token in r.split_ascii_whitespace() {
+                if let Some(role) = Role::from_aria(token) {
+                    return Some(role);
+                }
+                if role::PRESENTATION.iter().any(|p| p.eq_ignore_ascii_case(token)) {
+                    presentation = true;
+                    break;
+                }
+            }
+        }
+        let attr = |name: &str| self.attr(node, name).map(str::to_owned);
+        let list = self.select_shape(node).is_some_and(|(list, _)| list);
+        // A focusable element can't be taken out (ARIA's conflict resolution).
+        if presentation && !focusable {
+            return None;
+        }
+        if let Some(role) = role::native(tag, &attr, list) {
+            return Some(role);
+        }
+        if matches!(tag, "html" | "body") {
+            return None;
+        }
+        let kept = focusable
+            || [
+                "aria-label",
+                "aria-labelledby",
+                "aria-describedby",
+                "aria-description",
+                "aria-live",
+                "title",
+            ]
+            .iter()
+            .any(|a| self.attr(node, a).is_some());
+        kept.then_some(Role::Generic)
+    }
+
+    fn blank_node(&self, node: NodeId, role: Role, parent: NodeId) -> AccessNode {
+        AccessNode {
+            node,
+            role,
+            name: String::new(),
+            description: String::new(),
+            value: None,
+            placeholder: None,
+            range: None,
+            level: None,
+            checked: None,
+            pressed: None,
+            expanded: None,
+            selected: None,
+            states: AccessStates::default(),
+            live: None,
+            bounds: None,
+            actions: Actions::default(),
+            role_description: None,
+            key_shortcuts: None,
+            current: None,
+            has_popup: None,
+            orientation: None,
+            position: None,
+            controls: Vec::new(),
+            active_descendant: None,
+            parent: Some(parent),
+            children: Vec::new(),
+        }
+    }
+
+    fn element_node(&self, walk: &Walk, node: NodeId, role: Role, parent: NodeId) -> AccessNode {
+        let mut n = self.blank_node(node, role, parent);
+        let (name, title_named) = self.access_name(node, role);
+        n.name = name;
+        n.description = self.access_description(node, title_named);
+        let aria = |name: &str| self.attr(node, name).map(str::trim);
+        let aria_true = |name: &str| aria(name).is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let tag = self.tag_name(node).unwrap_or("");
+
+        // Value.
+        if role.is_text_input() || matches!(role, Role::SpinButton) {
+            let v = self.value(node).unwrap_or("").to_owned();
+            n.value = Some(if role == Role::PasswordInput {
+                "\u{2022}".repeat(v.chars().count())
+            } else {
+                v
+            });
+            n.placeholder = self.attr(node, "placeholder").map(name::collapse);
+        } else if matches!(role, Role::ComboBox | Role::ListBox) {
+            n.value = self.selected_option(node).map(|o| self.content_text(o, 2, false));
+        }
+        n.range = self.access_range(node, tag);
+        if let Some(t) = aria("aria-valuetext") {
+            n.value = Some(name::collapse(t));
+        } else if n.value.is_none()
+            && let Some(r) = n.range
+        {
+            n.value = Some(format_number(r.value));
+        }
+
+        // Level.
+        n.level = aria("aria-level").and_then(|l| l.parse().ok()).or_else(|| {
+            let b = tag.as_bytes();
+            (b.len() == 2 && b[0] == b'h' && (b'1'..=b'6').contains(&b[1])).then(|| u32::from(b[1] - b'0'))
+        });
+
+        // Toggles.
+        n.checked = match (self.checked(node), self.indeterminate(node)) {
+            (_, Some(true)) => Some(Toggled::Mixed),
+            (Some(c), _) => Some(if c { Toggled::True } else { Toggled::False }),
+            _ => aria("aria-checked").and_then(toggled),
+        };
+        if n.checked.is_none()
+            && matches!(
+                role,
+                Role::CheckBox | Role::Switch | Role::RadioButton | Role::MenuItemCheckBox | Role::MenuItemRadio
+            )
+        {
+            n.checked = Some(Toggled::False);
+        }
+        n.pressed = aria("aria-pressed").and_then(toggled);
+        n.expanded = match self.is_open(node) {
+            Some(open) if role == Role::ComboBox => Some(open),
+            _ if tag == "details" => Some(self.attr(node, "open").is_some()),
+            _ => aria("aria-expanded").and_then(|v| toggled(v).map(|t| t == Toggled::True)),
+        };
+        n.selected = self
+            .option_selected(node)
+            .or_else(|| aria("aria-selected").and_then(|v| toggled(v).map(|t| t == Toggled::True)));
+
+        // States.
+        let s = &mut n.states;
+        let focusable = self.is_focusable(node);
+        s.set(AccessStates::FOCUSABLE, focusable);
+        s.set(AccessStates::FOCUSED, walk.focused == Some(node));
+        let disabled = self.attr(node, "disabled").is_some()
+            || std::iter::once(node).chain(self.tree.ancestors(node)).any(|a| {
+                self.attr(a, "aria-disabled")
+                    .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
+            });
+        s.set(AccessStates::DISABLED, disabled);
+        s.set(
+            AccessStates::REQUIRED,
+            self.attr(node, "required").is_some() || aria_true("aria-required"),
+        );
+        let invalid = self.tree.node(node).state.contains(crate::dom::ElementState::INVALID)
+            && self
+                .tree
+                .node(node)
+                .state
+                .contains(crate::dom::ElementState::USER_INTERACTED);
+        let aria_invalid = aria("aria-invalid").is_some_and(|v| !v.is_empty() && !v.eq_ignore_ascii_case("false"));
+        s.set(AccessStates::INVALID, invalid || aria_invalid);
+        s.set(
+            AccessStates::READ_ONLY,
+            self.attr(node, "readonly").is_some() || aria_true("aria-readonly"),
+        );
+        let multiple = self.select_shape(node).is_some_and(|(_, m)| m) || aria_true("aria-multiselectable");
+        s.set(AccessStates::MULTISELECTABLE, multiple);
+        s.set(AccessStates::MODAL, aria_true("aria-modal"));
+        s.set(AccessStates::BUSY, aria_true("aria-busy"));
+        s.set(AccessStates::PROTECTED, role == Role::PasswordInput);
+
+        n.live = match aria("aria-live").map(str::to_ascii_lowercase).as_deref() {
+            Some("polite") => Some(Live::Polite),
+            Some("assertive") => Some(Live::Assertive),
+            Some(_) => None,
+            None => match role {
+                Role::Alert => Some(Live::Assertive),
+                Role::Status | Role::Log => Some(Live::Polite),
+                _ => None,
+            },
+        };
+
+        let token = |name: &str| aria(name).filter(|v| !v.is_empty()).map(str::to_ascii_lowercase);
+        n.role_description = aria("aria-roledescription")
+            .map(name::collapse)
+            .filter(|v| !v.is_empty());
+        n.key_shortcuts = aria("aria-keyshortcuts").map(name::collapse).filter(|v| !v.is_empty());
+        n.current = token("aria-current").filter(|v| v != "false");
+        n.has_popup = token("aria-haspopup").filter(|v| v != "false");
+        n.orientation = token("aria-orientation");
+        if n.placeholder.is_none() {
+            n.placeholder = aria("aria-placeholder").map(name::collapse);
+        }
+        let int = |name: &str| aria(name).and_then(|v| v.parse::<u32>().ok());
+        n.position = int("aria-posinset").zip(int("aria-setsize"));
+        let ids = |name: &str| -> Vec<NodeId> {
+            aria(name)
+                .map(|v| {
+                    v.split_ascii_whitespace()
+                        .filter_map(|id| self.element_by_id(id))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        n.controls = ids("aria-controls");
+        n.active_descendant = ids("aria-activedescendant").first().copied();
+
+        n.bounds = self.seen_rect(node, || self.drawn_rect(node));
+        if let Some(b) = n.bounds {
+            let v = walk.view;
+            let off = v.w > 0.0 && (b.right() <= v.x || b.x >= v.right() || b.bottom() <= v.y || b.y >= v.bottom());
+            n.states.set(AccessStates::OFFSCREEN, off);
+        }
+
+        // Actions.
+        let a = &mut n.actions;
+        if !disabled {
+            a.set(Actions::FOCUS, focusable);
+            let clicks =
+                (role.is_control() && !role.is_text_input() && !matches!(role, Role::Slider | Role::SpinButton))
+                    || role == Role::Label;
+            a.set(Actions::CLICK, clicks);
+            let editable = !n.states.contains(AccessStates::READ_ONLY)
+                && (role.is_text_input() || matches!(role, Role::Slider | Role::SpinButton));
+            a.set(Actions::SET_VALUE, editable && self.value(node).is_some());
+            let steps = matches!(role, Role::Slider | Role::SpinButton) && n.range.is_some();
+            a.set(Actions::INCREMENT, steps);
+            a.set(Actions::DECREMENT, steps);
+            if role == Role::ComboBox
+                && let Some(open) = n.expanded
+            {
+                a.set(if open { Actions::COLLAPSE } else { Actions::EXPAND }, true);
+            }
+        }
+        n.actions.set(Actions::SCROLL_INTO_VIEW, n.bounds.is_some());
+        n
+    }
+
+    /// The numeric value of a slider, a number field, or an element with `aria-valuenow`.
+    pub(crate) fn access_range(&self, node: NodeId, tag: &str) -> Option<AccessRange> {
+        let num = |name: &str| self.attr(node, name).and_then(|v| v.trim().parse::<f64>().ok());
+        if let Some((min, max, step, value)) = self.range(node) {
+            return Some(AccessRange {
+                value,
+                min: Some(min),
+                max: Some(max),
+                step: (step > 0.0).then_some(step),
+            });
+        }
+        if tag == "input"
+            && self
+                .attr(node, "type")
+                .is_some_and(|t| t.eq_ignore_ascii_case("number"))
+        {
+            let value = self.value(node).and_then(|v| v.trim().parse().ok())?;
+            let step = match self.attr(node, "step").map(str::trim) {
+                Some(s) if s.eq_ignore_ascii_case("any") => None,
+                Some(s) => s.parse().ok().filter(|s: &f64| *s > 0.0).or(Some(1.0)),
+                None => Some(1.0),
+            };
+            return Some(AccessRange {
+                value,
+                min: num("min"),
+                max: num("max"),
+                step,
+            });
+        }
+        if let Some(value) =
+            num("aria-valuenow").or_else(|| matches!(tag, "progress" | "meter").then(|| num("value")).flatten())
+        {
+            return Some(AccessRange {
+                value,
+                min: num("aria-valuemin").or_else(|| num("min")),
+                max: num("aria-valuemax").or_else(|| num("max")),
+                step: None,
+            });
+        }
+        None
+    }
+
+    /// Acts on `node` for `user` as a screen reader, a test or an agent would: see [`AccessAction`]. What it did
+    /// is logged as the same input would log it ([`Document::events`]), and returned as a key's outcome is:
+    /// [`KeyOutcome::Activated`] for a button clicked, [`KeyOutcome::Edited`] for a value set, and so on;
+    /// [`KeyOutcome::Ignored`] when the node doesn't take the action (it's disabled, or isn't that kind of
+    /// control). Update the document to see what changed.
+    pub fn access_action(&mut self, user: User, node: NodeId, action: AccessAction<'_>) -> KeyOutcome {
+        let tree = self.access_node_for_action(user, node);
+        let Some(n) = tree else { return KeyOutcome::Ignored };
+        let can = |a: Actions| n.actions.contains(a);
+        let out = match action {
+            AccessAction::Focus if can(Actions::FOCUS) => {
+                if self.focus(user, Some(node), FocusFrom::Keyboard) || self.focused(user) == Some(node) {
+                    KeyOutcome::Focused(node)
+                } else {
+                    KeyOutcome::Ignored
+                }
+            }
+            AccessAction::Click if can(Actions::CLICK) => match self.activate(user, node) {
+                KeyOutcome::Ignored => KeyOutcome::Activated(node),
+                out => out,
+            },
+            AccessAction::SetValue(v) if can(Actions::SET_VALUE) => {
+                if self.set_value(node, v) {
+                    KeyOutcome::Edited(node)
+                } else {
+                    KeyOutcome::Pressed
+                }
+            }
+            AccessAction::Increment | AccessAction::Decrement if can(Actions::INCREMENT) => {
+                let r = n.range.unwrap_or(AccessRange {
+                    value: 0.0,
+                    min: None,
+                    max: None,
+                    step: None,
+                });
+                let step = r.step.unwrap_or_else(|| match (r.min, r.max) {
+                    (Some(lo), Some(hi)) if hi > lo => (hi - lo) / 100.0,
+                    _ => 1.0,
+                });
+                let up = action == AccessAction::Increment;
+                let mut v = if up { r.value + step } else { r.value - step };
+                if let Some(hi) = r.max {
+                    v = v.min(hi);
+                }
+                if let Some(lo) = r.min {
+                    v = v.max(lo);
+                }
+                if self.set_value(node, &format_number(v)) {
+                    KeyOutcome::Edited(node)
+                } else {
+                    KeyOutcome::Pressed
+                }
+            }
+            AccessAction::ScrollIntoView if can(Actions::SCROLL_INTO_VIEW) => match self.scroll_into_view(node) {
+                Some(_) => KeyOutcome::Scrolled(node),
+                None => KeyOutcome::Pressed,
+            },
+            AccessAction::Expand | AccessAction::Collapse => {
+                let open = action == AccessAction::Expand;
+                match self.is_open(node) {
+                    Some(now) if now != open && !n.states.contains(AccessStates::DISABLED) => self.activate(user, node),
+                    Some(_) => KeyOutcome::Pressed,
+                    None => KeyOutcome::Ignored,
+                }
+            }
+            _ => KeyOutcome::Ignored,
+        };
+        self.user_changed(out);
+        let kind = match out {
+            KeyOutcome::Activated(_) => Some(crate::document::EventKind::Activated),
+            KeyOutcome::Edited(_) => Some(crate::document::EventKind::Edited),
+            KeyOutcome::Focused(_) => Some(crate::document::EventKind::Focused),
+            _ => None,
+        };
+        if let (Some(kind), KeyOutcome::Activated(at) | KeyOutcome::Edited(at) | KeyOutcome::Focused(at)) = (kind, out)
+        {
+            self.emit_event(crate::document::Event { user, node: at, kind });
+        }
+        out
+    }
+
+    /// The [`AccessNode`] `node` would be, for an action on it: `None` when it's hidden or not an element.
+    fn access_node_for_action(&self, user: User, node: NodeId) -> Option<AccessNode> {
+        let tag = self.tag_name(node)?;
+        if self.access_hidden(node) {
+            return None;
+        }
+        let role = self.element_role(node, tag).unwrap_or(Role::Generic);
+        let walk = Walk {
+            focused: self.focused(user),
+            view: Rect::default(),
+        };
+        let parent = self.tree.node(node).parent().unwrap_or(self.tree.root());
+        Some(self.element_node(&walk, node, role, parent))
+    }
+}
+
+/// Adds `n` to `tree`, its id to `out`; returns where it is.
+fn push(tree: &mut AccessTree, n: AccessNode, out: &mut Vec<NodeId>) -> usize {
+    let at = tree.nodes.len();
+    tree.index.insert(n.node, at as u32);
+    out.push(n.node);
+    tree.nodes.push(n);
+    at
+}
+
+/// An ARIA true/false/mixed value.
+fn toggled(v: &str) -> Option<Toggled> {
+    match v.trim().to_ascii_lowercase().as_str() {
+        "true" => Some(Toggled::True),
+        "false" => Some(Toggled::False),
+        "mixed" => Some(Toggled::Mixed),
+        _ => None,
+    }
+}
+
+/// A number as a value attribute writes it: no `.0` on a whole number.
+fn format_number(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        let s = format!("{v:.6}");
+        s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+}

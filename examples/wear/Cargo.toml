@@ -1,0 +1,34 @@
+[package]
+name = "ruin-wear"
+description = "A sample Wear OS app: a world clock for a round watch, which the crown scrolls"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as the app builds for Android only. Its tests run on a PC.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Time zones, from the watch's own database. A PC without one (Windows) has jiff's.
+jiff = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "android-native-activity"] }
+# Its `exit` ends the process at once.
+signal-hook = { version = "0.4", default-features = false }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ruin = { path = "../../crates/ruin", default-features = false }
+
+# The tests' pictures.
+[dev-dependencies]
+png = "0.18"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

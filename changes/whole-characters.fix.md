@@ -1,0 +1,1 @@
+- In text fields, the caret, clicks, Delete and double-click selection take an emoji, a flag or an accented letter as one character rather than stopping inside it. Backspace takes an emoji whole and a letter's accents one by one, and a password shows one dot for each character.

@@ -1,0 +1,1 @@
+Breaking: with the new feature `linux-console-kms` on, `ruin::window::Options` has another field, `kms`. Code that turns the feature on and writes out every field of `Options` adds `kms: Kms::default()`, or ends in `..Options::default()`, as the guide's examples do. Without the feature nothing changes.

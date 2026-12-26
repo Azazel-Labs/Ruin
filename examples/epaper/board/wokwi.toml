@@ -1,0 +1,8 @@
+[wokwi]
+version = 1
+elf = "../target/riscv32imc-unknown-none-elf/release/board"
+firmware = "../target/riscv32imc-unknown-none-elf/release/board"
+
+[[chip]]
+name = "uc8179"
+binary = "../target/wokwi/uc8179.chip.wasm"
