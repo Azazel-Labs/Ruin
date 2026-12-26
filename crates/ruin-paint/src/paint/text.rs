@@ -445,11 +445,11 @@ impl<'a> Builder<'a> {
         self.text_runs.clear();
         if t.turn().is_some() {
             self.boxes = t.content.has_boxes();
-            self.vertical_text(i, t);
+            self.vertical_text(i, t, start);
             self.boxes = false;
         } else if !self.moved_text(i, t) {
             self.boxes = t.content.has_boxes();
-            self.text_cmds(i, t);
+            self.text_cmds(i, t, start);
             self.boxes = false;
         }
         let end = self.cmds.len();
@@ -474,8 +474,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Draws vertical text `t` (text `i`): drawn as text across is, through its turn onto the page, but for its
-    /// upright glyphs, drawn on the page after it, each run of them at its scale.
-    fn vertical_text(&mut self, i: usize, t: &TextLayout) {
+    /// upright glyphs, drawn on the page after it, each run of them at its scale. Its first command is `first_cmd`.
+    fn vertical_text(&mut self, i: usize, t: &TextLayout, first_cmd: usize) {
         let Some([a, b, c, d, e, f]) = t.turn() else {
             return;
         };
@@ -485,7 +485,7 @@ impl<'a> Builder<'a> {
         // Drawn again whenever it changes, rather than recolored or moved.
         self.text_runs.push(TextRun::Cut);
         self.cmds.push(Cmd::PushTransform([a, b, c, d, e, f]));
-        self.text_cmds(i, t);
+        self.text_cmds(i, t, first_cmd);
         self.cmds.push(Cmd::PopTransform);
         let p = &t.paragraph;
         let mut k = 0;
@@ -541,8 +541,8 @@ impl<'a> Builder<'a> {
             .is_some_and(|s| s.user_select == UserSelect::Text && s.visibility == Visibility::Visible)
     }
 
-    pub(crate) fn text_cmds(&mut self, i: usize, t: &TextLayout) {
-        let first_cmd = self.cmds.len();
+    /// Draws text `i`, laid out as `t`, whose first command, which its runs' places are told from, is `first_cmd`.
+    pub(crate) fn text_cmds(&mut self, i: usize, t: &TextLayout, first_cmd: usize) {
         let (ox, oy) = self.text_at(t);
         let p = &t.paragraph;
         // What inline elements draw is faded by those that fade, and by those around them.
@@ -586,7 +586,8 @@ impl<'a> Builder<'a> {
                         line: line.glyphs.clone(),
                     });
                     let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
-                    if Animatable::RADII.iter().any(|&p| self.track(span.node, p).is_some()) {
+                    let drawn = radius_end > first_cmd + start as usize;
+                    if drawn && Animatable::FRAGMENT.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
                             start,

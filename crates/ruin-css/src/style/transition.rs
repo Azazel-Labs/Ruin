@@ -237,6 +237,20 @@ impl Animatable {
         Self::BorderBottomLeftRadius,
     ];
 
+    /// What a transition changes in the box an inline element draws on each line it's on.
+    #[doc(hidden)]
+    pub const FRAGMENT: [Self; 9] = [
+        Self::BackgroundColor,
+        Self::BorderTopColor,
+        Self::BorderRightColor,
+        Self::BorderBottomColor,
+        Self::BorderLeftColor,
+        Self::BorderTopLeftRadius,
+        Self::BorderTopRightRadius,
+        Self::BorderBottomRightRadius,
+        Self::BorderBottomLeftRadius,
+    ];
+
     pub fn radius_corner(self) -> Option<usize> {
         Self::RADII.iter().position(|p| *p == self)
     }

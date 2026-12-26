@@ -674,8 +674,14 @@ pub(crate) fn attach_tracks(
             )
             .chain(
                 texts_of(t.node)
-                    .filter(|_| t.property.radius_corner().is_none())
+                    .filter(|_| t.property == Animatable::BoxShadow)
                     .filter_map(|i| index.text_cmds(i)),
+            )
+            // Its own box on each line, not the text's others, which may be of the same color.
+            .chain(
+                texts_of(t.node)
+                    .filter(|_| t.property != Animatable::BoxShadow && t.property.radius_corner().is_none())
+                    .flat_map(|i| index.fragments_of(i, t.node)),
             );
         // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
         // Visit the animated node's ranges only; other animations must not scan the entire display list.

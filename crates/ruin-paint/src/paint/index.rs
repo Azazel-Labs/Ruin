@@ -1070,6 +1070,20 @@ impl PaintIndex {
     pub(crate) fn text_cmds(&self, t: usize) -> Option<Range<usize>> {
         self.texts.get(t).map(wide)
     }
+
+    /// Where inline element `node`'s box on each line of text `t` is drawn, when something in it animates (see
+    /// [`TextRun::Fragment`]).
+    pub(crate) fn fragments_of(&self, t: usize, node: NodeId) -> impl Iterator<Item = Range<usize>> + '_ {
+        let runs = self.run_ranges.get(t).filter(|r| **r != STALE_RUNS);
+        let runs = runs.map_or(&[][..], |r| &self.text_runs[r.start as usize..r.end as usize]);
+        let first = self.text_cmds(t).map_or(0, |r| r.start);
+        runs.iter().filter_map(move |r| match *r {
+            TextRun::Fragment {
+                node: n, start, end, ..
+            } if n == node => Some(first + start as usize..first + end as usize),
+            _ => None,
+        })
+    }
 }
 
 /// Whether a box, styled `style`, draws what's under it in coordinates of its own, moved to its place by a
