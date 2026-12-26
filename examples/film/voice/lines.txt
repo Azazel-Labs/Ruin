@@ -208,6 +208,14 @@ step-6 0.40 step-6-1.mp3
 14-field 27.18 14-field-7.mp3
 14-field 29.73 14-field-8.mp3
 14-field 32.88 14-field-9.mp3
+14-emoji 0.78 14-emoji-1.mp3
+14-emoji 3.78 14-emoji-2.mp3
+14-emoji 8.08 14-emoji-3.mp3
+14-emoji 13.68 14-emoji-4.mp3
+14-emoji 17.68 14-emoji-5.mp3
+14-emoji 21.98 14-emoji-6.mp3
+14-emoji 26.38 14-emoji-7.mp3
+14-emoji 28.48 14-emoji-8.mp3
 15-curves 0.70 15-curves-1.mp3
 15-curves 4.00 15-curves-2.mp3
 15-curves 7.50 15-curves-3.mp3
