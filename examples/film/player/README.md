@@ -33,10 +33,10 @@ that gets something new at its edges may need a line in it. On a phone held upri
 and buttons for its six steps and the way back under it.
 
 The screen stays on while the film plays. The page asks the browser for that, and where it refuses, plays `awake.mp4`:
-fifteen minutes of black and silence, out of sight, which is what Safari goes by. It was made with
+thirty minutes of black and silence, out of sight, which is what Safari goes by. It was made with
 
 ```sh
-ffmpeg -f lavfi -i color=c=black:s=16x16:r=1 -f lavfi -i anullsrc=r=8000:cl=mono -t 900 -c:v libx264 \
+ffmpeg -f lavfi -i color=c=black:s=16x16:r=1 -f lavfi -i anullsrc=r=8000:cl=mono -t 1800 -c:v libx264 \
   -profile:v baseline -pix_fmt yuv420p -preset veryslow -crf 51 -g 300 -c:a aac -b:a 6k -movflags +faststart awake.mp4
 ```
 

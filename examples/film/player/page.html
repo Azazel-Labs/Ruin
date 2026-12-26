@@ -139,6 +139,8 @@ const silence = (seconds) => {
       awake.pause();
     }).catch(() => {}).finally(() => { asking = false; });
   };
+  // It can still run out, for someone who goes back a lot.
+  awake.addEventListener("ended", stayAwake);
   // Safari can refuse a pointer's own event as the reason to start the sound, but not the click after it.
   for (const name of ["touchend", "click", "keydown"]) {
     box.addEventListener(name, () => { player.listen(); along(); stayAwake(); });
