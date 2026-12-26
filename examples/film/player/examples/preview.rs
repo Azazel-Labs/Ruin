@@ -22,7 +22,7 @@ const MOMENTS: [(&str, f64, f64); 7] = [
     ("5-queue", 8.5, 1.8),
     ("14-field", 8.0, 1.8),
     ("19-event", 8.8, 1.8),
-    ("21-migrate", 9.0, 2.2),
+    ("21-migrate", 9.6, 3.2),
 ];
 
 fn main() {

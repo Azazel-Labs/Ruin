@@ -59,6 +59,9 @@ body { overflow: visible; }
 .lines { inset: 0 -320px; }
 .big { width: 1700px; }
 
+/* == 9-cut == The other universes leave all the way. */
+@keyframes far { to { translate: calc(var(--x) * 1.5) var(--y); } }
+
 /* == 10-quads == So do the pixels. */
 .field, .awake, .work { inset: 0 -312px; }
 
@@ -94,6 +97,10 @@ body { overflow: visible; }
 
 /* == 20-again == The dots go on. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+
+/* == 20-why == So do they here, and the last one fills the screen. */
+@keyframes wide { to { transform: scale(7.4); } }
+@keyframes away { to { translate: calc(var(--x) * 1.8) var(--y); } }
 
 /* == 21-migrate == The sky, the hills and the last card go on, and the flock flies out of sight. */
 .sky { inset: 0 -320px; }

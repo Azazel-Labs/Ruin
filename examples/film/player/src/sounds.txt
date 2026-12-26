@@ -355,3 +355,40 @@
 19-fade @told tick 0.7
 19-fade @rises slide 0.4
 19-fade @falls slide 0.4
+
+# 9-cut: another universe comes near. A shape is cut into triangles, pixels are tested, and a crate is packed and shut.
+9-cut @near whoosh 0.5
+9-cut @fade-in 9.85-13.6 tick 0.4
+9-cut @glad boing 0.25
+9-cut @fade-in 16.5-19.3 tick 0.6
+9-cut @drops slide 0.35
+9-cut 22.1 thud 0.5
+9-cut 22.65 thud 0.5
+9-cut 23.2 thud 0.5
+9-cut 23.75 thud 0.5
+9-cut 24.4 thud 0.9
+9-cut @rolls slide 0.35
+
+# 15-tiles: outlines are drawn, tiles are laid along one, and the spans between them are filled.
+15-tiles @pen slide 0.45
+15-tiles @fade-in 13.45-15.9 tick 0.25
+15-tiles @pop-in 18.35-19.7 pop 0.3
+15-tiles @spans tick 0.6
+
+# 19-paint: a painter lays one thing over the other, then all of it again in every frame, and the cans pile up.
+19-paint @sweep splat 0.5
+19-paint @lands pop 0.7
+19-paint @q-bg 9.6-14 splat 0.3
+19-paint @q-bg 14-29.7 splat 0.12
+19-paint @pop-in 24.6-28.6 thud 0.35
+
+# 20-why: code is typed, the other universes leave, and the button leaps and lands as the logo's full stop.
+20-why @hull tick 0.6
+20-why @fade-in 14.95-17.8 click 0.35
+20-why @pop-in 17.95-18.8 pop 0.4
+20-why @away whoosh 0.4
+20-why @wide slide 0.4
+20-why @full-stop boing 0.6
+20-why @rises2 slide 0.35
+20-why 27.35 thud 1
+20-why 27.4 ding 0.8
