@@ -15,7 +15,7 @@ categories = ["gui", "game-development"]
 
 [features]
 # Big batches of work split across rayon's global thread pool: ruin's feature `threads`.
-threads = ["dep:rayon"]
+threads = ["dep:rayon-core"]
 # MathML's layout and its font: ruin's feature `math`.
 math = []
 
@@ -23,7 +23,7 @@ math = []
 ruin-css.workspace = true
 profiling.workspace = true
 smallvec.workspace = true
-rayon = { workspace = true, optional = true }
+rayon-core = { workspace = true, optional = true }
 glyphux-gpu.workspace = true
 brotli-decompressor.workspace = true
 bytemuck.workspace = true
