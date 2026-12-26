@@ -69,7 +69,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let now = started.elapsed().as_secs_f64();
         overlay.doc.set_time(now);
         // The button, pressed in a browser since the last frame.
-        let presses = overlay.doc.events().iter().filter(|e| e.kind == ruin::EventKind::Activated).count();
+        let presses = overlay
+            .doc
+            .events()
+            .iter()
+            .filter(|e| e.kind == ruin::EventKind::Activated)
+            .count();
         for _ in 0..presses {
             overlay.another()?;
         }

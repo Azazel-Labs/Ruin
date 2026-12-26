@@ -115,7 +115,10 @@ struct Dice(u64);
 
 impl Dice {
     fn roll(&mut self, below: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 33) as usize % below
     }
 }
@@ -146,7 +149,9 @@ fn both_ends_stay_the_same() {
                     .descendants(root)
                     .filter(|&n| {
                         let inside = std::iter::once(n).chain(doc.tree().ancestors(n));
-                        !inside.into_iter().any(|a| doc.tag_name(a).is_some_and(|t| t.starts_with("ruin-")))
+                        !inside
+                            .into_iter()
+                            .any(|a| doc.tag_name(a).is_some_and(|t| t.starts_with("ruin-")))
                     })
                     .collect();
                 let elements: Vec<NodeId> = all
@@ -238,7 +243,10 @@ fn a_moved_row_is_one_change() {
     pair.app.move_node(rows[4], list, Some(rows[0])).unwrap();
     assert!(matches!(pair.step().unwrap().changes[..], [Change::Move { .. }]));
     pair.app.move_node(rows[4], list, None).unwrap();
-    assert!(matches!(pair.step().unwrap().changes[..], [Change::Move { before: 0, .. }]));
+    assert!(matches!(
+        pair.step().unwrap().changes[..],
+        [Change::Move { before: 0, .. }]
+    ));
     pair.compare();
 }
 
@@ -337,7 +345,9 @@ fn a_missed_step_is_noticed() {
     assert_eq!(next.number, lost.number + 1);
     assert_eq!(pair.player.play(&mut pair.screen, &next), Err(Missed));
     assert_eq!(pair.player.play(&mut pair.screen, &lost), Err(Missed));
-    pair.player.play(&mut pair.screen, &pair.source.whole(&pair.app)).unwrap();
+    pair.player
+        .play(&mut pair.screen, &pair.source.whole(&pair.app))
+        .unwrap();
     pair.screen.update(VIEW);
     pair.compare();
 }
@@ -353,7 +363,10 @@ fn far_behind_and_another_page() {
     }
     pair.step();
     pair.compare();
-    pair.app = Document::from_html("next.html", "<style media='(min-width: 10px)'>p { color: red }</style><p>Next</p>");
+    pair.app = Document::from_html(
+        "next.html",
+        "<style media='(min-width: 10px)'>p { color: red }</style><p>Next</p>",
+    );
     assert!(pair.step().unwrap().whole);
     pair.compare();
     pair.app.set_stylesheet("more.css", "p { background: gold }");
@@ -407,9 +420,15 @@ fn asks_come_back() {
     pair.step();
     ask(&mut pair, "f", Some("no"));
     let step = pair.step().unwrap();
-    assert!(matches!(&step.changes[..], [Change::Value { value, .. }] if value == "bcd"), "{step:?}");
+    assert!(
+        matches!(&step.changes[..], [Change::Value { value, .. }] if value == "bcd"),
+        "{step:?}"
+    );
     let nobody = Ask::Activate { id: 9999 };
-    assert_eq!(pair.source.answer(&mut pair.app, User::FIRST, &nobody), KeyOutcome::Ignored);
+    assert_eq!(
+        pair.source.answer(&mut pair.app, User::FIRST, &nobody),
+        KeyOutcome::Ignored
+    );
 }
 
 /// What's typed on while the app answers isn't taken back.
@@ -418,7 +437,10 @@ fn an_old_answer_leaves_what_was_typed_since() {
     let mut pair = Pair::new("<body><input id=f></body>");
     let id = pair.source.id(pair.id("f")).unwrap();
     let there = pair.player.node(id).unwrap();
-    assert!(pair.screen.focus(User::FIRST, Some(there), crate::document::FocusFrom::Keyboard));
+    assert!(
+        pair.screen
+            .focus(User::FIRST, Some(there), crate::document::FocusFrom::Keyboard)
+    );
     let mut asks = Vec::new();
     for c in ["a", "b", "c"] {
         pair.screen.input(User::FIRST, Input::Text(c));
@@ -493,7 +515,11 @@ fn the_host_has_the_page_and_only_that() {
         assert!(got.contains(has), "{path}: {got}");
     }
     // A site whose name leads here isn't this page.
-    let got = ask_for(&mut host, &mut doc, "GET /ruin/stream HTTP/1.1\r\nHost: evil.example\r\n\r\n");
+    let got = ask_for(
+        &mut host,
+        &mut doc,
+        "GET /ruin/stream HTTP/1.1\r\nHost: evil.example\r\n\r\n",
+    );
     assert!(got.starts_with("HTTP/1.1 403"), "{got}");
 
     // Nobody can press anything until the app says so, and then only its own page.
@@ -508,7 +534,9 @@ fn the_host_has_the_page_and_only_that() {
     let mut watcher = TcpStream::connect(host.address().unwrap()).unwrap();
     watcher.write_all(get(&host, "/ruin/stream").as_bytes()).unwrap();
     watcher.set_nonblocking(true).unwrap();
-    let got = read_from(&mut host, &mut doc, &mut watcher, |t| t.contains("\"whole\":true") && t.ends_with("\n\n"));
+    let got = read_from(&mut host, &mut doc, &mut watcher, |t| {
+        t.contains("\"whole\":true") && t.ends_with("\n\n")
+    });
     assert!(got.contains("[\"element\"") && !got.contains("event: asks"), "{got}");
     assert_eq!(host.viewers(), 1);
     let id = host.source().id(doc.element_by_id("b").unwrap()).unwrap();

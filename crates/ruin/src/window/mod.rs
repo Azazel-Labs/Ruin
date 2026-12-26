@@ -1274,6 +1274,8 @@ mod access;
 mod android;
 mod app;
 mod canvas;
+#[cfg(feature = "cast")]
+mod cast;
 mod clipboard;
 mod density;
 #[cfg(target_os = "android")]
@@ -1301,8 +1303,6 @@ mod pipeline;
 mod recover;
 #[cfg(feature = "remote")]
 mod remote;
-#[cfg(feature = "cast")]
-mod cast;
 mod repaint;
 #[cfg(feature = "script")]
 mod scripts;

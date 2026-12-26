@@ -8,7 +8,10 @@ impl Page {
         let Some(at) = self.options.cast.take() else { return };
         match at.host() {
             Ok(mut host) => {
-                eprintln!("this page is at {} for a browser source in OBS, or a browser", host.url());
+                eprintln!(
+                    "this page is at {} for a browser source in OBS, or a browser",
+                    host.url()
+                );
                 // Its own pictures and fonts are beside it. A page built from code has none.
                 if self.path.is_file() {
                     let folder = self.path.parent().filter(|p| !p.as_os_str().is_empty());

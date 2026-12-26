@@ -104,9 +104,9 @@ mod characters;
 mod classes;
 mod clock;
 mod containers;
+mod controls;
 #[cfg(feature = "cast")]
 pub(crate) mod copied;
-mod controls;
 mod cues;
 mod define;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};

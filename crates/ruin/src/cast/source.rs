@@ -376,7 +376,12 @@ impl Source {
                 }
             }
             let kept: FastMap<NodeId, ()> = want.iter().map(|&c| (c, ())).collect();
-            gone.extend(places.into_iter().filter(|(c, _)| !kept.contains_key(c)).map(|(c, _)| (c, parent)));
+            gone.extend(
+                places
+                    .into_iter()
+                    .filter(|(c, _)| !kept.contains_key(c))
+                    .map(|(c, _)| (c, parent)),
+            );
             self.sent.get_mut(&parent).expect("a sent node").children = want;
         }
         gone.sort_unstable();

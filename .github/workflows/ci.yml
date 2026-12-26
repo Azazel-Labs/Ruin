@@ -427,11 +427,16 @@ jobs:
       - name: Use it in a pretended headset
         if: success() || failure()
         run: node scripts/web-vr.mjs --cpu --site "$RUNNER_TEMP/web-draws/site" --out "$RUNNER_TEMP/web-draws/vr"
+      - name: Show a page in a browser as OBS does
+        if: success() || failure()
+        run: node scripts/cast-browser.mjs --out "$RUNNER_TEMP/web-draws/cast"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: web-drawings
-          path: ${{ runner.temp }}/web-draws/*.png
+          path: |
+            ${{ runner.temp }}/web-draws/*.png
+            ${{ runner.temp }}/web-draws/cast/*.png
           if-no-files-found: ignore
 
   # The Playdate example, all but Panic's SDK, which only packs the game and simulates the console: its page compiled by

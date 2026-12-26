@@ -139,7 +139,7 @@ try {
   // A click where the button is, on the page that's scaled.
   const [x, y] = await obs.page(`(({ left, top }) => [(left + 20) / 2, (top + 10) / 2])(id("more").getBoundingClientRect())`);
   for (const type of ["mousePressed", "mouseReleased"]) {
-    for (let i = 0; i < 1; i++) await obs.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await obs.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   }
   await until("the button works from there", count, (n) => n > before, 2);
 

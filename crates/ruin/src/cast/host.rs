@@ -235,7 +235,10 @@ impl Host {
             self.hear(i, doc);
         }
         let watched = self.connections.iter().any(|c| c.what == Doing::Watching);
-        let new = self.connections.iter().any(|c| c.what == Doing::New && c.waiting.is_empty());
+        let new = self
+            .connections
+            .iter()
+            .any(|c| c.what == Doing::New && c.waiting.is_empty());
         // A frame comes a little early or late.
         let slack = Duration::from_millis(4);
         let due = watched && self.stepped.is_none_or(|t| t.elapsed() + slack >= self.period);
@@ -334,10 +337,9 @@ impl Host {
             return;
         }
         // Pictures and fonts the page asks for have no code in their address.
-        let keep = self
-            .code
-            .as_ref()
-            .map_or(String::new(), |code| format!("Set-Cookie: {cookie}{code}; Path=/; HttpOnly; SameSite=Strict\r\n"));
+        let keep = self.code.as_ref().map_or(String::new(), |code| {
+            format!("Set-Cookie: {cookie}{code}; Path=/; HttpOnly; SameSite=Strict\r\n")
+        });
         let text = "text/plain";
         match (request.method, path) {
             ("GET", "/") => c.answer("200 OK", "text/html; charset=utf-8", &keep, OUTSIDE.as_bytes()),
@@ -460,7 +462,9 @@ fn in_folder(folder: &Path, name: &str) -> Option<(&'static str, Vec<u8>)> {
         "woff2" => "font/woff2",
         _ => return None,
     };
-    path.starts_with(folder).then(|| std::fs::read(&path).ok())?.map(|b| (kind, b))
+    path.starts_with(folder)
+        .then(|| std::fs::read(&path).ok())?
+        .map(|b| (kind, b))
 }
 
 fn event(json: &str) -> Arc<[u8]> {

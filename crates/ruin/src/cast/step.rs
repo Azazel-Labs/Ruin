@@ -239,7 +239,9 @@ impl Change {
         let text = |i: usize| v.get(i).and_then(Value::as_str).map(str::to_owned).ok_or_else(bad);
         let texts = |i: usize| -> Result<Vec<String>, Unreadable> {
             let list = v.get(i).ok_or_else(bad)?.items();
-            list.iter().map(|t| t.as_str().map(str::to_owned).ok_or_else(bad)).collect()
+            list.iter()
+                .map(|t| t.as_str().map(str::to_owned).ok_or_else(bad))
+                .collect()
         };
         Ok(Some(match kind {
             "size" => Change::Size {

@@ -534,7 +534,9 @@ fn run(args: Args) -> Result<ExitCode, String> {
                     port: args.port.unwrap_or(ruin::cast::PORT),
                     code: code.clone(),
                 }),
-                None => args.cast.then(|| ruin::cast::Listen::Here(args.port.unwrap_or(ruin::cast::PORT))),
+                None => args
+                    .cast
+                    .then(|| ruin::cast::Listen::Here(args.port.unwrap_or(ruin::cast::PORT))),
             };
             // A viewer's window: Escape closes it, and what the page's controls do is printed.
             options.escape_closes = true;

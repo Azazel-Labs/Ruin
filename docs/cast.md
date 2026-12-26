@@ -43,8 +43,10 @@ unless `set_rate` says another number; its animations and transitions run at the
   name. Inter, Ruin's own font, is there already.
 - **A second computer that streams.** `Host::network(port, code)` listens to the network, for whoever has the code in the
   address. What's sent isn't encrypted, so keep it to a network you trust.
+- **OBS open before the app.** The source finds nothing then. Tick **Refresh browser when scene becomes active** in it, or
+  press **Refresh cache of current page** once the app runs. After that it comes back by itself when the app does.
 - **A delay.** `?delay=4` at the end of the address shows the page four seconds late, to go with a video that is.
-- **Other apps' windows.** Capture the game without its HUD and put the HUD over it as a source: it can then be moved,
+- **The game under it.** Capture the game without its HUD and put the HUD over it as a source: it can then be moved,
   scaled and hidden by itself.
 
 ## What the audience doesn't see
@@ -56,7 +58,7 @@ unless `set_rate` says another number; its animations and transitions run at the
 ```
 
 It can be set and taken off as the app runs. The page is laid out there as if the element weren't in it, so what's below it
-moves up unless it's placed on its own. What's typed into a password field never goes, nor do scripts and handlers
+moves up unless it's placed on its own. To keep its room, give its box a size and put `data-cast` on what's inside. What's typed into a password field never goes, nor do scripts and handlers
 (`onclick`, `data-on-activated`).
 
 Elements, text, attributes, style sheets, what fields have, scrolling and what the app moves by `set_offset` go. What the

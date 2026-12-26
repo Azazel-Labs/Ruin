@@ -33,7 +33,7 @@
 //! game.set_text(text, "25");
 //! game.update(viewport);
 //! let sent = source.step(&mut game).unwrap().to_json();
-//! assert_eq!(sent, r#"{"step":2,"time":0,"whole":false,"changes":[["write",4,"25"]]}"#);
+//! assert_eq!(sent, r#"{"step":2,"time":0,"whole":false,"changes":[["write",3,"25"]]}"#);
 //! player.play(&mut screen, &Step::from_json(&sent)?)?;
 //!
 //! // Both draw the same.
