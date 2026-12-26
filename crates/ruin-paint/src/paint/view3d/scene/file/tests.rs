@@ -132,3 +132,32 @@ fn what_is_wrong_is_said_where_it_is_and_the_rest_is_read() {
     assert_eq!(file.scene.children(Some(kept)).len(), 1);
     assert_eq!(file.camera, None);
 }
+
+/// The shapes that a changelog shows are what people copy: they're read without a complaint.
+#[test]
+fn the_shapes_in_the_changelog_are_read() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // The changelogs of old releases move to docs/.
+    let folders = ["changes", "docs"].map(|d| std::fs::read_dir(root.join(d)).unwrap());
+    let files = (folders.into_iter().flatten().map(|f| f.unwrap().path())).chain([root.join("CHANGELOG.md")]);
+    let mut read = 0;
+    for path in files.filter(|p| p.extension().is_some_and(|e| e == "md")) {
+        let text = std::fs::read_to_string(&path).unwrap();
+        for code in text.split('`') {
+            // An SVG has a `<text>` too.
+            let of_scene =
+                |(name, ..): &(&str, &[&str], &[&str])| *name != "text" && code.starts_with(&format!("<{name} "));
+            if SHAPES.iter().any(of_scene) {
+                let file = SceneFile::read("changelog", code);
+                assert!(
+                    file.diagnostics.is_empty(),
+                    "{code} in {}: {:?}",
+                    path.display(),
+                    file.diagnostics
+                );
+                read += 1;
+            }
+        }
+    }
+    assert!(read > 0, "none was found, though 0.219.0's changelog has one");
+}
