@@ -49,7 +49,7 @@ window = ["wgpu", "window-software", "gamepads", "dep:objc2-quartz-core"]
 # libudev-dev, Fedora's systemd-devel). It does nothing without a window feature, nor on other systems.
 gamepads = ["dep:gilrs"]
 # A window drawn only by the CPU renderer, with no GPU dependency: no gamepads either, unless `gamepads` is on.
-window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit", "dep:zbus"]
+window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit"]
 # The window's page straight on the screen where Linux has no window system (an installer, a kiosk, a Raspberry Pi's
 # screen): `ruin::window::Kms`. With one running it opens a window as ever. Building it takes the headers of libinput,
 # libudev, libseat and libxkbcommon (Debian's libinput-dev, libudev-dev, libseat-dev and libxkbcommon-dev), and running
@@ -190,15 +190,13 @@ windows-sys = { version = "0.52", optional = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { workspace = true, optional = true }
 
-# The same on a Linux desktop, which tells it by D-Bus. accesskit has it already, with the feature `access`; without
-# that it's about 50 crates and 1 MB more.
+# Linux with no window system. A Linux desktop's settings take no crate: window/settings/portal.rs speaks D-Bus itself.
 [target.'cfg(target_os = "linux")'.dependencies]
 drm = { workspace = true, optional = true }
 input = { workspace = true, optional = true }
 libseat = { workspace = true, optional = true }
 xkbcommon = { workspace = true, optional = true }
 rustix = { workspace = true, optional = true }
-zbus = { workspace = true, optional = true }
 
 [package.metadata.docs.rs]
 all-features = true

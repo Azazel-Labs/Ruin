@@ -123,8 +123,6 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSColorSpace",
     "NSWorkspace",
 ] }
-# The same on a Linux desktop, by D-Bus; the version accesskit has.
-zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 # The HLSL ruin-capi-gen translates from the WGSL; the version wgpu uses.
 naga = { version = "31.0.1", features = ["wgsl-in", "hlsl-out"] }
 # The notebook sample's LaTeX reader (the `ruin` command and the web playground). Not a dependency of the library.
