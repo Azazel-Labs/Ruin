@@ -216,12 +216,15 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
 - Many pictures are one draw on Vulkan, Direct3D 12 and Metal, where the GPU's shaders can choose among bound textures (bindless): a page of 3,000 pictures takes 24 draws, not 3,000, and up to 41% less time a frame on a software GPU. Browsers and OpenGL draw each picture by itself, as before. If you make the wgpu device yourself, ask for the limits `ruin::gpu::wanted_limits` gives as well as the features `wanted_features` gives.
 - Pictures are read once a pixel and blended by the GPU, where the shader read four texels and blended them itself. A photo that fills the page draws in about a third less time on a software GPU.
+- [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has seven more scenes about layout: the box and its
+  margins, how widths go down and heights come back up, lines of words, flex rows, grids, what's pinned or tied to
+  something else, and how a small change asks only the boxes it reaches. The boxes in them are laid out live as you
+  watch. It's fifteen and a half minutes now.
 - [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has nine more scenes: what crosses between the
   page's thread and the one that draws, which thread a page lives on, what a big change does to a game, and then the
-  way back in: input, focus, events, data binding, and a game and a page on threads of their own. It's twelve and a
-  half minutes now.
+  way back in: input, focus, events, data binding, and a game and a page on threads of their own.
 - Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to
-  pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can
+  pixels, told by a narrator. Ruin draws each scene as you watch, on [a page you can
   play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player,
   packs into one HTML file (`examples/film`).
 - C and C# programs say whether the screen is round and how often it's redrawn, for `@media (shape)` and `(update)`,
@@ -434,6 +437,8 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
 - A box with `contain: size` and `overflow: scroll` keeps room for its scrollbars when they take any.
 - `:state(name)` in a big style sheet works in every document that uses the sheet: from the second on, it could test
   for another name's state.
+- Style sheets take less memory: a selector keeps only what's written in it, where it had room for four parts whatever
+  it said.
 - The inspector outlines a shape picked in an SVG, and says how big it is and where. It said `not drawn`.
   `Document::drawn_rect` finds such a shape, or a group of them, too.
 - In the playground on a phone, a quick swipe that starts on a text field only scrolls: it could open the keyboard
