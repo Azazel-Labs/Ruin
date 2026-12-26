@@ -2620,8 +2620,8 @@ classes a page names its parts with) followed by the system's own sheet, all in 
   (`Options::media_preferences`) stays.
 - A Mac's accent color and Reduce Motion come from AppKit through `objc2-app-kit`, read again when the window is back
   in front: hearing of a change needs an `unsafe` call. On Linux a thread asks the desktop's settings portal over D-Bus
-  (`zbus`) and listens to it: `color-scheme`, `accent-color`, `contrast` and `reduced-motion`, and GNOME's text size
-  and animation setting.
+  (a small client of Ruin's own, `window/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
+  `contrast` and `reduced-motion`, and GNOME's text size and animation setting.
 - A drop-down's menu opens where its system has it: with the chosen option where the select shows it on Windows and
   the Mac (`Document::place_pickers`), and under the select elsewhere.
 - A right click in a text field opens the menu a touch selection has, where the click was (`touch_select/context.rs`):
