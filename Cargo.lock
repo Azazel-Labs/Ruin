@@ -3036,7 +3036,6 @@ dependencies = [
  "windows-sys 0.52.0",
  "winit",
  "xkbcommon",
- "zbus",
 ]
 
 [[package]]
