@@ -65,7 +65,7 @@ fn path_gradients_spread_past_their_ends() {
     assert!((g.t([0.75, 0.0]) - 0.5).abs() < 1e-5);
     assert!((g.t([-0.25, 0.0]) - 0.5).abs() < 1e-5);
 }
-use crate::style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
+use crate::style::{CascadeInput, GRID_CSS, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
 
 fn draw(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image) {
     let (list, image, _) = draw_with_engine(body, css, w, h);
@@ -97,7 +97,11 @@ pub(super) fn draw_on(
         &mut diags,
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
-    let sheets = vec![ua, author];
+    let mut sheets = vec![ua, author];
+    if environment.screen.grid {
+        let grid = parse_sheet(GRID_CSS, SourceId(3), 0, Origin::UserAgent, &mut atoms, &mut diags);
+        sheets.insert(1, grid);
+    }
     let index = RuleIndex::new(&sheets, environment);
     let styles = compute(
         CascadeInput {

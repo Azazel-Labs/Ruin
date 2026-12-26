@@ -49,6 +49,7 @@ impl Document {
         if screen.grid != self.media_screen.grid {
             if screen.grid {
                 self.engine.add_cells();
+                self.add_grid_styles();
             }
             self.current = None;
         }

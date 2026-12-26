@@ -277,6 +277,12 @@ ruin-keyboard[data-layout="dpad"] ruin-key:is([data-key="shift"], [data-key="sym
 ruin-key.on { background-color: #5b6270 }
 ruin-key.locked { background-color: #7a8396 }
 ruin-key:focus { background-color: #2f6fdf }
+"#;
+
+/// What [`USER_AGENT_CSS`] has besides on a character grid, a terminal: a sheet of its own, so that only the pages on
+/// one parse it and keep its rules.
+#[doc(hidden)]
+pub const GRID_CSS: &str = r#"
 @media (grid) {
   body { margin: 0 }
   h1, h2, h3, h4, h5, h6 { margin: 1em 0 }
@@ -454,18 +460,13 @@ mod tests {
 
     #[test]
     fn user_agent_sheet_is_clean() {
-        let mut atoms = Atoms::default();
-        let mut diags = Vec::new();
-        let s = parse_sheet(
-            USER_AGENT_CSS,
-            SourceId(0),
-            0,
-            Origin::UserAgent,
-            &mut atoms,
-            &mut diags,
-        );
-        assert!(diags.is_empty(), "{diags:?}");
-        assert!(s.rules.len() > 10);
+        for css in [USER_AGENT_CSS, GRID_CSS] {
+            let mut atoms = Atoms::default();
+            let mut diags = Vec::new();
+            let s = parse_sheet(css, SourceId(0), 0, Origin::UserAgent, &mut atoms, &mut diags);
+            assert!(diags.is_empty(), "{diags:?}");
+            assert!(s.rules.len() > 10);
+        }
     }
 
     /// Every length unit `ruin spec` lists is one the parser converts.

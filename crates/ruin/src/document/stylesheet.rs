@@ -1,6 +1,7 @@
 //! Stylesheet occurrences retain their markup owner, condition and source order through host edits.
 
 use super::*;
+use crate::style::GRID_CSS;
 use crate::style::media::QueryList;
 use crate::style::token::tokenize;
 
@@ -81,6 +82,37 @@ impl Document {
                 });
             }
         }
+        self.index = None;
+    }
+
+    /// Installs what the user agent's sheet has besides on a character grid, right after it.
+    pub(crate) fn add_grid_styles(&mut self) {
+        const NAME: &str = "<user-agent-grid>";
+        if self.has_stylesheet(NAME) {
+            return;
+        }
+        let source = self.sources.add(NAME, GRID_CSS);
+        let mut diagnostics = Vec::new();
+        let (sheet, shared) = parse_sheet_shared(
+            GRID_CSS,
+            source,
+            0,
+            Origin::UserAgent,
+            &mut self.atoms,
+            &mut diagnostics,
+        );
+        debug_assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        self.sheets.insert(1, sheet);
+        self.sheet_info.insert(
+            1,
+            SheetInfo {
+                name: NAME.into(),
+                owner: None,
+                diagnostics,
+                media_diagnostics: Vec::new(),
+                shared,
+            },
+        );
         self.index = None;
     }
 
