@@ -1,6 +1,6 @@
 # The secret life of a button
 
-A film of fifteen and a half minutes about how Ruin works: a button on its way from markup to pixels, in six steps, and
+A film of eighteen minutes about how Ruin works: a button on its way from markup to pixels, in six steps, and
 the way back from a click to the page. Ruin draws all of it: each scene is a page of its own, moved by CSS animations and nothing else, so `ruin view
 examples/film/1-hatch.html` plays one.
 
@@ -12,45 +12,50 @@ examples/film/1-hatch.html` plays one.
 | [`2-family.html`](2-family.html) | 0:28.4 to 0:48.4 | A document is a tree, but not a scene graph: a node says what it is, not where it goes |
 | [`step-2.html`](step-2.html) | 0:48.4 to 0:53.3 | Step 2's card: Style |
 | [`3-dress.html`](3-dress.html) | 0:53.3 to 1:11.8 | Each rule of the style sheet finds what it matches |
-| [`step-3.html`](step-3.html) | 1:11.8 to 1:16.8 | Step 3's card: Layout |
-| [`4-territory.html`](4-territory.html) | 1:16.8 to 1:40.8 | Layout measures, shares out the space, and lands where the web's standard says; and again when there's less room |
-| [`4-box.html`](4-box.html) | 1:40.8 to 2:04.6 | A box: the word, its padding, border and margin, and two margins that overlap |
-| [`4-ask.html`](4-ask.html) | 2:04.6 to 2:29.8 | Widths go down from parent to child, and heights come back up |
-| [`4-words.html`](4-words.html) | 2:29.8 to 2:56.2 | Lines of words: where they break, the baseline, a float, and a narrower box |
-| [`4-flex.html`](4-flex.html) | 2:56.2 to 3:21.8 | A row: who grows, who shrinks, how far, and wrapping |
-| [`4-grid.html`](4-grid.html) | 3:21.8 to 3:47.8 | A grid: set sizes and shares, a cell that spans, and named areas with a second plan for a narrow box |
-| [`4-pin.html`](4-pin.html) | 3:47.8 to 4:13.4 | Out of line: a badge on a corner, a bar on the window, and a tooltip tied to its button |
-| [`4-keep.html`](4-keep.html) | 4:13.4 to 4:39.2 | Layout keeps its answers, and a change asks only whom it reaches |
-| [`step-4.html`](step-4.html) | 4:39.2 to 4:44.9 | Step 4's card: Paint |
-| [`5-queue.html`](5-queue.html) | 4:44.9 to 5:01.9 | The drawing order, back to front, which `z-index` takes out of the tree's |
-| [`6-press.html`](6-press.html) | 5:01.9 to 5:18.9 | Paint turns a button into four things to draw |
-| [`step-5.html`](step-5.html) | 5:18.9 to 5:24.9 | Step 5's card: Mirror |
-| [`7-mirror.html`](7-mirror.html) | 5:24.9 to 5:37.9 | Only what changed crosses to the render thread's copy |
-| [`7-parcel.html`](7-parcel.html) | 5:37.9 to 6:07.7 | What a change's parcel holds, why they're opened in order, and why there are only two |
-| [`7-homes.html`](7-homes.html) | 6:07.7 to 6:34.2 | Which thread a page lives on: the game's, one of its own, or Ruin's window's three |
-| [`7-big.html`](7-big.html) | 6:34.2 to 7:08.8 | A big change: the game waits, or plays on with the copy it has; and pages kept apart |
-| [`step-6.html`](step-6.html) | 7:08.8 to 7:14.6 | Step 6's card: Draw |
-| [`8-pixels.html`](8-pixels.html) | 7:14.6 to 7:34.5 | The GPU gives each pixel its color by how much of it the button covers |
-| [`9-ruler.html`](9-ruler.html) | 7:34.5 to 7:53.0 | How far a pixel is from the edge: to a side, or to the middle of a corner's curve |
-| [`10-quads.html`](10-quads.html) | 7:53.0 to 8:15.1 | The GPU draws a rectangle for each thing on the list, from a record of 36 bytes |
-| [`11-shadow.html`](11-shadow.html) | 8:15.1 to 8:43.4 | A border is a box less a smaller one, and a soft shadow is a formula |
-| [`12-color.html`](12-color.html) | 8:43.4 to 8:55.2 | Gradients read a strip of colors |
-| [`12-picture.html`](12-picture.html) | 8:55.2 to 9:52.6 | Tiny pictures share a sheet; a photo gets a texture at the one size it needs; BC7 art stays packed; a game's own texture is read in place |
-| [`13-letter.html`](13-letter.html) | 9:52.6 to 10:22.7 | A small letter is worked out once into a picture, and copied from there |
-| [`14-field.html`](14-field.html) | 10:22.7 to 10:50.9 | A big letter is kept as distances to its outline, so it's sharp at any size |
-| [`15-curves.html`](15-curves.html) | 10:50.9 to 11:12.7 | Icons and charts: a picture when small, their own curves when big, zoomed or changing |
-| [`16-window.html`](16-window.html) | 11:12.7 to 11:36.7 | Clipping multiplies two answers; frosted glass blurs a copy across, then down |
-| [`17-bands.html`](17-bands.html) | 11:36.7 to 12:05.0 | The CPU: a band of the screen a thread, sums only at the edges, nothing for what's hidden |
-| [`18-match.html`](18-match.html) | 12:05.0 to 12:29.0 | Scrolling moves the pixels it has, and the GPU's and the CPU's pictures match |
-| [`19-hush.html`](19-hush.html) | 12:29.0 to 12:44.7 | The next frame: a hover touches one button |
-| [`19-back.html`](19-back.html) | 12:44.7 to 12:50.7 | The way back's card |
-| [`19-door.html`](19-door.html) | 12:50.7 to 13:18.1 | Input: a pointer is asked about from front to back, and what nobody takes is the game's |
-| [`19-focus.html`](19-focus.html) | 13:18.1 to 13:39.3 | Keys and gamepads go to the focus, which moves to the nearest that way; up to eight have one each |
-| [`19-event.html`](19-event.html) | 13:39.3 to 14:06.5 | What a click is, who is told of it, and the list the game reads |
-| [`19-names.html`](19-names.html) | 14:06.5 to 14:41.1 | Data binding: a value has a name, and only what reads it is worked out again |
-| [`19-post.html`](19-post.html) | 14:41.1 to 15:01.3 | A game and a page on threads of their own send copies |
-| [`20-again.html`](20-again.html) | 15:01.3 to 15:24.3 | All six steps once more |
-| [`21-migrate.html`](21-migrate.html) | 15:24.3 to 15:39.8 | The same page on every screen |
+| [`3-rules.html`](3-rules.html) | 1:11.8 to 1:43.4 | How it really goes: a button looks up its own rules; the more exact one wins, then the later one; and a font comes down from the parent |
+| [`step-3.html`](step-3.html) | 1:43.4 to 1:48.4 | Step 3's card: Layout |
+| [`4-territory.html`](4-territory.html) | 1:48.4 to 2:12.4 | Layout measures, shares out the space, and lands where the web's standard says; and again when there's less room |
+| [`4-box.html`](4-box.html) | 2:12.4 to 2:36.2 | A box: the word, its padding, border and margin, and two margins that overlap |
+| [`4-ask.html`](4-ask.html) | 2:36.2 to 3:01.4 | Widths go down from parent to child, and heights come back up |
+| [`4-letters.html`](4-letters.html) | 3:01.4 to 3:30.8 | From text to letters: a font, another that lends what it lacks, pairs moved closer, Arabic put in order, and a word kept for the next time |
+| [`4-words.html`](4-words.html) | 3:30.8 to 3:57.2 | Lines of words: where they break, the baseline, a float, and a narrower box |
+| [`4-flex.html`](4-flex.html) | 3:57.2 to 4:22.8 | A row: who grows, who shrinks, how far, and wrapping |
+| [`4-grid.html`](4-grid.html) | 4:22.8 to 4:48.8 | A grid: set sizes and shares, a cell that spans, and named areas with a second plan for a narrow box |
+| [`4-pin.html`](4-pin.html) | 4:48.8 to 5:14.4 | Out of line: a badge on a corner, a bar on the window, and a tooltip tied to its button |
+| [`4-keep.html`](4-keep.html) | 5:14.4 to 5:40.2 | Layout keeps its answers, and a change asks only whom it reaches |
+| [`step-4.html`](step-4.html) | 5:40.2 to 5:45.9 | Step 4's card: Paint |
+| [`5-queue.html`](5-queue.html) | 5:45.9 to 6:02.9 | The drawing order, back to front, which `z-index` takes out of the tree's |
+| [`6-press.html`](6-press.html) | 6:02.9 to 6:19.9 | Paint turns a button into four things to draw |
+| [`step-5.html`](step-5.html) | 6:19.9 to 6:25.9 | Step 5's card: Mirror |
+| [`7-mirror.html`](7-mirror.html) | 6:25.9 to 6:38.9 | Only what changed crosses to the render thread's copy |
+| [`7-parcel.html`](7-parcel.html) | 6:38.9 to 7:08.7 | What a change's parcel holds, why they're opened in order, and why there are only two |
+| [`7-homes.html`](7-homes.html) | 7:08.7 to 7:35.2 | Which thread a page lives on: the game's, one of its own, or Ruin's window's three |
+| [`7-big.html`](7-big.html) | 7:35.2 to 8:09.8 | A big change: the game waits, or plays on with the copy it has; and pages kept apart |
+| [`step-6.html`](step-6.html) | 8:09.8 to 8:15.6 | Step 6's card: Draw |
+| [`8-pixels.html`](8-pixels.html) | 8:15.6 to 8:35.5 | The GPU gives each pixel its color by how much of it the button covers |
+| [`9-ruler.html`](9-ruler.html) | 8:35.5 to 8:54.0 | How far a pixel is from the edge: to a side, or to the middle of a corner's curve |
+| [`10-quads.html`](10-quads.html) | 8:54.0 to 9:16.1 | The GPU draws a rectangle for each thing on the list, from a record of 36 bytes |
+| [`11-shadow.html`](11-shadow.html) | 9:16.1 to 9:44.4 | A border is a box less a smaller one, and a soft shadow is a formula |
+| [`12-color.html`](12-color.html) | 9:44.4 to 9:56.2 | Gradients read a strip of colors |
+| [`12-through.html`](12-through.html) | 9:56.2 to 10:26.6 | See-through color: a mix of new and old, in order, and two things that fade each alone or as one |
+| [`12-picture.html`](12-picture.html) | 10:26.6 to 11:24.0 | Tiny pictures share a sheet; a photo gets a texture at the one size it needs; BC7 art stays packed; a game's own texture is read in place |
+| [`13-letter.html`](13-letter.html) | 11:24.0 to 11:54.1 | A small letter is worked out once into a picture, and copied from there |
+| [`14-field.html`](14-field.html) | 11:54.1 to 12:22.3 | A big letter is kept as distances to its outline, so it's sharp at any size |
+| [`15-curves.html`](15-curves.html) | 12:22.3 to 12:44.1 | Icons and charts: a picture when small, their own curves when big, zoomed or changing |
+| [`16-window.html`](16-window.html) | 12:44.1 to 13:08.1 | Clipping multiplies two answers; frosted glass blurs a copy across, then down |
+| [`17-bands.html`](17-bands.html) | 13:08.1 to 13:36.4 | The CPU: a band of the screen a thread, sums only at the edges, nothing for what's hidden |
+| [`18-match.html`](18-match.html) | 13:36.4 to 14:00.4 | Scrolling moves the pixels it has, and the GPU's and the CPU's pictures match |
+| [`18-wait.html`](18-wait.html) | 14:00.4 to 14:29.0 | The last hop: a finished picture waits for the screen's beat, in a line kept to two |
+| [`19-hush.html`](19-hush.html) | 14:29.0 to 14:44.7 | The next frame: a hover touches one button |
+| [`19-fade.html`](19-fade.html) | 14:44.7 to 15:15.4 | A fade: one note for the GPU, then only the time, four bytes a frame |
+| [`19-back.html`](19-back.html) | 15:15.4 to 15:21.4 | The way back's card |
+| [`19-door.html`](19-door.html) | 15:21.4 to 15:48.8 | Input: a pointer is asked about from front to back, and what nobody takes is the game's |
+| [`19-focus.html`](19-focus.html) | 15:48.8 to 16:10.0 | Keys and gamepads go to the focus, which moves to the nearest that way; up to eight have one each |
+| [`19-event.html`](19-event.html) | 16:10.0 to 16:37.2 | What a click is, who is told of it, and the list the game reads |
+| [`19-names.html`](19-names.html) | 16:37.2 to 17:11.8 | Data binding: a value has a name, and only what reads it is worked out again |
+| [`19-post.html`](19-post.html) | 17:11.8 to 17:32.0 | A game and a page on threads of their own send copies |
+| [`20-again.html`](20-again.html) | 17:32.0 to 17:55.0 | All six steps once more |
+| [`21-migrate.html`](21-migrate.html) | 17:55.0 to 18:10.5 | The same page on every screen |
 
 [`scenes.txt`](scenes.txt) has their order and lengths, and [`film.css`](film.css) what they share: the colors, the
 buttons with eyes and legs, the subtitles, the notes in the corner, and the slanted sheets that carry one scene into
@@ -88,232 +93,263 @@ the subtitles'.
 | 1:02.2 | This one, only Play. |
 | 1:05.3 | This one keeps trying, until it finds Quit. |
 | 1:08.9 | And the heading has a rule of its own. |
-| 1:12.2 | Step three. Layout: where each thing goes. |
-| 1:17.5 | All dressed up, and nowhere to stand. |
-| 1:21.6 | First, each one is measured. |
-| 1:24.8 | That leaves some space over, |
-| 1:27.4 | which is shared out evenly. |
-| 1:30.5 | And that is just where the web’s own standard puts them. |
-| 1:35.1 | If the window gets narrower, |
-| 1:37.7 | it all happens again. |
-| 1:41.5 | How big is a button? Start with the word inside it. |
-| 1:45.5 | Around the word goes padding. That is room to breathe. |
-| 1:49.6 | Around that, a border. |
-| 1:52.0 | And outside it all, a margin, to keep the neighbors back. |
-| 1:56.5 | But stack two, and their margins do not add up. |
-| 2:00.7 | They overlap, and the bigger one wins. |
-| 2:05.3 | Nobody can be placed until everybody has a size. So they talk. |
-| 2:09.7 | The page tells its menu how wide to be. |
-| 2:13.5 | The menu tells its buttons, and so on, down to the words. |
-| 2:17.7 | Then the answers come back: if I am that wide, I am this tall. |
-| 2:22.1 | And each parent grows, to hold its children. |
-| 2:25.5 | Mostly, widths go down, and heights come back up. |
-| 2:30.5 | Words fill a line, one by one, until the next will not fit. |
-| 2:35.1 | Then they start another. |
-| 2:38.2 | Big or small, they all stand on the same line: the baseline. |
-| 2:43.7 | Put a picture at the side, and the words go around it. |
-| 2:48.2 | Make the box narrower, and the lines break again. |
-| 2:51.6 | The paragraph gets taller, and pushes down whatever comes after. |
-| 2:56.9 | In a row, there is give and take. |
-| 3:00.0 | If there is room to spare, some ask for more: two shares, or one, or none. |
-| 3:05.6 | If it is tight, they all give a little. |
-| 3:08.7 | But nobody gets narrower than their longest word. |
-| 3:13.0 | Or a row may wrap. Then nobody has to squeeze. |
-| 3:17.3 | Whoever does not fit starts a new line, just as words do. |
-| 3:22.5 | A row goes one way. A grid goes both ways at once. |
-| 3:26.7 | Some columns have a set size. The rest share what is left. |
-| 3:31.5 | One thing can take several squares, and the others fill in around it. |
-| 3:36.7 | Or give each piece a name, and draw a little plan. |
-| 3:40.8 | If the box gets narrow, use another plan. |
-| 3:44.2 | The same pieces, now arranged for a phone. |
-| 3:48.5 | Not everyone stands in line. Some step out, and the rest close up. |
-| 3:53.2 | A badge is pinned to a corner of its button. |
-| 3:56.5 | A health bar is pinned to the window, and the page scrolls under it. |
-| 4:00.7 | And a tooltip is tied to its button. Where one goes, the other follows. |
-| 4:05.3 | No room above? Then it tries below. |
-| 4:08.7 | And nobody in line has to move for any of them. |
-| 4:14.1 | That is a lot of questions. So Ruin writes down the answers. |
-| 4:19.2 | Now one label changes. |
-| 4:21.2 | Its button is asked again. Then the row, and the page. |
-| 4:24.6 | Everyone else already has an answer, and nobody bothers them. |
-| 4:29.4 | And if the new word fits where the old one was, not even the row is asked. |
-| 4:34.3 | So on a page of thousands, a small change stays small. |
-| 4:39.6 | Step four. Paint: what to draw, and in what order. |
-| 4:45.6 | Paint works from back to front. |
-| 4:48.2 | Whoever is drawn last ends up on top. |
-| 4:51.5 | In this order, the tooltip gets covered. |
-| 4:54.5 | So it asks to go last. |
-| 4:58.5 | And now nothing covers it. |
-| 5:02.6 | Up close, a button is not one thing. |
-| 5:06.1 | It is four simple shapes. |
-| 5:08.6 | A shadow. |
-| 5:10.4 | A rectangle. |
-| 5:12.2 | A border. |
-| 5:14.0 | And a word. |
-| 5:15.8 | That list is all Ruin draws from. |
-| 5:19.3 | Step five. Mirror: a copy, kept up by its changes. |
-| 5:25.6 | The page works on one thread. |
-| 5:28.3 | Drawing has its own copy of the list, on another. |
-| 5:31.3 | When something changes, |
-| 5:33.2 | only the change makes the trip. |
-| 5:35.7 | And they match again. |
-| 5:38.6 | So what is in that little parcel? |
-| 5:41.2 | Which items on the list changed, and what they are now. |
-| 5:45.5 | If only the clock moved, the box is almost empty. |
-| 5:49.1 | Each one builds on the last, so they go in order, and none may be lost. |
-| 5:54.8 | If drawing falls behind, it opens what is waiting, and draws once. |
-| 5:59.3 | There are only two boxes. Empty ones go back, to be filled again. |
-| 6:04.0 | So the page can never get too far ahead. |
-| 6:08.4 | A page needs a thread to live on. Which one is up to the game. |
-| 6:12.5 | It can share the game’s own. That is simple, but they take turns. |
-| 6:18.0 | Or it can have a thread to itself, and then both work at once. |
-| 6:22.8 | Ruin’s own window has three: one listens, one keeps the page, one draws. |
-| 6:28.7 | A page can even move house. But only one thread may touch it at a time. |
-| 6:34.9 | Now for something big. Somebody opens the inventory. |
-| 6:38.8 | Hundreds of new things need a look, a size, and a place. |
-| 6:43.2 | That can take longer than one frame. |
-| 6:46.1 | If the page shares the game’s thread, the game has to wait. |
-| 6:50.2 | On its own thread, the game plays on, and draws the copy it has. |
-| 6:55.3 | Then the whole change lands at once. Never half a page. |
-| 6:59.6 | And pages can be kept apart, each with its own list, and its own copy. |
-| 7:04.6 | So while the big one is busy, the health bar keeps up. |
-| 7:09.2 | Step six. Draw: the color of every pixel. |
-| 7:15.3 | A screen is a grid of tiny squares. |
-| 7:18.6 | Each one asks: how much of me does the button cover? |
-| 7:22.8 | All of me? Then its color. |
-| 7:25.2 | None of me? Then I stay as I am. |
-| 7:28.0 | Half of me? Then half its color. |
-| 7:31.0 | And from far away, the edge is smooth. |
-| 7:35.2 | How does it know? It measures. |
-| 7:37.8 | By a side, that is the distance to the side. |
-| 7:41.3 | In a corner, it measures to the middle of the curve, |
-| 7:44.4 | and takes that from the radius. |
-| 7:47.6 | There is no picture of a button in there. |
-| 7:50.0 | Only sums, so it is sharp at any size. |
-| 7:53.7 | A full HD screen has two million pixels. |
-| 7:57.9 | A GPU works on thousands of them at once. |
-| 8:01.5 | And only where there is something to draw. |
-| 8:04.2 | So everything on the list gets a rectangle, |
-| 8:07.4 | and every letter gets one, too. |
-| 8:09.9 | Each one is a tiny record. |
-| 8:12.2 | A letter takes just 36 bytes. |
-| 8:15.8 | With that ruler, the rest comes easily. |
-| 8:18.8 | A border is a big box, minus a smaller one, |
-| 8:22.2 | and nobody visits the empty middle. |
-| 8:25.5 | A box’s soft shadow is that box, out of focus. |
-| 8:29.7 | To blur a picture, every pixel reads hundreds of others. |
-| 8:33.9 | But a box is simple, so there is a formula. |
-| 8:37.1 | Four samples are enough for each pixel, |
-| 8:40.2 | and the shadow comes out finished. |
-| 8:44.1 | A gradient is a strip of colors. |
-| 8:46.8 | Each pixel asks: how far along am I? |
-| 8:50.3 | Across, out from the middle, or around. One strip does for all. |
-| 8:55.9 | Pictures come in kinds, and each is kept its own way. |
-| 8:59.8 | Tiny plain ones share one sheet. |
-| 9:02.6 | A photo gets a place of its own. |
-| 9:05.8 | Ruin halves it, and halves it again, |
-| 9:08.4 | and sends only the size it needs. |
-| 9:12.0 | Game art often comes packed, |
-| 9:14.9 | with its smaller copies already made. |
-| 9:18.1 | It goes over still packed, in a quarter of the room. |
-| 9:22.6 | The GPU unpacks each square as it is read. |
-| 9:26.2 | A game’s live picture is never copied. |
-| 9:29.0 | Pixels read it in place, new every frame, |
-| 9:32.4 | from the smaller copy that fits, if it has them. |
-| 9:35.8 | And if it holds light, each pixel turns that into color. |
-| 9:39.9 | Whatever the kind, a pixel mixes the four nearest colors. |
-| 9:45.2 | Once nothing draws a picture, its room is given back. |
-| 9:48.4 | A few wait a while, in case they return. |
-| 9:53.3 | A letter is harder. It is all curves. |
-| 9:56.9 | Working those out in every pixel, every time, is slow. |
-| 10:01.4 | So Ruin does it once, for the size it needs, |
-| 10:04.5 | and keeps the little picture on a sheet. |
-| 10:07.9 | To write a word, each letter copies its picture, |
-| 10:12.2 | in whatever color the word is. |
-| 10:16.2 | A letter can also fall between two pixels, |
-| 10:19.3 | so there are up to four of each, a quarter apart. |
-| 10:23.4 | Now make that picture bigger. |
-| 10:26.0 | It turns soft. It only knows one size. |
-| 10:29.8 | So from 48 pixels up, a letter is kept another way. |
-| 10:34.0 | Every dot holds how far away the outline is, |
-| 10:37.7 | three times over, to keep the corners sharp. |
-| 10:40.8 | So any pixel can find the edge, |
-| 10:43.3 | and one little picture is sharp at any size, |
-| 10:46.5 | turned, tilted, or right up close. |
-| 10:51.6 | Icons and charts are curves, too. |
-| 10:54.9 | Small, an icon gets a picture, like a letter. |
-| 10:58.4 | Zoomed in, a picture would go soft again, |
-| 11:01.2 | so big, zoomed or changing shapes use their curves. |
-| 11:05.5 | Sorted into squares, so each pixel checks only a few. |
-| 11:09.6 | You can zoom in all the way. |
-| 11:13.4 | This list is longer than its window. |
-| 11:16.2 | So every row is told where its window is. |
-| 11:18.7 | A pixel works out the row, then the window, |
-| 11:21.8 | and multiplies the two. |
-| 11:25.5 | Frosted glass takes a copy of what is behind, |
-| 11:28.1 | blurs it across, and then down, |
-| 11:32.1 | and lays the pane on top. |
-| 11:37.4 | No GPU? The processor can draw it all. |
-| 11:41.3 | It has a few workers, not thousands, |
-| 11:44.2 | so each one takes a band of the screen, |
-| 11:47.1 | small enough to fit its quick, nearby memory. |
-| 11:50.7 | They do the sums only where there is an edge, |
-| 11:54.7 | and fill the rest of the row in one go. |
-| 11:58.6 | And what a solid box covers up |
-| 12:01.3 | is never drawn at all. The GPU skips it, too. |
-| 12:05.7 | And when a page scrolls? |
-| 12:08.1 | It slides over the pixels it already has, |
-| 12:11.6 | and draws only the new strip. |
-| 12:14.7 | Two ways to draw a button, |
-| 12:18.0 | but one list, and the same sums. |
-| 12:21.7 | So the two pictures match, |
-| 12:24.7 | on a gaming PC, or a tiny board with no GPU. |
-| 12:29.7 | That was one frame. Now, the next. |
-| 12:33.6 | Nothing has changed, so there is almost nothing to do. |
-| 12:37.4 | Touch one button… |
-| 12:39.5 | and Ruin works out that one again. |
-| 12:45.2 | That was the way out. Now, the way back. |
-| 12:51.4 | A mouse, a finger, a key, a gamepad. They all come in by the same door. |
-| 12:56.7 | A pointer is just a spot: so far across, so far down. |
-| 13:00.9 | Ruin goes from the front to the back, and asks: is it on you? |
-| 13:05.9 | The first to say yes has it. |
-| 13:09.1 | A finger is wide, so a near miss still finds the button. |
-| 13:13.5 | And if nobody says yes, the game can have it. |
-| 13:18.8 | A key has no spot, so it goes to whoever has the focus. |
-| 13:23.6 | Press an arrow, or push a stick, and the focus hops to the nearest that way. |
-| 13:29.4 | Go back the other way, and it returns to where it came from. |
-| 13:33.7 | And up to eight can play at one screen, each with a focus of their own. |
-| 13:40.0 | Down on Play, and up on Play: that is a click. |
-| 13:43.9 | Slide off before letting go, and it is not. |
-| 13:47.4 | By mouse, by key, or by gamepad, the news is the same: activated. |
-| 13:53.1 | The button is told first, then its parent, and on up the family. |
-| 13:58.1 | Anyone on the way can be listening. |
-| 14:00.9 | And it waits on a list, until the game is ready to read it. |
-| 14:07.2 | The game knows how much gold you have. The page only knows its name. |
-| 14:12.1 | Once, at the start, Ruin notes who reads which name. |
-| 14:16.2 | Buy a lamp, and the gold goes down. |
-| 14:19.0 | Only the ones that read it get a visit. |
-| 14:22.3 | If the answer is the same as before, nothing on the page changes. |
-| 14:26.5 | Change it ten times in one frame, and it is still one visit. |
-| 14:30.4 | It works backwards, too. Type a name, and the game has it. |
-| 14:34.9 | And off go the changes, through all six steps again. |
-| 14:41.8 | But what if the game and the page are on different threads? |
-| 14:46.2 | The game does not reach across. It sends a copy of its numbers. |
-| 14:51.0 | The page keeps that copy, and follows it. |
-| 14:54.0 | And the clicks come back the same way. |
-| 14:57.0 | So neither has to stop and wait. |
-| 15:02.0 | So, the whole way, once more. |
-| 15:04.1 | The document says what there is. |
-| 15:06.7 | Style says how it looks. |
-| 15:09.2 | Layout says where it goes. |
-| 15:11.8 | Paint says what to draw, and in what order. |
-| 15:14.3 | The mirror takes only what changed. |
-| 15:16.9 | And every pixel does its own small sum. |
-| 15:20.2 | And there it is: a button. |
-| 15:24.8 | And the same page goes almost anywhere: |
-| 15:27.4 | to desktops, browsers, phones, game engines… |
-| 15:31.0 | even a Game Boy Advance. |
-| 15:36.9 | Extraordinary. |
+| 1:12.5 | In truth, the rules do not go looking for buttons. Each button looks up its own. |
+| 1:18.7 | They are filed by name, by class and by kind, so it opens only a few drawers. |
+| 1:24.6 | Sometimes two of them disagree. One says gray. One says red. |
+| 1:29.4 | The more exact one wins: a rule for Play beats a rule for every button. |
+| 1:34.7 | And if it is a tie, the later one wins. |
+| 1:37.9 | Some things nobody has to say. The font can come down from the parent. |
+| 1:43.8 | Step three. Layout: where each thing goes. |
+| 1:49.1 | All dressed up, and nowhere to stand. |
+| 1:53.2 | First, each one is measured. |
+| 1:56.4 | That leaves some space over, |
+| 1:59.0 | which is shared out evenly. |
+| 2:02.1 | And that is just where the web’s own standard puts them. |
+| 2:06.7 | If the window gets narrower, |
+| 2:09.3 | it all happens again. |
+| 2:13.1 | How big is a button? Start with the word inside it. |
+| 2:17.1 | Around the word goes padding. That is room to breathe. |
+| 2:21.2 | Around that, a border. |
+| 2:23.6 | And outside it all, a margin, to keep the neighbors back. |
+| 2:28.1 | But stack two, and their margins do not add up. |
+| 2:32.3 | They overlap, and the bigger one wins. |
+| 2:36.9 | Nobody can be placed until everybody has a size. So they talk. |
+| 2:41.3 | The page tells its menu how wide to be. |
+| 2:45.1 | The menu tells its buttons, and so on, down to the words. |
+| 2:49.3 | Then the answers come back: if I am that wide, I am this tall. |
+| 2:53.7 | And each parent grows, to hold its children. |
+| 2:57.1 | Mostly, widths go down, and heights come back up. |
+| 3:02.1 | But before a word can be measured, its letters need a font. |
+| 3:06.5 | If that font lacks one, another font lends it. |
+| 3:10.3 | Some pairs look too far apart, so they move a little closer. |
+| 3:15.2 | Arabic runs from right to left. Ruin puts it in order, even in the middle of an English line. |
+| 3:22.6 | That is a lot of work for a word, so it is done once, and kept. |
+| 3:27.4 | The next time the word is needed, it is ready. |
+| 3:31.5 | Words fill a line, one by one, until the next will not fit. |
+| 3:36.1 | Then they start another. |
+| 3:39.2 | Big or small, they all stand on the same line: the baseline. |
+| 3:44.7 | Put a picture at the side, and the words go around it. |
+| 3:49.2 | Make the box narrower, and the lines break again. |
+| 3:52.6 | The paragraph gets taller, and pushes down whatever comes after. |
+| 3:57.9 | In a row, there is give and take. |
+| 4:01.0 | If there is room to spare, some ask for more: two shares, or one, or none. |
+| 4:06.6 | If it is tight, they all give a little. |
+| 4:09.7 | But nobody gets narrower than their longest word. |
+| 4:14.0 | Or a row may wrap. Then nobody has to squeeze. |
+| 4:18.3 | Whoever does not fit starts a new line, just as words do. |
+| 4:23.5 | A row goes one way. A grid goes both ways at once. |
+| 4:27.7 | Some columns have a set size. The rest share what is left. |
+| 4:32.5 | One thing can take several squares, and the others fill in around it. |
+| 4:37.7 | Or give each piece a name, and draw a little plan. |
+| 4:41.8 | If the box gets narrow, use another plan. |
+| 4:45.2 | The same pieces, now arranged for a phone. |
+| 4:49.5 | Not everyone stands in line. Some step out, and the rest close up. |
+| 4:54.2 | A badge is pinned to a corner of its button. |
+| 4:57.5 | A health bar is pinned to the window, and the page scrolls under it. |
+| 5:01.7 | And a tooltip is tied to its button. Where one goes, the other follows. |
+| 5:06.3 | No room above? Then it tries below. |
+| 5:09.7 | And nobody in line has to move for any of them. |
+| 5:15.1 | That is a lot of questions. So Ruin writes down the answers. |
+| 5:20.2 | Now one label changes. |
+| 5:22.2 | Its button is asked again. Then the row, and the page. |
+| 5:25.6 | Everyone else already has an answer, and nobody bothers them. |
+| 5:30.4 | And if the new word fits where the old one was, not even the row is asked. |
+| 5:35.3 | So on a page of thousands, a small change stays small. |
+| 5:40.6 | Step four. Paint: what to draw, and in what order. |
+| 5:46.6 | Paint works from back to front. |
+| 5:49.2 | Whoever is drawn last ends up on top. |
+| 5:52.5 | In this order, the tooltip gets covered. |
+| 5:55.5 | So it asks to go last. |
+| 5:59.5 | And now nothing covers it. |
+| 6:03.6 | Up close, a button is not one thing. |
+| 6:07.1 | It is four simple shapes. |
+| 6:09.6 | A shadow. |
+| 6:11.4 | A rectangle. |
+| 6:13.2 | A border. |
+| 6:15.0 | And a word. |
+| 6:16.8 | That list is all Ruin draws from. |
+| 6:20.3 | Step five. Mirror: a copy, kept up by its changes. |
+| 6:26.6 | The page works on one thread. |
+| 6:29.3 | Drawing has its own copy of the list, on another. |
+| 6:32.3 | When something changes, |
+| 6:34.2 | only the change makes the trip. |
+| 6:36.7 | And they match again. |
+| 6:39.6 | So what is in that little parcel? |
+| 6:42.2 | Which items on the list changed, and what they are now. |
+| 6:46.5 | If only the clock moved, the box is almost empty. |
+| 6:50.1 | Each one builds on the last, so they go in order, and none may be lost. |
+| 6:55.8 | If drawing falls behind, it opens what is waiting, and draws once. |
+| 7:00.3 | There are only two boxes. Empty ones go back, to be filled again. |
+| 7:05.0 | So the page can never get too far ahead. |
+| 7:09.4 | A page needs a thread to live on. Which one is up to the game. |
+| 7:13.5 | It can share the game’s own. That is simple, but they take turns. |
+| 7:19.0 | Or it can have a thread to itself, and then both work at once. |
+| 7:23.8 | Ruin’s own window has three: one listens, one keeps the page, one draws. |
+| 7:29.7 | A page can even move house. But only one thread may touch it at a time. |
+| 7:35.9 | Now for something big. Somebody opens the inventory. |
+| 7:39.8 | Hundreds of new things need a look, a size, and a place. |
+| 7:44.2 | That can take longer than one frame. |
+| 7:47.1 | If the page shares the game’s thread, the game has to wait. |
+| 7:51.2 | On its own thread, the game plays on, and draws the copy it has. |
+| 7:56.3 | Then the whole change lands at once. Never half a page. |
+| 8:00.6 | And pages can be kept apart, each with its own list, and its own copy. |
+| 8:05.6 | So while the big one is busy, the health bar keeps up. |
+| 8:10.2 | Step six. Draw: the color of every pixel. |
+| 8:16.3 | A screen is a grid of tiny squares. |
+| 8:19.6 | Each one asks: how much of me does the button cover? |
+| 8:23.8 | All of me? Then its color. |
+| 8:26.2 | None of me? Then I stay as I am. |
+| 8:29.0 | Half of me? Then half its color. |
+| 8:32.0 | And from far away, the edge is smooth. |
+| 8:36.2 | How does it know? It measures. |
+| 8:38.8 | By a side, that is the distance to the side. |
+| 8:42.3 | In a corner, it measures to the middle of the curve, |
+| 8:45.4 | and takes that from the radius. |
+| 8:48.6 | There is no picture of a button in there. |
+| 8:51.0 | Only sums, so it is sharp at any size. |
+| 8:54.7 | A full HD screen has two million pixels. |
+| 8:58.9 | A GPU works on thousands of them at once. |
+| 9:02.5 | And only where there is something to draw. |
+| 9:05.2 | So everything on the list gets a rectangle, |
+| 9:08.4 | and every letter gets one, too. |
+| 9:10.9 | Each one is a tiny record. |
+| 9:13.2 | A letter takes just 36 bytes. |
+| 9:16.8 | With that ruler, the rest comes easily. |
+| 9:19.8 | A border is a big box, minus a smaller one, |
+| 9:23.2 | and nobody visits the empty middle. |
+| 9:26.5 | A box’s soft shadow is that box, out of focus. |
+| 9:30.7 | To blur a picture, every pixel reads hundreds of others. |
+| 9:34.9 | But a box is simple, so there is a formula. |
+| 9:38.1 | Four samples are enough for each pixel, |
+| 9:41.2 | and the shadow comes out finished. |
+| 9:45.1 | A gradient is a strip of colors. |
+| 9:47.8 | Each pixel asks: how far along am I? |
+| 9:51.3 | Across, out from the middle, or around. One strip does for all. |
+| 9:56.9 | Some things are see-through. Then it matters what is behind them. |
+| 10:01.8 | Each pixel mixes the two: some of the new color, and some of the old. |
+| 10:06.8 | So the order matters, too. Red over blue is not the same as blue over red. |
+| 10:12.6 | Fade two at once, and where they cross, one shows through the other. |
+| 10:17.2 | If they should fade as one, Ruin draws them together first, and fades the result. |
+| 10:22.8 | That takes a little more work, so you have to ask for it. |
+| 10:27.3 | Pictures come in kinds, and each is kept its own way. |
+| 10:31.2 | Tiny plain ones share one sheet. |
+| 10:34.0 | A photo gets a place of its own. |
+| 10:37.2 | Ruin halves it, and halves it again, |
+| 10:39.8 | and sends only the size it needs. |
+| 10:43.4 | Game art often comes packed, |
+| 10:46.3 | with its smaller copies already made. |
+| 10:49.5 | It goes over still packed, in a quarter of the room. |
+| 10:54.0 | The GPU unpacks each square as it is read. |
+| 10:57.6 | A game’s live picture is never copied. |
+| 11:00.4 | Pixels read it in place, new every frame, |
+| 11:03.8 | from the smaller copy that fits, if it has them. |
+| 11:07.2 | And if it holds light, each pixel turns that into color. |
+| 11:11.3 | Whatever the kind, a pixel mixes the four nearest colors. |
+| 11:16.6 | Once nothing draws a picture, its room is given back. |
+| 11:19.8 | A few wait a while, in case they return. |
+| 11:24.7 | A letter is harder. It is all curves. |
+| 11:28.3 | Working those out in every pixel, every time, is slow. |
+| 11:32.8 | So Ruin does it once, for the size it needs, |
+| 11:35.9 | and keeps the little picture on a sheet. |
+| 11:39.3 | To write a word, each letter copies its picture, |
+| 11:43.6 | in whatever color the word is. |
+| 11:47.6 | A letter can also fall between two pixels, |
+| 11:50.7 | so there are up to four of each, a quarter apart. |
+| 11:54.8 | Now make that picture bigger. |
+| 11:57.4 | It turns soft. It only knows one size. |
+| 12:01.2 | So from 48 pixels up, a letter is kept another way. |
+| 12:05.4 | Every dot holds how far away the outline is, |
+| 12:09.1 | three times over, to keep the corners sharp. |
+| 12:12.2 | So any pixel can find the edge, |
+| 12:14.7 | and one little picture is sharp at any size, |
+| 12:17.9 | turned, tilted, or right up close. |
+| 12:23.0 | Icons and charts are curves, too. |
+| 12:26.3 | Small, an icon gets a picture, like a letter. |
+| 12:29.8 | Zoomed in, a picture would go soft again, |
+| 12:32.6 | so big, zoomed or changing shapes use their curves. |
+| 12:36.9 | Sorted into squares, so each pixel checks only a few. |
+| 12:41.0 | You can zoom in all the way. |
+| 12:44.8 | This list is longer than its window. |
+| 12:47.6 | So every row is told where its window is. |
+| 12:50.1 | A pixel works out the row, then the window, |
+| 12:53.2 | and multiplies the two. |
+| 12:56.9 | Frosted glass takes a copy of what is behind, |
+| 12:59.5 | blurs it across, and then down, |
+| 13:03.5 | and lays the pane on top. |
+| 13:08.8 | No GPU? The processor can draw it all. |
+| 13:12.7 | It has a few workers, not thousands, |
+| 13:15.6 | so each one takes a band of the screen, |
+| 13:18.5 | small enough to fit its quick, nearby memory. |
+| 13:22.1 | They do the sums only where there is an edge, |
+| 13:26.1 | and fill the rest of the row in one go. |
+| 13:30.0 | And what a solid box covers up |
+| 13:32.7 | is never drawn at all. The GPU skips it, too. |
+| 13:37.1 | And when a page scrolls? |
+| 13:39.5 | It slides over the pixels it already has, |
+| 13:43.0 | and draws only the new strip. |
+| 13:46.1 | Two ways to draw a button, |
+| 13:49.4 | but one list, and the same sums. |
+| 13:53.1 | So the two pictures match, |
+| 13:56.1 | on a gaming PC, or a tiny board with no GPU. |
+| 14:01.1 | The picture is finished. But it is not on the screen yet. |
+| 14:05.4 | Most screens change on a beat of their own: sixty times a second, or more. |
+| 14:10.2 | So a finished picture waits for the next beat. |
+| 14:13.3 | And if another is ready early, it waits in line behind it. |
+| 14:17.0 | All that waiting is part of the time between a click, and seeing it. |
+| 14:21.3 | So Ruin's window asks for a short line: two pictures, at most. |
+| 14:25.9 | In a game, the engine keeps the beat. |
+| 14:29.7 | That was one frame. Now, the next. |
+| 14:33.6 | Nothing has changed, so there is almost nothing to do. |
+| 14:37.4 | Touch one button… |
+| 14:39.5 | and Ruin works out that one again. |
+| 14:45.4 | Point at a button, and it can fade to a new color. Who works out all the shades in between? |
+| 14:51.8 | Not the page. It writes one note: from this color, to that one, |
+| 14:56.9 | starting now, for this long, along this curve. |
+| 15:00.5 | The GPU keeps the note. After that, each frame tells it only the time. |
+| 15:06.3 | That is four bytes. The rest, it works out by itself. |
+| 15:10.6 | Move away halfway, and it turns around, from the shade it has reached. |
+| 15:15.9 | That was the way out. Now, the way back. |
+| 15:22.1 | A mouse, a finger, a key, a gamepad. They all come in by the same door. |
+| 15:27.4 | A pointer is just a spot: so far across, so far down. |
+| 15:31.6 | Ruin goes from the front to the back, and asks: is it on you? |
+| 15:36.6 | The first to say yes has it. |
+| 15:39.8 | A finger is wide, so a near miss still finds the button. |
+| 15:44.2 | And if nobody says yes, the game can have it. |
+| 15:49.5 | A key has no spot, so it goes to whoever has the focus. |
+| 15:54.3 | Press an arrow, or push a stick, and the focus hops to the nearest that way. |
+| 16:00.1 | Go back the other way, and it returns to where it came from. |
+| 16:04.4 | And up to eight can play at one screen, each with a focus of their own. |
+| 16:10.7 | Down on Play, and up on Play: that is a click. |
+| 16:14.6 | Slide off before letting go, and it is not. |
+| 16:18.1 | By mouse, by key, or by gamepad, the news is the same: activated. |
+| 16:23.8 | The button is told first, then its parent, and on up the family. |
+| 16:28.8 | Anyone on the way can be listening. |
+| 16:31.6 | And it waits on a list, until the game is ready to read it. |
+| 16:37.9 | The game knows how much gold you have. The page only knows its name. |
+| 16:42.8 | Once, at the start, Ruin notes who reads which name. |
+| 16:46.9 | Buy a lamp, and the gold goes down. |
+| 16:49.7 | Only the ones that read it get a visit. |
+| 16:53.0 | If the answer is the same as before, nothing on the page changes. |
+| 16:57.2 | Change it ten times in one frame, and it is still one visit. |
+| 17:01.1 | It works backwards, too. Type a name, and the game has it. |
+| 17:05.6 | And off go the changes, through all six steps again. |
+| 17:12.5 | But what if the game and the page are on different threads? |
+| 17:16.9 | The game does not reach across. It sends a copy of its numbers. |
+| 17:21.7 | The page keeps that copy, and follows it. |
+| 17:24.7 | And the clicks come back the same way. |
+| 17:27.7 | So neither has to stop and wait. |
+| 17:32.7 | So, the whole way, once more. |
+| 17:34.8 | The document says what there is. |
+| 17:37.4 | Style says how it looks. |
+| 17:39.9 | Layout says where it goes. |
+| 17:42.5 | Paint says what to draw, and in what order. |
+| 17:45.0 | The mirror takes only what changed. |
+| 17:47.6 | And every pixel does its own small sum. |
+| 17:50.9 | And there it is: a button. |
+| 17:55.5 | And the same page goes almost anywhere: |
+| 17:58.1 | to desktops, browsers, phones, game engines… |
+| 18:01.7 | even a Game Boy Advance. |
+| 18:07.6 | Extraordinary. |
 
 ## Recording it
 
