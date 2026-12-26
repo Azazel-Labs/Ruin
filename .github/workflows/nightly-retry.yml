@@ -1,7 +1,7 @@
 name: Nightly retry
 
-# Runs the jobs of a Nightly again, once, when GitHub let them down rather than Ruin: no Mac was free within about 15
-# minutes, a runner went away, or one hung until its job's time ran out. A Nightly with a job that failed by itself is left
+# Runs the jobs of a Nightly again when GitHub let them down rather than Ruin: no Mac was free within about 15 minutes, a
+# runner went away, or one hung until its job's time ran out. The last two only once. A Nightly with a job that failed by itself is left
 # as it is (scripts/retry.py). For a release's own checks the Gauntlet does the same.
 
 on:
@@ -24,7 +24,7 @@ jobs:
   retry:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success')
+      github.event.workflow_run.conclusion != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

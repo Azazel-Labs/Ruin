@@ -108,8 +108,8 @@ class GitHub:
             if runs:
                 runs[0] = self.ended(runs[0])
             out[workflow] = verdict_of(runs)
-            # What GitHub dropped, for lack of a Mac say, runs again, once.
-            if out[workflow] == FAILED and workflow != MAIN[0] and runs[0]["run_attempt"] == 1 and retry.again(runs[0]["id"], self.look):
+            # What GitHub dropped, for lack of a Mac say, runs again.
+            if out[workflow] == FAILED and workflow != MAIN[0] and retry.again(runs[0]["id"], runs[0]["run_attempt"], self.look):
                 out[workflow] = RUNNING
         return out
 

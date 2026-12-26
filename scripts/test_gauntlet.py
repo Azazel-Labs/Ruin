@@ -1,7 +1,7 @@
 """Tests of scripts/gauntlet.py: a pretended GitHub, stepped through what happens to a release on its way."""
 import datetime, os, re, subprocess, tempfile, unittest, unittest.mock
 
-import gauntlet
+import gauntlet, retry
 from gauntlet import FAILED, MISSING, PASSED, RUNNING, step, together, verdict_of
 
 
@@ -319,12 +319,27 @@ class Runs(unittest.TestCase):
                 unittest.mock.patch("retry.again", return_value=dropped) as again:
             return repo.checks([workflow], "abc")[workflow], again.called
 
-    def test_what_github_dropped_runs_again_once(self):
+    def test_what_github_dropped_runs_again(self):
         failed = {"workflow_runs": [self.run_(conclusion="failure")]}
         self.assertEqual(self.checks(failed, dropped=True), (RUNNING, True))
         self.assertEqual(self.checks(failed), (FAILED, True))
-        self.assertEqual(self.checks({"workflow_runs": [self.run_(conclusion="failure", attempt=2)]}, dropped=True), (FAILED, False))
         self.assertEqual(self.checks(failed, workflow="ci.yml", dropped=True), (FAILED, False))
+
+    def test_a_job_that_got_no_machine_is_tried_longer_than_one_that_hung(self):
+        def again(attempt, *notes):
+            jobs = [{"id": i, "name": f"job {i}", "conclusion": "cancelled"} for i in range(len(notes))]
+            answer = lambda path: [{"jobs": jobs}] if path.startswith("actions/") else [[{"message": notes[int(path.split("/")[1])]}]]
+            with unittest.mock.patch("retry.api", answer), unittest.mock.patch("subprocess.run") as run, unittest.mock.patch("builtins.print"):
+                said = retry.again(7, attempt)
+            self.assertEqual(said, run.called)
+            return said
+
+        none = "The job was not acquired by Runner of type hosted even after multiple attempts"
+        hung = "The job has exceeded the maximum execution time of 45m0s"
+        self.assertTrue(again(1, none) and again(1, hung) and again(1, none, hung))
+        self.assertTrue(again(2, none) and again(retry.TRIES - 1, none, none))
+        self.assertFalse(again(2, hung) or again(2, none, hung) or again(retry.TRIES, none))
+        self.assertFalse(again(1, "Process completed with exit code 1.") or again(1, none, "Process completed with exit code 1."))
 
     def test_a_run_with_only_its_last_job_left_is_waited_for(self):
         going = self.run_("in_progress", None)
