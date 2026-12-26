@@ -66,6 +66,9 @@ const CUBIC_TOLERANCE_PX: f32 = 0.02;
 /// nothing ([`flat`]): no pixel's coverage reaches it, well under a level of 8-bit color.
 const FLAT_PX: f32 = 1.0 / 1024.0;
 
+/// The shortest line, in device pixels, a dash starts or ends with ([`dashed`]).
+const SHORTEST_PX: f32 = 1.0 / 64.0;
+
 // The header's stops (paths.wgsl reads them by these indices).
 /// Mode word and the program's length.
 const H_MODE: usize = 0;
@@ -103,6 +106,12 @@ pub const ENTRY_END_CAP: u32 = 4;
 pub const ENTRY_MITER: u32 = 8;
 /// A stroke's dot: a subpath of no length, capped round or square.
 pub const ENTRY_DOT: u32 = 9;
+/// A stroke's piece that joins the next one less than half the stroke's width from a flat end, which its round end
+/// there would stand out past: a copy of its points, with the points of its neighbors before and after as any
+/// piece's, and then the subpath's start and the point it comes from, and the subpath's end and the point before it.
+/// Each two are the same where the end isn't near; a piece that is the first, or the last, starts or ends there. A
+/// curve's is one more.
+pub const ENTRY_NEAR_END: u32 = 10;
 
 // A tile's second float: its entry count, whether it counts along a ray toward -x, and its winding number ahead.
 const TILE_LEFT: u32 = 1024;
@@ -563,14 +572,27 @@ pub fn even_scale(t: &Transform) -> Option<f32> {
 }
 
 /// `path`'s dashes, open lines (and closed ones where the first and last meet), in its own coordinates: flattened
-/// through `t` as a mask's stroke is, so it's dashed where the mask's is.
+/// through `t` as a mask's stroke is, so it's dashed where the mask's is. A dash that ends right after one of the
+/// curve's points, or starts right before one, leaves that point out: rounding alone would say which way the flat end
+/// of so short a line faces.
 fn dashed(path: &Path, t: &Transform, d: &vector::Dash) -> Path {
     let (mut lines, mut dashes) = (vector::Polylines::default(), vector::Polylines::default());
     vector::flatten(path, t, &vector::IDENTITY, &mut lines);
     vector::dash(&lines, d, &mut dashes);
     let mut segs = Vec::new();
+    let least = SHORTEST_PX / max_scale(t);
+    let mut points = Vec::new();
     for (line, closed) in dashes.iter() {
-        let Some((&first, rest)) = line.split_first() else {
+        points.clear();
+        points.extend_from_slice(line);
+        let short = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) < least;
+        while !closed && points.len() > 2 && short(points[0], points[1]) {
+            points.remove(1);
+        }
+        while !closed && points.len() > 2 && short(points[points.len() - 2], points[points.len() - 1]) {
+            points.remove(points.len() - 2);
+        }
+        let Some((&first, rest)) = points.split_first() else {
             continue;
         };
         segs.push(Seg::Move(first));

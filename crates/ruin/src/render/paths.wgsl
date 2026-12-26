@@ -22,6 +22,7 @@ const ENTRY_START_CAP: u32 = 2u;
 const ENTRY_END_CAP: u32 = 4u;
 const ENTRY_MITER: u32 = 8u;
 const ENTRY_DOT: u32 = 9u;
+const ENTRY_NEAR_END: u32 = 10u;
 const TILE_LEFT: u32 = 1024u;
 const TILE_BACKDROP: u32 = 2048u;
 const BACKDROP_BIAS: i32 = 4096;
@@ -581,8 +582,18 @@ fn stroke_segment(base: u32, p: vec2<f32>, e: u32, hw: f32, limit: f32, cap: u32
     if cd > 0.0 {
         cn = v / cd;
     }
-    let start_cap = (e & ENTRY_START_CAP) != 0u;
-    let end_cap = (e & ENTRY_END_CAP) != 0u;
+    var start_cap = (e & ENTRY_START_CAP) != 0u;
+    var end_cap = (e & ENTRY_END_CAP) != 0u;
+    let near_end = (e % ENTRY) >= ENTRY_NEAR_END;
+    // The subpath's ends, each with the point next to it.
+    var ends = vec4(0.0);
+    var next_to_ends = vec4(0.0);
+    if near_end {
+        ends = vec4(stop_pair(end + 2u), stop_pair(end + 4u));
+        next_to_ends = vec4(stop_pair(end + 3u), stop_pair(end + 5u));
+        start_cap = all(ends.xy == a);
+        end_cap = all(ends.zw == b);
+    }
     let plane_a = start_cap && cap != PATH_CAP_ROUND;
     let plane_b = end_cap && cap != PATH_CAP_ROUND;
     let ext_a = select(0.0, hw, start_cap && cap == PATH_CAP_SQUARE);
@@ -604,6 +615,33 @@ fn stroke_segment(base: u32, p: vec2<f32>, e: u32, hw: f32, limit: f32, cap: u32
     }
     if plane_b && path_dot(wb, wb) <= (hw + ext_b) * (hw + ext_b) && xb - ext_b > sd.d {
         sd = Sd(xb - ext_b, tb);
+    }
+    // Its round ends, where it joins others, reach past its own end only as far as a flat end near them.
+    if near_end && !start_cap && (t <= 0.0 || path_dot(wa, wa) <= hw * hw) {
+        let m = ends.xy - next_to_ends.xy;
+        if path_dot(m, m) > 0.0 {
+            let u = path_unit(m, chord);
+            var k = Sd(path_dot(p - ends.xy, u), u);
+            if k.d >= -xa {
+                k = Sd(-xa, -ta);
+            }
+            if k.d > sd.d {
+                sd = k;
+            }
+        }
+    }
+    if near_end && !end_cap && (t >= 1.0 || path_dot(wb, wb) <= hw * hw) {
+        let m = ends.zw - next_to_ends.zw;
+        if path_dot(m, m) > 0.0 {
+            let u = path_unit(m, chord);
+            var k = Sd(path_dot(p - ends.zw, u), u);
+            if k.d >= xb {
+                k = Sd(xb, tb);
+            }
+            if k.d > sd.d {
+                sd = k;
+            }
+        }
     }
     if !start_cap {
         let d0 = a - stop_pair(at - 1u);
@@ -712,7 +750,7 @@ fn stroke_coverage(base: u32, mode: u32, f: PathFrame, start: u32, count: u32, e
         }
         let e = path_entry(base, entries, start + k);
         var hit: Hit;
-        if (e % ENTRY) >= ENTRY_MITER {
+        if (e % ENTRY) == ENTRY_MITER || (e % ENTRY) == ENTRY_DOT {
             hit = stroke_point(base, f.p, e, hw, limit, cap, reach);
         } else {
             hit = stroke_segment(base, f.p, e, hw, limit, cap, join, reach);

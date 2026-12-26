@@ -1,6 +1,6 @@
 //! Strokes covered from their pieces: the union of each line's and curve's body (round where it meets the next,
 //! cut flat across for a bevel or a miter past its limit), each miter join's wedge, and caps at the ends of open
-//! subpaths. Where a stroke crosses itself it's covered once, so a translucent stroke doesn't darken there. A
+//! subpaths, which cut the round ends of the pieces near them too. Where a stroke crosses itself it's covered once, so a translucent stroke doesn't darken there. A
 //! stroke thinner than a pixel is covered as a band across it (paths.wgsl `stroke_coverage`).
 
 use super::*;
@@ -65,6 +65,10 @@ pub(super) fn layout(path: &Path, s: &vector::Stroke, unit: f32) -> Option<Layou
         }
         let mut at = first;
         let last = c.quads.len() - 1;
+        let near = match cap == CAP_BUTT && !c.closed {
+            true => near_ends(&c, hw),
+            false => [0, last],
+        };
         for (k, &quad) in c.quads.iter().enumerate() {
             let a = points[at - HEADER];
             let (ctrl, b) = match quad {
@@ -77,6 +81,16 @@ pub(super) fn layout(path: &Path, s: &vector::Stroke, unit: f32) -> Option<Layou
             }
             if !c.closed && k == last {
                 entry += ENTRY_END_CAP;
+            }
+            if !c.closed && ((k > 0 && k <= near[0]) || (k < last && k >= near[1])) {
+                entry = near_end(
+                    &mut points,
+                    first,
+                    c.points.len(),
+                    at,
+                    quad,
+                    [k <= near[0], k >= near[1]],
+                );
             }
             let box_ = [
                 a[0].min(b[0]).min(ctrl[0]),
@@ -116,6 +130,40 @@ pub(super) fn layout(path: &Path, s: &vector::Stroke, unit: f32) -> Option<Layou
         pieces,
         contours: Vec::new(),
     })
+}
+
+/// The last piece of an open subpath that starts less than `hw` from its start, with every piece before it, and the
+/// first that ends so near its end, with every one after it.
+fn near_ends(c: &Contour, hw: f32) -> [usize; 2] {
+    let last = c.quads.len() - 1;
+    let (start, end) = (c.points[0], c.last());
+    let is_near = |p: Point, q: Point| dot2(sub2(p, q), sub2(p, q)) < hw * hw;
+    let step = |k: usize| 1 + usize::from(c.quads[k]);
+    let (mut before, mut at) = (0, 0);
+    while before < last && is_near(c.points[at + step(before)], start) {
+        at += step(before);
+        before += 1;
+    }
+    let (mut after, mut at) = (last, c.points.len() - 1);
+    while after > 0 && is_near(c.points[at - step(after)], end) {
+        at -= step(after);
+        after -= 1;
+    }
+    [before, after]
+}
+
+/// The entry of a piece near a flat end ([`ENTRY_NEAR_END`]), its points copied from those at `at`, of the subpath
+/// whose `n` points start at `first`: near its start, its end or both.
+fn near_end(points: &mut Vec<Point>, first: usize, n: usize, at: usize, quad: bool, near: [bool; 2]) -> u32 {
+    let (first, at) = (first - HEADER, at - HEADER);
+    let (last, end) = (first + n - 1, at + 1 + usize::from(quad));
+    points.push(points[at.saturating_sub(1).max(first)]);
+    let copy = HEADER + points.len();
+    points.extend_from_within(at..=end);
+    points.push(points[(end + 1).min(last)]);
+    points.extend([points[first], points[first + usize::from(near[0])]]);
+    points.extend([points[last], points[last - usize::from(near[1])]]);
+    copy as u32 * ENTRY + ENTRY_NEAR_END + u32::from(quad) * ENTRY_QUAD
 }
 
 #[inline]
@@ -291,8 +339,16 @@ fn segment(prog: &[[f32; 2]], p: Point, e: u32, st: &Style, reach: f32) -> Optio
         true => [v[0] / cd, v[1] / cd],
         false => perp(unit(tangent).unwrap_or(chord)),
     };
-    let start_cap = e & ENTRY_START_CAP != 0;
-    let end_cap = e & ENTRY_END_CAP != 0;
+    let mut start_cap = e & ENTRY_START_CAP != 0;
+    let mut end_cap = e & ENTRY_END_CAP != 0;
+    let near_end = e % ENTRY >= ENTRY_NEAR_END;
+    // The subpath's ends, each with the point next to it.
+    let mut ends = [[0.0; 2]; 4];
+    if near_end {
+        ends = [prog[end + 2], prog[end + 3], prog[end + 4], prog[end + 5]];
+        start_cap = ends[0] == a;
+        end_cap = ends[2] == b;
+    }
     let plane_a = start_cap && st.cap != CAP_ROUND;
     let plane_b = end_cap && st.cap != CAP_ROUND;
     let ext_a = if start_cap && st.cap == CAP_SQUARE { st.hw } else { 0.0 };
@@ -321,6 +377,31 @@ fn segment(prog: &[[f32; 2]], p: Point, e: u32, st: &Style, reach: f32) -> Optio
     }
     if plane_b && dot2(wb, wb) <= (st.hw + ext_b) * (st.hw + ext_b) {
         cut(xb - ext_b, tb);
+    }
+    // Its round ends, where it joins others, reach past its own end only as far as a flat end near them.
+    if near_end
+        && !start_cap
+        && (t <= 0.0 || dot2(wa, wa) <= st.hw * st.hw)
+        && let Some(m) = unit(sub2(ends[0], ends[1]))
+    {
+        let k = dot2(sub2(p, ends[0]), m);
+        if k < -xa {
+            cut(k, m);
+        } else {
+            cut(-xa, [-ta[0], -ta[1]]);
+        }
+    }
+    if near_end
+        && !end_cap
+        && (t >= 1.0 || dot2(wb, wb) <= st.hw * st.hw)
+        && let Some(m) = unit(sub2(ends[2], ends[3]))
+    {
+        let k = dot2(sub2(p, ends[2]), m);
+        if k < xb {
+            cut(k, m);
+        } else {
+            cut(xb, tb);
+        }
     }
     if !start_cap
         && let Some(d0) = unit(sub2(a, prog[at - 1]))
@@ -380,7 +461,7 @@ pub(super) fn coverage(prog: &[[f32; 2]], f: &Frame, count: usize, entry: impl F
     let mut line_hw = 0.0;
     for k in 0..count.min(MAX_TILE_ENTRIES) {
         let e = entry(k);
-        let hit = match e % ENTRY >= ENTRY_MITER {
+        let hit = match e % ENTRY == ENTRY_MITER || e % ENTRY == ENTRY_DOT {
             true => point_piece(prog, f.p, e, &st, reach),
             false => segment(prog, f.p, e, &st, reach),
         };

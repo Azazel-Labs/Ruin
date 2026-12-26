@@ -59,8 +59,8 @@ fn covered(path: &Path, style: &PathStyle, t: &Transform, w: usize, h: usize, ma
     out
 }
 
-/// The polygons `style` fills: a fill's subpaths, or a stroke's outlines, in the path's units.
-fn outline(path: &Path, style: &PathStyle) -> (Polylines, FillRule) {
+/// The polygons `style` fills, drawn through `t`: a fill's subpaths, or a stroke's outlines, in the path's units.
+fn outline(path: &Path, style: &PathStyle, t: &Transform) -> (Polylines, FillRule) {
     let fine = [16.0, 0.0, 0.0, 16.0, 0.0, 0.0];
     let mut lines = Polylines::default();
     match style {
@@ -69,7 +69,8 @@ fn outline(path: &Path, style: &PathStyle) -> (Polylines, FillRule) {
             (lines, *rule)
         }
         PathStyle::Stroke(s) => {
-            flatten(path, &fine, &vector::IDENTITY, &mut lines);
+            let dashes = s.dash.as_ref().map(|d| dashed(path, t, d));
+            flatten(dashes.as_ref().unwrap_or(path), &fine, &vector::IDENTITY, &mut lines);
             let mut polys = Polylines::default();
             vector::stroke(&lines, s, 16.0, &mut polys);
             for i in 0..polys.len() {
@@ -94,7 +95,7 @@ fn check_made(name: &str, d: &str, style: PathStyle, t: Transform, size: usize, 
     let (path, ok) = parse_path_data(d);
     assert!(ok, "{name}: path data");
     let got = covered(&path, &style, &t, size, size, made);
-    let (polys, rule) = outline(&path, &style);
+    let (polys, rule) = outline(&path, &style, &t);
     let want = supersampled(&polys, rule, &t, size, size);
     let (mut sum, mut worst, mut at) = (0.0, 0.0f32, 0);
     for (i, (g, w)) in got.iter().zip(&want).enumerate() {
@@ -309,6 +310,63 @@ fn strokes_cover_as_supersampling_does() {
         0.006,
         0.3,
     );
+}
+
+/// A flat end stays flat however short the piece at it is: a dash along a curve is short lines, and the round ends they
+/// join with would stand out past it. So would the end of a path's long line before a short last one.
+#[test]
+fn flat_ends_are_flat_after_a_short_piece() {
+    let s = |width: f32, join, dash: &[f32]| {
+        PathStyle::Stroke(Stroke {
+            width,
+            cap: LineCap::Butt,
+            join,
+            miter_limit: 4.0,
+            dash: vector::Dash::new(dash, 0.0).map(std::sync::Arc::new),
+        })
+    };
+    let id = vector::IDENTITY;
+    let (miter, round, bevel) = (LineJoin::Miter, LineJoin::Round, LineJoin::Bevel);
+    let ring = "M56 32A24 24 0 0 1 8 32A24 24 0 0 1 56 32Z";
+    for (dash, join) in [
+        ([17.0, 11.0], miter),
+        ([13.0, 9.0], round),
+        ([7.3, 5.1], bevel),
+        ([3.0, 4.0], miter),
+    ] {
+        check(
+            &format!("ring {dash:?}"),
+            ring,
+            s(8.0, join, &dash),
+            id,
+            64,
+            0.006,
+            0.35,
+        );
+    }
+    let wave = "M6 40C20 -10 34 80 58 20";
+    check("wave", wave, s(8.0, miter, &[13.0, 8.0]), id, 64, 0.006, 0.35);
+    let zoomed = [2.0, 0.0, 0.0, 2.0, 0.0, 0.0];
+    check(
+        "wave zoomed",
+        wave,
+        s(8.0, miter, &[13.0, 8.0]),
+        zoomed,
+        128,
+        0.006,
+        0.35,
+    );
+    for (name, d) in [
+        ("a short end", "M8 20H40L42 21"),
+        ("a short start", "M24 21L22 20H56"),
+        ("short pieces", "M10 20L12 20.5L14 21.5L15 22.5"),
+        ("a corner by the end", "M12 50V14H15"),
+        ("a corner by the start", "M12 47H15V14"),
+    ] {
+        for join in [miter, round, bevel] {
+            check(&format!("{name} {join:?}"), d, s(12.0, join, &[]), id, 64, 0.006, 0.35);
+        }
+    }
 }
 
 #[test]

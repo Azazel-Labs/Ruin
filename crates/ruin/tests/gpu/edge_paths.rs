@@ -368,6 +368,30 @@ fn a_charts_line_changes_with_no_masks() {
     assert!(patched >= 5, "{patched} ticks patched");
 }
 
+/// Dashes along big curves, thin enough to be covered from their edges: their flat ends are flat, on the GPU as on the
+/// CPU, where the short lines a dash is made of would round them. Each kind of end and join, and a dash shorter than
+/// its line is wide.
+#[test]
+fn dashes_along_curves_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let line = |d: &str, more: &str| format!(r##"<path d="{d}" fill="none" stroke="#06c" {more}/>"##);
+    let ring = "M440 170A200 140 0 0 1 40 170A200 140 0 0 1 440 170Z";
+    let html = format!(
+        r##"<html><body style="margin: 0; background: #fff"><svg width="480" height="340">{}{}{}</svg></body></html>"##,
+        line(ring, r#"stroke-width="10" stroke-dasharray="26 16""#),
+        line(
+            "M60 20C200 330 280 -60 420 310",
+            r#"stroke-width="12" stroke-dasharray="5 23" stroke-linejoin="round""#
+        ),
+        line(
+            "M70 300C180 20 330 20 400 300",
+            r#"stroke-width="9" stroke-dasharray="21 25" stroke-linecap="square" stroke-linejoin="bevel""#
+        ),
+    );
+    let (paths, masks) = draw("edge-paths-dashes", &html, &mut gpu, &[1.0, 1.5, 2.0]);
+    assert!(paths >= 3 && masks == 0, "all from their edges: {paths}, {masks}");
+}
+
 /// A Lottie animation's shapes, zoomed and ticked with patches, rewrite their programs where they were: no mask
 /// goes in the atlas, and each tick draws what the CPU, and a fresh build, draw.
 #[test]
