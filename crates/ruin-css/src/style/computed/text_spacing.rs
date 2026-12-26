@@ -15,12 +15,14 @@ pub enum OverflowWrap {
 }
 
 /// Where words break (CSS `word-break`): between them (`Normal`), at any cluster to fill each line (`BreakAll`), or
-/// as `overflow-wrap: anywhere` has it (`BreakWord`). `keep-all` reads as `Normal`.
+/// as `overflow-wrap: anywhere` has it (`BreakWord`). `KeepAll` keeps runs of Chinese, Japanese and Korean whole too,
+/// so that Korean breaks at its spaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WordBreak {
     Normal,
     BreakAll,
     BreakWord,
+    KeepAll,
 }
 
 /// `white-space`, as its longhands `white-space-collapse` and `text-wrap-mode` set it (both inherited).
@@ -116,13 +118,18 @@ pub enum Hyphens {
     Auto,
 }
 
-/// `line-break`: how strictly lines break. Only `anywhere` breaks differently from `auto`.
+/// `line-break`: how strictly lines break around Chinese and Japanese punctuation, small kana and the like.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineBreak {
+    /// As `strict`.
     #[default]
     Auto,
+    /// For short lines, as in newspapers: a line may start with a small kana, an iteration mark or an ellipsis, and in
+    /// Chinese and Japanese with `！`, `？`, `・` and others.
     Loose,
+    /// In Chinese and Japanese a line may start with a wave dash or a double hyphen, too.
     Normal,
+    /// By Unicode's rules.
     Strict,
     /// Between any two characters, which counts for min-content sizing.
     Anywhere,
@@ -155,6 +162,8 @@ pub struct TextSpacing {
     /// for `auto`). Only automatic hyphenation heeds it, which Ruin doesn't do.
     pub hyphenate_limit_chars: [Option<u16>; 3],
     pub line_break: LineBreak,
+    /// Whether the text is Chinese or Japanese, by the nearest `lang`: not a property, but `line-break` asks.
+    pub chinese_or_japanese: bool,
 }
 
 impl Default for TextSpacing {
@@ -171,6 +180,7 @@ impl Default for TextSpacing {
             hyphenate_character: None,
             hyphenate_limit_chars: [None; 3],
             line_break: LineBreak::Auto,
+            chinese_or_japanese: false,
         }
     }
 }
