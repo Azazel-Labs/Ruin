@@ -17,6 +17,9 @@ pub enum Spacing {
     HyphenateCharacter(Option<char>),
     HyphenateLimitChars([Option<u16>; 3]),
     LineBreak(LineBreak),
+    /// Whether the text is Chinese or Japanese, which the user agent sheet says by `lang`, as values of `line-break`
+    /// no other sheet can write.
+    ChineseOrJapanese(bool),
 }
 
 /// `tab-size` as declared: a number of spaces, or a length resolved where it's declared.
@@ -38,7 +41,7 @@ impl Spacing {
             Spacing::Hyphens(_) => "hyphens",
             Spacing::HyphenateCharacter(_) => "hyphenate-character",
             Spacing::HyphenateLimitChars(_) => "hyphenate-limit-chars",
-            Spacing::LineBreak(_) => "line-break",
+            Spacing::LineBreak(_) | Spacing::ChineseOrJapanese(_) => "line-break",
         }
     }
 
@@ -66,6 +69,7 @@ impl Spacing {
             Spacing::HyphenateCharacter(v) => t.hyphenate_character = v,
             Spacing::HyphenateLimitChars(v) => t.hyphenate_limit_chars = v,
             Spacing::LineBreak(v) => t.line_break = v,
+            Spacing::ChineseOrJapanese(v) => t.chinese_or_japanese = v,
         });
     }
 }
@@ -288,6 +292,10 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 "normal" => LineBreak::Normal,
                 "strict" => LineBreak::Strict,
                 "anywhere" => LineBreak::Anywhere,
+                k @ ("-ruin-chinese-or-japanese" | "-ruin-other-language") if color_adjust::in_user_agent() => {
+                    spacing(out, Spacing::ChineseOrJapanese(k == "-ruin-chinese-or-japanese"));
+                    return Ok(());
+                }
                 _ => return Err(None),
             };
             spacing(out, Spacing::LineBreak(v));

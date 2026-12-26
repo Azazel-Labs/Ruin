@@ -573,7 +573,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("hyphens", "text", "none | manual | auto"),
     inh("hyphenate-character", "text", "auto | <string>"),
     inh("hyphenate-limit-chars", "text", "[ auto | <integer [1,∞]> ]{1,3}"),
-    // `loose`, `normal` and `strict` break as `auto` does.
     inh("line-break", "text", "auto | loose | normal | strict | anywhere"),
     inh("overflow-wrap", "text", "normal | break-word | anywhere"),
     inh("word-wrap", "text", "normal | break-word | anywhere"),

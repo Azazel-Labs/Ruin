@@ -70,8 +70,26 @@ pub(crate) fn wrap_style(style: &ComputedStyle) -> crate::text::WrapStyle {
 /// How the text of an element with `style` is spaced and hyphenated: its tab size is kept for the runs of its
 /// tabs (see [`InlineBuilder::finish_into`]).
 pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
+    use crate::text::{LineBreaking, Strictness, WordBreaking};
     let spacing = style.text_spacing();
     crate::text::RunSpacing {
+        breaking: LineBreaking {
+            strictness: match spacing.line_break {
+                LineBreak::Loose => Strictness::Loose,
+                LineBreak::Normal => Strictness::Normal,
+                // `anywhere` breaks words, too (see [`Words`]).
+                LineBreak::Auto | LineBreak::Strict | LineBreak::Anywhere => Strictness::Strict,
+            },
+            words: match style.word_break {
+                WordBreak::Normal | WordBreak::BreakWord => WordBreaking::Normal,
+                WordBreak::KeepAll => WordBreaking::KeepAll,
+                WordBreak::BreakAll => WordBreaking::BreakAll,
+            },
+            // Only where it's asked for, so that text in any language is shaped once.
+            chinese_or_japanese: spacing.chinese_or_japanese
+                && matches!(spacing.line_break, LineBreak::Loose | LineBreak::Normal),
+        }
+        .into(),
         word: spacing.word_spacing,
         tab: Some(match spacing.tab_size {
             TabSize::Spaces(n) => crate::text::TabSize::Spaces(n),

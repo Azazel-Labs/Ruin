@@ -1513,15 +1513,6 @@
     {
       "kind": "property",
       "names": [
-        "line-break"
-      ],
-      "status": "subset",
-      "note": "anywhere breaks between any two characters; loose, normal and strict break as auto does.",
-      "evidence": "crates/ruin-layout/src/layout/leaf.rs"
-    },
-    {
-      "kind": "property",
-      "names": [
         "text-align-last"
       ],
       "status": "subset",
@@ -1555,7 +1546,7 @@
     "display": "Block and inline list-item / flow-root combinations are implemented locally under validation. No contents or table layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
     "position": "sticky is missing.",
     "white-space": "A shorthand of white-space-collapse and text-wrap-mode. pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Preserved tabs reach tab-size stops. Conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
-    "word-break": "keep-all aliases normal.",
+    "word-break": "auto-phrase and manual aren't read.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "3D transforms draw through a projection. transform-style: preserve-3d keeps children in one 3D space, drawn back to front and cut where they cross (the cuts aren't antialiased); overflow: clip flattens as other clipping overflow does.",
     "text-fit": "grow and shrink with consistent, per-line and per-line-all, and a percentage limit, as the CSS Text 5 draft has them, plus Ruin's own box (see additions). Inline boxes keep their size; fixed letter-spacing scales with the text; floats turn it off. A limit out of range is a warning rather than no limit.",
@@ -1690,7 +1681,7 @@
     },
     {
       "name": "Word breaking",
-      "note": "word-break: keep-all currently behaves like normal.",
+      "note": "word-break: auto-phrase and manual aren't read, and Thai, Lao, Khmer and Burmese break only at spaces, for want of dictionaries.",
       "evidence": "crates/ruin-css/src/style/props/parse.rs"
     },
     {

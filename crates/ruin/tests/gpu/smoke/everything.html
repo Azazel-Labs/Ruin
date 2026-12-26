@@ -352,6 +352,10 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #ts-balance p { width: 100px; text-wrap: balance; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; }
 #ts-hyphen p { width: 60px; font-size: 13px; }
 #ts-hyphen p + p { hyphens: none; }
+#ts-keep p { width: 1px; }
+#ts-keep p + p { word-break: keep-all; }
+#ts-loose p { width: 1px; }
+#ts-loose p + p { line-break: loose; }
 #ts-nowrap p { width: 80px; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; } #ts-nowrap b { white-space: nowrap; }
 #ts-discard p { white-space-collapse: discard; background: linear-gradient(#f00, #f00) 30px 0 / 4px 20px no-repeat; }
 </style>
@@ -361,6 +365,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t ts" id="ts-justify"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="70 0"></span> <span class="k" data-at="0 20"></span></p></div>
 <div class="t ts" id="ts-balance"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="0 20"></span> <span class="k"></span></p></div>
 <div class="t ts" id="ts-hyphen"><p data-size="60 40" data-ink>extra&shy;ordinary</p><p data-size="60 20">extra&shy;ordinary</p></div>
+<div class="t ts" id="ts-keep"><p data-size="1 80">한국 문장</p><p data-size="1 40">한국 문장</p></div>
+<div class="t ts" id="ts-loose" lang="ja"><p data-size="1 40">字々字</p><p data-size="1 60">字々字</p></div>
 <div class="t ts" id="ts-nowrap"><p data-size="80 40"><span class="k"></span> <b><span class="k"></span> <span class="k"></span></b></p></div>
 <div class="t ts" id="ts-last-break"><p data-size="112 20"><span class="k"></span><br></p></div>
 <div class="t ts" id="ts-discard"><p><span class="k"></span> <span class="k" data-at="30 0"></span></p></div>

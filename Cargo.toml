@@ -45,7 +45,7 @@ rayon-core = "1.13"
 unicode-segmentation = "1.13"
 # The app API for other languages (ruin-app), and nothing else: it's under the MPL-2.0 (see deny.toml).
 uniffi = "0.33"
-glyphux-gpu = { version ="0.17.0", default-features = false, features = ["shaping"] }
+glyphux-gpu = { version ="0.18.0", default-features = false, features = ["shaping"] }
 png = "0.18"
 gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"

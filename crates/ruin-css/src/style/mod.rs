@@ -52,6 +52,8 @@ pub const USER_AGENT_CSS: &str = r#"
 head, title, meta, link, style, script, [hidden] { display: none }
 [dir="rtl"] { direction: rtl }
 [dir="ltr"] { direction: ltr }
+[lang] { line-break: -ruin-other-language }
+[lang|="ja" i], [lang|="zh" i], [lang|="yue" i] { line-break: -ruin-chinese-or-japanese }
 :dragging { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form,
 address, blockquote, figure, figcaption, dl, dt, dd,

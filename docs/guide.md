@@ -716,7 +716,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and
   `text-align-last` aligns the last line and those before a forced break. A line broken at a soft hyphen
   (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`;
-  `line-break: anywhere` breaks between any two characters. These count toward a box's min- and max-content
+  `line-break: anywhere` breaks between any two characters. Chinese and Japanese text breaks between characters as
+  strictly as `line-break` says (`strict`, `normal`, or `loose` for narrow columns; put `lang="ja"` or `lang="zh"` on
+  it), and `word-break: keep-all` breaks Korean at its spaces only. These count toward a box's min- and max-content
   widths; see the design for what they leave out.
   Inline elements' padding, borders and margins (room in the line before and after
   their text, sliced where lines break), and `text-decoration`

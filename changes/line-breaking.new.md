@@ -1,0 +1,1 @@
+`word-break: keep-all` keeps Korean words whole, breaking lines at spaces only, and `line-break: strict`, `normal` and `loose` say how strictly Chinese and Japanese lines break around punctuation and small kana (`lang="ja"` or `lang="zh"` on the text lets more start a line). Both can change within a paragraph, as can `word-break: break-all`.

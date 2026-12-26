@@ -208,7 +208,7 @@ pub(crate) struct Words {
     /// Where a word too wide for its line breaks, as the lines are broken.
     pub(crate) breaks: crate::text::BreakWords,
     /// Whether its min-content width is its widest cluster rather than its widest word: when its words may break
-    /// anywhere (`overflow-wrap: anywhere`, `word-break: break-all` or `break-word`).
+    /// anywhere (`overflow-wrap: anywhere`, `word-break: break-word` or `line-break: anywhere`).
     pub(crate) clusters: bool,
 }
 
@@ -217,7 +217,6 @@ impl Words {
         use crate::text::BreakWords;
         let (breaks, clusters) = match (style.word_break, style.overflow_wrap) {
             _ if style.text_spacing().line_break == LineBreak::Anywhere => (BreakWords::Anywhere, true),
-            (WordBreak::BreakAll, _) => (BreakWords::Letters, true),
             (WordBreak::BreakWord, _) | (_, OverflowWrap::Anywhere) => (BreakWords::Overflowing, true),
             (_, OverflowWrap::BreakWord) => (BreakWords::Overflowing, false),
             _ => (BreakWords::Never, false),
@@ -623,19 +622,20 @@ impl Leaf {
             .all(|r| r.spaces == crate::text::SpaceHandling::Hang && !r.spacing.nowrap)
             // A line broken at a soft hyphen is as wide as its hyphen makes it.
             && !self.content.text.contains('\u{ad}')
+            && (self.words.clusters || crate::text::breaks_as_one(&self.content.runs))
             && self.fitting(engine, None).is_some()
             && let Some(Some((_, p))) = &self.unwrapped
         {
             let text = &self.content.text;
             let w = if self.words.clusters {
-                crate::text::widest_cluster(text, p)
-            } else if text.contains(crate::text::WORD_BREAKS) {
-                crate::text::widest_word(text, p)
+                Some(crate::text::widest_cluster(text, p))
             } else {
-                p.content_width
+                crate::text::widest_word(text, &self.content.runs, p)
             };
-            self.min_content = Some(w);
-            return w;
+            if let Some(w) = w {
+                self.min_content = Some(w);
+                return w;
+            }
         }
         self.cached = true;
         let w = min_content_width(engine, &self.content, self.metrics, self.words, self.base_rtl);

@@ -45,7 +45,10 @@ pub use field::{
     merged_outline, outline_field, stroke_field,
 };
 pub use glyphs::{ColorArt, ColorPicture, GlyphFont, GlyphSource, Glyphs};
-pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandling, VerticalAlign};
+pub use glyphux_gpu::paragraph::{
+    BreakWords, INLINE_BOX, InlineBox, LineBreaking, SpaceHandling, Strictness, VerticalAlign, WordBreaking,
+    line_breaks,
+};
 pub use ink::{Crossings, crossings};
 #[cfg(feature = "math")]
 pub(crate) use math::{MathConstants, MathShape};
@@ -410,7 +413,7 @@ impl Line {
 mod distribute;
 mod spacing;
 pub use distribute::{Justify, JustifyBy, LineAlign, align_paragraph, distribute};
-pub use spacing::{RunSpacing, TabSize, WrapStyle};
+pub use spacing::{Breaking, RunSpacing, TabSize, WrapStyle};
 
 /// Laid out text, its lines aligned in the width it was laid out in (or the widest line's).
 #[derive(Clone, Debug, Default)]
@@ -794,6 +797,7 @@ impl SharedFonts<'_> {
             edges: run.edges,
             spaces: run.spaces,
             nowrap: false,
+            breaking: LineBreaking::default(),
             line_height,
             line_box: Some(line_box(font, run.size, line_height)),
         }];
@@ -868,7 +872,6 @@ pub struct TextEngine {
     scratch: Paragraph,
     /// What [`TextEngine::layout_around`] sets lines beside while it lays out.
     bands: Vec<Band>,
-    words: String,
     /// Recent [`TextEngine::choose`] calls and what they chose, the newest last: elements styled alike ask with
     /// the same family list.
     chosen: Vec<Chosen>,
@@ -1182,35 +1185,53 @@ fn fit_slack(width: f32) -> f32 {
     1e-3 + width * 1e-6
 }
 
-/// The characters words break at when text is set at its min-content width: spaces, tabs and zero-width spaces.
-pub const WORD_BREAKS: [char; 3] = [' ', '\t', '\u{200b}'];
+/// Whether [`widest_word`] can tell the min-content width of text in `runs`: they break into lines alike, with no
+/// edges between them.
+pub fn breaks_as_one(runs: &[TextRun]) -> bool {
+    let breaking = runs.first().map(|r| r.spacing.breaking);
+    runs.iter()
+        .all(|r| Some(r.spacing.breaking) == breaking && r.edges == [0.0; 2])
+}
 
-/// The widest run of glyphs between breakable spaces (see [`WORD_BREAKS`]) on any line of `p`, laid out unwrapped
-/// from `text`: its widest word, as wide as the line breaking measures it, which is its min-content width.
-pub fn widest_word(text: &str, p: &Paragraph) -> f32 {
+/// The widest run of glyphs between places a line may break, on any line of `p`: `text` in `runs`, laid out
+/// unwrapped. Its widest word, as wide as the line breaking measures it, less the spaces it ends with, which is its
+/// min-content width when the runs [break alike](breaks_as_one). None for text partly from right to left, whose words
+/// aren't in order.
+pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
+    let breaking = runs.first().map(|r| r.spacing.breaking).unwrap_or_default();
+    let mut breaks = line_breaks(text, breaking.into()).peekable();
+    // One word: it's as wide as the whole text.
+    if breaks.peek().is_none_or(|&(at, _)| at == text.len()) {
+        return Some(p.content_width);
+    }
     let bytes = text.as_bytes();
     let mut widest = 0.0f32;
+    let mut last = 0;
     for line in &p.lines {
-        // The first word starts where the line does: after an indent or an inline element's start edge.
-        let mut word = p.glyphs.get(line.glyphs.start).map_or(0.0, |g| (g.x - line.x).max(0.0));
+        // The word up to its last character that isn't a space, and the spaces since.
+        let (mut word, mut spaces) = (0.0, 0.0);
         for g in &p.glyphs[line.glyphs.clone()] {
-            // A zero-width space is E2 80 8B in UTF-8.
             let at = g.cluster as usize;
-            let space = match bytes.get(at) {
-                Some(b' ' | b'\t') => true,
-                Some(0xe2) => bytes[at..].starts_with(&[0xe2, 0x80, 0x8b]),
-                _ => false,
-            };
-            if space {
-                widest = widest.max(word);
-                word = 0.0;
+            if at < last {
+                return None;
+            }
+            last = at;
+            while let Some((b, letters)) = breaks.next_if(|&(b, _)| b <= at) {
+                if b == at || !letters {
+                    widest = widest.max(word);
+                    (word, spaces) = (0.0, 0.0);
+                }
+            }
+            if matches!(bytes.get(at), Some(b' ' | b'\t')) {
+                spaces += g.advance;
             } else {
-                word += g.advance;
+                word += spaces + g.advance;
+                spaces = 0.0;
             }
         }
         widest = widest.max(word);
     }
-    widest
+    Some(widest)
 }
 
 /// The widest cluster (a character with its marks, or a ligature) on any line of `p`, laid out unwrapped from
@@ -1274,7 +1295,6 @@ impl TextEngine {
             paragraphs: Vec::new(),
             scratch: Paragraph::default(),
             bands: Vec::new(),
-            words: String::new(),
             system_fonts: false,
             looked_up: FastMap::default(),
             added_fallbacks: Vec::new(),

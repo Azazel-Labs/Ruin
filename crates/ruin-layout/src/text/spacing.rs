@@ -23,6 +23,46 @@ pub struct RunSpacing {
     /// On the last run: a line break that ends the text ends its line, with no empty line after it, as in a block of
     /// CSS. Otherwise there's one, where a text field's caret goes.
     pub ends_at_break: bool,
+    /// Where lines may break in it (CSS `line-break` and `word-break`).
+    pub breaking: Breaking,
+}
+
+/// A [`LineBreaking`] in one byte, as every run laid out is kept with one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Breaking(u8);
+
+impl From<LineBreaking> for Breaking {
+    fn from(b: LineBreaking) -> Breaking {
+        let strictness = match b.strictness {
+            Strictness::Strict => 0,
+            Strictness::Normal => 1,
+            Strictness::Loose => 2,
+        };
+        let words = match b.words {
+            WordBreaking::Normal => 0,
+            WordBreaking::KeepAll => 1,
+            WordBreaking::BreakAll => 2,
+        };
+        Breaking(strictness | words << 2 | u8::from(b.chinese_or_japanese) << 4)
+    }
+}
+
+impl From<Breaking> for LineBreaking {
+    fn from(b: Breaking) -> LineBreaking {
+        LineBreaking {
+            strictness: match b.0 & 3 {
+                0 => Strictness::Strict,
+                1 => Strictness::Normal,
+                _ => Strictness::Loose,
+            },
+            words: match b.0 >> 2 & 3 {
+                0 => WordBreaking::Normal,
+                1 => WordBreaking::KeepAll,
+                _ => WordBreaking::BreakAll,
+            },
+            chinese_or_japanese: b.0 >> 4 != 0,
+        }
+    }
 }
 
 /// How far apart tab stops are.
@@ -51,7 +91,7 @@ pub(crate) const BALANCED_LINES: usize = 10;
 
 impl RunSpacing {
     pub(crate) fn hash_into(&self, h: &mut impl Hasher) {
-        (self.nowrap, self.ends_at_break).hash(h);
+        (self.nowrap, self.ends_at_break, self.breaking).hash(h);
         self.word.to_bits().hash(h);
         match self.tab {
             None => 0u8.hash(h),

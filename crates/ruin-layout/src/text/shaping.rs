@@ -501,6 +501,7 @@ impl TextEngine {
                 edges: r.edges,
                 spaces: r.spaces,
                 nowrap: r.spacing.nowrap,
+                breaking: r.spacing.breaking.into(),
                 line_height,
                 line_box: self
                     .fonts
@@ -837,58 +838,25 @@ impl TextEngine {
         if !entry.min_content.is_nan() {
             return entry.min_content;
         }
-        // Preserved spaces count toward intrinsic width. Ask the same line breaker at zero width,
-        // without emergency word breaks: every legal segment overflows intact. This also handles
-        // mixed spans and RTL without replacing characters or losing preserved space advances.
-        // So do the hyphens lines broken at soft hyphens end with.
         let hyphens = text.contains('\u{ad}') && runs.iter().any(|r| r.spacing.hyphen.is_some());
-        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap) {
-            let params = ParagraphParams {
-                width: Some(0.0),
-                wrap: true,
-                break_words: BreakWords::Never,
-                align: TextAlign::Left,
-                metrics,
-                base_rtl,
-                max_lines: None,
-                fit: None,
-                wrap_style: Default::default(),
-            };
-            let mut p = std::mem::take(&mut self.scratch);
-            self.layout_uncached_into(text, runs, &params, &mut p);
-            let width = p.content_width;
-            self.scratch = p;
-            self.entry(key).min_content = width;
-            return width;
-        }
-        // One word: it's as wide as the whole text, already laid out.
-        if !text.contains(WORD_BREAKS)
-            && let Some(u) = &entry.unwrapped
-        {
-            let w = u.content_width;
-            entry.min_content = w;
-            return w;
-        }
+        let plain = !hyphens
+            && breaks_as_one(runs)
+            && !runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap);
         // The widest word as the text shapes whole, which is how lines break: no wider, and none breaks.
-        if let Some(u) = &entry.unwrapped {
-            let w = widest_word(text, u);
+        if plain
+            && let Some(u) = &entry.unwrapped
+            && let Some(w) = widest_word(text, runs, u)
+        {
             entry.min_content = w;
             return w;
         }
-        // Right to left: every breakable space becomes a line break of the same byte length (a zero-width space a
-        // line separator), so the runs still fit, and the widest resulting line is the widest word. No-break
-        // spaces stay.
-        let mut words = std::mem::take(&mut self.words);
-        words.clear();
-        words.extend(text.chars().map(|c| match c {
-            ' ' | '\t' => '\n',
-            '\u{200b}' => '\u{2028}',
-            c => c,
-        }));
+        // Asks the line breaker itself at zero width, with no word broken: every line it may break overflows whole.
+        // Which has the preserved spaces, the hyphens lines broken at soft hyphens end with, runs that break
+        // differently and right-to-left text.
         let params = ParagraphParams {
-            width: None,
-            wrap: false,
-            break_words: BreakWords::Overflowing,
+            width: Some(0.0),
+            wrap: true,
+            break_words: BreakWords::Never,
             align: TextAlign::Left,
             metrics,
             base_rtl,
@@ -897,11 +865,11 @@ impl TextEngine {
             wrap_style: Default::default(),
         };
         let mut p = std::mem::take(&mut self.scratch);
-        self.layout_uncached_into(&words, runs, &params, &mut p);
-        let w = p.content_width;
-        (self.scratch, self.words) = (p, words);
-        self.entry(key).min_content = w;
-        w
+        self.layout_uncached_into(text, runs, &params, &mut p);
+        let width = p.content_width;
+        self.scratch = p;
+        self.entry(key).min_content = width;
+        width
     }
 
     /// A glyph's outline, in em units with y up; empty for glyphs without one (spaces).

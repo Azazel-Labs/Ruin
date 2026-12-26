@@ -38,7 +38,7 @@ fn word_breaking_parses() {
     );
     assert_eq!(
         parse_str("word-break", "keep-all").unwrap(),
-        [Decl::WordBreak(WordBreak::Normal)]
+        [Decl::WordBreak(WordBreak::KeepAll)]
     );
     assert!(matches!(
         parse_str("word-break", "loose"),
