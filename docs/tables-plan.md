@@ -77,7 +77,7 @@ most of it building):
 ```powershell
 git fetch origin
 git worktree add ..\ruin-tables origin/claude/project-thread-jvohej
-git worktree add ..\ruin-main cddb57b        # the commit of main the branch has, so that only tables differ
+git worktree add ..\ruin-main (git merge-base origin/main origin/claude/project-thread-jvohej)   # so only tables differ
 
 # 1. The card draws what the CPU draws: each line says "ok", and none says it was skipped for want of a GPU.
 cd ..\ruin-tables
@@ -104,7 +104,8 @@ page. Afterwards: `git worktree remove ..\ruin-main` and `..\ruin-tables`.
 
 ## Next
 
-1. Run the tests and the bench on a real graphics card (above).
+1. Nick has said that tables can land once 0.219.0 is out and the checks above have run on a real graphics card. They
+   break the Rust API (`changes/tables.breaking.md`, `changes/table-access.breaking.md`), not the C API.
 2. Draw shared borders under content. A way that fits how Ruin draws:
    - Each cell draws, after its background and before its content, the lines beside it that no later cell also touches,
      so no later cell's background covers half a line. `lines()` in `collapse.rs` ends its runs at the corners of cells
