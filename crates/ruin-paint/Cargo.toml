@@ -28,7 +28,6 @@ ruin-layout.workspace = true
 profiling.workspace = true
 smallvec.workspace = true
 png.workspace = true
-gif.workspace = true
 image-webp.workspace = true
 zune-jpeg.workspace = true
 

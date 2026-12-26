@@ -47,7 +47,6 @@ unicode-segmentation = "1.13"
 uniffi = "0.33"
 glyphux-gpu = { version ="0.17.0", default-features = false, features = ["shaping"] }
 png = "0.18"
-gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"
 zune-jpeg = "0.5.15"
 # WOFF2 fonts' compression (ruin::text).
