@@ -98,6 +98,10 @@ body { overflow: visible; }
 /* == 20-again == The dots go on. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
 
+/* == 16-world == So does the floor, and the dark around the last look at the room. */
+.floor { left: -320px; right: -320px; }
+.last::before { content: ""; position: absolute; inset: 0 -320px; background: #0b1016; }
+
 /* == 20-why == So do they here, and the last one fills the screen. */
 @keyframes wide { to { transform: scale(7.4); } }
 @keyframes away { to { translate: calc(var(--x) * 1.8) var(--y); } }

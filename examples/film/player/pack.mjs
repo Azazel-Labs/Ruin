@@ -36,31 +36,28 @@ if (!spawnSync("wasm-opt", ["--version"]).error) {
 }
 
 const bytes = fs.readFileSync(module);
-// As text, 13 bits in every two characters, which page.html reads back: 1.23 times the size, where base64 is 1.33.
+// As text, 7 bits in every character, which page.html reads back: 1.17 times the size, where base64 is 1.33. The three
+// characters that a page can't hold as they are become two bytes each.
 const text = (bytes) => {
-  const chars = Buffer.alloc(Math.ceil(bytes.length * 8 / 13) * 2);
+  const chars = Buffer.alloc(Math.ceil(bytes.length * 8 / 7));
   let bits = 0, held = 0, to = 0;
-  const put = (value) => {
-    for (const v of [Math.floor(value / 91), value % 91]) chars[to++] = v + (v < 25 ? 35 : 36);
-  };
+  const put = (value) => { chars[to++] = [0, 13, 60].includes(value) ? value + 128 : value; };
   for (const byte of bytes) {
     bits = bits << 8 | byte;
-    held += 8;
-    if (held < 13) continue;
-    put(bits >> (held -= 13));
-    bits &= (1 << held) - 1;
+    for (held += 8; held >= 7; bits &= (1 << held) - 1) put(bits >> (held -= 7));
   }
-  if (held) put(bits << (13 - held));
-  return `data-bytes="${bytes.length}">${chars.toString("latin1")}`;
+  if (held) put(bits << (7 - held));
+  return chars.toString("latin1");
 };
 const pack = (bytes) => gzipSync(bytes, { level: constants.Z_BEST_COMPRESSION });
 const packed = pack(bytes);
 const glue = fs.readFileSync(path.join(work, "film.js"), "utf8").replaceAll("</script", "<\\/script");
 const page = fs.readFileSync(path.join(here, "page.html"), "utf8")
+  .replace("/*LICENSE*/", () => fs.readFileSync(path.join(here, "../emoji-LICENSE.txt"), "utf8").trim())
   .replace("/*GLUE*/", () => glue)
   .replace("/*WASM*/", () => text(packed))
   .replace("/*AWAKE*/", () => text(pack(fs.readFileSync(path.join(here, "awake.mp4")))));
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, page);
 const kb = (n) => `${Math.round(n / 1024).toLocaleString("en")} KB`;
-console.log(`wrote ${out}: ${kb(page.length)} (the film and player ${kb(bytes.length)}, ${kb(packed.length)} packed)`);
+console.log(`wrote ${out}: ${kb(Buffer.byteLength(page))} (the film and player ${kb(bytes.length)}, ${kb(packed.length)} packed)`);

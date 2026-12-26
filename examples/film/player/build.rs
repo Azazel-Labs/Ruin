@@ -1,4 +1,4 @@
-//! Packs the film: the scenes `scenes.txt` lists, in its order, every style sheet and picture beside them, and the
+//! Packs the film: the scenes `scenes.txt` lists, in its order, every style sheet, picture and font beside them, and the
 //! narrator's lines.
 
 use std::fmt::Write as _;
@@ -26,10 +26,11 @@ fn main() {
     let mut files: Vec<_> = fs::read_dir(&film).unwrap().map(|f| f.unwrap().path()).collect();
     files.sort();
     for file in files {
-        if file
-            .extension()
-            .is_some_and(|e| ["css", "png", "jpg", "webp", "svg", "json"].iter().any(|x| e == *x))
-        {
+        if file.extension().is_some_and(|e| {
+            ["css", "png", "jpg", "webp", "svg", "json", "ttf"]
+                .iter()
+                .any(|x| e == *x)
+        }) {
             println!("cargo::rerun-if-changed={}", file.display());
             let name = file.file_name().unwrap().to_str().unwrap();
             writeln!(out, "    ({name:?}, include_bytes!({file:?})),").unwrap();

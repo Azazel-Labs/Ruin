@@ -23,6 +23,11 @@
 </style>
 </head>
 <body>
+<!--
+The film has three emoji of Noto Color Emoji's in it (emoji.ttf). Copyright 2022 Google Inc., under this license:
+
+/*LICENSE*/
+-->
 <div id="player" tabindex="0" role="application" aria-label="The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, F fills the screen.">
   <canvas id="film"></canvas>
   <canvas id="gpu"></canvas>
@@ -34,8 +39,8 @@
 <video id="awake" playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
 <!-- The glue wasm-bindgen writes, then the film: both put here by pack.mjs, so this file needs no other. -->
 <script>/*GLUE*/</script>
-<script id="wasm" type="application/octet-stream" /*WASM*/</script>
-<script id="awake-video" type="application/octet-stream" /*AWAKE*/</script>
+<script id="wasm" type="application/octet-stream">/*WASM*/</script>
+<script id="awake-video" type="application/octet-stream">/*AWAKE*/</script>
 <script>
 // A WAV file of this many seconds of silence.
 const silence = (seconds) => {
@@ -51,16 +56,17 @@ const silence = (seconds) => {
   const $ = (id) => document.getElementById(id);
   const box = $("player"), film = $("film"), controls = $("controls");
   const trouble = (why) => { $("trouble").hidden = false; $("trouble").textContent = why; };
-  // What's packed is gzip, for the film about a third of its size, written as text a little shorter than base64 is:
-  // every two characters, each one of 91, are 13 bits.
+  // What's packed is gzip, for the film about a third of its size, written as text with 7 bits in each character: those a
+  // page can't hold as they are (NUL, a carriage return and <) are 128 further on.
   const unpack = async (id) => {
-    const text = $(id).textContent, packed = new Uint8Array($(id).dataset.bytes);
+    const text = $(id).textContent, packed = new Uint8Array((text.length * 7) >> 3);
     $(id).remove();
-    // From # to ~, without the < that could end the script.
-    const value = (i) => text.charCodeAt(i) - (text.charCodeAt(i) > 60 ? 36 : 35);
-    for (let i = 0, bits = 0, held = 0, to = 0; i < text.length; i += 2) {
-      bits = bits << 13 | value(i) * 91 + value(i + 1);
-      for (held += 13; held >= 8; bits &= (1 << held) - 1) packed[to++] = bits >> (held -= 8);
+    for (let i = 0, bits = 0, held = 0, to = 0; i < text.length; i++) {
+      bits = bits << 7 | text.charCodeAt(i) & 127;
+      held += 7;
+      if (held < 8) continue;
+      packed[to++] = bits >> (held -= 8);
+      bits &= (1 << held) - 1;
     }
     return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));
   };

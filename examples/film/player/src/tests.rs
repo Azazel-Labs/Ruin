@@ -13,6 +13,17 @@ fn every_scene_opens_cleanly() {
     }
 }
 
+/// The emoji scene's text is drawn with the font packed for it: its face is yellow.
+#[test]
+fn a_scene_brings_its_own_font() {
+    let scene = SCENES.iter().position(|s| s.0 == "14-emoji").unwrap();
+    let mut film = Film::new();
+    film.draw(film::start(scene) + 4.0, 0.5, &mut Vec::new());
+    let yellow = |p: &&[u8]| p[0] > 230 && (150..235).contains(&p[1]) && p[2] < 90;
+    let face = film.image().pixels.chunks(4).filter(yellow).count();
+    assert!(face > 500, "{face} pixels of a face");
+}
+
 /// How many of a picture's values aren't as they are in `fresh`, by more than rounding, and where the first is.
 fn differ(picture: &ruin::Image, fresh: &ruin::Image) -> (usize, Option<(u32, u32)>) {
     let mut wrong = (picture.pixels.iter().zip(&fresh.pixels).enumerate()).filter(|(_, (a, b))| a.abs_diff(**b) > 2);

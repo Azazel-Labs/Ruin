@@ -148,6 +148,7 @@ pub fn open(scene: usize) -> Document {
         Ok((href.to_string(), css))
     });
     doc.load_images_with(|src| file(src).map(<[u8]>::to_vec));
+    doc.load_fonts_with(|src| file(src).map(<[u8]>::to_vec));
     doc.set_event_log(true);
     doc.set_time(0.0);
     doc.update(view(0.0));

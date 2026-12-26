@@ -418,3 +418,46 @@
 10-tables @aside slide 0.5
 10-tables @s1 whoosh 0.3
 10-tables @hl-on 44.7-44.9 tick 0.6
+
+# 14-field: M, S, D and F stand out, the colors come in, and the outline is found.
+14-field @first pop 0.5
+14-field @wipe slide 0.35
+14-field @trace slide 0.3
+
+# 14-emoji: tiles pop up, their shapes fly onto the face, and the face is painted, shrinks, and grows once more.
+14-emoji @pop-in 15.6-16.8 pop 0.35
+14-emoji @fly slide 0.3
+14-emoji @paint slide 0.45
+14-emoji @fit boing 0.35
+14-emoji @grow slide 0.35
+
+# 14-join: the a hops, letters slide together and touch, the font's shapes and rules come in, and two letters are one.
+14-join @tell pop 0.35
+14-join @meet slide 0.35
+14-join @pop-in 12.7-13 tick 0.8
+14-join @pop-in 14.9-16.3 pop 0.3
+14-join @cardline 16.9-18.4 tick 0.6
+14-join @pop-in 21.85-21.95 none
+14-join 21.9 pop 0.5
+14-join @merge boing 0.45
+14-join 29.95 ding 0.5
+
+# 16-world: a photo is taken, flies to the wall and drops off it. Then the page itself stands there: lines reach it, someone
+# steps in front, a button lifts off it, and it unrolls.
+16-world @come none
+16-world @look none
+16-world @flash click 0.9
+16-world @taken slide 0.45
+16-world 13.75 thud 0.4
+16-world @upto whoosh 0.4
+16-world 22.0 thud 0.6
+16-world @unfold whoosh 0.4
+16-world @reach tick 0.5
+16-world @pop-in 26-30 pop 0.25
+16-world @wake pop 0.4
+16-world @enter step 0.5
+16-world @lift boing 0.45
+16-world @unroll slide 0.5
+16-world @cardline 58-62 tick 0.7
+16-world @last whoosh 0.4
+16-world 69.1 ding 0.7
