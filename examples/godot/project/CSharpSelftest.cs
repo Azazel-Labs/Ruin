@@ -148,6 +148,7 @@ public partial class CSharpSelftest : Node
         page.ValueChanged += (id, value) => heard.Add($"changed {id} {value.VariantType} {value}");
         page.Submitted += (id, value) => heard.Add($"submitted {id} {value}");
         page.ElementFocused += id => heard.Add($"focused {id}");
+        page.SceneClicked += (id, node) => heard.Add($"scene {id} {node}");
         page.PageLoaded += () => heard.Add("loaded");
         await Frames(3);
         Same("PageLoaded", heard, ["loaded"]);
@@ -204,6 +205,15 @@ public partial class CSharpSelftest : Node
         Check("no value", page["count"].Value.VariantType, Variant.Type.Nil);
         await Frames();
         Check("style", page["bar"].Rect.Size.X, 120f);
+        page["stage"].SetScene("<scene><sphere name='ball' center='0 0 0' radius='1' fill='red'/></scene>");
+        page["stage"].SetCamera(new Vector3(0, 0, 6), Vector3.Zero);
+        await Frames();
+        Check("a scene's node", page["stage"].GetSceneNodeAt(new Vector2(270, 60)), "ball");
+        Click(page.Position + new Vector2(270, 60));
+        Check("a click on it", heard.Contains("scene stage ball"), true);
+        Check("its property", page["stage"].SetSceneProperty("ball", "fill", "gold"), true);
+        Check("its place", page["stage"].SetSceneTransform("ball", new Transform3D(Basis.Identity, new Vector3(9, 0, 0))), true);
+        Check("no such node", page["stage"].SetSceneProperty("box", "fill", "gold"), false);
 
         heard.Clear();
         Click(page.Position + new Vector2(20, 20));

@@ -2,8 +2,10 @@
 //! [`Gpu`]) or by Ruin's CPU renderer into an [`ImageTexture`].
 
 use godot::classes::image::Format;
-use godot::classes::{FileAccess, Image, ImageTexture, Texture2D};
+use godot::classes::{FileAccess, Image, ImageTexture, ProjectSettings, Texture2D};
 use godot::prelude::*;
+use ruin::document::SceneEvent;
+use ruin::view3d::scene::SceneNode;
 use ruin::{Damage, Document, EventCursor, EventKind, NodeId, ScreenDensity, Viewport};
 
 use crate::gpu::Gpu;
@@ -49,6 +51,8 @@ pub enum Happened {
     Changed(NodeId),
     Submitted(NodeId),
     Focused(NodeId),
+    /// Clicked a node of the 3D scene in the element.
+    ClickedScene(NodeId, SceneNode),
 }
 
 pub struct Page {
@@ -92,6 +96,7 @@ impl Page {
 
     pub fn from_document(mut doc: Document, gpu: bool) -> Page {
         doc.set_jobs(crate::jobs::pool());
+        doc.set_samples3d(samples_of_the_project());
         let renderer = match gpu.then(Gpu::new) {
             Some(Ok(gpu)) => Renderer::Gpu {
                 synced: Box::new(Synced::new(gpu.max_texture(), gpu.reads_blocks())),
@@ -158,6 +163,10 @@ impl Page {
                 EventKind::Edited => Some(Happened::Changed(e.node)),
                 EventKind::Submitted => Some(Happened::Submitted(e.node)),
                 EventKind::Focused => Some(Happened::Focused(e.node)),
+                EventKind::Scene {
+                    node,
+                    event: SceneEvent::Click,
+                } => Some(Happened::ClickedScene(e.node, node)),
                 _ => None,
             })
             .collect()
@@ -301,6 +310,12 @@ impl Page {
             | Renderer::Cpu(picture) => picture.texture.clone().map(Gd::upcast),
         }
     }
+}
+
+/// The samples a pixel the project draws 3D with (Project Settings, Anti Aliasing, MSAA 3D), for the page's 3D views.
+fn samples_of_the_project() -> u8 {
+    let setting = ProjectSettings::singleton().get_setting("rendering/anti_aliasing/quality/msaa_3d");
+    1 << setting.try_to::<i64>().unwrap_or(0).clamp(0, 3)
 }
 
 fn cpu_image(doc: &mut Document, scale: f32) -> Option<ruin::Image> {

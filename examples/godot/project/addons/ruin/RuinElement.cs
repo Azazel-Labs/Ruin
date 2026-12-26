@@ -96,6 +96,24 @@ public sealed record RuinElement(RuinPage Page, string Id)
     /// <summary>Scrolls what it's in as little as shows it.</summary>
     public void ScrollIntoView() => Found(Page.ScrollToElement(Id));
 
+    /// <summary>Shows the 3D scene <paramref name="markup"/> in it, or none when that's empty.</summary>
+    public void SetScene(string markup) => Found(Page.SetElementScene(Id, markup));
+
+    /// <summary>Looks at its scene from <paramref name="eye"/> toward <paramref name="target"/>.</summary>
+    public void SetCamera(Vector3 eye, Vector3 target, float fov = 45) =>
+        Found(Page.SetElementCamera(Id, eye, target, fov));
+
+    /// <summary>Sets a property of a node of its scene. False when the scene has no such node, or it no such value.</summary>
+    public bool SetSceneProperty(string node, string property, string value) =>
+        Found(Page.SetSceneProperty(Id, node, property, value));
+
+    /// <summary>Places a node of its scene in its group. False when the scene has no such node.</summary>
+    public bool SetSceneTransform(string node, Transform3D transform) =>
+        Found(Page.SetSceneTransform(Id, node, transform));
+
+    /// <summary>The name of its scene's node drawn at a place in the page's view, or empty.</summary>
+    public string GetSceneNodeAt(Vector2 position) => Page.GetSceneNodeAt(Id, position);
+
     /// <summary>
     /// Returns <paramref name="did"/>, what a call on it came to. A call that did something found it. Only one that
     /// didn't has to ask the page whether that's because it isn't there, so the usual case is one call into Ruin.

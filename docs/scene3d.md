@@ -1,8 +1,9 @@
 # Retained 3D scenes and motion graphics
 
-Status: proposal, for review before any code. It adds a retained 3D scene (nodes, materials and a timeline) that
-an app builds through an API or loads from a scene file, and grows the 3D primitives and their styling toward
-motion graphics. The immediate API (`Document::draw3d`) stays as it is, and both draw into the same view.
+Status: partly built (December 2026). The scene model and its API ship (step 1), as do meshes in 3D views, kept models
+and voxel terrain (part of step 9). Scene files are read from Rust and C, without timelines (part of step 3). The rest is
+a plan. It adds a retained 3D scene (nodes, materials and a timeline) that an app builds through an API or loads from a
+scene file, and grows the 3D primitives and their styling toward motion graphics. The immediate API (`Document::draw3d`) stays as it is, and both draw into the same view.
 
 ## The problem
 
@@ -120,13 +121,14 @@ the first step; that's the smallest piece of the same door.
   format is plain markup with attributes, no style sheet and no selectors:
 
   ```xml
-  <scene>
-    <material name="panel" fill="oklch(25% 0.03 250)" stroke="white" stroke-width="1px" light="flat" />
-    <material name="gold" stroke="gold" stroke-width="0.06" line="billboard" />
-    <group name="score" rotate="0 -12 0">
-      <block size="4 1 0.2" material="panel" />
+  <scene light="0.4 1 0.8">
+    <camera eye="0 0 8" target="0 0 0" fov="40deg" />
+    <material name="panel" fill="oklch(25% 0.03 250)" stroke="white" stroke-width="1px" />
+    <material name="gold" stroke="gold" stroke-width="0.06" />
+    <group name="score" rotate="y -12deg">
+      <block center="0 0 0" size="4 1 0.2" material="panel" />
       <text name="home" at="-1.8 0 0.11" size="0.4" fill="white">HOME 3</text>
-      <ring name="clock" at="1.4 0 0.11" radius="0.35" material="gold" sweep="270" />
+      <arc name="clock" center="1.4 0 0.11" radius="0.35" from="90" sweep="270" normal="0 0 1" material="gold" />
     </group>
     <timeline name="in" length="1.2s">
       <track node="score" property="position">
@@ -142,6 +144,13 @@ the first step; that's the smallest piece of the same door.
   It's what the API builds, written down: loading a file and building the same scene by hand give the same
   frame, which is how it's tested. Agents can write it as easily as a page, and diagnostics name its errors with
   spans, as everywhere else.
+
+  Built so far: `SceneFile::read`, `Document::load_scene3d` and `ruin_scene_load` read all of this but the timeline. An
+  element is a shape by its constructor's name, its attributes the constructor's arguments by theirs, then `translate`,
+  `rotate` and `scale` as CSS writes them, `name`, `class`, `material`, and the properties, with `hover:` or `active:`
+  before one for its value then. `<timeline>`, `<model>` and `<mesh>` are read past with a warning that they're planned.
+  `<scene>` in a page isn't read yet: the page's parser knows `track` as an HTML element that holds nothing, so an inline
+  timeline needs the parser to have a mode for scenes, as it has for SVG.
 - **`scene!` in Rust.** The same tree written in the app's code, as `ui!` writes a page: a shape by its name,
   classes after a dot, its arguments, then its properties by their CSS names, a value written as text checked as
   it compiles by the parser `set_property` uses, and `for`, `if` and `let` between nodes. It's the API's calls
@@ -244,27 +253,35 @@ values changed comes later if a sample needs it.
 
 ## Steps
 
-1. **The scene model and API for today's shapes.** Nodes, groups and transforms, materials, the value layers
+1. **The scene model and API for today's shapes** (done). Nodes, groups and transforms, materials, the value layers
    (styles layer included), names and classes, `var()` from the view's element, picking by node, pinning HTML to
    nodes; Rust and C. A sample rebuilt from an app-driven one on the scene API, with a test that
    it draws the same frame.
 2. **Timelines.** Tracks, keys, easing, markers, nesting, playback and events; seek-exact frames.
-3. **Scene files.** The format, its diagnostics, `<scene>` in pages, and a broadcast-style sample with a lower
+3. **Scene files** (read from Rust and C; timelines and `<scene>` in pages are left). The format, its diagnostics, `<scene>` in pages, and a broadcast-style sample with a lower
    third and a scoreboard that animate in, made as a file alone.
 4. **The size unit, line modes and trim.**
 5. **New shapes:** cone and torus as solids, then quads, triangles, polygons and 3D rounded rectangles.
 6. **Dashes, per-point colors, disc gradients and blending.**
 7. **Text by letter and alpha export.**
 8. **Extrusion.**
-9. **Meshes:** the mesh primitive, in 2D and in 3D views, with its depth and its triangle budget.
+9. **Meshes:** the mesh primitive, in 2D and in 3D views, with its depth and its triangle budget. (Done in 3D views, with
+   colors at each vertex and no textures; textures and 2D meshes are left.)
 10. **glTF models** read into scene nodes, their animations into tracks, and a 3D map sample that loads one.
 
 Each step is a release, with its diagnostics, its rows in the element tables (for the file format) and the guide.
 
-## Open questions
+## Questions, and what settled them
 
-- The file format: markup with attributes (as above, close to SVG and easy to put inline in a page) or JSON
-  (closer to Lottie). This note picks markup.
-- When to build the CSS style source: after the steps above, or when a sample wants it.
-- How meshes share depth with the solids, which are hit per pixel rather than drawn as triangles: drawn into
-  the same per-view depth on both renderers, or the solids drawn as triangles too. Step 9 settles it.
+- **The file format is markup,** not JSON. Read with the page's own parser, a scene gets a line and column for each
+  mistake and "did you mean" for a misspelled name with no new code; Ruin's JSON reader keeps no positions, so every
+  diagnostic would have needed that first. Text with an entity in it, comments and `fill="var(--accent)"` read as they
+  do in a page, and the same scene as JSON is longer, with an array to hold the children of each node. The cost is one: a
+  timeline inline in a page needs the parser's scene mode (above).
+- **The CSS style source waits for a sample that wants it.** Materials, classes with no meaning yet and `var()` have
+  covered every sample so far, a file's included, and the styles layer keeps the place.
+- **Solids are triangles too.** The solids that were hit per pixel are gone: [render3d.md](render3d.md) draws them and meshes
+  as triangles into one depth buffer a view, on the GPU and the CPU.
+
+Still open: whether a timeline belongs to its scene file or can drive several, and whether a glTF model's node names
+become the scene's names or live under the model's.
