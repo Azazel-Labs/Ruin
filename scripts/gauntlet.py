@@ -461,6 +461,8 @@ def verdict(repo, word, why, claim=None):
 
 def main():
     args = sys.argv[1:]
+    # A changelog and a diff hold more than Windows' own encoding can say, which a pipe there takes.
+    sys.stdout.reconfigure(encoding="utf-8")
     repo = GitHub(look=args != ["step"])
     if args[:1] == ["verdict"] and args[1:2] and args[1] in STATES and (len(args) == 3 or len(args) == 5 and args[3] == "--claim"):
         verdict(repo, args[1], args[2], args[4] if len(args) == 5 else None)
