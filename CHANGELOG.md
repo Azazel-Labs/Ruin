@@ -244,6 +244,7 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   `examples/c/looks.c` shows them.
 - A look that no app claims is drawn as any other control, with a warning that names it.
 - `ruin:native` looks like macOS 26 on a Mac, GNOME on Linux, and KDE's Breeze in Plasma, light and dark.
+- On a desktop, `ruin:native` keeps `<main>` from growing wider than the system's own windows let their content: 1000px on Windows, 720 on a Mac, and 600 on GNOME and 540 on KDE, in the middle. A page that lays itself out has all of its space back with `main { max-width: none }`.
 - Ruin's window follows the accent color, Reduce Motion and Increase Contrast on a Mac, and the accent color, light or dark, text size, contrast and animation setting on Linux. That takes `zbus` there: about 50 more crates to build, and 1 MB more in a program without the feature `access`, which has it already.
 - `Platform::here()` tells which system and Linux desktop a page is on, `Platform::Kde` is new, and `--platform kde` tries it anywhere.
 - With `ruin:native` on Windows and the Mac, a drop-down's menu opens with the chosen option where the field shows it.
@@ -365,6 +366,8 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   changes the rest in place.
 - The CPU renderer can draw only what changed when things come and go on a page (`Renderer::render_spliced`), instead of
   the whole page.
+- A dash along a curve keeps its flat ends in an SVG that is zoomed or turned in 3D, where they came out round. So does a line whose last piece is shorter than half its width.
+- `width: stretch` with auto side margins fills a column of flex items up to its `max-width`, in the middle, as it does in a grid. It shrank to its content.
 - A float after some text goes beside the line it's met in, as in browsers, in an inline element such as a `<b>` or a
   link too. It used to end the line, with the text after it on a new one, and in an inline element it wasn't floated
   at all. A box as wide as its content has room for the text and the floats beside it.
