@@ -37,6 +37,6 @@ for folder in (plugins, bindings, shaders):
 shutil.copy2(built, plugins / library)
 for name in ("Ruin.g.cs", "Ruin.cs", "Model.cs", "View3D.cs"):
     shutil.copy2(root / "crates" / "ruin-capi" / "bindings" / "csharp" / name, bindings / name)
-for name in ("ruin_paint.hlsl", "ruin_fx.hlsl"):
+for name in ("ruin_paint.hlsl", "ruin_fx.hlsl", "ruin_view3d.hlsl"):
     shutil.copy2(root / "crates" / "ruin-capi" / "shaders" / name, shaders / name)
 print(f"copied {built.name}, the C# bindings and the shaders into {runtime}")

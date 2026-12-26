@@ -1,10 +1,10 @@
 //! A page's draw data, kept up to date by a `RenderCore` and sent to `URuinViewBase` a frame at a time.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use ruin::image::Format;
-use ruin::render::{Buffer, PassItem, RenderCore};
+use ruin::render::{Buffer, PassItem, Passes3d, RenderCore};
 use ruin::{Damage, DisplayList, Document, ListChange, ScaledList};
 
 use crate::ViewBase;
@@ -30,6 +30,8 @@ const NO_PASS: u32 = u32::MAX;
 pub struct Surface {
     pub core: RenderCore,
     list: ScaledList,
+    /// The page's 3D views, which the graphics card draws.
+    views: Passes3d,
     /// The keys of the game's own textures that the page draws ([`crate::textures`]).
     pub game: HashSet<u64>,
     /// Bytes sent to the GPU, ever, and by the last frame.
@@ -48,6 +50,7 @@ impl Surface {
         Surface {
             core: RenderCore::new(MAX_TEXTURE),
             list: ScaledList::new(),
+            views: Passes3d::new(),
             game: HashSet::new(),
             uploaded: 0,
             last_upload: 0,
@@ -137,8 +140,12 @@ impl Surface {
             bytes += w.pixels.len() as u64;
         }
         base.drop_pictures(core.texture_drops());
+        // The graphics card draws the 3D views' pictures, so none of those has pixels to send.
+        bytes += send_views(&mut self.views, core, &self.game, base);
         for w in core.texture_writes() {
-            // A 3D view has a key too, which the game never gave: its pixels are Ruin's to upload.
+            if self.views.passes().iter().any(|view| view.texture == w.id) {
+                continue;
+            }
             let key = w.key.filter(|key| self.game.contains(key));
             let pixels = if key.is_none() { w.bytes() } else { Default::default() };
             // A texture of blocks has whole ones.
@@ -170,9 +177,58 @@ impl Surface {
         base.set_passes(&encode_passes(core));
         base.submit_frame();
         self.core.clear_writes();
+        self.views.clear();
         self.uploaded += bytes;
         self.last_upload = bytes;
     }
+}
+
+/// Sends `base` the 3D views that changed, all but those that are pictures of the game's, and what's new in their buffers:
+/// how many bytes that is.
+fn send_views(views: &mut Passes3d, core: &RenderCore, game: &HashSet<u64>, base: &impl ViewBase) -> u64 {
+    let drawn = core
+        .texture_writes()
+        .filter(|w| w.key.is_none_or(|key| !game.contains(&key)));
+    views.update(core, drawn);
+    // Copies into one buffer may run in any order, as those of the page's own buffers may.
+    let writes: Vec<(usize, u64, &[u8])> = views.writes().map(|w| (w.buffer as usize, w.offset, w.bytes)).collect();
+    let made: HashMap<u32, (u64, bool)> = views.writes().map(|w| (w.buffer, (w.size, w.index))).collect();
+    let mut bytes = 0;
+    for (buffer, offset, data) in merge_writes(&writes) {
+        let buffer = buffer as u32;
+        let (size, index) = made[&buffer];
+        base.write_view_buffer(buffer, size as u32, index, offset as u32, &data);
+        bytes += data.len() as u64;
+    }
+    base.set_views(views.drops(), views.uniforms().as_flattened(), &encode_views(views));
+    bytes
+}
+
+/// The views to draw, as `FRuinViewFrame::Passes` takes them: for each `picture, width, height, samples, draw count`, then
+/// ten numbers a draw, `pipeline, uniforms, vertices' buffer and byte, instances' buffer (or 0), byte and count, indices'
+/// buffer, first and count`.
+pub fn encode_views(views: &Passes3d) -> Vec<u32> {
+    let mut out = Vec::new();
+    for view in views.passes() {
+        let calls = &views.calls()[view.calls.clone()];
+        out.extend([view.texture, view.size.0, view.size.1, view.samples, calls.len() as u32]);
+        for c in calls {
+            let (instances, from) = c.instances.unwrap_or_default();
+            out.extend([
+                c.pipeline as u32,
+                c.uniforms,
+                c.vertices.0,
+                c.vertices.1 as u32,
+                instances,
+                from as u32,
+                c.instance_count,
+                c.indices,
+                c.first_index,
+                c.index_count,
+            ]);
+        }
+    }
+    out
 }
 
 /// A block format's number, as `URuinViewBase::WritePicture` takes it: BC1 to BC7 by theirs.

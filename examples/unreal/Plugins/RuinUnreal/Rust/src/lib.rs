@@ -28,8 +28,10 @@ pub mod frame;
 #[cfg(feature = "inspector")]
 mod inspector;
 pub mod keys;
+mod scenes;
 pub mod selftest;
 mod textures;
+mod touch;
 
 use controls::Controls;
 use data::PageData;
@@ -64,6 +66,13 @@ pub trait ViewBase {
     fn write_picture(&self, id: u32, width: i32, height: i32, format: i32, key: u64, pixels: &[u8]);
     /// Lets go of the textures of pictures nothing draws any more.
     fn drop_pictures(&self, ids: &[u32]);
+    /// Copies `data` to `offset` in buffer `buffer` of the 3D views', made `size` bytes big the first time, of indices or of
+    /// vertices.
+    fn write_view_buffer(&self, buffer: u32, size: u32, index: bool, offset: u32, data: &[u8]);
+    /// The 3D views to draw (see [`frame::encode_views`]), their uniforms, and the buffers nothing draws with any more.
+    fn set_views(&self, drops: &[u32], uniforms: &[f32], views: &[u32]);
+    /// For the selftest: how many 3D views the graphics card has drawn for a slot.
+    fn views_drawn(&self, slot: i32) -> u32;
     /// Whether the graphics card reads BC1 to BC7, so that pictures made of them stay as they are.
     fn reads_blocks(&self) -> bool;
     /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
@@ -138,6 +147,7 @@ impl RuinView {
         match Document::open(path) {
             Ok(mut doc) => {
                 crate::effects::register(&mut doc);
+                doc.set_samples3d(scenes::SAMPLES);
                 #[cfg(feature = "inspector")]
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
@@ -199,6 +209,64 @@ impl RuinView {
         self.change(id, |doc, node| {
             doc.set_attr(node, name, Some(value));
         })
+    }
+
+    /// Shows a 3D scene in the element with `id`, in place of the one it had: `markup` is a `<scene>` of shapes, as Ruin's
+    /// guide describes. With none, the scene is taken away. What's wrong in it goes to the log, and the rest of it shows.
+    #[uoverride]
+    fn set_element_scene(&mut self, id: &str, markup: &str) -> bool {
+        self.change(id, |doc, node| {
+            if let Err(why) = scenes::set(doc, node, id, markup) {
+                ferreal::warn!("Ruin: {why}");
+            }
+        })
+    }
+
+    /// Looks at the scene in the element with `id` from `eye` toward `target`, `fov` degrees of it from the view's top to its
+    /// bottom. These are places in the scene, whose y is up.
+    #[uoverride]
+    fn set_element_camera(&mut self, id: &str, eye: Vector3, target: Vector3, fov: f32) -> bool {
+        self.change(id, |doc, node| scenes::look(doc, node, eye, target, fov))
+    }
+
+    /// Sets a property of the node named `node` of an element's scene, as in its markup: `fill`, `stroke`, `opacity`.
+    /// False, with the reason in the log, when that isn't one.
+    #[uoverride]
+    fn set_scene_property(&mut self, id: &str, node: &str, name: &str, value: &str) -> bool {
+        let mut set = Err("no such element".to_owned());
+        self.change(id, |doc, view| set = scenes::set_property(doc, view, node, name, value));
+        if let Err(why) = &set {
+            ferreal::warn!("Ruin: {name} of {node} in {id}: {why}");
+        }
+        set.is_ok()
+    }
+
+    /// Moves a node of an element's scene to `at` in its group, turned `degrees` round `axis` and scaled.
+    #[uoverride]
+    fn place_scene_node(
+        &mut self,
+        id: &str,
+        node: &str,
+        at: Vector3,
+        axis: Vector3,
+        degrees: f32,
+        scale: Vector3,
+    ) -> bool {
+        let mut placed = false;
+        self.change(id, |doc, view| {
+            placed = scenes::place_node(doc, view, node, at, (axis, degrees), scale);
+        });
+        placed
+    }
+
+    /// The name of the node drawn at (`x`, `y`) of the page, in CSS pixels, in an element's scene, or of the nearest group
+    /// around it that has one. Empty for none.
+    #[uoverride]
+    fn scene_node_at(&self, id: &str, x: f32, y: f32) -> String {
+        self.page
+            .as_ref()
+            .and_then(|p| scenes::node_at(&p.doc, p.doc.element_by_id(id)?, x, y))
+            .unwrap_or_default()
     }
 
     /// Gives the page's markup a value, as JSON: `{{gold}}` shows it, `data-if="gold &gt; 0"` tests it, and
@@ -399,6 +467,46 @@ impl RuinView {
         page.act(response);
         self.page = Some(page);
         response.is_none_or(|r| r.taken)
+    }
+
+    /// A finger, by its number: `phase` 0 moved, 1 went down, 2 lifted, 3 was taken away; at (`x`, `y`) as in
+    /// `pointer_input`, pressing as hard as `force`, from 0 to 1 (0 when the screen can't tell). Each is its own, so two
+    /// thumbs can hold two controls. Returns whether the page took it.
+    #[uoverride]
+    fn touch_input(&mut self, phase: i32, finger: i32, x: f32, y: f32, force: f32) -> bool {
+        let Some(mut page) = self.page.take() else { return false };
+        let response = page.input(self, touch::finger(phase, finger, x, y, force));
+        page.act(response);
+        self.page = Some(page);
+        response.is_none_or(|r| r.taken)
+    }
+
+    /// What the page's touch controls hold, as a gamepad's state: see [`touch::held`]. Empty with no page.
+    #[uoverride]
+    fn touch_pad(&self) -> Vec<f32> {
+        self.page.as_ref().map_or_else(Vec::new, |p| touch::held(&p.doc).into())
+    }
+
+    /// How far fingers moved on the page's `look` controls since the last call, right and down, in CSS pixels.
+    #[uoverride]
+    fn looked_around(&mut self) -> Vec<f32> {
+        self.page
+            .as_mut()
+            .map_or_else(Vec::new, |p| <[f32; 2]>::from(p.doc.take_look(User::FIRST)).into())
+    }
+
+    /// Whether a finger pressed a touch control since the last call: for the phone's motor.
+    #[uoverride]
+    fn take_touch_tick(&mut self) -> bool {
+        self.page.as_mut().is_some_and(|p| p.doc.take_touch_tick())
+    }
+
+    /// Whether the page types into a text field, and so wants the keyboard.
+    #[uoverride]
+    fn wants_keys(&self) -> bool {
+        self.page
+            .as_ref()
+            .is_some_and(|p| p.doc.text_input(User::FIRST).is_some())
     }
 
     /// The wheel, in notches (lines): positive `dy` scrolls down.

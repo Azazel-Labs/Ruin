@@ -127,6 +127,8 @@ gives the document its touches with `ruin_document_pointer_event`, as it does al
 
 - **[Godot](../examples/godot/README.md)** plays the project's input actions with them.
 - **[Bevy](../examples/bevy/README.md)** has them as a `Gamepad`, with a `RuinTouchPad` on its entity.
+- **[Unity](../examples/unity/README.md)** has them as a gamepad of the Input System's.
+- **[Unreal](../examples/unreal/README.md#touch-controls)** has them as the player's gamepad, which Enhanced Input maps.
 
 ## Players arranging them
 
@@ -187,8 +189,8 @@ most of it: `ruin view examples/touch-controls.html` plays it with a mouse, one 
 |---|---|
 | Godot | Done: they play the project's own input actions. Its self-tests run it in Godot 4.7.2 |
 | Bevy | Done: a `Gamepad` with a `RuinTouchPad`. A test runs it in a Bevy app with no window |
-| Unity | Not yet. `Document.TouchPad` and `TakeLook` have them in C#, for a game to read |
-| Unreal | Not yet |
+| Unity | Written, and compiled against stand-ins for Unity's types: a gamepad of the Input System's. **Not run in Unity.** `HudTests.TouchControlsAreAGamepad` is its test |
+| Unreal | Written: a gamepad through Slate, as the engine's own virtual joystick is. The C++ ran over a small stand-in for Slate, and the Rust has a test. **Not compiled or run in Unreal.** [What's left to see](../examples/unreal/README.md#touch-controls) |
 | Lumina | Not looked at |
 
 **Not tried:**
@@ -202,6 +204,6 @@ most of it: `ruin view examples/touch-controls.html` plays it with a mouse, one 
 
 1. Play the new parts on a phone: is `touch-curve="1.4"` better than none, does the run lock when it shouldn't, and is a
    tick for each press too many?
-2. Unity's and Unreal's gamepads, tried in each.
+2. Run Unity's test in Unity, and build Unreal's in Unreal. Then a phone build of each.
 3. Turn the camera from a phone's gyroscope. Several games offer it beside `look`. Android has it through `jni`, which Ruin
    uses already; iOS needs Core Motion's crate, a new dependency to agree on first. Browsers ask the player for it.

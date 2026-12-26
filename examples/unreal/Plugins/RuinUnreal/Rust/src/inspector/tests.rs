@@ -18,6 +18,11 @@ impl ViewBase for Host {
     fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
     fn write_picture(&self, _: u32, _: i32, _: i32, _: i32, _: u64, _: &[u8]) {}
     fn drop_pictures(&self, _: &[u32]) {}
+    fn write_view_buffer(&self, _: u32, _: u32, _: bool, _: u32, _: &[u8]) {}
+    fn set_views(&self, _: &[u32], _: &[f32], _: &[u32]) {}
+    fn views_drawn(&self, _: i32) -> u32 {
+        0
+    }
     fn reads_blocks(&self) -> bool {
         false
     }

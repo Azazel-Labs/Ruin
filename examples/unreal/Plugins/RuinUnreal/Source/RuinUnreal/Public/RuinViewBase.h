@@ -44,6 +44,12 @@ public:
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
+	virtual bool SetElementScene(const FString& Id, const FString& Markup) { return false; }
+	virtual bool SetElementCamera(const FString& Id, const FVector& Eye, const FVector& Target, float Fov) { return false; }
+	virtual bool SetSceneProperty(const FString& Id, const FString& Node, const FString& Name, const FString& Value) { return false; }
+	virtual bool PlaceSceneNode(const FString& Id, const FString& Node, const FVector& At, const FVector& Axis,
+		float Degrees, const FVector& Scale) { return false; }
+	virtual FString SceneNodeAt(const FString& Id, float X, float Y) { return FString(); }
 	virtual bool SetData(const FString& Name, const FString& Json) { return false; }
 	virtual FString GetData(const FString& Name) { return FString(); }
 	virtual bool NameHandler(const FString& Name) { return false; }
@@ -59,6 +65,12 @@ public:
 	virtual TArray<float> TrackAt(const TArray<float>& Track, const TArray<float>& Ray) { return {}; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}
 	virtual bool PointerInput(int32 Phase, float X, float Y, int32 Button) { return false; }
+	virtual bool TouchInput(int32 Phase, int32 Finger, float X, float Y, float Force) { return false; }
+	virtual TArray<float> TouchPad() { return {}; }
+	virtual TArray<float> LookedAround() { return {}; }
+	/** Whether a finger pressed one of the page's touch controls since the last call: shake the phone a little then. */
+	virtual bool TakeTouchTick() { return false; }
+	virtual bool WantsKeys() { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }
 	virtual bool KeyInput(const FString& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods) { return false; }
 	virtual bool PadInput(int32 Button, bool bDown) { return false; }
@@ -76,6 +88,10 @@ public:
 	void WriteTexels(bool bImage, int32 Layer, int32 X, int32 Y, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void WritePicture(uint32 Id, int32 Width, int32 Height, int32 Format, uint64 Key, TConstArrayView<uint8> Pixels);
 	void DropPictures(TConstArrayView<uint32> Ids);
+	void WriteViewBuffer(uint32 Buffer, uint32 Size, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data);
+	void SetViews(TConstArrayView<uint32> Drops, TConstArrayView<float> Uniforms, TConstArrayView<uint32> Views);
+	/** Native selftest: the 3D views the graphics card has drawn for a slot. Waits for render commands. */
+	uint32 ViewsDrawn(int32 Slot);
 	bool ReadsBlocks();
 	FString ImageTextures(bool bAll);
 	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
@@ -135,6 +151,19 @@ public:
 	 */
 	void UseGamepad(const FString& Device = FString());
 
+	/**
+	 * Whether the page's touch controls (`touch-control="left-stick"`, see docs/touch-controls.md) are a gamepad to the game,
+	 * so that its input mappings hear them as they do any other's. The page itself doesn't: its focus stays where it is.
+	 */
+	void SetTouchGamepad(bool bEnabled) { bTouchGamepad = bEnabled; }
+	/** How far fingers moved on the page's `look` controls since the last call, right and down, in Slate's units: turn the
+	 * camera by it, however long the frame was. */
+	FVector2D TakeLook();
+	/** Tells the game what changed on the touch controls. What ticks the view does this, after each tick. */
+	void PlayTouch();
+	/** Whether the gamepad button or stick being told now is a touch control's, for a page to leave to the game. */
+	static bool IsPlayingTouch();
+
 	/** Where an element was drawn in the last frame, in CSS pixels: something of the game's can go there. False when it isn't shown. */
 	bool GetElementRect(const FString& Id, FBox2D& OutRect);
 
@@ -191,6 +220,12 @@ private:
 
 	TMap<FString, FRuinHandler> Handlers;
 	TArray<TPair<FString, FString>> Called;
+
+	void SendTouchPad(uint32 Held, const FVector2D& Left, const FVector2D& Right);
+	bool bTouchGamepad = true;
+	/** What the game was told of the touch controls: a bit for each button, and whether each stick is off its middle. */
+	uint32 TouchHeld = 0;
+	bool bTouchSticks[2] = { false, false };
 
 	/** The frame being filled, between BeginFrame and SubmitFrame, and its slot. */
 	TSharedPtr<FRuinFrame> Pending;

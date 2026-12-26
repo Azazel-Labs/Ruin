@@ -83,6 +83,21 @@ for shader in paint fx; do
     done
 done
 
+# And its 3D views' wrapper, every entry point of it.
+{
+    echo '#define RUIN_OWN_UNIFORMS'
+    cat ruin_view3d.hlsl
+    sed '/^#include "/d; /^#define RUIN_OWN_UNIFORMS$/d' \
+        ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinView3D.usf
+} >"$work/unreal3d.hlsl"
+for stage in "BlockVS vs_6_0" "RoundVS vs_6_0" "MeshVS vs_6_0" "FlatVS vs_6_0" "HiddenVS vs_6_0" "LitPS ps_6_0" \
+    "FlatPS ps_6_0"; do
+    set -- $stage
+    for version in 2021 2018; do
+        run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unreal3d.hlsl" -Fo "$work/unreal3d.dxil"
+    done
+done
+
 # And the Unity package's: each pass of its ShaderLab file but the last, which is Unity's own math, with the files it
 # includes, the paint pass with each of its keywords.
 unity=../../../examples/unity/Packages/com.azazel-labs.ruin/Runtime
@@ -107,6 +122,23 @@ for shader in Paint:RUIN_PLAIN Paint:RUIN_PAGE Paint:RUIN_PATH Paint:RUIN_FILTER
         set -- $stage
         for version in 2021 2018; do
             run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" -D "$keyword" "$work/unity.hlsl" -Fo "$work/unity.dxil"
+        done
+    done
+done
+
+# And its 3D views' shader: every pass, with what each defines.
+for pass in Block Round Mesh FadedBlock FadedRound FadedMesh Flat Hidden; do
+    {
+        cat "$unity/RuinDraw.hlsl"
+        sed -n "/Name \"$pass\"/,/ENDHLSL/p" "$unity/Resources/Ruin/RuinView3D.shader" | grep '#define'
+        echo '#define RUIN_OWN_UNIFORMS'
+        cat ruin_view3d.hlsl
+        sed '/#include "Packages/d; /#define RUIN_OWN_UNIFORMS/d' "$unity/RuinView3D.hlsl"
+    } >"$work/unity3d.hlsl"
+    for stage in "Vertex vs_6_0" "Fragment ps_6_0"; do
+        set -- $stage
+        for version in 2021 2018; do
+            run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unity3d.hlsl" -Fo "$work/unity3d.dxil"
         done
     done
 done

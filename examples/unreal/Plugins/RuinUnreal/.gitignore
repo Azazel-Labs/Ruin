@@ -8,6 +8,7 @@
 # so that a fresh checkout builds the first time; only what building it leaves is not.
 /Shaders/Private/RuinPaintMath.ush
 /Shaders/Private/RuinFxMath.ush
+/Shaders/Private/RuinView3DMath.ush
 /Source/RuinUnreal/Public/Ferreal/
 /Source/RuinUnreal/Private/Ferreal/
 /Source/RuinUnrealExporter/bin/
