@@ -514,7 +514,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
-  End, Backspace, Delete and select-all edit; a click puts the caret by the point; the field scrolls to keep the
+  End, Backspace, Delete and select-all edit, taking an emoji or an accented letter whole (Backspace takes a
+  letter's accents one by one); a click puts the caret by the point; the field scrolls to keep the
   caret in view; Ctrl or Alt with the arrows moves by word, a double click selects one, and copy, cut and paste
   go through the host's clipboard. Typed text and an input method's composition come from the host
   (`Input::Text`, `Input::Compose`), the composition shown underlined in the field until it's committed;
@@ -703,7 +704,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `white-space` is the shorthand of `white-space-collapse` (`collapse`, `discard`, `preserve`,
   `preserve-breaks`, `preserve-spaces`, `break-spaces`) and `text-wrap-mode` (`wrap`, `nowrap`); `text-wrap`
   sets `text-wrap-mode` and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`). Balanced lines come out
-  near the same width; `pretty` keeps a paragraph's last line from being a lone word. A preserved tab reaches
+  near the same width; `pretty` keeps a paragraph's last line from being a lone word. A `white-space: nowrap`
+  element in a paragraph that wraps keeps its own words on one line. A `<br>`, or a kept newline, at the end of a
+  block adds no empty line: write two for one. A preserved tab reaches
   the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, with `each-line`)
   indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
   lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and

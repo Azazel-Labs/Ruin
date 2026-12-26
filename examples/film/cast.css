@@ -1,0 +1,26 @@
+/* Who else is in it: the page, the game, the one that draws, and the boxes and threads between them. */
+/* The page: a sheet of paper with a folded corner. Its feet stand on the bottom of its box. */
+.pg { position: absolute; width: 116px; height: 158px; }
+.pg .paper { position: absolute; left: 0; top: 0; width: 116px; height: 136px; }
+.pg .paper path { fill: var(--paper); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+.pg .paper .fold { fill: #e3d9c6; }
+.pg .paper .l { stroke: #c9bfac; stroke-width: 6px; stroke-linecap: round; }
+.pg .paper .l.hot { stroke: var(--tomato); }
+/* The game: a gamepad. */
+.gm { position: absolute; width: 172px; height: 132px; }
+.gm .pad { position: absolute; left: 0; top: 0; width: 172px; height: 116px; }
+.gm .pad path { fill: var(--gc, var(--cobalt)); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+/* The one that draws: a canvas on legs, with a beret. */
+.dr { position: absolute; width: 150px; height: 158px; }
+.dr .canvas { position: absolute; left: 0; top: 18px; width: 150px; height: 118px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 12px; background: #fff; outline: 10px solid #c98a1b; outline-offset: -12px; }
+.dr .beret { position: absolute; left: 34px; top: -8px; width: 84px; height: 36px; }
+/* Eyes and legs, wherever they go. */
+.e { position: absolute; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--ink); background: #fff; animation: blink 3.1s linear var(--blink, 0s) infinite; }
+.e::after { content: ""; position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); translate: var(--lx, 0px) var(--ly, 0px); }
+.g { position: absolute; bottom: 0; width: 5px; height: 25px; background: var(--ink); transform-origin: 50% 0; }
+.g::after { content: ""; position: absolute; left: -1px; bottom: 0; width: 17px; height: 7px; border-radius: 6px 8px 2px 2px; background: var(--ink); }
+.trot .g { animation: step .32s ease-in-out infinite alternate; }
+.trot .g + .g { animation-direction: alternate-reverse; }
+/* A label, and a spoken word. */
+.tab { position: absolute; padding: 5px 13px 7px; border-radius: 9px; background: var(--ink); color: var(--cream); font-size: 21px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.word { position: absolute; padding: 7px 14px 9px; border: 3px solid var(--ink); border-radius: 16px 16px 16px 4px; background: var(--paper); font-size: 22px; font-weight: 800; white-space: nowrap; transform-origin: 10% 100%; }

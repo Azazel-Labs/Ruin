@@ -352,6 +352,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #ts-balance p { width: 100px; text-wrap: balance; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; }
 #ts-hyphen p { width: 60px; font-size: 13px; }
 #ts-hyphen p + p { hyphens: none; }
+#ts-nowrap p { width: 80px; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; } #ts-nowrap b { white-space: nowrap; }
 #ts-discard p { white-space-collapse: discard; background: linear-gradient(#f00, #f00) 30px 0 / 4px 20px no-repeat; }
 </style>
 <div class="t ts" id="ts-indent"><p><span class="k" data-at="40 0"></span></p></div>
@@ -360,6 +361,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t ts" id="ts-justify"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="70 0"></span> <span class="k" data-at="0 20"></span></p></div>
 <div class="t ts" id="ts-balance"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="0 20"></span> <span class="k"></span></p></div>
 <div class="t ts" id="ts-hyphen"><p data-size="60 40" data-ink>extra&shy;ordinary</p><p data-size="60 20">extra&shy;ordinary</p></div>
+<div class="t ts" id="ts-nowrap"><p data-size="80 40"><span class="k"></span> <b><span class="k"></span> <span class="k"></span></b></p></div>
+<div class="t ts" id="ts-last-break"><p data-size="112 20"><span class="k"></span><br></p></div>
 <div class="t ts" id="ts-discard"><p><span class="k"></span> <span class="k" data-at="30 0"></span></p></div>
 <!-- css-text-spacing: end -->
 <!-- css-scroll-anim: start -->
@@ -683,5 +686,17 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="font-units" data-color="4 40 #00aa00; 60 40 #00aa00; 74 40 #00aa00"><p>00000000</p><i></i></div>
 <!-- the font's own units: end -->
+<!-- keyframes: start -->
+<style>
+/* A keyframe without translate leaves the box where it is, and an animation has as many keyframes as it's given. */
+#kept-move b { position: absolute; left: 46px; top: 38px; width: 20px; height: 20px; background: #f00; }
+#kept-move i { position: absolute; left: -200px; top: 28px; width: 40px; height: 40px; background: #00aa00; animation: kept-move 1s -.5s paused; }
+@keyframes kept-move { 0% { translate: 236px 0; scale: 1; } 50% { scale: .5; } 100% { translate: 236px 0; scale: 1; } }
+#many-stops i { width: 112px; height: 96px; animation: many-stops 1s linear -.9s paused; }
+@keyframes many-stops { 0% { background-color: #f00; } 5% { background-color: #f00; } 10% { background-color: #f00; } 15% { background-color: #f00; } 20% { background-color: #f00; } 25% { background-color: #f00; } 30% { background-color: #f00; } 35% { background-color: #f00; } 40% { background-color: #f00; } 45% { background-color: #f00; } 50% { background-color: #f00; } 55% { background-color: #f00; } 60% { background-color: #f00; } 65% { background-color: #f00; } 70% { background-color: #f00; } 75% { background-color: #f00; } 80% { background-color: #00aa00; } 85% { background-color: #00aa00; } 90% { background-color: #00aa00; } 95% { background-color: #00aa00; } 100% { background-color: #00aa00; } }
+</style>
+<div class="t" id="kept-move" data-color="c #00aa00; 40 48 #ffffff"><b></b><i></i></div>
+<div class="t" id="many-stops" data-color="c #00aa00"><i></i></div>
+<!-- keyframes: end -->
 </body>
 </html>

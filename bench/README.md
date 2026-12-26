@@ -41,7 +41,9 @@ Some scenes measure Ruin against itself and run only when asked for by key (`--s
 scales with hover, focus and breakpoint variants, nested components, custom properties, layers, `@media`,
 `@container`, `@supports` and `@keyframes`, and some browser-only parts Ruin reports). `parse-sheet` parses it
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
-updates 30 such panels, as an app that builds many documents does.
+updates 30 such panels, as an app that builds many documents does. Four compare a table with a grid of the same cells,
+200 rows of 8 numbers: `table-start` and `grid-start` go from nothing to the first frame, `table-cell` and `grid-cell`
+change one cell's number every frame.
 
 ## Running it
 

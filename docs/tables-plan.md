@@ -25,9 +25,10 @@ then HTML's attributes.
 
 Everything in [tables.md](tables.md), and a page changed while it's open lays out and draws as a fresh one does. Of the
 standard's own tests, `css/css-tables` went from 46 to 117 passing of 146, and `css/CSS2/tables` from 64 to 163 of 250.
-Of all 21,317 CSS tests, 11,142 pass, up from main's 10,389: 787 more, and 34 that passed before and don't now. The pages Chrome measured pass as they did. (Main was last merged on December
-25, after 0.219.0. It made the stand-in for `monospace` wider, so `table-anonymous-objects-081` to `084`, which don't
-wrap, no longer match their reference, which does.)
+Of all 21,317 CSS tests, 11,254 pass, up from main's 10,478: 807 more, and 31 that passed before and don't now. The
+pages Chrome measured pass as they did. (Main was last merged on December 25, at cddb57b. An earlier merge made the
+stand-in for `monospace` wider, so `table-anonymous-objects-081` to `084`, which don't wrap, no longer match their
+reference, which does.)
 
 Tables in vertical writing modes share borders and color rows like others, and rows, columns and groups of them leave
 out what doesn't apply to them (`overflow`, `writing-mode`, most of `contain`). On the way, `writing-mode`,

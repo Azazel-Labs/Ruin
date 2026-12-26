@@ -25,7 +25,7 @@ pub struct Layout {
 }
 
 /// The least a panel is worth having for, in CSS pixels.
-const PANEL: f32 = 230.0;
+const PANEL: f32 = 290.0;
 
 impl Layout {
     pub fn of(size: (f32, f32), safe: Safe) -> Layout {

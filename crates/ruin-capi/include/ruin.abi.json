@@ -1067,7 +1067,7 @@
        "name": "head",
        "type": {"array": "u32", "length": 4},
        "offset": {"64": 0, "32": 0},
-       "docs": "A transition's easing kind (0 a curve, 1 steps, 2 linear points) with its step position `<< 8`,\nits step/point count, and its start\nand duration (f32 bits, seconds). A keyframe animation's has `RUIN_TRACK_ANIMATION` in `head[0]`, and\nin `head[1]` its stop count, direction `<< 8`, fill `<< 10` and whether it's paused (`1 << 12`).\nA border-color longhand sets `RUIN_TRACK_BORDER_COLOR` in `head[0]`, with its side\n(top/right/bottom/left = 0/1/2/3) at `RUIN_TRACK_BORDER_SIDE_SHIFT`."
+       "docs": "A transition's easing kind (0 a curve, 1 steps, 2 linear points) with its step position `<< 8`,\nits step/point count, and its start\nand duration (f32 bits, seconds). A keyframe animation's has `RUIN_TRACK_ANIMATION` in `head[0]`, and\nin `head[1]` its stop count (the low 8 bits, and what's over 255 `<< 13`), direction `<< 8`, fill `<< 10` and\nwhether it's paused (`1 << 12`).\nA border-color longhand sets `RUIN_TRACK_BORDER_COLOR` in `head[0]`, with its side\n(top/right/bottom/left = 0/1/2/3) at `RUIN_TRACK_BORDER_SIDE_SHIFT`."
       },
       {
        "name": "ease",

@@ -148,8 +148,9 @@ pub(super) fn spread(tracks: &mut [Track], n: Need, gaps: f32) {
 /// The widest a table grows for its percentages: a column of 1% beside a long one asks for a hundred times that one.
 const WIDEST: f32 = 1_000_000.0;
 
-/// The least and the most the columns come to, with a table that grows until each percentage holds.
-pub(super) fn extent(tracks: &mut [Track]) -> (f32, f32) {
+/// The least and the most the columns come to: with `grows`, the most is of a table that grows until each percentage
+/// holds.
+pub(super) fn extent(tracks: &mut [Track], grows: bool) -> (f32, f32) {
     // Percentages past the whole are cut, from the last on.
     let mut left = 1.0f32;
     for t in tracks.iter_mut() {
@@ -160,6 +161,9 @@ pub(super) fn extent(tracks: &mut [Track]) -> (f32, f32) {
     }
     let min = tracks.iter().map(|t| t.min).sum();
     let mut max: f32 = tracks.iter().map(|t| t.max).sum();
+    if !grows {
+        return (min, max);
+    }
     let mut rest = 0.0;
     for t in tracks.iter() {
         match t.percent {

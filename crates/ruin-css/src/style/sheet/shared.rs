@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use crate::dom::{Atom, AtomMap, Atoms, Diagnostic, SourceId};
 
 use super::{Origin, StyleSheet, parse_sheet};
-use crate::style::selector::{AttrSel, Compound, FilteredNth, Has, Language, Logical, Selector};
+use crate::style::selector::{AttrSel, Compound, FilteredNth, Has, Language, Logical, Pseudo, Selector};
 
 /// Sheets shorter than this are parsed in each document: sharing them would save less than it costs.
 const SHARED_FROM: usize = 2048;
@@ -141,13 +141,13 @@ fn selectors(list: &mut [Selector], map: &AtomMap) {
     let get = |a: &mut Atom| *a = map.get(*a);
     for s in list {
         for (compound, _) in &mut s.parts {
-            // Whole, so that a new field has to say whether it holds atoms. Pseudo-classes hold none.
+            // Whole, so that a new field has to say whether it holds atoms.
             let Compound {
                 tag,
                 id,
                 classes,
                 attrs,
-                pseudos: _,
+                pseudos,
                 logical,
                 filtered_nth,
                 languages,
@@ -163,6 +163,11 @@ fn selectors(list: &mut [Selector], map: &AtomMap) {
             }
             for Language { attribute, .. } in languages {
                 get(attribute);
+            }
+            for p in pseudos {
+                if let Pseudo::State(name) = p {
+                    get(name);
+                }
             }
             for l in logical {
                 let (Logical::Not(list) | Logical::Is(list) | Logical::Where(list)) = l;

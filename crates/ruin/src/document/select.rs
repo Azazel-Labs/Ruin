@@ -15,7 +15,7 @@ use crate::style::Styles;
 use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
 use crate::style::values::Color;
 
-use crate::document::field::word_at;
+use crate::document::characters::{nearest, word_at};
 use crate::document::focus::User;
 use crate::document::{Document, NodeId};
 
@@ -210,14 +210,8 @@ fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
     };
     let shift = t.shift(line);
     let glyphs = &p.glyphs[line.glyphs.clone()];
-    for (k, g) in glyphs.iter().enumerate() {
-        if x < g.x + shift + g.advance / 2.0 {
-            return g.cluster;
-        }
-        // The byte after a glyph is the next glyph's (or the line's end).
-        if x < g.x + shift + g.advance {
-            return glyphs.get(k + 1).map_or(line.range.end as u32, |n| n.cluster);
-        }
+    if let Some(at) = nearest(glyphs, &t.content.text, x - shift) {
+        return at as u32;
     }
     let end = line.range.end as u32;
     // A line broken after a space ends before it, as a browser has it.

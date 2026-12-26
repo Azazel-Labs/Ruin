@@ -114,9 +114,9 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
 
 ## How it works, by a button
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, pixels with eyes work out whether they are inside a corner, a letter is made of distances, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/"><img src="docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): nine minutes on how a button gets from markup to pixels.
+[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): twelve minutes on how a button gets from markup to pixels, and a click back to the page.
 It isn’t a video. Ruin draws every frame as you watch, and the film, its narrator, its sounds and the player are
 [one HTML file](examples/film/player) that needs no other.
 
@@ -483,8 +483,8 @@ stage by stage, and [`bench/`](bench/README.md) explains how each scene is measu
 
 Browser makers share one set of tests for the web's standards, [web-platform-tests](https://github.com/web-platform-tests/wpt).
 Ruin runs its CSS tests that need no JavaScript: each is a page that must come out the same, pixel for pixel, as a second
-page written with simpler CSS. On December 25, 2026 Ruin passed **11,142 of 21,317**, or 52%. That's 739 of 933 for
-flexbox, 344 of 487 for backgrounds and 495 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
+page written with simpler CSS. On December 25, 2026 Ruin passed **11,254 of 21,317**, or 53%. That's 740 of 933 for
+flexbox, 345 of 487 for backgrounds and 495 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
 such as vertical text and page breaks.
 
 The [results for each part of CSS](https://azazel-labs.github.io/Ruin/conform/#standards) come from a new run each time

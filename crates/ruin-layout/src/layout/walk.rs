@@ -29,8 +29,8 @@ pub(crate) struct Walk<'a> {
     /// that they don't reach the page's bottom (see [`clips_page`]).
     pub(crate) depth: u32,
     pub(crate) clipped: bool,
-    /// Whether a box that moved holds what's being read out again (see [`Walk::reread`]): something in it that's
-    /// still where it was on the page is elsewhere in that box, which it may be drawn from the corner of.
+    /// Whether a box around the one [`Walk::reread`] is at moved: what stayed on the page then didn't move with it, and
+    /// is drawn from another corner.
     pub(crate) carried: bool,
     /// The multi-column box whose content is being moved into its columns, if one is (see [`Walk::place_in_columns`]).
     pub(crate) cols: Option<Cols>,
@@ -597,10 +597,14 @@ impl Walk<'_> {
                 if check && !self.clipped && !fixed {
                     self.was = self.was.max(b.rect.bottom() + margin);
                 }
-                let carries = (b.rect.x, b.rect.y) != (rect.x, rect.y);
-                if !check && (self.carried || b.rect != rect || b.border != border || b.padding != padding) {
-                    (b.rect, b.border, b.padding) = (rect, border, padding);
-                    moved.push(dom);
+                let carried = self.carried;
+                if !check {
+                    let stays = (b.rect.x, b.rect.y) == (rect.x, rect.y);
+                    if carried || b.rect != rect || b.border != border || b.padding != padding {
+                        (b.rect, b.border, b.padding) = (rect, border, padding);
+                        moved.push(dom);
+                    }
+                    self.carried |= !stays;
                 }
                 #[cfg(feature = "math")]
                 match (boxes.math_marks(node), self.out.math_marks_mut(index)) {
@@ -634,8 +638,6 @@ impl Walk<'_> {
                 }
                 let back = self.enter(dom);
                 self.clipped |= fixed;
-                let carried = self.carried;
-                self.carried |= carries;
                 let ok = if let Kind::TextBox(_, leaf) = boxes.kind(node) {
                     let leaf = leaf as usize;
                     let at = self.out.boxes[index].children.start as usize;

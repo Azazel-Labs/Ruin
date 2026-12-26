@@ -41,12 +41,16 @@ pub struct Play {
 /// What makes a sound, from `sounds.txt`.
 #[derive(Clone, Debug, PartialEq)]
 enum When {
+    /// An animation of this name starts in any scene without a rule of its own for it.
     Animation(String),
+    /// One starts in this scene, between these times.
+    Here(usize, String, f64, f64),
     Moment(usize, f64),
 }
 
 pub struct Sounds {
-    cues: Vec<(When, Play)>,
+    /// What makes no sound has no [`Play`].
+    cues: Vec<(When, Option<Play>)>,
     /// How many were played, to vary the ones that repeat.
     played: u32,
 }
@@ -62,8 +66,8 @@ impl Sounds {
         Sounds::read(CUES).expect("the tests read sounds.txt")
     }
 
-    /// Reads a list of cues: `@animation sound` or `scene seconds sound`, each with a volume if it isn't 1.
-    fn read(text: &str) -> Result<Sounds, String> {
+    /// Reads a list of cues, as `sounds.txt` describes them.
+    pub(crate) fn read(text: &str) -> Result<Sounds, String> {
         let mut cues = Vec::new();
         for line in text.lines() {
             let mut words = line.split('#').next().unwrap_or("").split_whitespace();
@@ -76,17 +80,30 @@ impl Sounds {
                         .iter()
                         .position(|s| s.0 == first)
                         .ok_or_else(|| bad("no such scene"))?;
-                    let at = words
-                        .next()
-                        .and_then(|w| w.parse().ok())
-                        .ok_or_else(|| bad("no time"))?;
-                    if at > SCENES[scene].1 {
-                        return Err(bad("the scene is over by then"));
+                    let long = SCENES[scene].1;
+                    let time = |w: &str| w.parse().ok().filter(|t| (0.0..=long).contains(t));
+                    let at = words.next().ok_or_else(|| bad("no time"))?;
+                    if let Some(name) = at.strip_prefix('@') {
+                        let span = words.clone().next().and_then(|w| w.split_once('-'));
+                        let (from, to) = match span {
+                            None => (0.0, long),
+                            Some((from, to)) => {
+                                words.next();
+                                let span = time(from).zip(time(to)).filter(|(from, to)| from < to);
+                                span.ok_or_else(|| bad("no such time"))?
+                            }
+                        };
+                        When::Here(scene, name.to_string(), from, to)
+                    } else {
+                        When::Moment(scene, time(at).ok_or_else(|| bad("no such time"))?)
                     }
-                    When::Moment(scene, at)
                 }
             };
             let name = words.next().ok_or_else(|| bad("no sound"))?;
+            if name == "none" {
+                cues.push((when, None));
+                continue;
+            }
             let sound = SOUNDS
                 .iter()
                 .position(|s| s.0 == name)
@@ -94,11 +111,11 @@ impl Sounds {
             let volume = words.next().map_or(Ok(1.0), str::parse).map_err(|_| bad("no volume"))?;
             cues.push((
                 when,
-                Play {
+                Some(Play {
                     sound,
                     volume,
                     speed: 1.0,
-                },
+                }),
             ));
         }
         Ok(Sounds { cues, played: 0 })
@@ -107,9 +124,16 @@ impl Sounds {
     /// The sounds that what began makes, each once however many things made it.
     pub fn of(&mut self, began: &[Cue]) -> Vec<Play> {
         let mut plays: Vec<Play> = Vec::new();
-        for (when, play) in &self.cues {
+        let own = |scene: &usize, name: &String| {
+            let of = |when: &When| matches!(when, When::Here(s, n, ..) if s == scene && n == name);
+            self.cues.iter().any(|(when, _)| of(when))
+        };
+        for (when, play) in self.cues.iter().filter_map(|(when, play)| Some((when, play.as_ref()?))) {
             let makes = |cue: &Cue| match (cue, when) {
-                (Cue::Animation(name), When::Animation(of)) => name == of,
+                (Cue::Animation(scene, _, name), When::Animation(of)) => name == of && !own(scene, name),
+                (Cue::Animation(scene, at, name), When::Here(of, wanted, from, to)) => {
+                    scene == of && name == wanted && (from..=to).contains(&at)
+                }
                 (Cue::Moment(scene, from, to), When::Moment(of, at)) => scene == of && from < at && at <= to,
                 _ => false,
             };
@@ -292,11 +316,12 @@ fn click() -> Vec<f32> {
     })
 }
 
-/// The names of the animations and scenes that make sounds, for the tests to look for in the film.
+/// The animations that make sounds, with their scene where the rule is for one, for the tests to look for in the film.
 #[cfg(test)]
-pub(crate) fn animations() -> Vec<String> {
-    let of = |(when, _): (When, Play)| match when {
-        When::Animation(name) => Some(name),
+pub(crate) fn animations() -> Vec<(Option<usize>, String)> {
+    let of = |(when, _): (When, Option<Play>)| match when {
+        When::Animation(name) => Some((None, name)),
+        When::Here(scene, name, ..) => Some((Some(scene), name)),
         When::Moment(..) => None,
     };
     Sounds::new().cues.into_iter().filter_map(of).collect()

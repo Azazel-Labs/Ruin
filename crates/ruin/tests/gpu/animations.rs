@@ -1049,3 +1049,41 @@ fn animated_clip_paths_match_the_cpu_reference() {
         check(&format!("clip-animation-{step}"), &cpu, &gpu_image, 1.0);
     }
 }
+
+/// More keyframes than a byte counts, each with its own color, are all there on the GPU.
+#[test]
+fn three_hundred_keyframes_all_draw() {
+    let Some(mut gpu) = gpu() else { return };
+    let keyframes: String = (0..=300)
+        .map(|k| {
+            format!(
+                "{}% {{ background-color: rgb({}, {}, 60) }} ",
+                k as f32 / 3.0,
+                k * 7 % 256,
+                k * 5 / 6
+            )
+        })
+        .collect();
+    let html = format!(
+        "<style>body {{ margin: 0; background: white }} div {{ width: 40px; height: 30px; \
+         animation: many 1s linear infinite alternate }} @keyframes many {{ {keyframes} }}</style><div></div>"
+    );
+    let vp = Viewport {
+        width: 60.0,
+        height: 40.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("many-keyframes.html", &html);
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let list = doc.current().unwrap().display_list.clone();
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for time in [0.0, 0.04, 0.3, 0.6, 0.855, 0.99, 1.05] {
+        doc.set_time(time);
+        assert_eq!(doc.update(vp), Damage::None);
+        let frame = doc.current().unwrap().clone();
+        gpu.renderer.set_time(time);
+        let drawn = gpu.renderer.capture(&gpu.device, &gpu.queue, (60, 40));
+        check(&format!("many-keyframes-{time}"), &doc.render(&frame, 1.0), &drawn, 1.0);
+    }
+}

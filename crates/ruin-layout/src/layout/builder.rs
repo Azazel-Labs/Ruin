@@ -780,6 +780,19 @@ impl Builder<'_> {
         let token = cfg!(feature = "math") && token.is_some();
         let first = self.tree.rendered(owner).next() == Some(run.0);
         spacing::indent(&mut c.runs, &b.text, style, first);
+        // The text wraps if any of it does, each run that doesn't staying on its line.
+        let wrap = c.runs.iter().any(|r| !r.spacing.nowrap) || c.runs.is_empty() && style.white_space.wrap;
+        if !wrap {
+            c.runs.iter_mut().for_each(|r| r.spacing.nowrap = false);
+        }
+        // A line break at its end adds no line, but in a field, whose caret goes there, and where the end of an inline
+        // element has a border, a padding or a margin after it.
+        if b.text.ends_with('\n')
+            && !self.replaced.is_field_text(self.tree, owner)
+            && let Some(last) = c.runs.last_mut()
+        {
+            last.spacing.ends_at_break = last.edges[1] == 0.0;
+        }
         let blank = b.text.is_empty();
         c.text.clear();
         c.text.push_str(&b.text);
@@ -810,7 +823,7 @@ impl Builder<'_> {
         let style = self.styles.get(owner).expect("owner style");
         Some(LeafContent {
             content,
-            wrap: style.white_space.wrap && !token,
+            wrap: wrap && !token,
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
             // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
@@ -1034,6 +1047,9 @@ impl Builder<'_> {
             synthetic_italic: choice.synthetic_italic,
             spaces: match (style.white_space.collapse, style.white_space.wrap) {
                 (WhiteSpaceCollapse::BreakSpaces, true) => crate::text::SpaceHandling::BreakSpaces,
+                (WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::PreserveSpaces, true) => {
+                    crate::text::SpaceHandling::HangAtWraps
+                }
                 (
                     WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::PreserveSpaces | WhiteSpaceCollapse::BreakSpaces,
                     false,
@@ -1234,6 +1250,8 @@ impl InlineBuilder {
                         {
                             self.text.push(' ');
                             self.collapsible_tail = true;
+                        } else if ws.wrap && self.collapsible_tail {
+                            self.wrap_after_tail();
                         }
                     } else {
                         letter(self, c);
@@ -1292,6 +1310,30 @@ impl InlineBuilder {
         self.begin(style);
         self.text.push('\n');
         self.in_word = false;
+    }
+
+    /// A space that wraps was collapsed into the one the text ends with. A line may break at it still, even when the
+    /// one that stays is in an element that doesn't wrap: then that one is a run of its own.
+    fn wrap_after_tail(&mut self) {
+        let at = self.text.len() - 1;
+        let Some(k) = self.starts.iter().rposition(|s| s.0 <= at) else {
+            return;
+        };
+        let (from, style, size) = self.starts[k];
+        if !self.styles[style as usize].spacing.nowrap {
+            return;
+        }
+        let mut s = self.styles[style as usize].clone();
+        s.spacing.nowrap = false;
+        let i = self.styles.iter().position(|x| *x == s).unwrap_or_else(|| {
+            self.styles.push(s);
+            self.styles.len() - 1
+        }) as u32;
+        if from == at {
+            self.starts[k].1 = i;
+        } else {
+            self.starts.insert(k + 1, (at, i, size));
+        }
     }
 
     fn trim_collapsible_tail(&mut self) {

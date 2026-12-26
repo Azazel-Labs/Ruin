@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, input</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 27.4 seconds. One door for all of them; then, who is under the pointer: asked from the front to the back. */
+  body { background: #bfe9d3; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .wall { position: absolute; left: -340px; top: 0; width: 1960px; height: 900px; background: repeating-linear-gradient(90deg, #bfe9d3 0 70px, #b2e2c8 70px 140px); }
+  .floor { position: absolute; left: -340px; top: 560px; width: 1960px; height: 200px; background: #0e8c60; border-top: 4px solid var(--ink); }
+  .door { position: absolute; left: 800px; top: 214px; width: 260px; height: 346px; box-sizing: border-box; border: 6px solid var(--ink); border-bottom: 0; border-radius: 130px 130px 0 0; background: radial-gradient(circle at 50% 60%, #fff6d8, #ffc531 70%); }
+  .front { position: absolute; left: 930px; top: 0; width: 700px; height: 560px; clip-path: path("M130 560 V344 C130 272 72 214 0 214 V0 H700 V560 Z"); background: repeating-linear-gradient(90deg, #bfe9d3 0 70px, #b2e2c8 70px 140px) -10px 0; z-index: 6; }
+  .jamb { position: absolute; left: 930px; top: 214px; width: 140px; height: 346px; z-index: 7; }
+  .sign { position: absolute; left: 818px; top: 122px; width: 224px; height: 66px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink); text-align: center; font-size: 36px; line-height: 54px; font-weight: 900; letter-spacing: -.02em; z-index: 8; }
+  .who { position: absolute; left: 0; bottom: 158px; animation: queue 5s linear var(--at) both; z-index: 5; }
+  @keyframes queue { 0% { translate: -420px 0; } 100% { translate: 1180px 0; } }
+  .who > svg { position: absolute; left: 0; top: 0; }
+  .cap { position: absolute; left: 14px; right: 14px; top: 16px; text-align: center; font-size: 22px; font-weight: 900; }
+
+  /* A spot: so far across, so far down. */
+  .screen2 { position: absolute; left: 240px; top: 120px; width: 800px; height: 450px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 22px; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); }
+  .ax { position: absolute; background: var(--tomato); }
+  .ax.h { left: 246px; top: 327px; width: 394px; height: 6px; transform-origin: 0 50%; animation: gx .7s var(--out) 6.7s both; }
+  .ax.v { left: 637px; top: 126px; width: 6px; height: 204px; transform-origin: 50% 0; animation: gy .7s var(--out) 7.7s both; }
+  @keyframes gx { from { transform: scaleX(0); } } @keyframes gy { from { transform: scaleY(0); } }
+  .cur { position: absolute; left: 636px; top: 327px; width: 58px; height: 76px; animation: cur 1s cubic-bezier(.3, .1, .2, 1) 6s both; z-index: 5; }
+  @keyframes cur { from { translate: 380px 300px; } }
+  .num { position: absolute; padding: 4px 14px 7px; border-radius: 10px; background: var(--tomato); color: var(--paper); font-size: 30px; font-weight: 900; }
+
+  /* The page, taken apart: what is in front, down to what is at the back. The pointer's line goes through them all. */
+  .stack { position: absolute; left: 0; top: 0; width: 1280px; height: 600px; perspective: 1500px; perspective-origin: 50% 40%; }
+  .sheetp { position: absolute; top: 150px; width: 250px; height: 330px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; transform: rotateY(-38deg); animation: deal .5s var(--out) var(--at) both; }
+  @keyframes deal { from { translate: 500px 0; opacity: 0; } }
+  .s1 { left: 270px; border-style: dashed; } .s2 { left: 520px; border-style: dashed; } .s3 { left: 770px; background: rgba(255, 250, 242, .85); } .s4 { left: 1010px; background: var(--cream); }
+  .ray { position: absolute; left: 130px; top: 311px; width: 1020px; height: 8px; border-radius: 4px; background: var(--tomato); transform-origin: 0 50%; }
+  .ray.a { width: 505px; animation: ray 3.6s linear 11.7s both; }
+  @keyframes ray { 0%, 5.56% { transform: scaleX(0) } 25%, 61.11% { transform: scaleX(.5) } 80.56%, 100% { transform: scaleX(1) } }
+
+  .ask { animation: pop-in .35s var(--boing) var(--at) both; }
+  .yes { background: var(--mint); } .no { background: var(--paper); }
+  .hit { animation: hit .5s var(--boing) 15.8s; transform-origin: 50% 100%; }
+  @keyframes hit { 40% { transform: translateY(-30px) scale(1.08); } }
+  .halo { position: absolute; left: 545px; top: 215px; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 197, 49, .95), rgba(255, 197, 49, 0) 70%); animation: pop-in .4s var(--boing) 15.7s both; }
+
+  /* A finger comes down beside a button, and presses it. */
+  .tip { position: absolute; left: 668px; top: 352px; width: 190px; height: 330px; animation: tip 1.1s cubic-bezier(.3, 0, .3, 1) 18.5s both; z-index: 5; transform-origin: 40% 0; rotate: -8deg; }
+  @keyframes tip { from { translate: 260px 420px; } }
+  .reach { position: absolute; left: 566px; top: 258px; width: 220px; height: 220px; box-sizing: border-box; border: 5px dashed var(--cobalt); border-radius: 50%; background: rgba(35, 72, 255, .12); animation: pop-in .45s var(--boing) 19.9s both; z-index: 4; }
+  .dot { position: absolute; left: 666px; top: 358px; width: 20px; height: 20px; border-radius: 50%; background: var(--cobalt); animation: pop-in .3s var(--boing) 19.6s both; z-index: 6; }
+  .pressed { animation: pressed .7s linear 20.6s both; transform-origin: 50% 100%; }
+  @keyframes pressed { 0% { transform: scale(1); } 30%, 55% { transform: scale(1.12, .8); } 80% { transform: scale(.96, 1.08); } 100% { transform: scale(1); } }
+  .huge { scale: 1.9; transform-origin: 50% 100%; }
+
+  /* Nobody? Then it's the game's, to aim with. */
+  .tv { position: absolute; left: 240px; top: 120px; width: 800px; height: 450px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 22px; background: #8fd0ff; overflow: hidden; }
+  .hill { position: absolute; height: 300px; border-radius: 150px; background: #2fa56f; border: 4px solid var(--ink); }
+  .aim { position: absolute; left: 0; top: 0; width: 90px; height: 90px; animation: aim 4s cubic-bezier(.4, 0, .2, 1) 23s both; z-index: 5; }
+  @keyframes aim { 0% { translate: 330px 400px; } 30%, 38% { translate: 560px 230px; } 62%, 100% { translate: 742px 278px; } }
+  .bird2 { position: absolute; left: 480px; top: 150px; width: 96px; height: 80px; animation: bob 1s ease-in-out infinite alternate; }
+  @keyframes bob { to { translate: 0 -14px; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wall"></div>
+    <div class="act" style="--in: 0s; --end: 5.9s"><div class="floor"></div><div class="door"></div><div class="who trot" style="width: 104px; height: 156px; --at: .5s; --x: 520px"><i class="g" style="left: 34px"></i><i class="g" style="left: 66px"></i><svg viewBox="0 0 104 134" width="104" height="134"><rect x="3" y="3" width="98" height="128" rx="49" fill="#fffaf2" stroke="#141414" stroke-width="4"/><path d="M3 52 H101 M52 3 V52" stroke="#141414" stroke-width="4"/><rect x="45" y="16" width="14" height="24" rx="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/></svg><i class="e" style="left: 24px; top: 64px; --blink: 0s; --lx: 5px"></i><i class="e" style="left: 54px; top: 64px; --blink: 0s; --lx: 5px"></i></div><div class="who trot" style="width: 92px; height: 170px; --at: 1.1s; --x: 380px"><i class="g" style="left: 30px"></i><i class="g" style="left: 60px"></i><svg viewBox="0 0 92 148" width="92" height="148"><path d="M4 144 V46 C4 18 22 3 46 3 C70 3 88 18 88 46 V144 Z" fill="#e8a87c" stroke="#141414" stroke-width="4" stroke-linejoin="round"/><path d="M22 40 C22 22 32 14 46 14 C60 14 70 22 70 40 C70 54 22 54 22 40 Z" fill="#ffe0cc" stroke="#141414" stroke-width="3"/><path d="M26 124 H66" stroke="#141414" stroke-width="3" stroke-linecap="round"/></svg><i class="e" style="left: 17px; top: 70px; --blink: -1s; --lx: 5px"></i><i class="e" style="left: 47px; top: 70px; --blink: -1s; --lx: 5px"></i></div><div class="who trot" style="width: 116px; height: 138px; --at: 1.8s; --x: 220px"><i class="g" style="left: 38px"></i><i class="g" style="left: 72px"></i><svg viewBox="0 0 116 116" width="116" height="116"><rect x="3" y="3" width="110" height="110" rx="18" fill="#cfc5b2" stroke="#141414" stroke-width="4"/><rect x="14" y="8" width="88" height="86" rx="12" fill="#fffaf2" stroke="#141414" stroke-width="3"/></svg><b class="cap">Enter</b><i class="e" style="left: 30px; top: 48px; --blink: -2s; --lx: 5px"></i><i class="e" style="left: 60px; top: 48px; --blink: -2s; --lx: 5px"></i></div><div class="who trot" style="width: 172px; height: 132px; --at: 2.4s; --x: 20px"><div class="gm trot" style="--lx: 5px; --gc: #1fc58e"><i class="g" style="left: 62px"></i><i class="g" style="left: 104px"></i><svg class="pad" viewBox="0 0 172 116"><path d="M44 8 H128 C152 8 160 34 166 74 C170 104 148 116 132 98 L118 82 H54 L40 98 C24 116 2 104 6 74 C12 34 20 8 44 8 Z"/><path style="fill: #fff; stroke-width: 3px" d="M28 44 H36 V36 H46 V44 H54 V54 H46 V62 H36 V54 H28 Z"/><circle cx="131" cy="36" r="7" fill="#ffc531" stroke="#141414" stroke-width="3"/><circle cx="145" cy="50" r="7" fill="#1fc58e" stroke="#141414" stroke-width="3"/><circle cx="117" cy="50" r="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/><circle cx="131" cy="64" r="7" fill="#fff" stroke="#141414" stroke-width="3"/></svg><i class="e" style="left: 58px; top: 20px"></i><i class="e" style="left: 86px; top: 20px"></i></div></div><div class="front"></div><svg class="jamb" viewBox="0 0 140 346"><path d="M0 3 A127 127 0 0 1 127 130 V346" fill="none" stroke="#141414" stroke-width="6"/></svg><div class="sign">INPUT</div></div>
+    <div class="act" style="--in: 5.9s; --end: 9.8s"><div class="screen2"></div><div class="b play" style="left: 565px; top: 296px; --lx: 3px; --ly: 3px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div><div class="b settings" style="left: 365px; top: 296px; --blink: -1s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div><div class="b quit" style="left: 765px; top: 296px; --blink: -2s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div><i class="ax h"></i><i class="ax v"></i><svg class="cur" viewBox="0 0 46 60"><path d="M4 3 L4 47 L15 37 L22 55 L31 51 L24 34 L39 33 Z" fill="#fff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></svg><span class="num pop" style="left: 262px; top: 218px; --at: 7.2s">400 across</span><span class="num pop" style="left: 658px; top: 196px; --at: 8.2s">210 down</span></div>
+    <div class="act" style="--in: 9.8s; --end: 18.2s"><div class="halo"></div><div class="stack">
+        <div class="sheetp s4" style="--at: 9.9s; --z: 0px"></div><div class="sheetp s3" style="--at: 10.05s; --z: 0px"></div><div class="sheetp s2" style="--at: 10.2s; --z: 0px"><div class="b play hit" style="left: 45px; top: 110px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div><div class="sheetp s1" style="--at: 10.35s; --z: 0px"><span class="tab" style="left: 22px; top: 34px; font-size: 24px">Press Enter</span></div>
+      </div><i class="ray a"></i><svg class="cur" style="left: 74px; top: 300px; animation: none" viewBox="0 0 46 60"><path d="M4 3 L4 47 L15 37 L22 55 L31 51 L24 34 L39 33 Z" fill="#fff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></svg>
+      <span class="tab" style="left: 300px; top: 500px">the tooltip</span><span class="tab" style="left: 590px; top: 500px">the button</span><span class="tab" style="left: 845px; top: 500px">the menu</span><span class="tab" style="left: 1085px; top: 500px">the page</span>
+      <span class="word ask no" style="left: 330px; top: 84px; --at: 12.7s">not on me</span><span class="word ask yes" style="left: 600px; top: 84px; --at: 15.1s; font-size: 28px">yes, me!</span></div>
+    <div class="act" style="--in: 18.2s; --end: 22.6s"><div class="floor"></div><div class="pressed" style="position: absolute; left: 0; top: 0; width: 1280px; height: 560px"><div class="huge" style="position: absolute; left: 420px; top: 456px; width: 150px; height: 104px"><div class="b play" style="--lx: 5px; --ly: -1px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div></div>
+      <i class="reach"></i><i class="dot"></i><svg class="tip" viewBox="0 0 92 160"><path d="M4 180 V46 C4 18 22 3 46 3 C70 3 88 18 88 46 V180 Z" fill="#e8a87c" stroke="#141414" stroke-width="3"/><path d="M22 40 C22 22 32 14 46 14 C60 14 70 22 70 40 C70 54 22 54 22 40 Z" fill="#ffe0cc" stroke="#141414" stroke-width="2"/></svg>
+      <span class="tab pop" style="left: 806px; top: 262px; --at: 20.3s; font-size: 25px">about 4 mm around</span></div>
+    <div class="act" style="--in: 22.6s; --end: 60s"><div class="tv"><div class="hill" style="left: -60px; top: 320px; width: 420px"></div><div class="hill" style="left: 330px; top: 350px; width: 520px"></div><svg class="bird2" viewBox="0 0 128 100"><path d="M8 52 L34 44 L30 64 Z" fill="#141414"/><ellipse cx="66" cy="54" rx="38" ry="28" fill="#ff4f2b" stroke="#141414" stroke-width="4"/><circle cx="96" cy="36" r="19" fill="#ff4f2b" stroke="#141414" stroke-width="4"/><path d="M113 34 L127 40 L112 45 Z" fill="#ffc531" stroke="#141414" stroke-width="3" stroke-linejoin="round"/><circle cx="101" cy="33" r="4.5" fill="#141414"/><path d="M44 48 C40 20 54 4 74 2 C80 20 82 36 78 48 Z" fill="#ffb39e" stroke="#141414" stroke-width="4"/></svg></div>
+      <div class="b play" style="left: 270px; top: 446px; --lx: 5px; --ly: -3px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div><span class="word pop" style="left: 330px; top: 388px; --at: 23.4s">not on me</span>
+      <svg class="aim" viewBox="0 0 90 90"><circle cx="45" cy="45" r="28" fill="none" stroke="#141414" stroke-width="10"/><path d="M45 2 V28 M45 62 V88 M2 45 H28 M62 45 H88" stroke="#141414" stroke-width="10"/><circle cx="45" cy="45" r="28" fill="none" stroke="#fffaf2" stroke-width="4"/><path d="M45 4 V26 M45 64 V86 M4 45 H26 M64 45 H86" stroke="#fffaf2" stroke-width="4"/></svg>
+      <div class="gm trot" style="left: 1080px; top: 440px; --lx: -5px; --ly: -3px"><i class="g" style="left: 62px"></i><i class="g" style="left: 104px"></i><svg class="pad" viewBox="0 0 172 116"><path d="M44 8 H128 C152 8 160 34 166 74 C170 104 148 116 132 98 L118 82 H54 L40 98 C24 116 2 104 6 74 C12 34 20 8 44 8 Z"/><path style="fill: #fff; stroke-width: 3px" d="M28 44 H36 V36 H46 V44 H54 V54 H46 V62 H36 V54 H28 Z"/><circle cx="131" cy="36" r="7" fill="#ffc531" stroke="#141414" stroke-width="3"/><circle cx="145" cy="50" r="7" fill="#1fc58e" stroke="#141414" stroke-width="3"/><circle cx="117" cy="50" r="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/><circle cx="131" cy="64" r="7" fill="#fff" stroke="#141414" stroke-width="3"/></svg><i class="e" style="left: 58px; top: 20px"></i><i class="e" style="left: 86px; top: 20px"></i></div><span class="word pop" style="left: 1090px; top: 376px; --at: 24.6s">mine, then</span></div>
+    <div class="note" style="--at: 1s"><b><i>Input</i></b><p>all of it by one door</p></div>
+    <div class="say" style="--at: .7s; --for: 4.9s"><span>A mouse, a finger, a key, a gamepad. They all come in by the same door.</span></div>
+    <div class="say" style="--at: 6s; --for: 3.6s"><span>A pointer is just a spot: so far across, so far down.</span></div>
+    <div class="say" style="--at: 10.2s; --for: 4.6s"><span>Ruin goes from the front to the back, and asks: is it on you?</span></div>
+    <div class="say" style="--at: 15.2s; --for: 2.7s"><span>The first to say yes has it.</span></div>
+    <div class="say" style="--at: 18.4s; --for: 3.8s"><span>A finger is wide, so a near miss still finds the button.</span></div>
+    <div class="say" style="--at: 22.8s; --for: 4.2s"><span>And if nobody says yes, the game can have it.</span></div>
+    <div class="wipe open" style="background: #bfe9d3"></div>
+    <div class="wipe shut" style="background: #bcd0ff; --at: 27.05s"></div>
+  </div>
+</body>
+</html>

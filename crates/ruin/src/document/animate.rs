@@ -36,7 +36,8 @@ pub(crate) struct Animating {
     /// Keyframe animations of custom properties, in order of element: not drawn, but sampled into the styles.
     custom: Vec<CustomTrack>,
     /// The elements that have several animations of one property, in order: which of them is drawn changes as they
-    /// start and end.
+    /// start and end. And those with one that ended and has no effect since, which it has again when the clock is set
+    /// back.
     overlaps: Vec<Overlap>,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
@@ -72,6 +73,11 @@ pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement)
             })
         })
         .unwrap_or((node, PseudoElement::None))
+}
+
+/// How many times `named` lists the animation `name`.
+fn times(named: &animation::Animations, name: &Arc<str>) -> u32 {
+    named.name.iter().flatten().filter(|n| *n == name).count() as u32
 }
 
 /// Where an animation is in its run.
@@ -122,7 +128,7 @@ impl Animating {
             return false;
         }
         self.restart.is_empty()
-            && self.overlaps.is_empty()
+            && self.overlaps.iter().all(|o| o.holds(media.time))
             && !media
                 .tracks
                 .iter()
@@ -315,6 +321,7 @@ impl Animating {
         media.tracks.retain(|t| {
             let over = t.animation.is_some() && time >= t.end();
             if over {
+                overlap::ended(&mut self.overlaps, t.node, t.end());
                 repaint.push(t.node);
             }
             !over
@@ -395,7 +402,10 @@ impl Animating {
                 if cx.index.keyframes(cx.sheets, name).is_none() {
                     continue;
                 }
-                let old = self.timelines[lo..hi].iter().find(|t| t.name == *name);
+                // One name listed twice is two animations, and each keeps its own clock.
+                let nth = timelines.iter().filter(|t: &&Timeline| t.name == *name).count() as u32;
+                let nth = times(named, name) - 1 - nth;
+                let old = self.timelines[lo..hi].iter().find(|t| t.is(name, nth));
                 let timeline = if timing.timeline.scroll_driven() {
                     let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline);
                     let driven = scroll::Driven {
@@ -407,6 +417,7 @@ impl Animating {
                 } else {
                     Timeline::updated(old, node, name.clone(), timing, time)
                 };
+                let timeline = Timeline { nth, ..timeline };
                 #[cfg(feature = "inspect")]
                 let timeline = Timeline {
                     source: cx.index.keyframes(cx.sheets, name).map(|k| k.source.clone()),
@@ -433,20 +444,22 @@ impl Animating {
             let own = AnimatedValues::of(style);
             let size = cx.size(node);
             let environment = cx.index.environment();
+            // In the order they're named, as the timelines above.
+            let mut own_timelines = self.timelines[lo..lo + count].iter();
             for (name, _) in named.each() {
                 let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
                     continue;
                 };
                 let keyframes = &*keyframes.eased(style, parent, &environment);
-                let timeline = self.timelines[lo..lo + count]
-                    .iter()
-                    .find(|t| t.name == *name)
-                    .expect("a named animation has a timeline");
+                let timeline = own_timelines.next().expect("a named animation has a timeline");
                 // A scroll-driven one keeps its tracks wherever its timeline is, for scrolling to move them.
                 let timing = timeline.timing.clone();
                 if timeline.inactive()
                     || timeline.driven.is_none() && !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended
                 {
+                    if timeline.held.is_none() && !timeline.inactive() {
+                        wanted.ended(timeline.span(time).1);
+                    }
                     continue;
                 }
                 // Custom properties are sampled into the styles, so they're of the element's own values.

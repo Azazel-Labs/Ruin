@@ -192,6 +192,32 @@ fn floats_in_text_change_as_a_fresh_frame() {
     step(&mut doc, |d| _ = d.set_text(text, ""));
 }
 
+/// Kept spaces, parts that don't wrap and line breaks at the end of a text change as in a fresh frame.
+#[test]
+fn spaces_and_breaks_change_as_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        body { margin: 0; font-size: 16px; line-height: 20px } #p { width: 90px }
+        .keep { white-space: pre-wrap } .pre { white-space: pre } .one { white-space: nowrap }
+        .each { white-space: break-spaces } .cut { word-break: break-all }
+    </style></head><body><p id="p">some <b id="b">words that go</b> on</p><p id="q" class="pre">one</p></body></html>"#;
+    let mut doc = Document::from_html("spaces.html", html);
+    doc.update(viewport());
+    let [p, b, q] = ["p", "b", "q"].map(|id| doc.element_by_id(id).unwrap());
+    let [words, last] = [b, q].map(|n| doc.tree().children(n).next().unwrap());
+    step(&mut doc, |d| assert!(d.set_class(b, "one", true)));
+    step(&mut doc, |d| _ = d.set_text(words, "words that go and go "));
+    step(&mut doc, |d| assert!(d.set_class(p, "one", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "keep", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "one", false)));
+    step(&mut doc, |d| assert!(d.set_class(p, "one", false)));
+    step(&mut doc, |d| _ = d.set_text(words, "words   \n   go \t on   \n"));
+    step(&mut doc, |d| assert!(d.set_class(p, "each", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "cut", true)));
+    for text in ["one\n", "one\n\n", "\n", "one", "one\n "] {
+        step(&mut doc, |d| _ = d.set_text(last, text));
+    }
+}
+
 /// `letter-spacing` goes after each character, page and svg text alike. An `em` is of the font size where
 /// it's declared, and descendants inherit those pixels. Changing it, or the text, lays out as a fresh frame
 /// does.

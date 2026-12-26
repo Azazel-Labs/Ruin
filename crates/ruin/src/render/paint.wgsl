@@ -578,7 +578,7 @@ fn track_mix(k: u32) -> Mix {
     }
     // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
     let first = bitcast<u32>(tr.ease.z);
-    let n = tr.head.y & 0xffu;
+    let n = (tr.head.y & 0xffu) | ((tr.head.y >> 13u) << 8u);
     var at = 0u;
     for (var i = 1u; i + 1u < n; i++) {
         if bitcast<f32>(track(first + i).head.z) <= p {
@@ -1087,7 +1087,8 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                         out.tail.w |= LAYER_TINT;
                     }
                 }
-            } else if kind == LAYER {
+            } else if kind == LAYER || kind == MASKED {
+                // How opaque a layer is, a blended one's too (`MASKED_BLEND`).
                 let a = bitcast<f32>(tr.a.x);
                 out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
             } else if kind == BORDER {

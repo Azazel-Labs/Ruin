@@ -437,7 +437,8 @@ impl<M: Measure> View<'_, M> {
         let mut columns = self.column_tracks(&grid, fixed, gap_x);
         let taking = columns.iter().filter(|c| !c.merged).count();
         let gaps_x = if taking == 0 { 0.0 } else { gap_x * (taking + 1) as f32 };
-        let (least, most) = columns::extent(&mut columns);
+        let grows = columns.iter().any(|c| c.percent.is_some()) && !self.boxes.in_flex_or_grid(n);
+        let (least, most) = columns::extent(&mut columns, grows);
         let least = (least + gaps_x + pb.width).max(captions_least);
         let most = (most + gaps_x + pb.width).max(least);
         let given = inputs
@@ -712,7 +713,9 @@ impl<M: Measure> View<'_, M> {
         };
         let (min_width, max_width) = (px(style.min_size.width), px(style.max_size.width));
         let mut need = columns::Need {
-            min: least.max(min_width.unwrap_or(0.0)),
+            min: least
+                .min(max_width.unwrap_or(f32::INFINITY))
+                .max(min_width.unwrap_or(0.0)),
             max: most,
             ..Default::default()
         };

@@ -9,6 +9,8 @@ use std::sync::Arc;
 pub(super) struct Timeline {
     pub node: NodeId,
     pub name: Arc<str>,
+    /// How many more its element has of the same name after it: styles that change match them up from the last.
+    pub nth: u32,
     pub start: f64,
     pub held: Option<f32>,
     /// Its timing as its tracks play it: for one that follows scrolling, as [`super::scroll::timing`] makes it.
@@ -24,6 +26,7 @@ impl Timeline {
         let mut new = Self {
             node,
             name,
+            nth: 0,
             start: time + f64::from(timing.delay),
             held: timing.paused.then_some(-timing.delay),
             timing,
@@ -67,6 +70,7 @@ impl Timeline {
         Self {
             node,
             name,
+            nth: 0,
             start: 0.0,
             held: Some(held),
             timing,
@@ -74,6 +78,11 @@ impl Timeline {
             #[cfg(feature = "inspect")]
             source: None,
         }
+    }
+
+    /// Whether it's the one an element has `nth` from the last of those called `name`.
+    pub fn is(&self, name: &str, nth: u32) -> bool {
+        self.nth == nth && &*self.name == name
     }
 
     /// Whether it follows a timeline that can't be followed, and so has no effect.

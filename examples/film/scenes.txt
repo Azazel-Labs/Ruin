@@ -1,4 +1,4 @@
-# The film's scenes in the order they play, each with how long it runs in seconds: 533.9 in all.
+# The film's scenes in the order they play, each with how long it runs in seconds: 761.4 in all.
 0-button 10.8
 step-1 4.6
 1-hatch 13
@@ -12,6 +12,9 @@ step-4 5.7
 6-press 17
 step-5 6
 7-mirror 13
+7-parcel 29.8
+7-homes 26.5
+7-big 34.6
 step-6 5.8
 8-pixels 19.9
 9-ruler 18.5
@@ -26,5 +29,11 @@ step-6 5.8
 17-bands 28.3
 18-match 24
 19-hush 15.7
+19-back 6
+19-door 27.4
+19-focus 21.2
+19-event 27.2
+19-names 34.6
+19-post 20.2
 20-again 23
 21-migrate 15.5

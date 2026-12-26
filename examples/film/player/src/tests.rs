@@ -47,14 +47,14 @@ fn a_moment_looks_the_same_however_it_was_reached() {
     assert!(wrong.is_empty(), "not as in a film opened there:\n{wrong}");
 }
 
-/// The names of the animations that start in the whole film, played at `fps` frames a second.
-fn animations_played(fps: u32) -> Vec<String> {
+/// The animations that start in the whole film, each with its scene, played at `fps` frames a second.
+fn animations_played(fps: u32) -> Vec<(usize, String)> {
     let (mut film, mut names) = (Film::new(), Vec::new());
     for frame in 0..(film::length() * f64::from(fps)) as u32 {
         let mut cues = Vec::new();
         film.draw(f64::from(frame) / f64::from(fps), 0.05, &mut cues);
         names.extend(cues.into_iter().filter_map(|c| match c {
-            Cue::Animation(name) => Some(name),
+            Cue::Animation(scene, _, name) => Some((scene, name)),
             Cue::Moment(..) => None,
         }));
     }
@@ -66,11 +66,32 @@ fn animations_played(fps: u32) -> Vec<String> {
 fn every_cue_is_in_the_film() {
     assert!(sound::read(include_str!("sounds.txt")).unwrap() > 0);
     let played = animations_played(20);
-    for name in sound::animations() {
-        assert!(played.contains(&name), "no animation is named {name}");
+    for (scene, name) in sound::animations() {
+        let there = played.iter().any(|p| p.1 == name && scene.is_none_or(|s| s == p.0));
+        assert!(
+            there,
+            "no animation is named {name} in {}",
+            scene.map_or("the film", |s| SCENES[s].0)
+        );
     }
     assert!(sound::read("nowhere 1 pop").is_err());
     assert!(sound::read("0-button 1 nothing").is_err());
+    assert!(sound::read("0-button @slide 2-1 pop").is_err());
+}
+
+/// A scene's own rule for an animation is heard instead of the film's, and only while it says.
+#[test]
+fn a_scene_has_sounds_of_its_own() {
+    let mut sounds = sound::Sounds::read("@step step\n1-hatch @step 2-3 tick 0.5\n2-family @step none").unwrap();
+    let mut heard = |scene, at| {
+        let plays = sounds.of(&[Cue::Animation(scene, at, "step".into())]);
+        plays.iter().map(|p| sound::SOUNDS[p.sound].0).collect::<Vec<_>>()
+    };
+    let scene = |name| SCENES.iter().position(|s| s.0 == name).unwrap();
+    assert_eq!(heard(scene("0-button"), 1.0), ["step"]);
+    assert_eq!(heard(scene("1-hatch"), 1.0), [""; 0]);
+    assert_eq!(heard(scene("1-hatch"), 2.5), ["tick"]);
+    assert_eq!(heard(scene("2-family"), 2.5), [""; 0]);
 }
 
 #[test]
@@ -273,7 +294,7 @@ fn the_film_uses_the_whole_screen() {
     assert_eq!((film.top, film.height, film.panel), (40.0, 720.0, false));
 }
 
-/// Under the film, the panel has the words and the six steps, and a press on one goes there.
+/// Under the film, the panel has the words and the steps, and a press on one goes there.
 #[test]
 fn the_panel_goes_to_a_step() {
     let mut c = Controls::new(false);
@@ -282,7 +303,7 @@ fn the_panel_goes_to_a_step() {
     c.draw(size, 1.0);
     c.play_pause();
     c.draw(size, 1.0);
-    assert_eq!(film::steps().count(), 6);
+    assert_eq!(film::steps().count(), 7);
     for (i, scene) in film::steps().enumerate() {
         let (x, y) = c.middle(&format!("step-{i}"));
         c.pointer_down(true, 3, x, y);

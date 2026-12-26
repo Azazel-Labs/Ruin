@@ -33,8 +33,8 @@ struct Open {
 /// Something that began since the last frame, which may have a sound.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cue {
-    /// An animation of this name started, or went round again.
-    Animation(String),
+    /// An animation started, or went round again: its scene, how far into that in seconds, and its name.
+    Animation(usize, f64, String),
     /// This scene passed this moment of its own, in seconds.
     Moment(usize, f64, f64),
 }
@@ -84,9 +84,9 @@ pub fn title(scene: usize) -> &'static str {
     title.split_once(", ").map_or(title, |(_, scene)| scene)
 }
 
-/// The scenes that open one of the film's six steps, in order.
+/// The scenes that open one of the film's six steps, and its way back, in order.
 pub fn steps() -> impl Iterator<Item = usize> {
-    (0..SCENES.len()).filter(|&i| SCENES[i].0.starts_with("step-"))
+    (0..SCENES.len()).filter(|&i| SCENES[i].0.starts_with("step-") || SCENES[i].0 == "19-back")
 }
 
 /// The subtitle last shown at `time`, or nothing before the first.
@@ -265,7 +265,7 @@ impl Film {
             cues.push(Cue::Moment(scene, from, into));
             for e in doc.animation_events() {
                 if matches!(e.kind, AnimationEventKind::Start | AnimationEventKind::Iteration) {
-                    cues.push(Cue::Animation(e.name.to_string()));
+                    cues.push(Cue::Animation(scene, into, e.name.to_string()));
                 }
             }
         }

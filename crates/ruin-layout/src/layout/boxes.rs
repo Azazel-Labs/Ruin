@@ -957,6 +957,26 @@ impl Boxes {
         self.nodes[index(n)].parent
     }
 
+    /// Whether what box `n` is in, up to where a width in pixels is given, is a flex or grid container: how wide such
+    /// a one's items are at most goes into its layout as it is, not just up to the room there is.
+    pub(crate) fn in_flex_or_grid(&self, n: NodeId) -> bool {
+        let mut at = n;
+        while let Some(up) = self.parent(at) {
+            if self.out_of_flow(at) {
+                return false;
+            }
+            let style = self.style(up);
+            if matches!(style.display, crate::flow::Display::Flex | crate::flow::Display::Grid) {
+                return true;
+            }
+            if style.size.width.into_raw().tag() == CompactLength::LENGTH_TAG {
+                return false;
+            }
+            at = up;
+        }
+        false
+    }
+
     /// The out-of-flow boxes `n` is the containing block of, in document order, as its last layout found them.
     pub(crate) fn hoisted_of(&self, n: NodeId) -> &[NodeId] {
         match self.nodes[index(n)].hoisted {
