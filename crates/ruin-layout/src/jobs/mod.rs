@@ -70,7 +70,7 @@ pub struct Rayon;
 #[cfg(feature = "threads")]
 impl Jobs for Rayon {
     fn threads(&self) -> usize {
-        rayon::current_num_threads()
+        rayon_core::current_num_threads()
     }
 
     fn run(&self, count: usize, task: &(dyn Fn(usize) + Sync)) {
@@ -82,7 +82,7 @@ impl Jobs for Rayon {
         // done, then waits a moment for the rest without sleeping: being put to sleep and woken again costs more
         // than a short batch takes.
         let left = AtomicUsize::new(count - 1);
-        rayon::in_place_scope(|s| {
+        rayon_core::in_place_scope(|s| {
             for i in 1..count {
                 let left = &left;
                 s.spawn(move |_| {
