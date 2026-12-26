@@ -1,4 +1,4 @@
-# The film's scenes in the order they play, each with how long it runs in seconds: 1360.4 in all.
+# The film's scenes in the order they play, each with how long it runs in seconds: 1432.8 in all.
 0-button 10.8
 step-1 4.6
 1-hatch 13
@@ -41,6 +41,7 @@ step-6 5.8
 15-curves 21.8
 15-tiles 34.4
 16-window 24
+16-world 72.4
 17-bands 28.3
 18-match 24
 18-wait 28.6
