@@ -170,3 +170,74 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
     // One that isn't positioned is drawn in flow, under them.
     assert_eq!(drawn("e"), ["text", "e2", "text", "e1"]);
 }
+
+/// An image sits in its line of text, its bottom on the baseline, unless it's made a block.
+#[test]
+fn an_image_is_part_of_its_line() {
+    let p = laid(
+        r#"<p id="a" style="margin:0">XX <img id="a1" src="px.png" alt=""> XX<i class="p" id="a2"></i></p>
+<p id="b" style="margin:0"><img id="b1" src="px.png" alt=""><img id="b2" src="px.png" alt=""></p>
+<p id="c" style="margin:0;text-align:center"><img id="c1" src="px.png" alt=""></p>
+<div id="d"><img id="d1" src="px.png" alt=""></div>
+<div id="e"><img id="e1" src="px.png" alt="" style="display:block"></div>
+<div id="f">X<img id="f1" src="px.png" alt="" style="vertical-align:middle">X</div>
+<div id="g"><a><img id="g1" src="px.png" alt=""></a> <a><img id="g2" src="px.png" alt=""></a></div>
+<div id="h" style="width:210px"><svg id="h1" viewBox="0 0 210 150"></svg></div>"#,
+        "img { width: 30px; height: 30px } .p { display: inline-block; width: 10px; height: 10px }",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 800.0, 34.0]),
+            ("a1", [60.0, 0.0, 30.0, 30.0]),
+            ("a2", [150.0, 20.0, 10.0, 10.0]),
+            ("b", [0.0, 34.0, 800.0, 34.0]),
+            ("b1", [0.0, 34.0, 30.0, 30.0]),
+            ("b2", [30.0, 34.0, 30.0, 30.0]),
+            ("c", [0.0, 68.0, 800.0, 34.0]),
+            ("c1", [385.0, 68.0, 30.0, 30.0]),
+            ("d", [0.0, 102.0, 800.0, 34.0]),
+            ("d1", [0.0, 102.0, 30.0, 30.0]),
+            ("e", [0.0, 136.0, 800.0, 30.0]),
+            ("e1", [0.0, 136.0, 30.0, 30.0]),
+            ("f", [0.0, 166.0, 800.0, 30.0]),
+            ("f1", [20.0, 166.0, 30.0, 30.0]),
+            ("g", [0.0, 196.0, 800.0, 34.0]),
+            ("g1", [0.0, 196.0, 30.0, 30.0]),
+            ("g2", [50.0, 196.0, 30.0, 30.0]),
+            // An svg with only a viewBox is as wide as its line, and as tall as that makes it.
+            ("h", [0.0, 230.0, 210.0, 154.0]),
+            ("h1", [0.0, 230.0, 210.0, 150.0]),
+        ],
+    );
+}
+
+/// A canvas is as big as its `width` and `height` attributes, 300 by 150 without them, and keeps their proportions
+/// when CSS sizes one side.
+#[test]
+fn a_canvas_is_as_big_as_its_attributes() {
+    let p = laid(
+        r#"<div id="a"><canvas id="a1" style="display:block" width="30" height="20"></canvas></div>
+<div id="b"><canvas id="b1" style="display:block"></canvas></div>
+<div id="c"><canvas id="c1" style="display:block;width:60px" width="30" height="20"></canvas></div>
+<div id="d" style="display:flex"><canvas id="d1" width="30" height="20"></canvas></div>
+<div id="e" style="width:300px"><canvas id="e1" style="display:block;width:100%;height:64px"></canvas></div>"#,
+        "",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 800.0, 20.0]),
+            ("a1", [0.0, 0.0, 30.0, 20.0]),
+            ("b", [0.0, 20.0, 800.0, 150.0]),
+            ("b1", [0.0, 20.0, 300.0, 150.0]),
+            ("c", [0.0, 170.0, 800.0, 40.0]),
+            ("c1", [0.0, 170.0, 60.0, 40.0]),
+            ("d", [0.0, 210.0, 800.0, 20.0]),
+            ("d1", [0.0, 210.0, 30.0, 20.0]),
+            // CSS sizes both sides.
+            ("e", [0.0, 230.0, 300.0, 64.0]),
+            ("e1", [0.0, 230.0, 300.0, 64.0]),
+        ],
+    );
+}

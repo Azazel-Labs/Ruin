@@ -55,7 +55,9 @@ impl Document {
             .tree
             .ancestors(node)
             .find_map(|a| Some((a, frame.layout.box_index(a)?)))?;
-        let rect = index.svg_shapes_rect(&frame.display_list, i, svg, |n| self.tree.is_inside(n, node))?;
+        let rect = index.svg_shapes_rect(&frame.display_list, &frame.layout, i, svg, |n| {
+            self.tree.is_inside(n, node)
+        })?;
         Some((svg, rect))
     }
 

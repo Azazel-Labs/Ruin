@@ -4,6 +4,7 @@ use super::*;
 fn a_canvas_is_a_host_slot() {
     let html = r#"<html><head><style>
         body { margin: 0; font-size: 14px }
+        canvas { display: block }
         .game { width: 200px; height: 100px; border: 2px solid black; padding: 3px; border-radius: 10px }
         .shift { margin-left: 30px }
     </style></head><body>
@@ -44,6 +45,7 @@ fn a_canvas_is_a_host_slot() {
 
 const SVG: &str = r##"<html><head><style>
     body { margin: 0; font-size: 14px; color: #0000ff }
+    svg { display: block }
     .icon { width: 40px; color: #00ff00 }
     .icon:hover { color: #ff0000 }
     .hot { color: #ff00ff }
@@ -234,6 +236,7 @@ fn halves() -> Arc<image::Image> {
 fn imgs_show_their_images_sized_and_fitted() {
     let html = r#"<html><head><style>
         body { margin: 0 }
+        img { display: block }
         #a { width: 40px }
         #b { width: 40px; height: 40px; object-fit: contain }
         #d { width: 40px; image-rendering: pixelated }
@@ -382,6 +385,7 @@ fn backgrounds_show_images_sized_placed_and_repeated() {
 fn lottie_plays_by_the_clock() {
     let html = r#"<html><head><style>
         body { margin: 0 }
+        lottie { display: block }
         #wide { width: 100px; height: 50px }
     </style></head><body>
         <lottie id="l" src="slide.json" width="200" height="200">fallback text</lottie>
@@ -518,7 +522,7 @@ fn a_moving_animation_with_effects_draws_as_fresh_frames() {
 fn svg_paint_is_css() {
     let html = r##"<html><head><style>
         body { margin: 0; color: #0000ff }
-        svg { width: 30px; height: 30px; fill: #00ff00 }
+        svg { display: block; width: 30px; height: 30px; fill: #00ff00 }
         .css rect { fill: #ff0000 }
         .outline { fill: none; stroke: currentColor; stroke-width: 4 }
         .outline:hover { stroke: #ff00ff }
@@ -557,6 +561,7 @@ fn svg_paint_is_css() {
 
 const CLIPS: &str = r##"<html><head><style>
     body { margin: 0 }
+    svg { display: block }
     .box { width: 40px; height: 40px; background: #ff0000 }
     .round { clip-path: circle(50%) }
     .corner { clip-path: polygon(0 0, 100% 0, 0 100%) }
@@ -641,6 +646,7 @@ fn clip_paths_and_uses_paint_and_patch() {
 
 const MASKS: &str = r##"<html><head><style>
     body { margin: 0 }
+    svg { display: block }
     .box { width: 40px; height: 40px; background: #ff0000 }
     .fade { mask-image: linear-gradient(to right, black, transparent) }
     .solid { mask-image: linear-gradient(black, black) }
@@ -788,7 +794,7 @@ fn svg_text_paints_and_patches() {
 fn sprites_tints_and_border_images_draw_from_one_file() {
     let html = r#"<html><head><style>
         body { margin: 0 }
-        img { image-rendering: pixelated }
+        img { display: block; image-rendering: pixelated }
         #f { width: 20px; height: 10px; border: 3px solid #000; border-image: url("halves.png#xywh=0,0,4,2") 1 }
         #t { image-tint: rgba(0, 255, 0, 0.5) }
     </style></head><body>

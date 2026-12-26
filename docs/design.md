@@ -1752,7 +1752,7 @@ inside the box's clip and fades. The target has to allow copies out (`COPY_SRC`)
 nothing under the glass. The CPU reference reads its own drawing, the backdrop color and the host's canvas
 images in it.
 
-**Vector drawing.** An `svg` is a box like a `canvas`: a block whose children aren't laid out. It's sized by
+**Vector drawing.** An `svg` is a box like a `canvas`: inline, as an image is, and its children aren't laid out. It's sized by
 CSS, then by its `width` and `height` attributes, with its `viewBox`'s aspect ratio filling in a missing side,
 and 300 by 150 with none of those. Its shapes paint in its content box, after its background and inside its clip
 (the UA sheet gives it `overflow: hidden`, as browsers do), through the viewBox fitted by `preserveAspectRatio`.
@@ -3011,9 +3011,7 @@ differences, not a claim of complete browser compatibility. The
 - **Defaults:** fragments do not acquire a body or its margin, nor a body with no `html` tag an `html` element: its
   background fills the page as a browser's does, but `:root` is the body, and `rem` its font size. Buttons, fields and
   selects take the page's font family, weight, style, spacing, `text-transform` and `text-shadow`, and buttons its
-  `line-height`, which a browser's reset; their text is black and 13.333px, as a browser's is. Images, SVG, Lottie and canvas default to block
-  display; use inline display to put replaced content in text. Canvas defaults to 300×150 and uses CSS sizing,
-  not HTML canvas width/height attributes. Buttons, fields, textareas, selects and sliders are inline boxes, as in
+  `line-height`, which a browser's reset; their text is black and 13.333px, as a browser's is. Buttons, fields, textareas, selects and sliders are inline boxes, as in
   browsers.
 - **Scrolling:** content is culled in 32-pixel CPU chunks. Most scrolls update transforms and thumbs; changed
   visibility can splice rows, while complex clips/layers/canvases can rebuild. Shrinking content clamps offsets

@@ -195,6 +195,15 @@ impl Document {
         if name == "player" {
             self.pads_changed();
         }
+        // A canvas's size comes from these.
+        if matches!(name, "width" | "height")
+            && self
+                .atoms
+                .get("canvas")
+                .is_some_and(|c| self.tree.element(node).is_some_and(|e| e.tag == c))
+        {
+            self.texts_changed.push(node);
+        }
         if matches!(name, "src" | "width" | "height")
             && self
                 .atoms

@@ -306,6 +306,7 @@ fn text_transform_changes_case() {
         .up { text-transform: uppercase }
         .cap { text-transform: capitalize }
         .low b { text-transform: lowercase }
+        svg { display: block }
     </style></head><body>
         <p id="t" class="cap">hello <b id="b">wor</b>ld and more</p>
         <p id="u">quiet</p>

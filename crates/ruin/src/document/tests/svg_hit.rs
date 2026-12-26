@@ -101,3 +101,43 @@ fn a_masks_shapes_are_not_hit_and_a_changed_shape_is_hit_where_it_moved() {
     assert_eq!(d.hit_test(150.0, 150.0), dot);
     assert_ne!(d.hit_test(50.0, 50.0), dot);
 }
+
+/// A box holding two or more is drawn in coordinates of its own: its svgs' shapes, clip paths and masks are hit
+/// there, an svg in a line of text as one of its own.
+#[test]
+fn shapes_clips_and_masks_are_hit_in_a_box_of_several() {
+    let d = doc(
+        r##"<div style="margin: 30px 0 0 50px; position: relative; width: 112px">
+        <svg id="s" width="112" height="96" viewBox="0 0 112 96">
+        <defs><linearGradient id="g"><stop offset="0" stop-color="teal"/><stop offset="1" stop-color="teal"/></linearGradient></defs>
+        <circle id="dot" cx="70" cy="24" r="18" fill="url(#g)"/></svg>
+        <svg id="t" style="display: block" width="100" height="40"><rect id="r" x="60" width="40" height="40" fill="red"/></svg>
+        <div id="c" style="width: 100px; height: 40px; background: blue; clip-path: inset(0 0 0 60px)"></div>
+        </div>"##,
+    );
+    let at = |name| d.element_rect(id(&d, name).unwrap()).unwrap();
+    let (s, t, c) = (at("s"), at("t"), at("c"));
+    assert_eq!((s.x, s.y), (50.0, 30.0));
+    assert_eq!(
+        d.hit_test(s.x + 70.0, s.y + 24.0),
+        id(&d, "dot"),
+        "the circle in the line"
+    );
+    assert_eq!(d.hit_test(s.x + 10.0, s.y + 80.0), id(&d, "s"));
+    assert_eq!(
+        d.hit_test(t.x + 80.0, t.y + 20.0),
+        id(&d, "r"),
+        "the shape of a block svg"
+    );
+    assert_eq!(d.hit_test(t.x + 20.0, t.y + 20.0), id(&d, "t"));
+    assert_eq!(
+        d.hit_test(c.x + 80.0, c.y + 20.0),
+        id(&d, "c"),
+        "where its clip path shows it"
+    );
+    assert_ne!(
+        d.hit_test(c.x + 20.0, c.y + 20.0),
+        id(&d, "c"),
+        "where its clip path hides it"
+    );
+}

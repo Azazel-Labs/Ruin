@@ -3,6 +3,8 @@
 //! (a nested viewport, a `clip-path`, a mask) let it show; not where its fill or stroke is `none`. A box's own
 //! clip path and mask leave it, and all it holds, unhit where they hide it.
 
+use crate::layout::LayoutResult;
+use crate::paint::index::{NO_CMD, group_origin};
 use crate::paint::vector::{self, FillRule, PathStyle, Point, Polylines, Transform};
 use crate::paint::{Brush, ClipPath, Cmd, DisplayList, NodeId, PaintIndex, PathGradient, RRect};
 use crate::style::corner;
@@ -212,13 +214,31 @@ fn rrect_contains(r: &RRect, p: Point) -> bool {
 }
 
 impl PaintIndex {
+    /// How far the coordinates box `i`'s decor is drawn in (its content's, with `content`) are from its layout
+    /// rectangle's: those of the group it's in, a box of two or more children, which start where the group does.
+    fn drawn_shift(&self, layout: &LayoutResult, i: usize, content: bool) -> (f32, f32) {
+        let Some(bc) = self.boxes.get(i) else {
+            return (0.0, 0.0);
+        };
+        let space = if content && bc.group().is_some() {
+            i as u32
+        } else {
+            bc.space
+        };
+        match layout.boxes.get(space as usize) {
+            Some(g) if space != NO_CMD => group_origin(g.rect),
+            _ => (0.0, 0.0),
+        }
+    }
+
     /// The topmost element of svg element `node`, whose box is layout box `i`, drawn at `p` (in the coordinates
-    /// the box is drawn in, its layout rectangle's) of those `takes` says take the pointer: where its fill or
+    /// it's laid out in, its layout rectangle's) of those `takes` says take the pointer: where its fill or
     /// stroke covers `p` through its clips. A shape drawn through a `use` is hit as the outermost `use`. `None`
     /// where none is, and for a box that isn't an svg. Only the shapes `takes` keeps are tested.
     pub fn svg_shape_at(
         &self,
         list: &DisplayList,
+        layout: &LayoutResult,
         i: usize,
         node: NodeId,
         p: Point,
@@ -227,6 +247,9 @@ impl PaintIndex {
         let (Some(shapes), Some(bc)) = (self.svg_shapes.get(&node), self.boxes.get(i)) else {
             return None;
         };
+        // In a group, it's drawn in the group's coordinates.
+        let (dx, dy) = self.drawn_shift(layout, i, true);
+        let p = [p[0] - dx, p[1] - dy];
         let content = bc.content();
         let (start, end) = (content.start as usize, (content.end as usize).min(list.cmds.len()));
         let mut clips: Vec<&Cmd> = Vec::new();
@@ -282,6 +305,7 @@ impl PaintIndex {
     pub fn svg_shapes_rect(
         &self,
         list: &DisplayList,
+        layout: &LayoutResult,
         i: usize,
         node: NodeId,
         of: impl Fn(NodeId) -> bool,
@@ -315,15 +339,22 @@ impl PaintIndex {
                 ];
             }
         }
-        (b[0] <= b[2] && b[1] <= b[3]).then(|| crate::paint::Rect::new(b[0], b[1], b[2] - b[0], b[3] - b[1]))
+        let (dx, dy) = self.drawn_shift(layout, i, true);
+        (b[0] <= b[2] && b[1] <= b[3]).then(|| crate::paint::Rect::new(b[0] + dx, b[1] + dy, b[2] - b[0], b[3] - b[1]))
     }
 
     /// Whether box `i`'s `clip-path` and `mask` let what it draws, and what it holds, show at `p` (in the
-    /// coordinates its decor is drawn in): where they don't, none of it is hit. True for a box with neither.
-    pub fn box_shows(&self, list: &DisplayList, i: usize, p: Point) -> bool {
+    /// coordinates it's laid out in): where they don't, none of it is hit. True for a box with neither.
+    pub fn box_shows(&self, list: &DisplayList, layout: &LayoutResult, i: usize, p: Point) -> bool {
         let Some(b) = self.boxes.get(i) else {
             return true;
         };
+        if b.clip_path().is_none() && b.mask().is_none() {
+            return true;
+        }
+        // In a group, they're drawn in the group's coordinates.
+        let (dx, dy) = self.drawn_shift(layout, i, false);
+        let p = [p[0] - dx, p[1] - dy];
         b.clip_path()
             .and_then(|k| list.cmds.get(k))
             .is_none_or(|c| clip_shows(c, p))

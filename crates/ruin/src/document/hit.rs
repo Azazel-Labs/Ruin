@@ -161,7 +161,7 @@ impl Document {
         ) -> Option<NodeId> {
             let b = &frame.layout.boxes[i];
             // Where its clip path or its mask hides it, neither it nor what it holds is hit.
-            if !seek.index.box_shows(&frame.display_list, i, [x, y]) {
+            if !seek.index.box_shows(&frame.display_list, &frame.layout, i, [x, y]) {
                 return None;
             }
             // What its overflow clips is hit only inside its padding box, and a scroll container's content
@@ -190,10 +190,12 @@ impl Document {
             }
             // An svg's shapes are hit where they're drawn, the topmost first, and the svg itself elsewhere in
             // its box.
-            let shape = seek.index.svg_shape_at(&frame.display_list, i, b.node, [x, y], |n| {
-                seek.skip.is_none_or(|s| s != n && !tree.ancestors(n).any(|a| a == s))
-                    && frame.styles.get(n).is_some_and(|s| takes(s, seek.painted))
-            });
+            let shape = seek
+                .index
+                .svg_shape_at(&frame.display_list, &frame.layout, i, b.node, [x, y], |n| {
+                    seek.skip.is_none_or(|s| s != n && !tree.ancestors(n).any(|a| a == s))
+                        && frame.styles.get(n).is_some_and(|s| takes(s, seek.painted))
+                });
             shape.or(takes(style, seek.painted).then_some(b.node))
         }
         /// What of the 3D scene box `i` starts is hit at (`x`, `y`): the pieces of its planes from the front, each

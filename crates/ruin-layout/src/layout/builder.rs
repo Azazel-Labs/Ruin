@@ -193,6 +193,9 @@ impl Replaced {
     /// Whether `node`'s box is styled apart from others with the same computed style (see [`Builder::like`]).
     pub(crate) fn own_style(&self, tree: &Tree, node: NodeId) -> bool {
         self.sized_by_attributes(tree, node)
+            || tree
+                .element(node)
+                .is_some_and(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
             || self.is_input(tree, node)
             || self.is_img(tree, node)
             || self.control_width(tree, node).is_some()
@@ -208,11 +211,13 @@ impl Replaced {
     }
 
     /// The element's `ruin::flow` style. An svg takes its size from its `width` and `height` attributes where CSS
-    /// leaves it auto, and its aspect ratio from its `viewBox`; without either, it's 300 by 150, as in browsers.
+    /// leaves it auto, and its aspect ratio from its `viewBox`, its width 100% with only that; without either, it's
+    /// 300 by 150, as in browsers.
     /// A lottie sizes the same way, without a viewBox (its animation fits in whatever box it gets). An img takes
     /// its size from its `width` and `height` attributes, then from its image's natural size
     /// ([`Styles::natural_sizes`]), and its aspect ratio from the image (or both attributes); one with neither is
-    /// empty.
+    /// empty. A canvas is as big as its `width` and `height` attributes, 300 by 150 without them, and keeps their
+    /// proportions where CSS sizes one side.
     pub(crate) fn style(
         &self,
         tree: &Tree,
@@ -241,6 +246,13 @@ impl Replaced {
                 t.align_items = crate::flow::AlignItems::STRETCH;
             }
         }
+        if let Some(e) = tree
+            .element(node)
+            .filter(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
+        {
+            self.canvas_size(e, &mut t);
+            return t;
+        }
         let Some(e) = tree.element(node).filter(|_| self.sized_by_attributes(tree, node)) else {
             return t;
         };
@@ -265,52 +277,14 @@ impl Replaced {
                 }
             }
         }
+        // With neither, its width is 100% (SVG 2's `auto`), and its viewBox gives its height: in a line too.
+        if ratio.is_some() && t.size.width.is_auto() && t.size.height.is_auto() {
+            t.size.width = crate::flow::Dimension::percent(1.0);
+        }
         if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
             t.aspect_ratio = ratio;
         }
         t
-    }
-}
-
-impl Replaced {
-    /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
-    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<(f32, f32)>, t: &mut crate::flow::Style) {
-        let value = |a: Option<Atom>| {
-            let e = tree.element(node)?;
-            a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
-        };
-        let (vw, vh) = (value(self.width), value(self.height));
-        let (aw, ah) = (vw.and_then(svg_length), vh.and_then(svg_length));
-        // Pixels, not percentages, give a ratio.
-        let px = |v: Option<&str>| {
-            v.filter(|v| !v.trim().ends_with('%'))
-                .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
-        };
-        let ratio = natural
-            .filter(|&(w, h)| w > 0.0 && h > 0.0)
-            .map(|(w, h)| w / h)
-            .or_else(|| match (px(vw), px(vh)) {
-                (Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
-                _ => None,
-            });
-        if t.size.width.is_auto()
-            && let Some(w) = aw
-        {
-            t.size.width = w;
-        }
-        if t.size.height.is_auto()
-            && let Some(h) = ah
-        {
-            t.size.height = h;
-        }
-        if t.size.width.is_auto() && t.size.height.is_auto() {
-            let (w, h) = natural.unwrap_or((0.0, 0.0));
-            t.size.width = crate::flow::Dimension::length(w);
-            t.size.height = crate::flow::Dimension::length(h);
-        }
-        if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
-            t.aspect_ratio = ratio;
-        }
     }
 }
 
@@ -990,7 +964,7 @@ impl Builder<'_> {
                     return;
                 }
                 // An inline box is one object in the text, a box of its own laid out where the text puts it. So is
-                // an inline replaced element (an `img`, `svg`, `canvas` or `lottie` made `inline`).
+                // an inline replaced element (an `img`, `svg`, `canvas` or `lottie`, inline unless styled otherwise).
                 if style.display.is_inline_box() || self.replaced.is(self.tree, node) {
                     let parent_style = self.styles.get(parent).expect("parent style");
                     let mut s = self.run_style(parent, parent_style);

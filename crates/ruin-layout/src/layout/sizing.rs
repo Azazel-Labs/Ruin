@@ -274,3 +274,64 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
     let given = boxes.given_width(grid).is_some_and(|w| w == l.size.width);
     (given && widest - narrowest <= COLUMN_SLACK && (end - start - content).abs() <= COLUMN_SLACK).then_some(narrowest)
 }
+
+impl Replaced {
+    /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
+    pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<(f32, f32)>, t: &mut crate::flow::Style) {
+        let value = |a: Option<Atom>| {
+            let e = tree.element(node)?;
+            a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
+        };
+        let (vw, vh) = (value(self.width), value(self.height));
+        let (aw, ah) = (vw.and_then(svg_length), vh.and_then(svg_length));
+        // Pixels, not percentages, give a ratio.
+        let px = |v: Option<&str>| {
+            v.filter(|v| !v.trim().ends_with('%'))
+                .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
+        };
+        let ratio = natural
+            .filter(|&(w, h)| w > 0.0 && h > 0.0)
+            .map(|(w, h)| w / h)
+            .or_else(|| match (px(vw), px(vh)) {
+                (Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
+                _ => None,
+            });
+        if t.size.width.is_auto()
+            && let Some(w) = aw
+        {
+            t.size.width = w;
+        }
+        if t.size.height.is_auto()
+            && let Some(h) = ah
+        {
+            t.size.height = h;
+        }
+        if t.size.width.is_auto() && t.size.height.is_auto() {
+            let (w, h) = natural.unwrap_or((0.0, 0.0));
+            t.size.width = crate::flow::Dimension::length(w);
+            t.size.height = crate::flow::Dimension::length(h);
+        }
+        if t.aspect_ratio.is_none() && !(definite(t.size.width) && definite(t.size.height)) {
+            t.aspect_ratio = ratio;
+        }
+    }
+
+    /// A canvas's size where CSS leaves it auto (see [`Replaced::style`]).
+    pub(crate) fn canvas_size(&self, e: &crate::dom::Element, t: &mut crate::flow::Style) {
+        // Its natural size is its bitmap's, `width` by `height`, 300 by 150 unless they say otherwise: a size
+        // CSS gives one side keeps it in proportion.
+        let attr = |a: Option<Atom>, or: f32| {
+            a.and_then(|a| e.attr(a))
+                .and_then(|a| a.value.trim().parse::<u32>().ok())
+                .map_or(or, |n| n as f32)
+        };
+        let (w, h) = (attr(self.width, 300.0), attr(self.height, 150.0));
+        if t.size.width.is_auto() && t.size.height.is_auto() {
+            t.size.width = crate::flow::Dimension::length(w);
+            t.size.height = crate::flow::Dimension::length(h);
+        } else if t.aspect_ratio.is_none() && w > 0.0 && h > 0.0 && (t.size.width.is_auto() || t.size.height.is_auto())
+        {
+            t.aspect_ratio = Some(w / h);
+        }
+    }
+}

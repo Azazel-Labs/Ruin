@@ -2,3 +2,4 @@
 - `position: relative` moves inline boxes, buttons and checkboxes in a line of text. It used to leave them where the line put them.
 - A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
 - A positioned inline box, button or checkbox in a line of text is drawn among the positioned boxes around it in tree order, as in browsers: over an absolutely positioned box before it, where it used to be drawn under it.
+- A shape in an svg is hit where it is drawn when the svg shares its box with other boxes or text, and so is a box with a `clip-path` or `mask` there: the pointer used to find them as far off as that box was from the top-left of the page. `Document::drawn_rect` of a shape there is right too.

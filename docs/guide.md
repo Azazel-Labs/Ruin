@@ -669,8 +669,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Lumina batches compatible adjacent engine/atlas images and unmasked layer composites, retaining immutable
   texture-selector tables across draws; unchanged tables upload no selector bytes.
   See [Bindless Advantage](design.md#bindless-advantage).
-  An `img`, `svg`, `canvas` or `lottie` is a block unless styled `display: inline` (or `inline-block`), when it
-  sits in its line of text like an inline block, its bottom edge on the baseline.
+  An `img`, `svg`, `canvas` or `lottie` sits in its line of text like an inline block, its bottom edge on the
+  baseline, as in a browser; `display: block` gives it a line of its own. A `canvas` is as big as its `width` and
+  `height` attributes, 300 by 150 without them.
 - **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,
   without changing borders, decorations, shadows or SVG `fill`. `-webkit-text-stroke` and its `-width` and
   `-color` longhands add centered outlines, inherited by generated text, controls and ellipses, drawn under the
