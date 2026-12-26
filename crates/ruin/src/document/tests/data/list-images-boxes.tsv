@@ -1,0 +1,10 @@
+normal	50	0	220	30
+empty	50	30	220	30
+block	50	60	220	30
+block-text	50	60	220	30
+inside	50	90	220	60
+gradient	50	150	220	30
+rtl	50	180	220	30
+tall	50	210	220	57
+missing	50	267	220	30
+explicit	50	297	220	30

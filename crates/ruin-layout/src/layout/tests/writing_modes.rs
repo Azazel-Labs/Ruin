@@ -1,0 +1,129 @@
+use super::*;
+
+/// A vertical-rl page stacks its blocks from the right, each as tall as the page, its margins turned with it.
+#[test]
+fn vertical_rl_blocks_stack_from_the_right() {
+    let p = page(
+        r#"<div id="a"></div><div id="b"></div>"#,
+        "html { writing-mode: vertical-rl } body { margin: 0 } div { width: 20px } #b { margin-right: 10px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(p.by_id("a").rect, Rect::new(380.0, 0.0, 20.0, 300.0));
+    assert_eq!(p.by_id("b").rect, Rect::new(350.0, 0.0, 20.0, 300.0));
+}
+
+/// Vertical-lr stacks them from the left; flow-relative margins follow the writing mode.
+#[test]
+fn vertical_lr_blocks_stack_from_the_left() {
+    let p = page(
+        r#"<div id="a"></div><div id="b"></div>"#,
+        "html { writing-mode: vertical-lr } body { margin: 0 } div { width: 20px }
+         #b { margin-block-start: 10px; margin-inline-start: 7px; height: 50px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(p.by_id("a").rect, Rect::new(0.0, 0.0, 20.0, 300.0));
+    assert_eq!(p.by_id("b").rect, Rect::new(30.0, 7.0, 20.0, 50.0));
+}
+
+/// A vertical box in a horizontal page is an orthogonal flow: as wide as what's in it, and as tall as its
+/// content (fit-content in the room the page's height leaves).
+#[test]
+fn orthogonal_boxes_fit_their_content() {
+    let p = page(
+        r#"<div id="v"><div id="c1"></div><div id="c2"></div></div><div id="after"></div>"#,
+        "body { margin: 0 } #v { writing-mode: vertical-rl } #v div { width: 20px }
+         #c1 { height: 50px } #c2 { height: 500px } #after { height: 10px }",
+        fixed(400.0, 300.0),
+    );
+    // A child longer than the room still fits: fit-content is never under the min-content size.
+    assert_eq!(p.by_id("v").rect, Rect::new(0.0, 0.0, 40.0, 500.0));
+    assert_eq!(p.by_id("c1").rect, Rect::new(20.0, 0.0, 20.0, 50.0));
+    assert_eq!(p.by_id("c2").rect, Rect::new(0.0, 0.0, 20.0, 500.0));
+    assert_eq!(p.by_id("after").rect, Rect::new(0.0, 500.0, 400.0, 10.0));
+}
+
+/// An orthogonal box with a height lays its lines that long; one in vertical-lr stacks its blocks rightwards.
+#[test]
+fn orthogonal_boxes_take_their_own_height() {
+    let p = page(
+        r#"<div id="v"><div id="c1"></div><div id="c2"></div></div>"#,
+        "body { margin: 0 } #v { writing-mode: vertical-lr; height: 120px; padding-top: 5px }
+         #v div { width: 20px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(p.by_id("v").rect, Rect::new(0.0, 0.0, 40.0, 125.0));
+    assert_eq!(p.by_id("c1").rect, Rect::new(0.0, 5.0, 20.0, 120.0));
+    assert_eq!(p.by_id("c2").rect, Rect::new(20.0, 5.0, 20.0, 120.0));
+}
+
+/// Flex rows run down a vertical page, and their items stretch across.
+#[test]
+fn flex_rows_run_down_vertical_pages() {
+    let p = page(
+        r#"<div id="f"><div id="i1"></div><div id="i2"></div></div>"#,
+        "html { writing-mode: vertical-rl } body { margin: 0 } #f { display: flex; width: 50px }
+         #f div { height: 40px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(p.by_id("f").rect, Rect::new(350.0, 0.0, 50.0, 300.0));
+    assert_eq!(p.by_id("i1").rect, Rect::new(350.0, 0.0, 50.0, 40.0));
+    assert_eq!(p.by_id("i2").rect, Rect::new(350.0, 40.0, 50.0, 40.0));
+}
+
+/// A horizontal box in a vertical page is laid out across, as tall as its content.
+#[test]
+fn horizontal_boxes_in_vertical_pages() {
+    let p = page(
+        r#"<div id="h"><div id="c"></div></div>"#,
+        "html { writing-mode: vertical-rl } body { margin: 0 } #h { writing-mode: horizontal-tb }
+         #c { height: 30px; width: 100px }",
+        fixed(400.0, 300.0),
+    );
+    // As wide as its content, at the block start (the right).
+    assert_eq!(p.by_id("h").rect, Rect::new(300.0, 0.0, 100.0, 30.0));
+    assert_eq!(p.by_id("c").rect, Rect::new(300.0, 0.0, 100.0, 30.0));
+}
+
+/// Vertical text is laid out down its box, its lines a column each, turned onto the page; Han and kana stand
+/// upright, and combined digits take one cell.
+#[test]
+fn vertical_text_runs_down_its_box() {
+    let p = page(
+        r#"<p id="t">あいう<span>12</span>abc</p>"#,
+        "body { margin: 0 } p { margin: 0; writing-mode: vertical-rl; height: 200px }
+         span { text-combine-upright: all }",
+        fixed(400.0, 300.0),
+    );
+    let b = p.by_id("t").rect;
+    assert_eq!(b.h, 200.0);
+    let t = &p.result.texts[0];
+    assert_eq!(t.frame, Frame::Rl);
+    assert_eq!(t.rect.h, 200.0);
+    assert_eq!(t.rect.w, t.paragraph.height);
+    assert_eq!(b.w, t.paragraph.height);
+    // Three kana and two combined digits stand; the Latin letters turn.
+    assert_eq!(t.upright.len(), 5);
+    assert!(t.upright[3].scale <= 1.0 && t.upright[3].y == t.upright[4].y);
+    // The first line's start is at the rect's top right.
+    let (x, y) = t.to_page(0.0, 0.0);
+    assert_eq!((x, y), (t.rect.w, 0.0));
+    assert_eq!(t.from_page(x, y), (0.0, 0.0));
+}
+
+/// Vertical-lr text's first line is at the left.
+#[test]
+fn vertical_lr_text_starts_at_the_left() {
+    let p = page(
+        r#"<p id="t">one two three four five six seven</p>"#,
+        "body { margin: 0 } p { margin: 0; writing-mode: vertical-lr; height: 60px }",
+        fixed(400.0, 300.0),
+    );
+    let t = &p.result.texts[0];
+    assert_eq!(t.frame, Frame::Lr);
+    assert!(t.paragraph.lines.len() > 2);
+    let first = &t.paragraph.lines[0];
+    let last = t.paragraph.lines.last().unwrap();
+    let (x0, _) = t.to_page(0.0, t.paragraph.glyphs[first.glyphs.start].y);
+    let (x1, _) = t.to_page(0.0, t.paragraph.glyphs[last.glyphs.start].y);
+    assert!(x0 < x1, "{x0} {x1}");
+}

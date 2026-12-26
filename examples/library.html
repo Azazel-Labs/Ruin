@@ -1,0 +1,266 @@
+<!doctype html>
+<html>
+<head>
+<title>Library</title>
+<style>
+  /* A game library's cover flow. The shelf is a scroll container that snaps: swipe or wheel it and it carries on
+     and settles on a cover. Each cover is turned in 3D by where it is on the shelf, with an animation that follows
+     the scrolling (a view timeline) rather than the clock, so the covers move with the finger; they're drawn
+     straight through their projection, so titles and art stay sharp at every depth. Which game is picked is a
+     radio, and :has() shows its details; a small Rust app (library_demo.rs) keeps the radio and the shelf together,
+     whichever moves. */
+  :root {
+    --ink: oklch(97% 0.01 250);
+    --dim: oklch(72% 0.03 255);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; flex-direction: column; color: var(--ink); font-family: sans-serif;
+    background:
+      radial-gradient(ellipse at 50% 60%, oklch(32% 0.06 265 / 0.9), transparent 55%),
+      linear-gradient(180deg, oklch(12% 0.02 265), oklch(19% 0.035 265) 47%, oklch(11% 0.02 265) 49%, oklch(6% 0.01 265));
+  }
+  header {
+    display: flex; align-items: center; gap: 22px; padding: 16px 28px 0;
+    h1 { margin: 0; font-size: 20px; letter-spacing: 6px }
+    nav { display: flex; gap: 6px; flex: 1 }
+    nav span { padding: 6px 12px; border-radius: 8px; font-size: 13px; color: var(--dim) }
+    nav span:hover { color: var(--ink) }
+    nav .on { color: var(--ink); background: oklch(100% 0 0 / 0.08) }
+    .count { font-size: 13px; color: var(--dim) }
+  }
+
+  /* The shelf. A cover's slot is `--step` wide, how far a finger moves it; the padding brings the first and the last
+     to the middle. The room under the covers is for their shine, and the details come up over it. */
+  .shelf {
+    --step: 180px;
+    display: flex; flex: none; height: 380px; margin-bottom: -50px; padding: 0 calc(50% - var(--step) / 2);
+    overflow-x: scroll; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; scroll-behavior: smooth;
+  }
+  .cover {
+    position: relative; flex: none; width: var(--step); height: 100%; scroll-snap-align: center;
+    view-timeline: --cover inline; z-index: 1;
+    /* The cover is somewhere else than its slot: only the cover takes the pointer. */
+    pointer-events: none;
+    input { position: absolute; left: 50%; top: 150px; opacity: 0; margin: 0 }
+  }
+  /* The slots scroll by; `.pin` holds its cover in the middle of the shelf whatever its slot does, and `.pose` puts
+     it to the side from there, turned and further back, by how many covers it is from the middle: up to four, as
+     the slot goes from four steps right of it to four steps left. */
+  .pin, .pose {
+    position: absolute; left: 50%; top: 34px; width: 172px; height: 236px; margin-left: -86px;
+    animation: pin linear both; animation-timeline: --cover;
+    animation-range: cover calc(50% - 6 * var(--step)) cover calc(50% + 6 * var(--step));
+  }
+  .pose {
+    left: 0; top: 0; margin: 0; pointer-events: auto; animation-name: pose;
+    animation-range: cover calc(50% - 4 * var(--step)) cover calc(50% + 4 * var(--step));
+  }
+  /* 1080 pixels: six steps. */
+  @keyframes pin { from { transform: translateX(-1080px) } to { transform: translateX(1080px) } }
+  @keyframes pose {
+    0% { transform: perspective(800px) translateX(520px) translateZ(-330px) rotateY(55deg) }
+    12.5% { transform: perspective(800px) translateX(430px) translateZ(-250px) rotateY(52deg) }
+    25% { transform: perspective(800px) translateX(330px) translateZ(-170px) rotateY(48deg) }
+    37.5% { transform: perspective(800px) translateX(215px) translateZ(-80px) rotateY(42deg) }
+    50% { transform: perspective(800px) translateX(0px) translateZ(40px) rotateY(0deg) }
+    62.5% { transform: perspective(800px) translateX(-215px) translateZ(-80px) rotateY(-42deg) }
+    75% { transform: perspective(800px) translateX(-330px) translateZ(-170px) rotateY(-48deg) }
+    87.5% { transform: perspective(800px) translateX(-430px) translateZ(-250px) rotateY(-52deg) }
+    100% { transform: perspective(800px) translateX(-520px) translateZ(-330px) rotateY(-55deg) }
+  }
+  /* The picked cover is over its neighbors, and each of them over the next one out. */
+  .cover:has(input:checked) ~ .cover { z-index: 2 }
+  .cover:has(input:checked) + .cover + .cover + .cover { z-index: 3 }
+  .cover:has(input:checked) + .cover + .cover { z-index: 4 }
+  .cover:has(input:checked) + .cover { z-index: 5 }
+  .cover:has(~ .cover input:checked) { z-index: 2 }
+  .cover:has(+ .cover + .cover + .cover input:checked) { z-index: 3 }
+  .cover:has(+ .cover + .cover input:checked) { z-index: 4 }
+  .cover:has(+ .cover input:checked) { z-index: 5 }
+  .cover:has(input:checked) { z-index: 6 }
+
+  .art {
+    position: absolute; inset: 0; border-radius: 12px; overflow: hidden;
+    border: 1px solid oklch(100% 0 0 / 0.22);
+    box-shadow: 0 18px 40px oklch(0% 0 0 / 0.55);
+    transition: scale 400ms cubic-bezier(0.2, 0.75, 0.2, 1);
+    svg { position: absolute; left: 0; top: 0; width: 100%; height: 100% }
+  }
+  .cover:hover .art { border-color: oklch(100% 0 0 / 0.6) }
+  .cover:has(input:checked) .art { border-color: oklch(100% 0 0 / 0.5) }
+  .cover:has(input:checked):hover .art { scale: 1.05 }
+  .title {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 12px 12px;
+    background: linear-gradient(transparent, oklch(0% 0 0 / 0.7));
+    b { display: block; font-size: 20px; letter-spacing: 1px; line-height: 1.05; text-fit: shrink }
+    small { display: block; margin-top: 4px; font-size: 12px; letter-spacing: 1px; color: oklch(100% 0 0 / 0.7) }
+  }
+  .tag {
+    position: absolute; left: 10px; top: 10px; padding: 3px 7px; border-radius: 5px; font-size: 12px;
+    letter-spacing: 1.5px; font-weight: bold; color: oklch(20% 0.05 80); background: oklch(85% 0.15 85);
+  }
+  /* A glint sweeps across the picked cover. */
+  .glint {
+    position: absolute; left: -80%; top: 0; width: 70%; height: 100%; opacity: 0;
+    background: linear-gradient(100deg, transparent 25%, oklch(100% 0 0 / 0.28) 50%, transparent 75%);
+  }
+  .cover:has(input:checked) .glint { animation: glint 4.5s ease-in-out 0.4s infinite }
+  @keyframes glint {
+    0% { translate: 0 0; opacity: 1 }
+    30%, 100% { translate: 460px 0; opacity: 1 }
+  }
+  /* The floor shines back a little of each cover. */
+  .shine {
+    position: absolute; left: 0; right: 0; top: 240px; height: 80px; border-radius: 12px 12px 0 0;
+    background: linear-gradient(oklch(from var(--glow) l c h / 0.28), transparent 75%);
+  }
+
+  .emberfall { --glow: oklch(70% 0.19 40) }
+  .emberfall .art { background: linear-gradient(180deg, oklch(42% 0.15 20), oklch(72% 0.19 50) 55%, oklch(35% 0.1 30)) }
+  .tide { --glow: oklch(70% 0.12 225) }
+  .tide .art { background: linear-gradient(180deg, oklch(30% 0.07 260), oklch(62% 0.12 225) 60%, oklch(32% 0.08 240)) }
+  .starfold { --glow: oklch(66% 0.17 300) }
+  .starfold .art { background: radial-gradient(circle at 30% 30%, oklch(45% 0.15 320), oklch(16% 0.06 285) 75%) }
+  .pines { --glow: oklch(70% 0.13 160) }
+  .pines .art { background: linear-gradient(180deg, oklch(24% 0.05 240), oklch(46% 0.08 190) 55%, oklch(22% 0.05 170)) }
+  .drift { --glow: oklch(70% 0.2 350) }
+  .drift .art { background: linear-gradient(180deg, oklch(20% 0.08 290), oklch(52% 0.2 340) 52%, oklch(16% 0.06 290) 52.5%) }
+  .frost { --glow: oklch(85% 0.07 215) }
+  .frost .art { background: linear-gradient(180deg, oklch(70% 0.08 230), oklch(92% 0.03 210) 60%, oklch(75% 0.05 220)) }
+  .frost .title small { color: oklch(100% 0 0 / 0.8) }
+  .sandsea { --glow: oklch(80% 0.13 75) }
+  .sandsea .art { background: linear-gradient(180deg, oklch(60% 0.12 45), oklch(85% 0.12 80) 55%, oklch(66% 0.12 65)) }
+
+  /* What's picked, below the shelf. */
+  .details { position: relative; flex: 1; display: flex; justify-content: center }
+  .info {
+    display: none; width: 560px; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+    animation: rise 500ms cubic-bezier(0.2, 0.75, 0.2, 1);
+    h2 { margin: 0; font-size: 24px; letter-spacing: 3px }
+    p { margin: 0; font-size: 13px; color: var(--dim) }
+  }
+  @keyframes rise { from { opacity: 0; translate: 0 12px } }
+  .meta { display: flex; gap: 18px; font-size: 12px; color: var(--dim); b { color: var(--ink) } }
+  .actions { display: flex; gap: 10px; margin-top: 6px }
+  .play, .more {
+    padding: 9px 30px; border-radius: 10px; font-size: 14px; font-weight: bold; letter-spacing: 2px;
+    transition: background-color 200ms;
+  }
+  .play { color: oklch(20% 0.04 150); background: oklch(80% 0.17 150); border: 1px solid oklch(88% 0.14 150) }
+  .play:hover { background: oklch(86% 0.17 150) }
+  .more { color: var(--ink); background: oklch(100% 0 0 / 0.08); border: 1px solid oklch(100% 0 0 / 0.16) }
+  .more:hover { background: oklch(100% 0 0 / 0.16) }
+  body:has(#emberfall input:checked) .info.emberfall,
+  body:has(#tide input:checked) .info.tide,
+  body:has(#starfold input:checked) .info.starfold,
+  body:has(#pines input:checked) .info.pines,
+  body:has(#drift input:checked) .info.drift,
+  body:has(#frost input:checked) .info.frost,
+  body:has(#sandsea input:checked) .info.sandsea { display: flex }
+  @media (prefers-reduced-motion: reduce) {
+    .shelf { scroll-behavior: auto }
+    .art { transition: none }
+    .glint { display: none }
+  }
+  /* A phone: a finger moves the covers a shorter way, and the details fit the screen. */
+  @media (max-width: 620px) {
+    header { padding: 16px 20px 0; justify-content: space-between; nav { display: none } }
+    .info { width: auto; padding: 0 20px }
+    .meta { flex-wrap: wrap; justify-content: center; gap: 4px 18px }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>LIBRARY</h1>
+  <nav><span class="on">All games</span><span>Installed</span><span>Favorites</span><span>Recent</span></nav>
+  <span class="count">7 games · 412 hours</span>
+</header>
+<div class="shelf" id="shelf">
+  <label class="cover emberfall" id="emberfall"><input type="radio" name="game"><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <circle cx="118" cy="78" r="26" fill="oklch(92% 0.12 85)"/>
+      <path d="M0 150 L38 96 L58 116 L92 58 L112 84 L126 70 L172 136 L172 236 L0 236 Z" fill="oklch(22% 0.06 25)"/>
+      <path d="M86 66 L92 58 L98 68 L94 80 L90 72 Z" fill="oklch(80% 0.18 50)"/>
+      <path d="M0 176 L50 140 L90 164 L130 132 L172 160 L172 236 L0 236 Z" fill="oklch(14% 0.04 25)"/>
+    </svg><div class="glint"></div>
+      <div class="title"><b>EMBERFALL</b><small>ACTION RPG</small></div></div></div></div></label>
+  <label class="cover tide" id="tide"><input type="radio" name="game"><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <path d="M118 150 L124 70 L136 70 L142 150 Z" fill="oklch(92% 0.02 250)"/>
+      <path d="M124 86 L136 86 L137 98 L123 98 Z M122 114 L138 114 L139 126 L121 126 Z" fill="oklch(55% 0.18 25)"/>
+      <path d="M118 70 L130 56 L142 70 Z" fill="oklch(40% 0.1 25)"/>
+      <path d="M130 62 L172 40 L172 84 Z" fill="oklch(95% 0.1 95 / 0.35)"/>
+      <path d="M0 150 Q22 140 43 150 T86 150 T129 150 T172 150 L172 236 L0 236 Z" fill="oklch(36% 0.1 235)"/>
+      <path d="M0 172 Q22 162 43 172 T86 172 T129 172 T172 172 L172 236 L0 236 Z" fill="oklch(26% 0.08 245)"/>
+    </svg><div class="glint"></div>
+      <div class="title"><b>TIDEWARDENS</b><small>CO-OP SURVIVAL</small></div></div></div></div></label>
+  <label class="cover starfold" id="starfold"><input type="radio" name="game"><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <circle cx="30" cy="30" r="1.5" fill="white"/><circle cx="140" cy="24" r="1.2" fill="white"/><circle cx="150" cy="150" r="1.6" fill="white"/>
+      <circle cx="22" cy="140" r="1" fill="white"/><circle cx="74" cy="18" r="1" fill="white"/><circle cx="120" cy="170" r="1.1" fill="white"/>
+      <circle cx="86" cy="96" r="40" fill="oklch(62% 0.17 300)"/>
+      <path d="M50 92 Q86 76 122 92 Q86 86 50 92 Z" fill="oklch(45% 0.15 290)"/>
+      <ellipse cx="86" cy="100" rx="70" ry="14" fill="none" stroke="oklch(88% 0.08 320)" stroke-width="3" transform="rotate(-14 86 100)"/>
+      <circle cx="140" cy="58" r="8" fill="oklch(85% 0.08 200)"/>
+    </svg><div class="glint"></div>
+      <div class="title"><b>STARFOLD</b><small>SPACE STRATEGY</small></div></div></div></div></label>
+  <label class="cover pines" id="pines"><input type="radio" name="game" checked><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <circle cx="54" cy="56" r="20" fill="oklch(95% 0.04 95)"/>
+      <path d="M20 170 L40 96 L60 170 Z M64 170 L90 70 L116 170 Z M112 170 L136 100 L160 170 Z" fill="oklch(22% 0.05 180)"/>
+      <path d="M-10 190 L14 120 L38 190 Z M40 200 L70 110 L100 200 Z M96 196 L128 104 L160 196 Z M140 200 L166 128 L192 200 Z" fill="oklch(15% 0.04 180)"/>
+      <rect x="0" y="190" width="172" height="46" fill="oklch(12% 0.03 180)"/>
+    </svg><div class="glint"></div>
+      <div class="tag">NEW</div>
+      <div class="title"><b>HOLLOW PINES</b><small>MYSTERY ADVENTURE</small></div></div></div></div></label>
+  <label class="cover drift" id="drift"><input type="radio" name="game"><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <circle cx="86" cy="96" r="44" fill="oklch(80% 0.17 60)"/>
+      <path d="M42 100 L130 100 L130 104 L42 104 Z M44 110 L128 110 L128 115 L44 115 Z M47 121 L125 121 L125 127 L47 127 Z" fill="oklch(52% 0.2 340)"/>
+      <path d="M86 124 L0 236 M86 124 L43 236 M86 124 L86 236 M86 124 L129 236 M86 124 L172 236 M0 150 L172 150 M0 172 L172 172 M0 200 L172 200" stroke="oklch(80% 0.15 200)" stroke-width="1.5"/>
+    </svg><div class="glint"></div>
+      <div class="title"><b>NEON DRIFT</b><small>ARCADE RACING</small></div></div></div></div></label>
+  <label class="cover frost" id="frost"><input type="radio" name="game"><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <path d="M0 140 L46 62 L70 98 L100 46 L134 104 L150 84 L172 116 L172 236 L0 236 Z" fill="oklch(58% 0.07 240)"/>
+      <path d="M46 62 L56 78 L48 82 L40 74 Z M100 46 L112 66 L102 70 L92 60 Z" fill="oklch(98% 0.01 220)"/>
+      <path d="M0 176 L60 140 L110 170 L172 146 L172 236 L0 236 Z" fill="oklch(42% 0.06 245)"/>
+    </svg><div class="glint"></div>
+      <div class="title"><b>FROSTBOUND</b><small>SURVIVAL</small></div></div></div></div></label>
+  <label class="cover sandsea" id="sandsea"><input type="radio" name="game"><div class="pin"><div class="pose"><div class="shine"></div>
+    <div class="art"><svg viewBox="0 0 172 236">
+      <circle cx="122" cy="62" r="22" fill="oklch(96% 0.06 95)"/>
+      <path d="M40 150 L76 92 L112 150 Z" fill="oklch(52% 0.11 55)"/><path d="M76 92 L112 150 L92 150 Z" fill="oklch(42% 0.1 50)"/>
+      <path d="M0 160 Q50 134 100 156 T172 150 L172 236 L0 236 Z" fill="oklch(60% 0.12 60)"/>
+      <path d="M0 190 Q60 166 120 186 T172 180 L172 236 L0 236 Z" fill="oklch(48% 0.11 55)"/>
+    </svg><div class="glint"></div>
+      <div class="title"><b>SANDSEA</b><small>OPEN WORLD</small></div></div></div></div></label>
+</div>
+<div class="details">
+  <div class="info emberfall"><h2>EMBERFALL</h2><p>Climb a waking volcano and bargain with what sleeps inside it.</p>
+    <div class="meta"><span>Played <b>86 h</b></span><span>Achievements <b>31 / 48</b></span><span>Last played <b>Yesterday</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+  <div class="info tide"><h2>TIDEWARDENS</h2><p>Keep the light burning through forty nights of rising sea, with up to four friends.</p>
+    <div class="meta"><span>Played <b>54 h</b></span><span>Achievements <b>22 / 40</b></span><span>Last played <b>Dec 09</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+  <div class="info starfold"><h2>STARFOLD</h2><p>Fold space to move whole fleets, and the empires watching them.</p>
+    <div class="meta"><span>Played <b>120 h</b></span><span>Achievements <b>44 / 60</b></span><span>Last played <b>Dec 12</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+  <div class="info pines"><h2>HOLLOW PINES</h2><p>A town that forgets one person every night. Find out who's next.</p>
+    <div class="meta"><span>Played <b>6 h</b></span><span>Achievements <b>3 / 32</b></span><span>Last played <b>Today</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+  <div class="info drift"><h2>NEON DRIFT</h2><p>Midnight races down an endless coast road, scored by how close you cut it.</p>
+    <div class="meta"><span>Played <b>38 h</b></span><span>Achievements <b>29 / 30</b></span><span>Last played <b>Dec 01</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+  <div class="info frost"><h2>FROSTBOUND</h2><p>Lead a caravan across a frozen continent before the long night falls.</p>
+    <div class="meta"><span>Played <b>71 h</b></span><span>Achievements <b>18 / 45</b></span><span>Last played <b>Nov 24</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+  <div class="info sandsea"><h2>SANDSEA</h2><p>Sail dunes on a skiff of bone and canvas, from oasis to buried city.</p>
+    <div class="meta"><span>Played <b>37 h</b></span><span>Achievements <b>12 / 50</b></span><span>Last played <b>Nov 15</b></span></div>
+    <div class="actions"><span class="play">PLAY</span><span class="more">DETAILS</span></div></div>
+</div>
+</body>
+</html>

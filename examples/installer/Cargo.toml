@@ -1,0 +1,26 @@
+[package]
+name = "installer"
+description = "A sample installer: a Ruin page on a Linux screen with no desktop, and a separate program with root's rights"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so the libraries it needs on Linux aren't needed to build the rest.
+[workspace]
+
+[features]
+default = ["page"]
+# The page. Without it only the worker's built, with no dependencies at all: that's how to build what runs as root.
+page = ["dep:ruin"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", features = ["linux-console-kms"], optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[[bin]]
+name = "installer"
+path = "src/main.rs"
+required-features = ["page"]

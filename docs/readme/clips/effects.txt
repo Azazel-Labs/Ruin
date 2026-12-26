@@ -1,0 +1,8 @@
+# Effects written in Rust, registered by name and eased in on hover.
+wait 0.8
+move 132 346 0.7
+wait 1.0
+move 548 516 0.8
+wait 1.2
+leave
+wait 0.5

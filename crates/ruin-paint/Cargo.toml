@@ -1,0 +1,36 @@
+[package]
+name = "ruin-paint"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: its display lists, its CPU renderer, 3D views, Lottie and images. Depend on ruin, which brings it in."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Tests aren't built from crates.io, so they aren't published.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs"]
+keywords = ["ui", "gui", "renderer", "lottie", "gamedev"]
+categories = ["gui", "game-development", "rendering"]
+autotests = false
+
+[features]
+# Big batches of work split across threads: ruin's feature `threads`.
+threads = ["ruin-layout/threads"]
+# Formulas' lines and signs: ruin's feature `math`.
+math = ["ruin-layout/math"]
+# Frames as a terminal's cells: ruin's feature `terminal`.
+terminal = []
+
+[dependencies]
+ruin-css.workspace = true
+ruin-layout.workspace = true
+profiling.workspace = true
+smallvec.workspace = true
+png.workspace = true
+gif.workspace = true
+image-webp.workspace = true
+zune-jpeg.workspace = true
+
+[lints]
+workspace = true

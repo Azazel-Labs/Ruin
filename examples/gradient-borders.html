@@ -1,0 +1,26 @@
+<style>
+body { margin:0; padding:16px; background:#18212b; color:#e7eef5; font-family:inter; font-size:14px }
+h1 { font-size:24px; margin:0 0 8px }
+p { margin:0 0 16px }
+#tiles { display:flex; flex-wrap:wrap; gap:18px; max-width:660px; --slice:22%; --bw:8px; --repeat:stretch }
+.card { box-sizing:border-box; width:140px; height:90px; border:8px solid transparent; background:#283d4d;
+  border-image-slice:var(--slice) fill; border-image-width:var(--bw); border-image-repeat:var(--repeat) }
+.card:hover { background:#617786 }
+.linear { border-image-source:linear-gradient(40deg,#ffb54d,#ff547d,#6386ff) }
+.radial { border-image-source:radial-gradient(ellipse at 30% 65%,#fff,#35bbba,#315799) }
+.conic { border-image-source:conic-gradient(from 20deg at 35% 60%,#fbbd45,#eb517a,#7176df,#fbbd45) }
+.stripes { border-image-source:repeating-linear-gradient(30deg,#fa9 0px,#759 9px) }
+.rings { border-image-source:repeating-radial-gradient(#bde 0px,#467 10px) }
+.sectors { border-image-source:repeating-conic-gradient(#bea 0deg,#478 45deg) }
+.open { border-image-slice:var(--slice); border-image-source:linear-gradient(100deg,#aef,#a7f); transform:rotate(6deg); }
+.tinted { border-image-source:radial-gradient(white,#335); image-tint:#fba9 }
+@media (max-width:480px) { #tiles { gap:12px } .card { width:calc(50% - 6px) } }
+</style>
+<body>
+<h1>Gradients around the edges</h1>
+<p>Nine slices from one gradient. Hover a card to change its background.</p>
+<div id="tiles">
+<div class="card linear"></div><div class="card radial"></div><div class="card conic"></div><div class="card stripes"></div>
+<div class="card rings"></div><div class="card sectors"></div><div class="card open"></div><div class="card tinted"></div>
+</div>
+</body>

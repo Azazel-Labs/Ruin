@@ -1,0 +1,4 @@
+- `ruin:native` looks like Windows 11 on Windows, light and dark, with its hover, focus and menus.
+- `AccentColor` and `AccentColorText` are the accent color the user picked. Ruin's window follows it, the text size and the animation setting on Windows, while the app is open. Other hosts set it with `Document::set_system_accent`, or `ruin_document_set_system_accent` in C.
+- Scrollbars on a page with the native style come and go as the system's do, on Windows, iOS and Android.
+- A window whose page scrolls now has a scrollbar. Hosts that scroll their own view ask for one with `Document::set_page_scrollbar`.

@@ -1,0 +1,1 @@
+Corners can have two radii, one across and one down, as in CSS: `border-radius: 40px / 10px`, `border-radius: 50% / 60% 60% 40% 40%` for an egg, `border-top-left-radius: 60px 20px`, and the same in `clip-path: inset(... round ...)`. They animate, clip what's inside, and take borders, outlines and shadows.

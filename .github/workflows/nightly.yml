@@ -1,0 +1,1091 @@
+name: Nightly
+
+# The whole test suite, on Linux and Windows (x86-64 and 64-bit ARM) and macOS (Apple's chips and Intel's): every
+# crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
+# every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on
+# each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
+# tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
+# with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
+# and e-paper examples a run in a simulator of their boards, the PaperS3's program a run in one of its chip, the watch
+# and car samples a run in Google's emulators, and the terminal's a run in Kitty and xterm. The samples for Godot, Bevy,
+# macroquad and Rhai are built and tested in their engines. The CSS tests that browser makers share run too.
+#
+# Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
+# it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
+# branch.
+
+on:
+  schedule:
+    # 08:00 UTC: 3 AM on the US east coast.
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # On any branch: a release's commit has passed on `next`. Only a pass counts, as this run ends as one when it
+          # has nothing to do, and the Gauntlet reads that as the commit's.
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" \
+            --jq '.total_count')"
+          if [ "${passed:-0}" -gt 0 ]; then
+            echo "It has passed on $GITHUB_SHA already; nothing to do"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mac runners with Apple's chips are scarce, those with the newest macOS (macos-latest) most of all: GitHub
+        # gives up on a job that waited about 15 minutes for one. So this is the only job that asks for one, with macOS
+        # 15, and the others for Macs take Intel's.
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    # Optimized a little: the GPU and CPU drawings compared against each other take minutes, and unoptimized they took
+    # 20. Debug assertions and overflow checks stay on, as in any debug build. Compiling takes most of this job, so
+    # there's no debug info (a panic still says its file and line), and every step runs the first one's build: with
+    # other features Cargo would compile Ruin again, five minutes each time on Windows.
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      # Tracy's client, which all features bring in, won't start on the Intel Mac runners, whose virtual CPU doesn't say
+      # its clock is steady. No test reads Tracy's times.
+      TRACY_NO_INVARIANT_CHECK: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # The runners have no GPU: lavapipe (Linux) and WARP (Windows, built in) rasterize in software, so the
+      # GPU renderer's comparison against the CPU reference runs too. The window checks run under Xvfb, where
+      # winit loads the X11 keyboard library; the window reads gamepads with libudev.
+      - name: Install lavapipe
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0 \
+            libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      # WARP compiles a shader to its own code at the first draw, and FXC's output of the paint shader is both slow
+      # for it to compile and drawn wrong by it; DXC's isn't. The Windows SDK on the runner has DXC: use it.
+      - name: Use the Windows SDK's DXC
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: bash
+        run: |
+          dxc=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -maxdepth 2 -path '*/10.*/x64' | sort -V | tail -1)
+          test -f "$dxc/dxcompiler.dll"
+          cygpath -w "$dxc" >> "$GITHUB_PATH"
+          echo WGPU_DX12_COMPILER=dxc >> "$GITHUB_ENV"
+      # The scripting sample: a runtime for Rhai, its pages, and the script of docs/binding.md.
+      - name: Test the Rhai sample
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --manifest-path examples/rhai/Cargo.toml --no-default-features --locked
+      # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
+      - if: runner.os == 'Linux'
+        run: cargo test --workspace --all-features --locked --no-fail-fast -- --test-threads=1
+      # On Windows the tests draw nothing on the GPU: WARP takes many minutes to compile the paint shader at its first
+      # draw, once per test process, and lavapipe on Linux runs every GPU comparison already. With only Vulkan asked
+      # for there's no adapter on the runner, so the GPU tests skip as on a machine without a GPU.
+      # Ruin's shaders compiled ahead are the exception: their test asks for Direct3D 12 itself and has WARP check them,
+      # without drawing. The runners have the Windows SDK, so shaders that weren't compiled are a failure.
+      - if: runner.os == 'Windows'
+        run: cargo test --workspace --all-features --locked --no-fail-fast
+        env:
+          WGPU_BACKEND: vulkan
+          RUIN_NEEDS_DXC: 1
+      # The Mac runners have Metal, so the GPU tests draw with it.
+      - if: runner.os == 'macOS'
+        run: cargo test --workspace --all-features --locked --no-fail-fast
+      # On a Mac only a program's main thread may run its event loop, and a test has a thread of its own.
+      - name: Check repaint deadlines through the native event loop
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          test=(cargo test --workspace --all-features --locked --lib repaint_deadlines_wake_the_real_event_loop -- --ignored)
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
+      # A process has one event loop, so each way to run a window is a run of its own.
+      - name: Lose the GPU of a window
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          for on in threads one_thread; do
+            test=(cargo test --workspace --all-features --locked --lib "a_lost_gpu_comes_back_to_a_window_on_$on" -- --ignored --nocapture)
+            if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
+          done
+      # So on a Mac the `ruin` command opens a page in a window, drawn by the GPU and then by the CPU, and must still be
+      # showing it ten seconds later.
+      - name: Open a window on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          for renderer in gpu software; do
+            target/debug/ruin view examples/input.html --renderer "$renderer" --fps &
+            window=$!
+            sleep 10
+            kill "$window"
+            status=0
+            wait "$window" || status=$?
+            echo "$renderer: ended with $status"
+            test "$status" = 143
+          done
+      # Linux can make a gamepad that isn't there: the window must see it plugged in, used and unplugged, and sleep
+      # while nothing happens. The tests built the example it runs.
+      - name: Play the window with a gamepad
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          sudo apt-get install -y python3-evdev xdotool imagemagick
+          # Some of the runners' kernels have uinput in a package of its own.
+          sudo modprobe uinput || { sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uinput; }
+          sudo xvfb-run -a /usr/bin/python3 scripts/gamepad-linux.py target/debug/examples/window_gamepads
+      # With the `ruin` command the tests built. The GPU doesn't render on Windows: each is a new process, which WARP
+      # compiles the paint shader for again, and ruin::gpu's parity test has drawn every example on the GPU against
+      # the CPU already.
+      - name: Render the example pages
+        shell: bash
+        run: |
+          for page in examples/*.html; do
+            target/debug/ruin render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
+            if [ "$RUNNER_OS" != Windows ]; then
+              target/debug/ruin render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: drawings-${{ matrix.os }}
+          path: |
+            target/tmp/parity
+            target/tmp/smoke
+          if-no-files-found: ignore
+
+  # The native window drawn by the CPU alone, built without the GPU, with the inspector and without it. Ruin compiles
+  # again for each, so it's a job of its own beside the tests.
+  software:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Xvfb
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libxkbcommon-x11-0
+      - name: Check the native software host and optional inspector
+        shell: bash
+        run: |
+          for features in window-software window-software,inspector; do
+            cargo test -p ruin --no-default-features --features "$features" --locked --lib window::
+            # A test can't open a window on a Mac: the `test` job opens one there.
+            if [ "$RUNNER_OS" = macOS ]; then continue; fi
+            present=(cargo test -p ruin --no-default-features --features "$features" --locked --lib software_presents_on_owner_and_render_threads -- --ignored)
+            if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${present[@]}"; else "${present[@]}"; fi
+          done
+
+  # The Playdate example packed by Panic's SDK and played in Panic's simulator, on a screen that isn't there: the crank
+  # and the buttons, with each screen compared with what the example's own test drew. CI's `playdate` job checks the
+  # rest, without the SDK. The SDK comes from Panic each night, as its license bars passing it on: it's never committed,
+  # cached or uploaded. Panic's site may be down, so on `next` a failed download is only a warning and
+  # holds up no release.
+  playdate:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    # By version, for the libraries the simulator needs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/playdate
+    env:
+      # crankstart, Panic's API as safe Rust, uses features Rust hasn't finished.
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/playdate
+      - name: Install what the simulator needs, and a screen for it
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 xvfb xauth openbox xdotool imagemagick
+      - name: Get Panic's SDK
+        id: sdk
+        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        working-directory: .
+        run: |
+          cargo xtask sdks install playdate-sdk --to "$RUNNER_TEMP/sdks" --yes --accept playdate-sdk
+          cargo xtask sdks env --github
+      - name: Draw the pictures to compare with
+        run: cargo test --locked
+      - if: steps.sdk.outcome == 'failure'
+        run: echo "::warning::Panic's SDK didn't download, so the Playdate example wasn't played"
+      - name: Pack the game
+        if: steps.sdk.outcome == 'success'
+        run: ./build.sh
+      - name: Play it in Panic's simulator
+        if: steps.sdk.outcome == 'success'
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" python3 simulator.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playdate-simulator
+          path: examples/playdate/target/simulator/*.png
+          if-no-files-found: ignore
+
+  # Ruin on 32-bit ARM Linux (ARMv7, hard float), as many boards without a GPU run it: drawn by the CPU, with no GPU
+  # code in the build. The same checks as CI's `arm` job makes on 64-bit ARM (Ruin's own tests, the native window and
+  # layout against Chrome's), and the C API's. The runner is 64-bit, with a 32-bit linker and libraries added. Most run
+  # 32-bit programs themselves; some have a processor that can't, and QEMU runs them there, several times slower.
+  arm32:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_TARGET: armv7-unknown-linux-gnueabihf
+      CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+      FEATURES: ruin/threads,ruin/math,ruin/window-software,ruin/im,ruin/widgets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
+      - uses: Swatinem/rust-cache@v2
+      # winit loads the X11 libraries as it opens a window.
+      - name: Install the 32-bit linker and libraries, and Xvfb
+        run: |
+          sudo dpkg --add-architecture armhf
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf libc6:armhf libgcc-s1:armhf xvfb xauth libx11-6:armhf \
+            libx11-xcb1:armhf libxcursor1:armhf libxi6:armhf libxrandr2:armhf libxkbcommon-x11-0:armhf
+      - name: Emulate 32-bit ARM where the processor can't run it
+        run: |
+          lscpu | grep -E 'Model name|op-mode'
+          # The 32-bit loader is a program itself.
+          if /usr/lib/arm-linux-gnueabihf/ld-linux-armhf.so.3 --version; then
+            echo "It runs 32-bit programs itself"
+          else
+            sudo apt-get install -y qemu-user
+            echo CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER=qemu-arm >> "$GITHUB_ENV"
+          fi
+      - name: Test Ruin without a GPU
+        run: >-
+          cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
+          --locked --no-fail-fast --lib
+      - name: Present the CPU's pixels in a native window
+        run: >-
+          xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
+          software_presents_on_owner_and_render_threads -- --ignored
+      - name: Compare layout with Chrome's
+        run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+      - name: Test the C API, and compile its header
+        run: |
+          cargo test -p ruin-capi --locked --no-fail-fast
+          echo '#include "ruin.h"' | arm-linux-gnueabihf-gcc -x c -std=c99 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            -Icrates/ruin-capi/include -
+
+  # Ruin on Linux with musl for its C library, as Alpine and many small devices have it, on x86-64 and 64-bit ARM: the
+  # same tests as 32-bit ARM's, and the C API as a static library.
+  musl:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+      FEATURES: ruin/threads,ruin/math,ruin/window-software,ruin/im,ruin/widgets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install musl's C compiler
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Test Ruin without a GPU
+        run: >-
+          cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
+          --locked --lib
+      - name: Compare layout with Chrome's
+        run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+      - name: Build the C library
+        run: cargo build -p ruin-capi --locked
+
+  # Ruin's C library, compiled and linked with the platform's own tools, for platforms no runner is, and Ruin with the
+  # features that compile C code: what CI's `platforms` job, which only checks the Rust, can't see.
+  library:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26-intel
+            target: aarch64-apple-ios
+          - os: ubuntu-latest
+            target: aarch64-linux-android
+          - os: ubuntu-latest
+            target: armv7-linux-androideabi
+          - os: ubuntu-latest
+            target: riscv64gc-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
+      - uses: Swatinem/rust-cache@v2
+      # The runner has Xcode and Android's NDK. API 26 is Android 8.
+      - name: Use the platform's C compiler and linker
+        run: |
+          under="${CARGO_BUILD_TARGET//-/_}"
+          case "$CARGO_BUILD_TARGET" in
+            *android*)
+              bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+              clang="$bin/${CARGO_BUILD_TARGET/armv7-/armv7a-}26-clang"
+              {
+                echo "CC_$under=$clang"
+                echo "CXX_$under=$clang++"
+                echo "AR_$under=$bin/llvm-ar"
+              } >> "$GITHUB_ENV"
+              ;;
+            riscv64*)
+              sudo apt-get update && sudo apt-get install -y gcc-riscv64-linux-gnu
+              clang=riscv64-linux-gnu-gcc
+              ;;
+            *) exit 0 ;;
+          esac
+          echo "CARGO_TARGET_$(echo "$under" | tr '[:lower:]' '[:upper:]')_LINKER=$clang" >> "$GITHUB_ENV"
+      - name: Build the C library
+        run: cargo build -p ruin-capi --locked
+      - name: Check Ruin with the browser component's web fetcher
+        run: cargo check -p ruin --no-default-features --features wgpu,web --locked
+
+  # The sample installer on Linux with no desktop, in a virtual machine with a screen, a keyboard, a mouse and a touch
+  # screen: Debian starts it on its first console as an ordinary user, and it's used as a person would.
+  installer:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/installer
+      - name: Install the screen and input libraries, and what runs the machine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev \
+            qemu-system-x86 qemu-utils ovmf cloud-image-utils python3-pil
+      # The worker on its own, so that nothing of the page's is in it.
+      - run: cargo build --locked && cargo build --no-default-features --bin installer-worker --locked
+        working-directory: examples/installer
+      - name: Install Harbor
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          examples/installer/vm/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer
+          path: |
+            examples/installer/vm/out/*.png
+            examples/installer/vm/out/*.log
+
+  # The sample for terminals in a real Kitty and xterm on a screen of no one's, in characters and in pixels, and over SSH:
+  # it's used with a mouse and keys, and the shell must be back as it was.
+  terminal:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/terminal
+      - name: Install the terminals, and what uses them
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y kitty xterm xvfb xdotool imagemagick python3-pil openssh-server fonts-dejavu-core \
+            libgl1-mesa-dri
+          sudo systemctl start ssh
+          mkdir -p ~/.ssh
+          ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+          chmod 700 ~ ~/.ssh
+          chmod 600 ~/.ssh/authorized_keys
+      - run: cargo test --locked && cargo build --locked
+        working-directory: examples/terminal
+      - name: Order some noodles
+        working-directory: examples/terminal
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1280x900x24" python3 check.py target/debug/noodles
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal
+          path: examples/terminal/target/check
+
+  # The Game Boy Advance example's cartridge, played in the mGBA emulator with no window: every picture must be the one
+  # its tests' pretend console shows, and on time.
+  gba:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/gba
+    env:
+      # agb uses features Rust hasn't finished, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/gba
+      - id: mgba
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/mgba
+          key: mgba-${{ runner.os }}-${{ hashFiles('examples/gba/mgba.sh') }}
+      - name: Build mGBA
+        if: steps.mgba.outputs.cache-hit != 'true'
+        run: MGBA="$RUNNER_TEMP/mgba" ./mgba.sh
+      - run: ./build.sh
+      - name: Play it
+        run: MGBA="$RUNNER_TEMP/mgba" ./play.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: gba
+          path: examples/gba/out
+          if-no-files-found: ignore
+
+  # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
+  # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
+  # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
+  # account has 50 simulated minutes a month, and a run takes two seconds. Wokwi may be down, so on `next` a run that fails
+  # there is only a warning and holds up no release.
+  esp32:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/esp32
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools && rustup target add riscv32imc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/esp32
+      - run: cargo fmt --all --check
+      - run: cargo clippy --lib --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the ESP32-C3
+        working-directory: examples/esp32/board
+        run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+          size="$(find "$(rustc --print sysroot)" -name llvm-size)"
+          "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
+            $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
+            END { print "The program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Touch it in Wokwi's simulator
+        id: wokwi
+        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+        run: |
+          if [ -z "$WOKWI_CLI_TOKEN" ]; then
+            echo "::notice::The ESP32-C3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
+            exit 0
+          fi
+          cd ../..
+          cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes
+          eval "$(cargo xtask sdks env)"
+          python3 examples/esp32/wokwi.py
+      - if: steps.wokwi.outcome == 'failure'
+        run: echo "::warning::The ESP32-C3 program failed in Wokwi's simulator, or Wokwi did"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: esp32-screens
+          path: |
+            examples/esp32/target/tmp/*.ppm
+            examples/esp32/target/wokwi/*.png
+          if-no-files-found: ignore
+
+  # The dashboard example on electronic paper: its page compiled by Ruin, two days of it on a pretend panel, the program for
+  # the ESP32-C3, and that program run in Wokwi's simulator, as the job above does, with a panel of our own that clang
+  # compiles. A run takes twelve simulated seconds.
+  epaper:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/epaper
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools && rustup target add riscv32imc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/epaper
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the ESP32-C3
+        working-directory: examples/epaper/board
+        env:
+          # A second's sleep between refreshes, not five minutes.
+          DASHBOARD_FAST: 1
+        run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+          size="$(find "$(rustc --print sysroot)" -name llvm-size)"
+          "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
+            $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
+            END { print "The e-paper program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Refresh a panel in Wokwi's simulator
+        id: wokwi
+        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+        run: |
+          if [ -z "$WOKWI_CLI_TOKEN" ]; then
+            echo "::notice::The e-paper program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
+            exit 0
+          fi
+          cd ../..
+          cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes
+          eval "$(cargo xtask sdks env)"
+          python3 examples/epaper/wokwi.py
+      - if: steps.wokwi.outcome == 'failure'
+        run: echo "::warning::The e-paper program failed in Wokwi's simulator, or Wokwi did"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: epaper-screens
+          path: |
+            examples/epaper/target/tmp/*.ppm
+            examples/epaper/target/wokwi/*.png
+          if-no-files-found: ignore
+
+  # The shopping list for the M5Stack PaperS3: its page compiled by Ruin, fingers on a pretend panel that knows its wires,
+  # and the program for the ESP32-S3, which takes Espressif's own Rust. Wokwi doesn't have the panel or the port it's on, so
+  # there the program works only its two cores and its memory, with a finger of its own, and has to end up with the same
+  # picture as here. That's some of the simulated minutes too, so it's only done at night and by hand, not for releases.
+  papers3:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/papers3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/papers3
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - uses: esp-rs/xtensa-toolchain@v1.7.0
+        with:
+          default: false
+          override: false
+          buildtargets: esp32s3
+          ldproxy: false
+      - name: Build it for the ESP32-S3
+        working-directory: examples/papers3/board
+        run: |
+          size="$(find "$(cd ../../.. && rustc --print sysroot)" -name llvm-size)"
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+          "$size" -A ../target/xtensa-esp32s3-none-elf/release/board | tee /dev/stderr | awk '
+            $1 ~ /^\.(vectors|trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
+            END { print "The PaperS3 program for the ESP32-S3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run it without its panel in Wokwi's simulator
+        if: ${{ !endsWith(github.ref_name, 'next') }}
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+          PAPERS3_DEMO: 1
+        run: |
+          if [ -z "$WOKWI_CLI_TOKEN" ]; then
+            echo "::notice::The PaperS3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
+            exit 0
+          fi
+          (cd board && cargo build --release --locked)
+          (cd ../.. && cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          "$WOKWI_CLI" board --timeout 30000 --fail-text panicked --expect-text "$(cat target/tmp/demo.txt)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: papers3-screens
+          path: examples/papers3/target/tmp/*.ppm
+          if-no-files-found: ignore
+
+  # The Pebble example as an app for the watch, built with Pebble's SDK and used in Pebble's emulator by touch and
+  # buttons (examples/pebble/emulator/check.py). Its screens must be the ones `cargo test` draws, pixel for pixel.
+  pebble:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: examples/pebble
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pebble
+      # Kept between runs, so Pebble's servers aren't asked for it every night.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.local/share/pebble-sdk
+          key: pebble-sdk-${{ hashFiles('xtask/src/sdks/list.rs') }}
+      - name: Install what Pebble's emulator needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0 libglib2.0-0 libpixman-1-0 zlib1g libsndio7.0
+          pipx install uv
+      - name: Install Pebble's tool and SDK
+        working-directory: .
+        run: cargo xtask sdks install pebble --yes
+      - name: Draw the screens to expect
+        run: cargo test --locked
+      - name: Build the app
+        run: ./build.sh
+      - name: Use it in the emulator
+        run: uv run emulator/check.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pebble
+          path: |
+            examples/pebble/target/emulator/*.png
+            examples/pebble/watch/build/watch.pbw
+          if-no-files-found: ignore
+
+  # The CSS tests that browser makers share (web-platform-tests), those that need no JavaScript: what passed still must
+  # (conform/wpt/passing.txt).
+  standard:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Get the tests
+        run: |
+          git init --quiet "$RUNNER_TEMP/wpt"
+          cd "$RUNNER_TEMP/wpt"
+          git remote add origin https://github.com/web-platform-tests/wpt
+          git sparse-checkout set css fonts images common support
+          git fetch --quiet --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/conform/wpt/revision.txt")"
+          git checkout --quiet FETCH_HEAD
+      - name: Run them
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --wpt "$RUNNER_TEMP/wpt" --report "$RUNNER_TEMP/results"
+          --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-platform-tests
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+
+  # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release can't stop
+  # partway through: crates.io keeps every version it takes. A crate without a readme fails it.
+  package:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      # All features include Linux with no window system, which builds with these libraries' headers.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin as crates.io will
+        run: python3 scripts/publish.py --dry-run
+
+  # The iPhone sample, opened in the newest iPhone simulator (examples/ios/check.py): it must draw, follow the phone's
+  # appearance and stay open. Its pictures are the artifact.
+  ios:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/ios
+            .
+      - run: python3 -u examples/ios/check.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-pictures
+          path: examples/ios/target/check
+          if-no-files-found: ignore
+
+  # The watch sample (examples/wear) in Google's Wear OS emulator: the crown, a finger, the round and the dimmed screen, and
+  # that a still page isn't drawn. It's built for 32-bit ARM too, as many watches are.
+  wear:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Not in target, which is cached: a second run would find the watch there and fail to make it.
+      ANDROID_AVD_HOME: /tmp/avd
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add x86_64-linux-android armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            examples/wear
+      - run: cargo xtask android examples/wear --abi armeabi-v7a
+      - run: cargo xtask android examples/wear --abi x86_64
+      - name: Run its page's tests
+        working-directory: examples/wear
+        run: cargo test --locked
+      - name: Start a watch
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36;android-wear-signed;x86_64'
+          cargo xtask sdks install android-emulator android-watch-image --yes > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name wear --package "$image" --device wearos_large_round
+          sed -i 's/^hw.lcd.circular=.*/hw.lcd.circular=true/; s/^hw.rotaryInput=.*/hw.rotaryInput=yes/; s/^hw.ramSize=.*/hw.ramSize=2048/' \
+            "$ANDROID_AVD_HOME/wear.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wear -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > emulator.log 2>&1 &
+          # The connection drops now and then while it starts.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for _ in $(seq 180); do
+            [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Run the app on it
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          python3 examples/wear/emulator/check.py examples/wear/target/apk/x86_64/app.apk target/wear
+      - if: failure()
+        run: tail -60 emulator.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wear
+          path: target/wear
+
+  # The car example, played on Google's Android Automotive emulator: touch, the control knob, night, and driving off
+  # (examples/car/check.py). It isn't a real car, and the runner has no GPU, so SwiftShader
+  # stands in for one.
+  car:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Not in target, which the cache brings back: the car can't be made twice.
+      ANDROID_AVD_HOME: /tmp/avd
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            examples/car
+      - name: Test the game and its page
+        working-directory: examples/car
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - run: cargo xtask android --abi x86_64 examples/car
+      - name: Start the car
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36.1;android-automotive;x86_64'
+          cargo xtask sdks install android-emulator android-car-image --yes > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name car --package "$image" --device automotive_1408p_landscape_with_google_apis
+          nohup "$ANDROID_HOME/emulator/emulator" -avd car -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 \
+            -gpu swiftshader_indirect > emulator.log 2>&1 &
+          # The connection drops now and then while it starts.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for _ in $(seq 180); do
+            [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Play it
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          sleep 30
+          # Twice at most: on a slow machine the car's own watchdog may restart its services in the middle of it.
+          python3 examples/car/check.py || { sleep 60; python3 examples/car/check.py; }
+      - if: failure()
+        run: tail -60 emulator.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: car-screens
+          path: examples/car/target/check
+          if-no-files-found: ignore
+
+  # The Godot sample: built, imported and played in Godot itself, with GDScript and C#. Godot's own renderer draws its
+  # pages with lavapipe, and each frame must match Ruin's CPU renderer (examples/godot/src/selftest.rs).
+  godot:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    defaults:
+      run:
+        working-directory: examples/godot
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/godot
+      - name: Install lavapipe and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
+      - name: Download Godot
+        working-directory: .
+        run: |
+          cargo xtask sdks install godot --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - name: Build and test the extension
+        run: cargo build --locked && cargo test --locked
+      - name: Build the C#
+        run: dotnet build project/RuinInGodot.sln
+      # The extension is named first, or Godot crashes as it quits its first import (README.md).
+      - name: Import the project
+        run: |
+          mkdir -p project/.godot
+          echo "res://ruin.gdextension" > project/.godot/extension_list.cfg
+          timeout 300 "$GODOT" --headless --path project --import
+      - name: Use a page from GDScript and from C#
+        run: |
+          timeout 300 "$GODOT" --headless --path project res://api-selftest.tscn
+          timeout 300 "$GODOT" --headless --path project res://csharp-selftest.tscn
+      - name: Draw pages with Godot's renderer
+        run: timeout 900 xvfb-run -a "$GODOT" --path project --rendering-driver vulkan res://selftest.tscn
+      - name: Open the inspector over a page
+        run: timeout 600 xvfb-run -a "$GODOT" --path project --rendering-driver vulkan res://inspector-selftest.tscn
+
+  # The other samples that put Ruin in an engine, each a workspace of its own that nothing else here builds.
+  engines:
+    name: engines (${{ matrix.sample }})
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sample: bevy
+            run: cargo test --locked -- --test-threads=1 && cargo test --locked --features inspector -- --test-threads=1
+          - sample: macroquad
+            run: >-
+              cargo test --locked && cargo test --locked --features inspector
+              && cargo build --locked --examples --target wasm32-unknown-unknown
+          - sample: rhai
+            run: cargo test --locked
+          - sample: audio-plugin
+            run: cargo test --locked
+          - sample: android
+            run: cargo check --locked --target aarch64-linux-android
+          # The plugin's Rust, which needs Ferreal but not Unreal: what's drawn is checked by its selftest, in the engine.
+          - sample: unreal/Plugins/RuinUnreal/Rust
+            run: cargo test --locked && cargo check --locked --no-default-features
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-linux-android wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/${{ matrix.sample }}
+      - name: Install what they build against, and lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Get Ferreal, beside Ruin
+        if: startsWith(matrix.sample, 'unreal/')
+        run: |
+          git clone --filter=blob:none https://github.com/Azazel-Labs/Ferreal ../Ferreal
+          git -C ../Ferreal checkout --detach "$FERREAL"
+        env:
+          FERREAL: 16fee3cc28d2eb09e365b086b2463ba5d2045d92
+      # A test of Bevy's crashed here once and never again, with nothing said of where.
+      - name: Build and test it
+        working-directory: examples/${{ matrix.sample }}
+        run: |
+          echo "$RUNNER_TEMP/core.%p" | sudo tee /proc/sys/kernel/core_pattern
+          ulimit -c unlimited
+          ${{ matrix.run }}
+      - name: Say where it crashed, if it did
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for core in "$RUNNER_TEMP"/core.*; do
+            which gdb > /dev/null || sudo apt-get install -y gdb > /dev/null
+            program=$(file "$core" | sed -n "s/.*execfn: '\([^']*\)'.*/\1/p")
+            gdb -batch -ex 'thread apply all bt 30' "$program" "$core" 2>&1 | cut -c1-250 | head -600
+          done
+
+  # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
+  # again, once every other job is done (scripts/gauntlet.py).
+  gauntlet:
+    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, papers3,
+      pebble, standard, package, ios, wear, car, godot, engines]
+    if: always() && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            *) gh workflow run gauntlet.yml --ref main ;;
+          esac

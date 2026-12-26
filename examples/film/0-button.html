@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, the opening</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 10.8 seconds. The title, the button, and the way it has to go. */
+  body { background: var(--cream) radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+  .title { position: absolute; left: 0; right: 0; top: 178px; text-align: center; animation: up .5s var(--in) 2.9s both; }
+  @keyframes up { to { translate: 0 -620px; } }
+  .title small { display: inline-block; padding: 8px 18px; border-radius: 99px; background: var(--ink); color: var(--cream); font-size: 20px; font-weight: 700; letter-spacing: .1em; animation: pop .4s var(--boing) .3s both; }
+  .title h1 { margin: 12px 0 0; font-size: 124px; line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+  .title h1 span { display: inline-block; animation: pop .45s var(--boing) calc(.3s + sibling-index() * .1s) both; margin: 0 14px; }
+  .title h1 i { font-style: normal; color: var(--tomato); }
+  @keyframes pop { from { transform: scale(0) rotate(-12deg); } }
+
+  /* It drops in, big, then takes its place on the screen at the end of the way. */
+  .hero { position: absolute; left: 565px; top: 300px; width: 150px; height: 104px; transform-origin: 50% 100%; animation: hero 10.8s linear both; }
+  @keyframes hero { 0%, 29.63% { translate: 0 -560px; scale: 2.4; animation-timing-function: cubic-bezier(.5, 0, .9, .6) } 33.8% { translate: 0 60px; scale: 2.4 } 35% { translate: 0 60px; scale: 2.8 1.8 } 36.57% { translate: 0 60px; scale: 2.3 2.55 } 37.96%, 50.93% { translate: 0 60px; scale: 2.4; animation-timing-function: cubic-bezier(.5, 0, .2, 1) } 57.41% { translate: 0 -30px; scale: 1.5 } 100% { translate: 0 -30px; scale: 1.5 } }
+  .hero .eye::after { animation: gaze 10.8s steps(1) both; }
+  @keyframes gaze { 0% { translate: 0 0 } 41.67% { translate: -4px 0 } 45.83% { translate: 4px 0 } 50% { translate: 0 4px } 60.19% { translate: -5px 5px } 65.74% { translate: 0 5px } 71.3% { translate: 5px 5px } 78.7% { translate: 0 0 } }
+  /* The way, a stop at a time. */
+  .way { animation: none; }
+  .way::before { animation: draw 1.9s linear 6.1s both; }
+  @keyframes draw { from { transform: scaleX(0); } }
+  .way .stop { animation: pop .4s var(--boing) calc(6.2s + var(--i) * .3s) both; }
+  .way .screen { animation: pop .4s var(--boing) 8.05s both; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="title"><small>A RUIN NATURE FILM</small>
+      <h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1></div>
+    <div class="hero"><div class="b play" style="--blink: -.6s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div>
+    <div class="path way"><div class="stop" style="--i: 0"><i>1</i><b>Document</b></div><div class="stop" style="--i: 1"><i>2</i><b>Style</b></div><div class="stop" style="--i: 2"><i>3</i><b>Layout</b></div><div class="stop" style="--i: 3"><i>4</i><b>Paint</b></div><div class="stop" style="--i: 4"><i>5</i><b>Mirror</b></div><div class="stop" style="--i: 5"><i>6</i><b>Draw</b></div><svg class="screen" viewBox="0 0 84 72"><path d="M6 4 H78 V52 H6 Z M42 52 V66 M24 67 H60"/></svg></div>
+    <div class="say" style="--at: 3.9s; --for: 1.6s"><span>This is a button.</span></div>
+    <div class="say" style="--at: 6s; --for: 2.4s"><span>To reach your screen, it takes six steps.</span></div>
+    <div class="say" style="--at: 8.7s; --for: 1.8s"><span>Let’s take them one at a time.</span></div>
+    <div class="wipe shut" style="background: #bfe9d3; --at: 10.45s"></div>
+  </div>
+</body>
+</html>

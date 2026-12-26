@@ -1,0 +1,20 @@
+[package]
+name = "phosphor"
+description = "A small synthesizer, as a VST3 and CLAP plugin with a Ruin page for its window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# What a host loads, and what the examples beside it use.
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nice-plug.workspace = true
+nice-plug-ruin = { path = "../nice-plug-ruin" }
+ruin.workspace = true
+
+[lints]
+workspace = true

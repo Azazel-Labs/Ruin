@@ -1,0 +1,103 @@
+#include "RuinPanelSelftest.h"
+
+#include "Dom/JsonValue.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+#include "Ferreal/RuinView.h"
+#include "RuinPanelComponent.h"
+#include "RuinPointerComponent.h"
+
+FString CheckRuinPanels(UWorld* World)
+{
+	const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("panel-selftest.html"));
+	const FString Html = TEXT("<style>body{margin:0}button{display:block;width:200px;height:60px;margin:20px}</style>")
+		TEXT("<button data-for=\"n in all\" data-attr-id=\"'b' + n\" data-on-activated=\"press(n)\">{{n}}</button>");
+	if (!FFileHelper::SaveStringToFile(Html, *Page))
+	{
+		return TEXT("can't write the panel's page");
+	}
+	AActor* Owner = World->SpawnActor<AActor>();
+	FString Wrong;
+	for (const float Curve : { 0.f, 40.f, -30.f, 200.f })
+	{
+		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);
+		Panel->Page = Page;
+		Panel->PageSize = FIntPoint(400, 300);
+		Panel->Width = 80;
+		Panel->Curve = Curve;
+		// Away from everything, and turned every way: what's worked out must not lean on the world's axes.
+		Panel->SetWorldTransform(FTransform(FRotator(20, 130, 15), FVector(0, 0, 5000 + Curve * 10)));
+		Panel->RegisterComponent();
+		URuinView* View = Panel->GetView();
+		TArray<int32> Pressed;
+		View->SetHandler(TEXT("press"), FRuinHandler::CreateLambda([&](const TArray<TSharedPtr<FJsonValue>>& Args)
+		{
+			Pressed.Add((int32)Args[0]->AsNumber());
+		}));
+		View->SetNumbers(TEXT("all"), { 1, 2, 3 });
+		const auto Tick = [&] { Panel->TickComponent(1 / 60.f, LEVELTICK_All, nullptr); };
+		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f: %s; "), Curve, What); };
+		Tick();
+
+		// From the middle of its curve or in front of it, each point of the page is where it's drawn.
+		const FVector Eye = Panel->GetComponentTransform().TransformPosition(FVector(Curve > 90 ? 20 : 90, 0, 3));
+		for (const FVector2D Point : { FVector2D(200, 150), FVector2D(12, 9), FVector2D(388, 20), FVector2D(30, 290) })
+		{
+			FVector2D Met;
+			float Distance = 0;
+			const FVector There = Panel->PointInWorld(Point);
+			if (!Panel->Trace(Eye, There - Eye, Met, Distance) || !Met.Equals(Point, 0.05) || !FMath::IsNearlyEqual(Distance, FVector::Dist(Eye, There), 0.05))
+			{
+				Fail(TEXT("a ray misses the point it's aimed at"));
+			}
+		}
+		FVector2D Met;
+		float Distance = 0;
+		if (Curve == 0 && Panel->Trace(Eye - (Eye - Panel->GetComponentLocation()) * 2, Eye - Panel->GetComponentLocation(), Met, Distance))
+		{
+			Fail(TEXT("a ray from behind meets it"));
+		}
+
+		// The pointer presses the second button.
+		FBox2D Where;
+		if (!View->GetElementRect(TEXT("b2"), Where))
+		{
+			Fail(TEXT("the list's second row isn't drawn"));
+			continue;
+		}
+		URuinPointerComponent* Pointer = NewObject<URuinPointerComponent>(Owner);
+		Pointer->From = ERuinPointerFrom::Ray;
+		Pointer->RegisterComponent();
+		Pointer->SetRay(Eye, Panel->PointInWorld(Where.GetCenter()) - Eye);
+		Pointer->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
+		Pointer->Press(0, true);
+		Pointer->Press(0, false);
+		Tick();
+		if (Pointer->GetPanel() != Panel || Pressed != TArray<int32>{ 2 })
+		{
+			Fail(TEXT("the pointer didn't press its button"));
+		}
+
+		// A gamepad goes down from there and presses the third, by Unreal's names for its buttons.
+		Pressed.Reset();
+		View->FocusElement(TEXT("b2"));
+		for (const FKey& Key : { EKeys::Gamepad_DPad_Down, EKeys::Gamepad_FaceButton_Bottom })
+		{
+			Panel->KeyInput(Key, true);
+			Panel->KeyInput(Key, false);
+			Tick();
+		}
+		if (Pressed != TArray<int32>{ 3 })
+		{
+			Fail(TEXT("the gamepad didn't press its button"));
+		}
+		Pointer->DestroyComponent();
+		Panel->DestroyComponent();
+	}
+	Owner->Destroy();
+	IFileManager::Get().Delete(*Page);
+	return Wrong;
+}

@@ -1,0 +1,4 @@
+/* What the suit's own pages share. They're lights on dark hardware, so what isn't lit is nearly black. */
+:root { --lit: #3fdcff; --warn: #ffa030; --bad: #ff4b2e; }
+html, body { margin: 0; height: 100%; background: transparent; }
+body { font-family: "Inter", sans-serif; color: var(--lit); }

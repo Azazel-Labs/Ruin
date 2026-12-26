@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 4: the queue</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 17 seconds. They queue to be painted, back to front. In the family's order the tooltip is painted over, as the picture on
+     the wall shows; so it goes last, and the picture comes out right. */
+  body { background: #bcd0ff; }
+  .wall { position: absolute; left: 0; top: 0; width: 1280px; height: 552px; background: repeating-linear-gradient(90deg, #bcd0ff 0 64px, #aec5ff 64px 128px); }
+  .floor { position: absolute; left: 0; top: 548px; width: 1280px; height: 180px; background: #5b6fae; border-top: 4px solid var(--ink); }
+  .door { position: absolute; left: 1030px; top: 250px; width: 200px; height: 300px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 100px 100px 0 0; background: #232748; }
+  .door::after { content: ""; position: absolute; left: 20px; right: 20px; bottom: 0; height: 230px; border-radius: 80px 80px 0 0; background: linear-gradient(0deg, var(--mint), #0e4a36); }
+  .sign { position: absolute; left: 1016px; top: 168px; width: 228px; height: 66px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 14px; background: var(--mustard); box-shadow: 6px 6px 0 var(--ink); text-align: center; font-size: 34px; line-height: 56px; font-weight: 900; letter-spacing: -.02em; }
+  .rope { position: absolute; left: 0; top: 560px; width: 1040px; height: 100px; z-index: 30; }
+
+  .q { position: absolute; left: 0; top: 446px; width: 150px; height: 104px; translate: var(--x) 0; animation: come .7s var(--out) var(--up) both; }
+  @keyframes come { from { translate: calc(var(--x) - 900px) 0; } to { translate: var(--x) 0; } }
+  /* The gap the tooltip leaves closes up. */
+  .q.fill { animation: come .7s var(--out) var(--up) both, close .5s cubic-bezier(.4, 0, .2, 1) 11.5s forwards; }
+  @keyframes close { to { translate: var(--to) 0; } }
+  /* The backmost goes in. */
+  .q.first { animation: come .7s var(--out) var(--up) both, enter .8s linear 15.6s forwards; }
+  @keyframes enter { 0% { translate: 850px 0; animation-timing-function: ease-in-out; } 70% { translate: 1055px 0; opacity: 1; scale: 1; } 100% { translate: 1055px 0; opacity: 0; scale: .8; } }
+  .bounce { position: absolute; inset: 0; animation: idle 1.1s ease-in-out calc(var(--up) * -3) infinite alternate; transform-origin: 50% 100%; }
+  @keyframes idle { from { transform: scale(1, 1); } to { transform: scale(1.02, .95); } }
+  .no { position: absolute; left: 53px; top: 122px; width: 44px; height: 44px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: var(--paper); text-align: center; font-size: 23px; line-height: 37px; font-weight: 900; animation: pin .35s var(--boing) calc(2s + var(--up) * .9) both; transform-origin: 50% 50%; }
+  /* The family's portrait, on the wall. */
+  .portrait { position: absolute; left: 520px; top: 44px; width: 420px; height: 236px; box-sizing: border-box; border: 12px solid #c98a1b; outline: 4px solid var(--ink); border-radius: 6px; background: var(--paper); font-size: 17px; font-weight: 800; }
+  .portrait svg { position: absolute; left: 0; top: 0; width: 396px; height: 212px; }
+  .portrait path { fill: none; stroke: var(--ink); stroke-width: 3px; }
+  .portrait span { position: absolute; translate: -50% 0; padding: 4px 9px 5px; border: 3px solid var(--ink); border-radius: 9px; background: var(--paper); }
+  .portrait .kin { background: var(--ink); color: var(--cream); }
+  .panel .body { left: -8px; width: 166px; height: 92px; background: var(--paper); border: 3px solid var(--ink); border-radius: 18px; color: var(--ink); font-weight: 800; }
+  .panel .eye { bottom: 102px; }
+  .title .body { width: 170px; left: -10px; border: 0; background: none; color: var(--ink); font-weight: 900; font-size: 40px; letter-spacing: -.04em; }
+
+  /* The tooltip, Play's own child, third in the family's order. */
+  .tip { position: absolute; left: 0; top: 446px; width: 150px; height: 104px; z-index: 40; animation: come .7s var(--out) var(--up) both, over 1.9s linear 10.3s forwards; }
+  @keyframes over {
+    0% { translate: var(--x) 0; animation-timing-function: ease-out; } 10% { translate: var(--x) 0; scale: 1.12 .8; animation-timing-function: cubic-bezier(.2, .7, .5, 1); }
+    30% { translate: var(--x) -190px; scale: 1 1; rotate: 0deg; animation-timing-function: ease-in-out; } 74% { translate: 45px -190px; rotate: -360deg; animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
+    90% { translate: 45px 0; rotate: -360deg; scale: 1 1; } 94% { translate: 45px 0; rotate: -360deg; scale: 1.18 .74; } 100% { translate: 45px 0; rotate: -360deg; scale: 1 1; } }
+  .tip { transform-origin: 50% 100%; }
+  .tip .body { height: 48px; border: 0; border-radius: 12px; background: var(--ink); color: var(--cream); font-size: 21px; font-weight: 700; }
+  .tip .body::after { content: ""; position: absolute; left: 24px; bottom: -11px; border: 12px solid transparent; border-top-color: var(--ink); border-bottom: 0; }
+  .tip .eye { bottom: 60px; }
+  .tip .eye::after { animation: shifty 17s steps(1) both; }
+  @keyframes shifty { 0% { translate: 4px 0 } 46.47% { translate: 4px -5px } 55.29% { translate: -5px 0 } 58.24% { translate: 4px 0 } 60.59% { translate: -5px 0 } 73.53%, 100% { translate: 4px 0 } }
+  .z { position: absolute; left: 50%; top: -62px; translate: -50% 0; padding: 6px 14px 8px; border: 3px solid var(--ink); border-radius: 10px; background: var(--mustard); font-size: 23px; font-weight: 900; white-space: nowrap; animation: pin .4s var(--boing) 9.6s both; transform-origin: 50% 100%; }
+  /* The numbers change once it has moved. */
+  .no.then { animation: pin .35s var(--boing) calc(2s + var(--up) * .9) both, off .01s linear 12.2s forwards; }
+  .no.now { animation: pin .35s var(--boing) 12.2s both; } .tip .no.now { background: var(--mustard); }
+  @keyframes off { to { opacity: 0; } }
+  /* Each hops as it is painted: the first time, then the second. */
+  .turn { position: absolute; inset: 0; animation: hop .34s ease-in-out var(--p1) 1, hop2 .34s ease-in-out var(--p2) 1; }
+  @keyframes hop { 50% { transform: translateY(-22px); } } @keyframes hop2 { 50% { transform: translateY(-22px); } }
+
+  /* The picture they make. */
+  .family { position: absolute; inset: 0; animation: off .01s linear 5.7s forwards; }
+  .picture { position: absolute; inset: 0; background: #bfe9d3; animation: show .01s linear 5.7s both; }
+  @keyframes show { from { opacity: 0; } }
+  .try { position: absolute; inset: 0; } .try.one { animation: off .25s linear 12.3s forwards; }
+  .portrait .try span { left: 198px; translate: -50% 0; text-align: center; box-sizing: border-box; white-space: nowrap; animation: dab .3s var(--boing) var(--at) both; }
+  @keyframes dab { from { transform: scale(0); } }
+  .try .m { top: 10px; width: 210px; height: 192px; } .portrait .try .h { top: 18px; border: 0; background: none; font-size: 27px; font-weight: 900; letter-spacing: -.03em; padding: 0; }
+  .try .p { top: 60px; width: 130px; height: 36px; background: var(--tomato); color: var(--paper); } .try .s { top: 106px; width: 130px; height: 36px; } .try .u { top: 152px; width: 130px; height: 36px; background: var(--cobalt); color: var(--paper); }
+  .portrait .try .t { left: 236px; top: 88px; width: 118px; height: 34px; background: var(--ink); color: var(--cream); }
+  .portrait { animation: jolt .4s ease-in-out 5.5s; } @keyframes jolt { 30% { transform: rotate(-3deg); } 70% { transform: rotate(2deg); } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wall"></div><div class="floor"></div><div class="door"></div><div class="sign">PAINT</div>
+    <div class="portrait"><div class="family"><svg viewBox="0 0 396 212"><path d="M198 50 L198 72 M54 90 L54 72 L342 72 L342 90 M150 72 L150 90 M246 72 L246 90 M150 122 L150 152"/></svg><span style="left: 198px; top: 18px">div.menu</span><span style="left: 54px; top: 88px">Paused</span><span style="left: 150px; top: 88px">Play</span><span style="left: 242px; top: 88px">Settings</span><span style="left: 342px; top: 88px">Quit</span><span class="kin" style="left: 150px; top: 150px">New game!</span></div>
+      <div class="picture"><div class="try one"><span class="m" style="--at: 6.1s"></span><span class="h" style="--at: 6.45s">Paused</span><span class="p" style="--at: 6.8s">Play</span><span class="t" style="--at: 7.15s">New game!</span><span class="s" style="--at: 7.9s">Settings</span><span class="u" style="--at: 8.25s">Quit</span></div><div class="try two"><span class="m" style="--at: 12.7s"></span><span class="h" style="--at: 12.95s">Paused</span><span class="p" style="--at: 13.2s">Play</span><span class="s" style="--at: 13.45s">Settings</span><span class="u" style="--at: 13.7s">Quit</span><span class="t" style="--at: 14.3s">New game!</span></div></div></div>
+      <div class="q first" style="--x: 850px; --to: 850px; --up: 0.7s"><div class="turn" style="--p1: 6.1s; --p2: 12.7s"><div class="bounce"><div class="b panel" style="--blink: -0.3s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">div.menu</div></div></div></div><b class="no">1</b></div>
+      <div class="q" style="--x: 690px; --to: 690px; --up: 0.82s"><div class="turn" style="--p1: 6.45s; --p2: 12.95s"><div class="bounce"><div class="b title" style="--blink: -1.1s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Paused</div></div></div></div><b class="no">2</b></div>
+      <div class="q" style="--x: 525px; --to: 525px; --up: 0.94s"><div class="turn" style="--p1: 6.8s; --p2: 13.2s"><div class="bounce"><div class="b play" style="--blink: -1.9s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div></div><b class="no">3</b></div>
+      <div class="q fill" style="--x: 205px; --to: 365px; --up: 1.06s"><div class="turn" style="--p1: 7.9s; --p2: 13.45s"><div class="bounce"><div class="b settings" style="--blink: -2.7s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div></div></div><b class="no then">5</b><b class="no now">4</b></div>
+      <div class="q fill" style="--x: 45px; --to: 205px; --up: 1.18s"><div class="turn" style="--p1: 8.25s; --p2: 13.7s"><div class="bounce"><div class="b quit" style="--blink: -3.5s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div></div></div><b class="no then">6</b><b class="no now">5</b></div>
+    <div class="tip" style="--x: 365px; --up: 1.06s"><div class="b tip2" style="--blink: -2s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">New game!</div></div><code class="z">z-index: 10</code><b class="no then">4</b><b class="no now">6</b></div>
+    <div class="note" style="--at: 3s"><b><i>4</i> Paint, in order</b><p>not always the order of the tree</p></div>
+    <div class="say" style="--at: .7s; --for: 2.2s"><span>Paint works from back to front.</span></div>
+    <div class="say" style="--at: 3.3s; --for: 2.2s"><span>Whoever is drawn last ends up on top.</span></div>
+    <div class="say" style="--at: 6.6s; --for: 2.5s"><span>In this order, the tooltip gets covered.</span></div>
+    <div class="say" style="--at: 9.6s; --for: 2.4s"><span>So it asks to go last.</span></div>
+    <div class="say" style="--at: 13.6s; --for: 2.4s"><span>And now nothing covers it.</span></div>
+    <div class="wipe open" style="background: #bcd0ff"></div>
+    <div class="wipe shut" style="background: #1fc58e; --at: 16.65s"></div>
+  </div>
+</body>
+</html>

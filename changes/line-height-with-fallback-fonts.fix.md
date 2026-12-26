@@ -1,0 +1,1 @@
+A line with a set `line-height` keeps it when it has emoji or other characters from a fallback font, as in browsers; it used to grow a pixel or more. With `line-height: normal`, a line is as tall as each font it uses needs, so text in a taller font such as Noto Sans Arabic gets more room than before.

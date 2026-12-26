@@ -1,0 +1,320 @@
+<!doctype html>
+<html>
+<head>
+<title>Character</title>
+<style>
+  /* An RPG character sheet, laid out by grid-template-areas: the equipment worn on a paper doll, a radar chart
+     of the six attributes in inline SVG, and the numbers behind them in tabular figures. The hero's name is
+     filled with -webkit-text-fill-color over a -webkit-text-stroke outline, and the title under it is outline
+     only. Every slot is a button: hover or focus shows what's in it, and nav-up, nav-down, nav-left and nav-right
+     route a d-pad round the doll as the slots sit, not as the markup runs. No code. */
+  :root {
+    --ink: oklch(95% 0.015 80);
+    --dim: oklch(70% 0.03 70);
+    --line: oklch(100% 0 0 / 0.1);
+    --gold: oklch(83% 0.13 80);
+    --common: oklch(72% 0.01 80);
+    --rare: oklch(72% 0.13 245);
+    --epic: oklch(68% 0.19 305);
+    --legendary: oklch(76% 0.17 55);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; box-sizing: border-box; padding: 22px 30px; color: var(--ink); font-family: sans-serif;
+    display: grid; gap: 18px 26px;
+    grid-template-columns: 330px 1fr 300px;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "head head head"
+      "doll radar attrs";
+    background:
+      radial-gradient(ellipse 50% 60% at 18% 60%, oklch(30% 0.06 40 / 0.6), transparent 70%),
+      radial-gradient(ellipse 50% 60% at 70% 30%, oklch(26% 0.05 300 / 0.5), transparent 70%),
+      linear-gradient(170deg, oklch(17% 0.02 50), oklch(11% 0.015 40));
+  }
+
+  /* The name and the level. */
+  header { grid-area: head; display: flex; align-items: center; gap: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line) }
+  .portrait {
+    width: 64px; height: 64px; flex: none; border-radius: 50%; border: 2px solid var(--gold);
+    background:
+      radial-gradient(circle at 50% 38%, oklch(78% 0.06 60) 0 18%, transparent 19%),
+      radial-gradient(ellipse 34% 30% at 50% 92%, oklch(45% 0.12 30) 0 98%, transparent),
+      radial-gradient(circle at 50% 30%, oklch(40% 0.08 40), oklch(20% 0.04 30));
+    box-shadow: 0 0 0 4px oklch(83% 0.13 80 / 0.15), 0 0 22px oklch(83% 0.13 80 / 0.35);
+  }
+  .who { flex: 1 }
+  h1 {
+    margin: 0; font-size: 38px; letter-spacing: 4px; line-height: 1;
+    -webkit-text-fill-color: oklch(90% 0.1 85); -webkit-text-stroke: 1.5px oklch(45% 0.1 50);
+    transition: -webkit-text-fill-color 400ms, -webkit-text-stroke-color 400ms;
+  }
+  h1:hover { -webkit-text-fill-color: oklch(97% 0.04 90); -webkit-text-stroke-color: oklch(70% 0.16 55) }
+  .epithet {
+    margin-top: 6px; font-size: 15px; font-weight: bold; letter-spacing: 8px;
+    -webkit-text-fill-color: transparent; -webkit-text-stroke: 1px oklch(83% 0.13 80 / 0.8);
+  }
+  .level { text-align: right; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums }
+  .level b { display: block; font-size: 30px; color: var(--ink); line-height: 1 }
+  .xp { width: 260px; margin-top: 8px }
+  .xp .bar { height: 8px; border-radius: 4px; background: oklch(100% 0 0 / 0.08); overflow: hidden }
+  .xp .fill {
+    width: 68%; height: 100%; border-radius: 4px; position: relative; overflow: hidden;
+    background: linear-gradient(90deg, oklch(60% 0.15 60), var(--gold));
+  }
+  .xp .shine {
+    position: absolute; top: 0; bottom: 0; left: -40%; width: 40%;
+    background: linear-gradient(90deg, transparent, oklch(100% 0 0 / 0.55), transparent);
+    animation: sweep 2.6s ease-in-out infinite;
+  }
+  @keyframes sweep { 0% { translate: 0 0 } 60%, 100% { translate: 450px 0 } }
+
+  /* The paper doll: slots in two columns round the figure, the weapons under it. */
+  .doll {
+    grid-area: doll; position: relative; display: grid; gap: 10px; align-content: center;
+    grid-template-columns: 64px 1fr 64px;
+    grid-template-rows: repeat(4, 64px) 64px;
+    grid-template-areas:
+      "head    figure amulet"
+      "chest   figure ring1"
+      "hands   figure ring2"
+      "legs    figure feet"
+      ".       hands2 .";
+  }
+  .figure { grid-area: figure; position: relative; display: flex; justify-content: center; align-items: center }
+  .figure svg { width: 150px; height: 290px; position: relative }
+  .rune {
+    position: absolute; left: 50%; bottom: 0; width: 200px; height: 44px; margin-left: -100px; border-radius: 50%;
+    background: radial-gradient(closest-side, oklch(83% 0.13 80 / 0.35), oklch(83% 0.13 80 / 0.08) 70%, transparent);
+    animation: hum 3.2s ease-in-out infinite alternate;
+  }
+  @keyframes hum { from { opacity: 0.45; scale: 0.94 } to { opacity: 1; scale: 1.04 } }
+  .weapons { grid-area: hands2; display: flex; justify-content: center; gap: 10px }
+
+  .slot {
+    position: relative; width: 64px; height: 64px; padding: 0; justify-content: center; align-items: center;
+    border-radius: 10px; border: 1px solid oklch(from var(--r) l c h / 0.55);
+    background: radial-gradient(circle at 50% 40%, oklch(from var(--r) l c h / 0.22), oklch(16% 0.02 50 / 0.9) 70%);
+    box-shadow: inset 0 0 12px oklch(from var(--r) l c h / 0.2);
+    transition: border-color 160ms, box-shadow 200ms, translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    svg { width: 36px; height: 36px }
+    &:hover, &:focus-visible {
+      border-color: var(--r); translate: 0 -2px;
+      box-shadow: inset 0 0 16px oklch(from var(--r) l c h / 0.45), 0 0 18px oklch(from var(--r) l c h / 0.45);
+    }
+    &:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
+    &.empty { --r: oklch(45% 0.01 80); border-style: dashed; background: oklch(16% 0.02 50 / 0.6); box-shadow: none }
+  }
+  .common { --r: var(--common) }
+  .rare { --r: var(--rare) }
+  .epic { --r: var(--epic) }
+  .legendary { --r: var(--legendary) }
+  /* What's in a slot, shown beside it: only opacity and a slide, nothing laid out again. It never takes the pointer,
+     so a hidden card doesn't catch a hover meant for the slot under it. */
+  .item {
+    pointer-events: none; position: absolute; left: 74px; top: 0; z-index: 3; width: 190px; padding: 9px 11px; border-radius: 10px;
+    text-align: left; background: oklch(14% 0.02 50 / 0.95); border: 1px solid oklch(from var(--r) l c h / 0.7);
+    box-shadow: 0 10px 22px oklch(0% 0 0 / 0.5);
+    opacity: 0; translate: -6px 0; transition: opacity 150ms, translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    b { display: block; font-size: 13px; color: var(--r) }
+    small { display: block; margin-top: 2px; font-size: 12px; letter-spacing: 1.5px; color: var(--dim) }
+    span { display: block; margin-top: 6px; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums }
+  }
+  .right .item { left: auto; right: 74px; translate: 6px 0 }
+  .slot:hover .item, .slot:focus-visible .item { opacity: 1; translate: 0 0 }
+  .slot:hover, .slot:focus-visible { z-index: 4 }
+  /* The d-pad, as the slots sit. */
+  #s-head { grid-area: head; nav-up: #s-main; nav-down: #s-chest; nav-right: #s-amulet }
+  #s-chest { grid-area: chest; nav-up: #s-head; nav-down: #s-hands; nav-right: #s-ring1 }
+  #s-hands { grid-area: hands; nav-up: #s-chest; nav-down: #s-legs; nav-right: #s-ring2 }
+  #s-legs { grid-area: legs; nav-up: #s-hands; nav-down: #s-main; nav-right: #s-feet }
+  #s-amulet { grid-area: amulet; nav-up: #s-off; nav-down: #s-ring1; nav-left: #s-head }
+  #s-ring1 { grid-area: ring1; nav-up: #s-amulet; nav-down: #s-ring2; nav-left: #s-chest }
+  #s-ring2 { grid-area: ring2; nav-up: #s-ring1; nav-down: #s-feet; nav-left: #s-hands }
+  #s-feet { grid-area: feet; nav-up: #s-ring2; nav-down: #s-off; nav-left: #s-legs }
+  #s-main { nav-up: #s-legs; nav-down: #s-head; nav-right: #s-off; nav-left: #s-legs }
+  #s-off { nav-up: #s-feet; nav-down: #s-amulet; nav-left: #s-main; nav-right: #s-feet }
+
+  /* The radar chart. */
+  .radar { grid-area: radar; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0 }
+  .radar h2, .attrs h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 3px; color: var(--dim); font-weight: bold }
+  .radar svg { width: 100%; max-width: 380px; height: 300px }
+  .grid { fill: none; stroke: oklch(100% 0 0 / 0.1) }
+  .shape { animation: glow 3s ease-in-out infinite alternate }
+  @keyframes glow { from { opacity: 0.8 } to { opacity: 1 } }
+  .axis line { stroke: oklch(100% 0 0 / 0.12) }
+  .axis circle { fill: var(--gold); stroke: oklch(20% 0.03 50); stroke-width: 2 }
+  .axis text { fill: var(--dim); font-size: 12px; font-weight: bold; letter-spacing: 2px }
+  .axis:hover line { stroke: var(--gold) }
+  .axis:hover text { fill: var(--gold) }
+  .points { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim) }
+  .points b {
+    padding: 2px 8px; border-radius: 10px; font-size: 12px; color: oklch(20% 0.04 80); background: var(--gold);
+    animation: beckon 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes beckon { to { box-shadow: 0 0 12px oklch(83% 0.13 80 / 0.8) } }
+
+  /* The numbers. */
+  .attrs { grid-area: attrs; display: flex; flex-direction: column; min-width: 0 }
+  .attr {
+    display: grid; grid-template-columns: 42px 1fr 34px 30px; align-items: center; gap: 10px;
+    padding: 6px 8px; border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums;
+    transition: background-color 150ms;
+    &:hover { background: oklch(100% 0 0 / 0.06) }
+    abbr { font-weight: bold; letter-spacing: 1px; color: var(--dim) }
+    .meter { height: 6px; border-radius: 3px; background: oklch(100% 0 0 / 0.08) }
+    .meter i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, oklch(58% 0.12 60), var(--gold)) }
+    b { text-align: right; font-size: 16px }
+    em { font-style: normal; font-size: 12px; color: oklch(78% 0.15 150) }
+  }
+  .derived { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  .derived div {
+    padding: 8px 10px; border-radius: 8px; background: oklch(100% 0 0 / 0.04); border: 1px solid var(--line);
+    font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums;
+    b { display: block; margin-top: 2px; font-size: 17px; color: var(--ink) }
+  }
+  .hp b { color: oklch(72% 0.17 25) }
+  .mp b { color: oklch(72% 0.13 245) }
+
+  @media (max-width: 960px) {
+    body {
+      grid-template-columns: 300px 1fr;
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas:
+        "head head"
+        "doll radar"
+        "doll attrs";
+      overflow: auto; height: auto; min-height: 100vh;
+    }
+    .xp { width: 180px }
+    .radar svg { height: 250px }
+    h1 { font-size: 30px }
+  }
+  /* A phone: one column, the doll, then the chart, then the numbers. */
+  @media (max-width: 600px) {
+    body {
+      padding: 16px 14px; gap: 16px;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      grid-template-areas: "head" "doll" "radar" "attrs";
+    }
+    header { flex-wrap: wrap; gap: 10px 14px }
+    .who { min-width: 0 }
+    .level { flex: 1 1 100%; text-align: left }
+    .level b { display: inline; margin-left: 6px }
+    .xp { width: 100% }
+    h1 { font-size: 24px; letter-spacing: 2px }
+    .epithet { font-size: 13px; letter-spacing: 5px }
+  }
+  @media (prefers-reduced-motion: reduce) { .shine, .rune, .shape, .points b { animation: none } }
+</style>
+</head>
+<body>
+<header>
+  <div class="portrait"></div>
+  <div class="who">
+    <h1>SERAPHINE VALE</h1>
+    <div class="epithet">THE ASHEN BLADE</div>
+  </div>
+  <div class="level">
+    LEVEL<b>24</b>
+    <div class="xp"><div class="bar"><div class="fill"><div class="shine"></div></div></div>
+      <div>18,420 / 27,000 XP</div></div>
+  </div>
+</header>
+
+<section class="doll">
+  <button class="slot epic" id="s-head"><svg viewBox="0 0 36 36"><path d="M6 22 C6 10 12 5 18 5 C24 5 30 10 30 22 L30 27 L22 27 L22 21 L14 21 L14 27 L6 27 Z" fill="oklch(70% 0.06 300)"/><path d="M18 5 L18 17" stroke="oklch(45% 0.1 300)" stroke-width="2"/></svg>
+    <div class="item"><b>Crown of Embers</b><small>EPIC · HELM</small><span>+42 armor · +3 INT</span></div></button>
+  <button class="slot rare" id="s-chest"><svg viewBox="0 0 36 36"><path d="M8 8 L14 5 C15 8 21 8 22 5 L28 8 L31 16 L26 17 L26 31 L10 31 L10 17 L5 16 Z" fill="oklch(66% 0.08 245)"/><path d="M18 9 L18 31" stroke="oklch(42% 0.08 245)" stroke-width="1.5"/></svg>
+    <div class="item"><b>Tidewarden Cuirass</b><small>RARE · CHEST</small><span>+88 armor · +2 CON</span></div></button>
+  <button class="slot common" id="s-hands"><svg viewBox="0 0 36 36"><path d="M10 30 L10 14 C10 11 13 11 13 14 L13 9 C13 6 16 6 16 9 L16 8 C16 5 19 5 19 8 L19 9 C19 6 22 6 22 9 L22 18 L25 15 C27 13 30 15 28 18 L22 26 L22 30 Z" fill="oklch(62% 0.03 70)"/></svg>
+    <div class="item"><b>Leather Grips</b><small>COMMON · GLOVES</small><span>+12 armor</span></div></button>
+  <button class="slot rare" id="s-legs"><svg viewBox="0 0 36 36"><path d="M9 5 L27 5 L28 31 L21 31 L18 14 L15 31 L8 31 Z" fill="oklch(62% 0.08 245)"/></svg>
+    <div class="item"><b>Wardens' Greaves</b><small>RARE · LEGS</small><span>+54 armor · +1 DEX</span></div></button>
+
+  <div class="figure">
+    <div class="rune"></div>
+    <svg viewBox="0 0 150 290">
+      <defs>
+        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="oklch(48% 0.05 60)"/><stop offset="1" stop-color="oklch(26% 0.03 50)"/>
+        </linearGradient>
+        <linearGradient id="cloak" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="oklch(42% 0.12 30)"/><stop offset="1" stop-color="oklch(24% 0.08 25)"/>
+        </linearGradient>
+      </defs>
+      <path d="M40 70 C30 120 22 200 18 270 L75 250 L132 270 C128 200 120 120 110 70 Z" fill="url(#cloak)"/>
+      <circle cx="75" cy="38" r="22" fill="url(#body)"/>
+      <path d="M48 66 C55 60 95 60 102 66 L112 140 L100 142 L96 104 L94 160 L102 262 L84 262 L76 172 L74 172 L66 262 L48 262 L56 160 L54 104 L50 142 L38 140 Z" fill="url(#body)"/>
+      <path d="M118 30 L122 30 L122 150 L118 150 Z" fill="oklch(85% 0.03 240)"/>
+      <path d="M112 146 L128 146 L128 152 L112 152 Z M118 152 L122 152 L122 168 L118 168 Z" fill="oklch(70% 0.12 70)"/>
+      <path d="M118 30 L120 20 L122 30 Z" fill="oklch(92% 0.03 240)"/>
+    </svg>
+  </div>
+
+  <button class="slot legendary right" id="s-amulet"><svg viewBox="0 0 36 36"><path d="M8 4 C10 14 26 14 28 4" fill="none" stroke="oklch(80% 0.1 80)" stroke-width="2"/><path d="M18 14 L25 22 L18 32 L11 22 Z" fill="oklch(72% 0.18 45)"/><path d="M18 18 L21 22 L18 27 L15 22 Z" fill="oklch(92% 0.1 80)"/></svg>
+    <div class="item"><b>Heart of the Forge</b><small>LEGENDARY · AMULET</small><span>Fire damage +18% · burns spread</span></div></button>
+  <button class="slot epic right" id="s-ring1"><svg viewBox="0 0 36 36"><circle cx="18" cy="21" r="9" fill="none" stroke="oklch(75% 0.1 80)" stroke-width="3.5"/><circle cx="18" cy="10" r="5" fill="oklch(66% 0.19 305)"/></svg>
+    <div class="item"><b>Band of Echoes</b><small>EPIC · RING</small><span>+5% spell haste · +2 WIS</span></div></button>
+  <button class="slot empty right" id="s-ring2"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="9" fill="none" stroke="oklch(45% 0.01 80)" stroke-width="2.5" stroke-dasharray="4 3"/></svg>
+    <div class="item"><b>Empty</b><small>RING</small><span>Nothing equipped</span></div></button>
+  <button class="slot common right" id="s-feet"><svg viewBox="0 0 36 36"><path d="M10 5 L19 5 L19 22 L30 26 C32 27 32 31 30 31 L8 31 Z" fill="oklch(56% 0.04 60)"/></svg>
+    <div class="item"><b>Traveler's Boots</b><small>COMMON · FEET</small><span>+8 armor · +5% move speed</span></div></button>
+
+  <div class="weapons">
+    <button class="slot legendary" id="s-main"><svg viewBox="0 0 36 36"><path d="M27 4 L32 4 L32 9 L14 27 L9 22 Z" fill="oklch(88% 0.03 240)"/><path d="M7 20 L16 29 L14 31 L5 22 Z M9 27 L5 31 L3 29 L7 25 Z" fill="oklch(72% 0.15 55)"/></svg>
+      <div class="item"><b>Ashbringer</b><small>LEGENDARY · SWORD</small><span>184–220 damage · ignites on crit</span></div></button>
+    <button class="slot rare right" id="s-off"><svg viewBox="0 0 36 36"><path d="M18 4 L30 8 C30 20 26 27 18 32 C10 27 6 20 6 8 Z" fill="oklch(58% 0.09 245)"/><path d="M18 9 L25 11 C25 19 22 23 18 26 Z" fill="oklch(78% 0.08 245)"/></svg>
+      <div class="item"><b>Seawall Aegis</b><small>RARE · SHIELD</small><span>+120 armor · 22% block</span></div></button>
+  </div>
+</section>
+
+<section class="radar">
+  <h2>ATTRIBUTES</h2>
+  <svg viewBox="-44 0 348 266">
+    <defs>
+      <linearGradient id="spread" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="oklch(83% 0.13 80)" stop-opacity="0.55"/>
+        <stop offset="1" stop-color="oklch(62% 0.18 40)" stop-opacity="0.3"/>
+      </linearGradient>
+    </defs>
+    <polygon class="grid" points="130.0,30.0 216.6,80.0 216.6,180.0 130.0,230.0 43.4,180.0 43.4,80.0"/>
+    <polygon class="grid" points="130.0,55.0 195.0,92.5 195.0,167.5 130.0,205.0 65.0,167.5 65.0,92.5"/>
+    <polygon class="grid" points="130.0,80.0 173.3,105.0 173.3,155.0 130.0,180.0 86.7,155.0 86.7,105.0"/>
+    <polygon class="grid" points="130.0,105.0 151.7,117.5 151.7,142.5 130.0,155.0 108.3,142.5 108.3,117.5"/>
+    <g class="axis"><line x1="130" y1="130" x2="130.0" y2="30.0"/></g>
+    <g class="axis"><line x1="130" y1="130" x2="216.6" y2="80.0"/></g>
+    <g class="axis"><line x1="130" y1="130" x2="216.6" y2="180.0"/></g>
+    <g class="axis"><line x1="130" y1="130" x2="130.0" y2="230.0"/></g>
+    <g class="axis"><line x1="130" y1="130" x2="43.4" y2="180.0"/></g>
+    <g class="axis"><line x1="130" y1="130" x2="43.4" y2="80.0"/></g>
+    <polygon class="shape" points="130.0,60.0 207.9,85.0 182.0,160.0 130.0,215.0 86.7,155.0 65.0,92.5"
+      fill="url(#spread)" stroke="oklch(83% 0.13 80)" stroke-width="2" stroke-linejoin="round"/>
+    <g class="axis"><circle cx="130.0" cy="60.0" r="4.5"/><text x="130" y="18" text-anchor="middle">STR 14</text></g>
+    <g class="axis"><circle cx="207.9" cy="85.0" r="4.5"/><text x="224" y="76">DEX 18</text></g>
+    <g class="axis"><circle cx="182.0" cy="160.0" r="4.5"/><text x="224" y="192">CON 12</text></g>
+    <g class="axis"><circle cx="130.0" cy="215.0" r="4.5"/><text x="130" y="252" text-anchor="middle">INT 17</text></g>
+    <g class="axis"><circle cx="86.7" cy="155.0" r="4.5"/><text x="36" y="192" text-anchor="end">WIS 10</text></g>
+    <g class="axis"><circle cx="65.0" cy="92.5" r="4.5"/><text x="36" y="76" text-anchor="end">CHA 15</text></g>
+  </svg>
+  <div class="points"><b>3</b> points to spend</div>
+</section>
+
+<section class="attrs">
+  <h2>STATS</h2>
+  <div class="attr"><abbr>STR</abbr><div class="meter"><i style="width: 70%"></i></div><b>14</b><em>+2</em></div>
+  <div class="attr"><abbr>DEX</abbr><div class="meter"><i style="width: 90%"></i></div><b>18</b><em>+4</em></div>
+  <div class="attr"><abbr>CON</abbr><div class="meter"><i style="width: 60%"></i></div><b>12</b><em>+2</em></div>
+  <div class="attr"><abbr>INT</abbr><div class="meter"><i style="width: 85%"></i></div><b>17</b><em>+3</em></div>
+  <div class="attr"><abbr>WIS</abbr><div class="meter"><i style="width: 50%"></i></div><b>10</b><em>+2</em></div>
+  <div class="attr"><abbr>CHA</abbr><div class="meter"><i style="width: 75%"></i></div><b>15</b><em></em></div>
+  <div class="derived">
+    <div class="hp">Health<b>1,240</b></div>
+    <div class="mp">Mana<b>860</b></div>
+    <div>Armor<b>328</b></div>
+    <div>Critical<b>18.5%</b></div>
+  </div>
+</section>
+</body>
+</html>

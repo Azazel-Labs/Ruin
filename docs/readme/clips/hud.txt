@@ -1,0 +1,50 @@
+# A game's HUD over a live encounter: every bar, blip, foe, number and cooldown is updated by the app each frame.
+# Turn the load up to ×4 and ×16, take a few shots, then pause: Esc opens the menu over a blur, and the arrow keys
+# walk its settings and change the HUD behind it. The loop starts over at ×1.
+wait 0.9
+click #x4 0.6
+wait 1.0
+click #x16 0.4
+wait 1.0
+move 480 360 0.5
+click
+wait 0.2
+click
+wait 0.3
+leave
+key Escape
+wait 0.8
+key ArrowDown
+wait 0.3
+key Enter
+wait 0.4
+key ArrowDown
+wait 0.25
+key ArrowDown
+wait 0.25
+key ArrowDown
+wait 0.25
+key ArrowRight
+wait 0.12
+key ArrowRight
+wait 0.12
+key ArrowRight
+wait 0.3
+key ArrowDown
+wait 0.25
+key Enter
+wait 0.4
+key ArrowUp
+wait 0.2
+key ArrowUp
+wait 0.2
+key ArrowUp
+wait 0.2
+key ArrowUp
+wait 0.2
+key ArrowRight
+wait 0.7
+key ArrowRight
+wait 0.7
+key Escape
+wait 0.35

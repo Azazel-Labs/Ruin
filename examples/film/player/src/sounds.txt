@@ -1,0 +1,291 @@
+# What in the film makes which sound (they're made in sound.rs).
+#
+#   @animation sound volume        each time an animation of this name starts, in any scene
+#   scene seconds sound volume     at a moment of a scene
+#   scene @animation sound volume  each time one of this name starts in this scene, instead of the first kind of rule.
+#                                  With times (`scene @animation 2-3.5 sound volume`), only between them. The sound
+#                                  `none` makes none.
+#
+# `cargo run --example soundtrack -- --list` lists the animations of each scene as they start.
+
+# From scene to scene.
+@shut whoosh 0.55
+@pin pop 0.8
+@here boing 0.6
+
+# Things that appear, land and leave.
+@pop pop 0.6
+@pop2 pop 0.6
+@pop-in pop 0.6
+@peek pop 0.5
+@rise boing 0.35
+@come whoosh 0.3
+@off whoosh 0.3
+@fly slide 0.6
+@fall slide 0.6
+@drop slide 0.6
+@hop step 0.6
+@hop2 step 0.6
+@kid pop 0.4
+@land step 0.7
+@stamp thud 0.7
+@thunk thud 0.45
+@dab tick 1
+@nope crack 0.4
+@dressed ding 0.35
+@quad thud 0.35
+@burst boing 0.6
+@saw tick 0.8
+@sweep tick 0.8
+@slide slide 0.5
+@roll slide 0.4
+
+# Feet.
+@step step 0.45
+@step2 step 0.45
+@step3 step 0.45
+@step4 step 0.45
+@step5 step 0.45
+
+# 0: the button drops in, and lands.
+0-button 3.2 slide 0.6
+0-button 3.65 thud 1
+0-button 3.75 boing 0.5
+
+# 1: the eggs.
+@wobble tick 0.8
+@hatch crack 1
+1-hatch 5.2 pop 0.8
+1-hatch 8.0 pop 0.8
+1-hatch 8.6 pop 0.8
+
+# 6: the press, and its printer.
+6-press 3.35 slide 0.5
+6-press 3.55 splat 1
+6-press 5.6 print 0.6
+6-press 6.7 print 0.8
+6-press 8.5 print 0.8
+6-press 10.3 print 0.8
+6-press 12.1 print 0.8
+@lay thud 0.35
+
+# 7: the change crosses over.
+@hot click 0.8
+@flash ding 0.6
+
+# 19: the mouse wakes one button.
+@lamp click 1
+19-hush 9.34 slide 0.3
+
+# 20: each step lights up in turn.
+@lit ding 0.35
+
+# 21: extraordinary.
+21-migrate 12.5 ding 0.8
+
+# 12-picture: the kinds leave upwards, a picture halves, the game drives in, and what nothing draws goes.
+12-picture 4.0 whoosh 0.3
+@bye whoosh 0.35
+@look slide 0.35
+
+# 7-parcel: the big box drops, opens and shows what's in it. Then two small ones walk, hop and wait.
+7-parcel @drop-in slide 0.5
+7-parcel 1.0 thud 1
+7-parcel @open-l boing 0.35
+7-parcel @out pop 0.5
+7-parcel @back whoosh 0.35
+7-parcel 8.0 tick 0.6
+7-parcel 8.7 tick 0.6
+7-parcel 9.4 tick 0.6
+7-parcel @shrink whoosh 0.35
+7-parcel @step 11.4-14 step 0.35
+7-parcel @step 21.6-24.6 step 0.35
+7-parcel @step 26.4-29.3 step 0.35
+7-parcel 14.3 boing 0.3
+7-parcel 15.92 boing 0.3
+7-parcel 15.1 thud 0.35
+7-parcel 16.7 thud 0.35
+7-parcel @tap 17-18.5 tick 0.4
+7-parcel @lid boing 0.25
+
+# 7-homes: the page drops onto a thread, hops from one to the next, and takes turns with the game.
+7-homes @pull slide 0.4
+7-homes 1.8 thud 0.7
+7-homes 2.5 thud 0.35
+7-homes 11.7 thud 0.5
+7-homes 17.0 thud 0.4
+7-homes 22.4 thud 0.4
+7-homes 23.8 thud 0.5
+7-homes 25.2 thud 0.4
+7-homes 10.99 boing 0.35
+7-homes 16.3 boing 0.35
+7-homes 21.7 boing 0.35
+7-homes 23.1 boing 0.35
+7-homes 24.5 boing 0.35
+7-homes @step 4.7-5.6 step 0.4
+7-homes @step 15.8-17.3 step 0.35
+7-homes @turn tick 0.6
+7-homes 15.35 whoosh 0.35
+7-homes @walkout whoosh 0.3
+
+# 7-big: a chest lands and bursts, three jobs go over everything in it, and the frames go by.
+7-big @chest slide 0.6
+7-big 0.96 thud 1
+7-big @lid crack 0.5
+7-big @burst none
+7-big 1.9 boing 0.6
+7-big 2.1 pop 0.5
+7-big 2.3 pop 0.4
+7-big 2.5 pop 0.35
+7-big 2.7 pop 0.3
+7-big @scan slide 0.45
+7-big @lay tick 0.4
+7-big @step 11.5-13 step 0.2
+7-big @step 15.7-21 step 0.2
+7-big @post pop 0.3
+
+# 19-back: a click on the screen, and the way back to the first step.
+19-back 2.02 click 1
+19-back 2.3 slide 0.6
+19-back 4.1 tick 1
+
+# 19-door: the queue walks in, the pointer is measured, and each is asked in turn.
+19-door @step 0-5.9 step 0.4
+19-door @cur whoosh 0.3
+19-door @gx slide 0.4
+19-door @gy slide 0.4
+19-door @deal thud 0.35
+19-door @ray slide 0.35
+19-door @hit boing 0.5
+19-door @tip slide 0.4
+19-door @pressed boing 0.45
+19-door 26.0 ding 0.4
+
+# 19-focus: a key walks in and jumps to who has the focus. Arrows move it, and then eight players do.
+19-focus @step 0-1.8 step 0.4
+19-focus 3.0 boing 0.4
+19-focus @got pop 0.6
+19-focus 6.1 click 0.8
+19-focus 7.6 click 0.8
+19-focus 9.25 click 0.8
+19-focus 12.45 click 0.8
+19-focus 16.52 tick 0.5
+19-focus 16.79 tick 0.5
+19-focus 17.06 tick 0.5
+19-focus 17.33 tick 0.5
+19-focus 17.6 tick 0.5
+19-focus 17.87 tick 0.5
+19-focus 18.14 tick 0.5
+19-focus 18.41 tick 0.5
+19-focus 18.68 tick 0.5
+19-focus 18.95 tick 0.5
+19-focus 19.22 tick 0.5
+19-focus 19.49 tick 0.5
+19-focus 19.76 tick 0.5
+19-focus 20.03 tick 0.5
+
+# 19-event: a click, one that slips off, and the news of one going up the family and onto a list.
+19-event 1.72 click 1
+19-event 3.0 click 0.6
+19-event 5.1 click 1
+19-event 6.7 click 0.5
+19-event @from whoosh 0.3
+19-event 9.8 boing 0.35
+19-event 10.7 boing 0.35
+19-event 11.6 boing 0.35
+19-event 15.5 whoosh 0.3
+19-event 17.0 whoosh 0.3
+19-event @slip-in slide 0.4
+19-event @reader slide 0.4
+19-event @strike tick 1
+
+# 19-names: threads are tied from the gold to who reads it, and news runs along them, there and back.
+19-names @tie slide 0.4
+19-names @lamp slide 0.4
+19-names 11.2 pop 0.6
+19-names @run whoosh 0.3
+19-names @glow tick 0.7
+19-names @back 20-22 tick 0.6
+19-names 24.24 click 0.5
+19-names 24.64 click 0.5
+19-names 25.04 click 0.5
+19-names @runb whoosh 0.3
+19-names @stepon ding 0.3
+
+# 19-post: birds fly over with copies, and back with clicks.
+19-post @step none
+19-post @out whoosh 0.35
+19-post @home whoosh 0.35
+19-post @home-low whoosh 0.35
+19-post @back pop 0.5
+19-post @push click 0.8
+
+# 4-box: four boxes grow round a word, one inside the next. A neighbor walks into the margin, and two margins overlap.
+4-box @grow boing 0.45
+4-box 13.1 boing 0.6
+4-box 15.31 pop 0.5
+4-box @closer slide 0.5
+4-box 20.8 thud 0.6
+
+# 4-ask: widths are told on the way down, and heights come back up.
+4-ask @across slide 0.45
+4-ask @draw slide 0.4
+4-ask @taller boing 0.4
+4-ask @beat tick 0.7
+
+# 4-words: words fill a line, and one too long for it goes to the next. Then big ones land on theirs.
+4-words @drop pop 0.4
+4-words @hop none
+4-words 5.2 pop 0.4
+4-words 5.95 whoosh 0.35
+4-words 6.6 thud 0.35
+4-words @fall slide 0.3
+4-words 8.58 thud 0.8
+4-words 8.83 thud 0.35
+4-words 9.08 thud 0.5
+4-words 9.33 thud 0.7
+4-words @along slide 0.35
+4-words 18.8 slide 0.45
+4-words 20.8 slide 0.45
+
+# 4-flex: a row is pulled wide and pushed narrow, and then one wraps.
+4-flex 3.6 slide 0.45
+4-flex 9.2 slide 0.45
+4-flex 12.4 slide 0.45
+4-flex @shiver tick 0.3
+4-flex 18.0 slide 0.45
+4-flex 18.5 thud 0.4
+4-flex 22.0 slide 0.45
+4-flex 22.6 thud 0.4
+
+# 4-grid: so is a grid. One in it swells over four squares, and a menu takes its phone's plan.
+4-grid 6.2 slide 0.45
+4-grid 7.5 slide 0.45
+4-grid 9.4 pop 0.5
+4-grid @swell boing 0.6
+4-grid 14.61 pop 0.5
+4-grid @narrow slide 0.5
+4-grid 19.8 thud 0.5
+
+# 4-pin: a badge jumps out of line and onto a corner, a page scrolls, and a tooltip goes where its button does.
+4-pin 2.35 boing 0.5
+4-pin @close slide 0.35
+4-pin 5.6 slide 0.35
+4-pin 6.05 thud 0.6
+4-pin 8.4 pop 0.5
+4-pin 9.1 slide 0.3
+4-pin 10.6 slide 0.3
+4-pin 12.7 pop 0.5
+4-pin 14.1 slide 0.35
+4-pin 15.4 slide 0.35
+4-pin 17.5 slide 0.35
+4-pin 17.9 boing 0.5
+4-pin @nod boing 0.2
+
+# 4-keep: the answers are stuck on, one falls off, and who's asked again gets a ring.
+4-keep @stick tick 0.9
+4-keep @grow boing 0.45
+4-keep @ring ding 0.35
+4-keep @swap pop 0.6
+4-keep @away whoosh 0.5
+4-keep @beat tick 0.6

@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+<head>
+<title>World clock</title>
+<!-- A page for a round watch, 192 to 240 CSS pixels across. See it on a PC with `cargo test`, which draws it as a watch
+     shows it, lit and dimmed. -->
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100%; background: black; color: white; font-family: Inter, sans-serif; overflow: hidden; timeline-scope: --list }
+
+  /* What the crown and a finger scroll. The first screen is the face, and the cities come up under it. */
+  #list { height: 100vh; overflow: hidden auto; scrollbar-width: none; scroll-timeline: --list }
+
+  #face { position: relative; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 0; padding: 0; width: 100%; background: none; color: inherit; font: inherit }
+  #day { font-size: 13px; font-weight: 500; color: #9aa4b8 }
+  #time { font-size: 58px; font-weight: 300; line-height: 1.1; letter-spacing: -2px; font-variant-numeric: tabular-nums }
+  #pinned { height: 18px; font-size: 13px; font-weight: 500; color: #ffc46b }
+  /* The hour round the edge of the screen: its dash is as long as the hour is old. */
+  #hour { position: absolute; inset: 5px; fill: none; stroke-width: 2.4; stroke-linecap: round; transform: rotate(-90deg) }
+  #track { stroke: #1d2230 }
+  #past { stroke: #ffc46b; stroke-dasharray: 0 1000 }
+
+  /* Rows are widest in the middle of a round screen, so they shrink toward the top and bottom of it. */
+  #cities { padding-bottom: 33vh }
+  .city {
+    display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px;
+    width: 84%; height: 52px; margin: 0 auto 6px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 26px;
+    text-align: left; font: inherit; color: white; background: var(--sky);
+    animation: edge linear both; animation-timeline: view();
+  }
+  .city b { font-size: 15px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .city small { grid-row: 2; font-size: 11px; line-height: 1.25; opacity: 0.8; white-space: nowrap }
+  .city span { grid-row: 1 / 3; grid-column: 2; font-size: 20px; font-weight: 500; letter-spacing: -0.5px; font-variant-numeric: tabular-nums }
+  .city:active { filter: brightness(1.25) }
+  .city.on { border-color: #ffc46b }
+  .night { --sky: linear-gradient(100deg, #1a1d3f, #262a5c) }
+  .dawn { --sky: linear-gradient(100deg, #5d3b72, #b4574f) }
+  .day { --sky: linear-gradient(100deg, #1c5fa8, #2a86bd) }
+  .dusk { --sky: linear-gradient(100deg, #8f3f56, #45306f) }
+  @keyframes edge {
+    from, to { transform: scale(0.45); opacity: 0.2 }
+    29%, 71% { transform: scale(0.82); opacity: 0.85 }
+    45%, 55% { transform: none; opacity: 1 }
+  }
+
+  /* Where the list is, beside the crown: a mark that slides along the edge as it scrolls. The face has the edge to
+     itself. */
+  #at {
+    position: absolute; inset: 0; pointer-events: none; fill: none; stroke-width: 1.8; stroke-linecap: round;
+    animation: show linear both; animation-timeline: --list;
+  }
+  @keyframes show { from { opacity: 0 } 15%, to { opacity: 1 } }
+  #at .way { stroke: rgba(255, 255, 255, 0.2) }
+  #at .mark { stroke: white; transform-origin: 50px 50px; animation: slide linear both; animation-timeline: --list }
+  @keyframes slide { from { transform: rotate(-8deg) } to { transform: rotate(8deg) } }
+
+  /* The watch dimmed its screen, which it draws about once a minute: black but for thin lines and the time. */
+  @media (update: slow) {
+    #time { font-weight: 200; color: #c9ced9 }
+    #day, #pinned { color: #7d8596 }
+    #track, #at { display: none }
+    #past { stroke: #5a4a2f; stroke-width: 1.2 }
+    .city, .city.on { background: none; border-color: #2c3140; color: #9aa4b8 }
+  }
+  /* A square watch has its corners to use. */
+  @media (shape: rect) {
+    #hour, #at { display: none }
+    .city { width: 92%; animation: none }
+  }
+  /* The narrowest are Apple's, 162 CSS pixels across. */
+  @media (shape: rect) and (max-width: 190px) {
+    #time { font-size: 26vw }
+    .city { padding: 0 10px; column-gap: 5px }
+    .city b { font-size: 13px }
+    .city span { font-size: 16px }
+  }
+</style>
+</head>
+<body>
+<div id="list">
+  <button id="face" aria-label="Switch between 12 and 24 hours">
+    <svg id="hour" aria-hidden="true" viewBox="0 0 100 100"><circle id="track" cx="50" cy="50" r="48"/><circle id="past" cx="50" cy="50" r="48"/></svg>
+    <span id="day">–</span>
+    <span id="time">–:––</span>
+    <span id="pinned">&#8203;</span>
+  </button>
+  <div id="cities">
+    <button class="city" id="honolulu"><b>Honolulu</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="los-angeles"><b>Los Angeles</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="new-york"><b>New York</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="sao-paulo"><b>São Paulo</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="london"><b>London</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="paris"><b>Paris</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="nairobi"><b>Nairobi</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="mumbai"><b>Mumbai</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="tokyo"><b>Tokyo</b><small>–</small><span>–:––</span></button>
+    <button class="city" id="sydney"><b>Sydney</b><small>–</small><span>–:––</span></button>
+  </div>
+</div>
+<svg id="at" aria-hidden="true" viewBox="0 0 100 100"><path class="way" d="M95.4 38.6A46.8 46.8 0 0 1 95.4 61.4"/><path class="mark" d="M96.6 46.7A46.8 46.8 0 0 1 96.6 53.3"/></svg>
+</body>
+</html>

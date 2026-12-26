@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""The notes in changes/: what each change means for someone using Ruin, which the next release's version and changelog
+section are made of (changes/README.md, RELEASING.md).
+
+    python scripts/changes.py                  # check the notes, and show the version and section they'd make
+    python scripts/changes.py --cut            # write that release: the version, the lock files and CHANGELOG.md
+    python scripts/changes.py --cut --patch    # the same for a stable/X.Y branch, whose releases are only patches
+    python scripts/changes.py --cut 1.0.0      # as this version instead
+
+scripts/gauntlet.py cuts each release on main, so nobody has to run --cut there. A note is in changes/ from the change
+that brings it until the release after the one it's in: which notes are new is read from the tags. So a release that
+didn't make it through is cut again, with whatever came since, under the same version.
+"""
+import os, re, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# How a change counts, in the order a section lists them. Anything new or breaking makes a minor version while Ruin is
+# 0.x; fixes alone make a patch.
+KINDS = ("breaking", "new", "fix")
+NAME = re.compile(rf"([a-z0-9][a-z0-9.-]*)\.({'|'.join(KINDS)})\.md")
+# `<!-- allow: speed size -->` in a note: this change is known to cost that much (scripts/careful/costs.py).
+ALLOW = re.compile(r"<!--\s*allow:([^>]*?)-->")
+SECTION = re.compile(r"^## (\d+\.\d+\.\d+\S*)[^\n]*\n", re.M)
+
+
+def key(version):
+    return tuple(int(p) for p in re.match(r"v?(\d+)\.(\d+)\.(\d+)", version).groups())
+
+
+def git(*args, root=ROOT):
+    return subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, encoding="utf-8").stdout
+
+
+def blocks(text):
+    """`text`'s paragraphs and bullets: a bullet runs on over its indented lines."""
+    out = []
+    for part in re.split(r"\n\s*\n", ALLOW.sub("", text).strip()):
+        if part.startswith("- "):
+            out += [item.rstrip() for item in re.split(r"\n(?=- )", part)]
+        elif part.strip():
+            out.append(part.strip())
+    return out
+
+
+def wrap(text, first="- ", rest="  ", width=118):
+    """`text` as one bullet, its lines no longer than the changelog's."""
+    lines, line = [], first
+    for word in text.split():
+        if len(line) + len(word) > width and line.strip("- "):
+            lines.append(line.rstrip())
+            line = rest
+        line += word + " "
+    return "\n".join([*lines, line.rstrip()])
+
+
+def render(kind, text):
+    """A note as what it adds to a section: (its headline paragraphs, its bullets)."""
+    heads, items = [], []
+    for block in blocks(text):
+        if block.startswith("**"):
+            heads.append(block)
+            continue
+        if not block.startswith("- "):
+            if kind == "breaking" and not block.startswith("Breaking:"):
+                block = "Breaking: " + block[0].lower() + block[1:] if not block.startswith("`") else "Breaking: " + block
+            block = wrap(block)
+        items.append(block)
+    return heads, items
+
+
+def problems(name, text):
+    """What's wrong with the note file `name`, as sentences."""
+    m = NAME.fullmatch(name)
+    if not m:
+        return [f"changes/{name}: name it what-changed.KIND.md, with KIND one of {', '.join(KINDS)}"]
+    out = []
+    if not blocks(text):
+        out.append(f"changes/{name} says nothing")
+    if re.search(r"^#", ALLOW.sub("", text), re.M):
+        out.append(f"changes/{name} has a heading: the release brings its own")
+    items = render(m[2], text)[1]
+    if m[2] == "breaking":
+        if not any(item.startswith("- Breaking:") for item in items):
+            out.append(f"changes/{name}: say what breaks and what to do instead in a `- Breaking: ...` line")
+        elif not any("`" in item for item in items if item.startswith("- Breaking:")):
+            out.append(f"changes/{name}: name what breaks in backticks, so CI can check it against the API")
+    elif any(item.startswith("- Breaking:") for item in items):
+        out.append(f"changes/{name} says something breaks: name it {m[1]}.breaking.md")
+    return out
+
+
+def section(notes):
+    """The changelog section of `notes`, {name: text}: headlines first, then a list, what breaks first in each."""
+    heads, items = [], []
+    for kind in KINDS:
+        for name in sorted(notes):
+            if NAME.fullmatch(name)[2] == kind:
+                h, i = render(kind, notes[name])
+                heads += h
+                items += i
+    return "\n\n".join([*heads, "\n".join(items)] if items else heads) + "\n"
+
+
+def allowed(notes):
+    """What the notes say is known to cost more."""
+    return {word for text in notes.values() for found in ALLOW.findall(text) for word in found.replace(",", " ").split()}
+
+
+def next_version(newest, kinds):
+    major, minor, patch = key(newest)
+    if set(kinds) & {"breaking", "new"}:
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def changelog(text, version, body, missing=()):
+    """`text`, CHANGELOG.md, with `version`'s section `body` at the top. `missing` are sections of releases made on a stable
+    branch, as (version, body), which go in below. A section at the top newer than those was cut for a release that
+    didn't make it, and is replaced."""
+    head, *parts = SECTION.split(text)
+    sections = [*zip(parts[0::2], parts[1::2])]
+    released = {v for v, _ in missing}
+    sections = [(v, b) for v, b in sections if v not in released and v != version]
+    for v, b in missing:
+        at = next((i for i, (other, _) in enumerate(sections) if key(other) < key(v)), len(sections))
+        sections.insert(at, (v, b))
+    return head + "".join(f"## {v}\n{b.rstrip()}\n\n" for v, b in [(version, "\n" + body), *sections]).rstrip() + "\n"
+
+
+def bumped(text, old, new):
+    """Cargo.toml with Ruin's version, and its crates' requirements on each other, moved from `old` to `new`."""
+    pin = re.escape(old)
+    text, n = re.subn(rf'(^\[workspace\.package\][^\[]*?^version = "){pin}"', rf'\g<1>{new}"', text, count=1, flags=re.M | re.S)
+    if n != 1:
+        sys.exit(f"Cargo.toml's [workspace.package] doesn't say version {old}")
+    return re.sub(rf'^(.*path = .*version = "=?){pin}"', rf'\g<1>{new}"', text, flags=re.M)
+
+
+def relocked(text, crates, old, new):
+    """A Cargo.lock with Ruin's own `crates` moved from `old` to `new`: they have no source, as they're found by path."""
+    def one(m):
+        block = m.group(0)
+        name = re.search(r'^name = "([^"]+)"', block, re.M).group(1)
+        if name in crates and "\nsource = " not in block:
+            block = block.replace(f'\nversion = "{old}"', f'\nversion = "{new}"', 1)
+        # A dependency has its version beside it where the file has two crates of the name.
+        return re.sub(rf'^( "({"|".join(map(re.escape, crates))})) {re.escape(old)}",', rf'\1 {new}",', block, flags=re.M)
+
+    return re.sub(r"^\[\[package\]\]\n(?:.+\n)*", one, text, flags=re.M)
+
+
+class Repo:
+    """What a checkout says: its notes, its version, and which tags there are."""
+
+    def __init__(self, root=ROOT):
+        self.root = root
+
+    def read(self, path):
+        with open(os.path.join(self.root, path), encoding="utf-8", newline="") as f:
+            return f.read()
+
+    def write(self, path, text):
+        with open(os.path.join(self.root, path), "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+
+    def notes(self):
+        folder = os.path.join(self.root, "changes")
+        names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        return {n: self.read(f"changes/{n}") for n in names if n != "README.md"}
+
+    def version(self):
+        return re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', self.read("Cargo.toml"), re.M | re.S).group(1)
+
+    def tags(self, *args):
+        """The releases' tags, oldest first, without pre-releases."""
+        found = git("tag", "--list", "v[0-9]*", *args, root=self.root).split()
+        return sorted((t for t in found if re.fullmatch(r"v\d+\.\d+\.\d+", t)), key=key)
+
+    def released_notes(self):
+        """The notes, as {(name, text)}, of the newest release this commit has behind it and of every later one."""
+        behind = self.tags("--merged", "HEAD")
+        out = set()
+        for tag in [t for t in self.tags() if behind and key(t) >= key(behind[-1])]:
+            for line in git("ls-tree", "-r", tag, "changes/", root=self.root).splitlines():
+                blob, path = line.split()[2], line.split("\t")[1]
+                out.add((os.path.basename(path), git("cat-file", "blob", blob, root=self.root)))
+        return out
+
+    def missing_sections(self):
+        """The changelog sections of later releases that this commit's history doesn't have: a stable branch's."""
+        behind = self.tags("--merged", "HEAD")
+        out = []
+        for tag in self.tags():
+            if behind and key(tag) > key(behind[-1]):
+                for v, body in zip(*[iter(SECTION.split(git("show", f"{tag}:CHANGELOG.md", root=self.root))[1:])] * 2):
+                    if v == tag[1:]:
+                        out.append((v, body))
+        return out
+
+
+def plan(repo, patch=False, version=None):
+    """The next release as (version, notes, section), or None when nothing waits for one."""
+    released = repo.released_notes()
+    waiting = {n: t for n, t in repo.notes().items() if NAME.fullmatch(n) and (n, t) not in released}
+    if not waiting:
+        return None
+    newest = (repo.tags() if not patch else repo.tags("--merged", "HEAD"))[-1]
+    kinds = ["fix"] if patch else [NAME.fullmatch(n)[2] for n in waiting]
+    return version or next_version(newest, kinds), waiting, section(waiting)
+
+
+def cut(repo, patch=False, version=None):
+    """Writes the next release into the checkout and returns its version, or None. Changes nothing when it's written."""
+    planned = plan(repo, patch, version)
+    if not planned:
+        return None
+    new, waiting, body = planned
+    old = repo.version()
+    text = repo.read("CHANGELOG.md")
+    # A section above the newest tag's was for a release that didn't make it.
+    newest = repo.tags()[-1]
+    for v in SECTION.split(text)[1::2]:
+        if v != new and key(v) > key(newest) and "-" not in v:
+            text = re.sub(rf"^## {re.escape(v)}[^\n]*\n.*?(?=^## |\Z)", "", text, count=1, flags=re.M | re.S)
+    repo.write("CHANGELOG.md", changelog(text, new, body, [] if patch else repo.missing_sections()))
+    for name in repo.notes():
+        if name not in waiting and NAME.fullmatch(name):
+            os.remove(os.path.join(repo.root, "changes", name))
+    if new != old:
+        repo.write("Cargo.toml", bumped(repo.read("Cargo.toml"), old, new))
+        locks = git("ls-files", "Cargo.lock", "*/Cargo.lock", root=repo.root).split()
+        crates = sorted(set(re.findall(r'^name = "([^"]+)"\nversion = "' + re.escape(old) + r'"\n(?!source)', repo.read("Cargo.lock"), re.M)))
+        for path in locks:
+            repo.write(path, relocked(repo.read(path), crates, old, new))
+    return new
+
+
+def main():
+    args = sys.argv[1:]
+    patch = "--patch" in args
+    version = next((a for a in args if re.match(r"\d", a)), None)
+    repo = Repo()
+    wrong = [p for name, text in repo.notes().items() for p in problems(name, text)]
+    if wrong:
+        for p in wrong:
+            print(f"::error::{p}" if os.environ.get("GITHUB_ACTIONS") else p)
+        sys.exit(1)
+    if "--check" in args:
+        print(f"{len(repo.notes())} notes in changes/, all as they should be")
+        return
+    if "--cut" in args:
+        new = cut(repo, patch, version)
+        print(f"Ruin is {new}: commit it as \"Release {new}\"" if new else "Nothing in changes/ waits for a release")
+        return
+    planned = plan(repo, patch, version)
+    if planned:
+        print(f"## {planned[0]}\n\n{planned[2]}", end="")
+    else:
+        print("Nothing in changes/ waits for a release")
+
+
+if __name__ == "__main__":
+    main()

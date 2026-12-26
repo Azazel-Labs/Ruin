@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<title>Third Person combat HUD</title>
+<link rel="stylesheet" href="fight.css">
+</head>
+<body>
+  <div class="hurt" id="hurt-0"></div><div class="hurt" id="hurt-1"></div>
+
+  <!-- Over each fighter in the world: the game moves these there every frame. -->
+  <div class="tag" id="tag-0"><b id="tag-name-0"></b><div class="cells" id="tag-cells-0"><i></i><i></i><i></i></div></div>
+  <div class="tag" id="tag-1"><b id="tag-name-1"></b><div class="cells" id="tag-cells-1"><i></i><i></i><i></i></div></div>
+  <div class="tag" id="tag-2"><b id="tag-name-2"></b><div class="cells" id="tag-cells-2"><i></i><i></i><i></i></div></div>
+  <div class="tag" id="tag-3"><b id="tag-name-3"></b><div class="cells" id="tag-cells-3"><i></i><i></i><i></i></div></div>
+  <!-- Where a blow lands. They take turns. -->
+  <div class="pop" id="pop-0"><b id="pop-0-word"></b></div><div class="pop" id="pop-1"><b id="pop-1-word"></b></div><div class="pop" id="pop-2"><b id="pop-2-word"></b></div><div class="pop" id="pop-3"><b id="pop-3-word"></b></div>
+
+  <div class="bars">
+    <div class="side me">
+      <div class="name"><b>Manny</b><span id="my-health">5 / 5</span></div>
+      <div class="bar" id="my-bar"><i class="late" id="my-late"></i><i class="fill" id="my-fill"></i><u></u><u></u><u></u><u></u></div>
+    </div>
+    <div class="knocked"><b id="kos">0</b><span>K.O.</span></div>
+    <div class="side foe" id="foe">
+      <div class="name"><span id="foe-health"></span><b id="foe-name"></b></div>
+      <div class="bar"><i class="late" id="foe-late"></i><i class="fill" id="foe-fill"></i><u></u><u></u></div>
+    </div>
+  </div>
+
+  <div class="combo" id="combo">
+    <div class="hits"><b id="hits-0"></b><b id="hits-1"></b><span id="hits-word">hits</span></div>
+    <em id="praise"></em>
+    <div class="left"><i id="combo-left"></i></div>
+  </div>
+
+  <div class="ko" id="ko-0">K.O.</div><div class="ko" id="ko-1">K.O.</div>
+</body>
+</html>

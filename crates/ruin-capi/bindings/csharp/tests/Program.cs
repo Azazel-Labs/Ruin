@@ -1,0 +1,593 @@
+// Ruin's C# bindings, tested against the ruin_capi library: the version, every function's export, the structs'
+// sizes, and a document driven as an engine drives one (input, events, text, the CPU renderer, a callback).
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Ruin;
+using static Ruin.RuinNative;
+
+static unsafe class Program
+{
+    static int failed;
+
+    static int Main()
+    {
+        string library = LibraryPath();
+        Console.WriteLine($"ruin_capi: {library}");
+        IntPtr loaded = NativeLibrary.Load(library);
+        NativeLibrary.SetDllImportResolver(
+            typeof(RuinNative).Assembly,
+            (name, assembly, path) => name == RuinNative.Library ? loaded : IntPtr.Zero);
+
+        Run("the library is the bindings' version", Versions);
+        Run("every function is exported", () => Exports(loaded));
+        Run("the structs are the sizes Rust asserts", Sizes);
+        Run("a click on a button activates it", Click);
+        Run("touch controls are a gamepad", Touches);
+        Run("text set is read back", Text);
+        Run("typing edits a text field", Typing);
+        Run("markup shows a model's values and lists", Markup);
+        Run("markup calls C# functions and handlers", MarkupCalls);
+        Run("the CPU renderer draws the page", RenderCpu);
+        Run("a C# effect paints through callbacks", Effect);
+        Run("the render core prepares passes", Core);
+        Run("a 3D view draws models and meshes", Models);
+        Run("voxels are dug where a click lands", Digging);
+        Run("the Unity sample's page checks clean", UnityPage);
+
+        Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
+        return failed == 0 ? 0 : 1;
+    }
+
+    static void Run(string name, Action test)
+    {
+        try
+        {
+            test();
+            Console.WriteLine($"ok   {name}");
+        }
+        catch (Exception e)
+        {
+            failed++;
+            Console.WriteLine($"FAIL {name}: {e}");
+        }
+    }
+
+    static void Check(bool condition, string what)
+    {
+        if (!condition)
+        {
+            throw new Exception(what);
+        }
+    }
+
+    /// <summary>The repository, found from the test's own directory.</summary>
+    static string RepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "crates", "ruin-capi", "Cargo.toml")))
+            {
+                return dir.FullName;
+            }
+        }
+        throw new Exception("can't find the repository above " + AppContext.BaseDirectory);
+    }
+
+    /// <summary>RUIN_CAPI_LIB, or the library cargo built in the target directory's debug folder.</summary>
+    static string LibraryPath()
+    {
+        string given = Environment.GetEnvironmentVariable("RUIN_CAPI_LIB");
+        if (!string.IsNullOrEmpty(given))
+        {
+            return Path.GetFullPath(given);
+        }
+        string target = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
+        if (string.IsNullOrEmpty(target))
+        {
+            target = Path.Combine(RepoRoot(), "target");
+        }
+        string file = OperatingSystem.IsWindows() ? "ruin_capi.dll"
+            : OperatingSystem.IsMacOS() ? "libruin_capi.dylib"
+            : "libruin_capi.so";
+        return Path.Combine(target, "debug", file);
+    }
+
+    static void Versions()
+    {
+        Document.CheckVersion();
+        Check(ruin_abi_version() == RUIN_ABI_VERSION, "ABI version");
+        string version = Document.Version;
+        Check(version.Count(c => c == '.') == 2, $"version {version}");
+        Check(ruin_last_status() == RuinStatus.Ok, "no failure yet");
+    }
+
+    static void Exports(IntPtr loaded)
+    {
+        var missing = typeof(RuinNative)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.GetCustomAttribute<DllImportAttribute>() != null)
+            .Select(m => m.Name)
+            .Where(name => !NativeLibrary.TryGetExport(loaded, name, out _))
+            .ToList();
+        int count = typeof(RuinNative).GetMethods().Count(m => m.GetCustomAttribute<DllImportAttribute>() != null);
+        Check(count > 300, $"only {count} functions");
+        Check(missing.Count == 0, "not exported: " + string.Join(", ", missing));
+    }
+
+    static void Sizes()
+    {
+        var sizeOf = typeof(Unsafe).GetMethod(nameof(Unsafe.SizeOf));
+        int checkedCount = 0;
+        foreach (var field in typeof(RuinSizes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            var type = typeof(RuinNative).Assembly.GetType("Ruin." + field.Name, true);
+            int expected = (int)field.GetValue(null);
+            int managed = (int)sizeOf.MakeGenericMethod(type).Invoke(null, null);
+            int marshalled = Marshal.SizeOf(type);
+            Check(managed == expected && marshalled == expected,
+                $"{field.Name} is {managed} bytes ({marshalled} marshalled), not {expected}");
+            checkedCount++;
+        }
+        Check(checkedCount > 10, $"only {checkedCount} sizes");
+    }
+
+    const string Page = @"<!doctype html>
+<html><head><style>
+body { margin: 0; background: #202830; color: white; font-size: 16px; }
+button { width: 120px; height: 40px; }
+input { width: 200px; }
+.wide { width: 321px; }
+</style></head>
+<body>
+<button id=""go"">Go</button>
+<p id=""label"">Hello</p>
+<input id=""name"" value="""">
+</body></html>";
+
+    static (float x, float y) Center(Document doc, ulong node)
+    {
+        var r = doc.ElementRect(node);
+        return (r.x + r.width / 2, r.y + r.height / 2);
+    }
+
+    static void Click()
+    {
+        using var doc = Document.FromHtml(Page);
+        Check(doc.Diagnostics == "", "diagnostics: " + doc.Diagnostics);
+        Check(doc.Update(400, 300, 1.0f) == RuinDamage.Full, "the first update draws everything");
+        doc.SetEventLog(true);
+        ulong go = doc.Element("go");
+        Check(go != RUIN_NO_NODE, "no #go");
+        var (x, y) = Center(doc, go);
+        Check(doc.PointerMove(x, y).taken == 1, "the button takes the pointer");
+        doc.PointerDown(x, y);
+        var up = doc.PointerUp(x, y);
+        Check(up.taken == 1, "the release is taken");
+        Check(up.outcome == RUIN_OUTCOME_ACTIVATED, $"outcome {up.outcome}");
+        Check(up.node == go, $"node {up.node}, not #go's {go}");
+        var activated = doc.Events().Where(e => e.kind == RUIN_EVENT_ACTIVATED).ToList();
+        Check(activated.Count == 1 && activated[0].node == go && activated[0].user == 1,
+            $"{activated.Count} activations");
+        doc.Update(400, 300, 1.0f);
+        Check(doc.Events().Length == 0, "the log empties at the update");
+        var outside = doc.PointerDown(390, 290);
+        Check(outside.taken == 0, "the body doesn't take a press");
+    }
+
+    static void Touches()
+    {
+        using var doc = Document.FromHtml("<body style=\"margin: 0\">"
+            + "<div touch-control=\"left-stick\" touch-dead-zone=\"0\" style=\"width: 100px; height: 100px\"></div>"
+            + "<div touch-control=\"south look\" style=\"width: 100px; height: 100px\"></div>");
+        doc.Update(400, 300, 2);
+        void Finger(uint phase, ulong id, float x, float y)
+        {
+            var e = new RuinPointerEvent { phase = phase, kind = RUIN_POINTER_TOUCH, id = id, x = x, y = y, time = -1 };
+            ruin_document_pointer_event(doc.Raw, &e);
+        }
+        Finger(RUIN_PHASE_DOWN, 1, 100, 100);
+        Finger(RUIN_PHASE_MOVE, 1, 150, 100);
+        Check(!doc.TakeTouchTick(), "a stick is no press");
+        Finger(RUIN_PHASE_DOWN, 2, 100, 250);
+        Finger(RUIN_PHASE_MOVE, 2, 110, 246);
+        var pad = doc.TouchPad(1);
+        Check(pad.buttons == 1 && pad.left_x == 0.5f && pad.left_y == 0, "the stick and the button");
+        Check(doc.TakeLook(1) == (10, -4), "looking around");
+        Check(doc.TakeTouchTick() && !doc.TakeTouchTick(), "one tick");
+        Finger(RUIN_PHASE_UP, 1, 0, 0);
+        Finger(RUIN_PHASE_UP, 2, 0, 0);
+        Check(!doc.TouchAway, "shown");
+        doc.SetPlayingWith(1, RUIN_PAD_XBOX);
+        Check(doc.TouchAway, "put away for a gamepad");
+    }
+
+    static void Text()
+    {
+        using var doc = Document.FromHtml(Page);
+        doc.Update(400, 300, 1.0f);
+        ulong label = doc.Element("label");
+        Check(doc.TextContent(label) == "Hello", doc.TextContent(label));
+        const string text = "Grüße, 世界 ✓";
+        doc.SetText(label, text);
+        Check(doc.TextContent(label) == text, doc.TextContent(label));
+        Check(doc.Update(400, 300, 1.0f) != RuinDamage.None, "setting text redraws");
+        Check(doc.TextContent(label) == text, doc.TextContent(label));
+        doc.SetClass(label, "wide", true);
+        doc.Update(400, 300, 1.0f);
+        Check(doc.ElementRect(label).width == 321, "a class styles the element");
+        doc.SetClass(label, "wide", false);
+        doc.SetAttribute(label, "style", "width: 123px");
+        doc.Update(400, 300, 1.0f);
+        Check(doc.ElementRect(label).width == 123, "the style attribute styles the element");
+        doc.SetAttribute(label, "style", null);
+        doc.Update(400, 300, 1.0f);
+        Check(doc.ElementRect(label).width != 123, "the attribute is gone");
+        try
+        {
+            doc.SetText(ulong.MaxValue, "x");
+            throw new Exception("a node that isn't there is set");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorRange, e.ToString());
+        }
+    }
+
+    static void Typing()
+    {
+        using var doc = Document.FromHtml(Page);
+        doc.Update(400, 300, 1.0f);
+        ulong field = doc.Element("name");
+        var (x, y) = Center(doc, field);
+        doc.PointerDown(x, y);
+        doc.PointerUp(x, y);
+        var typed = doc.Text("héllo");
+        Check(typed.taken == 1 && typed.outcome == RUIN_OUTCOME_EDITED, $"outcome {typed.outcome}");
+        doc.Key("Backspace", "Backspace", true);
+        doc.Key("Backspace", "Backspace", false);
+        Check(doc.Value(field) == "héll", doc.Value(field));
+        doc.Update(400, 300, 1.0f);
+    }
+
+    sealed class Item
+    {
+        public string Name;
+        public int Price;
+        public bool Sold;
+    }
+
+    static void MarkupCalls()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=gold>{{money(gold)}}</p><p id=bad>{{money(name)}}</p><p id=dear data-if='dear(gold, 5)'>Dear</p>"
+            + "<button id=buy data-on-activated='buy(name, gold - 1)'>Buy</button>");
+        using var model = new Model(doc);
+        int asked = 0;
+        string sign = "g";
+        model.Set("gold", 40);
+        model.Set("name", "Seil");
+        model.Function("money", 1, args =>
+        {
+            asked++;
+            return double.IsNaN(args[0].Number) ? throw new FormatException($"{args[0]}?") : $"{args[0]}{sign}";
+        });
+        model.Function("dear", 2, args => args[0].Number > args[1].Number);
+        string bought = "";
+        model.Handler("buy", 2, args =>
+        {
+            bought += $"{args[0]} {args[1]};";
+            model.Set("gold", args[1]);
+        });
+        model.Bind();
+        string Shown(string id) => doc.TextContent(doc.Element(id));
+        // A collection moves nothing Ruin has the address of.
+        GC.Collect();
+        Check(Shown("gold") == "40g" && Shown("bad") == "", Shown("gold") + Shown("bad"));
+        string problems = model.TakeProblems();
+        Check(problems.Contains("FormatException: Seil?") && problems.Contains("`money`"), problems);
+
+        doc.Update(400, 300, 1);
+        for (int i = 0; i < 2; i++)
+        {
+            var at = doc.ElementRect(doc.Element("buy"));
+            doc.PointerMove(at.x + 2, at.y + 2);
+            doc.PointerDown(at.x + 2, at.y + 2);
+            doc.PointerUp(at.x + 2, at.y + 2);
+            model.TakeEvents();
+            model.Flush();
+            doc.Update(400, 300, 1);
+        }
+        Check(bought == "Seil 39;Seil 38;", bought);
+        Check(Shown("gold") == "38g", Shown("gold"));
+        Check(asked == 4, $"asked {asked} times");
+        sign = "s";
+        model.FunctionChanged("money");
+        model.Flush();
+        Check(Shown("gold") == "38s", Shown("gold"));
+    }
+
+    static void Markup()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=gold>{{gold}} {{hero.name}}</p><ul id=shop><li data-for='item, i in shop' data-class-sold='item.sold'>"
+            + "{{i + 1}} {{item.name}} {{item.price}};</li></ul><p id=tags><b data-for='t in tags'>{{t}} </b></p>"
+            + "<input id=name data-value=name>");
+        using var model = new Model(doc);
+        var shop = new System.Collections.Generic.List<Item>
+        {
+            new Item { Name = "Lamp", Price = 12 },
+            new Item { Name = "Seil für 世界", Price = 3, Sold = true },
+        };
+        void Give() =>
+            model.SetList("shop", shop, ("name", i => i.Name), ("price", i => i.Price), ("sold", i => i.Sold));
+        model.Set("gold", 40);
+        model.Set("name", "Ada");
+        model.SetRecord("hero", ("name", "Bo"), ("level", 3));
+        model.SetList("tags", new ModelValue[] { "new", 2, true });
+        Give();
+        model.Bind();
+        string Shown(string id) => doc.TextContent(doc.Element(id));
+        Check(Shown("gold") == "40 Bo", Shown("gold"));
+        Check(Shown("shop") == "1 Lamp 12;2 Seil für 世界 3;", Shown("shop"));
+        Check(Shown("tags") == "new 2 true ", Shown("tags"));
+
+        for (int i = 0; i < 40; i++)
+        {
+            shop.Add(new Item { Name = new string('x', i), Price = i });
+        }
+        Give();
+        model.SetListValue("tags", 1, null, 7.5);
+        model.Flush();
+        Check(Shown("shop").EndsWith("42 " + new string('x', 39) + " 39;"), Shown("shop"));
+        Check(Shown("tags") == "new 7.5 true ", Shown("tags"));
+        shop.Clear();
+        Give();
+        model.Flush();
+        Check(Shown("shop") == "", Shown("shop"));
+
+        doc.SetEventLog(true);
+        doc.Update(400, 300, 1.0f);
+        ulong field = doc.Element("name");
+        var (x, y) = Center(doc, field);
+        doc.PointerDown(x, y);
+        doc.PointerUp(x, y);
+        doc.Key("End", "End", true);
+        doc.Text("!");
+        model.TakeEvents();
+        Check(model.Get("name").ToString() == "Ada!", model.Get("name").ToString());
+
+        using var wrong = Document.FromHtml("<p>{{gold}}</p>\n<p>{{glod}}</p>");
+        using var other = new Model(wrong);
+        other.Set("gold", 1);
+        try
+        {
+            other.Bind();
+            throw new Exception("a name nobody gave is bound");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorFormat && e.Message.Contains("glod") && e.Message.Contains(":2:"), e.Message);
+        }
+    }
+
+    static void RenderCpu()
+    {
+        using var doc = Document.FromHtml(Page);
+        doc.Update(200, 100, 2.0f);
+        var pixels = doc.RenderCpu(out uint width, out uint height);
+        Check(width == 200 && height == 100 && pixels.Length == 200 * 100 * 4, $"{width} by {height}");
+        // The body's background, #202830, far from the button.
+        int i = (90 * 200 + 190) * 4;
+        Check(pixels[i] == 0x20 && pixels[i + 1] == 0x28 && pixels[i + 2] == 0x30 && pixels[i + 3] == 255,
+            $"{pixels[i]} {pixels[i + 1]} {pixels[i + 2]} {pixels[i + 3]}");
+        var again = doc.RenderCpu(out _, out _, pixels);
+        Check(ReferenceEquals(again, pixels), "the array is reused");
+    }
+
+    static int paints;
+    static int releases;
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    static float Reach(RuinEffectValue* inputs, nuint count, void* data) => MathF.Max(inputs[0].number, 0) + 4;
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    static RuinStatus Paint(RuinFx* fx, RuinEffectFrame* frame, void* data)
+    {
+        Interlocked.Increment(ref paints);
+        var center = new RuinFxPoint
+        {
+            x = frame->rect.x + frame->rect.width / 2,
+            y = frame->rect.y + frame->rect.height / 2,
+        };
+        var fill = new RuinFxPaint { color = frame->inputs[1].color };
+        return ruin_fx_disc(fx, center, MathF.Max(frame->inputs[0].number, 0), fill);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    static void Release(void* data) => Interlocked.Increment(ref releases);
+
+    static void Effect()
+    {
+        var doc = Document.FromHtml(
+            "<body style='margin:0;background:#101020'><div id='dot' " +
+            "style='width:100px;height:80px;effect:pulse;--pulse-radius:9px;--pulse-color:gold'></div></body>");
+        var radius = Utf8.Bytes("radius");
+        var color = Utf8.Bytes("color");
+        var name = Utf8.Bytes("pulse");
+        fixed (byte* r = radius)
+        fixed (byte* c = color)
+        fixed (byte* n = name)
+        {
+            var parameters = stackalloc RuinEffectParam[2];
+            parameters[0] = new RuinEffectParam
+            {
+                name = new RuinStr { ptr = r, len = (nuint)(radius.Length - 1) },
+                kind = RUIN_EFFECT_LENGTH,
+                default_value = new RuinEffectValue { number = 5 },
+            };
+            parameters[1] = new RuinEffectParam
+            {
+                name = new RuinStr { ptr = c, len = (nuint)(color.Length - 1) },
+                kind = RUIN_EFFECT_COLOR,
+                default_value = new RuinEffectValue { color = 0xffffffff },
+            };
+            var status = ruin_document_register_effect(
+                doc.Raw,
+                new RuinStr { ptr = n, len = (nuint)(name.Length - 1) },
+                parameters,
+                2,
+                (IntPtr)(delegate* unmanaged[Cdecl]<RuinEffectValue*, nuint, void*, float>)&Reach,
+                (IntPtr)(delegate* unmanaged[Cdecl]<RuinFx*, RuinEffectFrame*, void*, RuinStatus>)&Paint,
+                (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&Release,
+                null);
+            RuinException.Check(status, "ruin_document_register_effect");
+        }
+        doc.Update(100, 80, 1.0f);
+        var pixels = doc.RenderCpu(out _, out _);
+        Check(paints > 0, "the paint callback ran");
+        int i = (40 * 100 + 50) * 4;
+        Check(pixels[i] > 200 && pixels[i + 1] > 150 && pixels[i + 2] < 80,
+            $"the disc's middle is {pixels[i]} {pixels[i + 1]} {pixels[i + 2]}, not gold");
+        int corner = (2 * 100 + 98) * 4;
+        Check(pixels[corner] == 0x10 && pixels[corner + 2] == 0x20, "the background stays");
+        doc.Dispose();
+        Check(releases == 1, $"released {releases} times");
+    }
+
+    static void Core()
+    {
+        using var doc = Document.FromHtml(Page);
+        doc.Update(400, 300, 1.0f);
+        RuinCore* core = ruin_core_new(4096);
+        Check(core != null, "ruin_core_new");
+        try
+        {
+            RuinException.Check(ruin_core_update(core, doc.Raw), "ruin_core_update");
+            nuint count;
+            RuinBufferWrite* writes = ruin_core_writes(core, &count);
+            Check(count > 0, "the first update writes the buffers");
+            for (nuint w = 0; w < count; w++)
+            {
+                Check(writes[w].offset + writes[w].len <= ruin_core_capacity(core, writes[w].buffer),
+                    $"write {w} fits its buffer");
+            }
+            Check(ruin_core_pass_count(core) >= 1, "pass 0");
+            RuinPass pass;
+            RuinException.Check(ruin_core_pass(core, 0, &pass), "ruin_core_pass");
+            Check(pass.target == 0 && pass.frame_size[0] == 400 && pass.frame_size[1] == 300,
+                $"pass 0 is {pass.frame_size[0]} by {pass.frame_size[1]} in target {pass.target}");
+            nuint items;
+            RuinPassItem* first = ruin_core_pass_items(core, 0, &items);
+            Check(items > 0 && first[0].kind == RUIN_ITEM_INSTANCES, "pass 0 draws instances");
+            RuinException.Check(ruin_core_clear_writes(core), "ruin_core_clear_writes");
+            ruin_core_writes(core, &count);
+            Check(count == 0, "the writes are cleared");
+        }
+        finally
+        {
+            ruin_core_free(core);
+        }
+    }
+
+    const string Stage = "<body style='margin:0'><div id=stage style='width:200px;height:200px'></div></body>";
+
+    /// <summary>The color of a pixel, with alpha in the high byte.</summary>
+    static uint Pixel(Document doc, uint x, uint y)
+    {
+        doc.Update(200, 200, 1);
+        byte[] pixels = doc.RenderCpu(out uint width, out _);
+        return BitConverter.ToUInt32(pixels, (int)((y * width + x) * 4));
+    }
+
+    static void Models()
+    {
+        using var doc = Document.FromHtml(Stage);
+        var origin = new RuinVec3(0, 0, 0);
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 0, 10), origin));
+        RuinVec3[] points = { new RuinVec3(-1, -1, 0), new RuinVec3(1, -1, 0), new RuinVec3(0, 2, 0) };
+        // No normals, so its colors are drawn as they are.
+        using var mesh = new Mesh3D(points, new uint[] { 0, 1, 2 }, new[] { 0xff0000ffu, 0xff0000ffu, 0xff0000ffu });
+        var model = view.Record(d =>
+        {
+            d.Fill(0xffffffff);
+            d.Mesh(mesh);
+        });
+        Check(model.Info.min.y == -1 && model.Info.max.y == 2, "the model's box");
+        bool Frame() => view.Draw(d =>
+        {
+            d.Fill(0, 5);
+            d.Model(model, RuinTransform3d.At(origin));
+            d.Model(model, RuinTransform3d.At(new RuinVec3(3, 0, 0), 90));
+        });
+        Check(Frame() && !Frame(), "the same frame twice changes the view once");
+        Check(Pixel(doc, 100, 100) == 0xff0000ff, $"the middle is {Pixel(doc, 100, 100):x}");
+        Check(Pixel(doc, 155, 115) == 0 && Pixel(doc, 172, 115) != 0, "turned to its side, it's narrow");
+        Check(view.Pick(100, 100) == 5, "it's picked whole");
+        model.Dispose();
+        doc.SetAttribute(doc.Element("stage"), "style", "width:200px;height:200px;background:#0000ff");
+        Check(Pixel(doc, 100, 100) == 0xff0000ff, "the view keeps a model that's disposed");
+        try
+        {
+            Frame();
+            throw new Exception("a disposed model drew");
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        try
+        {
+            new Mesh3D(points, new uint[] { 0, 1, 3 }).Dispose();
+            throw new Exception("an index past the last point made a mesh");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorRange, e.Message);
+        }
+    }
+
+    static void Digging()
+    {
+        using var doc = Document.FromHtml(Stage);
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 12, 0.01f), default));
+        using var ground = new Voxels(16, 8, 16, 0.5f, new RuinVec3(-4, -4, -4), walls: true);
+        var depths = new float[17 * 9 * 17];
+        var colors = new uint[depths.Length];
+        for (int i = 0; i < depths.Length; i++)
+        {
+            float y = -4 + i / 17 % 9 * 0.5f;
+            depths[i] = -1.25f - y;
+            colors[i] = 0xff00ff00;
+        }
+        ground.Write(ground.All, depths, colors);
+        void Frame() => view.Draw(d => d.Voxels(ground, RuinTransform3d.At(default)));
+        Frame();
+        doc.Update(200, 200, 1);
+        view.Ray(100, 100, out var from, out var way);
+        Check(ground.Hit(from, way, out var hit) && Math.Abs(hit.at.y + 1.25f) < 0.01f, $"the ground is at {hit.at}");
+        uint before = Pixel(doc, 100, 100);
+        ground.Dig(hit.at, 1.5f);
+        Check(ground.Hit(from, way, out var under) && under.at.y < -2.5f, $"dug down to {under.at}");
+        Frame();
+        Check(Pixel(doc, 112, 100) != before, "the hole's side is lit as it slopes");
+        var back = new float[depths.Length];
+        ground.Read(ground.All, back);
+        Check(!back.AsSpan().SequenceEqual(depths), "the depths read out are the dug ground's");
+        using var model = ground.Model();
+        Check(model.Info.bytes > 0, "the ground as a model");
+    }
+
+    static void UnityPage()
+    {
+        string page = Path.Combine(RepoRoot(), "examples", "unity", "Assets", "StreamingAssets", "Ruin", "hud.html");
+        using var doc = Document.Open(page);
+        doc.Update(1280, 720, 1.0f);
+        Check(doc.Diagnostics == "", "diagnostics: " + doc.Diagnostics);
+        Check(doc.Element("play") != RUIN_NO_NODE, "no #play");
+    }
+}

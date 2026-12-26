@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Border color longhand oracle</title>
+<pre id="result">Running</pre>
+<script>
+// Deterministic style/event correctness; no performance measurements.
+window.done = (async () => {
+  const lines = ['# ' + navigator.userAgent];
+  const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const names = ['border-top-color','border-right-color','border-bottom-color','border-left-color'];
+  const cases = [
+    ['mixed', 'border-color 2s linear, border-right-color 1s linear .5s, border-left-color 0s'],
+    ['one', 'border-top-color 2s linear'],
+    ['override', 'border-right-color 1s linear, border-color 2s linear'],
+    ['border', 'border 2s linear, border-top 1s linear'],
+    ['cycle', 'all 2s linear, border-color 3s linear, border-bottom-color 1s linear'],
+  ];
+  for (const [name, timing] of cases) {
+    const el = document.createElement('div'); document.body.append(el);
+    el.style.cssText = `width:40px;height:30px;border:6px solid black;transition:${timing}`;
+    let stage = 'initial'; const listeners = new AbortController();
+    for (const kind of ['transitionrun','transitionstart','transitionend','transitioncancel']) {
+      el.addEventListener(kind, e => lines.push([name,'event',stage,kind,e.propertyName,e.elapsedTime.toFixed(6)].join('|')), {signal:listeners.signal});
+    }
+    getComputedStyle(el).borderTopColor;
+    el.style.borderColor = 'white'; getComputedStyle(el).borderTopColor;
+    const animations = el.getAnimations();
+    for (const a of animations) { a.pause(); a.currentTime = 0; }
+    await Promise.all(animations.map(a => a.ready)); await frames();
+    for (const time of [0,.25,.5,.75,1,1.5,2,3]) {
+      stage = String(time);
+      for (const a of animations) a.currentTime = time * 1000;
+      await frames();
+      const style = getComputedStyle(el);
+      lines.push([name,'value',stage,...names.map(n => style.getPropertyValue(n))].join('|'));
+    }
+    listeners.abort(); el.remove(); await frames();
+  }
+  const text = lines.join('\n'); document.getElementById('result').textContent = text; return text;
+})();
+</script>

@@ -1,0 +1,1767 @@
+{
+  "groups": [
+    {
+      "kind": "function",
+      "names": [
+        "stylistic()",
+        "styleset()",
+        "character-variant()",
+        "swash()",
+        "ornaments()",
+        "annotation()"
+      ],
+      "status": "planned",
+      "note": "Named font alternates require @font-feature-values; valid functions produce a warning. historical-forms is supported without named definitions.",
+      "evidence": "crates/ruin-css/src/style/props/font_features.rs",
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-alternates-prop"
+        }
+      ]
+    },
+    {
+      "kind": "property",
+      "names": [
+        "font-variant-caps",
+        "font-variant-position"
+      ],
+      "status": "subset",
+      "note": "Applies the font's OpenType features only. Missing small/petite capitals and sub/superscripts are not synthesized; petite caps do not fall back to small caps. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/layout/font_features.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "font-variant",
+        "font-variant-alternates"
+      ],
+      "status": "subset",
+      "note": "All implemented variant longhands reset together. Alternates support historical-forms; named functions need planned @font-feature-values. font-variant-emoji remains outside the subset.",
+      "evidence": "crates/ruin-css/src/style/props/font_features.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-decoration",
+        "text-decoration-thickness"
+      ],
+      "status": "subset",
+      "note": "Thickness accepts auto, from-font, lengths, percentages, calc and draft thin/medium/thick widths. Shorthand resets it. Propagated lines retain originating thickness and from-font settings. Geometry rounds to CSS pixels before device scaling; thickness animation, stacked same-kind nested lines and SVG decoration remain unsupported. Chrome 158 rejects the three draft width keywords.",
+      "evidence": "docs/text-decorations.md"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::marker"
+      ],
+      "status": "subset",
+      "note": "Local native-list work under validation: text and URL/gradient image markers, inside/outside placement, text styling and nested ::before::marker / ::after::marker. Supported text paint transitions/keyframes preserve timing and important priority; events identify the authored owner and exact pseudo-element. Layout/font/content animation remains incomplete.",
+      "evidence": "docs/lists.md"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::before::marker",
+        "::after::marker"
+      ],
+      "status": "subset",
+      "note": "Markers on generated before/after list items. Shares counter/quote traversal, images, text paint animation and authored-origin hit testing. Chrome nested counter values differ from the draft; see the captured oracle. Local integration under validation.",
+      "evidence": "docs/lists.md",
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/css-pseudo-4/#marker-pseudo"
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "names": [
+        "counter()",
+        "counters()"
+      ],
+      "status": "subset",
+      "note": "Scoped generated text with 55 published predefined styles, string symbols() and named @counter-style rules. Named definitions include additive/extends systems, range, fallback, signs and punctuation; counter()/counters() omit marker prefixes/suffixes. Padding, speech, image symbols and newer draft/ready-made systems remain missing. Local dependency gate remains.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "symbols()"
+      ],
+      "status": "subset",
+      "note": "Local development: cyclic, numeric, alphabetic, symbolic (default) and fixed systems with string symbols, including empty/Unicode strings and signed counter values. Shared by list markers, counter() and counters(). Representations above 256 Unicode code points fall back to decimal; marker suffix stays U+0020. Image symbols are unsupported. Native lists remain gated on dependency publication/selection.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@counter-style"
+      ],
+      "status": "subset",
+      "note": "Local development: named cyclic, numeric, alphabetic, symbolic, fixed, additive and extends systems. Origin/layer/source order selects whole rules, including media/supports conditions. Live replacement, extends/fallback cycles and identifier case/escapes work. Pad, speak-as and image symbols remain unsupported.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "system",
+        "symbols",
+        "additive-symbols",
+        "negative",
+        "prefix",
+        "suffix",
+        "range",
+        "fallback"
+      ],
+      "module": "css-counter-styles",
+      "status": "subset",
+      "note": "@counter-style textual descriptors: all seven systems, string/custom-ident symbols, descending additive weights, signed fixed starts, inclusive range unions and named fallback. Prefix/suffix apply only to markers. Invalid repeated descriptors preserve the last valid value. Images are unsupported; representations are limited to 256 Unicode code points.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "pad"
+      ],
+      "module": "css-counter-styles",
+      "status": "planned",
+      "note": "Counter-style padding requires shared grapheme segmentation and is not implemented; it reports a diagnostic. No code-point approximation is used.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "speak-as"
+      ],
+      "module": "css-counter-styles",
+      "status": "missing",
+      "note": "Counter-style speech/accessibility output is not implemented; this descriptor reports a diagnostic.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@property"
+      ],
+      "module": "css-properties-values-api",
+      "status": "subset",
+      "note": "The block form for one name: syntax, inherits and initial-value, kept with its layer and media/supports conditions; the last valid rule in origin, layer and source order wins, and Document::register_property (as CSS.registerProperty()) wins over rules. Invalid rules are dropped with a diagnostic. Registered values are computed (lengths in px, colors as rgb()), inherit or not as registered, and fall back to the inherited or initial value when invalid at computed-value time. Interpolable values transition and animate by restyling what reads them each frame. The comma-separated name list and the one-line `@property --x <type> : value;` form are not accepted.",
+      "evidence": "crates/ruin-css/src/style/property.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "syntax",
+        "inherits",
+        "initial-value"
+      ],
+      "module": "css-properties-values-api",
+      "status": "subset",
+      "note": "syntax accepts '*', <length>, <number>, <percentage>, <length-percentage>, <color>, <angle>, <time>, <integer>, <resolution>, <custom-ident> and keywords, with | alternatives and + or # multipliers; <image>, <url>, <string>, <transform-function> and <transform-list> are reported as unsupported. syntax and inherits are required; initial-value is required unless the syntax is '*' and must be computationally independent. An unknown descriptor is a warning.",
+      "evidence": "crates/ruin-css/src/style/property/rule.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "reversed()"
+      ],
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/css-lists-3/#typedef-reversed-counter-name",
+          "syntax": "reversed(<counter-name>)"
+        }
+      ],
+      "status": "subset",
+      "note": "counter-reset creates reversed counters with explicit or automatically counted starts. This is the CSS Lists draft syntax; Chrome 158 does not accept it. Native HTML list counters and numbering hints are implemented in local work under validation; see docs/lists.md.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "anchor()",
+        "anchor-size()"
+      ],
+      "status": "subset",
+      "note": "In insets (anchor()) and in sizes, insets and margins (anchor-size()) of absolutely and fixed positioned boxes, also inside calc(). The anchor is the last box of the name in the containing block, not in the positioned box, that no anchor-scope keeps from it; with none, the fallback is used, else an inset is auto and anchor-size() is 0. position-area, anchor-center, position-try-fallbacks, position-try-order, position-try and @position-try are supported (a box starts from its own style on every layout, and @position-try declarations beat even !important ones); position-visibility too, and a box follows an anchor that scrolls in a container it isn't in; see docs/anchor.md.",
+      "evidence": "docs/anchor.md"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "calc()",
+        "min()",
+        "max()",
+        "clamp()"
+      ],
+      "status": "subset",
+      "note": "Arithmetic of numbers, lengths (percentages resolve at layout), angles and times, with the constants e, pi, infinity and NaN; no typed algebra (no product of two dimensions, no division by one). A number, angle or time is worked out as the sheet is read, so its math may hold only absolute lengths. Nesting is limited to 32, evaluation stack to 16. Resolution media queries separately support typed number/resolution arithmetic.",
+      "evidence": "crates/ruin-css/src/style/calc.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "round()",
+        "mod()",
+        "rem()",
+        "abs()",
+        "sign()",
+        "sin()",
+        "cos()",
+        "tan()",
+        "asin()",
+        "acos()",
+        "atan()",
+        "atan2()",
+        "pow()",
+        "sqrt()",
+        "hypot()",
+        "log()",
+        "exp()",
+        "progress()"
+      ],
+      "status": "subset",
+      "note": "Everywhere calc() is, with CSS Values 4's type rules and edge cases (round() strategies, mod() and rem() signs, infinities). Inside a number, angle or time only absolute lengths are allowed, since those are worked out as the sheet is read; inside a length every unit works. Results are worked out in f64 and clamped to +-1e9, NaN becoming 0. Over percentages they make a non-linear calc(), which switches halfway in transitions.",
+      "evidence": "crates/ruin-css/src/style/calc/functions.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "sibling-index()",
+        "sibling-count()"
+      ],
+      "status": "subset",
+      "note": "Counted among the parent's element children (1-based), for pseudo-elements from their element, wherever an integer, number or calc() goes; adding, removing or moving a child restyles its siblings. In an unregistered custom property they're counted on the element that reads it. Not supported in @keyframes and @position-try, which warn and point at a registered custom property.",
+      "evidence": "crates/ruin-css/src/style/calc/tree.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "random()"
+      ],
+      "status": "planned",
+      "note": "Needs a cache keyed by element, property and name so a value stays the same across restyles; reported with a planned-value warning until then.",
+      "evidence": "crates/ruin-css/src/style/calc.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "rgb()",
+        "rgba()",
+        "hsl()",
+        "hsla()",
+        "hwb()",
+        "lab()",
+        "lch()",
+        "oklab()",
+        "oklch()",
+        "color()",
+        "color-mix()"
+      ],
+      "status": "subset",
+      "note": "Legacy and modern syntax, none, channel math and relative colors (from <color>), color() in every predefined space, and color-mix() with hue interpolation methods in premultiplied alpha. Each is converted to sRGB as it is parsed and gamut mapped by OkLCh chroma reduction; output is never wider than sRGB. currentcolor cannot be a relative origin or a color-mix() input.",
+      "evidence": "crates/ruin-css/src/style/values/color_fns.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "linear-gradient()",
+        "radial-gradient()",
+        "conic-gradient()",
+        "repeating-linear-gradient()",
+        "repeating-radial-gradient()",
+        "repeating-conic-gradient()"
+      ],
+      "status": "subset",
+      "note": "Gradient backgrounds, with standard physical one/two/four-value radial/conic centers and edge offsets. Radial sizes take an extent keyword, a circle's length or an ellipse's two lengths or percentages. No color-space interpolation clause. Gradient-stop animation remains planned.",
+      "evidence": "crates/ruin-css/src/style/values/parse.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "blur()",
+        "brightness()",
+        "contrast()",
+        "drop-shadow()",
+        "grayscale()",
+        "hue-rotate()",
+        "invert()",
+        "opacity()",
+        "saturate()",
+        "sepia()"
+      ],
+      "status": "subset",
+      "note": "CSS filter functions. SVG filter URL programs are not implemented.",
+      "evidence": "crates/ruin-css/src/style/values/parse.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "translate()",
+        "translateX()",
+        "translateY()",
+        "scale()",
+        "scaleX()",
+        "scaleY()",
+        "rotate()",
+        "skew()",
+        "skewX()",
+        "skewY()",
+        "matrix()",
+        "translateZ()",
+        "translate3d()",
+        "scaleZ()",
+        "scale3d()",
+        "rotateX()",
+        "rotateY()",
+        "rotateZ()",
+        "rotate3d()",
+        "perspective()",
+        "matrix3d()"
+      ],
+      "status": "subset",
+      "note": "Multi-argument functions use comma-separated arguments; scale accepts percentages. 3D functions are seen in perspective; transform-style: preserve-3d shares one 3D space, its planes sorted back to front and cut where they cross. 3D lists whose functions don't pair up change at once instead of interpolating.",
+      "evidence": "crates/ruin-css/src/style/values.rs",
+      "module": "css-transforms"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "ray()"
+      ],
+      "status": "subset",
+      "note": "offset-path rays: an angle, closest-side, closest-corner, farthest-side, farthest-corner and sides, contain and at <position>. contain shortens the ray by half the box's larger side rather than fitting the whole turned box in the containing block. See design.md Status.",
+      "evidence": "crates/ruin-paint/src/paint/motion.rs",
+      "module": "motion"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "fit-content()",
+        "minmax()",
+        "repeat()"
+      ],
+      "status": "subset",
+      "note": "Grid track sizing and repeats; no subgrid or masonry.",
+      "evidence": "crates/ruin-css/src/style/values/parse.rs",
+      "module": "css-grid"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "inset()",
+        "circle()",
+        "ellipse()",
+        "polygon()",
+        "path()"
+      ],
+      "status": "subset",
+      "note": "Basic clip-path shapes; see clip-path accepted syntax.",
+      "evidence": "crates/ruin-css/src/style/props/values.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "cubic-bezier()",
+        "steps()",
+        "linear()"
+      ],
+      "status": "subset",
+      "note": "Transition/keyframe easing, including piecewise-linear points, omitted/double positions, duplicate stops, extrapolation and overshoot. Standard math functions resolve number/percentage inputs once. Current CSS Easing 2 permits a constant single point and before-flag behavior that differ from captured Chrome 158; the paused exact-start steps boundary also differs. See the design and captured oracle.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "attr()"
+      ],
+      "status": "subset",
+      "note": "String attribute lookup in generated content only; no typed attr() values or fallback argument.",
+      "evidence": "crates/ruin-css/src/style/props/parse.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "url()"
+      ],
+      "status": "subset",
+      "note": "Host-loaded images and local SVG clip references in supported properties. Not arbitrary browser resource loading.",
+      "evidence": "crates/ruin-css/src/style/props/values.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "var()"
+      ],
+      "status": "subset",
+      "note": "Custom properties and fallback substitution; custom properties are unregistered, inherited tokens.",
+      "evidence": "crates/ruin-css/src/style/sheet.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "light-dark()"
+      ],
+      "status": "subset",
+      "note": "Colors and images, substituted at computed-value time as var() is, by the element's used color scheme: its color-scheme and the host's preferred scheme. The user agent's own colors don't follow color-scheme.",
+      "evidence": "crates/ruin-css/src/style/cascade/functions.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "env()"
+      ],
+      "status": "subset",
+      "note": "safe-area-inset-*, safe-area-max-inset-*, keyboard-inset-* and titlebar-area-* (undefined unless the host sets one) from Document::set_env_variables and the C API, with fallbacks; changes restyle what reads them. No indices (the second argument form).",
+      "evidence": "crates/ruin-css/src/style/cascade/functions.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "contrast-color()"
+      ],
+      "status": "subset",
+      "note": "White or black, whichever has the higher WCAG 2.1 contrast ratio with the color (white on a tie), taken as opaque. currentcolor can't be its argument.",
+      "evidence": "crates/ruin-css/src/style/values/color_fns.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "alpha()"
+      ],
+      "status": "subset",
+      "note": "alpha(from <color> / <alpha>), with the origin's alpha as the alpha keyword, calc() and none. currentcolor can't be the origin.",
+      "evidence": "crates/ruin-css/src/style/values/color_fns.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "color-scheme"
+      ],
+      "status": "subset",
+      "note": "Chooses light-dark()'s branch: normal is light; of light dark, the host's preferred scheme; only is parsed. The canvas, controls and scrollbars stay light in a dark scheme, and <meta name=color-scheme> isn't read.",
+      "evidence": "crates/ruin-css/src/style/props/color_adjust.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "print-color-adjust"
+      ],
+      "status": "subset",
+      "note": "Parsed, computed and inherited; Ruin doesn't print, so it changes nothing drawn.",
+      "evidence": "crates/ruin-css/src/style/props/color_adjust.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "forced-color-adjust"
+      ],
+      "status": "subset",
+      "note": "Parsed, computed and inherited; Ruin never forces colors, so it changes nothing drawn.",
+      "evidence": "crates/ruin-css/src/style/props/color_adjust.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@keyframes"
+      ],
+      "status": "subset",
+      "note": "Keyframes use Ruin's supported animatable properties, including the layout properties (sizes, insets, margins, padding, gaps, flex-basis/grow/shrink), which lay out again each frame they move. Gradient/image interpolation remains planned; font-size animates by restyling the element each frame; letter-spacing and other inherited text metrics are refused with a warning.",
+      "evidence": "crates/ruin-css/src/style/animation.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@position-try"
+      ],
+      "status": "subset",
+      "note": "A dashed name and the insets, margins, sizes, align-self, justify-self, place-self, position-anchor and position-area a position-try-fallbacks option names it for, which replace the box's own (even !important ones) when that option is tried. !important and other properties are warned about and ignored. The winning rule of a name follows origin and layer order.",
+      "evidence": "crates/ruin-css/src/style/anchor/tries.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@layer"
+      ],
+      "status": "subset",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports and @media groups participate; media query changes can reorder layers. Layers declared inside @container order as if unconditional, as CSS has them; layer imports remain unsupported.",
+      "evidence": "crates/ruin-css/src/style/layers.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@container"
+      ],
+      "status": "subset",
+      "note": "Size queries: an optional name, then width, height, inline-size, block-size, aspect-ratio and orientation with min/max and range syntax, combined with not/and/or, nested and inside nested style rules. Each is answered by the nearest ancestor container whose container-type and container-name can answer it (the element itself for its pseudo-elements), from its content box in the last layout; a frame lays out again until containers answer as their contents were styled. style(), scroll-state() and comma-separated condition lists are not supported (unknown, with a diagnostic); em in conditions uses the initial font size.",
+      "evidence": "crates/ruin-css/src/style/sheet.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@font-face"
+      ],
+      "status": "subset",
+      "note": "Faces from TrueType, OpenType and WOFF2 files by url(), read through the host (Document::load_fonts, or wanted_fonts and load_font), relative to the page; the first file of src that loads wins, and a rule none of whose files loads is an error. local() fonts are passed over, as on a machine without them. A family's faces each draw the characters of their unicode-range, newest first, before the next family. Faces stay once loaded, whatever later happens to the sheet or its media; @media around the rule doesn't limit it.",
+      "evidence": "crates/ruin-css/src/style/font_face.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-family",
+        "src",
+        "font-weight",
+        "font-style",
+        "unicode-range"
+      ],
+      "module": "descdef-font-face-",
+      "status": "subset",
+      "note": "font-weight takes a weight or a range (a variable font is drawn across it, as far as its wght axis goes; auto takes the font's own). font-style: oblique is drawn as italic. src: format() and tech() hints pass over files Ruin doesn't read (WOFF 1, SVG and color-font techs other than COLR and CPAL).",
+      "evidence": "crates/ruin-css/src/style/font_face.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-display"
+      ],
+      "module": "descdef-font-face-",
+      "status": "difference",
+      "note": "Accepted, but every value draws the text in the next font until the file loads and in the face after, as swap does.",
+      "evidence": "crates/ruin/src/document/web_fonts.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-width",
+        "font-feature-settings",
+        "font-variation-settings",
+        "font-named-instance",
+        "font-language-override",
+        "size-adjust",
+        "ascent-override",
+        "descent-override",
+        "line-gap-override"
+      ],
+      "module": "descdef-font-face-",
+      "status": "planned",
+      "note": "Reported with a warning and ignored.",
+      "evidence": "crates/ruin-css/src/style/font_face.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@import"
+      ],
+      "status": "excluded",
+      "note": "Load sheets with <link rel=\"stylesheet\" href=\"...\"> instead.",
+      "evidence": "crates/ruin-css/src/style/sheet.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":before",
+        ":after",
+        "::before",
+        "::after"
+      ],
+      "status": "subset",
+      "note": "Generated boxes before/after a node; strings, attr(), quotation tokens, counter() and counters(). No content images or discrete content animation.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ">"
+      ],
+      "status": "subset",
+      "note": "Child combinator.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "||"
+      ],
+      "status": "excluded",
+      "note": "Column combinators are not implemented.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "px",
+        "em",
+        "rem",
+        "in",
+        "cm",
+        "mm",
+        "q",
+        "pt",
+        "pc",
+        "%",
+        "fr",
+        "deg",
+        "grad",
+        "rad",
+        "turn",
+        "s",
+        "ms"
+      ],
+      "status": "subset",
+      "note": "Accepted where the property's grammar permits this dimension. fr is for grid tracks; s and ms for motion.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "ex",
+        "ch",
+        "rex",
+        "rch",
+        "cap",
+        "rcap",
+        "ic",
+        "ric"
+      ],
+      "status": "difference",
+      "note": "Font metric approximations: ex/ch = 0.5em, cap = 0.7em, ic = 1em; root variants use rem.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "vw",
+        "vh",
+        "vmin",
+        "vmax",
+        "vi",
+        "vb",
+        "svw",
+        "svh",
+        "svmin",
+        "svmax",
+        "svi",
+        "svb",
+        "lvw",
+        "lvh",
+        "lvmin",
+        "lvmax",
+        "lvi",
+        "lvb",
+        "dvw",
+        "dvh",
+        "dvmin",
+        "dvmax",
+        "dvi",
+        "dvb"
+      ],
+      "status": "difference",
+      "note": "Uses the host viewport. Small/large/dynamic variants share that viewport; inline/block map to width/height without writing-mode support.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "cqw",
+        "cqh",
+        "cqi",
+        "cqb",
+        "cqmin",
+        "cqmax"
+      ],
+      "status": "subset",
+      "note": "Of the nearest query container's content box on each axis (inline-size containers give widths only), from the last layout, and of the viewport with none. cqi/cqb are cqw/cqh: every box is horizontal.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "lh",
+        "rlh"
+      ],
+      "status": "subset",
+      "note": "Computed line-height units, including root line height.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "Hz",
+        "kHz",
+        "dB",
+        "st"
+      ],
+      "status": "missing",
+      "note": "No supported frequency, decibel or semitone value parser.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "dpi",
+        "dpcm",
+        "dppx",
+        "x"
+      ],
+      "status": "subset",
+      "note": "In resolution media queries and registered <resolution> properties.",
+      "evidence": "crates/ruin-css/src/style/media/resolution.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@supports"
+      ],
+      "status": "subset",
+      "note": "Static declaration queries and selector() with nested not/and/or conditions. Uses the supported parser subset; inactive branches do not register layers or keyframes. No CSSOM or runtime query API.",
+      "evidence": "crates/ruin-css/src/style/sheet/supports.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "selector()"
+      ],
+      "module": "css-conditional",
+      "status": "subset",
+      "note": "One supported complex selector; unsupported branches inside forgiving :is()/:where() also return false.",
+      "evidence": "crates/ruin-css/src/style/sheet/supports.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/css-conditional-4/#typedef-supports-selector-fn",
+          "syntax": "selector( <complex-selector> )"
+        }
+      ]
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@media"
+      ],
+      "status": "subset",
+      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Style/link media attributes share these queries and update when changed. Host-supplied prefers-color-scheme and prefers-reduced-motion work, including live edits/reload. Host pointer/hover capabilities (primary and aggregate) and output resolution also work. Host-supplied prefers-contrast, forced-colors, display-mode and screen size (device-*) work too, and the fixed display features (color, color-index, monochrome, grid, color-gamut, dynamic-range, overflow-block, overflow-inline, update, scripting) describe Ruin's 8-bit sRGB screen. dynamic-range-limit, inverted-colors, prefers-reduced-transparency/-data, environment-blending and video-* remain missing.",
+      "evidence": "crates/ruin-css/src/style/media.rs"
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "width"
+      ],
+      "status": "subset",
+      "note": "Viewport feature with boolean, equality, min/max and range comparisons. Fractional CSS pixels and initial-font-relative lengths where applicable.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#width"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "height"
+      ],
+      "status": "subset",
+      "note": "Viewport feature with boolean, equality, min/max and range comparisons. Fractional CSS pixels and initial-font-relative lengths where applicable.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#height"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "aspect-ratio"
+      ],
+      "status": "subset",
+      "note": "Viewport feature with boolean, equality, min/max and range comparisons. Fractional CSS pixels and initial-font-relative lengths where applicable.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#aspect-ratio"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "orientation"
+      ],
+      "status": "subset",
+      "note": "Portrait/landscape from the supplied viewport; squares are portrait.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#orientation"
+        }
+      ]
+    },
+    {
+      "kind": "attribute",
+      "names": [
+        "style media",
+        "link media"
+      ],
+      "status": "subset",
+      "note": "Stylesheet media query lists, including nested @media, resizing and runtime attribute changes. Missing/empty matches all. Duplicate links retain their own conditions and document order; moving/removing owners updates the cascade. Dynamic insertion, style text and link href/rel edits do not load/reparse sheets.",
+      "evidence": "crates/ruin/src/document/stylesheet.rs",
+      "definitions": [
+        {
+          "href": "https://html.spec.whatwg.org/multipage/semantics.html#attr-style-media"
+        },
+        {
+          "href": "https://html.spec.whatwg.org/multipage/semantics.html#attr-link-media"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "prefers-color-scheme"
+      ],
+      "status": "subset",
+      "note": "Host-supplied light/dark; light also represents no expressed preference. Boolean queries are true. Discrete values only; live updates and reload work. Defaults to light; no automatic OS detection or control recoloring.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#prefers-color-scheme"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "prefers-reduced-motion"
+      ],
+      "status": "subset",
+      "note": "Host-supplied reduce/no-preference, false in boolean context for no-preference. Discrete values only; live updates and reload work. CSS chooses the response; no automatic OS detection or global animation suppression.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "pointer"
+      ],
+      "status": "subset",
+      "note": "Host-supplied primary none/coarse/fine, independent of aggregate capabilities and actual pointer events. Boolean and discrete queries; no automatic device detection.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#pointer"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "hover"
+      ],
+      "status": "subset",
+      "note": "Host-supplied primary hover/none; does not change actual :hover interaction state. Boolean and discrete queries.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#hover"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "any-pointer"
+      ],
+      "status": "subset",
+      "note": "Union of available coarse/fine pointers, both may match. none only when neither is available. Independent primary input and accessibility overrides.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#any-input"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "any-hover"
+      ],
+      "status": "subset",
+      "note": "hover if any available device can hover; none only if no device can hover. Boolean and discrete queries.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#any-input"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "resolution"
+      ],
+      "status": "subset",
+      "note": "Boolean, min/max and ranges; dppx/x, dpi, dpcm and infinite. Typed calc/min/max/clamp for numbers/resolutions, 32 nesting levels and f32 precision. Other math/dimension types unsupported. Core defaults 1dppx; C/window/web use output scale. Negative comparisons and infinite follow MQ4 but differ from checked Chrome.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#resolution"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "color"
+      ],
+      "status": "supported",
+      "note": "8 bits a channel: (color) is true, (color: 8) matches, and min-/max- and range forms compare with 8.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#color"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "color-index"
+      ],
+      "status": "supported",
+      "note": "0: Ruin draws true color, not from a palette. False in boolean context; integer and range forms.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#color-index"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "monochrome"
+      ],
+      "status": "supported",
+      "note": "0: Ruin draws in color. False in boolean context; integer and range forms.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#monochrome"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "grid"
+      ],
+      "status": "supported",
+      "note": "0: a bitmap screen. Only 0 and 1 are valid values.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#grid"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "color-gamut"
+      ],
+      "status": "supported",
+      "note": "srgb: colors are converted and gamut mapped to sRGB, so p3 and rec2020 never match.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#color-gamut"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "dynamic-range"
+      ],
+      "status": "supported",
+      "note": "standard: Ruin renders standard dynamic range, so high never matches. dynamic-range-limit is missing.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#dynamic-range"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "forced-colors"
+      ],
+      "status": "subset",
+      "note": "Host-supplied none/active (none by default). Ruin never forces colors itself, so forced-color-adjust has no effect.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#forced-colors"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "prefers-contrast"
+      ],
+      "status": "subset",
+      "note": "Host-supplied no-preference, more, less or custom; false in boolean context for no-preference. Live updates and reload work.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#prefers-contrast"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "overflow-block"
+      ],
+      "status": "supported",
+      "note": "scroll: content overflowing the viewport scrolls. Never paged.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#overflow-block"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "overflow-inline"
+      ],
+      "status": "supported",
+      "note": "scroll.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#overflow-inline"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "update"
+      ],
+      "status": "supported",
+      "note": "fast: Ruin redraws as content changes.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#update"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "scripting"
+      ],
+      "status": "difference",
+      "note": "enabled: hosts change pages through their APIs, so pages behave as scripted ones. initial-only and none never match.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#scripting"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "display-mode"
+      ],
+      "status": "subset",
+      "note": "Host-supplied browser, minimal-ui, standalone, fullscreen, picture-in-picture or window-controls-overlay; standalone by default. True in boolean context.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/mediaqueries-5/#display-mode"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "device-width"
+      ],
+      "status": "subset",
+      "note": "The host-supplied screen width, or the viewport's when the host gives none. Lengths, min-/max- and ranges.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#device-width"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "device-height"
+      ],
+      "status": "subset",
+      "note": "The host-supplied screen height, or the viewport's when the host gives none. Lengths, min-/max- and ranges.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#device-height"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "device-aspect-ratio"
+      ],
+      "status": "subset",
+      "note": "The host-supplied screen's aspect ratio, or the viewport's. Ratios, min-/max- and ranges.",
+      "evidence": "crates/ruin-css/src/style/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#device-aspect-ratio"
+        }
+      ]
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":lang()"
+      ],
+      "status": "subset",
+      "note": "Inherited lang attributes; strict identifier/string lists, quoted/escaped wildcards, unknown-language matching and RFC 4647 extended filtering. RFC 5646 aliases and extlang form use a pinned IANA registry. Live attribute changes and moves update descendants and dependent sibling/position selectors. No HTTP/meta language defaults or XML attribute namespaces; lang does not set direction or shaping language. Checked Chrome 158 retains older identifier/prefix behavior and differs on Level 4 syntax, intermediate subtags and canonical aliases.",
+      "evidence": "crates/ruin-css/src/style/selector/language.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "&"
+      ],
+      "status": "subset",
+      "note": "CSS nesting: style rules nest in style rules with & as the parent's selector list (:is() specificity), relative selectors without &, and nested @media, @supports and named @layer blocks. Flattened as the sheet is read; 30 levels and 4096 selector tokens at most. Other at-rules and anonymous @layer cannot nest.",
+      "evidence": "crates/ruin-css/src/style/sheet/nesting.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "image-rendering"
+      ],
+      "status": "supported",
+      "note": "auto, smooth and high-quality blend from the mip level that suits the scale; crisp-edges (and the old optimizeSpeed) takes the nearest pixel at any size; pixelated scales up by the nearest whole multiple on each axis, nearest, and blends only where two pixels' squares meet; drawn smaller it blends as auto. The same on the CPU and GPU, for img, backgrounds, border images and list markers.",
+      "evidence": "crates/ruin-paint/src/paint/cpu/coverage.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "object-fit"
+      ],
+      "status": "supported",
+      "note": "fill, contain, cover, none and scale-down, with scale-down taking contain or cover in either order. Applies to img, the replaced element Ruin draws images in.",
+      "evidence": "crates/ruin-css/src/style/props/image.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":has()"
+      ],
+      "status": "supported",
+      "note": "Relative selector lists starting with a descendant, >, + or ~ relation, with any complex selector after it; strict like :not(), with the most specific argument's specificity. Nested :has() and pseudo-elements inside it are refused, as Selectors 4 refuses them. Class, ID, attribute, state and structure changes below or after an anchor restyle the anchors that can see them and what their selectors style.",
+      "evidence": "crates/ruin-css/src/style/selector/has.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":empty"
+      ],
+      "status": "subset",
+      "note": "No element children and no text but empty text; comments don't count. An input is always empty, and a text area is by its starting text; other controls' anonymous boxes (a select's shown value and arrow) count as children, so a select with no options isn't :empty. Children added or removed, and text emptied or filled, restyle it and what its selectors reach.",
+      "evidence": "crates/ruin-css/src/style/selector/forms.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":any-link",
+        ":link",
+        ":visited"
+      ],
+      "status": "subset",
+      "note": "a and area elements with an href, in HTML. Ruin keeps no browsing history, so every link is :link and :visited never matches.",
+      "evidence": "crates/ruin-css/src/style/selector/forms.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":scope"
+      ],
+      "status": "subset",
+      "note": "With no @scope and no query API, the scoping root is always the root element: :scope matches as :root does, with a class's specificity.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":defined"
+      ],
+      "status": "supported",
+      "note": "Document::define_element (C: ruin_document_define_element) is the custom element registry: an element whose tag is a valid custom element name matches once that name is defined, and every other element always does.",
+      "evidence": "crates/ruin/src/document/tests/defined.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":state()"
+      ],
+      "status": "supported",
+      "note": "Matches while the app has turned the element's custom state on with Document::set_custom_state (C: ruin_document_set_custom_state), as a custom element's CustomStateSet does on the web; any element can hold one.",
+      "evidence": "crates/ruin/src/document/tests/custom_elements.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":dir()"
+      ],
+      "status": "subset",
+      "note": "ltr or rtl from the element's own or nearest ancestor's dir attribute (ASCII case-insensitive), left to right without one, as the user-agent sheet's direction follows it. dir=auto (reported as planned) and invalid values leave it to the parent rather than resolving a direction from the text. Attribute changes and moves restyle what they reach; arguments other than ltr and rtl are errors.",
+      "evidence": "crates/ruin-css/src/style/selector/language.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":required",
+        ":optional",
+        ":read-only",
+        ":read-write"
+      ],
+      "status": "subset",
+      "note": ":required and :optional on input (but hidden, range, color and the button types), select and textarea. :read-write is a text field (the text types, number, and the other types Ruin shows as text fields) or a textarea without readonly or disabled; :read-only is every other element. No contenteditable.",
+      "evidence": "crates/ruin-css/src/style/selector/forms.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":default"
+      ],
+      "status": "subset",
+      "note": "Checkboxes and radio buttons checked in markup, options selected in markup, and a form's first submit button in tree order (a button with no type or type=submit, an input type=submit or image). A control's form is its nearest form ancestor: no form attribute.",
+      "evidence": "crates/ruin-css/src/style/selector/forms.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":indeterminate"
+      ],
+      "status": "subset",
+      "note": "Checkboxes the host makes indeterminate (Document::set_indeterminate, ruin_document_set_indeterminate), drawn with a dash until a user toggles them, and radio buttons whose group has none checked. No progress element.",
+      "evidence": "crates/ruin/src/document/controls.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":valid",
+        ":invalid",
+        ":user-valid",
+        ":user-invalid"
+      ],
+      "status": "subset",
+      "note": "Constraint validation of required (text fields, text areas, checkboxes, radio groups, and selects with nothing or a placeholder chosen), type=email (with multiple) and type=url syntax, a number field's value being a number within min, max and step, and minlength once a user edits. Disabled, readonly and non-submit button controls aren't validated; a form is :invalid while one of its controls is. pattern isn't checked (no regular expressions), nor maxlength's tooLong, custom validity, or fieldset. :user-valid and :user-invalid show once a user changes a checkbox, radio button, slider or select, or leaves a text field they changed; there's no form submission or reset to show or clear them.",
+      "evidence": "crates/ruin/src/document/field/validity.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":in-range",
+        ":out-of-range"
+      ],
+      "status": "subset",
+      "note": "Number fields with a min or max that reads as a number, and sliders, which are always in range as their value is clamped. No date or time inputs.",
+      "evidence": "crates/ruin/src/document/field/validity.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":target"
+      ],
+      "status": "subset",
+      "note": "The host names the target element (Document::set_target, ruin_document_set_target), as a URL's fragment would; Ruin doesn't follow fragment links itself. Changing or removing the target restyles what its selectors reach.",
+      "evidence": "crates/ruin/src/document/tree.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":is()",
+        ":where()",
+        ":not()"
+      ],
+      "status": "subset",
+      "note": "Complex-selector lists with descendant, child and sibling combinators, including nested functions up to 32 levels. :is()/:where() discard invalid branches with diagnostics; :not() is strict. :where() has zero specificity; :is()/:not() use the maximum argument specificity. Pseudo-elements, namespaces and column combinators are unsupported in arguments.",
+      "evidence": "crates/ruin-css/src/style/selector/logical.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":nth-of-type()",
+        ":nth-last-of-type()"
+      ],
+      "status": "subset",
+      "note": "An+B, odd and even positions among element siblings of the same tag and namespace. These typed forms do not accept an of S filter; use :nth-child()/:nth-last-child() for filtered positions.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":nth-child()",
+        ":nth-last-child()"
+      ],
+      "status": "subset",
+      "note": "An+B positions optionally filtered by a strict complex-selector list (of S), with nested logical and filtered position functions up to 32 levels. Counts element siblings, including hidden elements unless the filter excludes them. Specificity adds the maximum filter specificity. Live membership changes update both sibling directions as required. Namespaces and column combinators are not implemented inside filters or elsewhere.",
+      "evidence": "crates/ruin-css/src/style/selector/filtered.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "+",
+        "~"
+      ],
+      "status": "subset",
+      "note": "Next and subsequent element siblings; mixed combinator chains, including inside nested :is()/:where()/:not(), and pseudo-element subjects. Mutation dependencies compose inner and outer relationships to track preceding/following siblings and descendant scopes, including filtered structural positions. Filtered ranks are cached once per parent and filter within an immutable cascade pass. General-sibling prefix results distinguish nested alternatives and are cached for one immutable cascade pass.",
+      "evidence": "crates/ruin-css/src/style/selector/sibling.rs"
+    },
+    {
+      "kind": "grammar",
+      "names": [
+        "counter-style-name"
+      ],
+      "status": "subset",
+      "note": "All 55 predefined names in the 2021 published specification, plus custom names. Includes Arabic/Indic digits, Armenian, Georgian, Hebrew, CJK and Ethiopic. Required ranges are implemented; Chrome extends some ranges. Horizontal disclosure markers follow LTR/RTL. Newer draft names and the broader ready-made collection remain missing. See docs/predefined-counters.md for the complete list.",
+      "evidence": "docs/predefined-counters.md"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "ruby-position",
+        "ruby-merge"
+      ],
+      "status": "subset",
+      "note": "One level of annotation over and one under each base, with no rtc or base containers: alternate puts each annotation on its own side, and inter-character (vertical annotations) is unsupported. ruby-merge: auto merges a ruby's annotations when one is wider than its base. A ruby stays on one line, its annotations making the line taller. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/layout/boxes/ruby.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "animation-timeline",
+        "animation-range",
+        "animation-range-start",
+        "animation-range-end",
+        "scroll-timeline",
+        "scroll-timeline-name",
+        "scroll-timeline-axis",
+        "view-timeline",
+        "view-timeline-name",
+        "view-timeline-axis",
+        "view-timeline-inset",
+        "timeline-scope"
+      ],
+      "status": "subset",
+      "note": "Scroll-driven animations hold their tracks where the timeline is, so scrolling costs no restyle. The page's own scrolling is the host's: scroll(root), and scroll() with no scroll container around, follow the root element only when it is a scroll container itself, else the timeline is inactive. Offsets run from a scroll container's top left in every writing mode. Time-based durations and delays are proportions of the range, and an infinite count plays once. See design.md Status.",
+      "evidence": "crates/ruin/src/document/animate/scroll.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "scroll()",
+        "view()"
+      ],
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/scroll-animations-1/#scroll-notation"
+        },
+        {
+          "href": "https://drafts.csswg.org/scroll-animations-1/#view-notation"
+        }
+      ],
+      "status": "subset",
+      "note": "In animation-timeline. scroll(root) follows the root element only when it is a scroll container (the page's own scrolling is the host's); a view() scrollport is the padding box. See design.md Status.",
+      "evidence": "crates/ruin-css/src/style/props/timeline.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-underline-position",
+        "text-decoration-skip-ink"
+      ],
+      "status": "subset",
+      "note": "Placement and skip-ink are the decorating element's, as thickness is. auto underlines in vertical text go on the left whatever the language (browsers put Chinese and Japanese ones on the right). Skip-ink leaves wavy lines whole and gaps of the line's thickness beside the ink, found from glyph outlines once per glyph; auto skips no Han, kana, Bopomofo or Hangul. See design.md Status.",
+      "evidence": "crates/ruin-paint/src/paint/text_decor.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "animation-composition"
+      ],
+      "status": "subset",
+      "note": "add and accumulate combine keyframes with the element's own value (colors, opacity, lengths, numbers, radii, transforms), not with animations below it, since only the last animation of a property plays; discrete values, filters and shadows replace. See design.md Status.",
+      "evidence": "crates/ruin-css/src/style/transition/compose.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-box",
+        "text-box-trim",
+        "text-box-edge"
+      ],
+      "status": "subset",
+      "note": "Block containers trim their first and last formatted lines, through blocks with no padding or border between, to every text-edge keyword; cap and ex heights are measured from the font's H and x. Inline boxes aren't trimmed (a warning), nor are vertical lines. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own text-box-trim. Ruin adds ink, which trims to the glyphs drawn. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/layout/text_box.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-emphasis",
+        "text-emphasis-style",
+        "text-emphasis-color",
+        "text-emphasis-position"
+      ],
+      "status": "subset",
+      "note": "Every shape, filled or open, and strings (their first character), over or under, upright left or right of vertical text. Marks don't make the line taller, overlap a ruby annotation on the same side rather than going outside it, and aren't shadowed. See design.md Status.",
+      "evidence": "crates/ruin-paint/src/paint/text_decor.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "columns",
+        "column-count",
+        "column-width",
+        "column-fill",
+        "column-span",
+        "column-rule",
+        "column-rule-width",
+        "column-rule-style",
+        "column-rule-color",
+        "break-before",
+        "break-after",
+        "break-inside",
+        "page-break-before",
+        "page-break-after",
+        "page-break-inside",
+        "orphans",
+        "widows"
+      ],
+      "status": "subset",
+      "note": "Multi-column layout in horizontal writing modes; a multi-column box in a vertical one is one column. A box broken across columns draws its decorations in the first column only (no box-decoration-break). column-span: all spans only in-flow children of the multi-column box. column-fill: balance-all is balance, and page breaks do nothing. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/layout/boxes/multicol.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "hyphens",
+        "hyphenate-limit-chars"
+      ],
+      "status": "subset",
+      "note": "No hyphenation dictionaries: auto breaks only at soft hyphens, as manual does, and hyphenate-limit-chars is read but limits nothing. No hyphens in right-to-left paragraphs or text-fit: box text. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "hyphenate-character"
+      ],
+      "status": "subset",
+      "note": "auto or a string of one character.",
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-wrap",
+        "text-wrap-style"
+      ],
+      "status": "subset",
+      "note": "balance balances paragraphs of up to ten lines; pretty only keeps the last line from being a lone word; stable wraps as auto does. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-indent"
+      ],
+      "status": "subset",
+      "note": "Lengths and each-line; hanging and percentages are unsupported. A block indents its first line only when that line is its own inline text.",
+      "evidence": "crates/ruin-layout/src/layout/spacing.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "tab-size"
+      ],
+      "status": "subset",
+      "note": "Tabs reach their stops after lines are broken, so lines break as though each tab were a full stop wide; right-to-left and text-fit: box text keep full-width tabs. See design.md Status.",
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "line-break"
+      ],
+      "status": "subset",
+      "note": "anywhere breaks between any two characters; loose, normal and strict break as auto does.",
+      "evidence": "crates/ruin-layout/src/layout/leaf.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "text-align-last"
+      ],
+      "status": "subset",
+      "note": "match-parent is unsupported.",
+      "evidence": "crates/ruin-layout/src/layout/spacing.rs"
+    }
+  ],
+  "notes": {
+    "text-decoration-thickness": "Static lengths, percentages, auto, from-font and draft width keywords; no thickness animation. Explicit and font-derived widths retain the originating element's settings. Rounds to CSS pixels before device scaling. Chrome 158 rejects thin/medium/thick; see docs/text-decorations.md.",
+    "text-decoration": "Includes thickness and resets omitted longhands. Same-kind nested lines keep the innermost declaration rather than stacking. Placement uses the first decorated run's font, moved by the decorating element's text-underline-offset and text-underline-position; SVG decoration and decoration shadows remain unsupported. See docs/text-decorations.md.",
+    "text-underline-offset": "auto, lengths and percentages of the font size, from the baseline (auto position), the font's underline (from-font) or the text's under edge (under); the decorating element's, as thickness is. No animation.",
+    "caret-color": "auto or a color, for the caret of the user focused in the field; other editing users' carets keep their own colors.",
+    "border-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-top-left-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-top-right-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-bottom-right-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-bottom-left-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "list-style": "Resets type, position and image longhands; none disambiguation and CSS-wide keywords. Native list integration is local work under validation; see docs/lists.md.",
+    "list-style-type": "All 55 published predefined names, custom @counter-style references, literal strings and five string symbols() systems. Shared definitions support author overrides, live alias/fallback dependencies and directional disclosure markers. Required ranges, glyph choices and browser differences are documented. Padding, speech, image symbols and newer draft/ready-made styles remain missing. Local dependency gate remains; see docs/predefined-counters.md.",
+    "list-style-position": "Inside inline markers; detached outside markers aligned to the first principal baseline. Inline list-items use inside placement. Tall outside markers do not enlarge the principal line.",
+    "list-style-image": "URL images and supported gradients, fallback to list-style-type when missing. Natural image sizes and sprite regions; draft 1em default size for gradients plus U+0020 separator. Inherited lengths and live resources update. No image-set(), cross-fade() or other unsupported image functions.",
+    "border-image-source": "URL images, including sprite regions and engine textures, and procedural linear/radial/conic gradients (including repeating forms). Gradients resolve against the border-image area, retain fractional slices, and use border widths for width:auto; no intermediate raster image. Gradient parameter mapping preserves nonuniform scaling. Shared-edge coverage, image tint and live changes use the CPU/GPU renderer. Chrome can round fractional source slices and uses resolved slice sizes for gradient width:auto instead of the standard border-width fallback; see design.md. Spaced-gradient color filtering approximates nonlinear ramps and hard stops.",
+    "border-image-repeat": "stretch, repeat, round and space on each axis. Space uses whole copies and equal gaps before, between and after tiles; a region too small for one tile is empty. At most nine image commands, without a repeat-count cap. Each edge scales from its own border-image width. Fractional-gap filtering uses area coverage and can differ from browser image sampling.",
+    "background-clip": "border-box, padding-box, content-box and text, per layer; the color takes the last layer's. text shows layers through a mask of the element's glyphs, drawn again from its runs: glyphs in scrolling or transformed descendants, vertical text, decorations, shadows and strokes are left out. See design.md Status.",
+    "background-origin": "border-box, padding-box and content-box per layer; local layers place it in the scrolled content.",
+    "background-attachment": "scroll, fixed (the viewport) and local (a scroll container's content). fixed is placed as scroll in or on a transformed box or a 3D scene's plane. Scrolling such backgrounds patches their boxes rather than only moving the content.",
+    "background-blend-mode": "All sixteen modes, per layer, on the CPU and GPU. A blended layer is drawn as a layer of its own over one isolating the element's background.",
+    "background-position-x": "center or an optional left/right edge with an offset, per layer; the logical -inline/-block forms are unsupported.",
+    "background-position-y": "center or an optional top/bottom edge with an offset, per layer; the logical -inline/-block forms are unsupported.",
+    "background-repeat": "repeat, no-repeat, round, space and repeat-x/y, per axis and per layer. Space preserves whole copies with equal gaps; fewer than two copies uses background-position. Shared CPU/GPU tiling stays one draw per layer; affine gap filtering uses projected pixel footprints.",
+    "display": "Block and inline list-item / flow-root combinations are implemented locally under validation. No contents or table layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
+    "position": "sticky is missing.",
+    "white-space": "A shorthand of white-space-collapse and text-wrap-mode. pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Preserved tabs reach tab-size stops. Conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
+    "word-break": "keep-all aliases normal.",
+    "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
+    "transform": "3D transforms draw through a projection. transform-style: preserve-3d keeps children in one 3D space, drawn back to front and cut where they cross (the cuts aren't antialiased); overflow: clip flattens as other clipping overflow does.",
+    "text-fit": "grow and shrink with consistent, per-line and per-line-all, and a percentage limit, as the CSS Text 5 draft has them, plus Ruin's own box (see additions). Inline boxes keep their size; fixed letter-spacing scales with the text; floats turn it off. A limit out of range is a warning rather than no limit.",
+    "line-clamp": "none or a number of lines, on a block's own text; cut lines are dropped and the last kept ends in an ellipsis. Text in nested blocks isn't counted; no block-ellipsis string.",
+    "-webkit-line-clamp": "The same as line-clamp, without needing display: -webkit-box (which is a warning).",
+    "font-variant-numeric": "Turns on the OpenType features (lnum, onum, pnum, tnum, frac, afrc, ordn, zero) for the run; a font without one draws its default figures, as in browsers.",
+    "offset-path": "path(), ray(), circle(), ellipse(), inset(), polygon() and a <coord-box> alone, 2D. path() is in pixels from the box's own laid-out corner; shapes, rays and boxes are in the containing block's <coord-box> (the box holding it as paint finds it). url() is an error that says so; xywh() and rect() aren't parsed; svg elements inside an svg aren't placed (a warning). See design.md Status.",
+    "offset-distance": "Lengths and percentages of the path's length; closed paths wrap, open ones clamp, rays without contain don't. Transitions and keyframes repaint the box each frame (no restyle or layout).",
+    "offset-rotate": "auto, reverse, an angle, or both. Transitions and keyframes interpolate the angle when both ends follow the path or neither does, and switch halfway otherwise.",
+    "transform-box": "Boxes: content-box and fill-box are the content box, the others the border box. Svg shapes: fill-box (and content-box) is the bounding box, stroke-box (and border-box) that grown by half the stroke width without miters or caps, view-box the viewport.",
+    "translate": "Applied before rotate, scale and transform. Transitions and keyframes animate it together with transform, rotate and scale as one transform.",
+    "rotate": "Angles, x/y/z and three-number axes. Animates together with transform, translate and scale as one transform.",
+    "scale": "One to three numbers or percentages. Animates together with transform, translate and rotate as one transform.",
+    "backdrop-filter": "CSS filter functions support transitions and keyframes, including identity padding and discrete incompatible lists. Retained backdrop copies stay in paint order and read current source content. SVG filter URL programs and full backdrop-root semantics remain incomplete. See design.md and backdrop-animation-browser.md for coverage.",
+    "grid-template-columns": "No subgrid or masonry.",
+    "grid-template-rows": "No subgrid or masonry.",
+    "background-image": "No image-set(), cross-fade(), element(), color-space interpolation clauses, or gradient-stop animation.",
+    "quotes": "auto uses pinned CLDR 48 language defaults; none and explicit pairs work. Draft match-parent and discrete quotes animation are not implemented.",
+    "counter-reset": "Named and reversed counters, optional exact signed 32-bit integers and math expressions. No counter-property animation. Parent-first inheritance follows the published Lists Level 3 definition.",
+    "counter-increment": "Named integer increments including negatives, with saturation at signed 32-bit limits. No counter-property animation or implicit list-item counter yet.",
+    "counter-set": "Updates the innermost instance or instantiates zero when absent. Style containment scopes descendant mutations. No counter-property animation.",
+    "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
+    "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
+    "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters. Size and inline-size containment size the box as if it had no content in those axes (inline is horizontal, as text is), then lay its content out in that size; contain-intrinsic-size is missing.",
+    "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border-color and corner-radius longhands have independent timing and event names; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
+    "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes, incompatible shadow/filter pairs and layout values that cannot mix (auto, sizing keywords, none, min()/max()/clamp() over percentages), which switch halfway; interpolate-size is not supported. Other unsupported properties remain diagnosed.",
+    "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
+    "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
+    "all": "Resets supported longhands and Ruin additions, excluding direction and custom properties. Origin and layer rollback work per longhand, including variables and importance.",
+    "nav-up": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "nav-right": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "nav-down": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "nav-left": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "-webkit-text-fill-color": "Compatibility Standard name, not an invented alias. Inherited HTML text fill, currentColor, CSS-wide resets, transitions and keyframes; SVG text uses SVG fill.",
+    "-webkit-text-stroke": "Compatibility Standard shorthand with resetting width/color, inheritance, currentColor and CSS-wide keywords. Centered HTML glyph outlines; color interpolates and width animates discretely. SVG text uses SVG stroke.",
+    "-webkit-text-stroke-width": "Nonnegative lengths and thin/medium/thick; computed pixels inherit unchanged. Percentages are invalid. Supports discrete animation in keyframes and allow-discrete transitions.",
+    "-webkit-text-stroke-color": "Inherited HTML outline color; currentColor, CSS-wide resets, transitions and keyframes. Independent of fill and shadows; SVG text uses SVG stroke.",
+    "background-position": "Physical one/two-value positions and three/four-value edge offsets, including relative units and calc/min/max/clamp. Logical position keywords are not supported.",
+    "object-position": "Standard physical one/two/four-value positions with edge offsets. Three-value positions belong only to background-position; logical keywords are not supported.",
+    "appearance": "auto and the compat-auto keywords that mean it, and Ruin's own host(<name>), a look the app draws. none, base-select and the compat-special keywords are not supported.",
+    "accent-color": "Tints checked checkboxes and radio buttons and range sliders' fill and thumb, with check marks in black or white, whichever stands out on it. auto is Ruin's blue."
+  },
+  "additions": [
+    {
+      "kind": "property",
+      "name": "effect",
+      "note": "Composes registered host effects by custom identifier. The host supplies CPU/GPU implementations and parameter schemas.",
+      "evidence": "crates/ruin/src/document/clock.rs"
+    },
+    {
+      "kind": "property",
+      "name": "image-tint",
+      "note": "Multiplies sampled image color by a tint. Applies to supported image drawing, including host textures.",
+      "evidence": "crates/ruin-css/src/style/props/table.rs"
+    },
+    {
+      "kind": "selector",
+      "name": ":hover-by() :active-by() :focus-by() :focus-visible-by() :focus-within-by()",
+      "note": "Per-user interaction selectors; user IDs begin at 1.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "name": ":dragging :drop :drop()",
+      "note": "Host drag/drop states, including :drop(valid) and :drop(active).",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "name": ":nav-blocked :nav-blocked()",
+      "note": "The focused element after an arrow, the d-pad or the stick found nowhere to go; :nav-blocked(up|right|down|left) names the way. Each hit restarts its keyframe animations, for a shake.",
+      "evidence": "crates/ruin/src/document/tests/nav_cues.rs"
+    },
+    {
+      "kind": "value",
+      "name": "text-fit: box",
+      "note": "A Ruin keyword in text-fit's line slot: the whole text is wrapped again at one size, the largest (with grow) or the largest up to its own (with shrink) at which every line fits the width and the lines fit the box's height. CSS's text-fit fits lines to their width only.",
+      "evidence": "crates/ruin/src/document/tests/text_fit.rs"
+    },
+    {
+      "kind": "value",
+      "name": "Typed custom effect inputs",
+      "note": "Custom properties are standard CSS; interpreting --<effect>-<input> as typed, animatable registered-effect parameters is a Ruin extension. The host may also set inputs directly.",
+      "evidence": "crates/ruin/src/document/tests/effect_inputs.rs"
+    }
+  ],
+  "differences": [
+    {
+      "name": "appearance",
+      "note": "Has auto and Ruin's own host(<name>), a look the app draws. none is a warning: a control keeps Ruin's look until the page styles it, property by property.",
+      "evidence": "crates/ruin-css/src/style/props/appearance.rs"
+    },
+    {
+      "name": "Overlay scrollbars",
+      "note": "Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, and scrollbar-gutter is unsupported.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Transition notification API",
+      "note": "Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Five additional browser scenarios cover independent border-color longhands, shorthand precedence, delays and zero duration (40 color samples and 48 events). Corner-radius longhands also have independent timing and names, with another 40 pixel-radius samples and 48 browser notifications. Radius geometry is reduced after combining all sampled corners. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Ruin extension.",
+      "evidence": "docs/transition-events.md"
+    },
+    {
+      "name": "Easing discontinuities and constant curves",
+      "note": "linear() follows the current CSS Easing 2 draft, including a single constant point and the before flag at the first input. Chrome 158 rejects single-point curves and differs at some discontinuous fill boundaries. Its paused exact-start steps(jump-start) sample also differs from the Web Animations active-phase rule. Captured syntax and 453 sampled values record these exceptions; other samples match. CSSOM serialization is not provided.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Native list image markers (under validation)",
+      "note": "Uses CSS Lists draft 1em default image size and U+0020 separator. Chrome 158 uses smaller gradients and a fixed image gap. Ruin aligns outside images to the existing first baseline without growing principal line height; the draft leaves that height interaction undefined. Supported text paint animations apply to markers. Nested generated list-item markers work; layout/font/content animation remains incomplete.",
+      "evidence": "crates/ruin/src/document/tests/data/list-images-browser.md"
+    },
+    {
+      "name": "Generated list-item counters (under validation)",
+      "note": "Nested generated list items increment the shared list-item counter in tree order, following CSS Lists. Chrome 158 implicit pseudo increments and nested marker counter() values differ. Geometry comparisons remain independent of this explicitly recorded text difference.",
+      "evidence": "crates/ruin/src/document/tests/data/nested-lists-browser.md"
+    },
+    {
+      "name": "Cascade layers",
+      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports and @media groups participate. Conditional layer order updates on resize. Container groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
+      "evidence": "crates/ruin-css/src/style/sheet/layers.rs"
+    },
+    {
+      "name": "Font and container units",
+      "note": "ex/ch/cap/ic are measured from the font, except in media queries; ch in upright vertical text is the horizontal advance. Container units read the nearest query container from the last layout; small, large and dynamic viewport variants use the same host viewport.",
+      "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "name": "Writing direction",
+      "note": "direction sets the containing block's paragraph base for Unicode bidi reordering, mirrors boxes and resolves start/end alignment. Physical left/right text alignment stays physical. unicode-bidi, dir=auto, inline bidi markup, direction-aware ellipsis/editing and vertical writing remain incomplete.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Word breaking",
+      "note": "word-break: keep-all currently behaves like normal.",
+      "evidence": "crates/ruin-css/src/style/props/parse.rs"
+    },
+    {
+      "name": "Selector arguments",
+      "note": ":is(), :where(), :not(), and the strict of S filters in :nth-child()/:nth-last-child() accept complex-selector lists, including descendant/child/sibling combinators, with a shared nesting limit of 32. :nth-of-type()/:nth-last-of-type() do not accept of S. Pseudo-elements inside arguments and column combinators remain unsupported; :has() is listed separately. Filter keywords are ASCII-insensitive and pseudo-elements are rejected per Selectors 4; Chrome 158 differs on uppercase OF and of ::before.",
+      "evidence": "crates/ruin-css/src/style/selector/logical.rs"
+    },
+    {
+      "name": "Select and menu type-ahead",
+      "note": "Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization.",
+      "evidence": "crates/ruin/src/document/dropdown/typeahead.rs"
+    },
+    {
+      "name": "List-box range selection",
+      "note": "Mouse/pen range drags use per-user anchors, captured Shift/Ctrl/Command modifiers and edge autoscroll on the host clock. Disabled options/groups and hidden rows are skipped. Clicks commit on release; a drag starts beyond the configured threshold and does not click again on release. Cancellation keeps the last selection. Shared selected values follow input order. These are Ruin gestures and Edited events, not identical native-browser gesture/event timing. Touch keeps tap selection and scrolling.",
+      "evidence": "docs/input.md"
+    },
+    {
+      "name": "Control state",
+      "note": "The host supplies interaction state. :enabled means the disabled attribute is absent, including on non-form elements; it does not use the browser's form-control applicability rules. Validity (:valid, :invalid, :in-range and the rest) is the document's, from the constraints it checks: see those selectors.",
+      "evidence": "crates/ruin-css/src/style/selector.rs"
+    },
+    {
+      "name": "Animation coverage",
+      "note": "Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.",
+      "evidence": "crates/ruin-css/src/style/animation.rs"
+    },
+    {
+      "name": "Resource loading",
+      "note": "Images, fonts, sheets and URLs use the host's resource APIs. There is no browser networking, document navigation, or web origin model behind CSS URLs.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Whitespace modes",
+      "note": "pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
+      "evidence": "crates/ruin-css/src/style/props/parse.rs"
+    },
+    {
+      "name": "Media device environment",
+      "note": "Hosts explicitly report primary/aggregate pointing capabilities; the core defaults to no pointer. C/window/web use output scale for resolution; core defaults 1dppx. OS capability detection is not automatic. Negative resolution queries and infinite follow Media Queries 4; checked Chrome rejects their syntax.",
+      "evidence": "crates/ruin-css/src/style/media/device_tests.rs"
+    },
+    {
+      "name": "Extreme empty counter symbols",
+      "note": "For named symbolic styles with empty symbols at signed 32-bit extremes, Chrome 158 uses decimal fallback. Ruin emits the empty representation in constant work, counting emitted Unicode code points toward its 256-code-point limit. Four captured marker/content strings document the difference.",
+      "evidence": "crates/ruin/src/document/tests/data/named-counters-browser.md"
+    },
+    {
+      "name": "Predefined counter ranges and glyphs",
+      "note": "Chrome 158 extends Armenian, Hebrew and some longhand CJK styles beyond Ruin's published-standard ranges. Ruin uses the standard square string and selects an RTL disclosure glyph; Chrome captures differ. 322 of 5066 captured strings document these cases; the other 4744 match. Five further captures show Chrome keeps built-in aliases/fallbacks pinned while Ruin follows their live standard definition graph.",
+      "evidence": "docs/predefined-counters.md"
+    },
+    {
+      "name": "Registered custom property animation",
+      "note": "Transitions and keyframe animations of @property values restyle each animated element (and what inherits from it) every update instead of running as GPU tracks; nothing restyles once they stop. A length and a percentage switch halfway rather than mixing as calc(). Registered relative lengths resolve after the element's font size, so font-size: var(--x) with --x: 2em uses the parent's font size where browsers detect a cycle. Unregistered custom properties animate with keyframes (switching halfway) but transition only as effect inputs, even with allow-discrete.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Motion paths and transform animations",
+      "note": "While transform transitions or animates on a box on a motion path, the path's move goes before the whole running value (translate, rotate and scale included) where CSS puts it after those three, and the box is painted again each frame instead of moved by a GPU track.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Blend modes",
+      "note": "mix-blend-mode supports all sixteen separable and non-separable modes on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-lighter and plus-darker are missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Color schemes and forced colors",
+      "note": "color-scheme chooses light-dark()'s branch, but the user agent's own colors (canvas, controls, scrollbars) stay light. forced-colors answers queries as the host says, but Ruin never forces colors, and the scripting media feature answers enabled.",
+      "evidence": "docs/design.md"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: a row</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 25.6 seconds. Flexible boxes: who grows, who shrinks, how far, and a row that may wrap. Both rows are laid out live, at
+     the width they have at each moment. */
+  body { background: #bfe9d3; }
+  .stripes { position: absolute; inset: 0 -330px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .22) 0 74px, transparent 74px 148px) 10px 0; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .row { position: relative; margin: 230px auto 0; display: flex; box-sizing: border-box; gap: 12px; padding: 34px 16px 18px; border: 5px dashed var(--cobalt); border-radius: 24px; background: rgba(255, 255, 255, .55); }
+  .one { width: 600px; animation: wide 16.6s linear both; }
+  @keyframes wide { 0%, 21.69% { width: 600px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 31.33%, 55.42% { width: 1040px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 65.06%, 74.7% { width: 540px; animation-timing-function: cubic-bezier(.4, 0, .3, 1) } 81.93%, 100% { width: 430px } }
+
+  .two { width: 1040px; flex-wrap: wrap; animation: wrap 9s linear 16.6s both; }
+  @keyframes wrap { 0%, 15.56% { width: 1040px; animation-timing-function: cubic-bezier(.4, 0, .3, 1) } 31.11%, 60% { width: 810px; animation-timing-function: cubic-bezier(.4, 0, .3, 1) } 75.56%, 100% { width: 570px } }
+
+  .it { position: relative; height: 96px; box-sizing: border-box; flex: 0 1 178px; padding: 0 16px; border: 5px solid var(--ink); border-radius: 20px; text-align: center; font-size: 34px; line-height: 84px; font-weight: 900; letter-spacing: -.03em; }
+  .one .g2 { flex-grow: 2; } .one .g1 { flex-grow: 1; }
+  .two .it { flex-basis: 236px; }
+  .sh { position: absolute; left: 0; right: 0; top: 122px; text-align: center; font-size: 25px; line-height: 1.2; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; animation: pin .4s var(--boing) var(--at) both, gone .2s linear 9.2s forwards; }
+  .no { position: absolute; left: 50%; margin-left: -70px; top: -78px; line-height: 1.2; font-size: 23px; letter-spacing: -.01em; color: var(--ink); animation: pop-in .4s var(--boing) 13.5s both; }
+  /* The hands that pull. */
+  .hl, .hr { position: absolute; top: 72px; width: 62px; height: 62px; } .hl { left: -76px; } .hr { right: -76px; }
+  .hl path, .hr path { fill: var(--mustard); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+  .out { animation: fade-in .2s linear 3.3s both, gone .2s linear 5.4s forwards; } .inw { animation: fade-in .2s linear var(--i) both, gone .2s linear var(--o) forwards; }
+  .shiver { animation: shiver .12s linear 13.4s 14 alternate; } @keyframes shiver { from { translate: -2px 0; } to { translate: 2px 0; } }
+  .code { position: absolute; right: 44px; top: 52px; transform-origin: 100% 0; } .code code { padding: 8px 18px 9px; border-radius: 12px; background: var(--cobalt); color: #fff; font-size: 26px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stripes"></div>
+    <div class="act" style="--in: 0s; --end: 16.4s"><div class="row one"><svg class="hl out" viewBox="0 0 62 62"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg><svg class="hr out" viewBox="0 0 62 62"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg><svg class="hl inw" viewBox="0 0 62 62" style="--i: 9s; --o: 10.9s"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg><svg class="hr inw" viewBox="0 0 62 62" style="--i: 9s; --o: 10.9s"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg><svg class="hl inw" viewBox="0 0 62 62" style="--i: 12.2s; --o: 16.4s"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg><svg class="hr inw" viewBox="0 0 62 62" style="--i: 12.2s; --o: 16.4s"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg>
+      <div class="it g2" style="background: var(--tomato); color: var(--paper)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: 0s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: 0s; --ly: 2px"></i>Play<span class="sh" style="--at: 5.5s">2 shares</span></div><div class="it g1 shiver" style="background: var(--paper); color: var(--ink)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: -1.3s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: -1.3s; --ly: 2px"></i>Settings<span class="sh" style="--at: 6.6s">1 share</span><span class="no word">no narrower!</span></div><div class="it " style="background: var(--cobalt); color: var(--paper)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: -2.1s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: -2.1s; --ly: 2px"></i>Quit<span class="sh" style="--at: 7.7s">no, thank you</span></div></div></div>
+    <div class="act" style="--in: 16.4s; --end: 60s"><div class="row two"><svg class="hl inw" viewBox="0 0 62 62" style="--i: 17.8s; --o: 23.7s"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg><svg class="hr inw" viewBox="0 0 62 62" style="--i: 17.8s; --o: 23.7s"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg>
+      <div class="it " style="background: var(--tomato); color: var(--paper)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: 0s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: 0s; --ly: 2px"></i>Play</div><div class="it " style="background: var(--paper); color: var(--ink)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: -1.3s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: -1.3s; --ly: 2px"></i>Settings</div><div class="it " style="background: var(--cobalt); color: var(--paper)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: -2.1s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: -2.1s; --ly: 2px"></i>Quit</div><div class="it " style="background: var(--mustard); color: var(--ink)"><i class="e" style="left: 50%; margin-left: -31px; top: -22px; --blink: -.7s; --ly: 2px"></i><i class="e" style="left: 50%; margin-left: 3px; top: -22px; --blink: -.7s; --ly: 2px"></i>Load</div></div></div>
+    <div class="code" style="animation: pin .4s var(--boing) 5.6s both, gone .2s linear 9s forwards"><code>flex-grow: 2</code></div><div class="code" style="animation: pin .4s var(--boing) 9.8s both, gone .2s linear 16.2s forwards"><code>flex-shrink: 1</code></div><div class="code" style="animation: pin .4s var(--boing) 17s both, gone .2s linear 60s forwards"><code>flex-wrap: wrap</code></div>
+    <div class="note" style="--at: .5s"><b><i>3</i> A row</b><p>flex: give and take</p></div>
+    <div class="say" style="--at: .7s; --for: 2.5s"><span>In a row, there is give and take.</span></div>
+    <div class="say" style="--at: 3.8s; --for: 5s"><span>If there is room to spare, some ask for more: two shares, or one, or none.</span></div>
+    <div class="say" style="--at: 9.4s; --for: 2.6s"><span>If it is tight, they all give a little.</span></div>
+    <div class="say" style="--at: 12.5s; --for: 3.5s"><span>But nobody gets narrower than their longest word.</span></div>
+    <div class="say" style="--at: 16.8s; --for: 3.8s"><span>Or a row may wrap. Then nobody has to squeeze.</span></div>
+    <div class="say" style="--at: 21.1s; --for: 3.9s"><span>Whoever does not fit starts a new line, just as words do.</span></div>
+    <div class="wipe open" style="background: #bfe9d3"></div>
+    <div class="wipe shut" style="background: #ffd3c4; --at: 25.25s"></div>
+  </div>
+</body>
+</html>

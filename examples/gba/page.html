@@ -1,0 +1,88 @@
+<style>
+  /* Boxes whose text changes have a width and height of their own, so that nothing around them is laid out again. */
+  body { margin: 0; width: 240px; height: 160px; display: flex; flex-direction: column; background: #131c3a; color: #ece6d2;
+    font: 600 12px/16px Inter; font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center; height: 20px; padding: 0 8px;
+    background: #090e20; flex-shrink: 0 }
+  .title { display: flex; align-items: center; gap: 6px }
+  .name { font: 700 13px/16px Inter; color: #ffd27a }
+  .lantern { display: flex; flex-direction: column; align-items: center; width: 8px }
+  .cap { width: 4px; height: 2px; background: #b98a3a }
+  .glass { display: flex; align-items: center; justify-content: center; width: 8px; height: 10px; border-radius: 3px;
+    background: #f0a430 }
+  .flame { width: 4px; height: 6px; border-radius: 2px; background: #fff3c4 }
+  .small { font: 600 10px/12px Inter; color: #93a0cc }
+  .list { display: flex; flex-direction: column; flex-grow: 1; gap: 1px; padding: 8px 12px 6px 6px; overflow-y: scroll;
+    scrollbar-width: none }
+  .head { flex-shrink: 0; margin: 7px 8px 1px 8px; font: 600 10px/12px Inter; color: #6fc3d8 }
+  .row { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; height: 20px;
+    padding: 0 8px; border-radius: 6px }
+  .row:focus { background: #f5b544; color: #231500; outline: none }
+  /* 8 pixels down, and 48 high: the screen's memory is in squares of 8, so this is the fewest to draw. */
+  .big { justify-content: flex-start; gap: 10px; height: 48px; padding: 0 5px; background: #1f2c58 }
+  .about { display: flex; flex-direction: column; gap: 1px }
+  .chapter { font: 700 13px/16px Inter }
+  .big:focus .small { color: #5a3a00 }
+  .done { display: flex; align-items: center; width: 104px; height: 6px; margin: 3px 0 0 0; border-radius: 3px; background: #131c3a }
+  .done div { width: 66px; height: 6px; border-radius: 3px; background: #6fc3d8 }
+  .row:focus .done { background: #c98a22 }
+  .row:focus .done div { background: #231500 }
+  .scene { display: flex; flex-direction: column; width: 48px; height: 42px; background: #3a4c92 }
+  .moon { flex-shrink: 0; width: 9px; height: 9px; margin: 4px 0 0 32px; border-radius: 5px; background: #f7edc2 }
+  .lamp { flex-shrink: 0; width: 6px; height: 5px; margin: -6px 0 0 10px; border-radius: 2px; background: #ffc74f }
+  .tower { flex-shrink: 0; width: 8px; height: 6px; margin: 0 0 0 9px; background: #e8dfd0 }
+  .band { background: #c8503c }
+  .hill { flex-shrink: 0; width: 26px; height: 8px; border-radius: 4px; background: #1d2747 }
+  .sea { flex-shrink: 0; height: 8px; margin: -4px 0 0 0; background: #2b7f96 }
+  .glint { width: 12px; height: 1px; margin: 3px 0 0 30px; background: #f7edc2 }
+  .count { padding: 0 6px; border-radius: 6px; font: 600 10px/12px Inter; background: #2c3c74; color: #ece6d2 }
+  .value { display: flex; align-items: center; justify-content: space-between; width: 68px; height: 16px; flex-shrink: 0 }
+  .level { display: flex; justify-content: center; width: 48px; height: 16px; flex-shrink: 0 }
+  .pips { display: flex; align-items: center; gap: 2px }
+  .pip { width: 6px; height: 10px; border-radius: 2px; background: #2c3c74 }
+  .full { background: #6fc3d8 }
+  .row:focus .pip { background: #c98a22 }
+  .row:focus .full { background: #231500 }
+  .switch { display: flex; align-items: center; justify-content: flex-start; width: 20px; height: 12px;
+    flex-shrink: 0; border-radius: 6px; padding: 0 2px; background: #2c3c74 }
+  .knob { width: 8px; height: 8px; border-radius: 4px; background: #93a0cc }
+  .on { justify-content: flex-end; background: #6fc3d8 }
+  .on .knob { background: #131c3a }
+  .row:focus .switch { background: #c98a22 }
+  .row:focus .knob { background: #f8dca4 }
+  .row:focus .on { background: #231500 }
+  .foot { display: flex; justify-content: space-between; align-items: center; height: 15px; padding: 0 8px; flex-shrink: 0;
+    background: #090e20 }
+  .hint { display: flex; align-items: center; gap: 5px; width: 120px; height: 13px; flex-shrink: 0; font: 600 10px/13px Inter }
+  .says { width: 100px; height: 13px; flex-shrink: 0 }
+  .rate { display: flex; justify-content: flex-end; width: 80px; height: 13px; flex-shrink: 0 }
+  .rate .small { line-height: 13px }
+  /* An odd size, as the letter is 7 pixels each way, and drawn on whole ones: an even one can't have it in the middle. */
+  .key { display: flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 6px;
+    background: #f5b544; color: #231500; font: 600 10px/13px Inter }
+</style>
+<body>
+  <div class="top">
+    <div class="title"><div class="lantern"><div class="cap"></div><div class="glass"><div class="flame"></div></div></div><div class="name">Lantern Bay</div></div>
+    <div class="small">Saved 2 min ago</div>
+  </div>
+  <div class="list" id="list">
+    <div class="row big" tabindex="0" id="continue">
+      <div class="scene"><div class="moon"></div><div class="lamp"></div><div class="tower"></div><div class="tower band"></div><div class="tower"></div><div class="hill"></div><div class="sea"><div class="glint"></div></div></div>
+      <div class="about"><div class="chapter">Continue</div><div class="small">Chapter 3 · The Salt Road</div><div class="done"><div></div></div></div>
+    </div>
+    <div class="row" tabindex="0" id="new"><div>New game</div></div>
+    <div class="row" tabindex="0" id="load"><div>Load a save</div><div class="count">4</div></div>
+    <div class="head">GAME</div>
+    <div class="row" tabindex="0" id="difficulty"><div>Difficulty</div><div class="value"><div>‹</div><div class="level" id="level" data-also="Easy Normal Hard">Normal</div><div>›</div></div></div>
+    <div class="row" tabindex="0" id="tips"><div>Show tips</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="row" tabindex="0" id="shake"><div>Screen shake</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="head">SOUND</div>
+    <div class="row" tabindex="0" id="music"><div>Music</div><div class="pips"><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div></div></div>
+    <div class="row" tabindex="0" id="effects"><div>Effects</div><div class="pips"><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div><div class='pip' data-alt='pip full'></div></div></div>
+    <div class="head">MORE</div>
+    <div class="row" tabindex="0" id="subtitles"><div>Subtitles</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="row" tabindex="0" id="credits"><div>Credits</div></div>
+  </div>
+  <div class="foot"><div class="hint"><div class="key">A</div><div class="says" id="hint" data-also="Continue Start Open Change Turn on or off">Continue</div></div><div class="rate"><div class="small" id="right_side" data-also="0123456789. ms">Select: speed</div></div></div>
+</body>

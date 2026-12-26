@@ -1,0 +1,1 @@
+A later animation of a property no longer hides an earlier one while it waits out its delay, or once it is over: of several animations of one property, the last with an effect at the time is drawn, as in browsers.

@@ -1,0 +1,15 @@
+# Buttons press, fields take typing, Tab moves the focus.
+wait 0.4
+move #undo 0.5
+wait 0.3
+move #share 0.3
+wait 0.2
+click #save 0.4
+wait 0.3
+click #name 0.6
+type "Ada Lovelace" 0.06
+key Tab
+type "ada@example.com" 0.05
+wait 0.4
+move #more 0.5
+wait 0.6

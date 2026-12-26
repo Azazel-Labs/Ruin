@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Ruin's C# bindings, tested against the library: `dotnet run` in this folder (or with its path as the project).
+       It builds ruin_capi with `cargo build` of ruin-capi first (`-p:SkipCargo=true` skips that), and loads it from
+       the cargo target directory's debug folder, or from the path in RUIN_CAPI_LIB. No packages: it's a console
+       program that exits nonzero when a check fails. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>12.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../../../'))</RepoRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ruin.csproj" />
+  </ItemGroup>
+  <Target Name="BuildRuinCapi" BeforeTargets="Build" Condition="'$(SkipCargo)' != 'true'">
+    <Exec Command="cargo build -p ruin-capi" WorkingDirectory="$(RepoRoot)" />
+  </Target>
+</Project>

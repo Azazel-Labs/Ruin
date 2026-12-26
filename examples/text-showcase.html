@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Everything text can do</title>
+<!-- A wall of posters, set in the built-in font and two of Kenney's (fonts/README.md). What each shows is named in its corner: glows, outlines,
+     extrusion, gradients, weights that move, letters on a path, text in perspective, lines fitted to their box,
+     labels centered by their ink, OpenType features, vertical and right-to-left text, ruby, columns, and more.
+     Every tile is a size container, so its type scales with it. -->
+<style>
+@property --w { syntax: '<integer>'; inherits: true; initial-value: 4 }
+@property --turn { syntax: '<angle>'; inherits: true; initial-value: 0deg }
+@property --score { syntax: '<integer>'; inherits: true; initial-value: 0 }
+
+@font-face { font-family: blocks; src: url(fonts/kenney-blocks.woff2) }
+@font-face { font-family: space; src: url(fonts/kenney-space.ttf) }
+
+* { box-sizing: border-box }
+html { background: #0b0b0d }
+body { margin: 0; padding: 10px; font-family: inter, sans-serif; color: #f4efe6 }
+.wall { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 10px }
+.tile { position: relative; grid-column: span var(--c); grid-row: span var(--r); overflow: hidden; border-radius: 6px;
+  container-type: inline-size; user-select: none }
+.fill { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center }
+.how { position: absolute; left: 14px; right: 14px; bottom: 11px; font-size: 11px; line-height: 1.3; font-weight: 500;
+  opacity: 0.72 }
+.tile span { white-space: pre }
+
+/* Lines fitted to the poster's width, while the weight of every letter moves: they still end on the edge. */
+.poster { --c: 7; --r: 6; background: #f1e9da; color: #16130f }
+.poster p { position: absolute; left: 22px; right: 22px; top: 12px; margin: 0; font-size: 60px; line-height: 0.84;
+  letter-spacing: -0.045em; text-fit: grow per-line-all }
+.poster span { font-weight: calc(var(--w) * 50); animation: breathe 5s ease-in-out infinite alternate;
+  animation-delay: calc(sibling-index() * -0.37s) }
+.poster .hot { color: #e8391d }
+@keyframes breathe { from { --w: 3 } to { --w: 18 } }
+
+/* A sign: one white-hot tube, and shadows of growing blur around it. Its reflection is the same sign, turned over,
+   blurred and faded out by a mask. */
+.neon { --c: 5; --r: 3; background: radial-gradient(ellipse 80% 70% at 50% 38%, #3a0f3f, #12071b 75%) }
+.sign { font-size: 15.5cqi; font-weight: 300; line-height: 1; letter-spacing: 0.01em; color: #fff3fb; white-space: nowrap;
+  text-shadow: 0 0 2px #fff, 0 0 8px #ff5fc4, 0 0 20px #ff2fae, 0 0 44px #ff0f9c, 0 0 90px #c400ff }
+.sign b { font-weight: 300; color: #effdff; animation: flicker 6s linear infinite;
+  text-shadow: 0 0 2px #fff, 0 0 8px #56e6ff, 0 0 20px #18c8ff, 0 0 44px #0094ff, 0 0 90px #0048ff }
+.floor { scale: 1 -1; filter: blur(3px); opacity: 0.4; margin-top: -2cqi; mask-image: linear-gradient(transparent 25%, #000) }
+@keyframes flicker {
+  0%, 41%, 44%, 47%, 100% { text-shadow: 0 0 2px #fff, 0 0 8px #56e6ff, 0 0 20px #18c8ff, 0 0 44px #0094ff, 0 0 90px #0048ff }
+  42%, 46% { text-shadow: 0 0 0 #9ab, 0 0 2px #245, 0 0 4px #123, 0 0 6px #012, 0 0 8px #001 }
+}
+
+/* The same letter in the middle of three discs: by its line box, by the capitals' height, and by its own ink. */
+.ink { --c: 5; --r: 3; background: #2438e0; color: #fff }
+.discs { flex-direction: row; gap: 5cqi; padding-bottom: 22px }
+.disc { position: relative; width: 25cqi; height: 25cqi; border-radius: 50%; background: #fff; color: #10131f;
+  display: flex; align-items: center; justify-content: center; font-size: 21cqi; font-weight: 700 }
+.disc::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: linear-gradient(#ff3b2f, #ff3b2f) center / 100% 1px no-repeat, linear-gradient(#ff3b2f, #ff3b2f) center / 1px 100% no-repeat }
+.disc.cap { text-box: trim-both cap alphabetic }
+.disc.drawn { text-box: ink; background: #ffd83d }
+.discs p { margin: 9px 0 0; text-align: center; font-size: 12px; font-weight: 600 }
+
+/* Outlines: a thick stroke under the fill, and a hard shadow behind it. */
+.pow { --c: 4; --r: 4; background: repeating-conic-gradient(from 3deg at 50% 46%, #ffd21f 0 10deg, #ffb600 10deg 20deg); color: #16130f }
+.pow .word { font-size: 31cqi; font-weight: 900; font-style: italic; line-height: 1; letter-spacing: -0.02em; rotate: -9deg;
+  color: #fff; -webkit-text-stroke: 4.6cqi #16130f; paint-order: stroke; animation: punch 1.6s cubic-bezier(.2, 1.8, .4, 1) infinite alternate }
+.pow .word i:nth-child(1) { color: #ff3b2f } .pow .word i:nth-child(2) { color: #fff } .pow .word i:nth-child(3) { color: #27b4ff }
+.pow .word i:nth-child(4) { color: #ff3b2f }
+.pow .hollow { font-size: 11cqi; font-weight: 900; line-height: 1; letter-spacing: 0.04em; rotate: -9deg; color: transparent;
+  -webkit-text-stroke: 1.5px #16130f }
+@keyframes punch { from { scale: 0.93 } to { scale: 1.05 } }
+
+/* Letters on a circle: each rides the same path, a step behind the one before. */
+.ring { --c: 4; --r: 4; background: #0e5f4b; color: #d8ffe9 }
+.track { position: absolute; left: 50%; top: 47%; width: 74cqi; height: 74cqi; margin: -37cqi 0 0 -37cqi }
+.track span { position: absolute; left: 0; top: 0; font-size: 7.4cqi; line-height: 1; font-weight: 800; offset-path: circle(41% at 50% 50%);
+  animation: ride 24s linear infinite; animation-delay: calc(sibling-index() * -0.75s) }
+.track .in { offset-path: circle(28% at 50% 50%); font-size: 4.8cqi; font-weight: 600; color: #7fe0b6; animation-duration: 16.8s;
+  animation-direction: reverse; animation-delay: calc((sibling-index() - 52) * 0.8s) }
+.hub { position: absolute; left: 0; right: 0; top: 47%; translate: 0 -50%; text-align: center; font-size: 22cqi; font-weight: 900;
+  line-height: 1; text-box: ink }
+@keyframes ride { from { offset-distance: 0% } to { offset-distance: 100% } }
+
+/* One variable font, every weight. */
+.weights { --c: 4; --r: 4; background: #ff5a36; color: #1c0a05; padding: 16px 18px }
+.weights div:not(.how) { font-size: 12.2cqi; line-height: 0.93; letter-spacing: -0.03em; white-space: nowrap }
+.weights em { font-weight: inherit }
+
+/* What the font holds and rarely shows: each left as typed, each right with a feature on. */
+.features { --c: 7; --r: 4; background: #17181d }
+.pairs { position: absolute; inset: 20px 22px 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 5cqi;
+  align-content: space-between }
+.pair { display: grid; grid-template-columns: 1fr 1.05fr; align-items: baseline; font-size: 3.65cqi; font-weight: 600; line-height: 1.1;
+  white-space: nowrap }
+.pair > :first-child { color: #6d7180 }
+.pair > :nth-child(2) { color: #fff }
+.pair small { grid-column: 1 / 3; font-size: 11px; font-weight: 500; color: #8f94a6; line-height: 1.5 }
+.off { font-variant-ligatures: none; font-feature-settings: "calt" off }
+.squared { font-feature-settings: "ss06"; color: #ffd83d }
+.circled { font-feature-settings: "ss05"; color: #56e6ff }
+.arrows { color: #7dff9c }
+.fractions { font-variant-numeric: diagonal-fractions }
+.slashed { font-variant-numeric: slashed-zero tabular-nums }
+.shapes { font-feature-settings: "cv11", "cv10", "cv05", "cv01", "cv02", "cv03", "cv04", "cv09" }
+.capitals { font-feature-settings: "case" }
+.super { font-variant-position: super }
+.sub { font-variant-position: sub }
+
+/* A web font, and a registered integer counted up and read by a counter. */
+.score { --c: 5; --r: 2; background: #e9ff4a; color: #101204 }
+.digits { counter-reset: score var(--score); animation: count 7s cubic-bezier(.15, .7, .2, 1) infinite alternate; font-family: blocks, inter;
+  font-size: 21cqi; line-height: 1; text-box: ink; margin-bottom: 14px }
+.digits::before { content: counter(score) }
+@keyframes count { from { --score: 100000 } to { --score: 987654 } }
+
+/* Depth from nothing but shadows. */
+.deep { --c: 5; --r: 2; background: #ffb3cf }
+.deep div:first-child { font-size: 18cqi; font-weight: 900; line-height: 1; letter-spacing: 0.01em; color: #fff; margin: -16px 12px 0 0;
+  text-shadow: 1px 1px 0 #ff5c93, 2px 2px 0 #fa4f88, 3px 3px 0 #f0437d, 4px 4px 0 #e23872, 5px 5px 0 #d22e67, 6px 6px 0 #c0255b,
+    7px 7px 0 #ad1d50, 8px 8px 0 #981645, 9px 9px 0 #83103a, 10px 10px 0 #6e0b30, 18px 20px 18px #6e0b3099 }
+
+/* Columns, justified lines with soft hyphens, a drop cap they flow around, a balanced headline. */
+.news { --c: 6; --r: 5; background: #efe8d8; color: #1b1712; padding: 16px 20px }
+.news .mast { display: flex; justify-content: space-between; border-block: 1px solid #1b1712; padding: 4px 0; font-size: 11px; font-weight: 600 }
+.news h2 { margin: 12px 0 10px; font-size: 6.4cqi; line-height: 1.02; letter-spacing: -0.035em; font-weight: 850; text-wrap: balance }
+.news .story { columns: 3; column-gap: 18px; column-rule: 1px solid #1b171244; font-size: 14.5px; line-height: 1.42; text-align: justify }
+.news p { margin: 0; text-indent: 1em }
+.news p:first-child { text-indent: 0 }
+.news .cap { float: left; font-size: 59px; font-weight: 900; line-height: 0.8; margin: 3px 7px 0 0; color: #c22a14; text-box: trim-both cap alphabetic }
+.news .teaser { position: absolute; left: 20px; right: 20px; bottom: 30px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #1b1712; padding-top: 6px }
+
+/* A page laid back in perspective, its glyphs drawn sharp at every depth. */
+.crawl { --c: 4; --r: 5; background: radial-gradient(ellipse at 50% 100%, #1b1f3d, #05060d 70%); perspective: 300px; perspective-origin: 50% 30% }
+.crawl .plane { position: absolute; left: 6cqi; right: 6cqi; top: 0; height: 100%; transform-origin: 50% 100%; transform: rotateX(48deg) }
+.crawl p { margin: 0; font-size: 7cqi; line-height: 1.28; font-weight: 700; color: #ffd23d; text-align: justify; animation: crawl 26s linear infinite }
+.crawl .far { position: absolute; inset: 0; background: linear-gradient(#05060d 12%, #05060d00 45%, #05060d00 84%, #05060d 93%) }
+@keyframes crawl { from { transform: translateY(46%) } to { transform: translateY(-105%) } }
+
+/* Down the page: letters stood up, two digits in one cell, and a line turned on its side. */
+.market { --c: 2; --r: 5; background: linear-gradient(#d7263d, #8c1030); color: #fff1d0 }
+.market .fill { flex-direction: row; gap: 6cqi; padding-bottom: 34px }
+.market .upright { writing-mode: vertical-rl; text-orientation: upright; font-size: 16cqi; line-height: 1; font-weight: 900; letter-spacing: 0.22em }
+.market .upright b { text-combine-upright: all; color: #ffd23d; letter-spacing: 0 }
+.market .side { writing-mode: sideways-lr; font-size: 8.4cqi; font-weight: 600; letter-spacing: 0.02em }
+
+/* Lines under, over and through, that step around the letters. */
+.lines { --c: 5; --r: 3; background: #c9d8ff; color: #10183a; padding: 16px 20px }
+.lines .set { font-size: 8.4cqi; font-weight: 750; line-height: 1.38; letter-spacing: -0.02em }
+.lines .a { text-decoration: underline #ff3b2f 0.14em; text-underline-offset: 0.06em }
+.lines .b { text-decoration: underline wavy #e0218a 0.07em }
+.lines .c { text-decoration: line-through #2438e0 0.16em }
+.lines .d { text-decoration: underline dotted #0b8f5a 0.12em; text-underline-offset: 0.12em }
+.lines .e { text-decoration: underline double #2438e0 0.05em; text-underline-offset: 0.1em }
+.lines .f { text-decoration: overline dashed #ff7a00 0.08em }
+
+/* Right-to-left scripts, joined and reordered, with a turning gradient seen only through the glyphs. */
+.scripts { --c: 4; --r: 3; background: #101014 }
+.scripts .fill { gap: 1.5cqi; padding-bottom: 26px; font-weight: 700; line-height: 1.25 }
+.scripts .big { font-size: 15.5cqi; background: conic-gradient(from var(--turn), #ff5f6d, #ffd83d, #7dff9c, #56e6ff, #b98cff, #ff5f6d);
+  background-clip: text; color: transparent; animation: turn 9s linear infinite }
+.scripts .mixed { font-size: 5cqi; font-weight: 500; color: #b9bccb }
+@keyframes turn { to { --turn: 360deg } }
+
+/* Notes over words, and marks over characters. */
+.marks { --c: 3; --r: 3; background: #5b2be0; color: #fff }
+.marks .fill { gap: 5cqi; padding: 0 0 26px; font-weight: 700; font-size: 10.4cqi; line-height: 1.35 }
+.marks ruby { ruby-align: center }
+.marks rt { color: #ffd83d; font-weight: 600 }
+.marks .dots { text-emphasis: filled dot #7dff9c }
+.marks .stars { text-emphasis: "★" #ff9ad5 }
+
+/* Outlines drawn on by their dashes, then the fill rising inside them. */
+.draw { --c: 4; --r: 3; background: #06302b }
+.draw svg { width: 100%; height: 88% }
+.draw text { font-family: space, inter; font-size: 66px; text-anchor: middle }
+.draw .pen { fill: none; stroke: #7dffcf; stroke-width: 1.6; stroke-dasharray: 330; animation: pen 6s ease-in-out infinite alternate }
+.draw .water { fill: url(#water) }
+.draw .level { animation: level 6s ease-in-out infinite alternate }
+@keyframes pen { from { stroke-dashoffset: 330 } 60%, to { stroke-dashoffset: 0 } }
+@keyframes level { from, 45% { transform: translateY(80px) } to { transform: translateY(0) } }
+
+/* Mixed with whatever passes behind. */
+.blend { --c: 4; --r: 3; background: #f4efe6 }
+.blend .ball { position: absolute; left: 50%; top: 50%; width: 46cqi; height: 46cqi; margin: -23cqi; border-radius: 50%; background: #ff3b2f;
+  animation: roll 7s ease-in-out infinite alternate }
+.blend .word { font-size: 19cqi; font-weight: 900; line-height: 0.86; letter-spacing: -0.05em; text-align: center; color: #fff; mix-blend-mode: difference }
+.blend .how { color: #16130f }
+@keyframes roll { from { translate: -32cqi 0 } to { translate: 32cqi 0 } }
+
+/* The same words twice more in two colors, each knocked out of place. */
+.glitch { --c: 4; --r: 3; background: #050507 }
+.glitch .word { position: relative; font-family: space, inter; font-size: 13.5cqi; line-height: 1.55; white-space: pre; isolation: isolate; color: #1cff6b }
+.glitch .word i { position: absolute; left: 0; top: 0; font-style: normal; mix-blend-mode: screen; animation: knock 2.4s steps(1) infinite }
+.glitch .r { color: #ff1048 }
+.glitch .b { color: #2a5bff; animation-direction: reverse }
+@keyframes knock {
+  0% { transform: translate(3px, 0) } 12% { transform: translate(-5px, 2px) } 18% { transform: translate(9px, -3px) skewX(-14deg) }
+  22% { transform: translate(-2px, 1px) } 61% { transform: translate(4px, -1px) } 66% { transform: translate(-12px, 2px) skewX(20deg) }
+  70% { transform: translate(2px, 0) }
+}
+
+/* A field, in the page's loudest type. */
+.type { --c: 12; --r: 2; background: linear-gradient(100deg, #ff3b2f, #ff2f92 45%, #7a2bff) }
+.type input { position: absolute; left: 14px; top: 10px; width: calc(100% - 28px); height: 112px; padding: 0 10px; border: none; outline: none; background: transparent;
+  font: italic 900 74px inter; letter-spacing: -0.03em; color: #fff; caret-color: #ffe94a; user-select: text;
+  text-shadow: 3px 3px 0 #0006, 0 0 34px #ffffff80 }
+
+@media (max-width: 900px) {
+  .poster, .features, .news, .lines, .type { --c: 12 }
+  .neon, .ink, .score, .deep, .pow, .ring, .draw, .glitch { --c: 6 }
+  .weights, .scripts, .blend { --c: 6 } .marks { --c: 6 } .crawl { --c: 8 } .market { --c: 4 }
+}
+@media (max-width: 560px) {
+  .tile { --c: 12 }
+  .poster { --r: 4 }
+  .crawl { --c: 8 } .market { --c: 4 }
+  .pairs { grid-template-columns: minmax(0, 1fr) } .features { --r: 7 } .pair { font-size: 7.4cqi }
+  .news { --r: 7 } .news .story { columns: 2 } .news h2 { font-size: 8.4cqi }
+  .type input { font-size: 32px }
+}
+@media (prefers-reduced-motion: reduce) { .tile * { animation: none } }
+</style>
+</head>
+<body>
+<div class="wall">
+
+  <div class="tile poster">
+    <p><span>E</span><span>V</span><span>E</span><span>R</span><span>Y</span><br><span>L</span><span>E</span><span>T</span><span>T</span><span>E</span><span>R</span><br><span class="hot">I</span><span class="hot">S</span><span class="hot"> </span><span class="hot">A</span><span class="hot">L</span><span class="hot">I</span><span class="hot">V</span><span class="hot">E</span></p>
+    <div class="how">Weight animated letter by letter, and every line still fits its edges: text-fit: grow per-line-all</div>
+  </div>
+
+  <div class="tile neon">
+    <div class="fill"><div class="sign">open <b>late</b></div><div class="sign floor">open <b>late</b></div></div>
+    <div class="how">Glow: five animated text-shadows. Reflection: blur and mask-image</div>
+  </div>
+
+  <div class="tile ink">
+    <div class="fill discs">
+      <div><div class="disc">g</div><p>line box</p></div>
+      <div><div class="disc cap">g</div><p>text-box: cap</p></div>
+      <div><div class="disc drawn">g</div><p>text-box: ink</p></div>
+    </div>
+    <div class="how">Centered by the ink that's actually drawn</div>
+  </div>
+
+  <div class="tile pow">
+    <div class="fill"><div class="word"><i>P</i><i>O</i><i>W</i><i>!</i></div><div class="hollow">OUTLINED</div></div>
+    <div class="how">-webkit-text-stroke, with paint-order: stroke</div>
+  </div>
+
+  <div class="tile ring">
+    <div class="track"><span>E</span><span>V</span><span>E</span><span>R</span><span>Y</span><span> </span><span>L</span><span>E</span><span>T</span><span>T</span><span>E</span><span>R</span><span> </span><span>T</span><span>A</span><span>K</span><span>E</span><span>S</span><span> </span><span>T</span><span>H</span><span>E</span><span> </span><span>C</span><span>U</span><span>R</span><span>V</span><span>E</span><span> </span><span>★</span><span> </span><span class="in">a</span><span class="in">n</span><span class="in">d</span><span class="in"> </span><span class="in">r</span><span class="in">o</span><span class="in">u</span><span class="in">n</span><span class="in">d</span><span class="in"> </span><span class="in">a</span><span class="in">n</span><span class="in">d</span><span class="in"> </span><span class="in">r</span><span class="in">o</span><span class="in">u</span><span class="in">n</span><span class="in">d</span><span class="in"> </span><span class="in">•</span></div>
+    <div class="hub">↻</div>
+    <div class="how">Each letter on an offset-path</div>
+  </div>
+
+  <div class="tile weights">
+    <div style="font-weight:100">Featherweight</div><div style="font-weight:200">Featherweight</div>
+    <div style="font-weight:300">Lightweight</div><div style="font-weight:400">Welterweight</div>
+    <div style="font-weight:500">Middleweight</div><div style="font-weight:700">Cruiser</div>
+    <div style="font-weight:900">Heavy</div>
+    <div class="how">One variable font, 100 to 900</div>
+  </div>
+
+  <div class="tile features">
+    <div class="pairs">
+      <div class="pair"><span>RUIN</span><span class="squared">RUIN</span><small>"ss06"</small></div>
+      <div class="pair"><span>START</span><span class="circled">START</span><small>"ss05"</small></div>
+      <div class="pair"><span class="off">--> &lt;-> =></span><span class="arrows">--> &lt;-> =></span><small>contextual ligatures</small></div>
+      <div class="pair"><span>2 7/16</span><span class="fractions">2 7/16</span><small>diagonal-fractions</small></div>
+      <div class="pair"><span>aGl1 3469</span><span class="shapes">aGl1 3469</span><small>eight character variants</small></div>
+      <div class="pair"><span>1080:O0</span><span class="slashed">1080:O0</span><small>slashed-zero tabular-nums</small></div>
+      <div class="pair"><span>(A-B) @C</span><span class="capitals">(A-B) @C</span><small>"case"</small></div>
+      <div class="pair"><span>H2O, mc2</span><span>H<span class="sub">2</span>O, mc<span class="super">2</span></span><small>font-variant-position</small></div>
+    </div>
+    <div class="how">OpenType features: the same characters, typed the same</div>
+  </div>
+
+  <div class="tile score">
+    <div class="fill"><div class="digits"></div></div>
+    <div class="how">A web font from @font-face, and a counter animated with @property</div>
+  </div>
+
+  <div class="tile deep">
+    <div class="fill"><div>EXTRUDE</div></div>
+    <div class="how" style="color:#5a0a2a">Eleven text-shadows</div>
+  </div>
+
+  <div class="tile news">
+    <div class="mast"><span>The Daily Glyph</span><span>Late edition</span><span>2 coins</span></div>
+    <h2>Dragon apologizes, says the village looked flammable already</h2>
+    <div class="story">
+      <p><span class="cap">W</span>itnesses describe a brief, regret&shy;table sneeze. The dragon, who asked to be called Mar&shy;garet, has offered to rebuild the bakery her&shy;self and to stay up&shy;wind of the hay.</p>
+      <p>The mayor called the gesture “warm”. Insur&shy;ance adjust&shy;ers were less for&shy;giving, noting that the policy excludes acts of wyrm.</p>
+      <p>Bread will be served well done until further notice. Residents are asked to keep thatch damp and compli&shy;ments sincere.</p>
+    </div>
+    <div class="teaser">Inside: Wizard loses tower in card game, insists it was load-bearing anyway, demands a rematch by moonlight</div>
+    <div class="how">Columns, a drop cap, soft hyphens, balanced lines</div>
+  </div>
+
+  <div class="tile crawl">
+    <div class="plane"><p>It is a time of small fonts. Brave designers, squinting at their screens, have asked for one thing: letters that stay sharp however far away they go. Ruin draws each one from its distance field, so this paragraph can fall into the horizon and never turn to mush. Nobody asked for the paragraph to fall into the horizon. It does so anyway.</p></div>
+    <div class="far"></div>
+    <div class="how">rotateX in perspective</div>
+  </div>
+
+  <div class="tile market">
+    <div class="fill"><div class="side">open every day but the last one</div><div class="upright">MARKET<b>24</b>H</div></div>
+    <div class="how">writing-mode</div>
+  </div>
+
+  <div class="tile lines">
+    <div class="set"><div><span class="a">Jumpy glyphs</span> <span class="c">mistakes</span></div>
+    <div><span class="b">mispeled</span> <span class="d">maybe</span></div>
+    <div><span class="e">Sign twice</span> <span class="f">overline</span></div></div>
+    <div class="how">text-decoration: styles, thickness, offset, and gaps where letters cross</div>
+  </div>
+
+  <div class="tile scripts">
+    <div class="fill"><div class="big" dir="rtl">مرحبا بالعالم</div><div class="big" dir="rtl">שלום עולם</div><div class="mixed">Level 7, المستوى ٧, שלב 7, επίπεδο 7</div></div>
+    <div class="how">Bidirectional text, background-clip: text</div>
+  </div>
+
+  <div class="tile marks">
+    <div class="fill">
+      <div><ruby>Ember<rt>+12 fire</rt></ruby> <ruby>Blade<rt>two-handed</rt></ruby></div>
+      <div class="dots">do not wake it</div>
+      <div class="stars">legendary</div>
+    </div>
+    <div class="how">Ruby, text-emphasis</div>
+  </div>
+
+  <div class="tile draw">
+    <svg viewBox="0 0 320 150">
+      <defs>
+        <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffcf"/><stop offset="1" stop-color="#0fa3b1"/></linearGradient>
+        <clipPath id="tide"><rect class="level" x="0" y="36" width="320" height="110"/></clipPath>
+      </defs>
+      <g clip-path="url(#tide)"><text class="water" x="160" y="110">Rise</text></g>
+      <text class="pen" x="160" y="110">Rise</text>
+    </svg>
+    <div class="how">SVG text: dashes, a gradient, a clip path</div>
+  </div>
+
+  <div class="tile blend">
+    <div class="ball"></div>
+    <div class="fill word"><div>OPPO<br>SITES</div></div>
+    <div class="how">mix-blend-mode: difference</div>
+  </div>
+
+  <div class="tile glitch">
+    <div class="fill"><div class="word">SIGNAL<br>LOST<i class="r">SIGNAL<br>LOST</i><i class="b">SIGNAL<br>LOST</i></div></div>
+    <div class="how">Three colors, screened together</div>
+  </div>
+
+  <div class="tile type">
+    <input value="Type something loud" aria-label="Type something loud" maxlength="40">
+    <div class="how">A text field takes all of it too: click and type</div>
+  </div>
+
+</div>
+</body>
+</html>

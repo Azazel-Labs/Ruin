@@ -1,0 +1,15 @@
+# A season leaderboard re-sorted by kills, win rate, time played and score: each row's `top` follows its place in
+# the picked sort and transitions, so the rows slide past each other while the ranks and medals stay put.
+wait 1.0
+move #kills 0.6
+wait 0.2
+click
+wait 1.6
+click #wins 0.5
+wait 1.6
+click #time 0.6
+wait 1.6
+click #score 0.6
+wait 1.4
+leave
+wait 0.3

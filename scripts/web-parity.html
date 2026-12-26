@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- Draws the playground's samples with the web build, as the playground does, and compares each with the native
+     render scripts/web-parity.mjs made of it. That script copies this page beside the exported playground and
+     drives it; it isn't served by the playground itself. -->
+<meta charset="utf-8">
+<title>Ruin web parity</title>
+<body style="margin: 0">
+<script type="module">
+import init, { playground } from "./ruin_web.js";
+
+const index = await (await fetch("index.html")).text();
+const samples = JSON.parse(index.match(/const SAMPLES = (.*);\n/)[1]);
+await init();
+const canvas = document.createElement("canvas");
+const overlay = document.createElement("canvas");
+document.body.append(canvas);
+const ruin = await playground(canvas, overlay);
+// The fallback fonts the playground's host gives every page (see ruin_host.js).
+for (const font of ["fonts/NotoSansArabic.ttf", "fonts/NotoSansHebrew.ttf"]) {
+  ruin.add_fallback_font(new Uint8Array(await (await fetch(font)).arrayBuffer()));
+}
+const field = (f) => typeof f === "number" ? String(f) : String(f).replace(/\u001b/g, "\u001b0").replace(/\u001f/g, "\u001b1");
+const send = (tag, ...fields) => ruin.message([tag, ...fields.map(field)].join("\u001f"), 0);
+const pixels = (source, width, height) => {
+  const c = new OffscreenCanvas(width, height);
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(source, 0, 0);
+  return g.getImageData(0, 0, width, height).data;
+};
+// The parity test's measure (crates/ruin/tests/gpu/common): the worst channel over black and over white.
+const difference = (a, i, b, j) => {
+  let worst = Math.abs(a[i + 3] - b[j + 3]);
+  for (const bg of [0, 255]) {
+    for (let c = 0; c < 3; c++) {
+      const over = (p, k) => Math.floor((p[k + c] * p[k + 3] + bg * (255 - p[k + 3]) + 127) / 255);
+      worst = Math.max(worst, Math.abs(over(a, i) - over(b, j)));
+    }
+  }
+  return worst;
+};
+
+window.samples = samples.filter((s) => s[1]).map((s) => s[0]);
+window.renderer = ruin.renderer();
+// Draws sample `name` in a `width` by `height` pane at `scale`, `time` seconds after it loads, and compares it
+// with `native`, the URL of the native render.
+window.check = async (name, width, height, scale, time, native, rounding) => {
+  const sample = samples.find((s) => s[0] === name);
+  send("size", width, height, scale);
+  send("load", name, sample[1]);
+  // The files it names, and those they name in turn, as the playground's host fetches them.
+  for (let wanted; (wanted = ruin.files_to_fetch()).length;) {
+    for (const src of wanted) {
+      const file = await fetch(src);
+      if (file.ok) ruin.file_fetched(src, new Uint8Array(await file.arrayBuffer()));
+      else ruin.file_failed(src, `${file.status}`);
+    }
+  }
+  // Loaded at 0 s, when its animations start, as `ruin render` does, then drawn `time` seconds on.
+  ruin.draw(0);
+  for (let i = 0; i < 4; i++) {
+    ruin.draw(time);
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  // Though nothing changed since the last, for its canvas to be read in the task that drew it.
+  ruin.redraw();
+  const drawn = JSON.parse(ruin.draw(time));
+  const [w, h] = [canvas.width, canvas.height];
+  const web = pixels(canvas, w, h);
+  const image = new Image();
+  image.src = native;
+  await image.decode();
+  const [nw, nh] = [image.naturalWidth, image.naturalHeight];
+  const theirs = pixels(image, nw, nh);
+  const [cw, ch] = [Math.min(w, nw), Math.min(h, nh)];
+  let off = 0, worst = 0;
+  const diff = new ImageData(cw, ch);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      // Each read at its own width.
+      const d = difference(web, (y * w + x) * 4, theirs, (y * nw + x) * 4);
+      worst = Math.max(worst, d);
+      if (d > rounding) off++;
+      const v = Math.min(255, d * 16);
+      diff.data.set([v, v, v, 255], (y * cw + x) * 4);
+    }
+  }
+  const save = (source, sw, sh) => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [sw, sh];
+    const g = c.getContext("2d");
+    source instanceof ImageData ? g.putImageData(source, 0, 0) : g.drawImage(source, 0, 0);
+    return c.toDataURL("image/png");
+  };
+  return {
+    renderer: drawn.renderer ?? window.renderer,
+    size: [w, h],
+    nativeSize: [nw, nh],
+    off,
+    total: cw * ch,
+    worst,
+    web: save(new ImageData(web, w, h), w, h),
+    diff: save(diff, cw, ch),
+  };
+};
+window.ready = true;
+</script>

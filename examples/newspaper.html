@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The Gilded Gull</title>
+<!-- The paper a game leaves on a tavern table. The stories run in columns (`columns`, with rules between them and
+     headings that span them), justified, broken at soft hyphens and wrapped around their pictures; the headlines are
+     as large as their lines allow (`text-fit: grow per-line-all`). The tabs under the paper pick the edition with
+     radios and :has(). No code. -->
+<style>
+:root { --ink: #211a12; --faded: #6b5c47; --paper: #ece0c6; --red: #9c2a1a }
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh; padding: 26px 20px 74px; font-family: inter, sans-serif; color: var(--ink); user-select: none;
+  background: repeating-linear-gradient(91deg, #0000 0 118px, #0005 118px 121px),
+    repeating-linear-gradient(90.4deg, #3a2417 0 7px, #412919 7px 15px, #37210f 15px 26px, #402818 26px 40px) }
+
+.paper { position: relative; max-width: 1120px; margin: 0 auto; padding: 22px 34px 30px; container-type: inline-size; rotate: -0.4deg;
+  background: linear-gradient(90deg, #0000 49.6%, #7a5b3226 50%, #fff3 50.5%, #0000 53%), radial-gradient(ellipse at 50% 40%, #f3e9d2, var(--paper) 60%, #d9c7a2);
+  box-shadow: 0 1px 0 #fff6 inset, 0 24px 60px #000a, 0 4px 10px #0008 }
+/* Where a mug stood. */
+.mug { position: absolute; right: 7%; bottom: 210px; width: 150px; height: 150px; border-radius: 50%; border: 7px solid #7a4a1c;
+  opacity: 0.13; box-shadow: 0 0 6px #7a4a1c, inset 0 0 8px #7a4a1c; filter: blur(0.6px) }
+
+/* The top of the page. */
+.ears { display: grid; grid-template-columns: 150px 1fr 150px; gap: 20px; align-items: center }
+.ear { border: 1px solid var(--ink); padding: 7px 10px; font-size: 11px; line-height: 1.35; text-align: center; text-wrap: balance }
+.ear b { display: block; font-size: 13px; font-weight: 800 }
+.name { font-size: 40px; font-weight: 900; line-height: 0.95; letter-spacing: -0.055em; text-align: center; white-space: nowrap;
+  text-fit: grow; text-box: trim-both cap alphabetic; margin: 6px 0 }
+.dateline { display: flex; justify-content: space-between; margin: 14px 0 0; padding: 5px 2px; font-size: 12px; font-weight: 600;
+  border-top: 3px double var(--ink); border-bottom: 1px solid var(--ink) }
+
+/* The lead: one line for each row of the headline, each as wide as the page. */
+.edition { display: none }
+body:has(#morning:checked) .edition.morning, body:has(#evening:checked) .edition.evening { display: block; animation: set 380ms ease-out }
+@keyframes set { from { opacity: 0; filter: blur(5px) } }
+.lead { margin: 20px 0 10px; font-size: 30px; font-weight: 900; line-height: 0.92; letter-spacing: -0.05em; text-fit: grow per-line-all;
+  text-box: trim-both cap text }
+.deck { margin: 0 0 14px; font-size: 19px; font-weight: 500; font-style: italic; line-height: 1.32; text-align: center; text-wrap: balance }
+
+.sheet { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 22px }
+.story { columns: 3; column-gap: 26px; column-rule: 1px solid #211a1255; font-size: 13.5px; line-height: 1.46; text-align: justify;
+  orphans: 2; widows: 2 }
+.story p { margin: 0; text-indent: 1.1em }
+.story p.first { text-indent: 0 }
+.story h2 { column-span: all; margin: 18px 0 10px; padding-top: 12px; border-top: 1px solid var(--ink); font-size: 31px; font-weight: 800;
+  line-height: 1.04; letter-spacing: -0.035em; text-align: left; text-wrap: balance }
+.story .by { column-span: all; margin: 0 0 9px; font-size: 11.5px; font-weight: 600; color: var(--faded); text-indent: 0; text-align: left }
+.cap { float: left; margin: 4px 8px 0 0; font-size: 70px; font-weight: 900; line-height: 1; text-box: trim-both cap alphabetic; color: var(--red) }
+q { font-style: italic }
+.quote { margin: 12px 0; padding: 10px 0; border-block: 2px solid var(--ink); break-inside: avoid; font-size: 19px; font-weight: 750;
+  line-height: 1.16; letter-spacing: -0.02em; text-align: left; text-wrap: balance }
+.quote small { display: block; margin-top: 6px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; color: var(--faded) }
+
+/* Pictures: flat drawings under a screen of dots, as a press prints them. */
+.plate { position: relative; margin: 0 0 10px; break-inside: avoid; isolation: isolate; border: 1px solid var(--ink); overflow: hidden }
+.plate svg { display: block; width: 100%; height: auto; aspect-ratio: var(--shape, 4 / 3) }
+.plate::after { content: ''; position: absolute; inset: 0; mix-blend-mode: multiply; opacity: 0.55;
+  background: radial-gradient(circle, #211a12 0 0.9px, #0000 1.4px) 0 0 / 4px 4px }
+.plate.small { float: right; width: 96px; margin: 4px 0 4px 11px; --shape: 1 / 1.15 }
+.story .under { margin: -4px 0 12px; text-indent: 0; font-size: 11.5px; line-height: 1.35; font-style: italic; color: var(--faded); text-align: left }
+
+/* Down the side. */
+.side { display: flex; flex-direction: column; gap: 16px }
+.side section { border: 1px solid var(--ink); padding: 11px 13px }
+.side h3 { margin: 0 0 7px; padding-bottom: 5px; border-bottom: 1px solid var(--ink); font-size: 15px; font-weight: 800; letter-spacing: -0.01em }
+.tides { display: grid; grid-template-columns: 1fr auto auto; column-gap: 12px; row-gap: 2px; font-size: 12px; font-variant-numeric: tabular-nums slashed-zero }
+.tides b { font-weight: 700 }
+.tides span:nth-child(3n) { text-align: right }
+.wanted { text-align: center; background: #dcc796; transition: rotate 220ms cubic-bezier(.2, .8, .2, 1), box-shadow 220ms }
+.wanted:hover { rotate: 1.6deg; box-shadow: 0 10px 20px #0005 }
+.wanted .big { font-size: 20px; font-weight: 900; line-height: 0.98; letter-spacing: -0.03em; text-fit: grow per-line-all }
+.wanted .plate { margin: 9px auto; width: 130px; --shape: 1 }
+.wanted p { margin: 0; font-size: 12px; line-height: 1.38; text-wrap: balance }
+.ads p { margin: 0 0 7px; font-size: 12px; line-height: 1.38; hyphens: manual }
+.ads p::before { content: '◆ '; font-size: 8px; color: var(--red) }
+.ads p:last-child { margin: 0 }
+.ads p:nth-child(even) { font-style: italic }
+.tonic { position: relative; background: var(--ink); color: var(--paper); text-align: center }
+.tonic .word { font-size: 24px; font-weight: 900; font-style: italic; letter-spacing: -0.03em; line-height: 1; text-fit: grow; white-space: nowrap;
+  -webkit-text-stroke: 1px var(--paper); color: transparent }
+.tonic p { margin: 7px 0 0; font-size: 12px; line-height: 1.38; text-wrap: balance }
+
+.briefs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 20px; border-top: 3px double var(--ink); padding-top: 12px }
+.brief { padding: 0 14px; border-left: 1px solid #211a1255; font-size: 12.5px; line-height: 1.42 }
+.brief:first-child { padding-left: 0; border-left: 0 }
+.brief:last-child { padding-right: 0 }
+.brief b { display: block; margin-bottom: 3px; font-size: 15px; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance }
+.brief p { margin: 0; line-clamp: 4 }
+.brief:hover b { text-decoration: underline var(--red) 2px; text-underline-offset: 3px }
+
+/* The editions. */
+.tabs { position: fixed; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; gap: 8px }
+.tabs label { position: relative; padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #f0e3c8; background: #1c120be6;
+  border: 1px solid #f0e3c840; transition: background-color 140ms }
+.tabs label:hover { background: #3b281a }
+.tabs label:has(input:checked) { background: #f0e3c8; color: #1c120b }
+.tabs label:has(input:focus-visible) { outline: 2px solid #ffce6b; outline-offset: 2px }
+.tabs input { position: absolute; opacity: 0; margin: 0 }
+
+@container (max-width: 860px) {
+  .sheet { grid-template-columns: minmax(0, 1fr) }
+  .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
+  .briefs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px }
+  .brief:nth-child(3) { padding-left: 0; border-left: 0 }
+  .story { columns: 2 }
+}
+@container (max-width: 520px) {
+  .ears { grid-template-columns: minmax(0, 1fr) } .ear { display: none }
+  .story { columns: 1 }
+  .side, .briefs { grid-template-columns: minmax(0, 1fr) }
+  .brief { padding: 0; border-left: 0 }
+  .dateline span:nth-child(2) { display: none }
+}
+@media (max-width: 600px) { body { padding: 10px 8px 74px } .paper { padding: 16px 16px 24px; rotate: none } }
+</style>
+</head>
+<body>
+<main class="paper">
+  <div class="mug"></div>
+  <header>
+    <div class="ears">
+      <div class="ear"><b>Fog by noon</b>Clearing if the lighthouse is paid</div>
+      <h1 class="name">The Gilded Gull</h1>
+      <div class="ear"><b>Two coppers</b>Three if you want the crossword finished</div>
+    </div>
+    <div class="dateline"><span>Saltmere, 14th of Emberfall</span><span>Read by sailors, and by those they owe money</span><span>No. 3,081</span></div>
+  </header>
+
+  <article class="edition morning">
+    <h2 class="lead">Sea returns<br>missing lighthouse</h2>
+    <p class="deck">Keeper found inside, unaware it had left, asks who has been ringing the bell</p>
+    <div class="sheet">
+      <div class="story">
+        <div class="plate" style="--shape: 1.32"><svg viewBox="0 0 264 200">
+          <rect width="264" height="200" fill="#cdbb95"/><circle cx="196" cy="52" r="26" fill="#f2e7cd"/>
+          <path d="M122 44 L20 12 L20 62 L122 54 Z" fill="#f4ebd6"/>
+          <path d="M112 150 L120 62 H144 L152 150 Z" fill="#efe4cb"/><path d="M116 106 L118.5 80 H145.5 L148 106 Z M113 138 L115 120 H149 L151 138 Z" fill="#8f3a28"/>
+          <rect x="116" y="56" width="32" height="6" fill="#2a2118"/><rect x="122" y="40" width="20" height="16" fill="#ffdf8a"/><path d="M118 40 L132 25 L146 40 Z" fill="#2a2118"/>
+          <path d="M70 158 Q98 136 132 146 T204 158 Z" fill="#5b4c38"/>
+          <path d="M0 158 Q22 146 44 158 T88 158 T132 158 T176 158 T220 158 T264 158 V200 H0 Z" fill="#6f7a74"/>
+          <path d="M0 178 Q22 168 44 178 T88 178 T132 178 T176 178 T220 178 T264 178 V200 H0 Z" fill="#47524d"/>
+          <path d="M206 96 q8 -9 14 0 q7 -9 14 0 M58 92 q6 -7 11 0 q5 -7 11 0" fill="none" stroke="#2a2118" stroke-width="2.5"/>
+        </svg></div>
+        <p class="under">The light at Gull Point, back where it was, facing slightly the other way.</p>
+        <p class="first"><span class="cap">T</span>he lighthouse at Gull Point, missing since the spring tides, came back on Tues&shy;day with the morn&shy;ing fish&shy;ing fleet. It was found stand&shy;ing on its own rock, wet to the lamp, with a mussel bed where the front step used to be.</p>
+        <p>Its keeper, Odd Var&shy;ley, 71, opened the door to the harbor&shy;master in his slip&shy;pers. <q>I did think the gulls had gone quiet,</q> he said. He had noticed no change in the view, which he describes as <q>mostly water, same as ever.</q></p>
+        <p>The har&shy;bor council has thanked the sea and asked, through the usual bottle, whether it would also con&shy;sider the pier. No answer had come by the time we went to press, though sev&shy;eral coun&shy;cil&shy;lors reported damp socks.</p>
+        <div class="quote">I did think the gulls had gone quiet<small>Odd Varley, keeper, 71</small></div>
+        <p>Ships that have steered by the tavern sign since April are asked to stop. The tavern is asked not to take it down, as it has become rather good at the job.</p>
+
+        <h2>Guild of thieves reports break-in, declines to say what was taken or from whom</h2>
+        <p class="by">By our crime reporter, whose purse is missing</p>
+        <div class="plate small"><svg viewBox="0 0 100 115">
+          <rect width="100" height="115" fill="#bda77d"/><path d="M8 115 Q12 74 50 72 Q88 74 92 115 Z" fill="#33291d"/>
+          <path d="M22 60 Q18 12 50 10 Q82 12 78 60 Q74 84 50 88 Q26 84 22 60 Z" fill="#4b3d2b"/><path d="M31 52 Q30 26 50 25 Q70 26 69 52 Q66 74 50 76 Q34 74 31 52 Z" fill="#1c150d"/>
+          <circle cx="42" cy="49" r="3.5" fill="#f4e7c4"/><circle cx="58" cy="49" r="3.5" fill="#f4e7c4"/>
+        </svg></div>
+        <p class="first">The Guild’s own strong&shy;room was emptied on Sun&shy;day night by what a spokes&shy;man called <q>very disappointing people.</q> He praised the work&shy;man&shy;ship, then caught him&shy;self.</p>
+        <p>The Watch has opened an inquiry and found it already open. Members with infor&shy;mation are reminded that informing is against the rules, and that the rules were also taken.</p>
+        <p>A list of the stolen goods will not be published, the spokes&shy;man said, since sev&shy;eral readers might recog&shy;nize it.</p>
+        <p>Asked whether the Guild had insurance, he said it had several, all belong&shy;ing to other people. The night guard is being ques&shy;tioned, or would be, had he not also been taken.</p>
+        <p>The Guild asks who&shy;ever is respon&shy;sible to come forward. There is a job in it.</p>
+      </div>
+      <aside class="side">
+        <section class="wanted">
+          <div class="big">Wanted<br>alive if possible</div>
+          <div class="plate"><svg viewBox="0 0 130 130">
+            <rect width="130" height="130" fill="#cbb485"/><path d="M30 112 Q18 62 46 44 L40 18 L60 36 H72 L92 18 L86 44 Q112 62 100 112 Z" fill="#7a4a24"/>
+            <path d="M46 78 Q65 66 84 78 Q86 102 65 106 Q44 102 46 78 Z" fill="#e8d3a4"/><circle cx="50" cy="62" r="7" fill="#f7eed8"/><circle cx="80" cy="62" r="7" fill="#f7eed8"/>
+            <circle cx="52" cy="63" r="3" fill="#1c150d"/><circle cx="78" cy="63" r="3" fill="#1c150d"/><path d="M58 80 H72 L65 88 Z" fill="#1c150d"/>
+            <path d="M40 48 L58 54 M90 48 L72 54" stroke="#1c150d" stroke-width="4" stroke-linecap="round"/>
+          </svg></div>
+          <p>For the theft of one ham, twice. Answers to Biscuit. Reward: the rest of the ham.</p>
+        </section>
+        <section>
+          <h3>Tides at the pier</h3>
+          <div class="tides"><b>High</b><span>06:10</span><span>4.8 m</span><b>Low</b><span>12:27</span><span>0.9 m</span><b>High</b><span>18:41</span><span>5.1 m</span><b>Odd</b><span>23:00</span><span>0.0 m</span></div>
+        </section>
+        <section class="ads">
+          <h3>Small notices</h3>
+          <p>Cauldron, 40 gallon, one careful owner, one careless one.</p>
+          <p>Lost: shadow. Tall, thin at noon. Misses its feet.</p>
+          <p>Bard seeks quiet neighbors. Neighbors seek bard, urgently.</p>
+          <p>Free to a good home: prophecy, slightly used, came true.</p>
+        </section>
+      </aside>
+    </div>
+  </article>
+
+  <article class="edition evening">
+    <h2 class="lead">Lighthouse<br>leaves again</h2>
+    <p class="deck">This time it took the pier, a tavern sign and most of the lunch crowd</p>
+    <div class="sheet">
+      <div class="story">
+        <div class="plate" style="--shape: 1.32"><svg viewBox="0 0 264 200">
+          <rect width="264" height="200" fill="#8b7a5c"/><circle cx="58" cy="58" r="30" fill="#e9d3a0"/>
+          <path d="M70 158 Q98 136 132 146 T204 158 Z" fill="#3a3025"/>
+          <path d="M118 147 q14 -10 28 0" fill="none" stroke="#e9d3a0" stroke-width="2" stroke-dasharray="3 4"/>
+          <path d="M0 158 Q22 146 44 158 T88 158 T132 158 T176 158 T220 158 T264 158 V200 H0 Z" fill="#4f5a55"/>
+          <path d="M0 178 Q22 168 44 178 T88 178 T132 178 T176 178 T220 178 T264 178 V200 H0 Z" fill="#303a36"/>
+          <g transform="translate(222 132) rotate(8) scale(0.3)"><path d="M-20 90 L-12 0 H12 L20 90 Z" fill="#efe4cb"/><rect x="-10" y="-22" width="20" height="18" fill="#ffdf8a"/><path d="M-14 -22 L0 -37 L14 -22 Z" fill="#1c150d"/></g>
+        </svg></div>
+        <p class="under">Gull Point at sunset. The lighthouse is the small one, going left.</p>
+        <p class="first"><span class="cap">A</span>t ten past four, with the soup just served, the light&shy;house at Gull Point stood up a little, as one wit&shy;ness put it, <q>like a man who has remem&shy;bered some&shy;thing,</q> and walked into the sea.</p>
+        <p>Its keeper waved from the gallery. He seemed well. He had, he called down, always meant to travel, and would some&shy;body please stop his milk.</p>
+        <p>The har&shy;bor council met at once and agreed that it had not asked for this. Minutes show a motion to thank the sea was with&shy;drawn, then pinned under a glass until the ink dried.</p>
+        <div class="quote">He has always meant to travel<small>The milkman, who has stopped</small></div>
+        <p>Diners last seen on the pier are safe on a sand&shy;bank and have ordered dessert. The tavern expects to charge for delivery.</p>
+
+        <h2>Guild of thieves recovers its property, is arrested for having it</h2>
+        <p class="by">By our crime reporter, whose purse is back, and heavier</p>
+        <p class="first">Every item taken from the Guild on Sun&shy;day was returned this after&shy;noon with a note reading <q>sorry, wrong house.</q> The Watch, who hap&shy;pened to be stand&shy;ing there, recog&shy;nized most of it.</p>
+        <p>Eleven members were led away. A twelfth led the Watch away, and has been offered a job.</p>
+        <p>The Guild will hold a jumble sale on Friday to pay the fines. Read&shy;ers may find they know the prices already.</p>
+      </div>
+      <aside class="side">
+        <section class="tonic">
+          <div class="word">Zing!</div>
+          <p>Doctor Pell’s Tonic. Cures cough, gloom, and most Wednesdays. Do not shake. Do not let it shake you.</p>
+        </section>
+        <section>
+          <h3>Tides at the pier</h3>
+          <div class="tides"><b>High</b><span>06:32</span><span>4.9 m</span><b>Low</b><span>12:50</span><span>0.8 m</span><b>Pier</b><span>16:10</span><span>gone</span></div>
+        </section>
+        <section class="ads">
+          <h3>Small notices</h3>
+          <p>Found: shadow. Clingy. Owner please collect before sundown.</p>
+          <p>Room to let, sea view, sea closer than it was.</p>
+          <p>Biscuit has been caught. Biscuit has escaped. Lock up your hams.</p>
+          <p>Wanted: lighthouse, any condition, must like staying in.</p>
+        </section>
+      </aside>
+    </div>
+  </article>
+
+  <footer class="briefs">
+    <div class="brief"><b>Wizard’s tower fails inspection</b><p>Inspector cites missing stairs, extra stairs, and a stair that asked after his mother. The owner says it does that with everyone it likes, and will appeal to a higher floor.</p></div>
+    <div class="brief"><b>Potion prices bubble over</b><p>Healing draughts reached nine silver on Monday. Alchemists blame a poor newt harvest. Newts, through a translator, called the claim convenient.</p></div>
+    <div class="brief"><b>Ghost wins baking contest</b><p>Judges praised the lightness of the sponge and the chill in the room. Second place went to the baker who used to own the kitchen, also a ghost, also cross.</p></div>
+    <div class="brief"><b>Hero of the week</b><p>Mira Oakes, 9, who told the troll under Mill Bridge that the toll was silly. The troll thought about it. Crossing is now free on weekdays and one riddle on Sundays.</p></div>
+  </footer>
+</main>
+<nav class="tabs">
+  <label><input type="radio" name="edition" id="morning" checked>Morning edition</label>
+  <label><input type="radio" name="edition" id="evening">Evening edition</label>
+</nav>
+</body>
+</html>

@@ -1,0 +1,330 @@
+<!doctype html>
+<html>
+<head>
+<title>World map</title>
+<style>
+  /* An online role-playing game's world map. A small Rust app (map_demo.rs) paints the continent into the svg
+     from its zones' outlines: each zone's ground and what grows on it, coasts and shallows, rivers, roads,
+     dashed borders, and fog over what the player hasn't explored. Hovering a zone lights it and shows its card,
+     with its levels colored by how hard it is for a level 24 player; a click, or the wheel, zooms into it, and a
+     right click, the wheel or the breadcrumb zooms back out. Flight paths, dungeons, towns and the party are
+     markup the app keeps over their places as the map zooms. The quest log lights each quest's area. */
+  :root {
+    --ink: oklch(95% 0.02 85);
+    --dim: oklch(74% 0.03 80);
+    --gold: oklch(84% 0.13 85);
+    --sky: oklch(80% 0.11 215);
+    --glass: oklch(15% 0.02 250 / 0.8);
+    --edge: oklch(84% 0.08 85 / 0.28);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; overflow: hidden; position: relative; color: var(--ink); font-family: sans-serif;
+    background: oklch(31% 0.055 240);
+  }
+  /* What a zone, a quest or a town's level means to the player. */
+  .trivial { --d: oklch(72% 0.01 250) }
+  .easy { --d: oklch(78% 0.17 145) }
+  .even { --d: oklch(87% 0.16 95) }
+  .hard { --d: oklch(76% 0.16 55) }
+  .deadly { --d: oklch(67% 0.2 28) }
+
+  /* A window smaller than the map doesn't scroll to the rest of it. */
+  .sea { position: absolute; inset: 0; overflow: hidden }
+  /* The map: the app moves and zooms it with a transform about its corner. */
+  .world { position: absolute; left: 0; top: 0; width: 1100px; height: 640px; transform-origin: 0 0 }
+  .world > svg { position: absolute; inset: 0; width: 1100px; height: 640px }
+  .world .hot { opacity: 0; transition: opacity 180ms }
+  .world .hot.on { opacity: 1 }
+  .world .shade { opacity: 0; transition: opacity 400ms }
+  .world .shade.on { opacity: 1 }
+  .world .area { opacity: 0; transition: opacity 250ms }
+  .world .area.here, .world .area.lit { opacity: 1 }
+  .world .area.lit ellipse { stroke-width: 2.5 }
+  .world.near .coast { stroke-width: 1.6 }
+  .world.near .border { stroke-width: 0.7; stroke-dasharray: 3 2 }
+  .world.near .route { stroke-width: 0.9; stroke-dasharray: 1.5 2.5 }
+  .world.near .road { stroke-width: 0.8; stroke-dasharray: 3 2 }
+  .world.near .river { stroke-width: 1.4 }
+  .world.near .hot path { stroke-width: 1.2 }
+
+  /* Everything kept over a place of the map: the app moves each pin to its place, so it keeps its size. */
+  .pins { position: absolute; inset: 0; pointer-events: none }
+  .pin { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: opacity 260ms }
+  body.zoned .pin.c, .pin.z { opacity: 0 }
+  .pin.z.here { opacity: 1 }
+  body:has(#f-flight:not(:checked)) .pin.flight,
+  body:has(#f-dungeon:not(:checked)) .pin.dungeon,
+  body:has(#f-party:not(:checked)) .pin.party,
+  body:has(#f-flight:not(:checked)) .world .route,
+  body:has(#f-quest:not(:checked)) .world .area { opacity: 0 }
+
+  /* A zone's name and levels, on the continent. */
+  .zl {
+    position: absolute; left: -110px; top: -17px; width: 220px; text-align: center;
+    text-shadow: 0 1px 3px oklch(0% 0 0 / 0.9), 0 0 10px oklch(0% 0 0 / 0.7);
+    b { display: block; font-size: 13px; letter-spacing: 4px }
+    small { display: block; margin-top: 2px; font-size: 12px; font-weight: bold; letter-spacing: 1px; color: var(--d) }
+  }
+  .zl.lost b { color: var(--dim) }
+  /* A part of a zone, named when the map is in it. */
+  .sub {
+    position: absolute; left: -90px; top: -8px; width: 180px; text-align: center; font-size: 12px;
+    letter-spacing: 3px; color: oklch(93% 0.03 85 / 0.85); text-shadow: 0 1px 3px oklch(0% 0 0 / 0.9);
+  }
+  .town {
+    position: absolute; left: -80px; top: 9px; width: 160px; text-align: center; font-size: 12px; font-weight: bold;
+    letter-spacing: 1px; text-shadow: 0 1px 3px oklch(0% 0 0 / 0.95), 0 0 6px oklch(0% 0 0 / 0.8);
+  }
+  .capital .town { color: var(--gold); font-size: 12px; letter-spacing: 3px }
+
+  /* Icons: a round badge with a mark in it, and a card on hover. */
+  .i {
+    position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; pointer-events: auto;
+    background: var(--b, oklch(25% 0.03 250)); border: 2px solid var(--r, oklch(86% 0.06 85));
+    box-shadow: 0 2px 6px oklch(0% 0 0 / 0.6); font-size: 13px; font-weight: bold; color: var(--r);
+    transition: scale 160ms;
+    svg { width: 14px; height: 14px }
+  }
+  .pin:hover .i { scale: 1.25 }
+  .flight .i { --r: var(--sky); --b: oklch(28% 0.06 230) }
+  .flight.unknown .i { --r: oklch(60% 0.02 250); --b: oklch(24% 0.01 250) }
+  .dungeon .i { --r: oklch(72% 0.17 30); --b: oklch(22% 0.05 30); border-radius: 6px 6px 3px 3px }
+  .dungeon.raid .i { --r: oklch(72% 0.15 310); --b: oklch(22% 0.06 310); width: 26px; height: 26px; left: -13px; top: -13px }
+  .capital .i { --r: var(--gold); --b: oklch(30% 0.06 80); width: 26px; height: 26px; left: -13px; top: -13px; rotate: 45deg; border-radius: 5px }
+  .capital .i svg { rotate: -45deg }
+  .village .i { width: 10px; height: 10px; left: -5px; top: -5px; border-radius: 2px; --b: oklch(90% 0.03 85); --r: oklch(28% 0.04 60) }
+  .inn .i { --r: oklch(80% 0.13 70); --b: oklch(28% 0.05 60) }
+  .vendor .i { --r: oklch(80% 0.15 150); --b: oklch(26% 0.05 150) }
+  .grave .i { --r: oklch(78% 0.04 240); --b: oklch(24% 0.02 250) }
+  .giver .i { --r: oklch(88% 0.17 95); --b: oklch(26% 0.05 85); font-size: 15px }
+  .party .i { width: 14px; height: 14px; left: -7px; top: -7px; --b: var(--p); --r: oklch(98% 0 0) }
+  .tip {
+    position: absolute; z-index: 5; pointer-events: none; left: 18px; top: -24px; width: 200px; padding: 9px 11px;
+    border-radius: 9px; background: oklch(14% 0.02 250 / 0.94); border: 1px solid var(--edge);
+    box-shadow: 0 10px 24px oklch(0% 0 0 / 0.5);
+    opacity: 0; translate: -6px 0; transition: opacity 150ms, translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    small { display: block; font-size: 12px; letter-spacing: 2px; font-weight: bold; color: var(--dim) }
+    b { display: block; margin-top: 3px; font-size: 13px }
+    p { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--dim) }
+    em { display: block; margin-top: 5px; font-style: normal; font-size: 12px; font-weight: bold; color: var(--d, var(--gold)) }
+  }
+  .pin:hover .tip { opacity: 1; translate: 0 0 }
+
+  /* The player: an arrow and the way they look. */
+  .you .cone {
+    position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; border-radius: 50%;
+    background: conic-gradient(from -28deg, transparent, oklch(95% 0.06 90 / 0.45) 28deg, transparent 56deg, transparent);
+    mask-image: radial-gradient(circle, black 15%, transparent 70%);
+  }
+  .you .arrow { position: absolute; left: -10px; top: -12px; width: 20px; height: 24px }
+  .you .look { position: absolute; inset: 0; rotate: 215deg }
+
+  /* The zone under the pointer: its card follows the pointer. */
+  .card {
+    position: absolute; left: 0; top: 0; width: 230px; padding: 12px 14px; border-radius: 12px; pointer-events: none;
+    background: var(--glass); border: 1px solid var(--edge); box-shadow: 0 14px 30px oklch(0% 0 0 / 0.55);
+    backdrop-filter: blur(10px);
+    opacity: 0; transition: opacity 140ms;
+    small { display: block; font-size: 12px; letter-spacing: 2px; font-weight: bold; color: var(--dim) }
+    b { display: block; margin-top: 3px; font-size: 16px; letter-spacing: 1px }
+    .lv { margin-top: 3px; font-size: 12px; font-weight: bold; color: var(--d, var(--gold)) }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 9px 0 0; font-size: 12px }
+    dt { color: var(--dim) }
+    dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+    .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: oklch(100% 0 0 / 0.12) }
+    .bar div { width: 0%; height: 100%; border-radius: 2px; background: var(--gold) }
+    .go { margin-top: 9px; font-size: 12px; letter-spacing: 2px; color: var(--gold) }
+  }
+  .card.on { opacity: 1 }
+
+  /* Over the map: where it is, the quest log, the filters and the coordinates. */
+  header {
+    position: absolute; left: 28px; top: 20px; pointer-events: none;
+    text-shadow: 0 2px 6px oklch(0% 0 0 / 0.8);
+    h1 { margin: 6px 0 0; font-size: 24px; letter-spacing: 7px }
+    p { margin: 3px 0 0; font-size: 12px; letter-spacing: 2px; color: var(--dim) }
+    #where { font-weight: bold; color: var(--d, var(--dim)) }
+  }
+  .crumbs {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: 2px; color: var(--dim); pointer-events: auto;
+    button {
+      padding: 3px 8px; border-radius: 6px; border: 1px solid var(--edge); background: oklch(15% 0.02 250 / 0.6);
+      color: var(--gold); font: inherit; font-weight: bold; letter-spacing: 2px; transition: background-color 150ms;
+    }
+    button:hover { background: oklch(30% 0.05 80 / 0.7) }
+    span { color: var(--ink) }
+  }
+  body:not(.zoned) .crumbs .in { display: none }
+  body:not(.zoned) #back { color: var(--dim) }
+
+  .log {
+    position: absolute; right: 24px; top: 20px; width: 290px; padding: 14px; border-radius: 14px;
+    background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(14px) saturate(1.2);
+    h2 { display: flex; margin: 0 0 8px; font-size: 12px; letter-spacing: 3px; color: var(--gold) }
+    h2 span { flex: 1 }
+    h2 em { font-style: normal; color: var(--dim) }
+  }
+  .quest {
+    display: flex; gap: 10px; width: 100%; padding: 8px; margin: 0; border: 0; border-radius: 9px; text-align: left;
+    background: oklch(100% 0 0 / 0.03); color: var(--ink); font: inherit; transition: background-color 150ms;
+    i {
+      flex: none; width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center;
+      font-style: normal; font-size: 12px; font-weight: bold; color: var(--d); border: 1px solid var(--d);
+      background: oklch(from var(--d) 25% 0.04 h);
+    }
+    span { flex: 1; min-width: 0 }
+    b { display: block; font-size: 13px; color: var(--d) }
+    small { display: block; margin-top: 1px; font-size: 12px; letter-spacing: 1px; color: var(--dim) }
+    em { display: block; margin-top: 4px; font-style: normal; font-size: 12px }
+    .bar { height: 3px; margin-top: 5px; border-radius: 2px; background: oklch(100% 0 0 / 0.1) }
+    .bar div { height: 100%; border-radius: 2px; background: var(--d) }
+  }
+  .quest + .quest { margin-top: 5px }
+  .pin.left .tip { left: auto; right: 18px; translate: 6px 0 }
+  .quest:hover, .quest:focus-visible { background: oklch(100% 0 0 / 0.1) }
+
+  .filters {
+    position: absolute; right: 24px; bottom: 52px; width: 290px; padding: 12px 14px; border-radius: 14px;
+    background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(14px);
+    h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 3px; color: var(--gold) }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px }
+    label { display: flex; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 7px; font-size: 12px; transition: background-color 150ms }
+    label:hover { background: oklch(100% 0 0 / 0.08) }
+    label i { width: 9px; height: 9px; border-radius: 50%; background: var(--c) }
+    label:has(input:not(:checked)) { color: var(--dim) }
+    label:has(input:not(:checked)) i { opacity: 0.3 }
+    input { margin: 0 }
+    hr { height: 1px; margin: 8px 0; border: 0; background: oklch(100% 0 0 / 0.12) }
+    .progress { display: flex; font-size: 12px; color: var(--dim) }
+    .progress span { flex: 1 }
+    .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: oklch(100% 0 0 / 0.12) }
+    .bar div { width: 41%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--gold), oklch(90% 0.1 95)) }
+  }
+
+  footer {
+    position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 22px; align-items: center;
+    padding: 10px 26px; font-size: 12px; color: var(--dim);
+    background: linear-gradient(transparent, oklch(10% 0.02 250 / 0.8));
+    .at { font-variant-numeric: tabular-nums }
+    .at b { display: inline-block; width: 82px; color: var(--ink) }
+    .keys { flex: 1; display: flex; gap: 16px; justify-content: flex-end }
+  }
+  kbd {
+    display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 4px; font-size: 12px; color: var(--ink);
+    border: 1px solid oklch(100% 0 0 / 0.3); border-bottom-width: 2px;
+  }
+  /* The pointer picks a zone by its ground's outline; what's drawn over the ground lets it through. */
+  #art * { pointer-events: none }
+  #art .land { pointer-events: auto }
+  /* The map's edge darkens, as a parchment's would. */
+  .vignette {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 45% 50%, transparent 55%, oklch(10% 0.03 250 / 0.75));
+  }
+  .touch { display: none }
+  @media (max-width: 1000px) { .log { width: 230px } .filters, footer .keys { display: none } }
+  @media (max-height: 640px) { .filters { display: none } }
+  /* A phone. The breadcrumb is a button for a finger, there only when there's somewhere to go back to, and the
+     continent's names and icons are small enough to stand apart. A tap there opens a zone wherever it lands. */
+  @media (max-width: 700px), (max-height: 480px) {
+    header { left: 16px; top: 12px }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: 5px }
+    header p { font-size: 11px; letter-spacing: 1px }
+    .crumbs { margin-bottom: 8px }
+    .crumbs button { padding: 9px 12px }
+    .crumbs button::before { content: "‹ " }
+    .crumbs .in, body:not(.zoned) .crumbs { display: none }
+    .zl {
+      left: -36px; top: -14px; width: 72px;
+      b { font-size: 8px; line-height: 1.15; letter-spacing: 0.5px }
+      small { margin-top: 1px; font-size: 8px; letter-spacing: 0 }
+    }
+    /* The names over the icons beside them. */
+    .pin.c { z-index: 1 }
+    .sub { font-size: 9px; letter-spacing: 1px }
+    body:not(.zoned) .town { display: none }
+    body:not(.zoned) .i { scale: 0.6; pointer-events: none }
+    body:not(.zoned) .you .look { scale: 0.7 }
+    /* Shorter tips, up from their icons: the log is below. */
+    .tip { width: 140px; top: auto; bottom: -14px }
+    /* A finger held on a zone shows its card; a tap opens the zone before it would. */
+    .card.on { transition-delay: 250ms }
+    .card .go { display: none }
+    .log { padding: 10px; border-radius: 12px }
+    .log h2 { margin-bottom: 6px }
+    #log { overflow-y: auto }
+    .quest { gap: 8px; padding: 5px 8px; align-items: center }
+    .quest + .quest { margin-top: 4px }
+    .quest small, .quest .bar { display: none }
+    .quest em { margin-top: 1px }
+    /* In a zone, only its quests. */
+    .zoned .quest:not(.here), .zoned .log:not(:has(.here)) { display: none }
+    footer { padding: 8px 16px }
+    footer .cursor { display: none }
+    footer .touch { display: block; flex: 1; text-align: right }
+    .zoned .touch { display: none }
+  }
+  /* Held upright, the log is under the map, which gets the window's width. */
+  @media (max-width: 700px) {
+    .log { left: 10px; right: 10px; top: auto; bottom: 38px; width: auto }
+    #log { max-height: calc(100vh - 390px) }
+  }
+  /* On its side, it's beside the map. */
+  @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+    .log { left: auto; right: 12px; top: 12px; bottom: auto; width: 220px }
+    #log { max-height: calc(100vh - 96px) }
+  }
+</style>
+</head>
+<body id="screen">
+<div class="sea"><div class="world" id="map"><svg id="art" viewBox="0 0 1100 640"></svg></div></div>
+<div class="vignette"></div>
+<div class="pins" id="pins"></div>
+
+<div class="card" id="card">
+  <small id="card-side">WARDENS TERRITORY</small>
+  <b id="card-name">Zone</b>
+  <div class="lv" id="card-levels">Levels</div>
+  <dl>
+    <dt>Explored</dt><dd id="card-explored">0%</dd>
+    <dt>Quests in your log</dt><dd id="card-quests">0</dd>
+    <dt>Dungeon</dt><dd id="card-dungeon">None</dd>
+  </dl>
+  <div class="bar"><div id="card-bar"></div></div>
+  <div class="go">CLICK TO OPEN</div>
+</div>
+
+<header id="head">
+  <nav class="crumbs"><button id="back">ALDERMERE</button><span class="in">›</span><span class="in" id="crumb">ZONE</span></nav>
+  <h1 id="title">ALDERMERE</h1>
+  <p><span id="where">The continent</span> · <span id="side">Chapter II: The Long Winter</span></p>
+</header>
+
+<div class="log" id="quest-log">
+  <h2><span>QUEST LOG</span><em id="log-count">5 / 25</em></h2>
+  <div id="log"></div>
+</div>
+
+<div class="filters">
+  <h2>SHOW</h2>
+  <div class="row">
+  <label><input type="checkbox" id="f-quest" checked><i style="--c: var(--gold)"></i>Quest areas</label>
+  <label><input type="checkbox" id="f-flight" checked><i style="--c: var(--sky)"></i>Flight paths</label>
+  <label><input type="checkbox" id="f-dungeon" checked><i style="--c: oklch(72% 0.17 30)"></i>Dungeons</label>
+  <label><input type="checkbox" id="f-party" checked><i style="--c: oklch(80% 0.14 330)"></i>Party</label>
+  </div>
+  <hr>
+  <div class="progress"><span>Aldermere explored</span><b id="explored">41%</b></div>
+  <div class="bar"><div id="explored-bar"></div></div>
+</div>
+
+<footer>
+  <span class="at">Player <b id="you-at">0.0, 0.0</b></span>
+  <span class="at cursor">Cursor <b id="cursor-at">—</b></span>
+  <span class="touch">Tap a zone to open it</span>
+  <span class="keys"><span><kbd>Click</kbd>Open zone</span><span><kbd>Right click</kbd>Back</span><span><kbd>Wheel</kbd>Zoom</span><span><kbd>M</kbd>Close map</span></span>
+</footer>
+</body>
+</html>

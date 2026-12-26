@@ -1,0 +1,66 @@
+# The film as one file
+
+[The secret life of a button](..) in a file you can send to someone, as Flash films once were: Ruin, the film's pages,
+its narrator, its sounds and a player with a seek bar, compiled to WebAssembly and packed into one HTML page of about
+9 MB. Open it from a disk or a web page. It asks for nothing else.
+
+[**Play it**](https://azazel-labs.github.io/Ruin/film/) · [from the middle](https://azazel-labs.github.io/Ruin/film/#3:50)
+
+Nothing in it is a video. Ruin lays out and draws each scene as you watch, so it's sharp at any size. The CPU draws at
+first, so it starts at once, and WebGPU takes over when its shaders are compiled. Without WebGPU the CPU goes on, in any
+browser that has WebAssembly with SIMD, and where it can't keep up the picture gets smaller rather than slower.
+
+Space plays and pauses, the arrows go 5 seconds back and forward, M mutes, C hides the subtitles, and F fills the
+screen.
+
+## Building it
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130
+node examples/film/player/pack.mjs film.html
+node examples/film/player/check.mjs film.html          # plays it in headless Chrome
+node examples/film/player/check.mjs film.html --phone  # and on a phone's screen, --tall for one held upright
+```
+
+The scenes and their lengths come from [`scenes.txt`](../scenes.txt), so a change to the film needs none here.
+
+## On any screen
+
+The scenes are 16 by 9. A screen wider than that, as a phone's is on its side, shows more of them at both sides:
+[`src/room.css`](src/room.css) has the backdrops go on there, and moves what waits off the stage further out, so a scene
+that gets something new at its edges may need a line in it. On a phone held upright the film is at the top, with its words
+and buttons for its six steps and the way back under it.
+
+The screen stays on while the film plays. The page asks the browser for that, and where it refuses, plays `awake.mp4`:
+thirty minutes of black and silence, out of sight, which is what Safari goes by. It was made with
+
+```sh
+ffmpeg -f lavfi -i color=c=black:s=16x16:r=1 -f lavfi -i anullsrc=r=8000:cl=mono -t 1800 -c:v libx264 \
+  -profile:v baseline -pix_fmt yuv420p -preset veryslow -crf 51 -g 300 -c:a aac -b:a 6k -movflags +faststart awake.mp4
+```
+
+## The sound
+
+The sounds are worked out in code, in [`src/sound.rs`](src/sound.rs): twelve of them, from a pop to a slide.
+[`src/sounds.txt`](src/sounds.txt) says what makes which: mostly the scenes' own animations, by name, so a sound stays
+with its picture when a scene's timing changes.
+
+```sh
+cd examples/film/player
+cargo run --release --example soundtrack -- film.wav   # the whole film's sound, for a recorded cut
+cargo run --release --example soundtrack -- --list     # each scene's animations as they start
+```
+
+The narrator's lines are [the film's own](../voice): an MP3 each, unpacked by the browser just before it's said. The other
+sounds are turned down under them.
+
+## The README's preview
+
+GitHub runs no scripts in a README, so Ruin's own shows a moving picture that links here. It's made of the player too:
+
+```sh
+cd examples/film/player
+cargo run --release --example preview -- target/preview
+python ../../../scripts/webp-anim.py target/preview ../../../docs/readme/film.webp --fps 20 --quality 80
+```

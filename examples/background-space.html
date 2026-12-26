@@ -1,0 +1,25 @@
+<html><head><title>Spaced backgrounds</title><style>
+body { margin:16px; background:#18202b; color:#ecf1fa; font-family:sans-serif }
+h1 { font-size:22px; margin:0 0 8px }
+p { margin:0 0 12px }
+#tiles { display:flex; flex-wrap:wrap; max-width:640px; --repeat:space; --tw:31px; --th:23px }
+.tile { width:141px; height:91px; margin:5px; border:3px solid #56677d; border-radius:12px;
+    background-color:#f7efe0; background-size:var(--tw) var(--th); background-repeat:var(--repeat);
+    background-position:right bottom }
+.tile:hover { border-color:#59d5fa }
+.linear { background-image:linear-gradient(45deg,#dd563d,#ffcf79) }
+.radial { background-image:radial-gradient(circle,#3274c6,#82dacb) }
+.conic { background-image:conic-gradient(#914bad,#f6b3d5,#914bad) }
+.image { background-image:url(hero-button.png) }
+.mixed { background-repeat:space round }
+.single { background-size:100px 65px }
+.turned { transform:rotate(8deg) scale(.9) }
+.layers { background-image:linear-gradient(#54aac788,#54aac788),radial-gradient(#f9bc49,#f9bc49);
+    background-size:31px 23px,21px 17px; background-repeat:space,round space }
+</style></head><body>
+<h1>Space between tiles</h1><p>Whole copies touch the outer edges. Hover to highlight a card.</p>
+<div id="tiles"><div class="tile linear"></div><div class="tile radial"></div>
+<div class="tile conic"></div><div class="tile image"></div>
+<div class="tile linear mixed"></div><div class="tile image single"></div>
+<div class="tile radial turned"></div><div class="tile layers"></div></div>
+</body></html>

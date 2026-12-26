@@ -1,0 +1,111 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::{Function, Page, PageError, Taken, Value};
+
+fn number(value: f64) -> Value {
+    Value::Number { value }
+}
+
+fn text(value: &str) -> Value {
+    Value::Text { value: value.into() }
+}
+
+struct Money;
+
+impl Function for Money {
+    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError> {
+        match arguments[..] {
+            [Value::Number { value }] if value >= 0.0 => Ok(text(&format!("{value} g"))),
+            _ => Err(PageError::App {
+                reason: "a debt".into(),
+            }),
+        }
+    }
+}
+
+fn shop() -> Arc<Page> {
+    let page = Page::from_html(
+        r#"<p id="gold">{{money(gold)}}</p>
+        <div id="list"><button data-for="item, i in shop" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}}</button></div>
+        <input id="name" data-value="name">"#,
+    );
+    let item = |name: &str| Value::Record {
+        fields: HashMap::from([("name".into(), text(name)), ("price".into(), number(4.0))]),
+    };
+    let items = vec![item("lamp"), item("map")];
+    page.set("gold", number(25.0)).unwrap();
+    page.set("name", text("Ada")).unwrap();
+    page.set("shop", Value::List { items }).unwrap();
+    page.set_function("money", Some(1), Arc::new(Money)).unwrap();
+    page.set_handler("buy", None).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    page
+}
+
+#[test]
+fn a_page_shows_values_and_says_what_was_pressed() {
+    let page = shop();
+    assert_eq!(page.diagnostics().unwrap(), "");
+    assert_eq!(page.text("gold").unwrap(), "25 g");
+    assert_eq!(page.text("list").unwrap(), "lampmap");
+    assert!(page.click("map").unwrap());
+    let taken = page.take().unwrap();
+    assert_eq!(taken.changed, HashMap::new());
+    assert_eq!(taken.calls.len(), 1);
+    assert_eq!(taken.calls[0].name, "buy");
+    assert_eq!(taken.calls[0].arguments, [number(1.0)]);
+    assert_eq!(page.take().unwrap().calls.len(), 0);
+    page.set("shop", Value::List { items: vec![] }).unwrap();
+    assert!(page.update(300, 200, 1.0).unwrap());
+    assert!(!page.update(300, 200, 1.0).unwrap());
+    assert_eq!(page.text("list").unwrap(), "");
+    assert_eq!(page.take().unwrap(), Taken::default());
+}
+
+#[test]
+fn what_is_typed_is_taken_once() {
+    let page = shop();
+    page.click("name").unwrap();
+    page.key("End", true, "End", false, false, false, false, false).unwrap();
+    assert!(page.type_text("!").unwrap());
+    let typed = HashMap::from([("name".to_owned(), text("Ada!"))]);
+    assert_eq!(page.take().unwrap().changed, typed);
+    assert_eq!(page.take().unwrap().changed, HashMap::new());
+}
+
+#[test]
+fn what_goes_wrong_is_an_error_that_says_why() {
+    let page = shop();
+    let said = |e: PageError| e.to_string();
+    assert!(said(page.set("late", Value::Nothing).unwrap_err()).contains("`late`"));
+    assert!(said(page.text("nowhere").unwrap_err()).contains("nowhere"));
+    assert!(said(Page::open("nowhere.html").unwrap_err()).contains("nowhere.html"));
+    assert!(said(Page::from_html("<p>").draw().unwrap_err()).contains("update"));
+    page.set("gold", number(-1.0)).unwrap();
+    page.flush().unwrap();
+    assert!(page.problems().unwrap().contains("a debt"));
+    let unnamed = Page::from_html("<p>{{gold}}</p>");
+    assert!(matches!(unnamed.update(9, 9, 1.0), Err(PageError::Markup { .. })));
+}
+
+#[test]
+fn a_page_stays_on_its_thread_and_is_dropped_there() {
+    let page = shop();
+    let id = page.id;
+    let other = std::thread::spawn(move || page.text("gold").unwrap_err());
+    assert!(other.join().unwrap().to_string().contains("thread"));
+    // The other thread let go of it, and this one drops it when it next uses a page.
+    let next = shop();
+    next.text("gold").unwrap();
+    assert!(crate::page::with(id, |_| Ok(())).is_err());
+}
+
+#[test]
+fn a_page_is_drawn_at_its_scale() {
+    let page = Page::from_html("<html style='background:#f00'></html>");
+    page.update(8, 4, 2.0).unwrap();
+    let image = page.draw().unwrap();
+    assert_eq!((image.width, image.height), (8, 4));
+    assert_eq!(image.pixels, [255, 0, 0, 255].repeat(32));
+}

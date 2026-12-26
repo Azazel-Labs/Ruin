@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Corner radius longhand oracle</title>
+<pre id="result">Running</pre>
+<script>
+// Deterministic style/event correctness; no performance measurements.
+window.done = (async () => {
+  const lines = ['# ' + navigator.userAgent];
+  const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const names = ['border-top-left-radius','border-top-right-radius','border-bottom-right-radius','border-bottom-left-radius'];
+  const cases = [
+    ['mixed', 'border-radius 2s linear, border-top-right-radius 1s linear .5s, border-bottom-left-radius 0s'],
+    ['one', 'border-top-left-radius 2s linear'],
+    ['override', 'border-top-right-radius 1s linear, border-radius 2s linear'],
+    ['corner', 'border-radius 2s linear, border-top-left-radius 1s linear'],
+    ['cycle', 'all 2s linear, border-radius 3s linear, border-bottom-right-radius 1s linear'],
+  ];
+  for (const [name, timing] of cases) {
+    const el = document.createElement('div'); document.body.append(el);
+    el.style.cssText = `width:40px;height:30px;border:6px solid black;border-radius:0;transition:${timing}`;
+    let stage = 'initial'; const listeners = new AbortController();
+    for (const kind of ['transitionrun','transitionstart','transitionend','transitioncancel']) {
+      el.addEventListener(kind, e => lines.push([name,'event',stage,kind,e.propertyName,e.elapsedTime.toFixed(6)].join('|')), {signal:listeners.signal});
+    }
+    getComputedStyle(el).borderTopLeftRadius;
+    el.style.borderRadius = '60px'; getComputedStyle(el).borderTopLeftRadius;
+    const animations = el.getAnimations();
+    for (const a of animations) { a.pause(); a.currentTime = 0; }
+    await Promise.all(animations.map(a => a.ready)); await frames();
+    for (const time of [0,.25,.5,.75,1,1.5,2,3]) {
+      stage = String(time);
+      for (const a of animations) a.currentTime = time * 1000;
+      await frames();
+      const style = getComputedStyle(el);
+      lines.push([name,'value',stage,...names.map(n => style.getPropertyValue(n))].join('|'));
+    }
+    listeners.abort(); el.remove(); await frames();
+  }
+  const text = lines.join('\n'); document.getElementById('result').textContent = text; return text;
+})();
+</script>

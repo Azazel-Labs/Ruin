@@ -1,0 +1,19 @@
+[package]
+name = "ruin-small-std"
+description = "What Ruin's layout code uses of std, without an operating system"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[features]
+single-core = ["portable-atomic/unsafe-assume-single-core"]
+
+[dependencies]
+hashbrown = { version = "0.16", default-features = false }
+portable-atomic = { version = "1", default-features = false }
+spin = { version = "0.10", default-features = false, features = ["mutex", "spin_mutex", "portable_atomic"] }
+
+[lints]
+workspace = true

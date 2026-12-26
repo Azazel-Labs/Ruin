@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, the focus</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 21.2 seconds. Keys have no place on the screen, so the page keeps one: the focus. */
+  body { background: #bcd0ff; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .tile { position: absolute; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 20px; text-align: center; }
+  .tile b { position: absolute; left: 0; right: 0; bottom: 18px; font-size: 36px; font-weight: 900; letter-spacing: -.02em; }
+  .tile .e { --lx: 4px; --ly: 3px; }
+  .rg { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 9px solid var(--tomato); border-radius: 32px; outline: 3px solid var(--ink); z-index: 4; }
+  .one { position: absolute; left: 0; top: 0; animation: gone .05s linear 9.35s forwards, back .05s linear 12.55s forwards; z-index: 4; }
+  @keyframes back { from { opacity: 0; } to { opacity: 1; } }
+  .wide { left: 201px; top: 386px; width: 878px; height: 138px; animation: wide 3.4s linear 9.3s both; }
+  @keyframes wide { 0% { opacity: 0; transform: scale(.4, .7) } .59% { opacity: 1; transform: scale(.4, .7) } 7.35% { opacity: 1; transform: scale(1.03, 1.06) } 11.76%, 94.12% { opacity: 1; transform: scale(1, 1) } 95.59% { opacity: 0; transform: scale(1, 1) } 100% { opacity: 0; transform: scale(1, 1) } }
+
+  .ring { animation: ring-1 8.33s linear both, ring-2 1.27s linear 8.33s forwards; }
+  @keyframes ring-1 { 0% { translate: 201px 176px; scale: 1 1 } 73.23% { translate: 201px 176px; scale: 1 1; animation-timing-function: ease-in-out } 74.67% { translate: 201px 176px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 76.65% { translate: 356px 130px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 78.63% { translate: 511px 176px; scale: 1 1 } 79.83% { translate: 511px 176px; scale: 1.1 .85 } 81.99% { translate: 511px 176px; scale: 1 1 } 91.24% { translate: 511px 176px; scale: 1 1; animation-timing-function: ease-in-out } 92.68% { translate: 511px 176px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 94.66% { translate: 666px 130px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 96.64% { translate: 821px 176px; scale: 1 1 } 97.84% { translate: 821px 176px; scale: 1.1 .85 } 100% { translate: 821px 176px; scale: 1 1 } }
+  @keyframes ring-2 { 0% { translate: 821px 176px; scale: 1 1 } 100% { translate: 821px 176px; scale: 1 1 } }
+
+  .trace { position: absolute; left: 821px; top: 176px; width: 258px; height: 178px; box-sizing: border-box; border: 6px dashed var(--tomato); border-radius: 32px; animation: fade-in .2s linear 9.4s both, gone .1s linear 12.6s forwards; z-index: 3; }
+  /* The arrow keys, and Enter, who has no idea where to go. */
+  .kc { position: absolute; width: 58px; height: 58px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 12px; background: var(--paper); box-shadow: 0 6px 0 var(--ink); display: flex; align-items: center; justify-content: center; }
+  .kc svg { width: 30px; height: 30px; }
+  @keyframes press { 0% { translate: 0 0; background-color: var(--paper); } 20%, 70% { translate: 0 6px; background-color: var(--mustard); } 100% { translate: 0 0; background-color: var(--paper); } }
+  .enter { position: absolute; left: 0; top: 0; width: 116px; height: 138px; animation: enter 5.2s linear .5s both; z-index: 8; }
+  @keyframes enter { 0% { translate: 1330px 250px; scale: 1; animation-timing-function: cubic-bezier(.3, .6, .4, 1) } 25%, 48.08% { translate: 1122px 250px; scale: 1; animation-timing-function: cubic-bezier(.4, 0, .6, 1) } 57.69% { translate: 700px 60px; scale: 1.05; animation-timing-function: cubic-bezier(.4, 0, .8, .6) } 67.31% { translate: 272px 200px; scale: .5 } 71.15% { translate: 272px 200px; scale: 0 } 100% { translate: 272px 200px; scale: 0 } }
+
+  .cap2 { position: absolute; left: 14px; right: 14px; top: 16px; text-align: center; font-size: 22px; font-weight: 900; }
+  .got { animation: got .6s linear 3.95s; transform-origin: 50% 100%; }
+  @keyframes got { 25% { transform: scale(1.08, .88); } 60% { transform: scale(.97, 1.06); } 100% { transform: scale(1); } }
+  /* Eight at once. */
+  .sq { position: absolute; width: 134px; height: 96px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 16px; background: var(--paper); }
+  .r8 { position: absolute; left: 0; top: 0; width: 146px; height: 108px; box-sizing: border-box; border: 8px solid var(--c); border-radius: 22px; outline: 3px solid var(--ink); }
+  .r8 b { position: absolute; left: -6px; top: -16px; padding: 2px 9px 4px; border: 3px solid var(--ink); border-radius: 9px; background: var(--c); font-size: 19px; font-weight: 900; }
+  .p1 { animation: p1 21.2s linear both; }
+  @keyframes p1 { 0% { translate: 950px 144px; scale: 1 1 } 86.84% { translate: 950px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 87.88% { translate: 950px 262px; scale: 1 1 } 100% { translate: 950px 262px; scale: 1 1 } }
+  .p2 { animation: p2 21.2s linear both; }
+  @keyframes p2 { 0% { translate: 794px 144px; scale: 1 1 } 80.47% { translate: 794px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 81.51% { translate: 638px 144px; scale: 1 1 } 90.66% { translate: 638px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 91.7% { translate: 638px 262px; scale: 1 1 } 100% { translate: 638px 262px; scale: 1 1 } }
+  .p3 { animation: p3 21.2s linear both; }
+  @keyframes p3 { 0% { translate: 170px 262px; scale: 1 1 } 84.29% { translate: 170px 262px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 85.33% { translate: 170px 380px; scale: 1 1 } 94.48% { translate: 170px 380px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 95.52% { translate: 170px 262px; scale: 1 1 } 100% { translate: 170px 262px; scale: 1 1 } }
+  .p4 { animation: p4 21.2s linear both; }
+  @keyframes p4 { 0% { translate: 326px 144px; scale: 1 1 } 77.92% { translate: 326px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 78.96% { translate: 326px 262px; scale: 1 1 } 88.11% { translate: 326px 262px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 89.15% { translate: 482px 262px; scale: 1 1 } 100% { translate: 482px 262px; scale: 1 1 } }
+  .p5 { animation: p5 21.2s linear both; }
+  @keyframes p5 { 0% { translate: 170px 380px; scale: 1 1 } 81.75% { translate: 170px 380px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 82.78% { translate: 326px 380px; scale: 1 1 } 91.93% { translate: 326px 380px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 92.97% { translate: 326px 262px; scale: 1 1 } 100% { translate: 326px 262px; scale: 1 1 } }
+  .p6 { animation: p6 21.2s linear both; }
+  @keyframes p6 { 0% { translate: 950px 262px; scale: 1 1 } 85.57% { translate: 950px 262px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 86.6% { translate: 794px 262px; scale: 1 1 } 100% { translate: 794px 262px; scale: 1 1 } }
+  .p7 { animation: p7 21.2s linear both; }
+  @keyframes p7 { 0% { translate: 170px 144px; scale: 1 1 } 79.2% { translate: 170px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 80.24% { translate: 326px 144px; scale: 1 1 } 89.39% { translate: 326px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 90.42% { translate: 482px 144px; scale: 1 1 } 100% { translate: 482px 144px; scale: 1 1 } }
+  .p8 { animation: p8 21.2s linear both; }
+  @keyframes p8 { 0% { translate: 794px 262px; scale: 1 1 } 83.02% { translate: 794px 262px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 84.06% { translate: 794px 144px; scale: 1 1 } 93.21% { translate: 794px 144px; scale: 1 1; animation-timing-function: cubic-bezier(.3, 1.3, .5, 1) } 94.25% { translate: 638px 144px; scale: 1 1 } 100% { translate: 638px 144px; scale: 1 1 } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 15.3s"><div class="got"><div class="tile" style="left: 215px; top: 190px; width: 230px; height: 150px; background: #1fc58e; color: var(--ink)"><i class="e" style="left: 84px; top: 18px; --blink: 0s"></i><i class="e" style="left: 118px; top: 18px; --blink: 0s"></i><b>Map</b></div></div><div class="tile" style="left: 525px; top: 190px; width: 230px; height: 150px; background: #ffc531; color: var(--ink)"><i class="e" style="left: 84px; top: 18px; --blink: -1s"></i><i class="e" style="left: 118px; top: 18px; --blink: -1s"></i><b>Items</b></div><div class="tile" style="left: 835px; top: 190px; width: 230px; height: 150px; background: #ff8ac2; color: var(--ink)"><i class="e" style="left: 84px; top: 18px; --blink: -2s"></i><i class="e" style="left: 118px; top: 18px; --blink: -2s"></i><b>Skills</b></div><div class="tile" style="left: 215px; top: 400px; width: 850px; height: 110px; background: #fffaf2; color: var(--ink)"><i class="e" style="left: 394px; top: 18px; --blink: -1.5s"></i><i class="e" style="left: 428px; top: 18px; --blink: -1.5s"></i><b></b></div><b style="position: absolute; left: 215px; width: 850px; top: 450px; text-align: center; font-size: 34px; font-weight: 900">Back to the game</b>
+      <i class="trace"></i><div class="one"><i class="rg ring" style="width: 258px; height: 178px"></i></div><i class="rg wide"></i>
+      <span class="tab pop" style="left: 327px; top: 122px; --at: 2.2s; animation: pop-in .35s var(--boing) 2.2s both, gone .2s linear 5.9s forwards">the focus</span>
+      <span class="tab pop" style="left: 843px; top: 122px; --at: 13s">back where it was</span>
+      <div class="enter trot"><i class="g" style="left: 38px"></i><i class="g" style="left: 72px"></i><svg viewBox="0 0 116 116" width="116" height="116"><rect x="3" y="3" width="110" height="110" rx="18" fill="#cfc5b2" stroke="#141414" stroke-width="4"/><rect x="14" y="8" width="88" height="86" rx="12" fill="#fffaf2" stroke="#141414" stroke-width="3"/></svg><b class="cap2">Enter</b><i class="e" style="left: 30px; top: 48px; --lx: -5px"></i><i class="e" style="left: 60px; top: 48px; --lx: -5px"></i><span class="word" style="left: 0px; top: -54px; animation: pop-in .35s var(--boing) 1.6s both, gone .15s linear 2.9s forwards">where to?</span></div>
+      <div class="pop" style="position: absolute; left: 0; top: 0; --at: 5.2s; transform-origin: 1181px 510px"><div class="kc" style="left: 1152px; top: 446px; animation: press .4s ease-out 12.4s"><svg viewBox="0 0 30 30"><path d="M15 25 V6 M6 14 L15 5 L24 14" fill="none" stroke="#141414" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="kc" style="left: 1152px; top: 516px; animation: press .4s ease-out 9.2s"><svg viewBox="0 0 30 30"><path d="M15 5 V24 M6 16 L15 25 L24 16" fill="none" stroke="#141414" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="kc" style="left: 1088px; top: 516px"><svg viewBox="0 0 30 30"><path d="M25 15 H6 M14 6 L5 15 L14 24" fill="none" stroke="#141414" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="kc" style="left: 1216px; top: 516px; animation: press .4s ease-out 6.05s, press .4s ease-out 7.55s"><svg viewBox="0 0 30 30"><path d="M5 15 H24 M16 6 L25 15 L16 24" fill="none" stroke="#141414" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div>
+    <div class="act" style="--in: 15.3s; --end: 60s"><i class="sq" style="left: 176px; top: 150px"></i><i class="sq" style="left: 332px; top: 150px"></i><i class="sq" style="left: 488px; top: 150px"></i><i class="sq" style="left: 644px; top: 150px"></i><i class="sq" style="left: 800px; top: 150px"></i><i class="sq" style="left: 956px; top: 150px"></i><i class="sq" style="left: 176px; top: 268px"></i><i class="sq" style="left: 332px; top: 268px"></i><i class="sq" style="left: 488px; top: 268px"></i><i class="sq" style="left: 644px; top: 268px"></i><i class="sq" style="left: 800px; top: 268px"></i><i class="sq" style="left: 956px; top: 268px"></i><i class="sq" style="left: 176px; top: 386px"></i><i class="sq" style="left: 332px; top: 386px"></i><i class="sq" style="left: 488px; top: 386px"></i><i class="sq" style="left: 644px; top: 386px"></i><i class="sq" style="left: 800px; top: 386px"></i><i class="sq" style="left: 956px; top: 386px"></i><div class="r8 p1" style="--c: #ff4f2b; color: #fff"><b>1</b></div><div class="r8 p2" style="--c: #2348ff; color: #fff"><b>2</b></div><div class="r8 p3" style="--c: #ffc531"><b>3</b></div><div class="r8 p4" style="--c: #1fc58e"><b>4</b></div><div class="r8 p5" style="--c: #b98cff"><b>5</b></div><div class="r8 p6" style="--c: #ff8ac2"><b>6</b></div><div class="r8 p7" style="--c: #19b8d8"><b>7</b></div><div class="r8 p8" style="--c: #8a5a2b; color: #fff"><b>8</b></div></div>
+    <div class="note" style="--at: 1s"><b>Focus</b><p>for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i></p></div>
+    <div class="say" style="--at: .7s; --for: 4.4s"><span>A key has no spot, so it goes to whoever has the focus.</span></div>
+    <div class="say" style="--at: 5.5s; --for: 5.1s"><span>Press an arrow, or push a stick, and the focus hops to the nearest that way.</span></div>
+    <div class="say" style="--at: 11.3s; --for: 3.7s"><span>Go back the other way, and it returns to where it came from.</span></div>
+    <div class="say" style="--at: 15.6s; --for: 5.2s"><span>And up to eight can play at one screen, each with a focus of their own.</span></div>
+    <div class="wipe open" style="background: #bcd0ff"></div>
+    <div class="wipe shut" style="background: #ffd978; --at: 20.85s"></div>
+  </div>
+</body>
+</html>
