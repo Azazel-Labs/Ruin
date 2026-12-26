@@ -478,9 +478,21 @@ in milliseconds a frame:
 | A photo of 1280 by 900 | Apple Paravirtual | 3.1 | 2.2 | 2.4 |
 
 The 3,000 pictures are 24 draws and bindings, not 3,000, and recording a frame takes 0.5 ms of the CPU, not 2.7 (Linux).
-A lone big picture is 6 to 9% slower than with a draw of its own. No real graphics card has been measured: the bench's `photo` and
-`covers` scenes draw both ways on one ([bench/README.md](../bench/README.md#completed-rendering-and-the-software-fallback)). If `photo`
-is slower there too, a run of one picture should be drawn with the texture bound by itself.
+A lone big picture is 6 to 9% slower there than with a draw of its own.
+
+On a real GPU, the bench's scenes of pictures ([bench/README.md](../bench/README.md#completed-rendering-and-the-software-fallback))
+draw both ways. An Intel Arc integrated GPU, on a quiet PC, December 2026, GPU time in milliseconds a frame at 1x, the median of
+7 rounds with Vulkan and 5 with Direct3D 12:
+
+| Page | Vulkan, a draw each | Vulkan, bindless | Direct3D 12, a draw each | Direct3D 12, bindless |
+|---|---|---|---|---|
+| One photo filling 1280 by 720 | 0.52 | 0.38 | 0.53 | 0.57 |
+| 80 thumbnails | 0.81 | 0.69 | 0.83 | 0.72 |
+| 209 covers of 66 by 66 | 0.96 | 0.75 | 1.02 | 0.85 |
+
+At 2x bindless also wins every page but the lone photo with Direct3D 12, though rounds differ more. That photo costs 0.04 ms
+more at 1x, and with Vulkan 0.13 ms less, so a run of one picture is drawn as any other: binding its texture by itself would take
+a second pipeline to win one and lose the other. No graphics card of its own memory has been measured.
 
 **In Lumina.** Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
 findings and proposed improvements; no GPU speedup has been measured there. The portable render core stays independent
