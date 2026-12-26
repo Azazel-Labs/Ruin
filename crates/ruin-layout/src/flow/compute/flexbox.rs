@@ -146,13 +146,16 @@ impl FlexItem {
     }
 
     /// Whether the used cross size of the item is the cross size of its flex line: it has a cross size of
-    /// `stretch`, or of `auto` with `align-self: stretch`, and neither of its cross-axis margins is `auto`.
+    /// `stretch`, or of `auto` with `align-self: stretch` and neither of its cross-axis margins `auto`. (Margins that
+    /// are center one of `stretch` held narrower by its `max-width`.)
     #[inline(always)]
     fn is_stretched(&self, dir: FlexDirection) -> bool {
         let cross_size = self.size_style.cross(dir);
-        !self.margin_is_auto.cross_start(dir)
-            && !self.margin_is_auto.cross_end(dir)
-            && (cross_size.is_stretch() || (self.align_self == AlignSelf::STRETCH && self.cross_is_auto(dir)))
+        cross_size.is_stretch()
+            || (!self.margin_is_auto.cross_start(dir)
+                && !self.margin_is_auto.cross_end(dir)
+                && self.align_self == AlignSelf::STRETCH
+                && self.cross_is_auto(dir))
     }
 
     /// Whether the item's cross size is `auto`, or a form control's width standing in for it.

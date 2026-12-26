@@ -1088,6 +1088,10 @@ open; another host has `Document::set_system_accent`, `set_env_variables` and `s
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
 wider once it's on them. Breeze's always show.
 
+On a desktop, what's in `<main>` is as wide as the system's own windows let it grow: 1000px on Windows, 720 on a Mac,
+and 600 on GNOME and 540 on KDE, in the middle. A page with a layout of its own, such as a board that fills the window,
+says `main { max-width: none }`.
+
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
 sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
 

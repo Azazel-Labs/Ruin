@@ -27,7 +27,7 @@
     accent-color: var(--native-accent); font-family: "Noto Sans", system-ui, sans-serif; font-size: 0.8333rem; line-height: 1.125rem;
   }
   body:not(:has(> .native-bar)) { padding-top: calc(env(safe-area-inset-top) + 20px) }
-  main { max-width: 540px; margin: 0 auto }
+  main { width: stretch; max-width: 540px; margin: 0 auto }
   h1 { font-size: 1.125rem; line-height: 1.5rem; font-weight: 400 }
   h2 { margin: 24px 4px 6px; font-size: 0.8333rem; line-height: 1.125rem; font-weight: 700 }
   p, .native-hint { margin: 8px 4px; color: var(--native-dim) }

@@ -46,6 +46,49 @@ fn the_link_gets_the_look_of_the_system_without_reading_a_file() {
     assert!(doc.has_native_style(), "and it's there for one that reads no files");
 }
 
+/// A desktop's window keeps what's in `<main>` from growing too wide to read. Up to there it fills the place the page
+/// gives it, in a grid and in a row or a column of boxes as in a plain page, however little is in it.
+#[test]
+fn main_fills_its_place_up_to_the_looks_width() {
+    let looks = [
+        (Some(Platform::Linux), 600.0),
+        (Some(Platform::Kde), 540.0),
+        (Some(Platform::MacOs), 720.0),
+        (Some(Platform::Windows), 1000.0),
+        (Some(Platform::Ios), f32::INFINITY),
+        (Some(Platform::Android), f32::INFINITY),
+        (None, f32::INFINITY),
+    ];
+    let pages = [
+        ("display: block", "", ""),
+        ("display: grid; grid-template-columns: 100px 1fr", "", ""),
+        ("display: grid", "", ""),
+        ("display: flex; flex-direction: column", "", ""),
+        ("display: flex", "flex: 1", ""),
+        ("display: grid; grid-template-columns: 100px 1fr", "", "max-width: none"),
+    ];
+    for (platform, most) in looks {
+        for (body, place, own) in pages {
+            // What a plain box takes there, and `main`.
+            let mut widths = ["div", "main"].map(|tag| {
+                let html = format!(
+                    "<html><head><link rel='stylesheet' href='ruin:native'><style>body {{ {body} }} #m {{ {place}; {own} }}</style>\
+                     </head><body><nav>Side</nav><{tag} id='m'>A few words</{tag}></body></html>"
+                );
+                let mut doc = open(&html, platform);
+                [500.0, 1400.0].map(|width| {
+                    doc.update(Viewport { width, ..viewport() });
+                    doc.element_rect(doc.element_by_id("m").unwrap()).unwrap().w
+                })
+            });
+            if own.is_empty() {
+                widths[0] = widths[0].map(|w| w.min(most));
+            }
+            assert_eq!(widths[1], widths[0], "{platform:?}, {body}; {own}");
+        }
+    }
+}
+
 #[test]
 fn another_systems_look_takes_its_place_on_a_live_page() {
     let mut doc = open(PAGE, Some(Platform::Ios));

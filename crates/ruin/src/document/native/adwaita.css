@@ -32,7 +32,7 @@
     padding: calc(env(safe-area-inset-top) + 6px) 12px 24px; background: var(--native-page); color: var(--native-text);
     accent-color: var(--native-accent); font-family: "Adwaita Sans", system-ui, sans-serif; font-size: 0.9167rem; line-height: 1.25rem;
   }
-  main { max-width: 600px; margin: 0 auto }
+  main { width: stretch; max-width: 600px; margin: 0 auto }
   h1 { font-size: 1.66rem; line-height: 2rem; font-weight: 800 }
   h2 { margin: 24px 0 12px; font-size: 0.9167rem; line-height: 1.25rem; font-weight: 700 }
   p, .native-hint { margin: 12px 0 0; color: var(--native-dim) }
