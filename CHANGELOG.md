@@ -96,6 +96,12 @@ It's off by default, is heard on the device alone unless you say otherwise, and 
 
 **Pages run in a terminal,** over SSH too. With the new feature `terminal`, `ruin::terminal::run` and `run_app` lay a page out on the terminal's grid and draw it in text, box-drawing borders and block characters, with the mouse, the keyboard, animations and scrolling as in a window. Terminals that show images, such as Kitty and Windows Terminal, can have it in real pixels instead. The terminal is put back as it was when the page closes, and when the program crashes. `examples/terminal` is a noodle counter that takes orders, and the guide's "In a terminal" says how it works.
 
+**Touch controls for games.** `touch-control` makes any element a stick, a button, a d-pad, or an area to look around or
+make gestures in, for a game on a phone or a tablet. You place, size and style it as any element, and `ruin:touch` is a
+look to start from. A game reads them as it does a gamepad (the Godot and Bevy samples pass them on
+as one), they hide when a gamepad or a keyboard is used, a phone ticks as they're pressed, and players can move and resize them
+([docs/touch-controls.md](https://github.com/Azazel-Labs/Ruin/blob/main/docs/touch-controls.md)).
+
 **Pages in an Unreal level**: `URuinPanelComponent` is a page on a panel in the world, flat or curved, drawn as a hologram
 that glows, has scan lines and is hidden by what's in front of it. `URuinPointerComponent` points at it with the mouse, the
 middle of the screen or any ray, and it takes a gamepad.
@@ -393,6 +399,8 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   compile one after another there, on the thread that draws.
 - A later animation of a property no longer hides an earlier one while it waits out its delay, or once it is over: of
   several animations of one property, the last with an effect at the time is drawn, as in browsers.
+- A page that links to `ruin:native` alone has the native style in the web playground, and in any other host that
+  reads a page's files itself. It was drawn plain, as such a host was never asked for a file.
 - Pictures take only the GPU memory they need, and give it back. Every picture was packed into one shared texture that
   only ever grew: a page-wide photo made it 16 MiB, or 64 MiB on a high-density screen, and it stayed after the photo
   was gone. Now each picture bigger than an icon has a texture of its own, just the size it's drawn at, freed when no
