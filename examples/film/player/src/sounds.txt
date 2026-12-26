@@ -289,3 +289,69 @@
 4-keep @swap pop 0.6
 4-keep @away whoosh 0.5
 4-keep @beat tick 0.6
+
+# 3-rules: rules are filed in drawers, and a button opens three of them. Two rules argue, and the exact one wins.
+3-rules @filed slide 0.35
+3-rules 2.95 thud 0.3
+3-rules 3.45 thud 0.3
+3-rules 3.95 thud 0.3
+3-rules 4.45 thud 0.3
+3-rules 4.95 thud 0.3
+3-rules @opens slide 0.45
+3-rules 6.8 boing 0.4
+3-rules 7.4 thud 0.6
+3-rules @bounce pop 0.35
+3-rules @wins boing 0.5
+3-rules @yields whoosh 0.3
+3-rules @put-on pop 0.5
+3-rules @draw slide 0.3
+
+# 4-letters: letters come out of a font, and one from another. A pair moves closer, Arabic is put in order, a word is kept.
+4-letters @give slide 0.3
+4-letters @shrug tick 0.5
+4-letters @lend slide 0.45
+4-letters 7.0 pop 0.6
+4-letters @closer boing 0.45
+4-letters @settle pop 0.4
+4-letters @write slide 0.4
+4-letters @stow whoosh 0.4
+4-letters 22.95 thud 0.5
+4-letters @fetched pop 0.6
+
+# 12-through: a glass slides over a wall, two colors mix, sheets are laid over each other, and a pair fades.
+12-through @roam slide 0.4
+12-through 3.54 slide 0.35
+12-through @mixed splat 0.5
+12-through @lay slide 0.35
+12-through 11.4 thud 0.35
+12-through 12.4 thud 0.35
+12-through 13.7 thud 0.35
+12-through 14.6 thud 0.35
+12-through @half whoosh 0.35
+12-through @into slide 0.35
+
+# 18-wait: the screen's beat, and pictures that wait for it to jump.
+18-wait @beat 0-16.3 tick 0.7
+18-wait @beat 20.7-28.6 tick 0.7
+18-wait 12.12 boing 0.35
+18-wait 12.5 pop 0.5
+18-wait 15.12 boing 0.35
+18-wait 15.5 pop 0.5
+18-wait 17.05 click 1
+18-wait @grow-in slide 0.35
+18-wait @comes slide 0.3
+18-wait 22.62 boing 0.35
+18-wait 23.0 pop 0.5
+18-wait 25.62 boing 0.35
+18-wait 26.0 pop 0.5
+
+# 19-fade: the page writes a note and gives it to the GPU, which is told the time. Then the fade turns around.
+19-fade @comes2 slide 0.3
+19-fade @pop-in 3.6-5 pop 0.3
+19-fade @penned slide 0.35
+19-fade @chip-up boing 0.5
+19-fade @handed whoosh 0.4
+19-fade 17.35 thud 0.5
+19-fade @told tick 0.7
+19-fade @rises slide 0.4
+19-fade @falls slide 0.4

@@ -313,7 +313,7 @@ impl Controls {
     fn seek_time(&self, x: f32, y: f32) -> f64 {
         let along = self.doc.fraction_in(self.node("seek"), x, y).map_or(0.0, |f| f.0);
         // Short of the very end, where the cover comes back.
-        f64::from(along.clamp(0.0, 0.9995)) * film::length()
+        (f64::from(along.clamp(0.0, 1.0)) * film::length()).min(film::length() - 0.4)
     }
 
     /// Names the scene at `time` over the bar, or nothing.
