@@ -9,6 +9,8 @@ html, body { margin: 0; }
 body { position: relative; width: 1280px; height: 720px; overflow: hidden; background: var(--cream); color: var(--ink);
   font-family: Inter; user-select: none; }
 .stage { position: absolute; inset: 0; overflow: hidden; }
+/* The corner has Ruin's name in it, as a nature channel's would: over everything, and in one place through every wipe. */
+.stage::after { content: ""; position: absolute; right: 30px; bottom: 36px; width: 106px; height: 40px; background: url(bug.svg) 0 0 / 106px 40px no-repeat; opacity: .85; isolation: isolate; z-index: 101; }
 code { font-family: Inter; font-weight: 700; }
 
 /* The narration, as subtitles: each line has its --at and --for. */

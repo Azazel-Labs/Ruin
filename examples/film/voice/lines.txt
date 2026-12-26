@@ -147,6 +147,17 @@ step-6 0.40 step-6-1.mp3
 10-quads 14.40 10-quads-5.mp3
 10-quads 16.90 10-quads-6.mp3
 10-quads 19.20 10-quads-7.mp3
+10-tables 0.78 10-tables-1.mp3
+10-tables 7.03 10-tables-2.mp3
+10-tables 10.78 10-tables-3.mp3
+10-tables 16.78 10-tables-4.mp3
+10-tables 19.88 10-tables-5.mp3
+10-tables 24.38 10-tables-6.mp3
+10-tables 27.98 10-tables-7.mp3
+10-tables 33.68 10-tables-8.mp3
+10-tables 36.98 10-tables-9.mp3
+10-tables 41.18 10-tables-10.mp3
+10-tables 46.28 10-tables-11.mp3
 11-shadow 0.70 11-shadow-1.mp3
 11-shadow 3.70 11-shadow-2.mp3
 11-shadow 7.10 11-shadow-3.mp3
@@ -300,4 +311,7 @@ step-6 0.40 step-6-1.mp3
 21-migrate 0.50 21-migrate-1.mp3
 21-migrate 3.15 21-migrate-2.mp3
 21-migrate 6.94 21-migrate-3.mp3
-21-migrate 12.60 21-migrate-4.mp3
+21-migrate 10.88 21-migrate-4.mp3
+21-migrate 12.13 21-migrate-5.mp3
+21-migrate 15.18 21-migrate-6.mp3
+21-migrate 21.30 21-migrate-7.mp3

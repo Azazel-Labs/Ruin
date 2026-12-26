@@ -36,6 +36,7 @@
   /* The button itself becomes the logo's full stop. */
   .stop2 { position: absolute; left: 536px; top: 291px; width: 208px; height: 88px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 26px; background: var(--tomato); animation: fade-in .15s linear 25.4s both, full-stop .75s cubic-bezier(.5, 0, .25, 1) 26.75s forwards; }
   @keyframes full-stop { 0% { left: 536px; top: 291px; width: 208px; height: 88px; border-radius: 26px; border-color: var(--ink); } 45% { left: 872.3px; top: 150px; width: 91.7px; height: 71.7px; border-radius: 44px; border-color: var(--tomato); animation-timing-function: cubic-bezier(.6, 0, .9, .6); } 80% { left: 882.3px; top: 377.7px; width: 71.7px; height: 71.7px; border-radius: 44px; border-color: var(--tomato); } 90% { left: 875.3px; top: 391.7px; width: 85.7px; height: 57.7px; border-radius: 44px; border-color: var(--tomato); } 100% { left: 882.3px; top: 377.7px; width: 71.7px; height: 71.7px; border-radius: 44px; border-color: var(--tomato); } }
+  .stage::after { animation: gone .25s linear 26.6s forwards, back .2s linear 29.1s forwards; } @keyframes back { to { opacity: .85; } }
 </style>
 </head>
 <body>
@@ -50,7 +51,8 @@
     <div class="say" style="--at: .7s; --for: 3.3s"><span>So why does our button live the way it does?</span></div>
     <div class="say" style="--at: 4.5s; --for: 5.4s"><span>Because pages are mostly boxes and words, and mostly, they hold still.</span></div>
     <div class="say" style="--at: 10.4s; --for: 3.8s"><span>Because it should look the same with a GPU, or without one.</span></div>
-    <div class="say" style="--at: 14.8s; --for: 6.1s"><span>And because so many people can already write one. It is only HTML and CSS.</span></div>
+    <div class="say" style="--at: 14.8s; --for: 2.88s"><span>And because so many people can already write one.</span></div>
+    <div class="say" style="--at: 17.71s; --for: 3.19s"><span>It is only HTML and CSS.</span></div>
     <div class="say" style="--at: 21.4s; --for: 3.5s"><span>In other universes, other choices are the right ones.</span></div>
     <div class="say" style="--at: 25.4s; --for: 3.3s"><span>But this universe is called Ruin.</span></div>
     <div class="wipe open" style="background: #2a1c5c"></div>
