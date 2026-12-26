@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: layout</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 24 seconds. A crowd is measured, lined up, and given equal shares of the space left over; the places the standard gives come
+     down on top; and the window narrows twice, so it happens again. */
+  body { background: var(--cream) radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+  .panel { position: absolute; left: 640px; top: 353px; border: 4px dashed var(--cobalt); border-radius: 22px; box-sizing: border-box; translate: -50% -50%;
+    background: rgba(35, 72, 255, .07); animation: panel 24s linear both; }
+  @keyframes panel { 0%, 16.25% { width: 1000px; height: 440px; animation-timing-function: cubic-bezier(.3, 1.7, .5, 1) } 19.17%, 78.75% { width: 800px; height: 190px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { width: 440px; height: 310px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { width: 246px; height: 486px } }
+  /* Two hands on the window's edges. */
+  .grip { position: absolute; top: 322px; width: 62px; height: 62px; z-index: 20; }
+  .grip.l { left: 214px; animation: gl 24s linear both; } .grip.r { left: 1004px; animation: gr 24s linear both; }
+  @keyframes gl { 0%, 75% { translate: -330px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: 180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: 277px 0 } }
+  @keyframes gr { 0%, 75% { translate: 330px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: -180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: -277px 0 } }
+  .grip path { fill: var(--mustard); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+  .css { position: absolute; right: 44px; top: 52px; animation: pin .4s var(--boing) 10.6s both; transform-origin: 100% 0; }
+  .css code { padding: 8px 18px 9px; border-radius: 12px; background: var(--cobalt); color: #fff; font-size: 26px; }
+
+  .who { position: absolute; left: 0; top: 0; width: 150px; height: 104px; transform-origin: 50% 100%; animation: march 24s linear both; }
+  @keyframes march { 0% { translate: var(--sx) var(--sy) } 6.25%, 13.75% { translate: calc(var(--sx) + var(--dx)) var(--sy); rotate: 0deg } 14.58% { translate: calc(var(--sx) + var(--dx)) calc(var(--sy) - 46px); rotate: 6deg } 15.42%, 16.67% { translate: calc(var(--sx) + var(--dx)) var(--sy); rotate: 0deg; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 22.08%, 45% { translate: var(--px) 300px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 50%, 78.75% { translate: var(--rx) 300px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: var(--wx) var(--wy); animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: 565px var(--cy) } }
+  /* They walk while they move: in, to their places, and at each narrowing. A walk of its own name each time, as Ruin
+     plays an animation named twice only once. */
+  .who .leg.l { animation: step .16s ease-in-out 9 alternate, step2 .16s ease-in-out 4s 8 alternate, step3 .16s ease-in-out 10.8s 8 alternate, step4 .16s ease-in-out 18.9s 5 alternate, step5 .16s ease-in-out 21.2s 5 alternate; }
+  .who .leg.r { animation: step .16s ease-in-out 9 alternate-reverse, step2 .16s ease-in-out 4s 8 alternate-reverse, step3 .16s ease-in-out 10.8s 8 alternate-reverse, step4 .16s ease-in-out 18.9s 5 alternate-reverse, step5 .16s ease-in-out 21.2s 5 alternate-reverse; }
+  .who .bob { position: absolute; inset: 0; animation: bob .16s ease-in-out 8 alternate, bob2 .16s ease-in-out 4s 7 alternate, bob3 .16s ease-in-out 10.8s 7 alternate, bob4 .16s ease-in-out 18.9s 4 alternate, bob5 .16s ease-in-out 21.2s 4 alternate; }
+  @keyframes bob { to { transform: translateY(-5px); } }
+  @keyframes step2 { from { rotate: 32deg; } to { rotate: -32deg; } } @keyframes bob2 { to { transform: translateY(-5px); } }
+  @keyframes step3 { from { rotate: 32deg; } to { rotate: -32deg; } } @keyframes bob3 { to { transform: translateY(-5px); } }
+  @keyframes step4 { from { rotate: 32deg; } to { rotate: -32deg; } } @keyframes bob4 { to { transform: translateY(-5px); } }
+  @keyframes step5 { from { rotate: 32deg; } to { rotate: -32deg; } } @keyframes bob5 { to { transform: translateY(-5px); } }
+  .title .body { width: 170px; left: -10px; border: 0; background: none; color: var(--ink); font-weight: 900; font-size: 40px; letter-spacing: -.04em; }
+
+  .fweep { position: absolute; left: 985px; top: 92px; width: 210px; height: 150px; z-index: 30; animation: fweep .9s linear 3.3s both; }
+  @keyframes fweep { 0% { transform: scale(0) rotate(20deg); opacity: 1; } 14% { transform: scale(1.2) rotate(8deg); } 24%, 80% { transform: scale(1) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(10deg); opacity: 0; } }
+  .fweep path { fill: var(--tomato); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+  .fweep b { position: absolute; left: 0; right: 0; top: 54px; text-align: center; font-size: 32px; font-weight: 900; color: var(--paper); }
+
+  /* How wide each one is, and what that leaves. */
+  .rule { position: absolute; top: 458px; height: 22px; box-sizing: border-box; border: 4px solid var(--cobalt); border-top: 0; transform-origin: 0 50%; animation: pop .35s var(--out) var(--at) both, off .2s linear 10.5s forwards; }
+  @keyframes pop { from { transform: scaleX(0); } }
+  .rule b { position: absolute; left: 0; right: 0; top: 24px; text-align: center; font-size: 27px; font-weight: 900; color: var(--cobalt); }
+  .spare { position: absolute; top: 262px; width: 36px; height: 182px; background: repeating-linear-gradient(45deg, var(--mustard) 0 9px, #ffe08a 9px 18px); translate: var(--a) 0; animation: pop2 .4s var(--boing) 8.2s both, share 1.2s cubic-bezier(.4, 0, .2, 1) 10.8s forwards, off .3s linear 13.2s forwards; }
+  .spare { left: 0; } @keyframes pop2 { from { transform: scaleY(0); } }
+  @keyframes share { to { translate: var(--b) 0; } }
+
+  /* Where the web's standard puts the same boxes. */
+  .rules { position: absolute; inset: 0; animation: down 4s linear 13.6s both; }
+  @keyframes down { 0% { translate: 1080px 0; animation-timing-function: cubic-bezier(.3, 0, .5, 1); } 18%, 84% { translate: 0 0; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { translate: 0 -720px; } }
+  .rules i { position: absolute; box-sizing: border-box; border: 5px solid var(--mint); border-radius: 18px; }
+  .rules code { position: absolute; left: 240px; top: 206px; padding: 4px 12px 5px; border-radius: 9px 9px 9px 0; background: var(--mint); color: var(--ink); font-size: 20px; font-weight: 800; }
+  .stamp { position: absolute; left: 700px; top: 448px; padding: 10px 24px 14px; border: 7px solid var(--tomato); border-radius: 16px; color: var(--tomato); background: var(--paper); text-align: center;
+    transform: rotate(-7deg); animation: stamp 2.7s linear 14.8s both; z-index: 40; }
+  .stamp b { display: block; font-size: 46px; font-weight: 900; line-height: 1; letter-spacing: -.02em; } .stamp span { font-size: 21px; font-weight: 800; }
+  @keyframes stamp { 0% { transform: scale(3) rotate(8deg); opacity: 0; animation-timing-function: cubic-bezier(.6, 0, .9, .4); } 4% { opacity: 1; } 14%, 87% { transform: scale(1) rotate(-7deg); opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { transform: scale(1) rotate(-7deg) translateY(-720px); opacity: 1; } }
+  .shake { position: absolute; inset: 0; animation: shake .3s linear 15.15s; }
+  @keyframes shake { 20% { translate: 0 9px; } 40% { translate: 0 -6px; } 60% { translate: 0 4px; } 80% { translate: 0 -2px; } }
+  .first { animation: pin .5s var(--boing) var(--at) both, off .01s linear 18.25s forwards; }
+  @keyframes off { to { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage"><div class="shake">
+    <div class="panel"></div>
+    <div class="spare" style="--a: 860px; --b: 240px"></div>
+    <div class="spare" style="--a: 896px; --b: 446px"></div>
+    <div class="spare" style="--a: 932px; --b: 632px"></div>
+    <div class="spare" style="--a: 968px; --b: 818px"></div>
+    <div class="spare" style="--a: 1004px; --b: 1004px"></div>
+    <div class="rule" style="left: 242px; width: 166px; --at: 5.7s"><b>170</b></div>
+    <div class="rule" style="left: 412px; width: 146px; --at: 6.1s"><b>150</b></div>
+    <div class="rule" style="left: 562px; width: 146px; --at: 6.5s"><b>150</b></div>
+    <div class="rule" style="left: 712px; width: 146px; --at: 6.9s"><b>150</b></div>
+    <div class="rule" style="left: 862px; width: 176px; --at: 8.5s"><b>180 to spare</b></div>
+    <div class="who" style="--sx: 230px; --sy: 390px; --dx: 130px; --cy: 134px; --px: 250px; --rx: 286px; --wx: 470px; --wy: 236px"><div class="bob"><div class="b title" style="--blink: -.3s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Paused</div></div></div></div>
+    <div class="who" style="--sx: 820px; --sy: 190px; --dx: -110px; --cy: 244px; --px: 410px; --rx: 482px; --wx: 670px; --wy: 236px"><div class="bob"><div class="b play" style="--blink: -1s; --lx: -4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div></div>
+    <div class="who" style="--sx: 330px; --sy: 200px; --dx: 100px; --cy: 354px; --px: 560px; --rx: 668px; --wx: 467px; --wy: 364px"><div class="bob"><div class="b settings" style="--blink: -2.4s; --lx: 4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div></div></div>
+    <div class="who" style="--sx: 800px; --sy: 410px; --dx: -140px; --cy: 464px; --px: 710px; --rx: 854px; --wx: 663px; --wy: 364px"><div class="bob"><div class="b quit" style="--blink: -1.9s; --lx: -4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div></div></div>
+
+    <div class="fweep"><svg viewBox="0 0 210 150"><path d="M105 4 L124 32 L158 12 L156 46 L204 46 L172 74 L202 104 L158 102 L156 138 L122 114 L104 146 L86 114 L52 138 L52 102 L8 106 L38 74 L6 46 L54 46 L52 12 L88 32 Z"/></svg><b>FWEEP!</b></div>
+    <div class="css"><code>justify-content: space-evenly</code></div>
+    <svg class="grip l" viewBox="0 0 62 62"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg><svg class="grip r" viewBox="0 0 62 62"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg>
+    <div class="rules"><code>Where the standard puts them</code><i style="left: 240px; top: 255px; width: 800px; height: 190px; border-radius: 0 22px 22px 22px"></i>
+      <i style="left: 276px; top: 324px; width: 170px; height: 58px"></i><i style="left: 482px; top: 324px; width: 150px; height: 58px"></i>
+      <i style="left: 668px; top: 324px; width: 150px; height: 58px"></i><i style="left: 854px; top: 324px; width: 150px; height: 58px"></i></div>
+    <div class="stamp"><b>BY THE RULES</b><span>of the web’s own standard</span></div>
+    </div>
+    <div class="note first" style="--at: .5s"><b><i>3</i> Layout</b><p>flex, grid, floats, text</p></div>
+    <div class="note" style="--at: 18.2s"><b><i>3</i> Layout</b><p>a scene graph that lays itself out</p></div>
+    <div class="say" style="--at: .7s; --for: 2.5s"><span>All dressed up, and nowhere to stand.</span></div>
+    <div class="say" style="--at: 4.8s; --for: 2.2s"><span>First, each one is measured.</span></div>
+    <div class="say" style="--at: 8s; --for: 2.2s"><span>That leaves some space over,</span></div>
+    <div class="say" style="--at: 10.6s; --for: 2.3s"><span>which is shared out evenly.</span></div>
+    <div class="say" style="--at: 13.7s; --for: 3.7s"><span>And that is just where the web’s own standard puts them.</span></div>
+    <div class="say" style="--at: 18.3s; --for: 2.1s"><span>If the window gets narrower,</span></div>
+    <div class="say" style="--at: 20.9s; --for: 2.4s"><span>it all happens again.</span></div>
+    <div class="wipe open" style="background: #f3ede2"></div>
+    <div class="wipe shut" style="background: #ffd978; --at: 23.65s"></div>
+  </div>
+</body>
+</html>

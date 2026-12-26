@@ -1,0 +1,1 @@
+`ex`, `ch`, `cap` and `ic` are measured from the element's font, as in browsers: `width: 20ch` holds twenty digits in any font. They were half, half, 0.7 and one `em` whatever the font. `vertical-align: middle` uses the font's own x-height too.

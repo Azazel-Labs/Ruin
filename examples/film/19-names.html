@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, data binding</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 34.6 seconds. A value has a name; the page notes who reads it, and only they hear when it changes. */
+  body { background: #ffd3c4; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .09) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: gone .25s linear var(--end) forwards; }
+  @keyframes back { from { opacity: 0; } to { opacity: 1; } }
+  .flip { position: relative; display: inline-block; }
+  .flip span { position: absolute; right: 0; top: 0; white-space: nowrap; }
+
+  .ledger { position: absolute; left: 230px; top: 196px; width: 270px; height: 290px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; background: #171a2e; color: var(--cream); box-shadow: 7px 7px 0 rgba(20, 20, 20, .35); }
+  .ledger h2 { position: absolute; left: 22px; top: 10px; margin: 0; font-size: 21px; font-weight: 800; letter-spacing: .06em; color: #98a2d4; }
+  .val { position: absolute; left: 14px; right: 14px; height: 84px; box-sizing: border-box; border-radius: 12px; background: #2a3050; }
+  .val i { position: absolute; left: 16px; top: 24px; font-style: normal; font-size: 30px; font-weight: 800; color: var(--mustard); }
+  .val .flip, .val .typed { position: absolute; right: 18px; top: 18px; font-size: 40px; line-height: 46px; font-weight: 900; } .val .flip { width: 60px; }
+  .lit { animation: lit .7s ease-out var(--at); }
+  @keyframes lit { 0% { background-color: var(--tomato); } 100% { background-color: #2a3050; } }
+
+  .shop { position: absolute; left: 720px; top: 90px; width: 440px; height: 470px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 8px 44px 8px 8px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); }
+  .shop h2 { position: absolute; left: 26px; top: 12px; margin: 0; font-size: 34px; font-weight: 900; letter-spacing: -.03em; }
+  .line { position: absolute; left: 742px; width: 396px; height: 68px; box-sizing: border-box; border: 3px solid #d9d2c4; border-radius: 12px; background: #fff; font-size: 28px; font-weight: 800; }
+  .line > em { position: absolute; left: 18px; top: 14px; font-style: normal; } .line > u { position: absolute; right: 14px; top: 12px; padding: 4px 14px 7px; border-radius: 9px; background: var(--mint); font-size: 23px; text-decoration: none; font-weight: 900; }
+  .line > u.no { background: #d9d2c4; color: var(--soft); }
+  .line .flip { position: absolute; left: 118px; top: 14px; width: 40px; color: var(--tomato); font-weight: 900; }
+  .line .code { position: absolute; left: 118px; top: 13px; padding: 1px 10px 3px; border-radius: 8px; background: #171a2e; color: var(--mustard); font-size: 27px; font-weight: 800; animation: gone .2s linear 5.4s forwards; }
+  .line .ask { left: auto; right: 12px; }
+  .after { animation: back .2s linear 5.4s both; }
+  .glow { position: absolute; left: 742px; width: 396px; height: 68px; box-sizing: border-box; border: 6px solid var(--tomato); border-radius: 12px; opacity: 0; animation: glow .9s ease-out var(--at); }
+  .glow.same { border-color: #8a8273; border-style: dashed; }
+  @keyframes glow { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+  .strings { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: visible; }
+  .strings path { fill: none; stroke: var(--ink); stroke-width: 5px; stroke-linecap: round; stroke-dasharray: 1.02; animation: tie .7s var(--out) var(--at) both; }
+  @keyframes tie { from { stroke-dashoffset: 1.02; opacity: 0; } 5% { opacity: 1; } to { stroke-dashoffset: 0; } }
+  .run { position: absolute; left: 0; top: 0; width: 62px; height: 44px; offset-rotate: 0deg; opacity: 0; z-index: 6; }
+  .run svg { width: 62px; height: 44px; }
+  @keyframes run { 0% { offset-distance: 2%; opacity: 0; scale: .4; } 12% { opacity: 1; scale: 1; } 88% { opacity: 1; scale: 1; } 100% { offset-distance: 98%; opacity: 0; scale: .4; } }
+  @keyframes runb { 0% { offset-distance: 98%; opacity: 0; scale: .4; } 12% { opacity: 1; scale: 1; } 88% { opacity: 1; scale: 1; } 100% { offset-distance: 2%; opacity: 0; scale: .4; } }
+  .lamp { position: absolute; left: 0; top: 0; width: 62px; height: 78px; animation: lamp 1.3s cubic-bezier(.4, 0, .3, 1) 9.9s both, gone .2s linear 15s forwards; z-index: 9; }
+  @keyframes lamp { 0% { translate: 1000px 262px; scale: 0; } 15% { translate: 1000px 240px; scale: 1.2; } 100% { translate: 154px 262px; scale: 1; } }
+  .same2 { position: absolute; left: 1176px; font-size: 22px; font-weight: 900; color: var(--soft); white-space: nowrap; }
+  .tally { position: absolute; left: 480px; top: 520px; padding: 10px 20px 13px; border: 4px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink); font-size: 27px; font-weight: 800; white-space: nowrap; z-index: 8; } .tally b { font-weight: 900; color: var(--tomato); }
+  .typed s { text-decoration: none; }
+  .caret { position: absolute; left: 118px; top: 14px; width: 4px; height: 36px; background: var(--ink); animation: caret 3.6s linear 23.7s both; }
+  @keyframes caret { 0% { opacity: 0; translate: 0 0 } .83%, 15% { opacity: 1; translate: 0 0 } 15.28%, 26.11% { opacity: 1; translate: 21px 0 } 26.39%, 37.22% { opacity: 1; translate: 39px 0 } 37.5%, 97.22% { opacity: 1; translate: 57px 0 } 100% { opacity: 0; translate: 57px 0 } }
+
+  /* Off through the six steps. */
+  .again { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: back .25s linear 28.3s both; }
+  .again .bigline { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-size: 76px; font-weight: 900; letter-spacing: -.04em; } .again .bigline b { color: var(--tomato); }
+  .again .stop i { animation: stepon .5s var(--boing) calc(29s + var(--i) * .5s) both; }
+  @keyframes stepon { from { transform: scale(1); background-color: var(--paper); color: var(--ink); } 45% { transform: scale(1.4); background-color: var(--tomato); color: var(--paper); } to { transform: scale(1); background-color: var(--ink); color: var(--cream); } }
+  .off { position: absolute; left: 0; top: 0; width: 84px; height: 60px; z-index: 5; animation: off 3.6s linear 28.6s both; } .off svg { width: 84px; height: 60px; }
+  @keyframes off { 0% { translate: -80px 440px; } 100% { translate: 1160px 440px; opacity: 1; } }
+  .bobb { animation: bobb .25s ease-in-out infinite alternate; } @keyframes bobb { from { translate: 0 0; } to { translate: 0 -34px; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--end: 28.2s">
+      <div class="gm " style="left: 36px; top: 330px; --lx: 5px; --ly: -2px"><i class="g" style="left: 62px"></i><i class="g" style="left: 104px"></i><svg class="pad" viewBox="0 0 172 116"><path d="M44 8 H128 C152 8 160 34 166 74 C170 104 148 116 132 98 L118 82 H54 L40 98 C24 116 2 104 6 74 C12 34 20 8 44 8 Z"/><path style="fill: #fff; stroke-width: 3px" d="M28 44 H36 V36 H46 V44 H54 V54 H46 V62 H36 V54 H28 Z"/><circle cx="131" cy="36" r="7" fill="#ffc531" stroke="#141414" stroke-width="3"/><circle cx="145" cy="50" r="7" fill="#1fc58e" stroke="#141414" stroke-width="3"/><circle cx="117" cy="50" r="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/><circle cx="131" cy="64" r="7" fill="#fff" stroke="#141414" stroke-width="3"/></svg><i class="e" style="left: 58px; top: 20px"></i><i class="e" style="left: 86px; top: 20px"></i></div>
+      <div class="ledger"><h2>THE GAME</h2><div class="val lit" style="top: 48px; --at: 10.9s"><i>gold</i><b class="flip"><span style="animation: gone .01s linear 10.9s forwards">25</span><span style="animation: back .01s linear 10.9s both, gone .01s linear 20.4s forwards">13</span><span style="animation: back .01s linear 20.4s both, gone .01s linear 20.57s forwards">14</span><span style="animation: back .01s linear 20.57s both, gone .01s linear 20.74s forwards">15</span><span style="animation: back .01s linear 20.74s both, gone .01s linear 20.91s forwards">16</span><span style="animation: back .01s linear 20.91s both, gone .01s linear 21.08s forwards">17</span><span style="animation: back .01s linear 21.08s both, gone .01s linear 21.25s forwards">18</span><span style="animation: back .01s linear 21.25s both, gone .01s linear 21.42s forwards">19</span><span style="animation: back .01s linear 21.42s both, gone .01s linear 21.59s forwards">20</span><span style="animation: back .01s linear 21.59s both, gone .01s linear 21.76s forwards">21</span><span style="animation: back .01s linear 21.76s both, gone .01s linear 21.93s forwards">22</span><span style="animation: back .01s linear 21.93s both">23</span></b></div><div class="val lit" style="top: 188px; --at: 26.4s"><i>name</i><div class="typed" style="animation: back .01s linear 26.4s both">Ada</div></div></div>
+      <svg class="strings" viewBox="0 0 1280 720"><path pathLength="1" d="M500 288 C630 288 590 200 720 200" style="--at: 6.00s"/><path pathLength="1" d="M500 288 C630 288 590 296 720 296" style="--at: 6.45s"/><path pathLength="1" d="M500 288 C630 288 590 374 720 374" style="--at: 6.90s"/><path pathLength="1" d="M500 428 C630 428 590 486 720 486" style="--at: 7.35s"/></svg>
+      <div class="shop"><h2>The shop</h2></div>
+      <div class="line" style="top: 166px"><em>Gold</em><span class="code">{{gold}}</span><div class="after" style="position: absolute; left: 0; top: 0; width: 390px; height: 62px"><b class="flip"><span style="animation: gone .01s linear 12.85s forwards">25</span><span style="animation: back .01s linear 12.85s both, gone .01s linear 22.95s forwards">13</span><span style="animation: back .01s linear 22.95s both">23</span></b></div></div>
+      <div class="line" style="top: 262px"><em>Lamp, 12</em><u class="after">you can</u><span class="code ask">gold &gt;= 12</span></div>
+      <div class="line" style="top: 340px"><em>Map, 40</em><u class="no after">too dear</u><span class="code ask">gold &gt;= 40</span></div>
+      <div class="line" style="top: 452px"><em>Name</em><span class="code">{{name}}</span><div style="position: absolute; left: 118px; top: 14px; font-weight: 900"><span style="position: absolute; left: 0px; animation: back .01s linear 24.25s both">A</span><span style="position: absolute; left: 21px; animation: back .01s linear 24.65s both">d</span><span style="position: absolute; left: 39px; animation: back .01s linear 25.05s both">a</span></div><i class="caret"></i></div>
+      <span class="tab pop gone" style="left: 540px; top: 500px; --at: 7.7s; --end: 9.7s; font-size: 25px">noted, once</span>
+      <svg class="lamp" viewBox="0 0 62 78"><path d="M18 6 H44 L56 38 H6 Z" fill="#ffc531" stroke="#141414" stroke-width="4" stroke-linejoin="round"/><path d="M31 38 V66 M14 72 H48" stroke="#141414" stroke-width="6" stroke-linecap="round"/></svg>
+      <div class="run" style="offset-path: path('M500 288 C630 288 590 200 720 200'); animation: run 1.15s cubic-bezier(.4, 0, .4, 1) 11.75s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><i class="glow" style="top: 166px; --at: 12.8s"></i><div class="run" style="offset-path: path('M500 288 C630 288 590 296 720 296'); animation: run 1.15s cubic-bezier(.4, 0, .4, 1) 12.1s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><i class="glow same" style="top: 262px; --at: 13.15s"></i><div class="run" style="offset-path: path('M500 288 C630 288 590 374 720 374'); animation: run 1.15s cubic-bezier(.4, 0, .4, 1) 12.45s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><i class="glow same" style="top: 340px; --at: 13.5s"></i>
+      <span class="same2 pop gone" style="top: 280px; --at: 16.3s; --end: 19.6s">same</span><span class="same2 pop gone" style="top: 358px; --at: 16.9s; --end: 19.6s">same</span><i class="glow same" style="top: 262px; --at: 16.2s; animation-duration: 2.8s"></i><i class="glow same" style="top: 340px; --at: 16.8s; animation-duration: 2.4s"></i>
+      <div class="tally pop gone" style="--at: 20.5s; --end: 23.8s">10 changes, <b>1 visit</b></div>
+      <div class="run" style="offset-path: path('M500 288 C630 288 590 200 720 200'); animation: run 1.15s cubic-bezier(.4, 0, .4, 1) 21.85s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><i class="glow" style="top: 166px; --at: 22.9s"></i><div class="run" style="offset-path: path('M500 288 C630 288 590 296 720 296'); animation: run 1.15s cubic-bezier(.4, 0, .4, 1) 22s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><i class="glow same" style="top: 262px; --at: 23.05s"></i><div class="run" style="offset-path: path('M500 288 C630 288 590 374 720 374'); animation: run 1.15s cubic-bezier(.4, 0, .4, 1) 22.15s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><i class="glow same" style="top: 340px; --at: 23.2s"></i>
+      <div class="run" style="offset-path: path('M500 428 C630 428 590 486 720 486'); animation: runb 1.1s cubic-bezier(.4, 0, .4, 1) 25.3s both"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div>
+    </div>
+    <div class="again"><div class="bigline">Gold <b>23</b>, for Ada</div>    <div class="path "><div class="stop" style="--i: 0"><i>1</i><b>Document</b></div><div class="stop" style="--i: 1"><i>2</i><b>Style</b></div><div class="stop" style="--i: 2"><i>3</i><b>Layout</b></div><div class="stop" style="--i: 3"><i>4</i><b>Paint</b></div><div class="stop" style="--i: 4"><i>5</i><b>Mirror</b></div><div class="stop" style="--i: 5"><i>6</i><b>Draw</b></div><svg class="screen" viewBox="0 0 84 72"><path d="M6 4 H78 V52 H6 Z M42 52 V66 M24 67 H60"/></svg></div>
+<div class="off"><div class="bobb"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div></div></div>
+    <div class="note" style="--at: 1s"><b><i>Data</i> binding</b><p>a value, and who reads it</p></div>
+    <div class="say" style="--at: .7s; --for: 4.4s"><span>The game knows how much gold you have. The page only knows its name.</span></div>
+    <div class="say" style="--at: 5.6s; --for: 3.6s"><span>Once, at the start, Ruin notes who reads which name.</span></div>
+    <div class="say" style="--at: 9.7s; --for: 2.4s"><span>Buy a lamp, and the gold goes down.</span></div>
+    <div class="say" style="--at: 12.5s; --for: 2.8s"><span>Only the ones that read it get a visit.</span></div>
+    <div class="say" style="--at: 15.8s; --for: 3.7s"><span>If the answer is the same as before, nothing on the page changes.</span></div>
+    <div class="say" style="--at: 20s; --for: 3.4s"><span>Change it ten times in one frame, and it is still one visit.</span></div>
+    <div class="say" style="--at: 23.9s; --for: 4s"><span>It works backwards, too. Type a name, and the game has it.</span></div>
+    <div class="say" style="--at: 28.4s; --for: 5.2s"><span>And off go the changes, through all six steps again.</span></div>
+    <div class="wipe open" style="background: #ffd3c4"></div>
+    <div class="wipe shut" style="background: #9fd8ff; --at: 34.25s"></div>
+  </div>
+</body>
+</html>

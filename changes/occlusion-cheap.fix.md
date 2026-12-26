@@ -1,0 +1,1 @@
+Switching a theme on a page of many cards is about 2.4 times as fast as in 0.218, and resizing it about 1.5 times. 0.185.0 had made both about 2.5 times slower. A frame that only changes colors now keeps what opaque boxes hide as it was, and working that out again passes over whatever no box drawn later comes near.

@@ -1,0 +1,8 @@
+# What build.py puts in the package, and pip's.
+/ruin/ruin_app.py
+/ruin/*ruin_app.dll
+/ruin/*ruin_app.so
+/ruin/*ruin_app.dylib
+/build/
+*.egg-info/
+__pycache__/

@@ -1,0 +1,133 @@
+# Ruin project guidance
+
+Ruin is a UI system written in HTML and CSS conventions for agents to author. [`docs/design.md`](docs/design.md)
+has the plan, the subset and the milestones; read it before changing what Ruin supports.
+
+## Keep the subset honest
+
+- **Only what runs fast.** Add a CSS feature when it can be computed, laid out and painted without a slow path. If
+  it can't, it goes in `UNSUPPORTED` (in `crates/ruin-css/src/style/props/table.rs`) with a reason.
+- **Nothing is silently ignored.** Anything Ruin doesn't use is a diagnostic with a code, a span and, where there's
+  one, a fix: unknown and invalid input is an error, planned features are warnings naming their milestone, and
+  unsupported ones are warnings saying why. When support changes, update the property and element tables (which
+  `ruin spec` prints), "What it supports" in docs/guide.md, and the subset in design.md. The README stays a
+  short showcase: it links to the compatibility report instead of listing support.
+- **Where Ruin supports a property, it means what CSS means.** Differences from browsers go in the Status section
+  of design.md until they're fixed.
+- **The web's standards say what's right.** That's web-platform-tests, the tests browser makers share, and the
+  specification's text where no test exists: not what one browser does. `ruin-conform --wpt` runs them (see the
+  Conformance section of docs/guide.md), and the nightly fails when a listed one stops passing. What Ruin tells people is
+  how many of these it passes, out of how many: never that it matches a browser.
+- **Layout has a quicker check.** `conform/` also lays out pages that a browser measured and compares every box. A change
+  that makes a listed case fail breaks `cargo test`; when a change makes more pass, run
+  `cargo run -p ruin-conform --release -- --bless` and commit `conform/passing.txt` with it.
+- **[`llms.txt`](llms.txt) is for agents that use Ruin,** as this file is for those that work on it. A new engine
+  integration, or a chapter of the guide they'd need, gets a line there. `scripts/llms.py` checks its links, commands and
+  features in CI; Pages publishes it, and the crate carries a copy.
+- **The examples check clean.** `ruin::document`'s tests open every `examples/*.html` and fail on any diagnostic, and CI
+  renders them.
+
+## Code
+
+- The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin::image`'s decoders, and `ruin record`'s built-in encoder), wgpu (the newest,
+  and with the feature `wgpu-30` the one Bevy has: what differs between them is behind `cfg(feature = "wgpu")`), bytemuck, winit (the host), jni (the window on
+  Android alone, which has it through winit), objc2 with objc2-ui-kit and objc2-quartz-core (in the tree through wgpu), and clipboard-rs (the window on iOS alone), windows, objc2-app-kit and zbus (the window on Windows, macOS and Linux, for the user's settings; in the tree through wgpu, arboard and accesskit), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), unicode-segmentation (where characters end, `ruin_css::grapheme`; in the tree through winit), rayon
+  (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), gilrs (gamepads in the window, feature `gamepads`), accesskit with accesskit_winit (screen readers, feature
+  `access`), profiling (the markers in Ruin's stages, nothing without a profiler), tracy-client (Tracy's GPU zones,
+  feature `tracy`), softbuffer (the CPU's pixels into a window) with raw-window-handle (feature `surface`), termina and signal-hook (a terminal's modes and signals, feature `terminal`), and drm, input, libseat, xkbcommon and rustix (Linux with no window system, feature
+  `linux-console-kms`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
+  it, the library never does. uniffi, under the MPL-2.0, is `ruin-app`'s alone (the app API for Python and other
+  languages). Ask before adding another: CI's `dependencies` job fails on a known security hole or a license
+  [`deny.toml`](deny.toml) doesn't allow. Work split across threads goes through
+  `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
+  it on a pool of several threads against a fresh frame. `ruin::flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
+  taffy's MIT license and notice (`crates/ruin-layout/src/flow/LICENSE`).
+- `crates/ruin/src/render/paint.wgsl` ports the coverage math of `crates/ruin-paint/src/paint/cpu.rs` and `cpu/`: change them
+  together. `ruin::gpu`'s parity test renders every example and a page of every item kind both ways and fails
+  when they differ by more than rounding (`RUIN_PARITY_IMAGES=1` keeps the images).
+- **CI runs the smoke test; the whole suite runs on each release, and nightly.** `cargo test -p ruin --features wgpu,im,bind --test gpu_smoke`
+  opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
+  or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
+  gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
+  and Windows (x86-64 and ARM) and macOS (Apple's chips and Intel's) and renders every example; run it by hand before a
+  release that touches much.
+- **Ruin compiles for the platforms CI can't run it on.** CI's `platforms` job checks Ruin and its C API, without the
+  GPU's code and with it, for macOS, iOS, Android, Windows on ARM, musl and RISC-V Linux and FreeBSD, all from Linux.
+  The nightly's `musl` job runs the tests that need no GPU, and its `library` job links the C library with iOS's,
+  Android's and RISC-V's own tools. A new dependency has to build for them, or be left out where it can't
+  (`arboard` on phones).
+- **ARM without a GPU.** CI's `arm` job tests `ruin` with `window-software` and no GPU code on 64-bit ARM Linux, as an
+  embedded device runs it, and lays out the pages in `conform/` there. The nightly's `arm32` job does the same on 32-bit
+  ARM, where a pointer is 4 bytes: a test of a type's size holds for 64-bit alone.
+- **The web build draws.** CI's `web` job opens the playground in headless Chrome (`scripts/web-draws.mjs`) and fails
+  when a sample's canvas shows nothing.
+- **The web build takes input.** The same job, and Pages before it publishes, use the playground by touch, mouse and
+  keyboard (`scripts/web-input.mjs`; `--switch` as the GPU takes over from the CPU). What a browser's event does there
+  gets a check in it: Ruin's own tests start after the page's JavaScript. An iPhone opens its keyboard only for a text
+  box focused in the tap's own event.
+- The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,
+  through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
+  `ruin-precompiled`, optional and tiny, has the one other: the call that hands wgpu a shader its own build script
+  compiled, which wgpu can't check. It does that and nothing else, takes no compiled code from a caller, and allows only
+  the wgpu releases it has been tested with: let a new one in once `cargo test -p ruin --features precompiled-linear
+  --test gpu precompiled` passes with it on Windows. No other `unsafe` goes there.
+  `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run
+  `cargo run -p ruin-capi-gen` and commit what it writes: the header, `ruin.abi.json` beside it, and the C# and Lua
+  bindings made of that (a test and CI fail when one is stale). When it says that a function needs a note, such as
+  which way a pointer goes, add the `#[cfg_attr(abi, ...)]` it names (`crates/ruin-capi/gen/src/notes.rs`): don't guess.
+- **Users add one crate, `ruin`.** It has a module for each stage (`crates/ruin/src/<module>`, its tests in
+  `tests/<module>` and examples in `examples/<module>`), and features add what not everyone needs: `wgpu` the GPU
+  renderer, `window` the window, `im`, `widgets` and the rest the front ends, `cli` the `ruin` command (its binary,
+  `src/bin/ruin`). With no features, nothing GPU- or window-specific is compiled: engines with renderers of their
+  own read the display list or frame deltas, or draw the render core. Every feature must build on its own (CI
+  checks each). So that an edit compiles less, the stages under the document are moving to crates of their own that
+  `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`; `ruin-layout`, over it, has `flow`,
+  `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `epaper`, `image` and `paint`. What another crate needs from one but users don't is
+  `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
+  of the crate it serves, and checks what it's given with `ruin-css`. `ruin-precompiled` holds the shaders compiled
+  ahead for Direct3D 12, apart so that nothing else has its `unsafe`. The C API, `ruin-app`, the web renderer, conformance and the
+  bench depend on `ruin` alone, as a user would.
+- **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
+  builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the
+  core's writes and replays its passes. New GPU work goes in the core unless it is a GPU call, so every backend
+  gets it; nothing in `ruin::render` may name wgpu.
+- **Incremental paths match a fresh frame.** `ruin::document`'s tests apply changes to a live document and compare
+  `Document::update`'s frame with `Document::frame`'s after each one; the GPU parity test does the same for
+  patched instances. A new mutation, cache or in-place update gets the same kind of test.
+- **No Rust file over 1500 lines.** Split a long file into modules by what its parts do, and move a big test
+  block to its own `tests.rs`. `scripts/long-files.py` checks this in CI; the files that were longer when the limit
+  came in are listed in `scripts/long-files.txt` and may only shrink.
+- **The SDKs samples need are in one list,** `xtask/src/sdks/list.rs`, with their versions, addresses and checksums:
+  `cargo xtask sdks` checks and installs from it, and so does the nightly. A sample for a new platform or engine gets an
+  entry, and its nightly job installs with `cargo xtask sdks install` rather than an address of its own.
+- `bench/` is a workspace of its own: Dear ImGui and egui are its dependencies only, never the crates'. Its
+  `--smoke` run prints allocations and bytes, which don't depend on the machine, so it's fine to run locally.
+- Timing and profiling run on CI runners, never on a developer machine. GitHub's have no real graphics card, so
+  their times don't settle a question about the GPU: the profiling PC's do, once it's on, for any branch pushed
+  here (bench/history/README.md, "A machine of your own"). Never register a self-hosted runner with this repository,
+  which is public.
+- Ruin's stages are marked with `profiling::scope!("ruin ...")` (docs/profiling.md). A new stage, or a slow path one can
+  fall into, gets one, but not what runs for every box or glyph. `ruin-css` has none, as
+  `ruin-macros` runs it too: mark where it's called.
+
+## Releases
+
+Commits release themselves: main, then `next`, then `release`, each with more careful checks, then GitHub and
+crates.io ([RELEASING.md](RELEASING.md)). So:
+
+- **Land each finished piece on main by itself:** rebase, run the checks of what you touched, push. Don't gather a
+  bundle, and don't push to `next` or `release`, which only the Gauntlet workflow moves.
+- **A change that someone using Ruin would notice brings a note,** `changes/what-changed.KIND.md`, with KIND
+  `breaking`, `new` or `fix` ([changes/README.md](changes/README.md)). The version and the changelog are made of the
+  notes: edit neither.
+- A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
+  note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
+- **When a release fails a check, fix it on main.** The next one starts from there by itself.
+- CI on your branch is enough before landing. Run the Nightly there only for what it alone would see, such as a change
+  for macOS: each one takes machines that the release under way waits for.
+
+## Commits
+
+- Write the subject as a sentence about what changed for someone using Ruin, not which files moved.
+- Formatting-only commits go in `.git-blame-ignore-revs`.
+- Don't add AI attribution to commits or PR descriptions.

@@ -1,0 +1,41 @@
+<!-- Shapes whose masks take more than one layer of the renderer's atlas once `on`: the text and the first shape, drawn
+     before it grew, are still there after. -->
+<html><head><style>
+body { margin: 0; background: #f4f0e8; color: #222; font: 15px sans-serif }
+svg { display: block; position: absolute; left: 0; top: 0 }
+p { position: absolute; right: 8px; top: 8px; margin: 0 }
+.more { display: none }
+.on .more { display: inline }
+</style></head><body><div id="toggle">
+<svg width="800" height="600" viewBox="0 0 800 600">
+<defs>
+  <clipPath id="c0"><path d="M585 295L536 360L546 440L472 472L440 546L360 536L295 585L230 536L150 546L118 472L44 440L54 360L5 295L54 230L44 150L118 118L150 44L230 54L295 5L360 54L440 44L472 118L546 150L536 230Z"/></clipPath>
+  <clipPath id="c1"><path d="M585 295L533 359L546 440L469 469L440 546L359 533L295 585L231 533L150 546L121 469L44 440L57 359L5 295L57 231L44 150L121 121L150 44L231 57L295 5L359 57L440 44L469 121L546 150L533 231Z"/></clipPath>
+  <clipPath id="c2"><path d="M585 295L529 358L546 440L466 466L440 546L358 529L295 585L232 529L150 546L124 466L44 440L61 358L5 295L61 232L44 150L124 124L150 44L232 61L295 5L358 61L440 44L466 124L546 150L529 232Z"/></clipPath>
+  <clipPath id="c3"><path d="M585 295L525 357L546 440L463 463L440 546L357 525L295 585L233 525L150 546L127 463L44 440L65 357L5 295L65 233L44 150L127 127L150 44L233 65L295 5L357 65L440 44L463 127L546 150L525 233Z"/></clipPath>
+  <clipPath id="c4"><path d="M585 295L521 356L546 440L460 460L440 546L356 521L295 585L234 521L150 546L130 460L44 440L69 356L5 295L69 234L44 150L130 130L150 44L234 69L295 5L356 69L440 44L460 130L546 150L521 234Z"/></clipPath>
+  <clipPath id="c5"><path d="M585 295L517 355L546 440L458 458L440 546L355 517L295 585L235 517L150 546L132 458L44 440L73 355L5 295L73 235L44 150L132 132L150 44L235 73L295 5L355 73L440 44L458 132L546 150L517 235Z"/></clipPath>
+  <clipPath id="c6"><path d="M585 295L513 353L546 440L455 455L440 546L353 513L295 585L237 513L150 546L135 455L44 440L77 353L5 295L77 237L44 150L135 135L150 44L237 77L295 5L353 77L440 44L455 135L546 150L513 237Z"/></clipPath>
+  <clipPath id="c7"><path d="M585 295L509 352L546 440L452 452L440 546L352 509L295 585L238 509L150 546L138 452L44 440L81 352L5 295L81 238L44 150L138 138L150 44L238 81L295 5L352 81L440 44L452 138L546 150L509 238Z"/></clipPath>
+  <clipPath id="c8"><path d="M585 295L506 351L546 440L449 449L440 546L351 506L295 585L239 506L150 546L141 449L44 440L84 351L5 295L84 239L44 150L141 141L150 44L239 84L295 5L351 84L440 44L449 141L546 150L506 239Z"/></clipPath>
+  <clipPath id="c9"><path d="M585 295L502 350L546 440L446 446L440 546L350 502L295 585L240 502L150 546L144 446L44 440L88 350L5 295L88 240L44 150L144 144L150 44L240 88L295 5L350 88L440 44L446 144L546 150L502 240Z"/></clipPath>
+  <clipPath id="c10"><path d="M585 295L498 349L546 440L443 443L440 546L349 498L295 585L241 498L150 546L147 443L44 440L92 349L5 295L92 241L44 150L147 147L150 44L241 92L295 5L349 92L440 44L443 147L546 150L498 241Z"/></clipPath>
+  <clipPath id="c11"><path d="M585 295L494 348L546 440L441 441L440 546L348 494L295 585L242 494L150 546L149 441L44 440L96 348L5 295L96 242L44 150L149 149L150 44L242 96L295 5L348 96L440 44L441 149L546 150L494 242Z"/></clipPath>
+</defs>
+<g transform="translate(0 0)"><rect width="590" height="590" fill="#c33" clip-path="url(#c0)"/></g>
+<g class="more">
+<g transform="translate(17 0)"><rect width="590" height="590" fill="#36c" clip-path="url(#c1)"/></g>
+<g transform="translate(34 0)"><rect width="590" height="590" fill="#3a6" clip-path="url(#c2)"/></g>
+<g transform="translate(51 0)"><rect width="590" height="590" fill="#b80" clip-path="url(#c3)"/></g>
+<g transform="translate(68 0)"><rect width="590" height="590" fill="#639" clip-path="url(#c4)"/></g>
+<g transform="translate(85 0)"><rect width="590" height="590" fill="#088" clip-path="url(#c5)"/></g>
+<g transform="translate(102 0)"><rect width="590" height="590" fill="#c33" clip-path="url(#c6)"/></g>
+<g transform="translate(119 0)"><rect width="590" height="590" fill="#36c" clip-path="url(#c7)"/></g>
+<g transform="translate(136 0)"><rect width="590" height="590" fill="#3a6" clip-path="url(#c8)"/></g>
+<g transform="translate(153 0)"><rect width="590" height="590" fill="#b80" clip-path="url(#c9)"/></g>
+<g transform="translate(170 0)"><rect width="590" height="590" fill="#639" clip-path="url(#c10)"/></g>
+<g transform="translate(187 0)"><rect width="590" height="590" fill="#088" clip-path="url(#c11)"/></g>
+</g>
+</svg>
+<p>Drawn before the atlas grew</p>
+</div></body></html>

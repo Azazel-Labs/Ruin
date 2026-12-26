@@ -1,0 +1,30 @@
+[package]
+name = "ruin-bench"
+description = "Ruin against the UI libraries it means to beat, scene by scene"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so the libraries compared against never become dependencies of Ruin's crates.
+[workspace]
+
+[dependencies]
+# Named `ruin` whatever it's called: before it was one crate (0.181) it was `sprig-ui`, whose library was `sprig_ui`
+# before 0.26. Releases before immediate mode (0.39) have no `im` feature, and the overlay leaves it out for them
+# (history/fixes.py).
+ruin = { path = "../crates/ruin", features = ["im"] }
+# The CPU renderer and the GPU renderer, as crates of their own as the scenes name them: every release before Ruin
+# was one crate has them so (sprig-ui re-exports the CPU renderer only from 0.26), and the overlay points these at
+# them; on one crate they're its modules, through the shims.
+ruin-paint = { path = "shims/ruin-paint" }
+ruin-wgpu = { path = "shims/ruin-wgpu" }
+wgpu = "30.0.1"
+bytemuck = { version = "1.25", features = ["derive"] }
+dear-imgui-rs = "0.23"
+dear-imgui-wgpu = "=0.23.0"
+egui = { version = "0.37", default-features = false, features = ["default_fonts", "bytemuck"] }
+egui-wgpu = { version = "0.37", default-features = false }
+
+[profile.release]
+debug = "line-tables-only"

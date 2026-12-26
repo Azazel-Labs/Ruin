@@ -1,0 +1,33 @@
+[package]
+name = "ruin-macros"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: the ui!, scene! and css! macros. Depend on ruin with its `widgets` feature, which brings in all of Ruin."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Tests aren't built from crates.io, so they aren't published.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs"]
+keywords = ["ui", "gui", "widgets", "macro", "gamedev"]
+categories = ["gui", "game-development"]
+
+[lib]
+proc-macro = true
+# Its tests are ruin's: the markup and CSS readers it compiles from ruin's files are tested there.
+test = false
+
+[dependencies]
+ruin-css.workspace = true
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true
+
+[lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_code = "forbid"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+# ruin's feature, which the readers it compiles from ruin's files test for; never on here.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("inspect"))'] }

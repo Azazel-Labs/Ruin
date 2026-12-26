@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The secret life of a button</title>
+<meta name="description" content="A film about how Ruin works, drawn by Ruin as you watch.">
+<style>
+  html, body { margin: 0; height: 100%; background: #141414; overflow: hidden; }
+  #player { position: fixed; inset: 0; margin: auto; outline: none; touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent; }
+  #player:fullscreen { width: 100%; height: 100%; background: #141414; }
+  #film, #gpu { position: absolute; }
+  #player { width: 100%; height: 100%; }
+  /* What a phone's camera or an app's own bar covers. */
+  #safe { position: fixed; visibility: hidden; pointer-events: none;
+    inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+  #awake { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #controls { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #trouble:not([hidden]) { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: #f3ede2;
+    font: 600 18px/1.5 system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="player" tabindex="0" role="application" aria-label="The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, F fills the screen.">
+  <canvas id="film"></canvas>
+  <canvas id="gpu"></canvas>
+  <canvas id="controls"></canvas>
+</div>
+<div id="trouble" hidden></div>
+<div id="safe"></div>
+<audio id="quiet" loop></audio>
+<video id="awake" playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+<!-- The glue wasm-bindgen writes, then the film: both put here by pack.mjs, so this file needs no other. -->
+<script>/*GLUE*/</script>
+<script id="wasm" type="application/octet-stream">/*WASM*/</script>
+<script id="awake-video" type="application/octet-stream">/*AWAKE*/</script>
+<script>
+// A WAV file of this many seconds of silence.
+const silence = (seconds) => {
+  const rate = 8000, bytes = seconds * rate * 2, wav = new DataView(new ArrayBuffer(44 + bytes));
+  const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); wav.setUint32(4, 36 + bytes, true); text(8, "WAVEfmt "); wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true);
+  wav.setUint32(28, rate * 2, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true);
+  text(36, "data"); wav.setUint32(40, bytes, true);
+  return new Blob([wav], { type: "audio/wav" });
+};
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const box = $("player"), film = $("film"), controls = $("controls");
+  const trouble = (why) => { $("trouble").hidden = false; $("trouble").textContent = why; };
+  // What's packed is base64 of gzip: for the film about a third of its size, and any browser unpacks it.
+  const unpack = async (id) => {
+    const packed = Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0));
+    $(id).remove();
+    return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));
+  };
+  try {
+    await wasm_bindgen({ module_or_path: await (await unpack("wasm")).arrayBuffer() });
+    $("awake").src = URL.createObjectURL(new Blob([await (await unpack("awake-video")).arrayBuffer()], { type: "video/mp4" }));
+  } catch (e) {
+    trouble("This browser can’t play the film: it needs WebAssembly with SIMD. (" + e + ")");
+    return;
+  }
+  const canFill = !!box.requestFullscreen && document.fullscreenEnabled;
+  const player = new wasm_bindgen.Player(film, $("gpu"), controls, canFill);
+  const fill = () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()).catch(() => {});
+
+  const resize = () => {
+    const r = box.getBoundingClientRect(), s = $("safe").getBoundingClientRect();
+    const safe = new Float32Array([s.top - r.top, r.right - s.right, r.bottom - s.bottom, s.left - r.left]);
+    const [left, top, width, height] = player.resize(r.width, r.height, devicePixelRatio || 1, safe);
+    for (const canvas of [film, $("gpu")]) {
+      Object.assign(canvas.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    }
+  };
+  const resized = new ResizeObserver(resize);
+  resized.observe(box);
+  resized.observe($("safe"));
+  resize();
+
+  for (const name of ["pointermove", "pointerdown", "pointerup", "pointerleave", "pointercancel"]) {
+    box.addEventListener(name, (e) => {
+      if (e.button > 0) return;
+      if (name === "pointerdown") {
+        box.setPointerCapture(e.pointerId);
+        box.focus({ preventScroll: true });
+      }
+      const r = box.getBoundingClientRect();
+      if (player.pointer(name, e.pointerType === "touch", e.pointerId, e.clientX - r.left, e.clientY - r.top)) fill();
+      box.style.cursor = player.cursor();
+    });
+  }
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const done = player.key(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    if (done) e.preventDefault();
+    if (done === 2) fill();
+  });
+  // An iPhone set to silent mutes a page's sounds, but not a video's. Safari can be told that this is a film, except in
+  // a frame that may not use the microphone, where it says nothing and stays silent. What it goes by there is whether an
+  // audio element plays, so a silent one plays along with the film.
+  const quiet = $("quiet");
+  if (navigator.audioSession) {
+    navigator.audioSession.type = "playback";
+    quiet.src = URL.createObjectURL(silence(4));
+  }
+  const along = () => {
+    if (!quiet.src) return;
+    if (!player.playing() || document.hidden) quiet.pause();
+    else if (quiet.paused) quiet.play().catch((e) => console.warn("the silent sound doesn't play:", e));
+  };
+  // The screen stays on while the film plays. A browser is asked for that, and where it refuses, as in a frame that wasn't
+  // given leave, a video does it: black, silent and out of sight. Safari counts only a video with sound that doesn't
+  // loop, so this one is longer than the film, and starts over when what's left of it isn't.
+  const awake = $("awake");
+  let lock = null, asking = false;
+  const stayAwake = () => {
+    const on = player.playing() && !document.hidden;
+    if (!on) {
+      lock?.release();
+      lock = null;
+      awake.pause();
+      return;
+    }
+    if (lock) return;
+    // It starts with the press that started the film: later the browser wouldn't let it.
+    if (awake.paused) {
+      if (awake.currentTime + player.length() > awake.duration - 5) awake.currentTime = 0;
+      awake.play().catch((e) => { if (e.name !== "AbortError") console.info("the video that keeps the screen on doesn't play:", e); });
+    }
+    if (asking || !navigator.wakeLock) return;
+    asking = true;
+    navigator.wakeLock.request("screen").then((got) => {
+      if (!player.playing() || document.hidden) return got.release();
+      lock = got;
+      got.addEventListener("release", () => { if (lock === got) lock = null; });
+      awake.pause();
+    }).catch(() => {}).finally(() => { asking = false; });
+  };
+  // It can still run out, for someone who goes back a lot.
+  awake.addEventListener("ended", stayAwake);
+  // Safari can refuse a pointer's own event as the reason to start the sound, but not the click after it.
+  for (const name of ["touchend", "click", "keydown"]) {
+    box.addEventListener(name, () => { player.listen(); along(); stayAwake(); });
+  }
+  document.addEventListener("visibilitychange", () => { player.hidden(document.hidden); along(); stayAwake(); });
+
+  // #1:23 or #83 opens the film there.
+  const [, minutes, seconds] = /^#(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(location.hash) ?? [];
+  if (seconds) player.seek((minutes ?? 0) * 60 + +seconds);
+
+  globalThis.player = player;
+  let backdrop = "";
+  const frame = (time) => {
+    try {
+      player.frame(time);
+      if (!quiet.paused && !player.playing()) quiet.pause();
+      if ((lock || !awake.paused) && !player.playing()) stayAwake();
+      // What the film leaves of the screen has its scene's color.
+      if (backdrop !== (backdrop = player.backdrop())) box.style.background = document.body.style.background = backdrop;
+    } catch (e) {
+      trouble("The film stopped: " + e);
+      throw e;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

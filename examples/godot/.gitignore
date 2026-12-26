@@ -1,0 +1,6 @@
+# Cargo's. No trailing slash: target can be a symlink.
+/target
+# What Godot makes when it opens the project.
+# But for the list of extensions, without which Godot crashes at the end of a first --import (README.md).
+/project/.godot/*
+!/project/.godot/extension_list.cfg

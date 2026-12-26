@@ -1,0 +1,1 @@
+An absolute or fixed box fades with a faded box it's in that isn't positioned, and disappears with one at `opacity: 0`, as in browsers, where it was drawn at full strength. The same goes for a `clip-path`, a mask and `mix-blend-mode`.

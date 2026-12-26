@@ -1,0 +1,3 @@
+**Any texture of your game's is a picture on a page.** A camera's render target, a video or an icon from the game's content shows wherever the page names it, in an `<img>` or a `url()`: `SetImageTexture` in Unreal and Unity, `set_image_texture` in Godot, `RuinPage::set_image` in Bevy, `Renderer::set_texture` in Rust and `ruin_document_set_image_texture_as` from C. It's drawn from in place, never copied, so it moves as the game draws into it without the page being laid out again, with the page's corners, fits, masks and filters. sRGB, float and BC formats are read as they are, from the mip level that fits.
+
+- DDS and KTX2 pictures in BC1 to BC5 and BC7 stay compressed on GPUs that read those formats, an eighth or a quarter of the memory.

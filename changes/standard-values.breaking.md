@@ -1,0 +1,6 @@
+- Breaking: values that the CSS standard refuses are errors now, as browsers refuse them, where Ruin took or guessed at them: a negative `width`, `height`, `flex-basis`, `border-width`, `outline-width` or shadow blur, a percentage as a border's width, `rgb(100%, 0, 0)` and the like that mix numbers with percentages between commas, and `border: 1px 2px solid`. The message names the value: write one the property takes, or take the declaration out.
+- Breaking: `overflow-x: hidden` alone makes `overflow-y` compute to `auto`, as CSS says, so a box that's too short for what's in it scrolls down instead of cutting it. Write `overflow: hidden` to cut both ways, or `overflow-x: clip` to cut across alone.
+- Breaking: a border image that is a gradient with `border-image-width: auto` is as wide as its slices, as in browsers, where it was as wide as the border. Leave `border-image-width` out, or set it to 1, for the border's width.
+- Breaking: in Rust, `Gradient` has `mixing` (`None` for sRGB), `GradientKind::Linear` has `to_corner` (`false` for an angle), and `Overflow` has `Clip`. Code that builds a gradient names the new fields, and a `match` on every `Overflow` needs an arm for it: `ComputedStyle::clip_axes` says which ways a box cuts.
+
+<!-- allow: pages -->

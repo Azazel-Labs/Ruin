@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">Scheduled documents + optional workers</title>
+  <desc id="desc">A host may move a Send Document between ordered exclusive tasks instead of dedicating a thread. Separately, an update may split large text batches across workers, wait for all results, and apply them in order. Non-Send front ends need a fixed owner; nested jobs must be able to finish.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#1c1731"/>
+      <stop offset="1" stop-color="#10141c"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="context-stroke"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="700" rx="20" fill="url(#background)"/>
+  <text x="40" y="51" font-size="30" font-weight="650" fill="#f3f0ff" text-anchor="start">Scheduled documents + optional workers</text>
+  <text x="40" y="86" font-size="18" font-weight="400" fill="#b5bdce" text-anchor="start">Scheduling the owner and splitting work inside an update are independent choices.</text>
+  <rect x="40" y="122" width="1120" height="175" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 144 V 275" stroke="#82bcff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="158" font-size="19" font-weight="650" fill="#82bcff" text-anchor="start">A. SCHEDULE THE DOCUMENT OWNER</text>
+  <rect x="77" y="175" width="310" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="95" y="204" font-size="21" font-weight="600" fill="#82bcff" text-anchor="start">Document task N</text>
+  <text x="95" y="232" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Exclusive ownership on worker A</text>
+  <text x="95" y="255" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Update and record a delta</text>
+  <rect x="560" y="175" width="563" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="578" y="204" font-size="21" font-weight="600" fill="#82bcff" text-anchor="start">Document task N + 1</text>
+  <text x="578" y="232" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Runs only after task N finishes; worker may differ</text>
+  <text x="578" y="255" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Each completed task can send a delta to the renderer</text>
+  <path d="M 387 228 H 555" fill="none" stroke="#82bcff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="472" y="210" font-size="16" font-weight="400" fill="#82bcff" text-anchor="middle">Finish / transfer</text>
+  <rect x="40" y="325" width="1120" height="280" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 347 V 583" stroke="#b39aff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="361" font-size="19" font-weight="650" fill="#b39aff" text-anchor="start">B. SPLIT WORK INSIDE ANY UPDATE</text>
+  <rect x="77" y="408" width="255" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="95" y="437" font-size="21" font-weight="600" fill="#b39aff" text-anchor="start">Update caller</text>
+  <text x="95" y="465" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Prepare eligible text batches</text>
+  <text x="95" y="488" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Small batches stay here</text>
+  <rect x="450" y="388" width="290" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="468" y="417" font-size="21" font-weight="600" fill="#63dfaa" text-anchor="start">Worker pool</text>
+  <text x="468" y="445" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Rayon or host Jobs</text>
+  <text x="468" y="468" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Independent text runs</text>
+  <rect x="865" y="408" width="258" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="883" y="437" font-size="21" font-weight="600" fill="#b39aff" text-anchor="start">Update caller</text>
+  <text x="883" y="465" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Apply results in order</text>
+  <text x="883" y="488" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Finish update; record delta</text>
+  <path d="M 332 447 H 445" fill="none" stroke="#63dfaa" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="389" y="426" font-size="17" font-weight="400" fill="#63dfaa" text-anchor="middle">Fork</text>
+  <path d="M 740 447 H 860" fill="none" stroke="#63dfaa" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="800" y="426" font-size="17" font-weight="400" fill="#63dfaa" text-anchor="middle">Join</text>
+  <text x="450" y="531" font-size="18" font-weight="400" fill="#63dfaa" text-anchor="start">All workers finish before Jobs::run returns.</text>
+  <text x="450" y="565" font-size="18" font-weight="400" fill="#b5bdce" text-anchor="start">Pool::serial() keeps this work on the caller.</text>
+  <text x="40" y="650" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">No dedicated page thread is required for a Send document. Non-Send front ends need a fixed owner.</text>
+  <text x="40" y="675" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">If owner tasks use the same pool for nested jobs, the scheduler must let those jobs finish.</text>
+</svg>

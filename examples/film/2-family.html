@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 1: the family tree</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 20 seconds. A document is a family tree. On the blueprint, a scene graph: each node pinned where it is told. In the
+     document, each only says what it is. */
+  body { background: #ffb39e; }
+  .dots { position: absolute; inset: 0; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 0 0 / 44px 44px; }
+
+  /* The family, in the middle until the blueprint comes. */
+  .family { position: absolute; left: 320px; top: 0; width: 640px; height: 720px; animation: aside .6s cubic-bezier(.5, 0, .2, 1) 8.9s both; }
+  @keyframes aside { to { translate: 320px 0; } }
+  .family svg { position: absolute; left: 0; top: 0; width: 640px; height: 720px; }
+  .line { fill: none; stroke: var(--ink); stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.02; animation: grow .5s var(--out) var(--at) both, show .01s linear var(--at) both; }
+  @keyframes show { from { opacity: 0; } }
+  @keyframes grow { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .parent { position: absolute; left: 215px; top: 176px; width: 210px; height: 104px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 6px 6px 0 var(--ink);
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; font-size: 26px; font-weight: 800; animation: pin .5s var(--boing) .5s both; transform-origin: 50% 50%; }
+  .parent i { position: absolute; top: 14px; left: 68px; width: 32px; height: 32px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #fff; animation: blink 3.4s linear -1.2s infinite; }
+  .parent i + i { left: 108px; }
+  .parent i::after { content: ""; position: absolute; left: 8px; top: 11px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+  .kid { position: absolute; width: 150px; height: 104px; transform-origin: 50% 100%; animation: kid .5s var(--boing) var(--at) both; }
+  @keyframes kid { from { transform: scale(0); } }
+  .hop { position: absolute; inset: 0; animation: hop .36s ease-in-out var(--talk) both; }
+  @keyframes hop { 50% { transform: translateY(-20px); } }
+  .title .body { font-size: 25px; }
+  .bubble { position: absolute; left: 50%; top: -58px; translate: -50% 0; padding: 7px 14px 9px; border: 3px solid var(--ink); border-radius: 16px 16px 16px 4px; background: var(--paper); font-size: 22px; font-weight: 800; white-space: nowrap; z-index: 5;
+    transform-origin: 20% 100%; animation: pop .35s var(--boing) var(--talk) both; }
+  @keyframes pop { from { transform: scale(0); } }
+  .lost { position: absolute; right: 26px; top: 524px; padding: 8px 16px 10px; border: 3px solid var(--ink); border-radius: 16px 4px 16px 16px; background: var(--mustard); font-size: 22px; font-weight: 800; white-space: nowrap; transform-origin: 75% 0; animation: pop .35s var(--boing) 17s both; }
+
+  /* What one is tempted to call it. */
+  .label { position: absolute; left: 390px; top: 62px; width: 500px; text-align: center; padding: 8px 0 14px; box-sizing: border-box; border: 7px solid var(--cobalt); border-radius: 16px; background: var(--paper); color: var(--cobalt); font-size: 50px; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; z-index: 30;
+    animation: stamp 2.1s linear 6.1s both; }
+  @keyframes stamp { 0% { transform: scale(3) rotate(8deg); opacity: 0; animation-timing-function: cubic-bezier(.6, 0, .9, .4); } 4% { opacity: 1; } 13%, 82% { transform: scale(1) rotate(-5deg); opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { transform: scale(1) rotate(-24deg) translate(-1100px, -500px); opacity: 1; } }
+
+  /* The blueprint. */
+  .blue { position: absolute; left: 0; top: 0; width: 640px; height: 720px; box-sizing: border-box; border-right: 6px solid var(--ink); background: linear-gradient(rgba(255, 255, 255, .17) 2px, transparent 2px) 0 0 / 40px 40px, linear-gradient(90deg, rgba(255, 255, 255, .17) 2px, transparent 2px) 0 0 / 40px 40px, #2342c9;
+    animation: slide .6s cubic-bezier(.5, 0, .2, 1) 8.9s both; }
+  @keyframes slide { from { translate: -660px 0; } to { translate: 0 0; } }
+  .head { position: absolute; left: 0; right: 0; top: 46px; text-align: center; }
+  .head b { display: inline-block; padding: 7px 20px 9px; border: 3px solid var(--ink); border-radius: 12px; background: var(--paper); font-size: 30px; font-weight: 900; letter-spacing: -.02em; }
+  .head p { margin: 7px 0 0; font-size: 20px; font-weight: 700; }
+  .blue .head p { color: #dfe6ff; }
+  .right { left: 640px; right: 0; height: 110px; animation: fade .4s ease-out 9.3s both; }
+  @keyframes fade { from { opacity: 0; translate: 0 -20px; } }
+  .post { position: absolute; width: 150px; height: 104px; animation: place .45s linear var(--at) both; }
+  @keyframes place { 0% { translate: 0 -640px; animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 60%, 100% { translate: 0 0; } }
+  .post code { position: absolute; left: 176px; top: 38px; padding: 4px 11px 5px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 20px; white-space: nowrap; animation: pop .3s var(--boing) calc(var(--at) + .42s) both; }
+  .pin { position: absolute; left: 124px; top: 8px; width: 34px; height: 44px; rotate: 18deg; animation: thunk .2s cubic-bezier(.6, 0, .9, .5) calc(var(--at) + .24s) both; }
+  @keyframes thunk { from { translate: 60px -90px; opacity: 0; } 30% { opacity: 1; } }
+  /* Tin soldiers: they don't blink, they stare straight ahead. */
+  .tin .body { background: linear-gradient(180deg, #dfe4ee, #a9b2c4); border: 3px solid var(--ink); border-radius: 4px; color: var(--ink); font-weight: 800; }
+  .tin .eye { animation: none; } .tin .eye::after { left: 9px; top: 9px; width: 4px; height: 4px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="family">
+      <svg viewBox="0 0 640 720">
+        <path class="line" pathLength="1" style="--at: .99s" d="M320 280 L320 316 L85 316 L85 400"/><path class="line" pathLength="1" style="--at: 1.07s" d="M320 280 L320 316 L243 316 L243 400"/>
+        <path class="line" pathLength="1" style="--at: 1.07s" d="M320 280 L320 316 L401 316 L401 400"/><path class="line" pathLength="1" style="--at: .99s" d="M320 280 L320 316 L559 316 L559 400"/></svg>
+      <div class="parent"><i></i><i></i>div.menu</div>
+      <div class="kid" style="left: 10px; top: 400px; --at: 1.32s; --talk: 13.3s"><div class="hop"><div class="b title" style="--blink: -0.4s; --lx: 3px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Paused</div></div></div><span class="bubble">a heading</span></div>
+      <div class="kid" style="left: 168px; top: 400px; --at: 1.54s; --talk: 14s"><div class="hop"><div class="b " style="--blink: -1.1s; --lx: -3px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div><span class="bubble">a button</span></div>
+      <div class="kid" style="left: 326px; top: 400px; --at: 1.77s; --talk: 14.7s"><div class="hop"><div class="b " style="--blink: -1.8s; --lx: 3px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div></div><span class="bubble">a button</span></div>
+      <div class="kid" style="left: 484px; top: 400px; --at: 2s; --talk: 15.4s"><div class="hop"><div class="b " style="--blink: -2.5s; --lx: -4px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div></div><span class="bubble">a button</span></div>
+      <span class="lost">no idea where I stand, though</span>
+    </div>
+    <div class="label">SCENE GRAPH?</div>
+    <div class="right head"><b>A document</b><p>says what each thing is</p></div>
+    <div class="blue"><div class="head"><b>A scene graph</b><p>says where each thing goes</p></div>
+      <div class="post" style="left: 235px; top: 154px; --at: 9.8s"><div class="b tin title" style=""><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Paused</div></div><svg class="pin" viewBox="0 0 34 44"><path d="M17 42 L17 24" stroke="#141414" stroke-width="4"/><circle cx="17" cy="14" r="12" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg><code>x 332, y 206</code></div>
+      <div class="post" style="left: 235px; top: 256px; --at: 10.4s"><div class="b tin " style=""><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div><svg class="pin" viewBox="0 0 34 44"><path d="M17 42 L17 24" stroke="#141414" stroke-width="4"/><circle cx="17" cy="14" r="12" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg><code>x 332, y 308</code></div>
+      <div class="post" style="left: 235px; top: 358px; --at: 11s"><div class="b tin " style=""><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div><svg class="pin" viewBox="0 0 34 44"><path d="M17 42 L17 24" stroke="#141414" stroke-width="4"/><circle cx="17" cy="14" r="12" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg><code>x 332, y 410</code></div>
+      <div class="post" style="left: 235px; top: 460px; --at: 11.6s"><div class="b tin " style=""><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div><svg class="pin" viewBox="0 0 34 44"><path d="M17 42 L17 24" stroke="#141414" stroke-width="4"/><circle cx="17" cy="14" r="12" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg><code>x 332, y 512</code></div>
+    </div>
+    <div class="say" style="--at: .7s; --for: 2.3s"><span>It joins a family: the rest of the page.</span></div>
+    <div class="say" style="--at: 3.3s; --for: 2.1s"><span>Together, they make a tree.</span></div>
+    <div class="say" style="--at: 5.8s; --for: 2.4s"><span>It looks a lot like a scene graph.</span></div>
+    <div class="say" style="--at: 9.1s; --for: 2.9s"><span>But a scene graph says where each thing goes.</span></div>
+    <div class="say" style="--at: 13s; --for: 2.9s"><span>A document says only what each thing is.</span></div>
+    <div class="say" style="--at: 16.7s; --for: 2.9s"><span>Where they go comes later. That is layout.</span></div>
+    <div class="wipe open" style="background: #ffb39e"></div>
+    <div class="wipe shut" style="background: #ffc531; --at: 19.65s"></div>
+  </div>
+</body>
+</html>

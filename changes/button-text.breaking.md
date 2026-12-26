@@ -1,0 +1,1 @@
+Breaking: a `<button>` has black text unless the page gives it a color, as in browsers. It took the page's text color, so white text on a dark page made it unreadable on its own light gray. This can change how a page looks: where you gave buttons a dark background but no color, add `button { color: inherit }`.

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="450" viewBox="0 0 1200 450" role="img" aria-labelledby="title desc" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">One application thread</title>
+  <desc id="desc">One CPU thread runs game logic, updates the Document, and prepares and submits rendering in order. The GPU executes separately. Optional text workers are a separate choice.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#1c1731"/>
+      <stop offset="1" stop-color="#10141c"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="context-stroke"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="450" rx="20" fill="url(#background)"/>
+  <text x="40" y="51" font-size="30" font-weight="650" fill="#f3f0ff" text-anchor="start">One application thread</text>
+  <text x="40" y="86" font-size="18" font-weight="400" fill="#b5bdce" text-anchor="start">Game, document and render submission share an owner. No frame queue is required.</text>
+  <rect x="40" y="122" width="1120" height="205" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 144 V 305" stroke="#b39aff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="158" font-size="19" font-weight="650" fill="#b39aff" text-anchor="start">GAME / MAIN THREAD</text>
+  <text x="77" y="186" font-size="16" font-weight="400" fill="#b5bdce" text-anchor="start">Sequential calls on one CPU thread</text>
+  <rect x="77" y="204" width="290" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="95" y="233" font-size="21" font-weight="600" fill="#82bcff" text-anchor="start">Game + input</text>
+  <text x="95" y="261" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Simulation and game state</text>
+  <text x="95" y="284" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">UI construction / bindings</text>
+  <rect x="420" y="204" width="330" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="438" y="233" font-size="21" font-weight="600" fill="#b39aff" text-anchor="start">Document</text>
+  <text x="438" y="261" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Input → style → layout → paint</text>
+  <text x="438" y="284" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Owns tree, styles and text</text>
+  <rect x="803" y="204" width="320" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="821" y="233" font-size="21" font-weight="600" fill="#63dfaa" text-anchor="start">Renderer</text>
+  <text x="821" y="261" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Prepare / patch draw data</text>
+  <text x="821" y="284" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Upload and submit to GPU</text>
+  <path d="M 367 257 H 415" fill="none" stroke="#b39aff" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 750 257 H 798" fill="none" stroke="#63dfaa" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="40" y="400" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Document work counts toward the game thread’s frame budget. GPU execution is separate.</text>
+  <text x="40" y="425" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Viewer: --one-thread. For serial document work too, Rust hosts can select Pool::serial().</text>
+</svg>

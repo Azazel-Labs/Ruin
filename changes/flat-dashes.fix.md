@@ -1,0 +1,2 @@
+- A dash along a curve keeps its flat ends in an SVG that is zoomed or turned in 3D, where they came out round. So does a line whose last piece is shorter than half its width.
+- `width: stretch` with auto side margins fills a column of flex items up to its `max-width`, in the middle, as it does in a grid. It shrank to its content.

@@ -1,0 +1,1 @@
+Breaking: `Environment` in ruin-css gains `accent`, and `Media` in ruin-paint gains `bars`, `bars_shown` and `page_bar`. A renderer or host in Rust that builds either one field by field has to name them too.

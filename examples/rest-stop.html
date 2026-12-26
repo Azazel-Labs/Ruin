@@ -1,0 +1,104 @@
+<!doctype html>
+<html>
+<head>
+<title>Rest Stop</title>
+<!-- A game of pairs for a car's own screen while it's parked: examples/car runs it on Android Automotive OS. It keeps
+     to Google's sizes for cars: text of 24px or more, and 64px to touch, 24px apart and from the screen's edges. -->
+<link rel="stylesheet" href="ruin:native">
+<style>
+  :root {
+    font-size: calc(24px * env(preferred-text-scale));
+    --ground: light-dark(#e9eef0, #0d1417);
+    --panel: light-dark(#ffffff, #18232a);
+    --ink: light-dark(#14252d, #eef4f6);
+    --dim: light-dark(#4a5f69, #a9bcc5);
+    --road: light-dark(#23404d, #2b4552);
+    --stripe: light-dark(#f3c64b, #e0b443);
+    --go: light-dark(#0b6b4f, #5fd6ab);
+    --on-go: light-dark(#ffffff, #06281d);
+    --ring: light-dark(#0a5bd3, #8fc0ff);
+  }
+  /* The car's bars may be on any side, and wide. */
+  body {
+    margin: 0; box-sizing: border-box; min-height: 100vh;
+    display: grid; grid-template-columns: minmax(300px, 1fr) 3fr; gap: 24px;
+    padding: calc(env(safe-area-inset-top) + 24px) calc(env(safe-area-inset-right) + 24px)
+      calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 24px);
+    background: var(--ground); color: var(--ink); font-size: 1rem; line-height: 1.3;
+  }
+  .side { display: flex; flex-direction: column; gap: 16px }
+  h1 { font-size: 1.6rem; line-height: 1.15; font-weight: 700 }
+  #say { margin: 0; font-size: 1rem; line-height: 1.3; color: var(--dim) }
+  .scores { display: flex; gap: 24px; margin-top: auto }
+  .score { display: flex; flex-direction: column; font-size: 1rem; line-height: 1.2; color: var(--dim) }
+  .score b { font-size: 1.8rem; line-height: 1.15; color: var(--ink) }
+  #again {
+    min-height: 72px; padding: 0 24px; border: none; border-radius: 20px; background: var(--go); color: var(--on-go);
+    font-size: 1.1rem; font-weight: 700;
+  }
+
+  #board { max-width: none; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(72px, 1fr); gap: 24px }
+  .tile {
+    position: relative; padding: 0; border: none; border-radius: 20px; background: var(--road);
+    transition: background-color 180ms;
+  }
+  /* Face down, a stretch of road. */
+  .tile::before {
+    content: ""; position: absolute; left: 50%; top: 18%; bottom: 18%; width: 10px; margin-left: -5px; border-radius: 5px;
+    background: repeating-linear-gradient(to bottom, var(--stripe) 0 18px, transparent 18px 32px);
+  }
+  .tile svg {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 10px;
+    opacity: 0; scale: 0.6; transition: opacity 180ms, scale 180ms;
+  }
+  .tile.up { background: var(--panel) }
+  .tile.up::before { display: none }
+  .tile.up svg { opacity: 1; scale: 1 }
+  .tile.found { background: color-mix(in oklab, var(--go) 22%, var(--panel)) }
+  #again:hover { background: color-mix(in oklab, var(--ink) 14%, var(--go)) }
+  .tile:active { background: color-mix(in oklab, var(--stripe) 30%, var(--road)) }
+  .tile.up:active { background: var(--panel) }
+  /* Where the control knob is. */
+  button:focus-visible { outline: 6px solid var(--ring); outline-offset: 5px }
+
+  /* A tall screen has the words over the board; a very wide one, two long rows. */
+  @media (max-aspect-ratio: 1/1) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr }
+    .scores { margin-top: 0 }
+    #board { grid-template-columns: repeat(3, 1fr) }
+  }
+  @media (min-aspect-ratio: 9/4) {
+    #board { grid-template-columns: repeat(6, 1fr) }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tile, .tile svg { transition: none }
+  }
+</style>
+</head>
+<body>
+<section class="side">
+  <h1>Rest Stop</h1>
+  <p id="say" role="status">Turn over two tiles that match.</p>
+  <div class="scores">
+    <div class="score">Turns<b id="turns">3</b></div>
+    <div class="score">Best<b id="best">9</b></div>
+  </div>
+  <button id="again">New game</button>
+</section>
+<!-- Each tile holds a picture, which the game moves about as it deals. -->
+<main id="board">
+  <button id="t-0" class="tile up found" aria-label="Sun"><svg id="p-0" data-picture="Sun" aria-hidden="true" viewBox="0 0 64 64"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.600 13.600l5.700 5.700M44.700 44.700l5.700 5.700M13.600 50.400l5.700-5.700M44.700 19.300l5.700-5.700" fill="none" stroke="#e08a00" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="32" r="12" fill="#e08a00"/></svg></button>
+  <button id="t-1" class="tile" aria-label="Tile 2"><svg id="p-1" data-picture="Tent" aria-hidden="true" viewBox="0 0 64 64"><path d="M32 12L58 52H6Z" fill="#d1495b"/><path d="M32 28L44 52H20Z" fill="#5a1a26"/></svg></button>
+  <button id="t-2" class="tile" aria-label="Tile 3"><svg id="p-2" data-picture="Mug" aria-hidden="true" viewBox="0 0 64 64"><path d="M44 28h6a8 8 0 010 16h-6" fill="none" stroke="#8a5a34" stroke-width="5"/><path d="M12 22h34v22a10 10 0 01-10 10H22a10 10 0 01-10-10Z" fill="#8a5a34"/><path d="M22 8v7M34 8v7" stroke="#8a9aa3" stroke-width="4" stroke-linecap="round"/></svg></button>
+  <button id="t-3" class="tile" aria-label="Tile 4"><svg id="p-3" data-picture="Pine" aria-hidden="true" viewBox="0 0 64 64"><path d="M28 48h8v10h-8Z" fill="#8a5a34"/><path d="M32 6L46 26H18ZM32 18L50 38H14ZM32 30L54 50H10Z" fill="#2f8f5b"/></svg></button>
+  <button id="t-4" class="tile" aria-label="Tile 5"><svg id="p-4" data-picture="Wave" aria-hidden="true" viewBox="0 0 64 64"><path d="M6 22q8.700-10 17.300 0t17.300 0t17.400 0M6 34q8.700-10 17.300 0t17.300 0t17.400 0M6 46q8.700-10 17.300 0t17.300 0t17.400 0" fill="none" stroke="#2f7fd0" stroke-width="5" stroke-linecap="round"/></svg></button>
+  <button id="t-5" class="tile up found" aria-label="Sun"><svg id="p-5" data-picture="Sun" aria-hidden="true" viewBox="0 0 64 64"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.600 13.600l5.700 5.700M44.700 44.700l5.700 5.700M13.600 50.400l5.700-5.700M44.700 19.300l5.700-5.700" fill="none" stroke="#e08a00" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="32" r="12" fill="#e08a00"/></svg></button>
+  <button id="t-6" class="tile up" aria-label="Bolt"><svg id="p-6" data-picture="Bolt" aria-hidden="true" viewBox="0 0 64 64"><path d="M36 5L13 36H29L25 59L51 26H34Z" fill="#8a5cd6"/></svg></button>
+  <button id="t-7" class="tile" aria-label="Tile 8"><svg id="p-7" data-picture="Tent" aria-hidden="true" viewBox="0 0 64 64"><path d="M32 12L58 52H6Z" fill="#d1495b"/><path d="M32 28L44 52H20Z" fill="#5a1a26"/></svg></button>
+  <button id="t-8" class="tile" aria-label="Tile 9"><svg id="p-8" data-picture="Pine" aria-hidden="true" viewBox="0 0 64 64"><path d="M28 48h8v10h-8Z" fill="#8a5a34"/><path d="M32 6L46 26H18ZM32 18L50 38H14ZM32 30L54 50H10Z" fill="#2f8f5b"/></svg></button>
+  <button id="t-9" class="tile" aria-label="Tile 10"><svg id="p-9" data-picture="Wave" aria-hidden="true" viewBox="0 0 64 64"><path d="M6 22q8.700-10 17.300 0t17.300 0t17.400 0M6 34q8.700-10 17.300 0t17.300 0t17.400 0M6 46q8.700-10 17.300 0t17.300 0t17.400 0" fill="none" stroke="#2f7fd0" stroke-width="5" stroke-linecap="round"/></svg></button>
+  <button id="t-10" class="tile up" aria-label="Mug"><svg id="p-10" data-picture="Mug" aria-hidden="true" viewBox="0 0 64 64"><path d="M44 28h6a8 8 0 010 16h-6" fill="none" stroke="#8a5a34" stroke-width="5"/><path d="M12 22h34v22a10 10 0 01-10 10H22a10 10 0 01-10-10Z" fill="#8a5a34"/><path d="M22 8v7M34 8v7" stroke="#8a9aa3" stroke-width="4" stroke-linecap="round"/></svg></button>
+  <button id="t-11" class="tile" aria-label="Tile 12"><svg id="p-11" data-picture="Bolt" aria-hidden="true" viewBox="0 0 64 64"><path d="M36 5L13 36H29L25 59L51 26H34Z" fill="#8a5cd6"/></svg></button>
+</main>
+</body>
+</html>

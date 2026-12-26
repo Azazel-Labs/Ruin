@@ -1,0 +1,1 @@
+An absolute or fixed box fades with a faded box it's in that clips or scrolls (`overflow: hidden`, say), or is in columns, and disappears with one at `opacity: 0`, as the CSS standard says. It was drawn at full strength when it was placed against a box further out.

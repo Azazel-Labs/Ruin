@@ -1,0 +1,18 @@
+# Run build.py first: it puts Ruin's library in the package. Then `pip install crates/ruin-app/bindings/python`.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ruin"
+description = "Windows and images made of HTML and CSS, with their values and functions in Python"
+# It isn't on PyPI: Ruin's version is `ruin.version()`.
+version = "0"
+license = "MIT-0"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["ruin"]
+
+[tool.setuptools.package-data]
+ruin = ["py.typed", "*ruin_app.dll", "*ruin_app.so", "*ruin_app.dylib"]

@@ -1,0 +1,177 @@
+//! Boxes in vertical writing modes: each box's style in the frame it's laid out in, and in its own when that's
+//! another (see [`crate::layout::frame`]); laying a box whose lines run across its holder's out turned; and reading
+//! places back out onto the page.
+
+use super::view::View;
+use super::*;
+
+impl Boxes {
+    /// Whether any box is in a frame other than the page's.
+    pub(crate) fn vertical(&self) -> bool {
+        self.vertical
+    }
+
+    /// The frame box `n` lays its content out in.
+    pub(crate) fn frame(&self, n: NodeId) -> Frame {
+        self.nodes[index(n)].frame
+    }
+
+    /// Puts box `n` in frame `outer`, its holder's, laying its own content out in `frame`: its style, made on the
+    /// page, is kept and turned into each (see [`Frame::style`]). A box already in them stays as it is. The
+    /// document's box is in its own frame, the root element's.
+    pub(crate) fn set_frames(&mut self, n: NodeId, outer: Frame, frame: Frame) {
+        let i = index(n);
+        let node = &self.nodes[i];
+        if node.page == NONE {
+            if outer == Frame::Page && frame == Frame::Page {
+                return;
+            }
+            let s = self.style_of[i];
+            self.style_refs[s as usize] += 1;
+            self.nodes[i].page = s;
+        } else if node.outer == outer && node.frame == frame {
+            return;
+        }
+        self.vertical = true;
+        (self.nodes[i].outer, self.nodes[i].frame) = (outer, frame);
+        self.turn(n);
+    }
+
+    /// Takes style `s`, made on the page, as box `n`'s, which [`Boxes::set_frames`] put in a frame.
+    pub(crate) fn restyle_page(&mut self, n: NodeId, s: u32) {
+        let old = std::mem::replace(&mut self.nodes[index(n)].page, s);
+        self.release(old);
+        self.turn(n);
+    }
+
+    /// Turns box `n`'s page style into its frames. A block-level box whose lines run across its block container's
+    /// is as wide as its content where it's `auto` (CSS Writing Modes 7.3), its lines as long as there's room for.
+    fn turn(&mut self, n: NodeId) {
+        let i = index(n);
+        let Node { page, outer, frame, .. } = self.nodes[i];
+        let block_parent = self.nodes[i].parent.is_some_and(|p| {
+            matches!(
+                self.style(p).display,
+                crate::flow::Display::Block | crate::flow::Display::FlowRoot
+            )
+        });
+        let mut t = outer.style(&self.styles[page as usize]);
+        if frame.vertical() != outer.vertical() && block_parent && t.size.width == crate::flow::Dimension::auto() {
+            t.size.width = crate::flow::Dimension::fit_content();
+        }
+        let s = self.intern(t);
+        let old = std::mem::replace(&mut self.style_of[i], s);
+        self.release(old);
+        let inner = if frame != outer {
+            let t = frame.style(&self.styles[page as usize]);
+            self.intern(t)
+        } else {
+            NONE
+        };
+        let old = std::mem::replace(&mut self.nodes[i].inner, inner);
+        if old != NONE {
+            self.release(old);
+            self.turns -= 1;
+        }
+        if inner != NONE {
+            self.turns += 1;
+        }
+    }
+
+    /// Box `n`'s border box size in its own frame (its layout's is in its holder's).
+    pub(crate) fn own_size(&self, n: NodeId) -> Size<f32> {
+        let node = &self.nodes[index(n)];
+        let size = self.layouts[index(n)].size;
+        if node.frame.vertical() != node.outer.vertical() {
+            size.transpose()
+        } else {
+            size
+        }
+    }
+
+    /// Box `n`'s layout in its own frame: its size, and its sides (its location stays its holder's).
+    pub(crate) fn own_layout(&self, n: NodeId) -> Layout {
+        let mut l = self.layouts[index(n)];
+        let node = &self.nodes[index(n)];
+        if node.frame == node.outer {
+            return l;
+        }
+        let (outer, own) = (node.outer, node.frame);
+        l.size = self.own_size(n);
+        l.margin = own.sides_in(outer.sides_out(l.margin));
+        l.padding = own.sides_in(outer.sides_out(l.padding));
+        l.border = own.sides_in(outer.sides_out(l.border));
+        if outer.vertical() != own.vertical() {
+            l.scrollbar_size = l.scrollbar_size.transpose();
+        }
+        l
+    }
+
+    /// The layout of `child`, read under `holder`, on the page: where its border box is from `holder`'s, how big,
+    /// and its sides.
+    pub(crate) fn physical(&self, holder: NodeId, child: NodeId) -> Layout {
+        let mut l = self.layouts[index(child)];
+        let f = self.nodes[index(holder)].frame;
+        if f == Frame::Page {
+            return l;
+        }
+        (l.location, l.size) = f.place(l.location, l.size, self.own_size(holder));
+        l.margin = f.sides_out(l.margin);
+        l.padding = f.sides_out(l.padding);
+        l.border = f.sides_out(l.border);
+        l.scrollbar_size = l.scrollbar_size.transpose();
+        l
+    }
+}
+
+impl<M> View<'_, M>
+where
+    M: Measure,
+{
+    /// Lays out box `n`, given `inputs` in the frame it's laid out in: one that lays its content out in another
+    /// is laid out in that, turned when its lines run the other way, its style its own frame's while it is. It
+    /// lays its content out on its own: its margins don't collapse with others, nor do floats reach in.
+    pub(crate) fn child_layout(
+        &mut self,
+        n: NodeId,
+        inputs: LayoutInput,
+        block_ctx: Option<&mut BlockContext<'_>>,
+    ) -> LayoutOutput {
+        if self.boxes.turns == 0 || self.boxes.nodes[index(n)].inner == NONE {
+            return self.flat_layout(n, inputs, block_ctx, true);
+        }
+        if inputs.run_mode == RunMode::PerformHiddenLayout {
+            return crate::flow::compute_hidden_layout(self, n);
+        }
+        if inputs.run_mode == RunMode::PerformLayout {
+            self.boxes.keep_input(n, inputs);
+        }
+        let node = &self.boxes.nodes[index(n)];
+        let across = node.frame.vertical() != node.outer.vertical();
+        let mut own = inputs;
+        own.vertical_margins_are_collapsible = crate::flow::Line::FALSE;
+        if across {
+            own = own.transpose();
+            // Its lines are as long as its holder is in their axis, or the initial containing block is.
+            if !matches!(own.available_space.width, AvailableSpace::Definite(_)) {
+                let icb = if node.outer.vertical() {
+                    self.boxes.icb.width
+                } else {
+                    self.boxes.icb.height
+                };
+                own.available_space.width = AvailableSpace::Definite(own.parent_size.width.unwrap_or(icb));
+            }
+        }
+        self.boxes.inside.push(n);
+        let mut output = self.flat_layout(n, own, None, false);
+        self.boxes.inside.pop();
+        if across {
+            output = output.transpose();
+        } else {
+            output.top_margin = CollapsibleMarginSet::ZERO;
+            output.bottom_margin = CollapsibleMarginSet::ZERO;
+            output.margins_can_collapse_through = false;
+        }
+        output
+    }
+}

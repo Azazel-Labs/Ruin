@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: words</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 26.4 seconds. Words fill lines, stand on a baseline, go round a picture, and break again when their box gets narrower.
+     The last paragraph is laid out live, at the width its box has at each moment. */
+  body { background: #f3ede2; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .sheet { position: absolute; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 22px; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); }
+  .fill { left: 260px; top: 180px; width: 760px; height: 330px; padding: 32px 36px; font-size: 58px; line-height: 84px; font-weight: 800; letter-spacing: -.03em; }
+  .fill p, .live p { margin: 0; }
+  .wd { display: inline-block; transform-origin: 50% 90%; animation: drop .4s var(--boing) var(--at, 0s) both; }
+  @keyframes drop { from { transform: translateY(-60px) scale(.6); opacity: 0; } 40% { opacity: 1; } }
+  .hop { animation: hop 1.5s linear 5.2s both; }
+  @keyframes hop { 0% { translate: 640px -84px; scale: .6; opacity: 0 } 9.33% { translate: 640px -84px; scale: 1.05; opacity: 1 } 20%, 50% { translate: 640px -84px; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .4, 1) } 73.33% { translate: 200px -40px; scale: .96; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .6, 1) } 90% { translate: 0 0; scale: 1.06; opacity: 1 } 100% { translate: 0 0; scale: 1; opacity: 1 } }
+  .edge { position: absolute; left: 979px; top: 212px; width: 0; height: 84px; border-left: 6px dashed var(--tomato); animation: fade-in .1s linear 5.55s both, gone .2s linear 6.800000000000001s forwards; }
+  /* Big or small, one baseline. */
+  .mix { position: absolute; left: 0; top: 150px; width: 1280px; text-align: center; white-space: nowrap; font-weight: 900; line-height: 300px; letter-spacing: -.04em; }
+  .mix span { display: inline-block; line-height: 1; transform-origin: 50% 80%; animation: fall .5s var(--out) var(--at) both; }
+  @keyframes fall { 0% { transform: translateY(-420px); } 55% { transform: translateY(0) scale(1.08, .86); } 78% { transform: translateY(-8px) scale(.98, 1.04); } 100% { transform: translateY(0) scale(1, 1); } }
+  .base { position: absolute; left: 120px; top: 316px; width: 1040px; height: 6px; border-radius: 3px; background: var(--tomato); transform-origin: 0 50%; animation: along .7s var(--out) 9.3s both; } @keyframes along { from { transform: scaleX(0); } }
+  /* A real paragraph, with a real float. */
+  .live { left: 340px; top: 100px; padding: 28px 32px; font-size: 33px; line-height: 43px; font-weight: 600; letter-spacing: -.015em; width: 920px; animation: fade-in .25s linear 13.6s both, narrower 12.6s linear 13.8s both; }
+  @keyframes narrower { 0%, 39.68% { width: 920px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 50.79%, 55.56% { width: 700px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 65.08%, 100% { width: 560px } }
+
+  .pic { float: left; width: 0; height: 130px; margin: 6px 0 4px; border-radius: 16px; overflow: hidden; animation: come 1.2s cubic-bezier(.3, 1.2, .5, 1) 14.6s forwards; }
+  @keyframes come { to { width: 190px; margin-right: 24px; } }
+  .pic svg { display: block; width: 190px; height: 130px; }
+  .foot { position: relative; margin-top: 20px; width: 170px; height: 62px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 16px; background: var(--tomato); color: var(--paper); font-size: 27px; line-height: 52px; font-weight: 900; text-align: center; clear: both; }
+  .hand { position: absolute; right: -42px; top: 60px; width: 62px; height: 62px; animation: fade-in .2s linear 18.4s both; } .hand path { fill: var(--mustard); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 8.1s"><div class="sheet fill"><p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p></div><i class="edge"></i><span class="tab pop" style="left: 1000px; top: 134px; --at: 5.65s; background: var(--tomato); animation: pop-in .4s var(--boing) 5.65s both, gone .2s linear 6.80s forwards">no room!</span></div>
+    <div class="act" style="--in: 8.1s; --end: 13.4s"><div class="mix"><span style="font-size: 200px; color: var(--tomato); --at: 8.3s">Big</span><span style="font-size: 60px; margin: 0 34px; --at: 8.55s">or</span><span style="font-size: 78px; color: var(--cobalt); --at: 8.8s">small</span><span style="font-size: 130px; margin-left: 44px; --at: 9.05s">Play</span></div>
+      <i class="base"></i><span class="tab pop" style="left: 132px; top: 338px; --at: 9.9s; background: var(--tomato)">the baseline</span></div>
+    <div class="act" style="--in: 13.4s; --end: 60s"><div class="sheet live"><svg class="hand" viewBox="0 0 62 62"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg>
+      <div class="pic"><svg viewBox="0 0 190 130"><rect width="190" height="130" rx="16" fill="#9fd8ff"/><circle cx="146" cy="34" r="17" fill="#ffc531" stroke="#141414" stroke-width="4"/><path d="M0 130 V96 C34 62 66 66 98 92 C126 66 160 70 190 100 V130 Z" fill="#1fc58e" stroke="#141414" stroke-width="4"/><rect x="2" y="2" width="186" height="126" rx="15" fill="none" stroke="#141414" stroke-width="4"/><circle cx="66" cy="54" r="12" fill="#fff" stroke="#141414" stroke-width="3"/><circle cx="92" cy="54" r="12" fill="#fff" stroke="#141414" stroke-width="3"/><circle cx="69" cy="57" r="4.5" fill="#141414"/><circle cx="95" cy="57" r="4.5" fill="#141414"/></svg></div>
+      <p>Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts.</p><div class="foot"><i class="e" style="left: 52px; top: -24px; --ly: 3px"></i><i class="e" style="left: 84px; top: -24px; --ly: 3px"></i>Play</div></div></div>
+    <div class="note" style="--at: .5s"><b><i>3</i> Words</b><p>lines, a baseline, and floats</p></div>
+    <div class="say" style="--at: .7s; --for: 4s"><span>Words fill a line, one by one, until the next will not fit.</span></div>
+    <div class="say" style="--at: 5.3s; --for: 2.4s"><span>Then they start another.</span></div>
+    <div class="say" style="--at: 8.4s; --for: 4.5s"><span>Big or small, they all stand on the same line: the baseline.</span></div>
+    <div class="say" style="--at: 13.9s; --for: 3.7s"><span>Put a picture at the side, and the words go around it.</span></div>
+    <div class="say" style="--at: 18.4s; --for: 2.8s"><span>Make the box narrower, and the lines break again.</span></div>
+    <div class="say" style="--at: 21.8s; --for: 4s"><span>The paragraph gets taller, and pushes down whatever comes after.</span></div>
+    <div class="wipe open" style="background: #f3ede2"></div>
+    <div class="wipe shut" style="background: #bfe9d3; --at: 26.05s"></div>
+  </div>
+</body>
+</html>

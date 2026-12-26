@@ -1,0 +1,358 @@
+# Ruin in Unreal
+
+An Unreal Engine 5.8 project that shows a page written in HTML and CSS over a game. Ruin lays the page out, and
+Ruin's own paint shader draws it on Unreal's GPU. The page comes from `URuinView`, a `UCLASS` written in Rust
+with [Ferreal](https://github.com/Azazel-Labs/Ferreal).
+
+The project lives outside Ruin's cargo workspace, as `bench/` does: its crate has a `[workspace]` of its own.
+
+## Layout
+
+- `Plugins/RuinUnreal`: the plugin, in two modules.
+  - `Source/RuinRender` is plain C++ and loads at `PostConfigInit`, before the engine compiles its global
+    shaders. It holds two things:
+    - Ruin's paint and effect shaders as global shaders. `Shaders/Private/RuinPaint.usf` and `RuinFx.usf`
+      bind the shared records as byte-address buffers. `RuinPaintMath.ush` and `RuinFxMath.ush` come from
+      `crates/ruin-capi/shaders`, copied at build time by `RuinRender.Build.cs`; both are generated from the
+      WGSL the wgpu renderer runs. CI compiles both Unreal wrappers against that generated math.
+    - `FRuinRenderer`, a render-graph backend for `ruin::render::RenderCore`. It follows the contract in
+      `crates/ruin-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
+      only the byte ranges and atlas rectangles that the core's writes name. Layers, masks and filters each draw
+      into their own transient textures and composite back. A backdrop (`backdrop-filter`) splits its pass: the
+      target under the box is copied out, filtered in late passes, and composited back over it.
+  - `Source/RuinUnreal` holds `URuinViewBase`, the C++ parent of the Rust class, plus `SRuinView`, its Slate
+    widget. The widget ticks the view at its size in pixels and can draw directly into Slate's surface. It also forwards the
+    pointer, wheel, keys, gamepads, text and focus. Whatever the page doesn't take passes on to the game.
+    `URuinPanelComponent` puts a page in the world, and `URuinPointerComponent` points at it.
+  - `Content/M_RuinHologram` is what a panel is drawn with, made by `Scripts/make_hologram_material.py`.
+  - `Rust/`: the `ruin-unreal` crate.
+    - `src/lib.rs` defines `URuinView`. It owns a `Document`, turns Unreal's input into `ruin::Input`, and runs
+      the demo's button.
+    - `src/frame.rs` keeps a `RenderCore` up to date with `Damage`: it patches, splices or rebuilds as needed. It
+      also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
+      copies into the same buffer.
+    - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
+    - `src/keys.rs` maps `FKey` names to UI Events names.
+    - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
+    - `src/selftest.rs` holds the selftest.
+- `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
+  over the viewport.
+
+## Building
+
+You need Unreal Engine 5.8, Rust (stable, Ruin's MSRV or newer), and Ferreal checked out next to Ruin, as
+`../Ferreal` from the repository root. The plugin's `Build.cs` runs cargo, and cargo's build script writes the
+generated C++.
+
+```
+"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" RuinUnrealEditor Win64 Development -Project=%CD%\RuinUnreal.uproject
+```
+
+To open the project in the editor, run `RuinUnreal.uproject`. To play it without the editor:
+
+```
+"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\RuinUnreal.uproject -game -windowed -ResX=1280 -ResY=720
+```
+
+It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, the view will need to open the system's
+keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
+`Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
+
+While the view has the keyboard's focus, a gamepad moves the page's focus, activates and scrolls, and
+`<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its
+key for the keyboard and mouse. A panel in the world shows them too. When your game keeps some buttons for itself, the shoulder
+buttons say, the page isn't sent those: call the view's `UseGamepad()` when the player takes up the gamepad.
+
+## Pages in the world
+
+`URuinPanelComponent` is a page on a panel in the level, flat or curved. It's a hologram unless you say otherwise: it
+glows through the camera's bloom, you see through what the page leaves transparent, and it has scan lines and a little
+flicker. Things in front of it hide it, and its text stays readable small and from the side.
+
+```cpp
+Panel = CreateDefaultSubobject<URuinPanelComponent>(TEXT("Panel"));
+Panel->Page = TEXT("Pages/shop.html");   // from the project's folder
+Panel->PageSize = FIntPoint(1280, 720);  // CSS pixels
+Panel->Width = 180;                      // cm
+Panel->Curve = 40;                       // degrees, 0 for flat
+Panel->ScanLines = 0;                    // and Brightness, Opacity, Flicker, Fringe, Behind
+```
+
+It faces along its X axis. To draw the page some other way, set `Material` to one of your own: it gets the page as the
+texture parameter `Page`, premultiplied and sRGB-encoded.
+
+**Pointing at it.** Put a `URuinPointerComponent` on the pawn. It finds the panel under the mouse, the middle of the
+screen, or a ray you give it (a motion controller's, say), with nothing in the way, and moves that page's pointer: hover,
+`Press`, `Wheel`. **A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, bDown)` and `Panel->AxisInput(Key,
+Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
+button presses. Meanwhile the mouse's `URuinPointerComponent` points at nothing, until the mouse moves; hide Unreal's own
+cursor too (`bShowMouseCursor`).
+
+## Controls the game draws
+
+A control of the page can be a thing in the world: a lever, a button under a glass cover, a gauge. The page asks for that
+with `appearance: host(...)`, and `URuinControlComponent` is what's seen and touched of it. Ruin paints nothing of the
+element, and does the rest: its value, hover, press and focus, the keyboard and gamepad, `data-value` and the handlers.
+
+```html
+<style>
+  @property --glow { syntax: "<number>"; inherits: false; initial-value: 0; }
+  #throttle { appearance: host(brass-lever); --glow: 2; transition: --glow .15s; }
+  #throttle:hover, #throttle:focus-visible { --glow: 9; }
+</style>
+<input id="throttle" type="range" data-value="throttle" aria-label="Throttle">
+```
+
+```cpp
+Lever = CreateDefaultSubobject<URuinControlComponent>(TEXT("Lever"));
+Lever->Element = TEXT("throttle");
+Lever->Panel = Panel;                             // the owner's first panel when it isn't set; SetView for a page on no panel
+Lever->Track = FRuinTrack::Arc(Knob, FVector::ZeroVector, FVector::RightVector, 70);  // where the knob is at 0, its hinge, how far it swings
+Handle->SetupAttachment(Lever);                   // what's under it is its picture, and what the pointer hits
+
+Lever->Carry(Handle);                             // goes along the track with the value (in BeginPlay)
+Lever->DriveMaterial(TEXT("--glow"), TEXT("Strength"));  // a number is a scalar parameter, a color a vector
+```
+
+`Carry`, `DriveMaterial`, `DriveBone` (a poseable mesh's), `DriveSequence` (a Level Sequence is at its start at 0 and its end
+at 1) and `Drive` (a function of yours) each follow `"value"`, which goes from 0 to 1, or a custom property, transitions and
+animations included. So how a control answers, and how fast, stays in the CSS.
+
+The same `URuinPointerComponent` finds it: a control is hit where the pointer's line trace hits a mesh under it. For
+something simpler to hit than the mesh, put a box under it and give that the collision. One mesh with many controls on it
+isn't under any: give each control `HitOn` and the `HitBone` that's its own. A pointer of the game's own calls
+`PointerMove(Start, Direction)`, `PointerButton` and `PointerLeave`.
+
+**With a gamepad there's no cursor.** Give the panel the gamepad's buttons and sticks, and the focus goes from the page's
+own controls to those in the world by where they are around the panel: light the one that has it by `:focus-visible`. The
+bottom button presses it, and the left stick pulls a lever along its track, by how far it's pushed (`PullSpeed`): the way
+the lever goes seen from in front of the panel, and up for away. Any other way, and the d-pad, go on to the next control. An input of the game's own, a trigger or a lean, moves it
+with `Lever->Slide(0.7f)`, wherever the focus is.
+
+A gauge is an element with `role="meter"` and `aria-valuenow`. When its element leaves the page (`data-if`), what's under the
+control is hidden.
+
+## The game's values in the page
+
+Give the page values by name, and its markup shows them, as [docs/binding.md](../../docs/binding.md) says:
+
+```cpp
+URuinView* Page = Panel->GetView();
+Page->SetNumber(TEXT("gold"), Gold);          // {{gold}}, data-if="gold > 100"
+Page->SetList(TEXT("shop"), Items);           // data-for="item in shop": a TArray of any USTRUCT, {{item.price}}
+Page->SetHandler(TEXT("buy"), FRuinHandler::CreateUObject(this, &AShop::Buy));  // data-on-activated="buy(item.id)"
+```
+
+Set them each frame if you like: a value that's the same costs next to nothing. A handler gets its arguments as JSON values
+(add `Json` to your module's dependencies to read them) and can change anything, the page too. A struct's `Price` is `price`
+in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
+
+`GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
+something of the game's there. `FocusElement` moves the focus.
+
+## The game's textures on the page
+
+Any 2D texture can be a picture on the page: a render target a scene capture draws into, a portrait, an icon from the game's
+content.
+
+```cpp
+Page->SetImageTexture(TEXT("minimap"), MinimapTarget);  // <img src="minimap">, or url(minimap) in the page's styles
+```
+
+The page draws from the texture itself, which is never copied, so what the game draws into it shows each frame, with the
+page's corners, fits, masks and filters. sRGB, float and block-compressed formats are read as they are, from the mip level
+that fits. Say `bTransparent` for a render target whose alpha counts, premultiplied. It stays for the pages opened after this
+one, and a null texture takes it back. Virtual textures, and those Unreal hasn't streamed in yet, show nothing.
+
+## Cold Berth
+
+<img src="cold-berth.webp" width="100%" alt="Aboard a dark ship, the count of rounds hangs over the pilot's rifle in a fight with a drone. Then a store unfolds as a hologram: the pilot buys and sells by gamepad, dims it with a lever on the counter and buys with the big button beside it">
+
+A game with no HUD on the screen, in [`ColdBerth`](ColdBerth): every reading is a Ruin page in its world. Health is down the
+suit's spine, the charge on its shoulder, and the rounds over the rifle while it's aimed. The store is a curved hologram,
+with a lever and a button on its counter that are the page's own slider and button. Each gamepad button is shown on what it
+presses.
+
+```sh
+python examples/unreal/ColdBerth/Scripts/setup.py
+```
+
+That copies Epic's Manny, rifle and animations from the templates that come with your engine, as they aren't in this
+repository. Then build `ColdBerthEditor` with `ColdBerth/ColdBerth.uproject`, as [above](#building), and run it with `-game`.
+Hold the left trigger to aim and pull the right one to fire (or the mouse's buttons), X or R to reload, and A or E at the store.
+
+- [`Pages`](ColdBerth/Pages) has everything the pages look like and do; [`BerthKiosk.cpp`](ColdBerth/Source/ColdBerth/BerthKiosk.cpp)
+  has what the store sells, and gives it to them.
+- Both projects here build the plugin, each a copy of its own, and Unreal stops when it finds two. Building Cold Berth deletes
+  the copy that `RuinUnreal.uproject` made, in `Plugins/RuinUnreal/Binaries`. Build that one again to go back to it, and
+  Cold Berth again after that.
+
+Manny, the rifle and their animations are Epic Games', under the [Unreal Engine EULA](https://www.unrealengine.com/eula).
+
+## A HUD for the Third Person template
+
+<img src="fight.webp" width="100%" alt="Manny fights three rivals at once: health bars drain, hits count up to a combo, and K.O. is stamped over the screen">
+
+A page over the Combat variant of Unreal's Third Person template: health bars for Manny and who they fight, a name and
+health over each enemy, combos, and a word where each blow lands. Make a C++ project from the template (Games, Third Person,
+Combat), then:
+
+```sh
+python examples/unreal/ThirdPerson/install.py path/to/YourGame
+```
+
+It names Ruin's plugin in the project and adds the page and [`RuinFightHud`](ThirdPerson/RuinFightHud.cpp), a world
+subsystem that reads the template's characters; the template's own code stays as it is, but for the modules in its
+`Build.cs`. Build the project, open `Lvl_Combat` and press Play. `--film` adds the class that fought for the clip.
+
+The game changes the page with `SetElementText`, `SetElementClass` and `SetElementAttribute`, each on an element found by
+its `id`. The template, its level and Manny are Epic Games', under the
+[Unreal Engine EULA](https://www.unrealengine.com/eula).
+
+## Custom effects
+
+Implement `ruin::fx::effect::Effect` in Rust and register it with `Document::register_effect` for each page
+opened. The sample's `Rust/src/effects.rs` is the registration point called by `URuinView::open_page`; its
+`Orbit` draws animated discs. CSS selects it with `effect: orbit` and supplies `--orbit-color`, `--orbit-radius`
+and `--orbit-count`. The callback declares those input types and its maximum drawing reach. Hosts can change
+inputs with `Document::set_effect_input` without rewriting CSS.
+
+Callbacks run on the document/render-core owner and emit Ruin's antialiased shape records. The render thread
+reads copied records, never callback pointers. Unreal draws six vertices per shape with the shared effect
+shader, using the core's instance range, globals offset and scissor. It preserves painter order with page draws
+and backdrop captures; transformed, clipped, masked and filtered effects use the core's layer passes. This is
+Ruin shape drawing, not an arbitrary Unreal material or user shader API. Effects remain enabled in Shipping.
+
+The core regenerates animated shapes when the clock advances, even when the document has no style/layout
+damage. It uploads changed effect records; there is no CPU pixel rasterization in the GPU path. Empty effects
+issue no draw, and buffers grow when callbacks emit more shapes.
+
+## Direct Slate drawing
+
+The demo uses `View->SetDirectSlate(true)` before its first frame. Ordinary rectangular SDR widgets then add
+Ruin's paint, effect and canvas passes to Slate's own RDG graph through `ICustomSlateElement::Draw_RenderThread`.
+They load the existing surface and draw at the widget's pixel origin, within its scissor. No page-sized
+presentation texture or final textured quad is needed. Internal layers for masks, filters and composition still
+use transient textures. This is UE 5.8's RDG interface, not its deprecated raw-RHI custom-draw callback.
+
+Uploads stay ordered even when Slate skips painting. The renderer retains the latest pass metadata and canvas
+provider for subsequent paints, and each immutable Slate draw request survives until render-fenced cleanup.
+The inspector uses a separate retained slot and draws above the page in the same graph. `ReadPixels` explicitly
+renders into a capture texture when requested; it is not part of ordinary direct presentation.
+
+Slate render transforms that change scale/rotation, stencil clips, and HDR windows use the texture presentation
+path so Slate can apply its own transformation, clipping and color conversion. Pure translation and the normal
+DPI scale use direct drawing. `-RuinTexture` selects texture mode for the entire demo; library views default
+to that mode until `SetDirectSlate(true)` is called. Choose the mode before submitting frames. Native surface
+tests cover SDR RGBA8/BGRA8; HDR output remains a Slate fallback, not a tested native Ruin HDR pipeline.
+
+Backdrop filters in direct mode can sample the engine/Slate drawing already in the surface. At a host clip's
+edge, that can differ from cropping a page rendered previously into a transparent texture: pixels the page
+was prevented from drawing still contain the host's content. Cross-format backdrop captures convert through
+Unreal's draw-copy shader; matching formats copy directly.
+
+For other native hosts, `FRuinRenderer::Upload` applies a frame's writes and retains its replay data;
+`Draw` uses it in a caller's graph. `FRuinSurface` supplies a pixel origin and clip; set `bClear=false` to
+preserve the host target. These calls are render-thread-only, with uploads ordered before their draws.
+
+## Native canvas drawing
+
+Put a `<canvas id="engine">` in the page and give it a CSS size. On the game thread, resolve its full node ID
+with `View->FindElement(TEXT("engine"))`, then install an immutable `IRuinCanvasRenderer` snapshot using
+`View->SetCanvasRenderer(0, Renderer)`. Add `RuinRender` to the consuming module's dependencies. The demo's
+`MakeRuinDemoCanvasRenderer(Node)` is a small working example with a CPU reference pattern.
+
+`Draw(GraphBuilder, Target, Place)` runs on the render thread during graph construction, at that canvas's
+position in the page's drawing order. Add RDG passes loading `Target`, write premultiplied sRGB-encoded color,
+and restrict writes to `Place.Scissor`. The placement supplies the full document-scoped node ID, target size,
+page origin, content rectangle and corner radii. The host owns its shader, antialiasing, depth and resources;
+Ruin composes rounded coverage, transforms, clips, masks, filters and opacity around the result. A transformed
+canvas receives a rectangular drawing region; it does not automatically rotate the host's viewport.
+
+Do not read live UObjects or game/document state in the renderer. Snapshot that data before submission and
+copy any placement data captured by deferred graph lambdas. Each submitted frame retains its renderer through
+graph execution, so replacing or removing it cannot invalidate earlier frames. The latest uploaded frame also
+retains its provider for Slate replays until replaced or released. `ReleaseSlot` removes the
+slot's provider; page reload requires resolving IDs again. Return `false` for an unhandled canvas (logged as
+a warning), or `true` when handled, including deliberately drawing nothing.
+
+This draws engine content inside a Ruin page, with either direct Slate or texture presentation. What the game has in a
+texture already needs none of it: see [the game's textures on the page](#the-games-textures-on-the-page).
+
+## Development inspector
+
+In non-Shipping builds, focus the Ruin view (click a page control), then press **Ctrl+Shift+W** to toggle the
+[inspector](../../docs/inspector.md). The same shortcut, **Escape** or its **Close** button closes it. Select an element in
+its tree or use **Pick** to inspect a page element without activating it. **Cost** records what frames cost and why, and
+**Draw** captures a frame and steps through what it drew.
+
+The overlay owns a separate document and renderer (slot 1; the page uses slot 0), drawn above the page in
+Slate at the same DPI scale. Direct mode needs no overlay presentation texture; texture mode and captures
+allocate one when needed. Input consumed by the panel or a picking gesture stays out of the page and game.
+Closing releases the slot through render-thread retirement. Loading a new page closes the inspector and clears
+its selection. No overlay document or renderer exists before it is opened.
+
+The plugin's `Build.cs` enables the Rust `inspector` feature and native `RUIN_INSPECTOR=1` for non-Shipping
+configurations. Shipping passes `--no-default-features` and sets `RUIN_INSPECTOR=0`, excluding the adapter,
+shortcut, reflector and inspector widgets. Standalone Cargo builds enable the feature by default; pass
+`--no-default-features` to omit it. Features are additive, so other dependencies must not re-enable the reflector.
+
+Unreal builds place Rust libraries in `Rust/target/unreal/inspector` or `Rust/target/unreal/shipping`, followed by
+the target triple and profile. `FERREAL_SKIP_CARGO=1` requires the correct flavor already built in that directory;
+it does not reuse a development library for Shipping.
+
+## The selftest
+
+```
+"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" %CD%\RuinUnreal.uproject -game -RenderOffscreen -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput -RuinSelftest
+```
+
+Add `-RuinDirect` to test direct Slate presentation, including a check that the callback drew without a
+presentation texture before readback tests allocate captures. The default selftest exercises texture presentation.
+Add `-RuinSlateScale` with `-RuinDirect` to
+exercise automatic texture fallback for a Slate render transform.
+
+The game starts with a real RHI (Direct3D 12) and no window, then draws 40 frames. Next it renders Ruin's test
+pages on the GPU through `FRuinRenderer` and compares each frame, pixel by pixel, with Ruin's CPU renderer. The
+pages are:
+
+- the feature page from Ruin's wgpu parity test: text, gradients, borders, shadows, opacity, an isolated layer, a
+  clip and a transform;
+- the filter page: blur, drop-shadow and color matrices under clips, transforms and opacity;
+- the backdrop page: `backdrop-filter` blurs, saturate, invert and drop-shadow, turned, faded and clipped;
+- a changing page, at 1.5x, edited frame after frame (hover, class changes, text, a backdrop's filter). Each
+  change goes through the incremental path: what was uploaded is patched, not sent again;
+- a page whose shapes need more layers of the atlas than one once they show, over what was drawn before;
+- custom effects at 1x and 1.5x, including lines, dashes, additive glow, discs, arcs, pies and rounded rectangles;
+  transforms, clips, opacity, filters and backdrop ordering; clock-only changes, typed inputs, empty/growing/
+  shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
+- a picture on a page in each way it can be there, from an RGBA file, BC1 to BC5 and BC7 ones, a texture of the game's with
+  mip levels, and a render target drawn again between two frames;
+- the live demo page, as the view last drew it;
+- native canvases at 1x and 1.5x, with rounded corners, transforms, clipping, masks, opacity, filters and
+  backdrop ordering; movement and radius mutations match fresh cores (eight CPU/GPU comparisons). The native
+  harness also checks full node IDs and provider lifetime through submitted frames and retained replays;
+- in inspector-enabled builds, four overlay frames covering opening, picking, changing/resizing the page and
+  reopening. The test also checks shortcut repeats/releases, gesture ownership, selection and resource retirement.
+  Before these comparisons, the demo drives the generated C++/Rust input bridge and checks the live overlay target.
+
+Each frame is held to the bar Ruin's own GPU tests use: at most 0.1% of pixels may differ by more than 3 in any
+channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS ...` or `RUIN SELFTEST: FAIL ...`.
+Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
+the game requests a failing exit status.
+
+It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
+works a lever, a button and a gauge that the game draws.
+
+The 41 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
+host clip and existing background pixels. They compare against a replay with the same clip/background at the
+origin, and require every pixel outside the clip to remain unchanged. This checks placement, channel conversion,
+loading and backdrop captures as well as the independent CPU/GPU comparisons.
+
+A frame that fails names where its pixels are off and their colors there. `-RuinShot=shot.png` saves a
+screenshot of the viewport, page and scene together, after 30 frames; without `-RuinSelftest` the game then quits.
+
+`cargo test` in `Plugins/RuinUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
+encoding, key names, the demo page and inspector input/resource ownership.
+
+Unregistered or declined canvas items log a warning; the rest of the page continues drawing.

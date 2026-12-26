@@ -1,0 +1,3 @@
+- With `ruin:native`, a right click in a text field opens the system's Cut, Copy, Paste and Select all menu, and so does the Context Menu key. A password never offers Cut or Copy.
+- A page turns that menu off with `ruin-edit-menu.context { display: none }`, and a host with `Document::set_edit_menu` (`ruin_document_set_edit_menu` in C). An app that opens a menu of its own calls `Document::close_edit_menu` (`ruin_document_close_edit_menu`). `ruin::im`'s and `ruin::widgets`' context menus already do.
+- A page says the menu's words in its own language, on touch screens too, with `--ruin-edit-cut`, `--ruin-edit-copy`, `--ruin-edit-paste` and `--ruin-edit-select-all` on `html`, and the Ctrl key's name with `--ruin-edit-ctrl`.

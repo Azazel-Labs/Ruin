@@ -1,0 +1,22 @@
+# One style sheet of tokens restyles every control: the gallery's Flavor menu goes through them.
+wait 0.6
+click "Flavor" 0.6
+wait 0.2
+click "Editor light" 0.5
+wait 1.1
+click "Flavor" 0.5
+wait 0.2
+click "App" 0.5
+wait 1.1
+click "Flavor" 0.5
+wait 0.2
+click "App dark" 0.5
+wait 1.1
+click "Flavor" 0.5
+wait 0.2
+click "HUD" 0.5
+wait 1.1
+click "Flavor" 0.5
+wait 0.2
+click "Editor" 0.5
+wait 0.8

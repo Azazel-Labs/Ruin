@@ -1,0 +1,422 @@
+// Ruin.cs: a little C# over Ruin's C API, beside the generated Ruin.g.cs: a document that frees itself, UTF-8
+// strings, and exceptions for failed calls. Anything it doesn't wrap is called through `RuinNative` with
+// `Document.Raw`. C# 9 and .NET Standard 2.1, so it compiles in Unity too.
+
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Ruin
+{
+    public unsafe partial struct RuinStr
+    {
+        /// <summary>The view's text, copied: Ruin's views are valid only for as long as each function says.</summary>
+        public override string ToString() =>
+            ptr == null || len == 0 ? string.Empty : Encoding.UTF8.GetString(ptr, checked((int)len));
+    }
+
+    /// <summary>UTF-8 for Ruin's strings, which are a pointer and a length in bytes.</summary>
+    public static class Utf8
+    {
+        /// <summary>
+        /// The string's UTF-8 bytes and a NUL byte after them, so a pointer to them is never null: pass
+        /// <c>bytes.Length - 1</c> as the length.
+        /// </summary>
+        public static byte[] Bytes(string text)
+        {
+            var bytes = new byte[Encoding.UTF8.GetByteCount(text) + 1];
+            Encoding.UTF8.GetBytes(text, 0, text.Length, bytes, 0);
+            return bytes;
+        }
+    }
+
+    /// <summary>A call into Ruin that failed, with its status and Ruin's message.</summary>
+    public sealed class RuinException : Exception
+    {
+        public RuinStatus Status { get; }
+
+        public RuinException(RuinStatus status, string message) : base(message) => Status = status;
+
+        /// <summary>The last failure on this thread, from <c>ruin_last_status</c> and <c>ruin_last_error</c>.</summary>
+        public static RuinException Last(string call) =>
+            new RuinException(RuinNative.ruin_last_status(), $"{call}: {RuinNative.ruin_last_error()}");
+
+        /// <summary>Throws when <paramref name="status"/> isn't <c>RUIN_OK</c>.</summary>
+        public static void Check(RuinStatus status, string call)
+        {
+            if (status != RuinStatus.Ok)
+            {
+                throw new RuinException(status, $"{call}: {status}: {RuinNative.ruin_last_error()}");
+            }
+        }
+    }
+
+    /// <summary>A <c>RuinDocument*</c> that <c>ruin_document_free</c> frees when it's disposed or collected.</summary>
+    public sealed unsafe class DocumentHandle : SafeHandle
+    {
+        public DocumentHandle(RuinDocument* doc) : base(IntPtr.Zero, true) => SetHandle((IntPtr)doc);
+
+        public override bool IsInvalid => handle == IntPtr.Zero;
+
+        protected override bool ReleaseHandle()
+        {
+            RuinNative.ruin_document_free((RuinDocument*)handle);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// A page: its markup, style, layout, input and last frame. Update it once a frame at the target's size, after
+    /// sending the frame's input. Positions are in the target's pixels. Use it from one thread at a time.
+    /// </summary>
+    public sealed unsafe class Document : IDisposable
+    {
+        readonly DocumentHandle handle;
+
+        Document(RuinDocument* doc, string call)
+        {
+            if (doc == null)
+            {
+                throw RuinException.Last(call);
+            }
+            handle = new DocumentHandle(doc);
+        }
+
+        /// <summary>
+        /// Throws unless the library is the version these bindings were generated for: call it once before
+        /// anything else.
+        /// </summary>
+        public static void CheckVersion()
+        {
+            uint library = RuinNative.ruin_abi_version();
+            if (library != RuinNative.RUIN_ABI_VERSION)
+            {
+                throw new InvalidOperationException(
+                    $"ruin_capi has C API version {library}, and these bindings {RuinNative.RUIN_ABI_VERSION}: " +
+                    "build the library and generate the bindings from the same Ruin");
+            }
+        }
+
+        /// <summary>Ruin's version, such as 0.188.0.</summary>
+        public static string Version => RuinNative.ruin_version().ToString();
+
+        /// <summary>A document from a page's HTML, with its <c>style</c> elements.</summary>
+        public static Document FromHtml(string html)
+        {
+            var bytes = Utf8.Bytes(html);
+            fixed (byte* p = bytes)
+            {
+                return new Document(RuinNative.ruin_document_from_html(p, (nuint)(bytes.Length - 1)), "ruin_document_from_html");
+            }
+        }
+
+        /// <summary>A document from an HTML file, with the style sheets it links, read from beside it.</summary>
+        public static Document Open(string path)
+        {
+            var bytes = Utf8.Bytes(path);
+            fixed (byte* p = bytes)
+            {
+                return new Document(RuinNative.ruin_document_open(p, (nuint)(bytes.Length - 1)), "ruin_document_open");
+            }
+        }
+
+        /// <summary>
+        /// The document for <c>RuinNative</c>'s functions. It's valid while this object is alive and not disposed:
+        /// keep a reference to it (or <c>GC.KeepAlive</c> it) until the call returns.
+        /// </summary>
+        public RuinDocument* Raw
+        {
+            get
+            {
+                if (handle.IsClosed)
+                {
+                    throw new ObjectDisposedException(nameof(Document));
+                }
+                return (RuinDocument*)handle.DangerousGetHandle();
+            }
+        }
+
+        public void Dispose() => handle.Dispose();
+
+        /// <summary>Every problem found in the page's markup and CSS, as text: empty when there are none.</summary>
+        public string Diagnostics => Keep(RuinNative.ruin_document_diagnostics(Raw).ToString());
+
+        /// <summary>Sets the document's clock, in seconds, before the frame's update.</summary>
+        public void SetTime(double seconds) =>
+            RuinException.Check(Keep(RuinNative.ruin_document_set_time(Raw, seconds)), "ruin_document_set_time");
+
+        /// <summary>
+        /// Brings the frame up to date for a target <paramref name="width"/> by <paramref name="height"/> pixels at
+        /// <paramref name="scale"/> pixels per CSS pixel, and says what changed.
+        /// </summary>
+        public RuinDamage Update(uint width, uint height, float scale)
+        {
+            var damage = Keep(RuinNative.ruin_document_update(Raw, width, height, scale));
+            if (damage == RuinDamage.Error)
+            {
+                throw RuinException.Last("ruin_document_update");
+            }
+            return damage;
+        }
+
+        /// <summary>Whether a transition or animation is running, so the clock moving changes what's drawn.</summary>
+        public bool IsAnimating => Keep(RuinNative.ruin_document_is_animating(Raw));
+
+        /// <summary>The element whose <c>id</c> is <paramref name="id"/>, or <c>RUIN_NO_NODE</c>.</summary>
+        public ulong Element(string id)
+        {
+            var bytes = Utf8.Bytes(id);
+            fixed (byte* p = bytes)
+            {
+                return Keep(RuinNative.ruin_document_element(Raw, p, (nuint)(bytes.Length - 1)));
+            }
+        }
+
+        /// <summary>Where an element is drawn in the last frame, in target pixels.</summary>
+        public RuinRect ElementRect(ulong node)
+        {
+            RuinRect rect;
+            RuinException.Check(Keep(RuinNative.ruin_document_element_rect(Raw, node, &rect)), "ruin_document_element_rect");
+            return rect;
+        }
+
+        /// <summary>Replaces a text node's text, or an element's first text child's.</summary>
+        public void SetText(ulong node, string text)
+        {
+            var bytes = Utf8.Bytes(text);
+            fixed (byte* p = bytes)
+            {
+                var status = RuinNative.ruin_document_set_text(Raw, node, p, (nuint)(bytes.Length - 1));
+                RuinException.Check(Keep(status), "ruin_document_set_text");
+            }
+        }
+
+        /// <summary>Puts a class on an element, or takes it off.</summary>
+        public void SetClass(ulong node, string name, bool on)
+        {
+            var bytes = Utf8.Bytes(name);
+            fixed (byte* p = bytes)
+            {
+                var status = RuinNative.ruin_document_set_class(Raw, node, p, (nuint)(bytes.Length - 1), on);
+                RuinException.Check(Keep(status), "ruin_document_set_class");
+            }
+        }
+
+        /// <summary>Sets an element's attribute, <c>style</c> say, or removes it with a null value.</summary>
+        public void SetAttribute(ulong node, string name, string value)
+        {
+            var names = Utf8.Bytes(name);
+            var values = value == null ? null : Utf8.Bytes(value);
+            fixed (byte* n = names, v = values)
+            {
+                var length = values == null ? 0 : (nuint)(values.Length - 1);
+                var status = RuinNative.ruin_document_set_attr(Raw, node, n, (nuint)(names.Length - 1), v, length);
+                RuinException.Check(Keep(status), "ruin_document_set_attr");
+            }
+        }
+
+        /// <summary>
+        /// Has the picture <paramref name="src"/>, an <c>img</c>'s or a <c>url()</c>'s, draw from a texture of the host's own,
+        /// which its renderer knows by <paramref name="key"/>: see <c>ruin_document_set_image_texture_as</c>.
+        /// </summary>
+        public void SetImageTexture(string src, uint width, uint height, ulong key, uint levels, uint flags)
+        {
+            var bytes = Utf8.Bytes(src);
+            fixed (byte* p = bytes)
+            {
+                var name = new RuinStr { ptr = p, len = (nuint)(bytes.Length - 1) };
+                var status = RuinNative.ruin_document_set_image_texture_as(
+                    Raw, name, width, height, key, levels, flags, null, 0);
+                RuinException.Check(Keep(status), "ruin_document_set_image_texture_as");
+            }
+        }
+
+        /// <summary>Forgets the picture <paramref name="src"/>.</summary>
+        public void RemoveImage(string src)
+        {
+            var bytes = Utf8.Bytes(src);
+            fixed (byte* p = bytes)
+            {
+                var status = RuinNative.ruin_document_remove_image(Raw, p, (nuint)(bytes.Length - 1));
+                RuinException.Check(Keep(status), "ruin_document_remove_image");
+            }
+        }
+
+        /// <summary>A node's text, its descendants' joined.</summary>
+        public string TextContent(ulong node) => Keep(RuinNative.ruin_document_text_content(Raw, node).ToString());
+
+        /// <summary>A form control's value: a text field's text, a checkbox's or a select's value.</summary>
+        public string Value(ulong node) => Keep(RuinNative.ruin_document_value(Raw, node).ToString());
+
+        /// <summary>Turns on the event log that <see cref="Events"/> reads, or off.</summary>
+        public void SetEventLog(bool on) =>
+            RuinException.Check(Keep(RuinNative.ruin_document_set_event_log(Raw, on)), "ruin_document_set_event_log");
+
+        /// <summary>What input did since the last update, oldest first, with the event log on.</summary>
+        public RuinEvent[] Events()
+        {
+            var doc = Raw;
+            var events = new RuinEvent[(int)RuinNative.ruin_document_event_count(doc)];
+            for (int i = 0; i < events.Length; i++)
+            {
+                fixed (RuinEvent* e = &events[i])
+                {
+                    RuinNative.ruin_document_event(doc, (nuint)i, e);
+                }
+            }
+            GC.KeepAlive(this);
+            return events;
+        }
+
+        public RuinResponse PointerMove(float x, float y) => Keep(RuinNative.ruin_document_pointer_move(Raw, x, y));
+
+        public RuinResponse PointerDown(float x, float y, uint button = RuinNative.RUIN_BUTTON_PRIMARY) =>
+            Keep(RuinNative.ruin_document_pointer_down(Raw, x, y, button));
+
+        public RuinResponse PointerUp(float x, float y, uint button = RuinNative.RUIN_BUTTON_PRIMARY) =>
+            Keep(RuinNative.ruin_document_pointer_up(Raw, x, y, button));
+
+        public RuinResponse PointerLeave() => Keep(RuinNative.ruin_document_pointer_leave(Raw));
+
+        /// <summary>A wheel scrolled by notches, positive <paramref name="dy"/> down.</summary>
+        public RuinResponse WheelLines(float dx, float dy) => Keep(RuinNative.ruin_document_wheel_lines(Raw, dx, dy));
+
+        /// <summary>
+        /// A key went down or up: <paramref name="key"/> as the UI Events spec names it (<c>"a"</c>, <c>"Enter"</c>),
+        /// <paramref name="code"/> the physical key (<c>"KeyA"</c>) or empty, <paramref name="mods"/>
+        /// <c>RUIN_MOD_*</c> or'd.
+        /// </summary>
+        public RuinResponse Key(string key, string code, bool down, bool repeat = false, uint mods = 0)
+        {
+            var k = Utf8.Bytes(key);
+            var c = Utf8.Bytes(code);
+            fixed (byte* kp = k)
+            fixed (byte* cp = c)
+            {
+                return Keep(RuinNative.ruin_document_key(
+                    Raw, kp, (nuint)(k.Length - 1), cp, (nuint)(c.Length - 1), down, repeat, mods));
+            }
+        }
+
+        /// <summary>Text typed into the field being edited.</summary>
+        public RuinResponse Text(string text)
+        {
+            var bytes = Utf8.Bytes(text);
+            fixed (byte* p = bytes)
+            {
+                return Keep(RuinNative.ruin_document_text(Raw, p, (nuint)(bytes.Length - 1)));
+            }
+        }
+
+        public RuinResponse PadButton(uint index, bool down) => Keep(RuinNative.ruin_document_pad_button(Raw, index, down));
+
+        public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));
+
+        /// <summary>
+        /// Says which gamepad <paramref name="user"/> (1 to 8) has, a <c>RUIN_PAD_*</c>: when one is plugged in or picked
+        /// up, and <c>RUIN_PAD_NONE</c> when it's unplugged. The pictures of its buttons
+        /// (<c>&lt;img src="pad:south"&gt;</c>) are that gamepad's while they play with it.
+        /// </summary>
+        public void SetPad(uint user, uint pad) =>
+            RuinException.Check(Keep(RuinNative.ruin_document_set_pad(Raw, user, pad)), "ruin_document_set_pad");
+
+        /// <summary>
+        /// What <paramref name="user"/> plays with, whichever they used last: a <c>RUIN_PAD_*</c>, <c>RUIN_PAD_NONE</c> for
+        /// the keyboard and mouse.
+        /// </summary>
+        public uint PlayingWith(uint user) => Keep(RuinNative.ruin_document_playing_with(Raw, user));
+
+        /// <summary>
+        /// Says what <paramref name="user"/> plays with, for a page that isn't sent all of their input, such as a HUD whose
+        /// game has the gamepad: a <c>RUIN_PAD_*</c>, <c>RUIN_PAD_NONE</c> for the keyboard and mouse.
+        /// </summary>
+        public void SetPlayingWith(uint user, uint pad) => RuinException.Check(
+            Keep(RuinNative.ruin_document_set_playing_with(Raw, user, pad)), "ruin_document_set_playing_with");
+
+        /// <summary>
+        /// The kind of a gamepad, a <c>RUIN_PAD_*</c>, by the name the system or the engine gives it, and its USB vendor and
+        /// product id where they're known.
+        /// </summary>
+        public static uint IdentifyPad(string name, uint vendor = 0, uint product = 0)
+        {
+            var bytes = Utf8.Bytes(name);
+            fixed (byte* p = bytes)
+            {
+                return RuinNative.ruin_pad_identify(vendor, product, p, (nuint)(bytes.Length - 1));
+            }
+        }
+
+        /// <summary>
+        /// What the page's touch controls (its <c>touch-control</c> elements) hold down for <paramref name="user"/> (1 to
+        /// 8), as a gamepad has it: read it each frame beside theirs.
+        /// </summary>
+        public RuinTouchPad TouchPad(uint user)
+        {
+            RuinTouchPad pad = default;
+            Keep(RuinNative.ruin_document_touch_pad(Raw, user, &pad));
+            return pad;
+        }
+
+        /// <summary>
+        /// How far <paramref name="user"/>'s fingers moved on their <c>look</c> controls since this was last asked, right and
+        /// down positive: what a camera turns by.
+        /// </summary>
+        public (float x, float y) TakeLook(uint user)
+        {
+            float x = 0, y = 0;
+            Keep(RuinNative.ruin_document_take_look(Raw, user, &x, &y));
+            return (x, y);
+        }
+
+        /// <summary>Whether a finger pressed a touch control since this was last asked: tick the phone's motor.</summary>
+        public bool TakeTouchTick() => Keep(RuinNative.ruin_document_take_touch_tick(Raw));
+
+        /// <summary>
+        /// Whether the players left the touch controls for a gamepad or the keyboard, and <c>ruin:touch</c> hides them until a
+        /// finger touches the page.
+        /// </summary>
+        public bool TouchAway => Keep(RuinNative.ruin_document_touch_away(Raw));
+
+        /// <summary>The host lost the user's input (its window lost the focus).</summary>
+        public RuinResponse Blur() => Keep(RuinNative.ruin_document_blur(Raw));
+
+        /// <summary>
+        /// Draws the last frame with Ruin's CPU renderer: straight-alpha RGBA8, rows top to bottom, into
+        /// <paramref name="pixels"/> when it's the right size (or a new array).
+        /// </summary>
+        public byte[] RenderCpu(out uint width, out uint height, byte[] pixels = null) =>
+            Keep(RenderCpu(Raw, out width, out height, pixels));
+
+        /// <summary>
+        /// The same for a document <see cref="RuinNative"/> lent, such as <c>ruin_document_inspector</c>'s.
+        /// </summary>
+        public static byte[] RenderCpu(RuinDocument* doc, out uint width, out uint height, byte[] pixels = null)
+        {
+            RuinImage image;
+            RuinException.Check(RuinNative.ruin_document_render_cpu(doc, &image), "ruin_document_render_cpu");
+            try
+            {
+                width = image.width;
+                height = image.height;
+                int len = checked((int)image.len);
+                if (pixels == null || pixels.Length != len)
+                {
+                    pixels = new byte[len];
+                }
+                Marshal.Copy((IntPtr)image.pixels, pixels, 0, len);
+                return pixels;
+            }
+            finally
+            {
+                RuinNative.ruin_image_free(&image);
+            }
+        }
+
+        /// <summary>Returns <paramref name="value"/>, keeping this document alive until the call that made it is done.</summary>
+        T Keep<T>(T value)
+        {
+            GC.KeepAlive(this);
+            return value;
+        }
+    }
+}

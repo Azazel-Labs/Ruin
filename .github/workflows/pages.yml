@@ -1,0 +1,124 @@
+name: Pages
+
+# Publishes the playground on GitHub Pages: the samples to edit, drawn by Ruin in the browser (ruin-web built
+# for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
+# the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
+# index.html) beside the browser's own drawing of the same markup, the web standards report at conform/,
+# the film about how Ruin works at film/ (one file that needs no other), the performance history at history/ (a static
+# page that reads the bench-data branch as it loads), and llms.txt, the index a coding agent reads, with `ruin spec` as
+# spec.json.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Its headers, which the window reads gamepads with.
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            examples/film/player
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Build the renderer as WebAssembly
+        run: cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
+      - name: Export the playground
+        run: |
+          cargo run --locked -p ruin --features cli,inspector -- playground --export site
+          wasm-bindgen --target web --no-typescript --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
+      # A site that shows nothing isn't published (CI checks more samples).
+      - name: Check that the playground draws
+        run: node scripts/web-draws.mjs --software --site site --out "$RUNNER_TEMP/web-draws" im.rs
+      # Nor one whose taps, swipes, clicks or typing don't work.
+      - name: Check that the playground takes input
+        run: node scripts/web-input.mjs --site site
+      # The film about how Ruin works, in one file with its player and sounds (examples/film/player).
+      - name: Pack the film
+        run: node examples/film/player/pack.mjs site/film/index.html
+      - name: Check that the film plays
+        run: |
+          node examples/film/player/check.mjs site/film/index.html --cpu
+          node examples/film/player/check.mjs site/film/index.html --cpu --phone
+          node examples/film/player/check.mjs site/film/index.html --cpu --tall
+      # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
+      - name: Get the web standards' tests
+        run: |
+          git init --quiet "$RUNNER_TEMP/wpt"
+          cd "$RUNNER_TEMP/wpt"
+          git remote add origin https://github.com/web-platform-tests/wpt
+          git sparse-checkout set css fonts images common support
+          git fetch --quiet --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/conform/wpt/revision.txt")"
+          git checkout --quiet FETCH_HEAD
+      # One that passed and no longer does fails the nightly, not this: the site says how many pass now.
+      - name: Run them
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --wpt "$RUNNER_TEMP/wpt" --report "$RUNNER_TEMP/results"
+          || test -s "$RUNNER_TEMP/results/standard.json"
+      - name: Write the web standards report
+        run: >-
+          cargo run --release --locked -p ruin-conform -- --report site/conform
+          --standard "$RUNNER_TEMP/results/standard.json"
+      # The README's badge: how many of the tests Ruin passes, and of how many, in shields.io's endpoint format.
+      - name: Write the README's badge
+        run: |
+          python3 - <<'EOF'
+          import json
+          standard = json.load(open("site/conform/results.json"))["standard"]
+          badge = {"schemaVersion": 1, "label": "web standards tests",
+                   "message": f"{standard['pass']:,} of {standard['tests']:,} pass", "color": "005a9c"}
+          json.dump(badge, open("site/conform/badge.json", "w"))
+          EOF
+      - name: Add the performance history page
+        run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
+      # What a coding agent using Ruin reads: the index, and the supported subset it links to.
+      - name: Add llms.txt and what Ruin supports
+        run: |
+          cargo run --locked -p ruin --features cli,inspector -- spec > site/spec.json
+          cp llms.txt site/llms.txt
+          python3 scripts/llms.py --site site
+      - name: Validate the published compatibility report
+        run: |
+          node --test conform/compatibility/view.test.cjs
+          RUIN_CONFORM_REPORT=site/conform node --test conform/compatibility/report.test.cjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
