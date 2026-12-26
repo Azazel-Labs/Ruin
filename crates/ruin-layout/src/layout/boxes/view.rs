@@ -182,10 +182,11 @@ pub(crate) trait Measure {
         out: &mut Vec<Point<f32>>,
     );
 
-    /// The byte offsets in leaf `kind`'s text of the floats in it, which are its last children, in order.
+    /// The byte offsets in leaf `kind`'s text of the floats and positioned boxes in it, which are its last children,
+    /// in order, each with [`BLOCK_LEVEL`](crate::layout::BLOCK_LEVEL) set for a positioned box that was a block.
     fn floats(&mut self, kind: Kind) -> Option<std::sync::Arc<[u32]>>;
 
-    /// The line of leaf `kind`'s text that a float at byte `at` is met in: see [`Leaf::line_at`].
+    /// The line of leaf `kind`'s text that a float or positioned box at byte `at` is met in: see [`Leaf::line_at`].
     ///
     /// [`Leaf::line_at`]: crate::layout::leaf::Leaf::line_at
     fn line_at(
@@ -196,6 +197,19 @@ pub(crate) trait Measure {
         bands: &[crate::text::Band],
         at: usize,
     ) -> Option<crate::layout::leaf::LineAt>;
+
+    /// The containing block of the positioned box that is leaf `kind`'s `i`th of [`Measure::floats`], if an inline
+    /// element in its text is that: see [`Leaf::span_area`].
+    ///
+    /// [`Leaf::span_area`]: crate::layout::leaf::Leaf::span_area
+    fn held_by(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+    ) -> Option<crate::flow::Rect<f32>>;
 
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);

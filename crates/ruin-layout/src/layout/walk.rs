@@ -832,6 +832,24 @@ pub(crate) fn floats(s: &ComputedStyle) -> bool {
     s.float != Float::None && !s.position.out_of_flow() && s.display != Display::None
 }
 
+/// Whether an element with style `s` is absolutely positioned (or fixed), out of the lines it's written in: a box of
+/// its own, which goes where it is in them unless its insets place it.
+pub(crate) fn positioned(s: &ComputedStyle) -> bool {
+    s.position.out_of_flow() && s.display != Display::None
+}
+
+/// Whether an element with style `s` is a box of its own in the text it's written in, apart from its lines: a
+/// float or a positioned box. It doesn't break the line it's in.
+pub(crate) fn beside_lines(s: &ComputedStyle) -> bool {
+    floats(s) || positioned(s)
+}
+
+/// Marks the byte offset of a positioned box in a leaf's text (see [`Measure::floats`]) whose display was
+/// block-level: placed where a block there would go, under the line, when nothing else places it.
+///
+/// [`Measure::floats`]: crate::layout::boxes::Measure::floats
+pub(crate) const BLOCK_LEVEL: u32 = 1 << 31;
+
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
 /// where the last went, further each time, so a few among thousands compare with few of them.
 fn merge(boxes: &Boxes, a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {

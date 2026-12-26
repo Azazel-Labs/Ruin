@@ -561,6 +561,8 @@ impl TextEngine {
                     left + 0.5 * (width - left - right - line.width)
                 }
             };
+            // A line too long for its room starts at its start edge (see `Line::shift`).
+            let x = line.start_if_too_long(x, width);
             let shift = x - line.x;
             if shift != 0.0 {
                 for glyph in &mut out.glyphs[line.glyphs.clone()] {

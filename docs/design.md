@@ -3001,7 +3001,10 @@ differences, not a claim of complete browser compatibility. The
   encode the preceding floats.
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
   no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
-  `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds.
+  `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds. An
+  absolutely positioned box whose containing block is an inline element (one with `position: relative`, say) is placed
+  in the box its text takes, from its first line's part to its last's across those lines' heights: without the
+  element's padding and border, and with the lines' height rather than its font's.
 - **Defaults:** fragments do not acquire a body or its margin, nor a body with no `html` tag an `html` element: its
   background fills the page as a browser's does, but `:root` is the body, and `rem` its font size. Buttons, fields and
   selects take the page's font family, weight, style, spacing, `text-transform` and `text-shadow`, and buttons its

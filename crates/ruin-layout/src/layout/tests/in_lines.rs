@@ -1,0 +1,133 @@
+//! Boxes in lines of text where Chrome puts them: pages set in Ahem (every glyph a 1em square), each box's border box
+//! as Chrome measured it, in whole pixels.
+
+use super::*;
+
+const CSS: &str = "body { margin: 0; width: 800px; font: 20px/1 Ahem }
+    .p { display: inline-block; width: 10px; height: 10px; background: teal }
+    button, input, textarea, select { font: 20px/1 Ahem }";
+
+/// The page laid out in Ahem, in an 800x600 viewport as Chrome measured it in.
+fn laid(html: &str, css: &str) -> Page {
+    let ahem = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/fonts/Ahem.ttf");
+    let mut engine = TextEngine::new();
+    let font = std::fs::read(&ahem).expect("conform/fonts/Ahem.ttf");
+    engine
+        .add_face("Ahem", font, crate::text::FaceInfo::default())
+        .expect("a font");
+    page_in(html, &format!("{CSS} {css}"), fixed(800.0, 600.0), engine)
+}
+
+/// Fails, listing every box of `expected` (its id, and x, y, width and height) that `p` doesn't have there.
+fn check(p: &Page, expected: &[(&str, [f32; 4])]) {
+    let wrong: Vec<String> = expected
+        .iter()
+        .filter_map(|&(id, want)| {
+            let r = p.by_id(id).rect;
+            let got = [r.x, r.y, r.w, r.h].map(f32::round);
+            (got != want).then(|| format!("{id}: {got:?}, not {want:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_absolutely_positioned_box_in_a_line_keeps_it_one_line() {
+    let p = laid(
+        r#"<div id="a">X <span>XX<i class="p" id="a1" style="position:absolute;display:block"></i></span> X<i class="p" id="a2"></i></div>
+<div id="b">X <span style="position:relative">XX<i class="p" id="b1" style="position:absolute;left:0;top:20px"></i></span> X<i class="p" id="b2"></i></div>
+<div id="c">X <span style="position:relative;display:inline-block" id="c3">XX<i class="p" id="c1" style="position:absolute;left:0;top:20px"></i></span> X<i class="p" id="c2"></i></div>
+<div id="d">X<i class="p" style="position:absolute" id="d1"></i>X<i class="p" id="d2"></i></div>"#,
+        "",
+    );
+    check(
+        &p,
+        &[
+            // One that was a block goes under the line, at its start.
+            ("a", [0.0, 0.0, 800.0, 20.0]),
+            ("a1", [0.0, 20.0, 10.0, 10.0]),
+            ("a2", [120.0, 6.0, 10.0, 10.0]),
+            // One a positioned inline element holds is placed in that element's box.
+            ("b", [0.0, 20.0, 800.0, 20.0]),
+            ("b1", [40.0, 40.0, 10.0, 10.0]),
+            ("b2", [120.0, 26.0, 10.0, 10.0]),
+            ("c", [0.0, 40.0, 800.0, 20.0]),
+            ("c3", [40.0, 40.0, 40.0, 20.0]),
+            ("c1", [40.0, 60.0, 10.0, 10.0]),
+            ("c2", [120.0, 46.0, 10.0, 10.0]),
+            // One that was inline goes just after the text before it.
+            ("d", [0.0, 60.0, 800.0, 20.0]),
+            ("d1", [20.0, 60.0, 10.0, 10.0]),
+            ("d2", [40.0, 66.0, 10.0, 10.0]),
+        ],
+    );
+}
+
+#[test]
+fn relative_position_moves_boxes_in_a_line() {
+    let p = laid(
+        r#"<div id="a">X<i class="p" id="a1" style="position:relative;top:4px;left:3px"></i><i class="p" id="a2"></i></div>
+<div id="b"><div id="b1" style="position:relative;top:4px;left:3px">X</div></div>
+<div id="c" style="display:flex"><div id="c1" style="position:relative;top:4px;left:3px">X</div></div>
+<div id="d">X<button id="d1" style="position:relative;top:4px;left:3px;border:0;padding:0">X</button></div>
+<div id="e">X<input type="checkbox" id="e1" style="position:relative;top:4px;left:3px"></div>
+<div id="f">X<div id="f1" style="display:inline-flex;position:relative;bottom:4px"><i class="p" id="f2"></i></div></div>
+<div id="g">X<i class="p" id="g1" style="position:relative;top:50%"></i></div>"#,
+        "",
+    );
+    check(
+        &p,
+        &[
+            // Moved from where the line put it, leaving the next where it was.
+            ("a1", [23.0, 10.0, 10.0, 10.0]),
+            ("a2", [30.0, 6.0, 10.0, 10.0]),
+            ("b1", [3.0, 24.0, 800.0, 20.0]),
+            ("c1", [3.0, 44.0, 20.0, 20.0]),
+            ("d1", [23.0, 64.0, 20.0, 20.0]),
+            ("e1", [27.0, 87.0, 13.0, 13.0]),
+            // What's in it moves with it.
+            ("f1", [20.0, 102.0, 10.0, 10.0]),
+            ("f2", [20.0, 102.0, 10.0, 10.0]),
+            // A share of a height the line doesn't have moves it none.
+            ("g1", [20.0, 126.0, 10.0, 10.0]),
+        ],
+    );
+}
+
+#[test]
+fn a_line_too_long_for_its_box_starts_at_its_start() {
+    let p = laid(
+        r#"<div id="a" class="w" style="text-align:center"><i class="q" id="a1"></i></div>
+<div id="b" class="w" style="text-align:right"><i class="q" id="b1"></i></div>
+<div id="c" class="w" style="text-align:center">XXX<i class="p" id="c1"></i></div>
+<div id="d" class="w" style="text-align:center;white-space:nowrap">XXXX<i class="p" id="d1"></i></div>
+<div id="e" class="w" style="text-align:right;white-space:nowrap">XXXX<i class="p" id="e1"></i></div>
+<div id="f" class="w" style="text-align:left;direction:rtl"><i class="q" id="f1"></i></div>
+<div id="g" class="w" style="text-align:center;direction:rtl"><i class="q" id="g1"></i></div>
+<div id="h" class="w" style="text-align:center"><div id="h1" style="width:50px">X</div></div>"#,
+        ".w { width: 40px } .q { display: inline-block; width: 50px; height: 20px }",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 40.0, 24.0]),
+            ("a1", [0.0, 0.0, 50.0, 20.0]),
+            ("b", [0.0, 24.0, 40.0, 24.0]),
+            ("b1", [0.0, 24.0, 50.0, 20.0]),
+            // A line that fits is aligned as it says.
+            ("c", [0.0, 48.0, 40.0, 40.0]),
+            ("c1", [15.0, 74.0, 10.0, 10.0]),
+            ("d", [0.0, 88.0, 40.0, 20.0]),
+            ("d1", [80.0, 94.0, 10.0, 10.0]),
+            ("e", [0.0, 108.0, 40.0, 20.0]),
+            ("e1", [80.0, 114.0, 10.0, 10.0]),
+            // Right to left, its start is the right.
+            ("f", [0.0, 128.0, 40.0, 24.0]),
+            ("f1", [-10.0, 128.0, 50.0, 20.0]),
+            ("g", [0.0, 152.0, 40.0, 24.0]),
+            ("g1", [-10.0, 152.0, 50.0, 20.0]),
+            ("h", [0.0, 176.0, 40.0, 20.0]),
+            ("h1", [0.0, 176.0, 50.0, 20.0]),
+        ],
+    );
+}

@@ -385,16 +385,20 @@ pub struct Line {
     /// How far in from the paragraph's left and right edges the room the line is set in starts: 0 unless floats
     /// beside it narrow it (see [`TextEngine::layout_around`]).
     pub inset: [f32; 2],
+    /// Whether its paragraph runs right to left: a line too long for its room starts at the right then.
+    pub rtl: bool,
 }
 
 impl Line {
     /// How far aligning the line in `width` moves its glyphs: what [`TextEngine::layout_unaligned`] leaves to
-    /// add to their x.
+    /// add to their x. A line too long for its room starts at its start edge, the left or (in right-to-left text)
+    /// the right, and reaches past its end, whatever the alignment (CSS Text 3, `text-align`).
     pub fn shift(&self, width: f32, align: TextAlign) -> f32 {
         // The same sums the line breaker makes, so the glyphs land on the same pixels.
         let [left, right] = self.inset;
         let x = match align {
-            TextAlign::Left => return 0.0,
+            TextAlign::Left if !self.rtl => return 0.0,
+            TextAlign::Left => left,
             TextAlign::Right => width - right - self.width,
             // Spread lines are aligned as they're laid out (see `TextAlign::distributes`): centered here, which is
             // where one without justification opportunities goes.
@@ -403,7 +407,22 @@ impl Line {
             }
             TextAlign::Justify(j) => return self.shift(width, j.lines.whole(j.start)),
         };
+        let x = self.start_if_too_long(x, width);
+        if align == TextAlign::Left && x == left {
+            return 0.0;
+        }
         x - self.x
+    }
+
+    /// Where a line aligned to start at `x` in `width` starts: there, unless it's too long for its room, when it
+    /// starts at the room's start edge instead.
+    pub(crate) fn start_if_too_long(&self, x: f32, width: f32) -> f32 {
+        let [left, right] = self.inset;
+        if self.rtl {
+            x.min(width - right - self.width)
+        } else {
+            x.max(left)
+        }
     }
 }
 
@@ -586,6 +605,7 @@ fn ascii_line(
         baseline: line.baseline,
         height: line.height,
         inset: [0.0; 2],
+        rtl: false,
     });
     out.content_width = line.width;
     out.height = line.height;
@@ -626,6 +646,7 @@ fn fill_paragraph(laid: &Paragraphs, pick: impl Fn(usize, usize) -> FontId, out:
         baseline: l.baseline,
         height: l.height,
         inset: l.inset,
+        rtl: l.rtl,
     }));
     out.content_width = out.lines.iter().map(|l| l.width).fold(0.0, f32::max);
     out.height = laid.height;

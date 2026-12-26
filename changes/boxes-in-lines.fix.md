@@ -1,0 +1,3 @@
+- An absolutely positioned box in a line of text no longer ends the line: it goes where it is in the text unless its insets place it, under the line if it was a block, and an inline element with `position: relative` around it is its containing block, as in browsers.
+- `position: relative` moves inline boxes, buttons and checkboxes in a line of text. It used to leave them where the line put them.
+- A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
