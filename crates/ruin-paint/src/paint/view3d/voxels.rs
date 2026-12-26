@@ -311,6 +311,21 @@ impl Voxels {
         }
     }
 
+    /// Changes `size` corners along each axis from corner `first`, as [`Voxels::edit`] does those in a box, and says
+    /// whether it has them all. With none along an axis, or some that aren't there, it changes nothing.
+    #[doc(hidden)]
+    pub fn edit_corners(&mut self, first: [usize; 3], size: [usize; 3], f: impl FnMut(Vec3, &mut Voxel)) -> bool {
+        let mut last = first;
+        for k in 0..3 {
+            match first[k].checked_add(size[k]) {
+                Some(end) if size[k] > 0 && end <= self.cells[k] + 1 => last[k] = end - 1,
+                _ => return false,
+            }
+        }
+        self.change([first, last], f);
+        true
+    }
+
     /// The first and the last corner in the box from `lo` to `hi`.
     fn corners(&self, lo: Vec3, hi: Vec3) -> Option<[[usize; 3]; 2]> {
         let mut out = [[0; 3]; 2];

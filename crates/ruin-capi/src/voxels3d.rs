@@ -120,8 +120,8 @@ pub unsafe extern "C" fn ruin_voxels_free(voxels: *mut RuinVoxels) {
     unsafe { free(voxels) }
 }
 
-/// The scene's box round the corners `b` names, half a cell wider so rounding leaves none out. There are to be `count`.
-fn corners(v: &Voxels, b: RuinVoxelBox3d, count: usize) -> Result<[[f32; 3]; 2], Fail> {
+/// The first of the corners `b` names and how many there are along each axis, `count` in all.
+fn corners(v: &Voxels, b: RuinVoxelBox3d, count: usize) -> Result<[[usize; 3]; 2], Fail> {
     let cells = v.cells();
     let within = |k: usize| {
         // As u64, which holds the sum where a usize is 32 bits.
@@ -138,11 +138,7 @@ fn corners(v: &Voxels, b: RuinVoxelBox3d, count: usize) -> Result<[[f32; 3]; 2],
     if n != count {
         return Err(Fail::range(format!("{count} values for {n} corners")));
     }
-    let origin = v.bounds()[0];
-    let at = |k: usize, corner: f32| origin[k] + corner * v.cell();
-    let lo = [0, 1, 2].map(|k| at(k, b.first[k] as f32 - 0.5));
-    let hi = [0, 1, 2].map(|k| at(k, (b.first[k] + b.size[k]) as f32 - 0.5));
-    Ok([lo, hi])
+    Ok([b.first, b.size].map(|v| v.map(|n| n as usize)))
 }
 
 /// Sets the corners in `corners`: `depths` has how deep inside the solid each is, in scene units, over 0 inside and under
@@ -166,7 +162,7 @@ pub unsafe extern "C" fn ruin_voxels_write(
     // SAFETY: the caller promises live/null voxels and arrays as long as the box has corners.
     unsafe {
         with_status(voxels, |v| {
-            let [lo, hi] = self::corners(&v.voxels, corners, count)?;
+            let [first, size] = self::corners(&v.voxels, corners, count)?;
             let depths = slice(depths, count)?;
             let colors = if colors.is_null() {
                 None
@@ -174,7 +170,7 @@ pub unsafe extern "C" fn ruin_voxels_write(
                 Some(slice(colors, count)?)
             };
             let mut i = 0;
-            v.voxels.edit(lo, hi, |_, v| {
+            v.voxels.edit_corners(first, size, |_, v| {
                 v.depth = depths[i];
                 if let Some(c) = colors {
                     v.color = color(c[i]);
@@ -205,11 +201,14 @@ pub unsafe extern "C" fn ruin_voxels_read(
     // SAFETY: the caller promises live/null voxels.
     unsafe {
         with_status(voxels, |v| {
-            let [lo, hi] = self::corners(&v.voxels, corners, count)?;
+            let [first, size] = self::corners(&v.voxels, corners, count)?;
             let mut i = 0;
-            v.voxels.edit(lo, hi, |_, v| {
-                // SAFETY: `i` counts the box's corners, for each of which the caller promises room in the arrays that
-                // aren't null.
+            v.voxels.edit_corners(first, size, |_, v| {
+                // Whatever the voxels do, no more is written than there's room for.
+                if i >= count {
+                    return;
+                }
+                // SAFETY: `i` is under `count`, how many the caller promises room for in the arrays that aren't null.
                 if !out_depths.is_null() {
                     out_depths.add(i).write(v.depth);
                 }

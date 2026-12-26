@@ -417,6 +417,54 @@ fn voxels_are_written_dug_and_built_from_c_as_in_rust() {
     }
 }
 
+/// So far out that the places of corners beside each other round to the same one, a corner is still itself: as many are
+/// read and written as asked for, and no more.
+#[test]
+fn a_corner_is_its_number_however_far_out_the_voxels_are() {
+    const MARK: f32 = 12345.0;
+    // SAFETY: handles are live until freed, each once; arrays have more room than they're said to.
+    unsafe {
+        for (origin, cell) in [(1e7, 1.0), (1e6, 0.05), (-1e7, 1.0), (3e8, 0.2)] {
+            let grid = RuinVoxelGrid3d {
+                cells: [32, 8, 32],
+                cell,
+                origin: v(origin, origin, origin),
+                walls: false,
+            };
+            let ground = ruin_voxels_new(&grid);
+            assert!(!ground.is_null());
+            let one = |x| RuinVoxelBox3d {
+                first: [x, 3, 5],
+                size: [1; 3],
+            };
+            for x in 0..=32 {
+                let depth = x as f32 + 1.0;
+                assert_eq!(ruin_voxels_write(ground, one(x), &depth, null(), 1), RUIN_OK);
+            }
+            for x in 0..=32 {
+                let (mut depths, mut colors) = ([MARK; 64], [7; 64]);
+                assert_eq!(
+                    ruin_voxels_read(ground, one(x), depths.as_mut_ptr(), colors.as_mut_ptr(), 1),
+                    RUIN_OK
+                );
+                assert_eq!(depths[0], x as f32 + 1.0, "corner {x} from {origin}, {cell} wide");
+                assert!(depths[1..].iter().all(|&d| d == MARK) && colors[1..].iter().all(|&c| c == 7));
+            }
+            let past = RuinVoxelBox3d {
+                first: [32, 0, 0],
+                size: [2, 1, 1],
+            };
+            let mut depths = [MARK; 2];
+            assert_eq!(
+                ruin_voxels_read(ground, past, depths.as_mut_ptr(), null_mut(), 2),
+                RUIN_ERROR_RANGE
+            );
+            assert_eq!(depths, [MARK; 2]);
+            ruin_voxels_free(ground);
+        }
+    }
+}
+
 #[test]
 fn a_scene_holds_meshes_models_and_voxels() {
     // SAFETY: handles are live until freed, each once; outputs are writable locals.
