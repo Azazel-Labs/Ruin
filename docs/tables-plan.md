@@ -58,18 +58,53 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
   pixels.
 - Widths that browsers round to whole pixels (`subpixel-*`, `table-cell-width-0-*`).
 
+## How fast it is
+
+GitHUBNUMBERS
+
 ## Untested
 
-- **On a GPU.** The machine this was written on has none: the smoke test ran on the CPU alone. No new kind of drawing
-  command was added, so the parity test should pass, but it hasn't run.
-- **Speed.** Nothing was measured. A table lays each cell out once to size its columns and once for its rows, and most
-  cells need no third time. A change in one cell measures its whole table again. With no tables on a page the added
-  checks are an empty map's, but the benches should say so.
+- **On a real graphics card.** On a software Vulkan driver (lavapipe) every GPU test passes, `tests/gpu/tables.rs` with
+  them, and 1,088 table pages of web-platform-tests come out as the CPU draws them. How long a card takes isn't measured.
+  See below.
 - Windows and macOS: CI only compiles for them. The whole suite there is the Nightly's.
+
+## What to run on a PC with a graphics card
+
+On a quiet machine: nothing else building, testing or drawing. In PowerShell, from a clone of Ruin (about half an hour,
+most of it building):
+
+```powershell
+git fetch origin
+git worktree add ..\ruin-tables origin/claude/project-thread-jvohej
+git worktree add ..\ruin-main cddb57b        # the commit of main the branch has, so that only tables differ
+
+# 1. The card draws what the CPU draws: each line says "ok", and none says it was skipped for want of a GPU.
+cd ..\ruin-tables
+cargo test --release -p ruin --features wgpu,im,bind --test gpu --test gpu_smoke -- --nocapture
+
+# 2. Whole frames on the card, the branch and main by turns.
+cd bench; cargo build --release; cd ..\..\ruin-main\bench; cargo build --release; cd ..\..
+foreach ($round in 1..3) {
+  foreach ($side in "ruin-main", "ruin-tables") {
+    Push-Location "$side\bench"
+    .\target\release\ruin-bench.exe --rendered --library ruin-gpu --frames 600 --out "..\..\gpu\$side-$round"
+    .\target\release\ruin-bench.exe --rendered --library ruin-gpu --stages --out "..\..\gpu\$side-$round-stages"
+    Pop-Location
+  }
+}
+Get-Content gpu\*\environment.txt | Select-String "^adapter" | Select-Object -Unique   # the card, not "Basic Render Driver"
+Get-Content gpu\*\results.md
+```
+
+A failing test in step 1 names the folder its two drawings are in. In step 2, tables are
+fine when each scene's "Complete median us" on the branch is within main's own spread over its three rounds. The scenes
+have no tables in them: a table adds no drawing command, so what can cost a card more is only what it does to every
+page. Afterwards: `git worktree remove ..\ruin-main` and `..\ruin-tables`.
 
 ## Next
 
-1. Run the GPU parity test and the speed checks. CI itself has run on this branch.
+1. Run the tests and the bench on a real graphics card (above).
 2. Draw shared borders under content. A way that fits how Ruin draws:
    - Each cell draws, after its background and before its content, the lines beside it that no later cell also touches,
      so no later cell's background covers half a line. `lines()` in `collapse.rs` ends its runs at the corners of cells
