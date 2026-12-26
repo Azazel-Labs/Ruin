@@ -144,7 +144,7 @@ pub(crate) struct Piped {
     pub(crate) proxy: EventLoopProxy<HostEvent>,
     pub(crate) repaint: Option<RepaintHandle>,
     /// The page, until the window opens and it goes to its thread.
-    pub(crate) page: Option<Page>,
+    pub(crate) page: Option<Box<Page>>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) inbox: Option<Sender<ToPage>>,
     /// The render thread's, and what makes the window's surface again, for when the system takes it back.
@@ -169,7 +169,11 @@ pub(crate) struct Piped {
 }
 
 impl Piped {
-    pub(crate) fn new(proxy: EventLoopProxy<HostEvent>, repaint: Option<RepaintHandle>, page: Option<Page>) -> Piped {
+    pub(crate) fn new(
+        proxy: EventLoopProxy<HostEvent>,
+        repaint: Option<RepaintHandle>,
+        page: Option<Box<Page>>,
+    ) -> Piped {
         Piped {
             heard: system::Heard::from(&proxy),
             proxy,
@@ -204,7 +208,7 @@ impl Piped {
     }
 
     /// Starts the pipeline for a window that just opened.
-    fn start(&mut self, page: Page, gfx: Gfx) -> Result<(), String> {
+    fn start(&mut self, page: Box<Page>, gfx: Gfx) -> Result<(), String> {
         let (inbox, page_inbox) = mpsc::channel();
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
@@ -227,7 +231,7 @@ impl Piped {
             make,
             clipboard,
             ..
-        } = page;
+        } = *page;
         options.clipboard = Some(clipboard);
         self.window = Some(gfx.window.clone());
         self.render = Some((frames.clone(), gfx.surfaces()));

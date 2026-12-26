@@ -303,27 +303,40 @@ impl Default for Options {
 
 /// Opens `page` in a window and runs until it's closed.
 pub fn run(page: &Path, options: Options) -> Result<(), String> {
+    run_page(open_page(page, options)?)
+}
+
+/// The page [`run`] opens, read from its file. Like [`app_page`], it isn't part of its caller: an unoptimized build
+/// keeps room on the stack for every copy of a page a function makes, for as long as the function runs, and Windows
+/// gives a program's main thread 1 MB of it. The window and the GPU's driver are opened with what's left.
+#[inline(never)]
+fn open_page(page: &Path, options: Options) -> Result<Box<Page>, String> {
     let mut doc = Document::open(page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
     configure(&mut doc, &options);
     report(&doc, page, "opened");
-    run_page(Page::new(page.to_path_buf(), options, doc))
+    Ok(Box::new(Page::new(page.to_path_buf(), options, doc)))
 }
 
 /// Opens a window titled `name` on `doc` (an empty `Document::new()`, or one an app's markup made) and runs the
 /// app `make` mounts on it until the window's closed, as an app would run: the page and the app on a thread of
 /// their own, drawn on another (unless [`Options::threads`] is off). Each frame the app builds before the page's
 /// update; nothing is reloaded from files.
-pub fn run_app(name: &str, doc: Document, mut options: Options, make: MakeApp) -> Result<(), String> {
-    let mut doc = doc;
+pub fn run_app(name: &str, doc: Document, options: Options, make: MakeApp) -> Result<(), String> {
+    run_page(app_page(name, doc, options, make))
+}
+
+/// The page [`run_app`] runs `make`'s app on. Kept out of its caller, as [`open_page`] is.
+#[inline(never)]
+fn app_page(name: &str, mut doc: Document, mut options: Options, make: MakeApp) -> Box<Page> {
     configure(&mut doc, &options);
     options.title.get_or_insert_with(|| name.to_owned());
     let mut page = Page::new(PathBuf::from(name), options, doc);
     page.watched.clear();
     page.set_make(Some(make));
-    run_page(page)
+    Box::new(page)
 }
 
-fn run_page(page: Page) -> Result<(), String> {
+fn run_page(page: Box<Page>) -> Result<(), String> {
     #[cfg(all(feature = "linux-console-kms", target_os = "linux"))]
     if kms::wanted(&page.options.kms) {
         return kms::run(page);
@@ -962,7 +975,7 @@ impl Page {
 
 /// The window with everything on its thread.
 struct App {
-    page: Page,
+    page: Box<Page>,
     /// The app building the page from Rust, if there is one, once it's made.
     app: Option<FrameFn>,
     gfx: Option<Gfx>,

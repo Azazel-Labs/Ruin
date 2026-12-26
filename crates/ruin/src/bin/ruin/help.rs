@@ -234,6 +234,22 @@ mod tests {
         parse_args(line.split_whitespace().map(str::to_owned))
     }
 
+    /// Windows gives the main thread 1 MB of stack, and `ruin view` opens the window and the GPU's driver from there: in an
+    /// unoptimized build what the command holds till then leaves them most of it. More than this and the test ends with
+    /// an overflowed stack.
+    #[test]
+    fn the_command_leaves_the_stack_to_the_window() {
+        let ran = std::thread::Builder::new()
+            .name("a quarter of a main thread".into())
+            .stack_size(256 << 10)
+            .spawn(|| {
+                assert!(crate::run(parse("--version").unwrap()).is_ok());
+                // It has all of its stack from the start, and stops for want of a page.
+                assert!(crate::run(parse("view").unwrap()).is_err());
+            });
+        ran.unwrap().join().unwrap();
+    }
+
     /// `ruin <command> --help` is asked for, not a mistake, and describes that command and its options alone.
     #[test]
     fn each_command_has_its_own_help() {

@@ -187,6 +187,35 @@ jobs:
             target/tmp/smoke
           if-no-files-found: ignore
 
+  # A window in a build with no optimizations, as `cargo run` makes one. Such a build takes several times the stack, and
+  # Windows gives a program's main thread 1 MB of it, an eighth of Linux's. The other jobs optimize a little, which hid that
+  # `ruin view` overflowed it. Each window must still be showing after 20 seconds, when it's stopped.
+  unoptimized:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p ruin --features cli,inspector --locked
+      - name: Open windows
+        shell: bash
+        run: |
+          for page in hud.rs examples/input.html; do
+            for how in "" --one-thread; do
+              status=0
+              timeout 20 target/debug/ruin view "$page" ${how:+"$how"} || status=$?
+              echo "$page $how: ended with $status"
+              test "$status" = 124
+            done
+          done
+
   # The native window drawn by the CPU alone, built without the GPU, with the inspector and without it. Ruin compiles
   # again for each, so it's a job of its own beside the tests.
   software:
@@ -1061,8 +1090,8 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, software, playdate, arm32, musl, library, installer, terminal, gba, esp32, epaper, papers3,
-      pebble, standard, package, ios, wear, car, godot, engines]
+    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, installer, terminal, gba, esp32,
+      epaper, papers3, pebble, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
