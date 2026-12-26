@@ -14,9 +14,10 @@ by themselves, and it breaks anything.
 It can't see everything: a function that does something else under the same name, a changed type of a field or parameter
 in some cases, macros (ruin-macros), or the C API. A tool failure, such as a new Rust it doesn't know yet, fails too.
 """
-import json, os, re, subprocess, sys, urllib.error, urllib.request
+import json, os, re, subprocess, sys, urllib.error
 
 import changes
+from fetch import fetch
 from upgrading import ROOT, breaking, key
 
 # What `ruin` re-exports from the crates under it is checked where it's defined.
@@ -28,11 +29,9 @@ KINDS = "struct|enum|union|trait|type|function|method|field|constant|static|mod|
 
 def released(crate):
     """`crate`'s versions on crates.io, without yanked ones and pre-releases, oldest first."""
-    req = urllib.request.Request(f"https://crates.io/api/v1/crates/{crate}",
-                                 headers={"User-Agent": "ruin-breaking (https://github.com/Azazel-Labs/Ruin)"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            versions = [v["num"] for v in json.load(r)["versions"] if not v["yanked"]]
+        page = fetch(f"https://crates.io/api/v1/crates/{crate}", "ruin-breaking (https://github.com/Azazel-Labs/Ruin)")
+        versions = [v["num"] for v in json.loads(page)["versions"] if not v["yanked"]]
     except urllib.error.HTTPError as e:
         # A crate that the next release brings isn't there yet.
         if e.code != 404:

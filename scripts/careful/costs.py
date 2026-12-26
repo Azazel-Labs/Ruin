@@ -10,9 +10,10 @@ that's worth more says so in its note, with the group's name: `<!-- allow: web -
 They're Ruin's own: what an app that uses it gets. The playground and the `ruin` command have every sample in them, so
 they grow with each: `samples` says by how much, with no limit.
 """
-import functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
+import functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error
 
 import common
+from fetch import fetch
 
 # {group: (what it is, the share it may grow by, the growth that's never worth a word)}
 GROUPS = {
@@ -32,7 +33,7 @@ USES = {"document only": "", "a window": "window", "widgets in a window": "windo
 
 # What the `ruin` crate has for its command alone: that, and the samples the command offers (scripts/publish.py).
 COMMAND = ("ruin/src/bin/", "ruin/outside/examples/")
-AGENT = {"User-Agent": "careful-checks"}
+AGENT = "careful-checks"
 
 
 @functools.cache
@@ -44,9 +45,8 @@ def packed(root):
         for crate in sorted(os.listdir(f"{root}/crates")):
             url = f"https://static.crates.io/crates/{crate}/{crate}-{version}.crate"
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=60) as r:
-                    with tarfile.open(fileobj=io.BytesIO(r.read())) as tar:
-                        tar.extractall(folder, filter="data")
+                with tarfile.open(fileobj=io.BytesIO(fetch(url, AGENT, timeout=60))) as tar:
+                    tar.extractall(folder, filter="data")
                 os.replace(f"{folder}/{crate}-{version}", f"{folder}/{crate}")
             except urllib.error.HTTPError as e:
                 if e.code not in (403, 404):

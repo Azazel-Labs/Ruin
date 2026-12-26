@@ -877,15 +877,7 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name wear --package "$image" --device wearos_large_round
           sed -i 's/^hw.lcd.circular=.*/hw.lcd.circular=true/; s/^hw.rotaryInput=.*/hw.rotaryInput=yes/; s/^hw.ramSize=.*/hw.ramSize=2048/' \
             "$ANDROID_AVD_HOME/wear.avd/config.ini"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd wear -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > emulator.log 2>&1 &
-          # The connection drops now and then while it starts.
-          adb="$ANDROID_HOME/platform-tools/adb"
-          for _ in $(seq 180); do
-            [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && exit 0
-            sleep 5
-          done
-          exit 1
+          bash scripts/android-emulator.sh wear
       - name: Run the app on it
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
@@ -937,15 +929,7 @@ jobs:
           cargo xtask sdks install android-emulator android-car-image --yes > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd --name car --package "$image" --device automotive_1408p_landscape_with_google_apis
-          nohup "$ANDROID_HOME/emulator/emulator" -avd car -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 \
-            -gpu swiftshader_indirect > emulator.log 2>&1 &
-          # The connection drops now and then while it starts.
-          adb="$ANDROID_HOME/platform-tools/adb"
-          for _ in $(seq 180); do
-            [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && exit 0
-            sleep 5
-          done
-          exit 1
+          bash scripts/android-emulator.sh car -memory 4096
       - name: Play it
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"

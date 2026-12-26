@@ -9,17 +9,16 @@ versions in docs/changelog-*.md), newest first, with the version each came in, a
 rename, what to match on, what to call instead. It changes no file. A breaking change that its section didn't mark is
 missed, so read the sections too; scripts/breaking.py finds those the Rust compiler would.
 """
-import glob, json, os, re, sys, urllib.request
+import glob, json, os, re, sys
+
+from fetch import fetch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def on_crates_io():
-    req = urllib.request.Request(
-        "https://crates.io/api/v1/crates/ruin", headers={"User-Agent": "ruin-upgrading (https://github.com/Azazel-Labs/Ruin)"}
-    )
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)["crate"]["max_stable_version"]
+    page = fetch("https://crates.io/api/v1/crates/ruin", "ruin-upgrading (https://github.com/Azazel-Labs/Ruin)")
+    return json.loads(page)["crate"]["max_stable_version"]
 
 
 def key(v):
