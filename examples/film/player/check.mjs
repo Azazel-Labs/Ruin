@@ -176,6 +176,8 @@ try {
   // The film goes from side to side.
   const [left, across] = await evaluate("(() => { const r = document.getElementById('film').getBoundingClientRect(); return [r.left, r.width]; })()");
   expect(left < 1 && across > width - 2, `it's as wide as the screen (${across.toFixed(1)} of ${width})`);
+  expect(await evaluate("getComputedStyle(document.documentElement).backgroundColor === getComputedStyle(document.body).backgroundColor && document.documentElement.style.background !== ''"),
+    "what a phone keeps around the page can have the scene's color");
   // A click on the film pauses it. A finger's first tap brings the bar back, if it's away.
   await tap(width / 2, onFilm);
   await drawn();

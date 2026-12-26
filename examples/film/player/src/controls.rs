@@ -341,12 +341,29 @@ impl Controls {
         if !self.state.captions || film.panel {
             return None;
         }
-        let covered = if self.bar_shows() {
-            (film.bottom() - (self.size.1 - self.safe.bottom - BAR)) / film.fit()
-        } else {
+        Some(self.over_the_bar())
+    }
+
+    /// How far from the film's bottom is clear of the bar, in the scenes' pixels.
+    fn over_the_bar(&self) -> u32 {
+        let film = self.film();
+        if film.panel || !self.bar_shows() {
+            return film::LOW;
+        }
+        let covered = (film.bottom() - (self.size.1 - self.safe.bottom - BAR)) / film.fit();
+        film::LOW.max((covered + 12.0).round() as u32)
+    }
+
+    /// How far the logo in the film's corner goes in from the right, clear of a phone's round corner, and up, over the
+    /// bar, in the scenes' pixels.
+    pub fn corner(&self) -> (u32, u32) {
+        let film = self.film();
+        let round = if film.panel {
             0.0
+        } else {
+            self.safe.right / 2.0 / film.fit()
         };
-        Some(film::LOW.max((covered + 12.0).round() as u32))
+        (round.round() as u32, self.over_the_bar() - film::LOW)
     }
 
     fn bar_shows(&self) -> bool {

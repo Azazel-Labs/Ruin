@@ -81,7 +81,13 @@
 @lit ding 0.35
 
 # 21: extraordinary.
-21-migrate 12.5 ding 0.8
+21-migrate 21.2 ding 0.8
+21-migrate @stops whoosh 0.4
+21-migrate 10.1 boing 0.4
+21-migrate @ol tick 0.6
+21-migrate @typed click 0.4
+21-migrate @sun-1 splat 0.5
+21-migrate @sun-2 splat 0.5
 
 # 12-picture: the kinds leave upwards, a picture halves, the game drives in, and what nothing draws goes.
 12-picture 4.0 whoosh 0.3
@@ -392,3 +398,23 @@
 20-why @rises2 slide 0.35
 20-why 27.35 thud 1
 20-why 27.4 ding 0.8
+
+# 10-tables: the whole page flies over each time, until it doesn't. Then tables, a tree that falls, a list that scrolls,
+# and the few things that are sent.
+10-tables @fly slide 0.3
+10-tables @pop-in 5.5-5.7 thud 0.8
+10-tables @drop none
+10-tables 6.1 whoosh 0.4
+10-tables @arrive whoosh 0.5
+10-tables @topple slide 0.4
+10-tables 15.2 thud 0.7
+10-tables @hl-on 17-23 tick 0.2
+10-tables @draw tick 0.6
+10-tables @scrolls slide 0.4
+10-tables @hl-on 29.4-31.2 tick 0.3
+10-tables @bytes whoosh 0.3
+10-tables @to-blue splat 0.5
+10-tables @widen slide 0.3
+10-tables @aside slide 0.5
+10-tables @s1 whoosh 0.3
+10-tables @hl-on 44.7-44.9 tick 0.6

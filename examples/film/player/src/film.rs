@@ -19,7 +19,7 @@ pub const LOW: u32 = 30;
 const JUMP: f64 = 0.4;
 
 /// How long into the last scene its card covers it, in seconds.
-const CARD: f64 = 10.4;
+const CARD: f64 = 19.1;
 
 /// How long into a scene the next one is opened, in seconds, so that it's there when its turn comes.
 const AHEAD: f64 = 1.0;
@@ -44,6 +44,7 @@ pub struct Film {
     next: Option<Open>,
     picture: Picture,
     captions: Option<u32>,
+    corner: (u32, u32),
     /// How much shows on each side of the stage, in the scenes' pixels.
     room: f32,
     time: f64,
@@ -178,6 +179,7 @@ impl Film {
             next: None,
             picture: Picture::new(Some(Color::WHITE)),
             captions: Some(LOW),
+            corner: (0, 0),
             room: 0.0,
             time: 0.0,
             playing: false,
@@ -196,6 +198,17 @@ impl Film {
         }
     }
 
+    /// Moves the logo this far in from the right corner and up, in the scenes' pixels.
+    pub fn set_corner(&mut self, by: (u32, u32)) {
+        if self.corner == by {
+            return;
+        }
+        self.corner = by;
+        for open in [&mut self.now, &mut self.next].into_iter().flatten() {
+            logo(&mut open.doc, self.room, by);
+        }
+    }
+
     /// Shows this much on each side of the scenes' stage, in their pixels, for a screen wider than 16 by 9.
     pub fn set_room(&mut self, room: f32) {
         let room = room.clamp(0.0, MOST_ROOM).round();
@@ -205,6 +218,7 @@ impl Film {
         self.room = room;
         for open in [&mut self.now, &mut self.next].into_iter().flatten() {
             make_room(open, room);
+            logo(&mut open.doc, room, self.corner);
         }
     }
 
@@ -230,6 +244,7 @@ impl Film {
         caption(&mut doc, self.captions);
         let mut open = Open { scene, doc };
         make_room(&mut open, self.room);
+        logo(&mut open.doc, self.room, self.corner);
         open
     }
 
@@ -302,6 +317,17 @@ fn caption(doc: &mut Document, at: Option<u32>) {
     };
     if !css.is_empty() || doc.has_stylesheet("captions") {
         doc.set_stylesheet("captions", &css);
+    }
+}
+
+/// The logo is the stage's `::after` in every scene, and goes to the screen's own corner.
+fn logo(doc: &mut Document, room: f32, (left, up): (u32, u32)) {
+    let css = match (room - left as f32, up) {
+        (0.0, 0) => String::new(),
+        (right, up) => format!(".stage::after {{ translate: {right}px -{up}px; }}"),
+    };
+    if !css.is_empty() || doc.has_stylesheet("logo") {
+        doc.set_stylesheet("logo", &css);
     }
 }
 

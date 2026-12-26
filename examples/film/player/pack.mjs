@@ -36,12 +36,30 @@ if (!spawnSync("wasm-opt", ["--version"]).error) {
 }
 
 const bytes = fs.readFileSync(module);
-const packed = gzipSync(bytes, { level: constants.Z_BEST_COMPRESSION });
+// As text, 13 bits in every two characters, which page.html reads back: 1.23 times the size, where base64 is 1.33.
+const text = (bytes) => {
+  const chars = Buffer.alloc(Math.ceil(bytes.length * 8 / 13) * 2);
+  let bits = 0, held = 0, to = 0;
+  const put = (value) => {
+    for (const v of [Math.floor(value / 91), value % 91]) chars[to++] = v + (v < 25 ? 35 : 36);
+  };
+  for (const byte of bytes) {
+    bits = bits << 8 | byte;
+    held += 8;
+    if (held < 13) continue;
+    put(bits >> (held -= 13));
+    bits &= (1 << held) - 1;
+  }
+  if (held) put(bits << (13 - held));
+  return `data-bytes="${bytes.length}">${chars.toString("latin1")}`;
+};
+const pack = (bytes) => gzipSync(bytes, { level: constants.Z_BEST_COMPRESSION });
+const packed = pack(bytes);
 const glue = fs.readFileSync(path.join(work, "film.js"), "utf8").replaceAll("</script", "<\\/script");
 const page = fs.readFileSync(path.join(here, "page.html"), "utf8")
   .replace("/*GLUE*/", () => glue)
-  .replace("/*WASM*/", () => packed.toString("base64"))
-  .replace("/*AWAKE*/", () => gzipSync(fs.readFileSync(path.join(here, "awake.mp4")), { level: constants.Z_BEST_COMPRESSION }).toString("base64"));
+  .replace("/*WASM*/", () => text(packed))
+  .replace("/*AWAKE*/", () => text(pack(fs.readFileSync(path.join(here, "awake.mp4")))));
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, page);
 const kb = (n) => `${Math.round(n / 1024).toLocaleString("en")} KB`;

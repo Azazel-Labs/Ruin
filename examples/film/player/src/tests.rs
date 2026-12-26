@@ -206,6 +206,30 @@ fn the_subtitles_stay_clear_of_the_bar() {
     assert_eq!(c.captions(), None);
 }
 
+/// The logo in the film's corner makes way for the bar as well, and for a phone's round corner.
+#[test]
+fn the_logo_stays_clear_of_the_bar() {
+    let mut c = Controls::new(true);
+    c.lay_out(SIZE);
+    c.play_pause();
+    assert_eq!(c.corner(), (0, 48));
+    // With the subtitles off too.
+    c.key("c");
+    assert_eq!((c.captions(), c.corner()), (None, (0, 48)));
+    c.advance(4.0);
+    assert_eq!(c.corner(), (0, 0));
+    let safe = Safe {
+        right: 59.0,
+        ..Safe::default()
+    };
+    c.lay_out_within((932.0, 430.0), safe);
+    assert_eq!(c.corner(), (49, 0));
+    // Upright, the bar is in the panel.
+    c.lay_out((390.0, 760.0));
+    c.play_pause();
+    assert_eq!(c.corner(), (0, 0));
+}
+
 /// What's said to be drawn again is all that changed: the page copies nothing else to its canvas.
 #[test]
 fn what_changed_is_drawn_again() {
@@ -275,7 +299,7 @@ fn the_narrator_says_a_line_at_a_time() {
 #[test]
 fn the_film_uses_the_whole_screen() {
     let phone = Safe {
-        top: 0.0,
+        top: 78.0,
         right: 47.0,
         bottom: 21.0,
         left: 47.0,
@@ -359,6 +383,19 @@ fn a_wider_screen_shows_more_of_the_same_scenes() {
     }
     let (mut film, mut wide) = (Film::new(), Film::new());
     wide.set_room(300.0);
+    // The logo is in the screen's own corner, which is looked at first.
+    film.draw(4.5, 0.5, &mut Vec::new());
+    wide.draw(4.5, 0.5, &mut Vec::new());
+    // How many pixels are as dark as its outline.
+    let logo = |film: &Film, right: u32| {
+        let image = film.image();
+        let at = |x, y| image.pixel(image.width - right - 70 + x, image.height - 42 + y);
+        (0..24 * 56).filter(|i| at(i % 56, i / 56)[0] < 60).count()
+    };
+    assert!(logo(&film, 0) > 50 && logo(&wide, 0) > 50);
+    assert_eq!(logo(&wide, 150), 0);
+    // For the rest it's put back in the stage's.
+    wide.set_corner((300, 0));
     for time in [4.5, 60.0, 120.0] {
         film.draw(time, 0.5, &mut Vec::new());
         wide.draw(time, 0.5, &mut Vec::new());

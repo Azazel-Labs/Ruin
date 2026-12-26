@@ -200,6 +200,7 @@ impl Player {
         self.controls.advance(if passed > 0.5 { 0.0 } else { passed.max(0.0) });
         let state = self.controls.state;
         self.film.set_captions(self.controls.captions());
+        self.film.set_corner(self.controls.corner());
         self.look_after_gpu();
         let said = match &mut self.speaker {
             Some(speaker) => speaker.narrate(state.time, state.playing && state.sound && self.controls.film_shows()),

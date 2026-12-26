@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
 <title>The secret life of a button</title>
 <meta name="description" content="A film about how Ruin works, drawn by Ruin as you watch.">
 <style>
@@ -33,8 +34,8 @@
 <video id="awake" playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
 <!-- The glue wasm-bindgen writes, then the film: both put here by pack.mjs, so this file needs no other. -->
 <script>/*GLUE*/</script>
-<script id="wasm" type="application/octet-stream">/*WASM*/</script>
-<script id="awake-video" type="application/octet-stream">/*AWAKE*/</script>
+<script id="wasm" type="application/octet-stream" /*WASM*/</script>
+<script id="awake-video" type="application/octet-stream" /*AWAKE*/</script>
 <script>
 // A WAV file of this many seconds of silence.
 const silence = (seconds) => {
@@ -50,10 +51,17 @@ const silence = (seconds) => {
   const $ = (id) => document.getElementById(id);
   const box = $("player"), film = $("film"), controls = $("controls");
   const trouble = (why) => { $("trouble").hidden = false; $("trouble").textContent = why; };
-  // What's packed is base64 of gzip: for the film about a third of its size, and any browser unpacks it.
+  // What's packed is gzip, for the film about a third of its size, written as text a little shorter than base64 is:
+  // every two characters, each one of 91, are 13 bits.
   const unpack = async (id) => {
-    const packed = Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0));
+    const text = $(id).textContent, packed = new Uint8Array($(id).dataset.bytes);
     $(id).remove();
+    // From # to ~, without the < that could end the script.
+    const value = (i) => text.charCodeAt(i) - (text.charCodeAt(i) > 60 ? 36 : 35);
+    for (let i = 0, bits = 0, held = 0, to = 0; i < text.length; i += 2) {
+      bits = bits << 13 | value(i) * 91 + value(i + 1);
+      for (held += 13; held >= 8; bits &= (1 << held) - 1) packed[to++] = bits >> (held -= 8);
+    }
     return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));
   };
   try {
@@ -158,8 +166,12 @@ const silence = (seconds) => {
       player.frame(time);
       if (!quiet.paused && !player.playing()) quiet.pause();
       if ((lock || !awake.paused) && !player.playing()) stayAwake();
-      // What the film leaves of the screen has its scene's color.
-      if (backdrop !== (backdrop = player.backdrop())) box.style.background = document.body.style.background = backdrop;
+      // What the film leaves of the screen has its scene's color, and so has what a phone or an app keeps around the page,
+      // where it goes by the page's own.
+      if (backdrop !== (backdrop = player.backdrop())) {
+        for (const e of [box, document.body, document.documentElement]) e.style.background = backdrop;
+        document.querySelector("[name=theme-color]").content = backdrop;
+      }
     } catch (e) {
       trouble("The film stopped: " + e);
       throw e;
