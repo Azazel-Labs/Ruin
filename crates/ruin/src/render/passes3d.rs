@@ -71,7 +71,8 @@ pub struct Call3d {
     pub pipeline: Pipeline3d,
     /// Which of [`Passes3d::uniforms`] it's drawn with.
     pub uniforms: u32,
-    /// The vertices' buffer and where in it they start, in bytes: vertex buffer 0.
+    /// The vertices' buffer and where in it they start, in bytes: vertex buffer 0. Flat shapes' are in buffers that hold
+    /// nothing else, for a backend that reads them as storage.
     pub vertices: (u32, u64),
     /// The instances', for the blocks and rounds: vertex buffer 1.
     pub instances: Option<(u32, u64)>,
@@ -207,8 +208,8 @@ type Mesh = (Held, Held, u32);
 #[derive(Default)]
 pub struct Passes3d {
     views: HashMap<u64, View>,
-    /// By their keys: the buffers of their vertices and indices, none where it has none.
-    models: HashMap<u64, ([Option<Held>; 2], ModelBuffers)>,
+    /// By their keys: the buffers of their solids' vertices, their flat shapes' and their indices, none where it has none.
+    models: HashMap<u64, ([Option<Held>; 3], ModelBuffers)>,
     /// The unit meshes drawn so far.
     cube: Option<Mesh>,
     capsules: [Option<Mesh>; LODS.len()],
@@ -355,8 +356,9 @@ impl Passes3d {
                 Some(held)
             };
             let verts = make(std::mem::take(&mut parts.verts), false);
+            let flats = make(std::mem::take(&mut parts.flats), false);
             let index = make(std::mem::take(&mut parts.index), true);
-            ([verts, index], parts)
+            ([verts, flats, index], parts)
         });
     }
 
@@ -431,7 +433,7 @@ impl Passes3d {
                 [Pipeline3d::Block, Pipeline3d::Round, Pipeline3d::Mesh]
             };
             for (k, m) in job.models.iter().enumerate().filter(|(_, m)| m.faded == faded) {
-                let Some(([Some(v), index], p)) = self.models.get(&m.model.key) else {
+                let Some(([Some(v), _, index], p)) = self.models.get(&m.model.key) else {
                     continue;
                 };
                 if !p.blocks.is_empty() {
@@ -456,8 +458,8 @@ impl Passes3d {
         };
         let models = &self.models;
         let of_model = |calls: &mut Vec<Call3d>, pipeline, k: usize| {
-            if let Some(([Some(v), Some(i)], p)) = models.get(&job.models[k].model.key) {
-                calls.push(triangles(pipeline, of(k), (v.id, p.flat.start), *i, &p.flat_index));
+            if let Some(([_, Some(v), Some(i)], p)) = models.get(&job.models[k].model.key) {
+                calls.push(triangles(pipeline, of(k), (v.id, 0), *i, &p.flat_index));
             }
         };
         flats(calls, Pipeline3d::Hidden, &scene.hidden_draws);

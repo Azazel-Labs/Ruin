@@ -13,7 +13,7 @@ use godot::classes::{
     RenderingDevice,
 };
 use godot::prelude::*;
-use ruin::render::{BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, MESH_STRIDE, ROUND_STRIDE};
+use ruin::render::{BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, MESH_STRIDE, ROUND_STRIDE};
 
 use super::samples_of;
 use crate::background::Job;
@@ -70,22 +70,12 @@ pub fn stop() {
 /// An attribute: the vertex buffer it's in (0, or 1 for the instances'), its place there and its format.
 type Attribute = (u32, u64, DataFormat);
 
-/// The bytes from a vertex to the next, those from an instance to the next (0 with none), and the attributes by location.
+/// The bytes from a vertex to the next, those from an instance to the next (0 with none), and the attributes by location:
+/// none for flat shapes, whose vertices the shader reads from storage. There may be eight, no more: RenderingDevice wants a
+/// buffer for each, and its Direct3D 12 driver writes past its room for them.
 pub fn layout(shape: Shape) -> (u64, u64, &'static [Attribute]) {
     const F3: DataFormat = DataFormat::R32G32B32_SFLOAT;
     const F4: DataFormat = DataFormat::R32G32B32A32_SFLOAT;
-    const FLAT: &[Attribute] = &[
-        (0, 0, F4),
-        (0, 16, F4),
-        (0, 32, F4),
-        (0, 48, F4),
-        (0, 64, F4),
-        (0, 80, F4),
-        (0, 96, F4),
-        (0, 112, F4),
-        (0, 128, F4),
-        (0, 144, DataFormat::R32G32B32A32_UINT),
-    ];
     match shape {
         Shape::Round => (
             CAPSULE_VERTEX_STRIDE,
@@ -116,13 +106,16 @@ pub fn layout(shape: Shape) -> (u64, u64, &'static [Attribute]) {
                 (0, 20, DataFormat::R8G8B8A8_SNORM),
             ],
         ),
-        Shape::Flat | Shape::Hidden => (FLAT_STRIDE, 0, FLAT),
+        Shape::Flat | Shape::Hidden => (0, 0, &[]),
     }
 }
 
 /// Godot's name for `shape`'s layout: the same each time it's asked for.
 pub fn vertex_format(rd: &mut Gd<RenderingDevice>, shape: Shape) -> i64 {
     let (vertex, instance, attributes) = layout(shape);
+    if attributes.is_empty() {
+        return RenderingDevice::INVALID_FORMAT_ID as i64;
+    }
     let mut list = Array::new();
     for (location, &(buffer, offset, format)) in attributes.iter().enumerate() {
         let mut attribute = RdVertexAttribute::new_gd();
@@ -176,4 +169,14 @@ fn link(
         blending(over).to_variant(),
     ];
     Job::start(rd, "render_pipeline_create", &args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_vertex_takes_more_buffers_than_direct3d_12_has_room_for() {
+        assert!(Shape::ALL.iter().all(|&shape| layout(shape).2.len() <= 8));
+    }
 }

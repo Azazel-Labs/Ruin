@@ -7,11 +7,11 @@
 use std::collections::HashMap;
 
 use godot::classes::rendering_device::{
-    DataFormat, DrawFlags, IndexBufferFormat, TextureSamples, TextureUsageBits, UniformType,
+    BufferCreationBits, DataFormat, DrawFlags, IndexBufferFormat, TextureSamples, TextureUsageBits, UniformType,
 };
 use godot::classes::{RdFramebufferPass, RdTextureView, RenderingDevice};
 use godot::prelude::*;
-use ruin::render::{Call3d, Pass3d, Passes3d, RenderCore, TextureWrite, VIEW3D_UNIFORMS_SIZE};
+use ruin::render::{Call3d, FLAT_STRIDE, Pass3d, Passes3d, RenderCore, TextureWrite, VIEW3D_UNIFORMS_SIZE};
 
 use super::{free_texture, texture_format, uniform};
 use crate::shader::Shape;
@@ -49,6 +49,8 @@ struct Buffer {
 type Vertices = (Shape, (u32, u64), Option<(u32, u64)>);
 /// And its indices: their buffer, the first and how many.
 type Indices = (u32, u32, u32);
+/// What it binds: a set is its shader's, by samples and shape, and has the buffer of a flat shape's vertices.
+type Bound = (u32, Shape, Option<u32>);
 
 /// The 3D views a page draws.
 #[derive(Default)]
@@ -58,8 +60,8 @@ pub struct Views {
     buffers: HashMap<u32, Buffer>,
     /// The cameras and places the draws read, and their bytes.
     placements: Option<(Rid, u64)>,
-    /// Binds the placements, by samples and shape: a set is its shader's.
-    sets: HashMap<(u32, Shape), Rid>,
+    /// Binds the placements, and the vertices of flat shapes.
+    sets: HashMap<Bound, Rid>,
     /// Godot's objects for the places in buffers that draws read, and whether the last draws did.
     vertices: HashMap<Vertices, (Rid, bool)>,
     indices: HashMap<Indices, (Rid, bool)>,
@@ -122,6 +124,13 @@ impl Views {
                 }
                 buffer != id
             });
+            self.sets.retain(|(.., flats), set| {
+                let kept = *flats != Some(*id);
+                if !kept && rd.uniform_set_is_valid(*set) {
+                    rd.free_rid(*set);
+                }
+                kept
+            });
             rd.free_rid(buffer.rid);
         }
         for w in self.passes.writes() {
@@ -129,7 +138,10 @@ impl Views {
                 rid: if w.index {
                     rd.index_buffer_create(w.size as u32 / 4, IndexBufferFormat::UINT32)
                 } else {
-                    rd.vertex_buffer_create(w.size as u32)
+                    // The shader reads flat shapes' as storage (src/view3d_godot.wgsl).
+                    rd.vertex_buffer_create_ex(w.size as u32)
+                        .creation_bits(BufferCreationBits::AS_STORAGE_BIT)
+                        .done()
                 },
                 size: w.size,
             });
@@ -228,7 +240,8 @@ impl Views {
             .filter_map(|i| {
                 let call = self.passes.calls()[i];
                 let shape = Shape::of(call.pipeline);
-                let set = self.set(rd, (pass.samples, shape), made)?;
+                let flats = matches!(shape, Shape::Flat | Shape::Hidden).then_some(call.vertices.0);
+                let set = self.set(rd, (pass.samples, shape, flats), made)?;
                 Some((call, [set, self.vertices(rd, &call)?, self.indices(rd, &call)?]))
             })
             .collect();
@@ -239,16 +252,20 @@ impl Views {
             .clear_color_values(&clear)
             .clear_depth_value(0.0)
             .done();
-        let (mut pipeline, mut read) = (None, [Rid::Invalid; 2]);
+        let (mut pipeline, mut bound, mut read) = (None, Rid::Invalid, [Rid::Invalid; 2]);
         for (call, [set, vertices, indices]) in calls {
             if pipeline.replace(call.pipeline) != Some(call.pipeline) {
                 let shape = Shape::of(call.pipeline);
                 let Some(program) = made[shape as usize] else { continue };
                 let blends = call.pipeline.blends() && program.faded.is_valid();
                 rd.draw_list_bind_render_pipeline(list, if blends { program.faded } else { program.pipeline });
-                rd.draw_list_bind_uniform_set(list, set, 0);
+                bound = Rid::Invalid;
             }
-            if read[0] != vertices {
+            if bound != set {
+                rd.draw_list_bind_uniform_set(list, set, 0);
+                bound = set;
+            }
+            if read[0] != vertices && vertices.is_valid() {
                 rd.draw_list_bind_vertex_array(list, vertices);
             }
             if read[1] != indices {
@@ -257,37 +274,40 @@ impl Views {
             read = [vertices, indices];
             let mut draw = [0u8; 16];
             draw[..4].copy_from_slice(&call.uniforms.to_le_bytes());
+            draw[4..8].copy_from_slice(&((call.vertices.1 / FLAT_STRIDE) as u32).to_le_bytes());
             rd.draw_list_set_push_constant(list, &PackedByteArray::from(&draw[..]), 16);
             rd.draw_list_draw(list, true, call.instance_count);
         }
         rd.draw_list_end();
     }
 
-    /// The set that binds the placements for shape `of.1`'s shader, drawing `of.0` samples.
-    fn set(&mut self, rd: &mut Gd<RenderingDevice>, of: (u32, Shape), made: &Made) -> Option<Rid> {
+    /// The set that binds what `of` says.
+    fn set(&mut self, rd: &mut Gd<RenderingDevice>, of: Bound, made: &Made) -> Option<Rid> {
         if let Some(&set) = self.sets.get(&of) {
             return Some(set);
         }
         let mut uniforms = Array::new();
         uniforms.push(&uniform(UniformType::STORAGE_BUFFER, 0, self.placements?.0));
+        if let Some(flats) = of.2 {
+            uniforms.push(&uniform(UniformType::STORAGE_BUFFER, 1, self.buffers.get(&flats)?.rid));
+        }
         let set = rd.uniform_set_create(&uniforms, made[of.1 as usize]?.shader, 0);
         self.sets.insert(of, set);
         Some(set)
     }
 
-    /// Godot's object for where `call`'s vertices and instances are.
+    /// Godot's object for where `call`'s vertices and instances are. An invalid one when its shader reads them from storage.
     fn vertices(&mut self, rd: &mut Gd<RenderingDevice>, call: &Call3d) -> Option<Rid> {
-        // Both shapes of flat vertices are laid out the same.
-        let shape = match Shape::of(call.pipeline) {
-            Shape::Hidden => Shape::Flat,
-            shape => shape,
-        };
+        let shape = Shape::of(call.pipeline);
         let key = (shape, call.vertices, call.instances);
         if let Some((rid, used)) = self.vertices.get_mut(&key) {
             *used = true;
             return Some(*rid);
         }
         let (stride, _, attributes) = programs::layout(shape);
+        if attributes.is_empty() {
+            return Some(Rid::Invalid);
+        }
         let (id, at) = call.vertices;
         let from = self.buffers.get(&id)?;
         let instances = match call.instances {

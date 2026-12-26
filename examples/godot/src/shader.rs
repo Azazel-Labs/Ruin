@@ -124,8 +124,8 @@ pub const VIEWS: [Shader; 5] = [
     shader!("view3d_round", "view3d_lit", "view3d_round"),
     shader!("view3d_block", "view3d_lit", "view3d_block"),
     shader!("view3d_mesh", "view3d_lit", "view3d_mesh"),
-    shader!("view3d_flat", "view3d_flat"),
-    shader!("view3d_hidden", "view3d_flat", "view3d_hidden"),
+    shader!("view3d_stored_flat", "view3d_flat", "view3d_flat"),
+    shader!("view3d_stored_hidden", "view3d_flat", "view3d_hidden"),
 ];
 
 /// Every shader there is.
@@ -217,7 +217,8 @@ mod tests {
             size_of_struct(fx.0, fx.1, "InstRecord") as usize,
             size_of::<ruin::fx::Instance>()
         );
-        let views = size_of_struct(ruin::render::VIEW3D_SHADER, "", "Camera");
-        assert_eq!(u64::from(views), ruin::render::VIEW3D_UNIFORMS_SIZE);
+        let views = |name| u64::from(size_of_struct(ruin::render::VIEW3D_SHADER, "", name));
+        assert_eq!(views("Camera"), ruin::render::VIEW3D_UNIFORMS_SIZE);
+        assert_eq!(views("FlatIn"), ruin::render::FLAT_STRIDE);
     }
 }

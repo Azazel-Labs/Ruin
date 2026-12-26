@@ -51,7 +51,7 @@ const SHADERS: [Source; 4] = [
         VIEWS,
         &VIEW3D,
         "src/view3d_godot.wgsl",
-        &["vs_round", "vs_block", "vs_mesh", "vs_flat", "vs_hidden"],
+        &["vs_round", "vs_block", "vs_mesh", "vs_stored_flat", "vs_stored_hidden"],
         &["fs_lit", "fs_flat"],
     ),
 ];

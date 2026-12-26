@@ -14,7 +14,7 @@
 //!   in a vertex and an index arena ([`FlatArena`]), each kept where it was put while its shape stays, so a
 //!   changed shape writes only its own chunk and the draws are a few runs of indices. Its meshes are kept in an
 //!   arena the same way.
-//! - For each model any view draws ([`crate::view3d::Model3d`]), two buffers ([`ModelBuffers`]), found by the model's
+//! - For each model any view draws ([`crate::view3d::Model3d`]), three buffers ([`ModelBuffers`]), found by the model's
 //!   key: written once, whoever draws it and wherever it's placed.
 //!
 //! A frame of a view ([`Frame3dJob`]) is a uniform write and a draw a kind: into a color target with
@@ -514,12 +514,14 @@ pub fn steps(scene: &Scene3d, job: &Frame3dJob) -> Vec<FlatStep> {
 #[derive(Clone, Debug, Default)]
 pub struct ModelBuffers {
     pub verts: Vec<u32>,
+    /// Its flat shapes' vertices, apart from the rest: Godot's backend reads them as storage, and Godot has a buffer be
+    /// one thing at a time.
+    pub flats: Vec<u32>,
     pub index: Vec<u32>,
-    /// The bytes of `verts` its instances of the capsule and the cube, its meshes' vertices and its flat shapes' take.
+    /// The bytes of `verts` its instances of the capsule and the cube, and its meshes' vertices take.
     pub rounds: Range<u64>,
     pub blocks: Range<u64>,
     pub mesh: Range<u64>,
-    pub flat: Range<u64>,
     /// The indices its meshes and its flat shapes take, each counting from its own first vertex.
     pub mesh_index: Range<u32>,
     pub flat_index: Range<u32>,
@@ -536,7 +538,7 @@ impl ModelBuffers {
         b.rounds = put(&mut m.rounds.iter().flatten().map(|v| v.to_bits()));
         b.blocks = put(&mut m.blocks.iter().flatten().map(|v| v.to_bits()));
         b.mesh = put(&mut m.mesh.verts.iter().flatten().copied());
-        b.flat = put(&mut m.flat.verts.iter().flatten().copied());
+        b.flats = m.flat.verts.iter().flatten().copied().collect();
         b.index = [&m.mesh.index[..], &m.flat.index[..]].concat();
         let n = m.mesh.index.len() as u32;
         b.mesh_index = 0..n;
