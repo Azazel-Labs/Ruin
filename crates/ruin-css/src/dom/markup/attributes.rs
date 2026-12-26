@@ -150,6 +150,36 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "player",
         "The player (1 to 8) the element and everything in it belongs to, as a split-screen game's view does: the host chooses what other players' input may do there (`Document::set_player_input`)",
     ),
+    (
+        "touch-control",
+        "Makes the element a game's control for fingers, by what it does: a stick (`left-stick`, `right-stick`), `dpad`, `look` (a camera's drag), `gestures` (taps, long presses, swipes, pinches), and any of the gamepad's buttons (`south`, `right-trigger`) or `button`, one of the game's own. Matches `:active` while it's held",
+    ),
+    (
+        "touch-origin",
+        "Where a stick's middle is: `fixed` (the element's), `floating` (where the finger goes down) or `follow` (that, pulled along past its edge)",
+    ),
+    (
+        "touch-dead-zone",
+        "How far from its middle a stick starts, from 0 to 0.9 of its way; `0.1` when it's left out",
+    ),
+    (
+        "touch-curve",
+        "What how far a stick is out is raised to, from 1 (as far as the thumb is) to 4: `2` moves finer near its middle",
+    ),
+    (
+        "touch-lock",
+        "A stick let go of far over its top stays there, straight up, until it's touched again: a run that needs no thumb",
+    ),
+    ("touch-axis", "`x` or `y`: a stick that goes one way only"),
+    ("touch-ways", "`4`: a d-pad without diagonals; `8` when it's left out"),
+    (
+        "touch-toggle",
+        "A tap holds the control's button down, and the next lets go",
+    ),
+    (
+        "touch-slide",
+        "A finger slides between the touch buttons in the element without lifting, and holds two when it's between them",
+    ),
     ("title", "Tooltip text"),
     (
         "type",

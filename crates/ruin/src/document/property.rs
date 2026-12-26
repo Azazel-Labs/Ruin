@@ -6,15 +6,16 @@
 //! restyled while nothing animates, and a fresh frame computes its styles with the same samples.
 
 use super::*;
+use crate::document::input::TouchControls;
 use crate::style::StyleChange;
 use crate::style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
-/// is drawn over a transition of it.
-pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples {
+/// is drawn over a transition of it. `touch` has those its controls show where fingers are with.
+pub(crate) fn samples(media: &Media, animating: &animate::Animating, touch: &TouchControls) -> Samples {
     let (tracks, custom) = (&media.properties, animating.custom());
-    if tracks.is_empty() && custom.is_empty() {
+    if tracks.is_empty() && custom.is_empty() && touch.at_rest() {
         return Samples::default();
     }
     let time = media.time;
@@ -26,6 +27,10 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
             value: Arc::from(t.at(time).to_css()),
             transition: true,
         });
+    }
+    // What a touch control is doing, which the page's own animations may still move.
+    for (node, list) in touch.samples() {
+        by_node.entry(node).or_default().extend(list.iter().cloned());
     }
     // In the order they're named: of several animations of a property, the last with a value now stays.
     for t in custom {

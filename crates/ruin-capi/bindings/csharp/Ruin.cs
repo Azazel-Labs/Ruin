@@ -346,6 +346,37 @@ namespace Ruin
             }
         }
 
+        /// <summary>
+        /// What the page's touch controls (its <c>touch-control</c> elements) hold down for <paramref name="user"/> (1 to
+        /// 8), as a gamepad has it: read it each frame beside theirs.
+        /// </summary>
+        public RuinTouchPad TouchPad(uint user)
+        {
+            RuinTouchPad pad = default;
+            Keep(RuinNative.ruin_document_touch_pad(Raw, user, &pad));
+            return pad;
+        }
+
+        /// <summary>
+        /// How far <paramref name="user"/>'s fingers moved on their <c>look</c> controls since this was last asked, right and
+        /// down positive: what a camera turns by.
+        /// </summary>
+        public (float x, float y) TakeLook(uint user)
+        {
+            float x = 0, y = 0;
+            Keep(RuinNative.ruin_document_take_look(Raw, user, &x, &y));
+            return (x, y);
+        }
+
+        /// <summary>Whether a finger pressed a touch control since this was last asked: tick the phone's motor.</summary>
+        public bool TakeTouchTick() => Keep(RuinNative.ruin_document_take_touch_tick(Raw));
+
+        /// <summary>
+        /// Whether the players left the touch controls for a gamepad or the keyboard, and <c>ruin:touch</c> hides them until a
+        /// finger touches the page.
+        /// </summary>
+        public bool TouchAway => Keep(RuinNative.ruin_document_touch_away(Raw));
+
         /// <summary>The host lost the user's input (its window lost the focus).</summary>
         public RuinResponse Blur() => Keep(RuinNative.ruin_document_blur(Raw));
 
