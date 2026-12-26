@@ -112,6 +112,8 @@ pub(crate) struct Leaf {
     pub(crate) dead: bool,
     /// See [`LeafContent::floats`].
     pub(crate) floats: Option<Arc<[u32]>>,
+    /// See [`LeafContent::held`].
+    pub(crate) held: Option<Arc<[u32]>>,
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     pub(crate) bands: Option<Arc<[Band]>>,
@@ -235,6 +237,12 @@ pub(crate) struct LineAt {
     pub(crate) used: f32,
     /// How wide the line may be, between the floats it's beside already.
     pub(crate) room: f32,
+    /// Where on it, aligned, the text before the box ends: its left from the text's left, or in right-to-left
+    /// text (`rtl`) its right. An absolutely positioned box that was inline goes there if nothing else places it.
+    pub(crate) x: f32,
+    pub(crate) rtl: bool,
+    /// Whether the box starts its line, with no text before it there.
+    pub(crate) fresh: bool,
 }
 
 /// A text leaf's settings, before it has a `ruin::flow` node.
@@ -251,8 +259,11 @@ pub(crate) struct LeafContent {
     pub(crate) fit: Option<crate::text::TextFit>,
     /// Its owner's `text-wrap-style`: how its wrapped lines are balanced.
     pub(crate) wrap_style: crate::text::WrapStyle,
-    /// The byte offset in the text of each float in it (see [`Leaf::line_at`]).
+    /// The byte offset in the text of each float or positioned box in it (see [`Leaf::line_at`]).
     pub(crate) floats: Option<Arc<[u32]>>,
+    /// For each of `floats`, the index in its text's spans of the inline element that is the positioned box's
+    /// containing block, or `u32::MAX`. `None` when no inline element in it holds one.
+    pub(crate) held: Option<Arc<[u32]>>,
 }
 
 impl Leaf {
@@ -386,6 +397,7 @@ impl Leaf {
         self.fit = c.fit;
         self.wrap_style = c.wrap_style;
         self.floats = c.floats;
+        self.held = c.held;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -455,8 +467,52 @@ impl Leaf {
         }
     }
 
-    /// The line a float at byte `at` of the text is met in, laid out `width` wide beside `bands`: the one the text
-    /// before it ends on, or the next after a line break.
+    /// The box that span `span` of its text takes, laid out `width` wide beside `bands`, as the containing block
+    /// of an absolutely positioned box in it: from where its first line's part starts to where its last line's
+    /// ends, across its lines' heights. `None` for one with no text, which has no box to hold anything.
+    pub(crate) fn span_area(
+        &self,
+        engine: &mut TextEngine,
+        width: f32,
+        bands: &[Band],
+        span: usize,
+    ) -> Option<crate::flow::Rect<f32>> {
+        let range = self.content.spans.get(span)?.range.clone();
+        let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
+        let (text, runs) = (&self.content.text, &self.content.runs);
+        let p = if bands.is_empty() {
+            engine.layout_unaligned(text, runs, &params).0
+        } else {
+            engine.layout_around(text, runs, &params, bands)
+        };
+        // Each line it's on, and how far across that line its part reaches.
+        let mut parts = p.lines.iter().filter_map(|line| {
+            let shift = line.shift(width + 1e-3, self.align);
+            let glyphs = p.glyphs[line.glyphs.clone()].iter();
+            let mine = glyphs.filter(|g| range.contains(&(g.cluster as usize)));
+            let (left, right) = mine.fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| {
+                (l.min(g.x + shift), r.max(g.x + g.advance + shift))
+            });
+            (left <= right).then_some((line, left, right))
+        });
+        let (first, start, first_end) = parts.next()?;
+        let (last, last_start, end) = parts.next_back().unwrap_or((first, start, first_end));
+        // Its start is the first part's, and its end the last's, at the right in right-to-left text.
+        let (left, right) = if first.rtl {
+            (last_start, first_end)
+        } else {
+            (start, end)
+        };
+        Some(crate::flow::Rect {
+            left,
+            right: right.max(left),
+            top: first.top,
+            bottom: last.top + last.height,
+        })
+    }
+
+    /// The line a float or a positioned box at byte `at` of the text is met in, laid out `width` wide beside
+    /// `bands`: the one the text before it ends on, or the next after a line break.
     pub(crate) fn line_at(&self, engine: &mut TextEngine, width: f32, bands: &[Band], at: usize) -> LineAt {
         let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
         let (text, runs) = (&self.content.text, &self.content.runs);
@@ -479,7 +535,23 @@ impl Leaf {
                 bottom: p.height,
                 used: 0.0,
                 room: width,
+                x: if self.base_rtl { width } else { 0.0 },
+                rtl: self.base_rtl,
+                fresh: true,
             };
+        };
+        // How far the text before it reaches along the line, spaces and all.
+        let reach: f32 = if fresh {
+            0.0
+        } else {
+            let glyphs = p.glyphs[line.glyphs.clone()].iter();
+            glyphs.filter(|g| (g.cluster as usize) < at).map(|g| g.advance).sum()
+        };
+        let start = line.x + line.shift(width + 1e-3, self.align);
+        let x = if line.rtl {
+            start + line.width - reach
+        } else {
+            start + reach
         };
         let used = if fresh {
             0.0
@@ -498,6 +570,9 @@ impl Leaf {
             bottom: line.top + line.height,
             used,
             room: width - line.inset[0] - line.inset[1],
+            x,
+            rtl: line.rtl,
+            fresh,
         }
     }
 

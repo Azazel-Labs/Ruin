@@ -372,14 +372,15 @@ impl Builder<'_> {
             }
             let is_text = matches!(&self.tree.node(child).kind, NodeKind::Text(_));
             // A replaced element made inline is part of a text run, as an inline box. So is a float after some of
-            // the text, beside the line it's in (see `View::place_floats`); one before it all goes first.
+            // the text, beside the line it's in (see `View::place_floats`), and a positioned box, which goes where it
+            // is in the text when nothing else places it (see `View::inline_layout`); one before it all goes first.
             let is_inline = child_style.is_some_and(joins_runs);
             let holds = if is_inline && inline_runs {
                 self.holds(child)
             } else {
                 Among::Text
             };
-            let floated = inline_runs && child_style.is_some_and(floats) && run.is_some_and(|r| !self.blank(r));
+            let floated = inline_runs && child_style.is_some_and(beside_lines) && run.is_some_and(|r| !self.blank(r));
             if is_text || floated || (is_inline && inline_runs && holds != Among::Blocks) {
                 run = Some((run.map_or(child, |r| r.0), child));
                 blocks |= floated || holds == Among::Floats;
@@ -546,7 +547,7 @@ impl Builder<'_> {
                 let mut next = Some(run.0);
                 while let Some(n) = next {
                     next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
-                    let floated = self.styles.get(n).is_some_and(floats) || self.holds(n) == Among::Floats;
+                    let floated = self.styles.get(n).is_some_and(beside_lines) || self.holds(n) == Among::Floats;
                     if floated && let Some(n) = self.element(n) {
                         self.kids.push(n);
                     }
@@ -632,6 +633,7 @@ impl Builder<'_> {
             fit: c.fit,
             wrap_style: c.wrap_style,
             floats: c.floats,
+            held: c.held,
             room: None,
             min_content: None,
             unwrapped: None,
@@ -662,16 +664,16 @@ impl Builder<'_> {
                     && self
                         .styles
                         .get(node)
-                        .is_some_and(|s| floats(s) || (joins_runs(s) && self.holds(node) != Among::Blocks))
+                        .is_some_and(|s| beside_lines(s) || (joins_runs(s) && self.holds(node) != Among::Blocks))
             }
             NodeKind::Document => false,
         }
     }
 
     /// What inline element `node` holds among the inline content in it, in it or in an inline element in it. One
-    /// with a block or an absolutely positioned box is laid out as a block of its own, the text before and after the
-    /// box on lines of their own around it, as browsers split an inline box around a block in it. Read as text, the
-    /// box would get no box at all.
+    /// with a block is laid out as a block of its own, the text before and after the block on lines of their own
+    /// around it, as browsers split an inline box around a block in it. Read as text, the block would get no box at
+    /// all. Floats and positioned boxes in it are boxes of their own beside the text, which stays on its lines.
     pub(crate) fn holds(&self, node: NodeId) -> Among {
         let Some(style) = self.styles.get(node) else {
             return Among::Text;
@@ -686,7 +688,7 @@ impl Builder<'_> {
             };
             let found = match self.styles.get(child) {
                 Some(s) if s.display == Display::None || Some(e.tag) == self.br => Among::Text,
-                Some(s) if floats(s) => Among::Floats,
+                Some(s) if beside_lines(s) => Among::Floats,
                 Some(s) if !joins_runs(s) => Among::Blocks,
                 Some(_) => self.holds(child),
                 None => Among::Text,
@@ -773,7 +775,17 @@ impl Builder<'_> {
         c.run_styles.extend_from_slice(&b.styles);
         c.spans.clear();
         c.spans.extend_from_slice(&b.spans);
-        let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1 as u32).collect());
+        let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
+        // Which of its spans holds each positioned box, if one does.
+        let span = |f: &(NodeId, u32, Option<NodeId>)| {
+            let found = f.2.and_then(|h| b.spans.iter().position(|s| s.node == h));
+            found.map_or(u32::MAX, |i| i as u32)
+        };
+        let held = b
+            .floats
+            .iter()
+            .any(|f| f.2.is_some())
+            .then(|| b.floats.iter().map(span).collect());
         self.scratch = b;
         if blank {
             self.built.spare.push_front(content);
@@ -816,6 +828,7 @@ impl Builder<'_> {
             max_lines: style.line_clamp,
             fit: text_fit(style),
             floats,
+            held,
         })
     }
 
@@ -901,14 +914,15 @@ impl Builder<'_> {
             fit,
             wrap_style,
             floats,
+            held: None,
         })
     }
 
     /// Records that inline content (a node of a leaf's run, and what [`Builder::inline`] reads of it) is in
     /// `leaf`.
     pub(crate) fn mark(&mut self, node: NodeId, leaf: u32) {
-        // A float is a box of its own.
-        if self.styles.get(node).is_some_and(floats) {
+        // A float is a box of its own, and so is a positioned box.
+        if self.styles.get(node).is_some_and(beside_lines) {
             return;
         }
         if let Some(info) = self.built.info.get_mut(node.index()) {
@@ -952,7 +966,20 @@ impl Builder<'_> {
                     return;
                 }
                 if floats(style) {
-                    b.floats.push((node, b.text.len()));
+                    b.floats.push((node, b.text.len() as u32, None));
+                    return;
+                }
+                if positioned(style) {
+                    // Where a block would go, if it was one: under the line (see `View::inline_layout`).
+                    let block = !(style.display.is_inline() || style.display.is_inline_box());
+                    let flag = if block { BLOCK_LEVEL } else { 0 };
+                    // A fixed box's containing block is the viewport's, or a transformed box's, never an inline's.
+                    let holder = b
+                        .holders
+                        .last()
+                        .copied()
+                        .filter(|_| style.position == Position::Absolute);
+                    b.floats.push((node, b.text.len() as u32 | flag, holder));
                     return;
                 }
                 if Some(e.tag) == self.br {
@@ -980,8 +1007,15 @@ impl Builder<'_> {
                 if before != 0.0 {
                     b.edge(false, before);
                 }
+                let holds = style.position.positioned();
+                if holds {
+                    b.holders.push(node);
+                }
                 for child in self.tree.rendered(node) {
                     self.inline(child, node, b);
+                }
+                if holds {
+                    b.holders.pop();
                 }
                 if after != 0.0 {
                     b.edge(true, after);
@@ -1140,9 +1174,9 @@ fn math_letter(b: &mut InlineBuilder, run: &mut TextRun, italic: bool) {
 pub(crate) enum Among {
     /// Text and inline boxes alone.
     Text,
-    /// Floats among them.
+    /// Floats or positioned boxes among them, boxes of their own beside the lines.
     Floats,
-    /// A block, or a box out of flow.
+    /// A block.
     Blocks,
 }
 
@@ -1158,8 +1192,13 @@ pub(crate) struct InlineBuilder {
     pub(crate) boxes: Vec<usize>,
     /// Its inline boxes' elements, in order, for the builder to make their boxes.
     pub(crate) objects: Vec<NodeId>,
-    /// The floats in it, in order, and the byte offset of each in the text.
-    pub(crate) floats: Vec<(NodeId, usize)>,
+    /// The floats and positioned boxes in it, in order, and the byte offset of each in the text, with
+    /// [`BLOCK_LEVEL`] set for a positioned box that was a block, and the inline element in it that is a positioned
+    /// box's containing block, if one is.
+    pub(crate) floats: Vec<(NodeId, u32, Option<NodeId>)>,
+    /// The positioned inline elements being read, innermost last: the containing blocks of absolutely positioned
+    /// boxes in them.
+    pub(crate) holders: Vec<NodeId>,
     /// Where its preserved tabs are: the byte offset of the space standing for each, in order.
     pub(crate) tabs: Vec<usize>,
     /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
@@ -1326,6 +1365,7 @@ impl InlineBuilder {
         self.boxes.clear();
         self.objects.clear();
         self.floats.clear();
+        self.holders.clear();
         self.tabs.clear();
         self.edges.clear();
     }
@@ -1346,7 +1386,8 @@ impl InlineBuilder {
         self.trim_collapsible_tail();
         let len = self.text.len();
         for float in &mut self.floats {
-            float.1 = float.1.min(len);
+            let flag = float.1 & BLOCK_LEVEL;
+            float.1 = (float.1 & !BLOCK_LEVEL).min(len as u32) | flag;
         }
         runs.clear();
         let mut boxes = self.boxes.iter().copied().peekable();

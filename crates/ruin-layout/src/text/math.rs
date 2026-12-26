@@ -595,6 +595,7 @@ impl MathShape {
             baseline: ascent,
             height: ascent + descent,
             inset: [0.0; 2],
+            rtl: false,
         });
         Paragraph {
             glyphs,

@@ -124,7 +124,8 @@ pub fn distribute(glyphs: &mut [Glyph], line: &mut Line, text: &str, width: f32,
 pub fn align_paragraph(p: &Paragraph, text: &str, width: Option<f32>, align: TextAlign) -> Paragraph {
     let width = width.unwrap_or(p.content_width);
     let mut out = p.clone();
-    if align != TextAlign::Left {
+    // A left-aligned line moves only when it's right to left and too long (see `Line::shift`).
+    if align != TextAlign::Left || out.lines.iter().any(|l| l.rtl) {
         out.id = paragraph_id();
         let Paragraph { glyphs, lines, .. } = &mut out;
         for line in &mut *lines {

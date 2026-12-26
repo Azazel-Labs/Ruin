@@ -114,11 +114,13 @@ impl<M: Measure> View<'_, M> {
                     width: Some(width),
                     height: None,
                 };
+                // Where the text put it, moved from there by `position: relative`.
+                let moved = self.relative_shift(k, within);
                 let layout = Layout {
                     order: i as u32,
                     location: Point {
-                        x: left + at.x + margin.left,
-                        y: top + at.y - b.ascent + margin.top,
+                        x: left + at.x + margin.left + moved.x,
+                        y: top + at.y - b.ascent + margin.top + moved.y,
                     },
                     size,
                     scrollbar_size: Size::ZERO,
@@ -138,6 +140,10 @@ impl<M: Measure> View<'_, M> {
                 found.translate(layout.location);
                 output.oof_candidates.append(&mut found);
             }
+            let held = match &floats {
+                Some(at) => self.positioned_in_text(n, at, boxes, width, bands, (left, top), &mut output),
+                None => Vec::new(),
+            };
             // Those this box holds are placed in it, and the rest go on up.
             output.oof_positioning_area = Some(OofPositioningArea {
                 size: Size {
@@ -150,6 +156,16 @@ impl<M: Measure> View<'_, M> {
                 },
             });
             crate::flow::compute_oof_layout(self, n, &mut output);
+            // Those an inline element in its text holds are placed in that element's box, kept as this one's.
+            for (area, candidate) in held {
+                let claims = crate::flow::ContainingBlockClaims {
+                    absolute: true,
+                    fixed: false,
+                };
+                let placed =
+                    crate::flow::compute_oof_layout_for_area(self, n, &[candidate], area, style.direction, claims);
+                self.add_hoisted_children(n, &placed.hoisted);
+            }
             self.boxes.nodes[index(n)].stretch_from = if holds {
                 let across = output.size.width - width;
                 self.measure
@@ -174,6 +190,78 @@ impl<M: Measure> View<'_, M> {
         }
         self.boxes.objects = objects;
         output
+    }
+
+    /// The absolutely positioned boxes in leaf `n`'s text (those of `at`, its floats' and theirs, that are), laid out
+    /// `width` wide beside `bands` in its content box (at `left` and `top` in it): each where it is in the text, which
+    /// is where it goes unless its insets place it (CSS 2.2 10.3.7). One that was inline goes just after the text
+    /// before it, and one that was a block goes at the start of the line under that text. Those an inline element in
+    /// the text holds are returned with that element's box, to be placed in it, and the rest go on in `output`.
+    #[allow(clippy::too_many_arguments)]
+    fn positioned_in_text(
+        &mut self,
+        n: NodeId,
+        at: &[u32],
+        boxes: &[InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        (left, top): (f32, f32),
+        output: &mut LayoutOutput,
+    ) -> Vec<(OofPositioningArea, crate::flow::OofCandidate)> {
+        use crate::flow::{AxisStaticEdge, AxisStaticPosition};
+        let kind = self.boxes.nodes[index(n)].kind;
+        let first = self.node(n).len as usize - at.len();
+        let mut held = Vec::new();
+        for (i, &at) in at.iter().enumerate() {
+            let k = self.boxes.kids_of(n)[first + i];
+            let position = self.boxes.style_at(k).position;
+            if !position.is_out_of_flow() {
+                continue;
+            }
+            let block = at & crate::layout::BLOCK_LEVEL != 0;
+            let line = self
+                .measure
+                .line_at(kind, boxes, width, bands, (at & !crate::layout::BLOCK_LEVEL) as usize);
+            let (x, y, rtl) = match line {
+                Some(line) if block => {
+                    let x = if line.rtl { width } else { 0.0 };
+                    (x, if line.fresh { line.top } else { line.bottom }, line.rtl)
+                }
+                Some(line) => (line.x, line.top, line.rtl),
+                None => (0.0, 0.0, false),
+            };
+            let edge = if rtl {
+                AxisStaticEdge::End
+            } else {
+                AxisStaticEdge::Start
+            };
+            let candidate = crate::flow::OofCandidate {
+                node: k,
+                order: (first + i) as u32,
+                position,
+                static_position: Point {
+                    x: AxisStaticPosition::from_edge(left + x, edge),
+                    y: AxisStaticPosition::from_edge(top + y, AxisStaticEdge::Start),
+                },
+            };
+            match self.measure.held_by(kind, boxes, width, bands, i) {
+                Some(r) => {
+                    let area = OofPositioningArea {
+                        size: Size {
+                            width: r.right - r.left,
+                            height: r.bottom - r.top,
+                        },
+                        offset: Point {
+                            x: left + r.left,
+                            y: top + r.top,
+                        },
+                    };
+                    held.push((area, candidate));
+                }
+                None => output.oof_candidates.push(candidate),
+            }
+        }
+        held
     }
 
     /// Places the floats in leaf `n`'s text, laid out `width` wide in formatting context `ctx`, one after the other: each
@@ -214,19 +302,7 @@ impl<M: Measure> View<'_, M> {
                 ks.padding.resolve_or_zero(within, calc),
             );
             // `position: relative` moves it from there alone.
-            let shift = |start: LengthPercentageAuto, end: LengthPercentageAuto, basis: Option<f32>| {
-                let start = start.maybe_resolve(basis, calc);
-                start
-                    .or_else(|| end.maybe_resolve(basis, calc).map(|v| -v))
-                    .unwrap_or(0.0)
-            };
-            let moved = match ks.position {
-                crate::flow::Position::Relative => Point {
-                    x: shift(ks.inset.left, ks.inset.right, within.width),
-                    y: shift(ks.inset.top, ks.inset.bottom, within.height),
-                },
-                _ => Point::ZERO,
-            };
+            let moved = self.relative_shift(k, within);
             let room = (width - margin.left - margin.right).max(0.0);
             let (known, room) = match resolve_sizing_keyword(ks.size.width, Some(room), Some(width), calc) {
                 Some(SizingKeywordResolution::Measure(room)) => (None, room),
@@ -452,6 +528,27 @@ impl<M: Measure> View<'_, M> {
                 descent: tall - ascent - raise,
             });
             objects.laid.push((size, margin));
+        }
+    }
+
+    /// How far `position: relative` moves box `k` from where it's laid out, in a containing block `within` big:
+    /// by its `left` or else its `right`, and its `top` or else its `bottom`. A percentage of a size that isn't
+    /// known moves it none. Nothing for a box not relatively positioned.
+    fn relative_shift(&self, k: NodeId, within: Size<Option<f32>>) -> Point<f32> {
+        let ks = self.boxes.style_at(k);
+        if ks.position != crate::flow::Position::Relative {
+            return Point::ZERO;
+        }
+        let calc = |v, b| self.boxes.resolve_calc(v, b);
+        let shift = |start: LengthPercentageAuto, end: LengthPercentageAuto, basis: Option<f32>| {
+            let start = start.maybe_resolve(basis, calc);
+            start
+                .or_else(|| end.maybe_resolve(basis, calc).map(|v| -v))
+                .unwrap_or(0.0)
+        };
+        Point {
+            x: shift(ks.inset.left, ks.inset.right, within.width),
+            y: shift(ks.inset.top, ks.inset.bottom, within.height),
         }
     }
 

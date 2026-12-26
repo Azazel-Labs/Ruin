@@ -8,6 +8,7 @@ mod boxes;
 mod fast;
 mod floats_in_text;
 mod grids;
+mod in_lines;
 mod inline_boxes;
 mod inline_edges;
 mod lanes;
@@ -30,6 +31,11 @@ struct Page {
 }
 
 fn page(html: &str, css: &str, viewport: Viewport) -> Page {
+    page_in(html, css, viewport, TextEngine::new())
+}
+
+/// [`page`], its text set by `engine`.
+fn page_in(html: &str, css: &str, viewport: Viewport, mut engine: TextEngine) -> Page {
     let mut atoms = Atoms::default();
     let html = format!("<html><body>{html}</body></html>");
     let m = parse(SourceId(0), &html, &mut atoms);
@@ -58,7 +64,6 @@ fn page(html: &str, css: &str, viewport: Viewport) -> Page {
         &mut diags,
     );
     assert!(diags.is_empty(), "{diags:?}");
-    let mut engine = TextEngine::new();
     let result = layout(&m.tree, &atoms, &styles, &mut engine, viewport);
     Page {
         tree: m.tree,

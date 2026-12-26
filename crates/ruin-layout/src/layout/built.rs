@@ -892,6 +892,23 @@ impl boxes::Measure for Measurer<'_> {
         Some(leaf.line_at(engine, width, bands, at))
     }
 
+    fn held_by(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+    ) -> Option<crate::flow::Rect<f32>> {
+        let (leaf, engine) = self.of(kind)?;
+        let span = *leaf.held.as_ref()?.get(i)?;
+        if span == u32::MAX {
+            return None;
+        }
+        leaf.set_boxes(boxes);
+        leaf.span_area(engine, width, bands, span as usize)
+    }
+
     fn clear_bands(&mut self, kind: Kind) {
         if let Some((leaf, _)) = self.of(kind) {
             leaf.bands = None;
