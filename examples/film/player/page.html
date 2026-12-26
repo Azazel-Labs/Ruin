@@ -113,7 +113,7 @@ const silence = (seconds) => {
   };
   // The screen stays on while the film plays. A browser is asked for that, and where it refuses, as in a frame that wasn't
   // given leave, a video does it: black, silent and out of sight. Safari counts only a video with sound that doesn't
-  // loop, so this one is longer than the film.
+  // loop, so this one is longer than the film, and starts over when what's left of it isn't.
   const awake = $("awake");
   let lock = null, asking = false;
   const stayAwake = () => {
@@ -127,7 +127,7 @@ const silence = (seconds) => {
     if (lock) return;
     // It starts with the press that started the film: later the browser wouldn't let it.
     if (awake.paused) {
-      if (awake.currentTime > 300) awake.currentTime = 0;
+      if (awake.currentTime + player.length() > awake.duration - 5) awake.currentTime = 0;
       awake.play().catch((e) => { if (e.name !== "AbortError") console.info("the video that keeps the screen on doesn't play:", e); });
     }
     if (asking || !navigator.wakeLock) return;

@@ -374,7 +374,7 @@ pub(crate) fn overflow(o: Overflow) -> crate::flow::Overflow {
     match o {
         Overflow::Visible => crate::flow::Overflow::Visible,
         Overflow::Clip => crate::flow::Overflow::Clip,
-        Overflow::Hidden | Overflow::Held => crate::flow::Overflow::Hidden,
+        Overflow::Hidden => crate::flow::Overflow::Hidden,
         Overflow::Scroll => crate::flow::Overflow::Scroll,
         // A scroll container like `scroll`, but its bar takes no room (it would only once the content overflows).
         Overflow::Auto => crate::flow::Overflow::Hidden,
@@ -501,15 +501,6 @@ pub(crate) fn style_to_flow(
             Display::Layout => crate::flow::Display::FlowRoot,
             // And a formula, which `View::math_layout` lays out.
             Display::Math => crate::flow::Display::FlowRoot,
-            // And a table with its parts, which `View::table_layout` lays out. A part outside a table (floated, say)
-            // is a block.
-            Display::Table
-            | Display::TableRow
-            | Display::TableRowGroup
-            | Display::TableHeaderGroup
-            | Display::TableFooterGroup
-            | Display::TableColumn
-            | Display::TableColumnGroup => crate::flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => crate::flow::Display::Flex,
             Display::Grid | Display::InlineGrid => crate::flow::Display::Grid,
             Display::ListItem
@@ -517,12 +508,8 @@ pub(crate) fn style_to_flow(
             | Display::InlineListItem
             | Display::InlineListItemFlowRoot
             | Display::InlineMath
-            | Display::InlineTable
-            | Display::TableCell
-            | Display::TableCaption
-            | Display::RubyText => unreachable!("inner display strips what a box is outside"),
+            | Display::RubyText => unreachable!("inner display strips list-item, ruby-text and inline math"),
         },
-        item_is_table: s.display.inner() == Display::Table,
         text_align: match s.text_align {
             TextAlign::LegacyLeft => crate::flow::TextAlign::LegacyLeft,
             TextAlign::LegacyRight => crate::flow::TextAlign::LegacyRight,
@@ -644,23 +631,7 @@ pub(crate) fn style_to_flow(
             if s.line_clamp.is_some() {
                 c |= crate::flow::Contain::FLOATS_OUT;
             }
-            if s.overlay.is_on() {
-                c |= crate::flow::Contain::TOP_LAYER;
-            }
             c
-        },
-        contain_intrinsic: match &s.skipping {
-            Some(k) => {
-                let mut px = |i: usize| match k.intrinsic[i].length.map(|v| l.of(v)) {
-                    Some(Lp::Px(v)) => v,
-                    _ => 0.0,
-                };
-                crate::flow::Size {
-                    width: px(0),
-                    height: px(1),
-                }
-            }
-            None => crate::flow::Size::ZERO,
         },
         // An absolutely positioned box isn't floated (CSS 2.2 9.7).
         float: match (s.float, s.position) {

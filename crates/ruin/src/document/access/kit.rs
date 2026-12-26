@@ -4,7 +4,7 @@
 
 use accesskit as ak;
 
-use super::{AccessAction, AccessNode, AccessStates, AccessTree, Live, Role, TablePlace, Toggled};
+use super::{AccessAction, AccessNode, AccessStates, AccessTree, Live, Role, Toggled};
 use crate::document::{Document, KeyOutcome, User};
 use crate::dom::NodeId;
 
@@ -150,13 +150,9 @@ impl AccessTree {
         }
         if let Some(l) = n.live {
             k.set_live(match l {
-                Live::Off => ak::Live::Off,
                 Live::Polite => ak::Live::Polite,
                 Live::Assertive => ak::Live::Assertive,
             });
-        }
-        if self.is_atomic(n) {
-            k.set_live_atomic();
         }
         if let Some(b) = n.bounds {
             let (x, y, w, h) = (b.x as f64, b.y as f64, b.w as f64, b.h as f64);
@@ -196,30 +192,6 @@ impl AccessTree {
         if let Some((at, of)) = n.position {
             k.set_position_in_set(at as usize);
             k.set_size_of_set(of as usize);
-        }
-        match n.table {
-            // AccessKit counts from 0.
-            Some(TablePlace::Table { rows, columns }) => {
-                if let Some(r) = rows {
-                    k.set_row_count(r as usize);
-                }
-                if let Some(c) = columns {
-                    k.set_column_count(c as usize);
-                }
-            }
-            Some(TablePlace::Row { row }) => k.set_row_index(row.saturating_sub(1) as usize),
-            Some(TablePlace::Cell {
-                row,
-                column,
-                rows,
-                columns,
-            }) => {
-                k.set_row_index(row.saturating_sub(1) as usize);
-                k.set_column_index(column.saturating_sub(1) as usize);
-                k.set_row_span(rows as usize);
-                k.set_column_span(columns as usize);
-            }
-            None => {}
         }
         if !n.controls.is_empty() {
             k.set_controls(ids(&n.controls));

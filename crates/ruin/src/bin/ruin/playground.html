@@ -600,8 +600,6 @@ let compiling = false, gpuShows = false;
 let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
 // The page and the pane Ruin was last told of.
 let loaded = "", sentSize = "", sentScroll = "";
-// How much further down the pane is to scroll, once it shows the frame that said so.
-let shift = 0;
 
 // A message for Ruin: its tag, then its fields after U+001F each; numbers as JavaScript writes them, flags as 1
 // or 0, and text with U+001B and U+001F escaped (as U+001B then 0, and U+001B then 1).
@@ -610,14 +608,6 @@ function enc(tag, ...fields) {
   return [tag, ...fields.map((f) => typeof f === "boolean" ? (f ? "1" : "0") : typeof f === "number" ? String(f) : escapeText(String(f ?? "")))].join("\u001f");
 }
 const send = (message) => ruin?.send(message);
-
-// With ?hdr, colors keep what they have past white: true where this screen shows it, false where it only glows, as on
-// every screen with ?hdr=glow (and on none with ?hdr=screen). Without it, undefined: a page is clipped at white.
-function wantsHdr() {
-  const hdr = new URLSearchParams(location.search).get("hdr");
-  if (hdr === null) return undefined;
-  return hdr === "screen" || (hdr !== "glow" && matchMedia("(dynamic-range: high)").matches);
-}
 
 // Whether this browser can run Ruin in a worker that draws on this page's canvas.
 function workerCanDraw() {
@@ -674,7 +664,6 @@ if (BACKEND === "wasm") {
 function startRuin() {
   if (starting) return;
   starting = true;
-  startAccess();
   status.classList.add("busy");
   if (workerCanDraw()) startWorker();
   else startInPage();
@@ -768,7 +757,7 @@ function startWorker() {
   const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
   const canvases = { gpu, cpu, overlay, overlayPixels };
   const { wasm, code } = kept, noGpu = gpuLosses >= LOSSES;
-  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu, hdr: wantsHdr() },
+  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu },
     Object.values(canvases));
   ruin = {
     mode: "worker",
@@ -816,7 +805,7 @@ async function startInPage() {
   greet();
   try {
     const { Host } = await import("./ruin_host.js");
-    host = new Host(fromRuin, { hdr: wantsHdr() });
+    host = new Host(fromRuin);
     for (const message of queue.splice(0)) host.receive(message);
     await host.start(gpuCanvas, cpuCanvas, overlayGpu, overlayCpu);
   } catch (e) {
@@ -832,7 +821,6 @@ function greet() {
   // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
   send(enc("density", matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed"));
   sendScroll();
-  if (mirror) send(enc("access", true));
   syncRuin();
 }
 
@@ -845,7 +833,6 @@ function syncRuin() {
   const key = name + "\0" + html;
   if (key === loaded) return;
   loaded = key;
-  shift = 0;
   send(enc("load", name, html));
   ruin.check();
   animationStatus = "";
@@ -894,10 +881,6 @@ function fromRuin(m) {
     case "reply":
       fromReply(m.json);
       break;
-    case "access":
-      mirror?.apply(m.update);
-      followFocus();
-      break;
     case "lost":
       inputStatus = "the browser took the GPU device away: Ruin starts afresh";
       console.warn(inputStatus);
@@ -918,7 +901,7 @@ function fromRuin(m) {
 }
 
 // Frames Ruin drew: the status line takes each in, the pane scrolls by what they scrolled past the page, and the
-// canvas they're on shows, at the drawing's size. What's in view stays there if what's above it changed size.
+// canvas they're on shows, at the drawing's size.
 function drew(frames) {
   if (!frames.length) return;
   status.classList.remove("busy", "failed");
@@ -928,24 +911,18 @@ function drew(frames) {
     // Where the page ends, so does its fling: the next touch is a tap.
     const { x, y } = scrollPane(r.unscrolled);
     if (x || y) send(enc("stopped", x, y));
-    shift += r.shift;
     show(r, label, f.took, f.interval, i === frames.length - 1);
   });
   const r = frames.at(-1).r;
   // Once the GPU has the page, what the CPU drew last stays until the GPU's first frame is there.
   if (r.renderer === "webgpu" && !gpuShows) return;
   const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
-  // Where the pane was, before a page that got shorter moves it.
-  const top = view.scrollTop;
   fit(canvas, r, request());
   if (canvas.parentNode !== view) showCanvas(canvas);
   // The page past the canvas, for the pane to scroll over: none when it's within a pixel, as `fit` has it.
   const below = r.page_height - r.height / r.scale;
   const rest = (below < 1 ? 0 : below) + "px";
   if (restOfPage.style.height !== rest) restOfPage.style.height = rest;
-  accessLayer.style.width = canvas.style.width;
-  accessLayer.style.height = Math.max(r.page_height, r.height / r.scale) + "px";
-  if (shift) shiftPane(top);
   drewInspector(frames, r);
 }
 
@@ -960,7 +937,7 @@ function showCanvas(canvas) {
   canvas.style.top = "";
   canvas.setAttribute("aria-label", DRAWING);
   if (!before) {
-    view.replaceChildren(inspectorLayer, canvas, restOfPage, accessLayer, ime);
+    view.replaceChildren(inspectorLayer, canvas, restOfPage, ime);
     return;
   }
   // Where it is now.
@@ -978,49 +955,6 @@ function showCanvas(canvas) {
 }
 
 const draw = drawOnServer;
-
-// The page for screen readers, to which a canvas is a picture: elements they read, unseen, in a layer over the canvas,
-// where Ruin draws what each stands for (ruin_access.js keeps them, by what Ruin says changed). The layer takes the
-// pointer and the keys as the canvas does, and the browser's focus is on the element that Ruin's is on, or in the text
-// box over the field being typed into. A browser doesn't say whether a screen reader is on, so it's always there;
-// ?no-access leaves it out.
-const accessLayer = document.createElement("div");
-let mirror = null;
-async function startAccess() {
-  if (BACKEND !== "wasm" || new URLSearchParams(location.search).has("no-access")) return;
-  try {
-    const { AccessMirror } = await import("./ruin_access.js");
-    mirror = new AccessMirror(accessLayer, askedByReader);
-  } catch (e) {
-    console.warn("screen readers can't read the page: ruin_access.js couldn't load:", e);
-    return;
-  }
-  listen(accessLayer);
-  accessLayer.removeAttribute("tabindex");
-  // What's in it has the focus, not the layer.
-  accessLayer.addEventListener("focusout", onBlur);
-  accessLayer.addEventListener("focusin", onFocus);
-  send(enc("access", true));
-}
-
-// What a screen reader does to one of the elements goes to Ruin. An iPhone shows its keyboard only for a text box
-// focused in the reader's own event, so a field's is focused ahead of Ruin's answer, which puts it in its place.
-function askedByReader(node, action, value) {
-  if (!ready) return;
-  const field = mirror.nodes.get(node);
-  if (action === "focus" && field?.field && !field.attrs["aria-disabled"]) {
-    ime.hidden = false;
-    ime.focus({ preventScroll: true });
-  }
-  send(enc("accessdo", USER, node, action, value ?? ""));
-}
-
-// The browser's focus goes where Ruin's is, if the page has the keyboard: to an element's own, else to the canvas.
-// `node` is where Ruin says it went, ahead of the mirror's next update.
-function followFocus(node) {
-  if (!mirror || typing || !ours(document.activeElement)) return;
-  if (!mirror.focus(node) && document.activeElement !== drawn()) drawn()?.focus({ preventScroll: true });
-}
 
 // The inspector: the panel `ruin view` and `ruin record` open with Ctrl+Shift+W, drawn by Ruin into a canvas of
 // its own over the pane, with the page's outline, each element's box, attributes and computed style, and the
@@ -1056,7 +990,7 @@ if (BACKEND === "wasm") {
   view.addEventListener("scroll", () => sendScroll());
 }
 function sendScroll() {
-  const at = enc("scroll", view.scrollLeft, view.scrollTop, 0);
+  const at = enc("scroll", view.scrollLeft, view.scrollTop);
   if (at === sentScroll) return;
   sentScroll = at;
   send(at);
@@ -1155,16 +1089,6 @@ function scrollPane([dx, dy]) {
   sendScroll();
   return left;
 }
-// Scrolls the pane, which was at `top`, by how much further down Ruin drew what was in view, and says so.
-function shiftPane(top) {
-  const to = top + shift + owed.y;
-  view.scrollTop = to;
-  const rest = to - view.scrollTop;
-  owed.y = Math.abs(rest) < 1 ? rest : 0;
-  send(enc("scroll", view.scrollLeft, view.scrollTop, shift));
-  sentScroll = enc("scroll", view.scrollLeft, view.scrollTop, 0);
-  shift = 0;
-}
 const touches = new Set();
 const utf8 = new TextEncoder();
 const bytes = (s) => utf8.encode(s).length;
@@ -1201,8 +1125,6 @@ function answer(r) {
   if (r.gesture && !r.taken) inputStatus = `pinch ×${r.gesture.scale.toFixed(2)} (the host's to zoom by)`;
   if (r.dropped) inputStatus += ": " + r.dropped.map((i) => i.name || i.value || i.type).join(", ");
   dragTaken = r.taken;
-  // A touch control was pressed. Safari has no way to a phone's motor.
-  if (r.tick) navigator.vibrate?.(8);
   if (r.copied != null) {
     copied = r.copied;
     // From a worker the answer comes after the browser's copy event: the text goes on the clipboard from here.
@@ -1217,14 +1139,13 @@ function answer(r) {
   if (r.user === USER) {
     clip = r.clip ?? null;
     const canvas = drawn();
-    if (canvas) canvas.style.cursor = accessLayer.style.cursor = r.cursor;
+    if (canvas) canvas.style.cursor = r.cursor;
     // Between the finger lifting and Ruin's answer to that, answers to what came before still have it down on the
     // field: the text box stays where the lift put it.
     if (lifted && r.tap) return;
     lifted = false;
     tap = r.tap ?? null;
-    setTyping(r.typing, r.focus);
-    followFocus(r.focus);
+    setTyping(r.typing);
   }
 }
 
@@ -1276,16 +1197,14 @@ function clipAtLift() {
 // Puts the text box over the field being typed into, at its caret, with the field's keyboard hints (inputmode,
 // enterkeyhint, autocapitalize, autocorrect) so a phone's keyboard shows the right keys; with no field, the
 // canvas has the keyboard.
-function setTyping(t, focus) {
+function setTyping(t) {
   typing = t;
   if (!t) {
-    // The canvas, or what a screen reader reads the focus from (at once: it says where the focus rests first), takes the keyboard before the text box hides: a focused element hidden drops the focus, which
+    // The canvas takes the keyboard before the text box hides: a focused element hidden drops the focus, which
     // would read as the keyboard gone elsewhere and let go of the press that moved it (a click on a button
     // while typing in a field).
-    followFocus(focus);
     if (document.activeElement === ime) drawn()?.focus({ preventScroll: true });
     ime.hidden = true;
-    mirror?.typeIn(null);
     return;
   }
   ime.hidden = false;
@@ -1303,7 +1222,6 @@ function setTyping(t, focus) {
   Object.assign(ime.style, {
     left: left + "px", top: cy + "px", height: ch + "px", width: Math.max(1, t.x + t.width - left) + "px",
   });
-  mirror?.typeIn(ime, t.node);
   if (document.activeElement !== ime) ime.focus({ preventScroll: true });
 }
 
@@ -1317,7 +1235,7 @@ function pointerAt(e) {
 
 function onPointer(phase, e) {
   const canvas = e.currentTarget;
-  if (!ready || (phase === "leave" && (e.pointerType === "touch" || overPage(e.relatedTarget)))) return;
+  if (!ready || (phase === "leave" && e.pointerType === "touch")) return;
   if (phase === "up") {
     typeAtLift(e);
     clipAtLift();
@@ -1334,7 +1252,7 @@ function onPointer(phase, e) {
       touches.add(e.pointerId);
     }
     canvas.setPointerCapture?.(e.pointerId);
-    if (!typing && !mirror?.has(document.activeElement)) drawn()?.focus({ preventScroll: true });
+    if (!typing) canvas.focus({ preventScroll: true });
   }
   if (phase === "move" && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > SWIPES) swiped = true;
   // A pen drawing fast moves more often than the screen shows: every move goes in.
@@ -1478,7 +1396,7 @@ function onDrag(e) {
   e.preventDefault();
   const phase = { dragenter: "enter", dragover: "over", dragleave: "leave", drop: "drop" }[e.type];
   // Leaving for a point still on the canvas isn't leaving.
-  if (phase === "leave" && e.relatedTarget && (e.currentTarget.contains(e.relatedTarget) || overPage(e.relatedTarget))) return;
+  if (phase === "leave" && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
   const [x, y] = pointerAt(e);
   const items = phase === "enter" || phase === "drop" ? dragItems(e.dataTransfer, phase === "drop") : "";
   const r = send(enc("drag", USER, phase, x, y, items));
@@ -1517,11 +1435,9 @@ function listen(c) {
 }
 
 // The keyboard gone to something else: presses let go, a composition is taken back. Not when it only moved
-// between the canvas, the text box and the screen reader's elements, which Ruin does itself: a blur with nowhere to go is looked at again once
+// between the canvas and the text box, which Ruin does itself: a blur with nowhere to go is looked at again once
 // the focus has settled.
-const ours = (el) => el === ime || el === gpuCanvas || el === cpuCanvas || !!mirror?.has(el);
-// Whether a pointer that left the canvas or the layer over it went to the other.
-const overPage = (el) => !!el && el !== ime && ours(el);
+const ours = (el) => el === ime || el === gpuCanvas || el === cpuCanvas;
 function onBlur(e) {
   if (!ready || ours(e.relatedTarget)) return;
   if (e.relatedTarget) {

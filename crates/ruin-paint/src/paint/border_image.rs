@@ -3,9 +3,6 @@
 
 use super::*;
 use crate::style::border_image::{BorderImage, ImageRepeat, ImageWidth, Outset, Slice};
-use crate::style::transition::AnimatedValue;
-use crate::style::transition::image::{ImageValue, SoleImage};
-use std::borrow::Cow;
 
 /// One piece of a border image: the part of its image (x, y, width, height in the sprite's pixels), where it's
 /// drawn, and the sides of that (top, right, bottom, left) another piece meets edge to edge.
@@ -227,96 +224,28 @@ impl Axis {
 }
 
 impl Builder<'_> {
-    /// Element `node`'s border image around `border_box`, if it has one whose image is loaded: `true` when it's drawn
+    /// An element's border image around `border_box`, if it has one whose image is loaded: `true` when it's drawn
     /// (and its border isn't).
     pub(crate) fn border_image(
         &mut self,
-        node: NodeId,
         style: &ComputedStyle,
         ctx: &LengthCtx,
         border_box: Rect,
         border: [f32; 4],
     ) -> bool {
-        if let Some(now) = self.border_source_now(node) {
-            // Its source alone animates: how it's cut and placed is the style's.
-            let initial;
-            let bi = match style.border_image.as_deref() {
-                Some(bi) => bi,
-                None => {
-                    initial = BorderImage::initial();
-                    &initial
-                }
-            };
-            let images = now.images();
-            // Pictures that aren't loaded draw nothing; with none that is, the border's own style shows.
-            let drawn = images.iter().any(|i| match &i.image {
-                ImageValue::Gradient(_) => true,
-                ImageValue::Url(src) => self.border_sprite(src, style).is_some(),
-            });
-            if !drawn {
-                return false;
-            }
-            let o = outsets(bi, border, ctx);
-            let bounds = Rect::new(
-                border_box.x - o[3],
-                border_box.y - o[0],
-                border_box.w + o[1] + o[3],
-                border_box.h + o[0] + o[2],
-            );
-            self.faded(images, bounds, |b, image, share| match image {
-                ImageValue::Gradient(g) => {
-                    let of = |[w, h]: [f32; 2]| Cow::Owned(g.resolve(w, h, share));
-                    b.gradient_border(bi, of, style, ctx, border_box, border);
-                }
-                ImageValue::Url(src) if share >= 1.0 => _ = b.picture_border(bi, src, style, ctx, border_box, border),
-                ImageValue::Url(src) => {
-                    b.cmds.push(Cmd::PushOpacity { opacity: share });
-                    b.picture_border(bi, src, style, ctx, border_box, border);
-                    b.cmds.push(Cmd::PopOpacity);
-                }
-            });
-            return true;
-        }
         let Some(bi) = style.border_image.as_deref().filter(|b| b.shows()) else {
             return false;
         };
-        match &bi.source {
-            Some(BgImage::Gradient(g)) => {
-                self.gradient_border(bi, |_| Cow::Borrowed(g), style, ctx, border_box, border);
-                true
-            }
-            Some(BgImage::Url(src)) => self.picture_border(bi, src, style, ctx, border_box, border),
-            None => false,
+        if let Some(BgImage::Gradient(g)) = &bi.source {
+            self.gradient_border(bi, g, style, ctx, border_box, border);
+            return true;
         }
-    }
-
-    /// Element `node`'s `border-image-source` at the clock's time, when it animates.
-    fn border_source_now(&self, node: NodeId) -> Option<Arc<SoleImage>> {
-        let k = self.track(node, Animatable::BorderImageSource)?;
-        match self.media.tracks[k].at(self.media.time) {
-            AnimatedValue::SoleImage(v) => Some(v),
-            _ => None,
-        }
-    }
-
-    /// The picture `src` names, if it's loaded. A vector image isn't cut into a border's pieces (yet): the box draws as if
-    /// it weren't loaded.
-    fn border_sprite(&self, src: &str, style: &ComputedStyle) -> Option<Sprite> {
-        self.media
-            .sprite(src, style.image_orientation)
+        // A vector image isn't cut into a border's pieces (yet): the box draws as if it weren't loaded.
+        let Some(sprite) = bi
+            .url()
+            .and_then(|u| self.media.sprite(u, style.image_orientation))
             .filter(|s| s.picture.is_none())
-    }
-
-    fn picture_border(
-        &mut self,
-        bi: &BorderImage,
-        src: &str,
-        style: &ComputedStyle,
-        ctx: &LengthCtx,
-        border_box: Rect,
-        border: [f32; 4],
-    ) -> bool {
-        let Some(sprite) = self.border_sprite(src, style) else {
+        else {
             return false;
         };
         let (tint, filter) = (tint(style), ImageFilter::of(style.image_rendering));
@@ -339,11 +268,10 @@ impl Builder<'_> {
 }
 
 impl Builder<'_> {
-    /// Draws the gradient that `of` gives for the border image area's size.
-    fn gradient_border<'g>(
+    fn gradient_border(
         &mut self,
         bi: &BorderImage,
-        of: impl FnOnce([f32; 2]) -> Cow<'g, Gradient>,
+        g: &Gradient,
         style: &ComputedStyle,
         ctx: &LengthCtx,
         border_box: Rect,
@@ -363,7 +291,7 @@ impl Builder<'_> {
         // Resolve in source coordinates, then map gradient parameters into each destination slice.
         // Shape coverage stays in a common coordinate system so shared edges agree exactly.
         let mut source = gradient(
-            &of(size),
+            g,
             Rect::new(0.0, 0.0, size[0], size[1]),
             style.color,
             ctx,

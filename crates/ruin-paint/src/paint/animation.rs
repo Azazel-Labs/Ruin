@@ -65,17 +65,11 @@ fn apply_animated(cmd: &Cmd, track: &Track, value: AnimatedValue) -> Cmd {
             | Cmd::Glyphs { color, .. },
             V::Colors(v),
         ) => *color = v[0],
-        (Cmd::Border { colors, light, .. }, V::Colors(v)) => {
+        (Cmd::Border { colors, .. }, V::Colors(v)) => {
             let packed = Rgba8::pack4(v);
             if let Some(side) = track.property.border_side() {
-                if light.is_some() || v[0].is_past_white() {
-                    let mut now = light.as_deref().copied().unwrap_or(colors.map(Rgba8::color));
-                    now[side] = v[0];
-                    *light = border_light(&now);
-                }
                 colors[side] = packed[0];
             } else {
-                *light = border_light(&v);
                 *colors = packed;
             }
         }

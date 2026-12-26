@@ -21,16 +21,9 @@ fn all_expands_each_supported_longhand_once_and_rejects_ordinary_values() {
             // A flow-relative longhand is reset through the physical sides it writes.
             let name = decl.longhand_name();
             let logical = matches!(decl, Decl::Logical(..))
-                || [
-                    "inline-",
-                    "block-",
-                    "border-start-",
-                    "border-end-",
-                    "corner-start-",
-                    "corner-end-",
-                ]
-                .iter()
-                .any(|part| name.contains(part))
+                || ["inline-", "block-", "border-start-", "border-end-"]
+                    .iter()
+                    .any(|part| name.contains(part))
                 || name.ends_with("-inline")
                 || name.ends_with("-block");
             assert!(

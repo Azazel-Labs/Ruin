@@ -212,7 +212,6 @@ impl Reporter {
 
 impl Document {
     pub(crate) fn sync_transition_events(&mut self) {
-        self.settle_places();
         if self.events.on {
             self.events
                 .transitions

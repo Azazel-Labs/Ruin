@@ -370,17 +370,6 @@ impl Page {
         });
     }
 
-    /// `@media (dynamic-range: high)` doesn't hold after all, on this page or one that replaces it.
-    pub(super) fn clip_at_white(&mut self) {
-        if std::mem::take(&mut self.options.hdr) {
-            self.doc.set_media_screen(MediaScreen {
-                high_dynamic_range: false,
-                ..self.doc.media_screen()
-            });
-            self.redraw = true;
-        }
-    }
-
     /// `env(safe-area-inset-*)` is what the system's bars and cutouts cover.
     pub(super) fn follow_safe_area(&mut self) {
         let Some(covered) = self.safe_area.take() else { return };

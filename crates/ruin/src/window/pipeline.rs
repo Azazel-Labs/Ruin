@@ -33,9 +33,6 @@ pub(crate) enum HostEvent {
     /// Where the page's controls are now, for UIKit, which only the window's thread may ask.
     #[cfg(target_os = "ios")]
     Controls(Vec<crate::window::hover::Control>),
-    /// A finger pressed a touch control: the phone's motor ticks, which is UIKit's too.
-    #[cfg(target_os = "ios")]
-    Tick,
     /// Which opening of a window of its own the inspector wants, if any: see
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
@@ -209,7 +206,7 @@ impl Piped {
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
         let opened = gfx.opened();
-        let screen = gfx.scheme().into_iter().chain(gfx.clipped()).collect::<Vec<_>>();
+        let scheme = gfx.scheme();
         #[cfg(feature = "window")]
         let gpu = gfx.gpu_context();
         #[cfg(feature = "inspector")]
@@ -275,8 +272,8 @@ impl Piped {
                     page.hover = hover;
                 }
                 page.input(opened);
-                for input in screen {
-                    page.input(input);
+                if let Some(scheme) = scheme {
+                    page.input(scheme);
                 }
                 // The inspector's own window opens and closes on the window's thread.
                 let wish = move |_wish: Option<u64>| {
@@ -444,8 +441,6 @@ impl ApplicationHandler<HostEvent> for Piped {
             }
             #[cfg(target_os = "ios")]
             HostEvent::Controls(controls) => self.heard.controls(&controls),
-            #[cfg(target_os = "ios")]
-            HostEvent::Tick => crate::window::uikit::tick(),
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {
                 let told = crate::window::inspector::window::settle(

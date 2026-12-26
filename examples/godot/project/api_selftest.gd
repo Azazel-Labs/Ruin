@@ -26,15 +26,12 @@ const CALLS := """<p id=gold>{{money(gold)}}</p><p id=count>{{money(shop)}}</p>
 var checks := 0
 var failures := 0
 var heard := []
-var played := false
 
 
 func _ready() -> void:
 	# The window has no size with --headless, and Godot drops a mouse move outside it.
 	get_window().size = Vector2i(1280, 720)
 	await play()
-	# A script error stops it halfway, with no check that fails.
-	check("it played to its end", played, true)
 	if failures == 0:
 		print("RUIN API SELFTEST PASSED: %d checks" % checks)
 	else:
@@ -90,7 +87,6 @@ func play() -> void:
 	view.value_changed.connect(func(id, value): heard.append(["value_changed", id, value]))
 	view.submitted.connect(func(id, value): heard.append(["submitted", id, value]))
 	view.element_focused.connect(func(id): heard.append(["element_focused", id]))
-	view.scene_clicked.connect(func(id, node): heard.append(["scene_clicked", id, node]))
 	view.page_loaded.connect(func(): heard.append(["page_loaded"]))
 	add_child(view)
 	view.position = Vector2(100, 50)
@@ -119,29 +115,6 @@ func play() -> void:
 	check("no attribute", view.has_element_attribute("count", "data-n"), false)
 	view.set_element_style("bar", "width", "120px")
 	check("style", view.get_element_attribute("bar", "style"), "color: red; width: 120px")
-
-	var ball := "<scene><camera eye='0 0 6'/><group name='pair'><sphere name='ball' center='0 0 0' radius='1' fill='red'/>" \
-			+ "<sphere center='5 0 0' radius='0.4' fill='white'/></group></scene>"
-	check("a scene", [view.set_element_scene("stage", ball), view.set_element_scene("nothing", ball)], [true, false])
-	check("a scene without problems", view.get_diagnostics(), "")
-	await frames()
-	var middle := Vector2(270, 60)
-	check("its node at a place", view.get_scene_node_at("stage", middle), "ball")
-	check("none at another", view.get_scene_node_at("stage", Vector2(225, 15)), "")
-	check("a node's property", [view.set_scene_property("stage", "ball", "fill", "blue"),
-			view.set_scene_property("stage", "nothing", "fill", "blue")], [true, false])
-	check("a node's place", view.set_scene_transform("stage", "ball", Transform3D(Basis.IDENTITY, Vector3(-5, 0, 0))), true)
-	await frames()
-	check("a node that moved", view.get_scene_node_at("stage", middle), "")
-	check("a camera", view.set_element_camera("stage", Vector3(5, 0, 6), Vector3(5, 0, 0)), true)
-	await frames()
-	check("a node without a name is its group's", view.get_scene_node_at("stage", middle), "pair")
-	heard.clear()
-	click(view.position + middle)
-	check("a click on it", heard, [["scene_clicked", "stage", "pair"]])
-	heard = [["page_loaded"]]
-	check("no scene", view.set_element_scene("stage", ""), true)
-	check("none there any more", view.get_scene_node_at("stage", middle), "")
 
 	check("a field's value", view.get_element_value("name"), "Ada")
 	check("a checkbox's", view.get_element_value("sound"), false)
@@ -284,107 +257,3 @@ func play() -> void:
 	check("no page", [still.is_page_loaded(), still.reload(), still.has_element("go")], [false, false, false])
 	await frames()
 	still.free()
-	await touch()
-	played = true
-
-
-## A finger, as the system gives it to Godot, which makes a mouse of the first one too.
-func finger(index: int, at: Vector2, down: bool) -> void:
-	var event := InputEventScreenTouch.new()
-	event.index = index
-	event.position = at
-	event.pressed = down
-	Input.parse_input_event(event)
-
-
-func drag(index: int, at: Vector2) -> void:
-	var event := InputEventScreenDrag.new()
-	event.index = index
-	event.position = at
-	Input.parse_input_event(event)
-
-
-## The page's touch controls play the game's own input actions, two fingers at once.
-func touch() -> void:
-	var jump := InputEventJoypadButton.new()
-	jump.button_index = JOY_BUTTON_A
-	InputMap.add_action("test_jump")
-	InputMap.action_add_event("test_jump", jump)
-	var ahead := InputEventJoypadMotion.new()
-	ahead.axis = JOY_AXIS_LEFT_Y
-	ahead.axis_value = -1.0
-	InputMap.add_action("test_ahead", 0.1)
-	InputMap.action_add_event("test_ahead", ahead)
-
-	var view := RuinView.new()
-	view.gpu = false
-	view.zoom = 2.0
-	view.position = Vector2(100, 50)
-	view.size = Vector2(1000, 600)
-	view.load_html("""<body style="margin: 0"><style>div { position: absolute; top: 0; width: 100px; height: 100px }</style>
-		<div id=stick touch-control=left-stick touch-dead-zone=0></div>
-		<style>:root:state(touch-away) #away { width: 7px }</style><i id=away style="display: block; height: 1px"></i>
-		<div id=jump style="left: 150px" touch-control="south right-trigger"></div>
-		<div id=area style="left: 300px" touch-control="look gestures"></div>""")
-	add_child(view)
-	var got := []
-	view.tapped.connect(func(id, at, count): got.append([id, at, count]))
-	view.pinched.connect(func(id, _pan, scale, _degrees): got.append([id, snappedf(scale, 0.01)]))
-	await frames(3)
-	var at := func(x: float, y: float) -> Vector2: return view.position + Vector2(x, y) * 2
-	finger(0, at.call(50, 50), true)
-	drag(0, at.call(50, 25))
-	finger(1, at.call(200, 50), true)
-	await frames()
-	check("the action is pressed", Input.is_action_pressed("test_jump"), true)
-	check("the action's strength, past its dead zone", snappedf(Input.get_action_strength("test_ahead"), 0.01), 0.44)
-	check("polled", [Input.get_joy_axis(0, JOY_AXIS_LEFT_Y), Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)], [-0.5, 1.0])
-	check("the stick on the page", view.get_element_at(Vector2(100, 100)), "stick")
-	finger(1, at.call(200, 50), false)
-	await frames()
-	check("one finger lifts", [Input.is_action_pressed("test_jump"), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)], [false, -0.5])
-	finger(0, at.call(50, 25), false)
-	await frames()
-	check("and the other", [Input.is_action_pressed("test_ahead"), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)], [false, 0.0])
-
-	finger(0, at.call(350, 50), true)
-	finger(0, at.call(350, 50), false)
-	await frames()
-	check("a tap", got, [["area", Vector2(700, 100), 1]])
-	got.clear()
-	finger(0, at.call(350, 50), true)
-	drag(0, at.call(360, 50))
-	await frames()
-	check("look", [view.take_look(), view.take_look()], [Vector2(20, 0), Vector2.ZERO])
-	finger(1, at.call(320, 50), true)
-	drag(1, at.call(310, 50))
-	await frames()
-	check("a pinch", got, [["area", 1.25]])
-	finger(1, at.call(310, 50), false)
-	finger(0, at.call(360, 50), false)
-	view.touch_device = 2
-	finger(0, at.call(200, 50), true)
-	await frames()
-	check("another device", [Input.is_joy_button_pressed(0, JOY_BUTTON_A), Input.is_joy_button_pressed(2, JOY_BUTTON_A)], [false, true])
-	view.touch_device = -1
-	await frames()
-	check("none", Input.is_joy_button_pressed(2, JOY_BUTTON_A), false)
-	finger(0, at.call(200, 50), false)
-	await frames()
-
-	# A real gamepad, though the game has it and the page isn't Godot's focus.
-	var away := func() -> bool: return view.get_element_rect("away").size.x == 14.0
-	view.release_focus()
-	check("the controls show", away.call(), false)
-	var pad := InputEventJoypadButton.new()
-	pad.button_index = JOY_BUTTON_B
-	pad.pressed = true
-	Input.parse_input_event(pad)
-	await frames(3)
-	check("put away for a gamepad", away.call(), true)
-	finger(0, at.call(50, 50), true)
-	finger(0, at.call(50, 50), false)
-	await frames(3)
-	check("a finger brings them back", away.call(), false)
-	view.queue_free()
-	await frames()

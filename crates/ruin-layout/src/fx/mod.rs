@@ -61,10 +61,6 @@ pub const SHADER_CORE: &str = include_str!("fx.wgsl");
 /// The bytes of one [`Instance`] in a vertex buffer.
 pub const INSTANCE_STRIDE: u64 = size_of::<Instance>() as u64;
 
-/// The most a color past white is brighter than what an [`Instance`]'s bytes hold, beyond once: past what the brightest
-/// color of `color()` takes, sRGB-encoded.
-pub const LIGHT: f32 = 7.0;
-
 /// What an instance draws.
 pub(crate) const SEGMENT: u32 = 0;
 pub(crate) const DISC: u32 = 1;
@@ -85,9 +81,7 @@ pub(crate) const DASHED: u32 = 1 << 15;
 
 /// One shape, as the shader takes it: 80 bytes.
 ///
-/// `u` is `[kind and flags, start color, end color, light]`, colors in straight-alpha RGBA8 (red in the low byte).
-/// `light` is 0 but in an [`Fx`] that keeps light: then it's how much brighter than its bytes say each color is, the
-/// start's in the low half and the end's in the high, 65535 being [`LIGHT`] times more.
+/// `u` is `[kind and flags, start color, end color, 0]`, colors in straight-alpha RGBA8 (red in the low byte).
 /// Then, by kind: a segment's `ab` is its two ends and `pn` the points before and after them on its polyline; a
 /// disc, ring, arc or pie's `ab.xy` is its center, `pn` its middle direction and the cosine and sine of half its
 /// sweep; a rectangle's `ab` is its center and half its size. `rg` is two radii (a segment's half widths at
@@ -312,14 +306,6 @@ fn pack(c: Color) -> u32 {
     byte(c.r) | (byte(c.g) << 8) | (byte(c.b) << 16) | (byte(c.a) << 24)
 }
 
-/// `c` packed, and how much brighter it is than that: what's left is its hue, as bright as it goes.
-#[cold]
-fn pack_light(c: Color) -> (u32, u32) {
-    let k = c.r.max(c.g).max(c.b).clamp(1.0, 1.0 + LIGHT);
-    let light = ((k - 1.0) / LIGHT * 65535.0 + 0.5) as u32;
-    (pack(Color::rgba(c.r / k, c.g / k, c.b / k, c.a)), light)
-}
-
 /// How far apart two points are. Not `hypot`, which guards against overflow (no worry at page coordinates) at
 /// many times the cost.
 fn dist(a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -334,8 +320,6 @@ pub struct Fx {
     instances: Vec<Instance>,
     points: Vec<[f32; 2]>,
     widths: Vec<f32>,
-    /// Whether colors past white are kept as they are.
-    light: bool,
     /// What the generators (lightning) build their shapes in, kept for the next frame's.
     pub(crate) scratch: lightning::Scratch,
 }
@@ -343,27 +327,6 @@ pub struct Fx {
 impl Fx {
     pub fn new() -> Fx {
         Fx::default()
-    }
-
-    /// Whether colors brighter than white are kept, for a shader that draws them (an HDR renderer's), rather than
-    /// clipped to it: off at first.
-    pub fn keep_light(&mut self, on: bool) {
-        self.light = on;
-    }
-
-    /// Whether any shape is brighter than white.
-    pub fn is_lit(&self) -> bool {
-        self.light && self.instances.iter().any(|i| i.u[3] != 0)
-    }
-
-    /// The words of an instance with `flags` and colors `a` and `b`.
-    #[inline]
-    fn words(&self, flags: u32, a: Color, b: Color) -> [u32; 4] {
-        if self.light && (a.is_past_white() || b.is_past_white()) {
-            let ((a, k), (b, l)) = (pack_light(a), pack_light(b));
-            return [flags, a, b, k | l << 16];
-        }
-        [flags, pack(a), pack(b), 0]
     }
 
     /// Takes every shape away, keeping the buffers.
@@ -465,7 +428,7 @@ impl Fx {
             } else {
                 0.0
             };
-            let color = self.words(0, stroke.color, stroke.color);
+            let color = pack(stroke.color);
             let [on, off] = stroke.dash_lengths();
             let phase = stroke.dash.map_or(0.0, |d| d.phase);
             let cap = stroke.cap.bits();
@@ -491,13 +454,13 @@ impl Fx {
                     f |= cap << CAP_END;
                 }
                 let t = |s: f32| if total > 0.0 { s / total } else { 0.0 };
-                let [_, c0, c1, light] = if gradient {
-                    self.words(0, stroke.color_at(t(along)), stroke.color_at(t(along + len)))
+                let (c0, c1) = if gradient {
+                    (pack(stroke.color_at(t(along))), pack(stroke.color_at(t(along + len))))
                 } else {
-                    color
+                    (color, color)
                 };
                 self.instances.push(Instance {
-                    u: [f, c0, c1, light],
+                    u: [f, c0, c1, 0],
                     ab: [a[0], a[1], b[0], b[1]],
                     pn: [prev[0], prev[1], next[0], next[1]],
                     rg: [
@@ -517,9 +480,13 @@ impl Fx {
 
     /// A filled disc.
     pub fn disc(&mut self, center: [f32; 2], radius: f32, fill: &Fill) {
-        let u = self.words(DISC | fill.flags(), fill.color, fill.edge_color.unwrap_or(fill.color));
         self.instances.push(Instance {
-            u,
+            u: [
+                DISC | fill.flags(),
+                pack(fill.color),
+                pack(fill.edge_color.unwrap_or(fill.color)),
+                0,
+            ],
             ab: [center[0], center[1], 0.0, 0.0],
             pn: [1.0, 0.0, -1.0, 0.0],
             rg: [radius.max(0.0), 0.0, fill.glow.radius, fill.glow.strength],
@@ -529,9 +496,8 @@ impl Fx {
 
     /// A circle's outline, the stroke centered on it. Its dashes and gradient aren't drawn.
     pub fn ring(&mut self, center: [f32; 2], radius: f32, stroke: &Stroke) {
-        let u = self.words(DISC | (stroke.flags() & ADD), stroke.color, stroke.color);
         self.instances.push(Instance {
-            u,
+            u: [DISC | (stroke.flags() & ADD), pack(stroke.color), pack(stroke.color), 0],
             ab: [center[0], center[1], 0.0, 0.0],
             pn: [1.0, 0.0, -1.0, 0.0],
             rg: [
@@ -559,9 +525,8 @@ impl Fx {
         }
         let mid = start + sweep / 2.0;
         let half = sweep / 2.0;
-        let u = self.words(ARC | (stroke.flags() & ADD), c0, c1);
         self.instances.push(Instance {
-            u,
+            u: [ARC | (stroke.flags() & ADD), pack(c0), pack(c1), 0],
             ab: [center[0], center[1], 0.0, 0.0],
             pn: [mid.cos(), mid.sin(), half.cos(), half.sin()],
             rg: [
@@ -586,9 +551,13 @@ impl Fx {
         }
         let mid = start + sweep / 2.0;
         let half = sweep / 2.0;
-        let u = self.words(PIE | fill.flags(), fill.color, fill.edge_color.unwrap_or(fill.color));
         self.instances.push(Instance {
-            u,
+            u: [
+                PIE | fill.flags(),
+                pack(fill.color),
+                pack(fill.edge_color.unwrap_or(fill.color)),
+                0,
+            ],
             ab: [center[0], center[1], 0.0, 0.0],
             pn: [mid.cos(), mid.sin(), half.cos(), half.sin()],
             rg: [radius.max(0.0), 0.0, fill.glow.radius, fill.glow.strength],
@@ -641,9 +610,8 @@ impl Fx {
     ) {
         let half = [size[0].max(0.0) / 2.0, size[1].max(0.0) / 2.0];
         let radius = radius.clamp(0.0, half[0].min(half[1]));
-        let u = self.words(RECT | flags, color, color);
         self.instances.push(Instance {
-            u,
+            u: [RECT | flags, pack(color), pack(color), 0],
             ab: [origin[0] + half[0], origin[1] + half[1], half[0], half[1]],
             pn: [0.0; 4],
             rg: [radius, half_stroke, glow.radius, glow.strength],

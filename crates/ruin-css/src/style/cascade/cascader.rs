@@ -2,9 +2,8 @@
 
 use super::rollback::Scope;
 use super::*;
-use crate::dom::{BACKDROP, LETTER};
 use crate::style::layers::Placement;
-use crate::style::{InlineStyle, only_colors_differ};
+use crate::style::only_colors_differ;
 
 /// Matches and cascades one element at a time.
 pub(crate) struct Cascader<'a> {
@@ -22,8 +21,6 @@ pub(crate) struct Cascader<'a> {
     /// A field's caret's tag, `ruin-caret`: its `currentColor` is its field's `caret-color`.
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
-    /// Tables' attributes, in a document with any.
-    table_hints: Option<Arc<crate::style::table_hints::Names>>,
     /// What formulas' elements start from, in a document with any.
     math: Option<Arc<crate::style::math::Names>>,
     /// Its lists: `svg_tags`, the svg elements, whose presentation attributes are declarations (see
@@ -71,25 +68,22 @@ impl<'a> Cascader<'a> {
                     replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
                     caret: atoms.get("ruin-caret"),
                     list_hints,
-                    table_hints: crate::style::table_hints::Names::new(atoms).map(Arc::new),
                     math: crate::style::math::Names::new(atoms).map(Arc::new),
                     len: atoms.len(),
                 }
             }
         };
-        let (ma, style_attr, replaced, caret, list_hints, table_hints, math) = (
+        let (ma, style_attr, replaced, caret, list_hints, math) = (
             MatchAtoms::with(known.forms.clone()),
             known.style,
             known.replaced,
             known.caret,
             known.list_hints,
-            known.table_hints.clone(),
             known.math.clone(),
         );
         scratch.known = Some(known);
         scratch.fixing = None;
         scratch.siblings.clear();
-        scratch.scopes.clear();
         let environment = index.media.environment();
         // Resolved `env()`s are of the variables they were resolved with, and `AccentColor`s of the accent.
         if scratch.vars.len() > SCRATCH_VARS
@@ -123,7 +117,6 @@ impl<'a> Cascader<'a> {
             replaced,
             caret,
             list_hints,
-            table_hints,
             math,
             scratch,
             fonts,
@@ -198,17 +191,6 @@ impl<'a> Cascader<'a> {
                     styles.transition_from.push((node, from));
                 }
             }
-            // What wasn't drawn before starts from its `@starting-style`.
-            let enters = if self.index.starting.is_empty() || hidden {
-                [false; 3]
-            } else {
-                let new = match styled {
-                    Styled::Fresh(_) => self.scratch.fresh.as_ref().expect("a fresh style"),
-                    Styled::Shared(id) => styles.style(id),
-                };
-                let was = old.map(|o| styles.style(o)).filter(|o| o.display != Display::None);
-                enters(was, new)
-            };
             // Children inherit from this element, so they're restyled when it changed; a subtree that was hidden
             // has no styles yet and is styled whole.
             let was_hidden = old.is_none_or(|o| styles.style(o).display == Display::None);
@@ -237,9 +219,6 @@ impl<'a> Cascader<'a> {
             styles.set(node, Some(new));
             if styles.style(new).generated.is_some() {
                 styles.generated.push(node);
-            }
-            if enters != [false; 3] {
-                self.starting(node, parent, enters, styles, diags);
             }
             if let Some(changes) = changes.as_deref_mut() {
                 if !same {
@@ -282,9 +261,6 @@ impl<'a> Cascader<'a> {
         let epoch = (self.index.generation, [w.to_bits(), h.to_bits()]);
         if self.scratch.epoch != epoch {
             self.let_go(styles, |_, _| true);
-            if std::mem::take(&mut self.scratch.called) {
-                self.scratch.vars.clear();
-            }
             self.scratch.epoch = epoch;
         }
     }
@@ -382,79 +358,21 @@ impl<'a> Cascader<'a> {
         self.styled(node, parent, own, set, copied, styles, diags)
     }
 
-    /// Adds what `node`, just styled and not drawn before, starts from, if a rule in `@starting-style` matches it:
-    /// its style with those rules too, for the element itself and its `::before` and `::after` as `enters` says.
-    fn starting(
-        &mut self,
-        node: NodeId,
-        parent: StyleId,
-        enters: [bool; 3],
-        styles: &mut Styles,
-        diags: &mut Vec<Diagnostic>,
-    ) {
-        let own = self.match_starting(node);
-        let sheets = self.sheets;
-        let starts = |&(s, r): &(u32, u32)| sheets[s as usize].rules[(r & RULE_BITS) as usize].starting;
-        if !self.scratch.matched.iter().any(starts) {
-            return;
-        }
-        let styled = self.styled(node, parent, own, NO_SET, true, styles, diags);
-        let style = match styled {
-            Styled::Fresh(_) => self.scratch.fresh.as_ref().expect("a fresh style"),
-            Styled::Shared(id) => styles.style(id),
-        };
-        let values = crate::style::transition::AnimatedValues::of;
-        let whole = enters[0].then(|| values(style));
-        let generated = [0, 1].map(|which| {
-            let g = style.generated.as_deref().filter(|_| enters[which + 1])?;
-            let pseudo = if which == 0 { &g.before } else { &g.after };
-            pseudo.as_ref().map(values)
-        });
-        if let Styled::Fresh(Some(slot)) = styled {
-            let style = self.scratch.fresh.take().expect("a fresh style");
-            self.scratch.shared[slot].style = Some(styles.add(style));
-        }
-        styles.transition_from.extend(whole.map(|v| (node, v)));
-        for (which, v) in generated.into_iter().enumerate() {
-            styles.generated_from.extend(v.map(|v| (node, which, v)));
-        }
-    }
-
-    /// Whether HTML attributes of `node`, `element`, are declarations: a list's, or a table's or its cell's.
-    fn hinted(&self, node: NodeId, element: &crate::dom::Element) -> bool {
-        self.list_hints.applies(element)
-            || self
-                .table_hints
-                .as_ref()
-                .is_some_and(|t| t.applies(self.tree, node, element))
-    }
-
     /// Whether an element has declarations of its own (see [`Matched::own`]).
-    pub(crate) fn own_declarations(&self, node: NodeId, element: &crate::dom::Element) -> bool {
+    pub(crate) fn own_declarations(&self, element: &crate::dom::Element) -> bool {
         let s = &self.scratch;
         (!s.svg_tags.is_empty() && s.svg_tags.contains(&element.tag))
             || element.attr(self.style_attr).is_some()
-            || self.tree.inline_style(node).is_some()
-            || self.hinted(node, element)
+            || self.list_hints.applies(element)
             || element.namespace == Namespace::MathMl
     }
 
     /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
     /// whether it has declarations of its own.
     pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
-        self.match_with(node, false)
-    }
-
-    /// [`Cascader::match_rules`] with the rules in `@starting-style` too. They aren't kept for a restyle: they're
-    /// not what the element's style is made of.
-    fn match_starting(&mut self, node: NodeId) -> bool {
-        self.match_with(node, true)
-    }
-
-    fn match_with(&mut self, node: NodeId, starting: bool) -> bool {
         let (tree, sheets, index) = (self.tree, self.sheets, self.index);
         let element = tree.element(node).expect("an element");
-        let own = self.own_declarations(node, element);
+        let own = self.own_declarations(element);
         let s = &mut self.scratch;
         s.candidates.clear();
         if let Some(id) = element.id
@@ -471,70 +389,22 @@ impl<'a> Cascader<'a> {
             s.candidates.extend_from_slice(v);
         }
         s.candidates.extend_from_slice(&index.universal);
-        if starting {
-            s.candidates.extend_from_slice(&index.starting);
-        }
         s.candidates.sort_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
 
         s.matched.clear();
-        s.nearness.clear();
-        let mut scoped = false;
         let mut last_rule = None;
-        // How many steps up the root is of the nearest scope the selector matches in, or `MAX` outside any.
-        macro_rules! nearness {
-            ($sel:expr, $scope:expr, $e:expr) => {
-                match $scope {
-                    None => matches_indexed($sel, tree, node, &self.ma, [$e.sheet, $e.rule, $e.selector])
-                        .then_some(u32::MAX),
-                    Some(scope) => s
-                        .scopes
-                        .roots(sheets, $e.sheet, scope, tree, node, &self.ma)
-                        .iter()
-                        .rev()
-                        .find(|&&(root, _)| matches_scoped($sel, tree, node, &self.ma, root))
-                        .map(|&(_, up)| up),
-                }
-            };
-        }
         for e in &s.candidates {
             let sheet = &sheets[e.sheet as usize];
             let rule = &sheet.rules[e.rule as usize];
             let sel: &Selector = &rule.selectors[e.selector as usize];
-            let (container, scope) = (rule.container, rule.scope);
+            let container = rule.container;
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
-            if sel.element.has_state() {
-                let nearness = nearness!(sel, scope, e);
-                if let Some(nearness) = nearness
-                    && container.is_none_or(|group| {
-                        let (containers, truths) = (&sheet.containers, &mut s.truths);
-                        crate::style::container::holds(containers, group, tree, node, true, &index.containers, truths)
-                    })
-                {
-                    scoped |= scope.is_some();
-                    #[cfg(feature = "inspect")]
-                    let trace = self.trace.as_mut();
-                    parts_matched(
-                        sel,
-                        tree,
-                        node,
-                        (e.sheet, e.rule),
-                        &mut s.matched,
-                        #[cfg(feature = "inspect")]
-                        trace,
-                    );
-                    let near = ((e.key.0, e.key.1), std::cmp::Reverse(nearness));
-                    s.nearness.resize(s.matched.len(), near);
-                }
-                continue;
-            }
-            let kind = index.kind(sel.element);
-            let rule = e.rule | kind << KIND_SHIFT;
+            let rule = e.rule | (sel.element as u32) << KIND_SHIFT;
             let duplicate = last_rule == Some((e.sheet, rule));
-            // In a scope, the later one may be nearer.
-            if duplicate && scope.is_none() {
+            if duplicate {
                 #[cfg(feature = "inspect")]
                 if self.trace.is_none() {
                     continue;
@@ -542,8 +412,7 @@ impl<'a> Cascader<'a> {
                 #[cfg(not(feature = "inspect"))]
                 continue;
             }
-            let nearness = nearness!(sel, scope, e);
-            if let Some(nearness) = nearness
+            if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
                 && container.is_none_or(|group| {
                     let own = sel.element != PseudoElement::None;
                     crate::style::container::holds(
@@ -559,48 +428,13 @@ impl<'a> Cascader<'a> {
             {
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = self.trace.as_mut() {
-                    trace.matched(e.sheet, e.rule, kind, sel.specificity);
+                    trace.matched(e.sheet, e.rule, sel.element as u32, sel.specificity);
                 }
                 last_rule = Some((e.sheet, rule));
                 if !duplicate {
                     s.matched.push((e.sheet, rule));
-                    s.nearness.push(((e.key.0, e.key.1), std::cmp::Reverse(nearness)));
-                    scoped |= scope.is_some();
-                } else if let Some(last) = s.nearness.last_mut() {
-                    *last = (*last).max(((e.key.0, e.key.1), std::cmp::Reverse(nearness)));
                 }
             }
-        }
-        // Of two rules of the same specificity, that of the nearer scope wins, then the later one.
-        if scoped && !s.nearness.is_sorted() {
-            let mut order: Vec<usize> = (0..s.matched.len()).collect();
-            order.sort_by_key(|&i| s.nearness[i]);
-            s.matched = order.iter().map(|&i| s.matched[i]).collect();
-        }
-        // One with a scroll button or marker of an author's has the user agent's rules for them, before those.
-        if s.matched
-            .iter()
-            .any(|&(_, r)| SCROLL_PARTS.contains(&(r >> KIND_SHIFT)))
-        {
-            let own = s.matched.len();
-            for e in &index.parts {
-                let sel = &sheets[e.sheet as usize].rules[e.rule as usize].selectors[e.selector as usize];
-                #[cfg(feature = "inspect")]
-                let trace = self.trace.as_mut();
-                parts_matched(
-                    sel,
-                    tree,
-                    node,
-                    (e.sheet, e.rule),
-                    &mut s.matched,
-                    #[cfg(feature = "inspect")]
-                    trace,
-                );
-            }
-            s.matched.rotate_left(own);
-        }
-        if starting {
-            return own;
         }
         // Kept for the next restyle, as one of the sets elements have.
         let set = match s.matched_ids.get(&s.matched[..]) {
@@ -637,7 +471,6 @@ impl<'a> Cascader<'a> {
     ) -> Styled {
         let (tree, sheets) = (self.tree, self.sheets);
         let element = if own { tree.element(node) } else { None };
-        let hinted = element.is_some_and(|e| self.hinted(node, e));
         let s = &mut self.scratch;
         // What else the style comes from: inline declarations, and an svg element's presentation attributes.
         let svg = element.is_some_and(|e| !s.svg_tags.is_empty() && s.svg_tags.contains(&e.tag));
@@ -651,13 +484,12 @@ impl<'a> Cascader<'a> {
         // An element's own declarations from a `style` attribute alone are part of what a shared style is found
         // by; an svg element's presentation attributes aren't, so it never shares.
         let inline = match element {
-            Some(e) if !svg && e.namespace != Namespace::MathMl && !hinted => {
+            Some(e) if !svg && e.namespace != Namespace::MathMl && !self.list_hints.applies(e) => {
                 Some(e.attr(self.style_attr).map_or("", |a| &*a.value))
             }
             Some(_) => None,
             None => Some(""),
         };
-        let block = element.and_then(|_| tree.inline_style(node));
         // The size container units are of: what's in a query container reads its size.
         let cq = crate::style::container::units(
             &self.index.containers,
@@ -669,14 +501,12 @@ impl<'a> Cascader<'a> {
         let generated_of = |owner: NodeId, kind: u32| -> Option<NodeId> {
             let g = tree.generated(owner);
             match kind {
-                k if k == PseudoElement::Before.code() => g[0],
-                k if k == PseudoElement::After.code() => g[1],
-                k if k == PseudoElement::Marker.code() => g[2],
-                k if k == PseudoElement::FirstLetter.code() => g[LETTER],
-                k if k == PseudoElement::Backdrop.code() => g[BACKDROP],
-                k if k == PseudoElement::BeforeMarker.code() => g[0].and_then(|b| tree.generated(b)[2]),
-                k if k == PseudoElement::AfterMarker.code() => g[1].and_then(|a| tree.generated(a)[2]),
-                k => part_box(tree, owner, k),
+                k if k == PseudoElement::Before as u32 => g[0],
+                k if k == PseudoElement::After as u32 => g[1],
+                k if k == PseudoElement::Marker as u32 => g[2],
+                k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
+                k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
+                _ => None,
             }
         };
         let sampled = !styles.custom_samples.is_empty()
@@ -684,14 +514,8 @@ impl<'a> Cascader<'a> {
                 || tree.generated(node).iter().flatten().any(|&g| {
                     styles.custom_samples.contains_key(&g)
                         || tree.generated(g)[2].is_some_and(|m| styles.custom_samples.contains_key(&m))
-                })
-                || SCROLL_PARTS
-                    .into_iter()
-                    .any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
-        // One over the page has a place there of its own.
-        let raised = tree.top_layer_place(node);
-        let opens = raised.is_some() || tree.is_opener(node);
-        let mut slot = if s.no_share || sampled || opens {
+                }));
+        let slot = if s.no_share || sampled {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -704,9 +528,6 @@ impl<'a> Cascader<'a> {
             // Most elements have no `style` attribute: they hash as they did before there was one to hash.
             if !inline.is_empty() {
                 inline.hash(&mut h);
-            }
-            if let Some(block) = block {
-                block.address().hash(&mut h);
             }
             parent.0.hash(&mut h);
             let root = (styles.root.font_size.to_bits(), styles.root.line_height.to_bits());
@@ -735,14 +556,8 @@ impl<'a> Cascader<'a> {
                     && (set != NO_SET || e.matched == s.matched)
                     && e.inline.len() == inline.len()
                     && (inline.is_empty() || e.inline == inline)
-                    && e.block.as_ref().map(InlineStyle::address) == block.map(InlineStyle::address)
             });
-            // One on its way out has a style of the time, as one with samples does.
-            let leaves = |id: &StyleId| {
-                let was = styles.id(node).filter(|_| styles.leaving);
-                was.is_some_and(|was| styles.style(*id).leaves_from(styles.style(was)))
-            };
-            if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(leaves)) {
+            if let Some(e) = found {
                 e.used = s.shared_clock;
                 if e.viewport_dependent {
                     styles.viewport_dependent = true;
@@ -768,7 +583,6 @@ impl<'a> Cascader<'a> {
             }
             e.inline.clear();
             e.inline.push_str(inline);
-            e.block = block.cloned();
             let gone = [e.parent.replace(parent), e.style.take()];
             styles.retain(parent);
             for id in gone.into_iter().flatten() {
@@ -782,7 +596,6 @@ impl<'a> Cascader<'a> {
             s.matched.clear();
             s.matched.extend_from_slice(&s.matched_sets[set as usize]);
         }
-        let was = styles.id(node).filter(|_| styles.leaving);
         // The parent's style is read while the rest of the store is written.
         let Styles {
             slab,
@@ -808,13 +621,15 @@ impl<'a> Cascader<'a> {
             seen,
             viewport_dependent: false,
             reads_environment: false,
-            own: false,
-            called: false,
-            media: false,
             reported: false,
-            siblings: crate::style::calc::tree::Siblings::new(tree, node, &mut memo),
+            siblings: crate::style::calc::tree::Siblings {
+                tree,
+                node,
+                memo: &mut memo,
+                found: None,
+                asked: false,
+            },
         };
-        ctx.siblings.pseudo(0);
         let source = tree.node(node).source.unwrap_or(self.source);
         let mut inline_decls = std::mem::take(&mut self.scratch.inline);
         inline_decls.clear();
@@ -830,11 +645,6 @@ impl<'a> Cascader<'a> {
             );
             found.into_iter().for_each(|d| ctx.report(d));
         }
-        *container_units |= block.is_some_and(InlineStyle::container_units);
-        for d in block.map_or(&[][..], InlineStyle::refused) {
-            // Where the value is in the program isn't known: the element's page has it, as a changed attribute's.
-            ctx.report(Diagnostic { source, ..d.clone() });
-        }
         let Scratch {
             matched,
             presentation,
@@ -843,17 +653,16 @@ impl<'a> Cascader<'a> {
             customs,
             custom,
             fixing,
-            called,
             ..
         } = &mut self.scratch;
         let matched = &*matched;
         // The declarations of the rules for the element (kind 0) or for one of its pseudo-elements.
         let layers = &self.index.layers;
         let containers = &self.index.containers;
-        let decls_in = |kinds: [u32; 2]| {
+        let decls_of = |kind: u32| {
             matched
                 .iter()
-                .filter(move |&&(_, r)| kinds.contains(&(r >> KIND_SHIFT)))
+                .filter(move |&&(_, r)| r >> KIND_SHIFT == kind)
                 .flat_map(|&(s, r)| {
                     let sheet = &sheets[s as usize];
                     let rule = &sheet.rules[(r & RULE_BITS) as usize];
@@ -864,15 +673,11 @@ impl<'a> Cascader<'a> {
                     rule.declarations.iter().map(move |d| (sheet.source, d, true, scope))
                 })
         };
-        let decls_of = |kind: u32| decls_in([kind; 2]);
         // SVG presentation attributes are author declarations with lower precedence than author rules.
         // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
         let mut presentation_decls = Vec::new();
         if let Some(e) = element {
             self.list_hints.append(e, &mut presentation_decls);
-            if let Some(tables) = &self.table_hints {
-                tables.append(tree, node, e, &mut presentation_decls);
-            }
             if let Some(math) = &self.math {
                 math.append(tree, node, e, &mut presentation_decls);
             }
@@ -905,8 +710,7 @@ impl<'a> Cascader<'a> {
                     )
                 }))
                 .chain(decls_of(0).filter(|d| d.3.origin == Origin::Author))
-                // The `style` attribute's come last, and so win.
-                .chain(block.map_or(&[][..], InlineStyle::declarations).iter().chain(&inline_decls).map(|d| {
+                .chain(inline_decls.iter().map(|d| {
                     (
                         source,
                         d,
@@ -929,10 +733,6 @@ impl<'a> Cascader<'a> {
         if in_svg_parent {
             style.transform_origin = (crate::style::values::Length::ZERO, crate::style::values::Length::ZERO);
         }
-        #[cfg(feature = "inspect")]
-        if let (Some(trace), Some(block)) = (&mut self.trace, block) {
-            trace.set(block);
-        }
         let mut work = Work {
             #[cfg(feature = "inspect")]
             trace: self.trace.as_mut(),
@@ -942,8 +742,6 @@ impl<'a> Cascader<'a> {
             customs,
             custom,
             registry: &self.index.properties,
-            functions: &self.index.functions,
-            called,
             samples: samples_of(Some(node)),
             fixing,
             environment: &self.environment,
@@ -951,29 +749,6 @@ impl<'a> Cascader<'a> {
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
-        // What opened a popover or a dialog is its anchor, when its style names none.
-        if opens {
-            use crate::style::anchor::AnchorName;
-            if tree.is_opener(node) {
-                style.set_anchoring(|a| {
-                    let names = a.names.iter().copied();
-                    a.names = names.chain([AnchorName::opener(node.index())]).collect();
-                });
-            }
-            if let Some(by) = tree.opener(node)
-                && style.position_anchor().is_none()
-                && style.placed_by_anchor()
-            {
-                style.set_anchoring(|a| a.default = Some(AnchorName::opener(by.index())));
-            }
-        }
-        if let Some(was) = was {
-            let was = &slab[was.0 as usize];
-            if style.leaves_from(was) {
-                style.stay_as(was);
-                slot = None;
-            }
-        }
         if let Some(tried) = crate::style::anchor::tried_styles(
             &style,
             parent_style,
@@ -985,35 +760,20 @@ impl<'a> Cascader<'a> {
             style.set_anchoring(|a| a.tried = Some(tried));
         }
         self.index.counter_styles.compute(&mut style);
-        self.index.font_values.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
-        style.finish_overlay(raised);
-        let buttons = PseudoElement::ScrollButtonUp.code()..=PseudoElement::ScrollButtonBlockEnd.code();
-        style.hold_overflow(
-            matched
-                .iter()
-                .any(|&(s, r)| buttons.contains(&(r >> KIND_SHIFT)) && sheets[s as usize].origin != Origin::UserAgent),
-        );
         // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
         style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
         // and are displayed.
-        let marker_group = style.snap().markers != crate::style::computed::MarkerGroup::None && style.is_scroller();
-        if style.display.is_list_item() || marker_group || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
-            let mut generate = |kinds: [u32; 2], parent: &ComputedStyle, role: Role| {
-                let (kind, marker) = (kinds[0], role == Role::Marker);
-                let element = PseudoElement::of_code(kind, &[]);
-                if role == Role::Box && !matched.iter().any(|&(_, r)| kinds.contains(&(r >> KIND_SHIFT))) {
+        if style.display.is_list_item() || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
+            let mut generate = |kind: u32, parent: &ComputedStyle, marker: bool| {
+                if !marker && !matched.iter().any(|&(_, r)| r >> KIND_SHIFT == kind) {
                     return None;
                 }
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
                 // cascading it for each was a second cascade per element.
                 if marker && !parent.display.is_list_item() {
-                    return None;
-                }
-                // Only what's over the page has a backdrop.
-                if kind == PseudoElement::Backdrop.code() && !parent.overlay.is_on() {
                     return None;
                 }
                 let mut pseudo = ComputedStyle::inherit(parent);
@@ -1023,11 +783,10 @@ impl<'a> Cascader<'a> {
                     trace.kind = kind;
                 }
                 work.samples = samples_of(generated_of(node, kind));
-                work.ctx.siblings.pseudo(kind);
                 cascade_into(
                     &mut pseudo,
                     parent,
-                    || decls_in(kinds).filter(move |d| element.takes(d.1.decl.longhand_name()).is_ok()),
+                    || decls_of(kind),
                     style_root,
                     self.viewport,
                     &mut work,
@@ -1051,123 +810,33 @@ impl<'a> Cascader<'a> {
                     });
                 }
                 self.index.counter_styles.compute(&mut pseudo);
-                self.index.font_values.compute(&mut pseudo);
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
-                // A group scrolls to its current marker.
-                pseudo.hold_overflow(role == Role::Group);
                 pseudo.set_layout_item_of(parent);
-                // A backdrop needs no content, and is fixed under what it's for.
-                if kind == PseudoElement::Backdrop.code() {
-                    pseudo.content = Content::Parts([].into());
-                    pseudo.overlay = parent.overlay.backdrop();
-                    pseudo.finish_overlay(None);
-                }
-                if role == Role::Group {
-                    // It's only as big as it says, so markers never move the page about (`contain: size !important`
-                    // of the user agent's), and has nothing of its own in it.
-                    (pseudo.contain.inline_size, pseudo.contain.block_size) = (true, true);
-                    pseudo.content = Content::Parts(Arc::from([]));
-                    if pseudo.display == Display::Inline {
-                        pseudo.display = Display::Block;
-                    }
-                }
-                (matches!(element, PseudoElement::FirstLetter | PseudoElement::FirstLine)
-                    || (matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
-                        && pseudo.display != Display::None)
+                ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
+                    && pseudo.display != Display::None)
                     .then_some(pseudo)
             };
-            let mut before = generate([PseudoElement::Before.code(); 2], &style, Role::Box);
-            let mut after = generate([PseudoElement::After.code(); 2], &style, Role::Box);
-            let marker = generate([PseudoElement::Marker.code(); 2], &style, Role::Marker);
-            let backdrop = generate([PseudoElement::Backdrop.code(); 2], &style, Role::Box);
+            let mut before = generate(PseudoElement::Before as u32, &style, false);
+            let mut after = generate(PseudoElement::After as u32, &style, false);
+            let marker = generate(PseudoElement::Marker as u32, &style, true);
             for (pseudo, kind) in [
                 (&mut before, PseudoElement::BeforeMarker),
                 (&mut after, PseudoElement::AfterMarker),
             ] {
                 if let Some(pseudo) = pseudo
-                    && let Some(marker) = generate([kind.code(); 2], pseudo, Role::Marker)
+                    && let Some(marker) = generate(kind as u32, pseudo, true)
                 {
                     pseudo.generated = Some(Arc::new(Generated {
                         before: None,
                         after: None,
                         marker: Some(marker),
-                        first_letter: None,
-                        first_line: None,
-                        backdrop: None,
-                        scroll: None,
                     }));
                 }
             }
-            let block = style.display.lays_out_text() && !style.display.is_inline();
-            let mut of_text = |e: PseudoElement| block.then(|| generate([e.code(); 2], &style, Role::Box)).flatten();
-            let first_letter = of_text(PseudoElement::FirstLetter);
-            let first_line = of_text(PseudoElement::FirstLine);
-            if before.is_some()
-                || after.is_some()
-                || marker.is_some()
-                || first_letter.is_some()
-                || first_line.is_some()
-                || backdrop.is_some()
-            {
-                style.generated = Some(Arc::new(Generated {
-                    before,
-                    after,
-                    marker,
-                    first_letter,
-                    first_line,
-                    backdrop,
-                    scroll: None,
-                }));
+            if before.is_some() || after.is_some() || marker.is_some() {
+                style.generated = Some(Arc::new(Generated { before, after, marker }));
             }
-            // A scroll container's buttons and marker group, and an element's marker in one, inherit from the
-            // element too, though they're beside it.
-            let part = |kind: u32| {
-                matched
-                    .iter()
-                    .any(|&(s, r)| r >> KIND_SHIFT == kind && sheets[s as usize].origin != Origin::UserAgent)
-            };
-            if SCROLL_PARTS.into_iter().any(part) || marker_group {
-                let mut parts = crate::style::computed::ScrollParts::default();
-                if style.is_scroller() && style.display != Display::None {
-                    let sides = crate::style::computed::scroll_sides(&style);
-                    for (slot, side) in sides.into_iter().enumerate() {
-                        let logical = PseudoElement::scroll_button(slot).code();
-                        let physical = PseudoElement::ScrollButtonUp.code() + side as u32;
-                        if part(logical) || part(physical) {
-                            parts.buttons[slot] = generate([logical, physical], &style, Role::Box);
-                        }
-                    }
-                    if marker_group {
-                        let kind = PseudoElement::ScrollMarkerGroup.code();
-                        parts.group = generate([kind; 2], &style, Role::Group);
-                    }
-                }
-                let kind = PseudoElement::ScrollMarker.code();
-                if part(kind) {
-                    parts.marker = generate([kind; 2], &style, Role::Box);
-                }
-                if parts != crate::style::computed::ScrollParts::default() {
-                    let mut g = style.generated.as_deref().cloned().unwrap_or_default();
-                    g.scroll = Some(Box::new(parts));
-                    style.generated = Some(Arc::new(g));
-                }
-            }
-        }
-        if matched
-            .iter()
-            .any(|&(_, r)| r >> KIND_SHIFT >= PseudoElement::Selection.code())
-        {
-            work.samples = None;
-            highlights::cascade(
-                &mut style,
-                matched,
-                &self.index.highlight_names,
-                decls_of,
-                style_root,
-                self.viewport,
-                &mut work,
-            );
         }
         // Svg text doesn't draw decoration lines: one an svg element declares is reported.
         let none = DecorationLines::default();
@@ -1236,7 +905,7 @@ impl<'a> Cascader<'a> {
         // A style whose inline declarations had something to report isn't shared, so that another element with the
         // same `style` attribute is reported where its own declarations are. (The slot, never filled, is found by
         // nothing.)
-        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.random);
+        let slot = slot.filter(|_| !(own && ctx.reported));
         let place = ctx.siblings.found;
         *tree_counting |= place.is_some();
         if let Some(slot) = slot {
@@ -1254,72 +923,12 @@ impl<'a> Cascader<'a> {
     }
 }
 
-/// What a generated box is, for how its style is made.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Role {
-    /// One made when it has content: `::before`, `::scroll-button()`.
-    Box,
-    /// A list item's `::marker`.
-    Marker,
-    /// A scroll container's `::scroll-marker-group`, made whatever its content.
-    Group,
-}
-
-/// Adds rule `(sheet, rule)` to `matched` for each scroll button or marker of `node` whose state meets selector
-/// `sel`, which matched the element.
-fn parts_matched(
-    sel: &Selector,
-    tree: &Tree,
-    node: NodeId,
-    (sheet, rule): (u32, u32),
-    matched: &mut Vec<(u32, u32)>,
-    #[cfg(feature = "inspect")] mut trace: Option<&mut inspect::Trace>,
-) {
-    for &kind in sel.element.kinds() {
-        let entry = (sheet, rule | kind << KIND_SHIFT);
-        if matched.contains(&entry) {
-            continue;
-        }
-        if !sel.part.is_empty() {
-            let part = part_box(tree, node, kind);
-            if !sel.part.iter().all(|t| t.holds(tree, part)) {
-                continue;
-            }
-        }
-        #[cfg(feature = "inspect")]
-        if let Some(trace) = trace.as_mut() {
-            trace.matched(sheet, rule, kind, sel.specificity);
-        }
-        matched.push(entry);
-    }
-}
-
-/// Whether an element, and its `::before` and `::after`, are drawn now with transitions and weren't before: `was` is
-/// its style if it was drawn.
-fn enters(was: Option<&ComputedStyle>, now: &ComputedStyle) -> [bool; 3] {
-    let some = |s: &ComputedStyle| s.transitions.as_ref().is_some_and(|t| !t.property.is_empty());
-    let pseudo = |s: &'_ ComputedStyle, which: usize| -> Option<bool> {
-        let g = s.generated.as_deref()?;
-        let p = if which == 0 { &g.before } else { &g.after };
-        p.as_ref().map(some)
-    };
-    let of = |which| pseudo(now, which) == Some(true) && was.is_none_or(|w| pseudo(w, which).is_none());
-    [was.is_none() && some(now), of(0), of(1)]
-}
-
 pub(crate) struct Ctx<'a> {
     pub(crate) diags: &'a mut Vec<Diagnostic>,
     pub(crate) seen: &'a mut FastSet<(SourceId, u32, &'static str)>,
     pub(crate) viewport_dependent: bool,
     /// Whether a value read `env()` or `light-dark()`, so the host changing either restyles.
     pub(crate) reads_environment: bool,
-    /// Whether a value was worked out with the element's parent (`inherit()`) or its font size, so that it's not
-    /// that of another element with the same custom properties.
-    pub(crate) own: bool,
-    /// Whether one was worked out with an `if()`, an `inherit()` or an `@function`.
-    pub(crate) called: bool,
-    /// Whether an `if()` asked a media query.
-    pub(crate) media: bool,
     /// Whether anything was reported, seen before or not.
     pub(crate) reported: bool,
     /// Where the element is among its siblings, for `sibling-index()` and `sibling-count()`.
@@ -1327,13 +936,6 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    /// An `if()` in a `style` attribute asked a media query. Those in sheets are kept with their `@media` groups, whose
-    /// answers changing restyles the page; this one's element is restyled when the viewport or the scheme changes.
-    pub(crate) fn asks_inline(&mut self) {
-        self.viewport_dependent = true;
-        self.reads_environment = true;
-    }
-
     pub(crate) fn report(&mut self, d: Diagnostic) {
         self.reported = true;
         if self.seen.insert((d.source, d.span.start, d.code)) {
@@ -1375,10 +977,6 @@ pub(crate) struct Work<'a, 'c, 'f> {
     pub(crate) custom: &'a mut Vec<(Arc<str>, Arc<str>)>,
     /// The registered custom properties.
     pub(crate) registry: &'a crate::style::property::Registry,
-    /// The `@function`s in effect.
-    pub(crate) functions: &'a crate::style::function::Functions,
-    /// See [`Scratch`].
-    pub(crate) called: &'a mut bool,
     /// The values of the element's running transitions and animations of custom properties, taken by its
     /// cascade.
     pub(crate) samples: Option<&'a [crate::style::property::Sample]>,

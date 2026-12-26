@@ -19,17 +19,281 @@ pub enum Status {
     Planned(&'static str),
 }
 
+pub struct ElementSpec {
+    pub name: &'static str,
+    pub meaning: &'static str,
+    pub status: Status,
+}
+
+const fn el(name: &'static str, meaning: &'static str) -> ElementSpec {
+    ElementSpec {
+        name,
+        meaning,
+        status: Status::Supported,
+    }
+}
+
+const fn planned(name: &'static str, meaning: &'static str, milestone: &'static str) -> ElementSpec {
+    ElementSpec {
+        name,
+        meaning,
+        status: Status::Planned(milestone),
+    }
+}
+
+/// Every element Ruin knows.
+pub const ELEMENTS: &[ElementSpec] = &[
+    el("html", "Document element"),
+    el("head", "Metadata; not rendered"),
+    el("body", "The page's content"),
+    el("title", "Document title; not rendered"),
+    el("meta", "Metadata; ignored"),
+    el("link", "`rel=\"stylesheet\" href=\"...\"` loads a style sheet"),
+    el("style", "An embedded style sheet"),
+    el("div", "Block container"),
+    el("section", "Block container"),
+    el("header", "Block container"),
+    el("footer", "Block container"),
+    el("nav", "Block container"),
+    el("main", "Block container"),
+    el("aside", "Block container"),
+    el("article", "Block container"),
+    el("form", "Block container"),
+    el("address", "Block container, italic"),
+    el("blockquote", "Block container, indented 40px each side"),
+    el("figure", "Block container, indented 40px each side"),
+    el("figcaption", "Block container"),
+    el(
+        "slot",
+        "In a defined element's template (`Document::define_element`), where the element's own children go, in its place",
+    ),
+    el("dl", "Block container: a list of terms (`dt`) and descriptions (`dd`)"),
+    el("dt", "Block container: a term"),
+    el("dd", "Block container: a description, indented 40px"),
+    el("ul", "Unordered list with native markers"),
+    el("ol", "Ordered list with native counter numbering"),
+    el("li", "Block container"),
+    el("p", "Paragraph"),
+    el(
+        "pre",
+        "Preformatted block: preserves whitespace and line breaks, in monospace",
+    ),
+    el("h1", "Heading"),
+    el("h2", "Heading"),
+    el("h3", "Heading"),
+    el("h4", "Heading"),
+    el("h5", "Heading"),
+    el("h6", "Heading"),
+    el("span", "Inline text run"),
+    el("q", "Inline quotation with language-aware generated quote marks"),
+    el(
+        "a",
+        "Inline text run; with an `href` it's focusable and Enter activates it (links navigate through scripts, M2)",
+    ),
+    el("b", "Inline text run, bold"),
+    el("strong", "Inline text run, bold"),
+    el("i", "Inline text run, italic"),
+    el("em", "Inline text run, italic"),
+    el("small", "Inline text run, smaller"),
+    el("sub", "Inline text run, smaller and lowered (subscript)"),
+    el("sup", "Inline text run, smaller and raised (superscript)"),
+    el("code", "Inline text run, monospace"),
+    el("kbd", "Inline text run, monospace: keys to press"),
+    el("samp", "Inline text run, monospace: a program's output"),
+    el("var", "Inline text run, italic"),
+    el("cite", "Inline text run, italic"),
+    el("dfn", "Inline text run, italic"),
+    el("mark", "Inline text run, highlighted"),
+    el("s", "Inline text run, struck through"),
+    el("del", "Inline text run, struck through"),
+    el("u", "Inline text run, underlined"),
+    el("ins", "Inline text run, underlined"),
+    el("abbr", "Inline text run; with a `title`, underlined with dots"),
+    el(
+        "ruby",
+        "Ruby: an inline box of bases, each the text before an `rt`, with that annotation over (or under) it",
+    ),
+    el("rt", "Ruby annotation: half-size text over the base before it"),
+    el("rp", "Ruby fallback parenthesis, for readers without ruby: not shown"),
+    el("rb", "Ruby base: inline text, part of the base its `rt` annotates"),
+    el("time", "Inline text run"),
+    el("label", "Inline text run"),
+    el("br", "Line break"),
+    el("hr", "Horizontal rule"),
+    el(
+        "button",
+        "A clickable container that shrinks to its content; focusable, and Enter or Space activates it",
+    ),
+    el(
+        "canvas",
+        "A box the host draws into between Ruin's own drawing (a game view, a 3D model, video); its children are fallback content and aren't rendered",
+    ),
+    el(
+        "svg",
+        "Vector drawing, sized like an image (`width`, `height`, `viewBox`); its shapes draw in its content box",
+    ),
+    el(
+        "g",
+        "Groups shapes in an svg, passing them its presentation attributes and `transform`",
+    ),
+    el("path", "An svg shape drawn from path data (`d`)"),
+    el("rect", "An svg rectangle (`x`, `y`, `width`, `height`, `rx`, `ry`)"),
+    el("circle", "An svg circle (`cx`, `cy`, `r`)"),
+    el("ellipse", "An svg ellipse (`cx`, `cy`, `rx`, `ry`)"),
+    el("line", "An svg line (`x1`, `y1`, `x2`, `y2`)"),
+    el("polyline", "An svg polyline (`points`)"),
+    el("polygon", "An svg polygon (`points`)"),
+    el(
+        "defs",
+        "Holds svg definitions (gradients, clip paths, masks, symbols) that aren't drawn themselves",
+    ),
+    el(
+        "clippath",
+        "An svg clip path: what its shapes cover, for `clip-path=\"url(#id)\"` (`clipPathUnits`, `transform`)",
+    ),
+    el(
+        "mask",
+        "An svg mask: what it draws shows what names it with `mask=\"url(#id)\"`, by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`, `width`, `height`, `maskContentUnits`)",
+    ),
+    el(
+        "text",
+        "Svg text at `x`, `y` (moved by `dx`, `dy`), in its font properties, set by `text-anchor` and `dominant-baseline`, painted like a shape",
+    ),
+    el(
+        "tspan",
+        "A run of svg text in its own paint and font; `x`, `y`, `dx` or `dy` start it somewhere else",
+    ),
+    el(
+        "symbol",
+        "An svg drawing drawn only where a `use` names it, in a viewport of the use's size (`viewBox`)",
+    ),
+    el(
+        "marker",
+        "An svg drawing put on a path's vertices by `marker-start`, `marker-mid` and `marker-end`, in a viewport (`markerWidth`, `markerHeight`, `viewBox`) whose `refX`, `refY` sits on the vertex, turned by `orient`",
+    ),
+    el(
+        "use",
+        "Draws the svg element its `href` names, moved by `x` and `y`, inheriting the use's paint",
+    ),
+    el(
+        "lineargradient",
+        "An svg gradient along a line (`x1`, `y1`, `x2`, `y2`), painted with `fill=\"url(#id)\"`",
+    ),
+    el(
+        "radialgradient",
+        "An svg gradient out from a center (`cx`, `cy`, `r`, `fx`, `fy`), painted with `fill=\"url(#id)\"`",
+    ),
+    el(
+        "stop",
+        "A color of an svg gradient (`offset`, `stop-color`, `stop-opacity`)",
+    ),
+    el(
+        "lottie",
+        "A Lottie (Bodymovin) animation from a JSON file (`src`), sized like an svg (`width`, `height`) and fitted into its content box; `loop` repeats it; its children are fallback content",
+    ),
+    el(
+        "img",
+        "An image from a file (`src`): PNG, QOI, BMP, TGA, or DDS or KTX2 with or without BC1–BC7 blocks; sized by its `width` and `height`, then by the image; placed in its content box by `object-fit` and `object-position`. It's a block, not inline",
+    ),
+    el(
+        "input",
+        "Single-line text entry, edited by each user apart with their own caret and selection, from a physical keyboard or a built-in on-screen one (`value`, `placeholder`, `maxlength`, `type=\"password\"`); or a checkbox, radio button or slider (`type=\"checkbox\"`, `\"radio\"`, `\"range\"`, with `checked`, `name`, `min`, `max`, `step`)",
+    ),
+    el(
+        "select",
+        "A drop-down list of its `option`s, showing the chosen one; a click, Space or Enter opens it (`:open`), the arrow keys choose and typed text searches labels; `multiple` or `size` over 1 shows a list box (`disabled` turns it off)",
+    ),
+    el(
+        "option",
+        "A choice in a `select`, which shows its `label` or text and reports its `value` (or text); `selected` chooses it, and the chosen one matches `:checked`",
+    ),
+    el(
+        "optgroup",
+        "A group of a `select`'s options under a heading (`label`); `disabled` turns them all off",
+    ),
+    el(
+        "textarea",
+        "Text entry over several lines, wrapped and scrolled: its text is the starting value (tags in it are text too), and it shows `placeholder` while empty",
+    ),
+    el(
+        "math",
+        "A formula (MathML): in the line of text it's in, or `display=\"block\"` for a line of its own",
+    ),
+    el("mrow", "Parts of a formula in a row"),
+    el(
+        "mi",
+        "A variable or a function's name; one letter is set in math italics (`mathvariant=\"normal\"` for upright)",
+    ),
+    el("mn", "A number"),
+    el(
+        "mo",
+        "An operator, bracket or accent: spaced, and stretched to what it's beside, by the operator it is (`form`, `stretchy`, `lspace`...)",
+    ),
+    el("ms", "A string in a formula"),
+    el("mtext", "Words in a formula"),
+    el("mspace", "Space in a formula, or a strut (`width`, `height`, `depth`)"),
+    el(
+        "mfrac",
+        "A fraction: its numerator, then its denominator (`linethickness=\"0\"` for a binomial)",
+    ),
+    el("msqrt", "A square root over its children"),
+    el("mroot", "A root: what's under it, then its index"),
+    el("mstyle", "A row with another style (`displaystyle`, `scriptlevel`)"),
+    el("merror", "A row marked as a mistake"),
+    el(
+        "mpadded",
+        "A row given another size, or moved in it (`width`, `height`, `depth`, `lspace`, `voffset`)",
+    ),
+    el("mphantom", "A row that takes its room but isn't drawn"),
+    el("msub", "A base and its subscript"),
+    el("msup", "A base and its superscript"),
+    el("msubsup", "A base, its subscript and its superscript"),
+    el(
+        "munder",
+        "A base and what goes under it: a limit, a brace, or an accent (`accentunder`)",
+    ),
+    el(
+        "mover",
+        "A base and what goes over it: a limit, an arrow, or an accent (`accent`)",
+    ),
+    el("munderover", "A base, what goes under it and what goes over it"),
+    el(
+        "mmultiscripts",
+        "A base with pairs of sub- and superscripts after it, and after an `mprescripts` before it",
+    ),
+    el(
+        "mprescripts",
+        "Splits an `mmultiscripts`' scripts into those after its base and those before",
+    ),
+    el("mtable", "A matrix, or other parts of a formula in rows and columns"),
+    el("mtr", "A row of an `mtable`"),
+    el("mtd", "A cell of an `mtr` (`columnspan`, `rowspan`)"),
+    el("maction", "Shows its first child"),
+    el("semantics", "A formula and its annotations: shows its first child"),
+    el("annotation", "A formula in another notation, as its TeX: not shown"),
+    el("annotation-xml", "A formula in another markup: not shown"),
+    planned("scene", "A Speedline .pvs scene (`src`)", "M5"),
+    el(
+        "script",
+        "Code in the language its `type` names, run by a runtime the host registers (`ruin::script`) and reloaded live; data types such as `application/json` are read by `id`, never run",
+    ),
+];
+
+/// A table and its parts, which Ruin reads as inline text.
+const TABLE: &[&str] = &[
+    "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "td", "th",
+];
+
 /// HTML and SVG elements Ruin doesn't support that are spelled like ones it does: not typos of them.
 const NOT_TYPOS: &[&str] = &["dir", "filter", "mpath", "noscript", "tt", "wbr"];
 
 /// Elements without content or an end tag.
-const VOID: &[&str] = &["br", "col", "hr", "img", "input", "link", "meta"];
+const VOID: &[&str] = &["br", "hr", "img", "input", "link", "meta"];
 
 /// Elements whose end tag HTML lets a page leave out: the next of their kind, or their parent's end, closes them.
 /// Ruin reads them as HTML does and warns.
 const OPTIONAL_END: &[&str] = &[
-    "li", "option", "optgroup", "dt", "dd", "caption", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th", "p",
-    "rt", "rp", "rb",
+    "li", "option", "optgroup", "dt", "dd", "tr", "td", "th", "p", "rt", "rp", "rb",
 ];
 
 /// Start tags that close an open `<p>` in HTML: block-level elements, which a paragraph can't hold.
@@ -39,7 +303,6 @@ const CLOSES_P: &[&str] = &[
     "aside",
     "blockquote",
     "details",
-    "dialog",
     "div",
     "dl",
     "fieldset",
@@ -74,13 +337,8 @@ fn start_closes(open: &str, start: &str) -> bool {
         "option" => matches!(start, "option" | "optgroup"),
         "optgroup" => start == "optgroup",
         "dt" | "dd" => matches!(start, "dt" | "dd"),
-        "caption" | "colgroup" => {
-            matches!(start, "caption" | "colgroup" | "thead" | "tbody" | "tfoot" | "tr")
-                || (open, start) == ("caption", "col")
-        }
-        "thead" | "tbody" | "tfoot" => matches!(start, "thead" | "tbody" | "tfoot"),
-        "tr" => matches!(start, "tr" | "thead" | "tbody" | "tfoot"),
-        "td" | "th" => matches!(start, "td" | "th" | "tr" | "thead" | "tbody" | "tfoot"),
+        "tr" => start == "tr",
+        "td" | "th" => matches!(start, "td" | "th" | "tr"),
         "p" => CLOSES_P.contains(&start),
         "rt" | "rp" | "rb" => matches!(start, "rt" | "rp" | "rb"),
         _ => false,
@@ -89,9 +347,7 @@ fn start_closes(open: &str, start: &str) -> bool {
 
 #[path = "markup/attributes.rs"]
 mod attributes;
-mod elements;
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
-pub use elements::{ELEMENTS, ElementSpec};
 
 /// SVG's mixed-case names, accepted as written and kept lowercase.
 const SVG_CASE: &[&str] = &[
@@ -463,6 +719,21 @@ impl<'a> Parser<'a> {
         let tag = self.atoms.intern(&name);
         match self.spec(tag, &name) {
             None if is_custom_element_name(&name) => {}
+            None if TABLE.contains(&&*name) => {
+                // Once a table, not for each of its rows and cells.
+                if !self.stack.iter().any(|o| o.name == "table") {
+                    self.warn(
+                        "unsupported-element",
+                        name_span,
+                        format!("`<{name}>` isn't supported: Ruin has no tables"),
+                    )
+                    .help = Some(
+                        "a table's rows and cells render as inline text; use `display: grid` with \
+                         `grid-template-columns` on a `<div>`, and an element for each cell"
+                            .into(),
+                    );
+                }
+            }
             None => {
                 let typo = (!NOT_TYPOS.contains(&&*name))
                     .then(|| suggest(&name, ELEMENTS.iter().map(|e| e.name)))
@@ -1001,29 +1272,17 @@ mod tests {
         assert_eq!(help[1], "did you mean `class`?");
     }
 
-    /// A table's parts are known, and those HTML lets a page leave open are closed as it does.
+    /// A table is told about once, with what to use instead, and no element of HTML's is taken for another's typo.
     #[test]
-    fn a_tables_parts_close_each_other() {
+    fn a_table_is_one_warning_and_html_isnt_a_typo() {
         let (m, _) = parse_str(
-            "<table><caption>c</caption><colgroup><col></colgroup><thead><tr><th>a</th></tr></thead><tbody><tr><td \
-             colspan=\"2\" rowspan=\"0\">b</td></tr></tbody></table>",
+            "<table><caption>c</caption><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>",
         );
-        assert_eq!(codes(&m), [""; 0], "{:?}", m.diagnostics);
-        let (m, atoms) = parse_str("<table><thead><tr><th>a<th>b<tbody><tr><td>c<tr><td>d</table>");
-        assert_eq!(codes(&m), ["implied-end-tag"; 9], "{:?}", m.diagnostics);
-        let tag = |n| m.tree.element(n).map(|e| atoms.name(e.tag).to_string());
-        let table = m.tree.children(m.tree.root()).next().unwrap();
-        let groups: Vec<_> = m.tree.children(table).collect();
-        assert_eq!(
-            groups.iter().map(|&g| tag(g).unwrap()).collect::<Vec<_>>(),
-            ["thead", "tbody"]
-        );
-        assert_eq!(m.tree.children(groups[1]).count(), 2);
-    }
-
-    /// No element of HTML's that Ruin doesn't know is taken for another's typo.
-    #[test]
-    fn html_isnt_a_typo() {
+        assert_eq!(codes(&m), ["unsupported-element"]);
+        assert!(m.diagnostics[0].help.as_deref().unwrap().contains("display: grid"));
+        // A row outside a table has none to speak for it.
+        let (m, _) = parse_str("<tr></tr>");
+        assert_eq!(codes(&m), ["unsupported-element"]);
         for name in [
             "audio", "base", "bdi", "bdo", "data", "datalist", "desc", "details", "dialog", "dir", "embed", "fieldset",
             "filter", "font", "hgroup", "iframe", "image", "legend", "map", "menu", "meter", "mpath", "noscript",
@@ -1137,7 +1396,7 @@ mod tests {
             r#"<div role="dialog" aria-label="Settings" aria-modal="true"><p role="status" aria-live="polite">ok</p></div>"#,
         );
         assert!(codes(&m).is_empty(), "{:?}", m.diagnostics);
-        let (m, _) = parse_str(r#"<div role="dialgo" aria-flowto="x"><span role="button presentation">a</span></div>"#);
+        let (m, _) = parse_str(r#"<div role="dialgo" aria-owns="x"><span role="button presentation">a</span></div>"#);
         assert_eq!(codes(&m), ["unknown-role", "planned-attribute"]);
         assert!(m.diagnostics[0].message.contains("dialgo"));
     }

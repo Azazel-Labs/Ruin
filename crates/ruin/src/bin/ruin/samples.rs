@@ -56,8 +56,6 @@ mod sparkle;
 mod splitscreen_demo;
 #[path = "../../../../../examples/rust/table_demo.rs"]
 mod table_demo;
-#[path = "../../../../../examples/rust/touch_demo.rs"]
-mod touch_demo;
 #[path = "../../../../../examples/rust/voxels_demo.rs"]
 mod voxels_demo;
 #[path = "../../../../../examples/rust/widgets_demo.rs"]
@@ -100,7 +98,6 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ),
     ("journal.html", include_str!("../../../../../examples/journal.html")),
     ("newspaper.html", include_str!("../../../../../examples/newspaper.html")),
-    ("shapes.html", include_str!("../../../../../examples/shapes.html")),
     (
         "combat-text.html",
         include_str!("../../../../../examples/combat-text.html"),
@@ -123,11 +120,6 @@ pub const SAMPLES: &[(&str, &str)] = &[
         include_str!("../../../../../examples/splitscreen.html"),
     ),
     ("menu.html", include_str!("../../../../../examples/menu.html")),
-    (
-        "touch-controls.html",
-        include_str!("../../../../../examples/touch-controls.html"),
-    ),
-    ("carousels.html", include_str!("../../../../../examples/carousels.html")),
     ("gamepad.html", include_str!("../../../../../examples/gamepad.html")),
     ("anchors.html", include_str!("../../../../../examples/anchors.html")),
     ("music.html", include_str!("../../../../../examples/music.html")),
@@ -142,7 +134,6 @@ pub const SAMPLES: &[(&str, &str)] = &[
         "goat-garden.html",
         include_str!("../../../../../examples/goat-garden.html"),
     ),
-    ("glow.html", include_str!("../../../../../examples/glow.html")),
     ("blend.html", include_str!("../../../../../examples/blend.html")),
     (
         "flex-cards.html",
@@ -171,10 +162,6 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("stress.html", include_str!("../../../../../examples/stress.html")),
     ("clips.html", include_str!("../../../../../examples/clips.html")),
     (
-        "corner-shapes.html",
-        include_str!("../../../../../examples/corner-shapes.html"),
-    ),
-    (
         "backdrop-animation.html",
         include_str!("../../../../../examples/backdrop-animation.html"),
     ),
@@ -187,7 +174,6 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("loader.html", include_str!("../../../../../examples/loader.html")),
     ("controls.html", include_str!("../../../../../examples/controls.html")),
     ("input.html", include_str!("../../../../../examples/input.html")),
-    ("booking.html", include_str!("../../../../../examples/booking.html")),
     ("drag.html", include_str!("../../../../../examples/drag.html")),
     ("inline.html", include_str!("../../../../../examples/inline.html")),
     ("gameplay.html", include_str!("../../../../../examples/gameplay.html")),
@@ -271,10 +257,6 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
         "radar.html" => &[(
             "radar_demo.rs",
             include_str!("../../../../../examples/rust/radar_demo.rs"),
-        )],
-        "touch-controls.html" => &[(
-            "touch_demo.rs",
-            include_str!("../../../../../examples/rust/touch_demo.rs"),
         )],
         "orbits.html" => &[(
             "orbits_demo.rs",
@@ -427,43 +409,15 @@ pub fn group(name: &str) -> &'static str {
         "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs" => {
             "Built from Rust"
         }
-        "title-screen.html"
-        | "hero.html"
-        | "carousel-3d.html"
-        | "radar.html"
-        | "library.html"
-        | "heroes.html"
-        | "character.html"
-        | "store.html"
-        | "map.html"
-        | "journal.html"
-        | "achievements.html"
-        | "leaderboard.html"
-        | "squad.html"
-        | "loadout.html"
-        | "settings.html"
-        | "players.html"
-        | "headset.html"
-        | "menu.html"
-        | "carousels.html"
-        | "gamepad.html"
-        | "touch-controls.html"
-        | "anchors.html"
-        | "city.html"
-        | "controls.html"
-        | "newspaper.html"
-        | "combat-text.html"
-        | "loot.html"
-        | "visual-novel.html"
-        | "voxels.html" => "Game screens",
-        "music.html"
-        | "booking.html"
-        | "dashboard.html"
-        | "grid-dashboard.html"
-        | "molecule.html"
-        | "orbits.html"
-        | "notebook.html" => "App screens",
-        "effects.html" | "goat-garden.html" | "blend.html" | "corner-shapes.html" | "text-showcase.html" => "Effects",
+        "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
+        | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
+        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "headset.html" | "menu.html"
+        | "gamepad.html" | "anchors.html" | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html"
+        | "loot.html" | "visual-novel.html" | "voxels.html" => "Game screens",
+        "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
+            "App screens"
+        }
+        "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
         _ => "Pages",
@@ -493,7 +447,6 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "loot.html" => Some(Box::new(loot_demo::LootDemo::new(doc))),
         "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
         "splitscreen.html" => Some(Box::new(splitscreen_demo::SplitscreenDemo::new(doc))),
-        "touch-controls.html" => Some(Box::new(touch_demo::TouchDemo::new(doc))),
         "visual-novel.html" => Some(Box::new(novel_demo::NovelDemo::new(doc))),
         "voxels.html" => Some(Box::new(voxels_demo::VoxelsDemo::new(doc))),
         _ => None,
@@ -524,7 +477,6 @@ pub fn has_app(name: &str) -> bool {
             | "loot.html"
             | "map.html"
             | "splitscreen.html"
-            | "touch-controls.html"
             | "visual-novel.html"
             | "voxels.html"
     )

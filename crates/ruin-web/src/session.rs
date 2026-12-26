@@ -27,10 +27,8 @@ pub struct Pane {
 pub struct Session {
     pub page: Option<Page>,
     pub pane: Pane,
-    /// Where the pane is scrolled to, in CSS pixels, once it has scrolled by the shifts it was told of.
+    /// Where the pane is scrolled to, in CSS pixels.
     pub scroll: (f32, f32),
-    /// How much further down it was told to scroll (see [`Page::shift`]) and hasn't said that it did.
-    pub(crate) shifting: f32,
     /// The inspector over the page, kept open when the page is loaded afresh.
     pub inspector: Inspector,
     on_screen_keyboard: bool,
@@ -38,13 +36,7 @@ pub struct Session {
     /// Fonts for characters the built-in lacks, given every page loaded (see [`Session::add_fallback_font`]).
     fallbacks: Vec<FallbackFont>,
     files: SessionFiles,
-    /// The page's mirror for screen readers, while it's on, and when it was last brought up to date.
-    access: Option<(ruin::AccessMirror, f64)>,
 }
-
-/// The least time between two updates of the screen readers' mirror, in seconds, while the page changes: a reader takes
-/// longer than that to say a word.
-const ACCESS_EVERY: f64 = 0.1;
 
 impl Default for Session {
     fn default() -> Session {
@@ -62,13 +54,11 @@ impl Session {
                 scale: 1.0,
             },
             scroll: (0.0, 0.0),
-            shifting: 0.0,
             inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
             fallbacks: Vec::new(),
             files: SessionFiles::default(),
-            access: None,
         }
     }
 
@@ -89,20 +79,6 @@ impl Session {
         if let Some(page) = &mut self.page {
             self.files.fetched(page, src, bytes);
         }
-    }
-
-    /// What changed of the page's accessibility tree for the browser's mirror of it, as
-    /// [`ruin::AccessMirror::update`] says it, `now` seconds on any clock that goes on: `None` while the mirror is off
-    /// or nothing changed. Asked after each frame. A page that changes all the time is told a few times a second, but
-    /// a focus that moved at once.
-    pub fn access_changes(&mut self, now: f64) -> Option<String> {
-        let ((mirror, last), page) = (self.access.as_mut()?, self.page.as_ref()?);
-        page.doc.current()?;
-        if !mirror.is_stale(&page.doc) || (now - *last < ACCESS_EVERY && !mirror.focus_moved(&page.doc, User::FIRST)) {
-            return None;
-        }
-        *last = now;
-        mirror.update(&page.doc, User::FIRST)
     }
 
     /// Adds a font for characters no font a page chose nor the built-in has, to the page loaded and every page
@@ -127,8 +103,6 @@ impl Session {
         match m {
             Message::Load { name, html } => {
                 let mut page = Page::new(name, html);
-                // The page that shifted is gone, and so is what it would have been drawn for.
-                self.scroll.1 -= std::mem::take(&mut self.shifting);
                 for font in &self.fallbacks {
                     page.doc.add_fallback_font(font);
                 }
@@ -157,10 +131,6 @@ impl Session {
                 }
                 return None;
             }
-            &Message::Access(on) => {
-                self.access = on.then(|| (ruin::AccessMirror::default(), f64::NEG_INFINITY));
-                return None;
-            }
             &Message::OnScreenKeyboard(on) => {
                 self.on_screen_keyboard = on;
                 if let Some(page) = &mut self.page {
@@ -178,15 +148,12 @@ impl Session {
                 }
                 return None;
             }
-            &Message::Scroll { x, y, shifted } => {
-                // A pane that scrolled before it heard of a shift isn't taken to undo it.
-                let left = self.shifting - shifted;
-                self.shifting = if left * self.shifting > 0.0 && left.abs() > 0.01 {
-                    left
-                } else {
-                    0.0
-                };
-                self.scroll_to(x, y + self.shifting);
+            &Message::Scroll { x, y } => {
+                self.scroll = (x, y);
+                self.inspector.set_scroll(x, y);
+                if let Some(page) = &mut self.page {
+                    page.doc.set_page_scroll(x, y);
+                }
                 return None;
             }
             &Message::Stopped { x, y } => {
@@ -222,27 +189,6 @@ impl Session {
         page.doc.set_time(time);
         Some(page.take(m, &mut self.inspector))
     }
-
-    /// Brings the page up to date at `time` seconds in the pane, as [`Page::update`] does, and moves the view as much
-    /// further as it says to ([`Page::shift`]): what it's drawn at, from this frame on. `None` with no page loaded.
-    pub fn update(&mut self, time: f64) -> Option<ruin::Damage> {
-        let page = self.page.as_mut()?;
-        let damage = page.update(self.pane.width, self.pane.height, time);
-        let shift = page.shift;
-        if shift != 0.0 {
-            self.shifting += shift;
-            self.scroll_to(self.scroll.0, self.scroll.1 + shift);
-        }
-        Some(damage)
-    }
-
-    fn scroll_to(&mut self, x: f32, y: f32) {
-        self.scroll = (x, y);
-        self.inspector.set_scroll(x, y);
-        if let Some(page) = &mut self.page {
-            page.doc.set_page_scroll(x, y);
-        }
-    }
 }
 
 impl Page {
@@ -257,13 +203,7 @@ impl Page {
                 return inspector_reply(page, inspector);
             }
             let r = page.doc.input(user, input);
-            let mut json = reply_json(page, user, &r);
-            if page.doc.take_touch_tick() {
-                // `tick`: a finger pressed a touch control, for the phone's motor.
-                json.pop();
-                json.push_str(",\"tick\":true}");
-            }
-            json
+            reply_json(page, user, &r)
         };
         match m {
             Message::Pointer { user, event } => one(self, inspector, *user, pointer_input(event)),
@@ -354,30 +294,6 @@ impl Page {
                     DragPhase::Over => Input::DragOver { x, y },
                 };
                 one(self, inspector, *user, input)
-            }
-            Message::AccessAction {
-                user,
-                node,
-                action,
-                value,
-            } => {
-                use ruin::AccessAction as A;
-                let user = User::new(*user).unwrap_or(User::FIRST);
-                let action = match action.as_str() {
-                    "focus" => Some(A::Focus),
-                    "click" => Some(A::Click),
-                    "increment" => Some(A::Increment),
-                    "decrement" => Some(A::Decrement),
-                    "set" => Some(A::SetValue(value)),
-                    _ => None,
-                };
-                // The reader may be a frame behind the page.
-                let node = NodeId::from_bits(*node).filter(|&n| self.doc.tree().get(n).is_some());
-                let did = match action.zip(node) {
-                    Some((action, node)) => self.doc.access_action(user, node, action),
-                    None => ruin::KeyOutcome::Ignored,
-                };
-                reply_json(self, user, &did.into())
             }
             // The field keeps the focus, but the browser's keyboard has gone elsewhere: no text box over it till
             // it's back (see `Focus`).
@@ -542,13 +458,10 @@ fn reply_json_typing(page: &Page, user: User, r: &ruin::Response, typing: &str) 
     let mut json = crate::response_json_typing(doc, user, r, typing);
     json.pop();
     json.push_str(&format!(
-        ",\"user\":{},\"player\":{},\"tap\":{},\"focus\":{}",
+        ",\"user\":{},\"player\":{},\"tap\":{}",
         user.number(),
         doc.acting_as(user).number(),
-        crate::tap_json(doc, user),
-        // Ahead of the mirror's next update, so that the browser's focus goes straight there.
-        doc.focused(User::FIRST)
-            .map_or_else(|| "null".to_string(), |n| format!("\"{}\"", n.to_bits()))
+        crate::tap_json(doc, user)
     ));
     match doc.clipboard_under_tap(doc.acting_as(user)) {
         Some(ruin::ClipboardTap::Copy(text)) => {

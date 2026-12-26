@@ -154,49 +154,13 @@ pub(crate) struct Siblings<'a> {
     pub(crate) memo: &'a mut Memo,
     /// Its index and count, once asked for.
     pub(crate) found: Option<(u32, u32)>,
-    /// Whether they were asked for since this was last cleared, or a `random()` that's the element's own.
+    /// Whether they were asked for since this was last cleared.
     pub(crate) asked: bool,
-    /// Whether the element has a `random()` of its own anywhere, so that its style is no other's.
-    pub(crate) random: bool,
-    /// Where the next `random()` is (see [`Siblings::start`]).
-    pub(crate) place: super::random::Place,
 }
 
-impl<'a> Siblings<'a> {
-    pub(crate) fn new(tree: &'a Tree, node: NodeId, memo: &'a mut Memo) -> Self {
-        Siblings {
-            tree,
-            node,
-            memo,
-            found: None,
-            asked: false,
-            random: false,
-            place: super::random::Place::default(),
-        }
-    }
-
-    /// Goes on to a value of `property`'s, of the element's pseudo-element `pseudo` (0 for itself).
-    pub(crate) fn start(&mut self, property: &str) {
-        self.place.property = super::random::hash(property);
-        self.place.index = 0;
-    }
-
-    /// Goes on to pseudo-element `kind`, or the element for 0.
-    pub(crate) fn pseudo(&mut self, kind: u32) {
-        self.place.element = self.node.to_bits() ^ u64::from(kind) << 32;
-    }
-
-    /// `text` with what only an element knows in it worked out: [`replace`] with its numbers, and its `random()`s.
+impl Siblings<'_> {
+    /// [`replace`] with the element's numbers.
     pub(crate) fn replace(&mut self, text: &str) -> Option<String> {
-        let counted = self.count(text);
-        let mut own = false;
-        let drawn = super::random::replace(counted.as_deref().unwrap_or(text), &mut self.place, &mut own);
-        self.asked |= own;
-        self.random |= own;
-        drawn.or(counted)
-    }
-
-    fn count(&mut self, text: &str) -> Option<String> {
         replace(text, || {
             self.asked = true;
             let (tree, node) = (self.tree, self.node);

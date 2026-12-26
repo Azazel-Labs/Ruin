@@ -153,8 +153,7 @@ fn vs_round(
 }
 
 // A block: the unit cube's corner on the instance's axes, its top narrowed by the taper, and its face's normal
-// through the axes' inverse (a side across leaning in by half the taper). Drawn whole or not at all, but for the faces
-// turned away.
+// through the axes' inverse (a side across leaning in by half the taper). Drawn whole or not at all.
 @vertex
 fn vs_block(
     @location(0) corner: vec3f,
@@ -193,12 +192,6 @@ fn vs_block(
         + w * select(0.0, corner.z, face.z != 0.0);
     if dot(n, side) < 0.0 {
         n = -n;
-    }
-    // A face turned away from the eye would show through a faded model's others. Judged at its middle, so that its four
-    // corners agree.
-    let middle = put(c + u * (face.x * (1.0 - taper * 0.5)) + v * face.y + w * face.z);
-    if dot(facing(n), middle - cam.eye.xyz) >= 0.0 {
-        return nothing();
     }
     var out: Lit;
     out.position = to_clip(to_view(p));

@@ -65,8 +65,6 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   keyboard (`scripts/web-input.mjs`; `--switch` as the GPU takes over from the CPU). What a browser's event does there
   gets a check in it: Ruin's own tests start after the page's JavaScript. An iPhone opens its keyboard only for a text
   box focused in the tap's own event.
-- **Screen readers read the web build.** `scripts/web-access.mjs`, in the same job, looks for the page Ruin draws in Chrome's
-  own accessibility tree, and does what a reader does. A role, state or action new to the tree gets a line in it.
 - The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,
   through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
   `ruin-precompiled`, optional and tiny, has the one other: the call that hands wgpu a shader its own build script

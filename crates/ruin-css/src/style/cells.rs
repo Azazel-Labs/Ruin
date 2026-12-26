@@ -69,8 +69,7 @@ pub(crate) fn snap_font(style: &mut ComputedStyle) {
     }
     style.font_size = to(style.font_size);
     let now = style.font_size;
-    let own = style.font_size_base().map(to).filter(|&own| own != now);
-    style.set_own(|o| o.font_size = own);
+    style.font_size_base = style.font_size_base.map(to).filter(|&own| own != now);
 }
 
 /// Brings the rest of what an element computes to onto the grid.

@@ -83,14 +83,13 @@ fn keywords(name: Name) -> &'static [&'static str] {
     }
 }
 
-/// Whether a discrete feature has keyword `k` (see [`keywords`]) in `environment`. Ruin draws an sRGB screen that
-/// scrolls and is driven by its application's code.
+/// Whether a discrete feature has keyword `k` (see [`keywords`]) in `environment`. Ruin draws an sRGB,
+/// standard-dynamic-range screen that scrolls and is driven by its application's code.
 fn has_keyword(name: Name, k: u8, environment: &Environment) -> bool {
     let p = &environment.preferences;
     match name {
         Name::ColorGamut => k == 0 && environment.screen.monochrome == 0,
-        // A screen that shows more shows the standard range too.
-        Name::DynamicRange => k == 0 || environment.screen.high_dynamic_range,
+        Name::DynamicRange => k == 0,
         Name::ForcedColors => (k == 1) == p.forced_colors,
         Name::Contrast => {
             k == match p.contrast {
@@ -465,18 +464,4 @@ fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
         }),
     };
     input.at_end().then_some(value)
-}
-
-crate::style::compiled::wire::wire! {
-    struct Feature { name, comparisons }
-    enum Name {
-        Width, Height, AspectRatio, Orientation, ColorScheme, ReducedMotion, Pointer, Hover, AnyPointer, AnyHover,
-        Resolution, DeviceWidth, DeviceHeight, DeviceAspectRatio, Color, ColorIndex, Monochrome, Grid, ColorGamut,
-        DynamicRange, ForcedColors, Contrast, OverflowBlock, OverflowInline, Scripting, Update, DisplayMode, Shape
-    }
-    enum Compare { Less, LessEqual, Equal, GreaterEqual, Greater }
-    enum Value {
-        Length(a), Ratio(a, b), Landscape(a), ColorScheme(a), ReducedMotion(a), Pointer(a), Hover(a), Resolution(a),
-        Integer(a), Keyword(a)
-    }
 }

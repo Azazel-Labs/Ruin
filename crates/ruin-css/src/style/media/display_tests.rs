@@ -274,18 +274,3 @@ fn env_variables_read_the_hosts_insets_and_rects() {
     assert_eq!(v.get("preferred-text-scale").unwrap().to_string(), "1.3");
     assert_eq!(v.get("keyboard-inset-top").unwrap().to_string(), "500px");
 }
-
-#[test]
-fn a_screen_brighter_than_white_has_a_high_dynamic_range() {
-    for high in [false, true] {
-        let env = Environment {
-            screen: Screen {
-                high_dynamic_range: high,
-                ..Screen::default()
-            },
-            ..Environment::from((800.0, 480.0))
-        };
-        assert_eq!(matches("(dynamic-range: high)", env), high);
-        assert!(matches("(dynamic-range) and (dynamic-range: standard)", env));
-    }
-}

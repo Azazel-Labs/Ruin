@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::paint::lottie::Playback;
-use crate::paint::{DECOR_IMAGES, MASK};
 
 impl Document {
     /// Sets the clock animations play by, in seconds from when they start. The next [`Document::update`]
@@ -67,74 +66,25 @@ impl Document {
             }
         }
         if seconds != before {
-            // Boxes on their way to where they're laid out are moved, and drawn again while their size runs.
-            for t in self.media.tracks.iter().filter(|t| t.property == Animatable::Place) {
-                let (was, now) = (t.at(before), t.at(seconds));
-                if was != now {
-                    self.translated.push(t.node);
-                    let size =
-                        |v: &AnimatedValue| matches!(*v, AnimatedValue::Place([_, _, w, h]) if (w, h) != (0.0, 0.0));
-                    if size(&was) || size(&now) {
-                        self.repainted.push(t.node);
-                    }
-                }
-            }
             // Paint samples these and rewrites the box: a text stroke's width, where on its motion path a box is,
-            // its clip path, its mask and its background's and border's images (an svg element's is painted again above).
+            // and its clip path (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
-            let boxed = |t: &Track| layout.is_some_and(|l| l.box_index(t.node).is_some());
-            let shaped = |n: NodeId, p: Animatable| {
-                let style = self.current.as_ref().and_then(|(frame, _)| frame.styles.get(n));
-                style.is_some_and(|s| crate::paint::samples_corners(s, &self.media, n, p))
-            };
-            let sampled = self.media.tracks.iter().filter(|t| match t.property {
-                Animatable::TextStrokeWidth => true,
-                p if DECOR_IMAGES.contains(&p) => true,
-                Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => boxed(t),
-                p if MASK.contains(&p) => boxed(t),
-                // What a box with shaped corners draws, and the shapes.
-                p => shaped(t.node, p),
-            });
-            for t in sampled.filter(|t| t.at(before) != t.at(seconds)) {
-                // An inline element's background is drawn with its text, which is drawn again whole.
-                if DECOR_IMAGES.contains(&t.property) && !boxed(t) || shaped(t.node, t.property) {
-                    self.repainted.push(t.node);
-                } else {
-                    self.translated.push(t.node);
-                }
-            }
+            self.translated.extend(
+                self.media
+                    .tracks
+                    .iter()
+                    .filter(|t| match t.property {
+                        Animatable::TextStrokeWidth => true,
+                        Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => {
+                            layout.is_some_and(|l| l.box_index(t.node).is_some())
+                        }
+                        _ => false,
+                    })
+                    .filter(|t| t.at(before) != t.at(seconds))
+                    .map(|t| t.node),
+            );
         }
         self.advance_input(seconds, seconds - before);
-    }
-
-    /// Where the clock was moved past the start or end of one of several animations of a property and there has been
-    /// no update since, puts the tracks drawn now in place, and returns the live ones, which the next update still
-    /// has to change.
-    pub(crate) fn catch_up_animations(&mut self) -> Option<(Vec<Track>, animate::Animating)> {
-        if !self.animating.overlap_due(self.media.time) {
-            return None;
-        }
-        let (frame, _) = self.current.as_ref()?;
-        let index = self.index.as_ref()?;
-        let live = (self.media.tracks.clone(), self.animating.clone());
-        self.animating.sync_overlaps(
-            &mut self.media,
-            &animate::Ctx {
-                styles: &frame.styles,
-                sheets: &self.sheets,
-                index,
-                tree: &self.tree,
-                #[cfg(feature = "event-trace")]
-                atoms: &self.atoms,
-                #[cfg(feature = "event-trace")]
-                frame: self.events.frame,
-                viewport: (frame.viewport.width, frame.viewport.height),
-                layout: &frame.layout,
-            },
-            &[],
-            &mut Vec::new(),
-        );
-        Some(live)
     }
 
     /// The clock's time.
@@ -162,8 +112,6 @@ impl Document {
             || self.animating.custom_moving(time)
             || self.animating.overlap_pending(time)
             || self.input.moving()
-            || self.in_view_transition()
-            || self.interests.waiting()
             || self.bars.moving()
             || self.draws_effects()
     }

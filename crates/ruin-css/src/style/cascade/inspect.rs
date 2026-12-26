@@ -1,7 +1,6 @@
 //! On-demand provenance from the real cascade. No history is retained on styled elements.
 use super::*;
 use crate::dom::Span;
-use crate::style::InlineStyle;
 
 mod inheritance;
 pub use inheritance::{CascadeTarget, PropertySource, PropertyStep, PropertyTrace};
@@ -18,8 +17,6 @@ pub enum DeclarationSite {
     },
     /// The current style attribute; authored markup offsets may no longer describe it.
     Inline,
-    /// The element's own [`InlineStyle`], which the program gave it (`Document::set_style`).
-    Set,
     /// SVG attributes and HTML list-numbering hints, read from the current element.
     Presentation,
 }
@@ -75,12 +72,10 @@ pub(crate) struct Trace {
     sites: FastMap<usize, (DeclarationSite, (u32, u32))>,
     matches: FastMap<(u32, u32, u32), u32>,
     records: Vec<CascadeDeclaration>,
-    /// The names given to `::highlight()`.
-    names: Vec<Atom>,
 }
 
 impl Trace {
-    fn new(node: NodeId, sheets: &[StyleSheet], names: Vec<Atom>) -> Self {
+    fn new(node: NodeId, sheets: &[StyleSheet]) -> Self {
         let mut sites = FastMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ri, rule) in sheet.rules.iter().enumerate() {
@@ -114,17 +109,6 @@ impl Trace {
             sites,
             matches: FastMap::default(),
             records: Vec::new(),
-            names,
-        }
-    }
-
-    /// The element's own declarations, which aren't of a rule or an attribute.
-    pub(super) fn set(&mut self, style: &InlineStyle) {
-        for d in style.declarations() {
-            self.sites.insert(
-                d as *const Declaration as usize,
-                (DeclarationSite::Set, (u32::MAX, u32::MAX)),
-            );
         }
     }
 
@@ -148,7 +132,7 @@ impl Trace {
         let id = self.records.len();
         self.records.push(CascadeDeclaration {
             node: self.node,
-            pseudo: PseudoElement::of_code(self.kind, &self.names),
+            pseudo: pseudo(self.kind),
             site,
             origin: scope.origin,
             important: d.important,
@@ -189,31 +173,25 @@ impl Trace {
 }
 
 fn pseudo(kind: u32) -> PseudoElement {
-    PseudoElement::of_code(kind, &[])
+    match kind {
+        1 => PseudoElement::Before,
+        2 => PseudoElement::After,
+        3 => PseudoElement::Marker,
+        4 => PseudoElement::BeforeMarker,
+        5 => PseudoElement::AfterMarker,
+        _ => PseudoElement::None,
+    }
 }
 
 fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     tree.element(node)?;
-    if let Some(part) = scroll_part(tree, node) {
-        return Some(part);
-    }
     if !tree.is_generated(node) {
         return Some((node, PseudoElement::None));
     }
     let parent = tree.node(node).parent()?;
     let slot = tree.generated(parent).iter().position(|&n| n == Some(node))?;
-    if let Some(letter) = tree.first_letter(node) {
-        return Some((letter.owner, PseudoElement::FirstLetter));
-    }
     if !tree.is_generated(parent) {
-        return Some((
-            parent,
-            if slot == crate::dom::BACKDROP {
-                PseudoElement::Backdrop
-            } else {
-                pseudo(slot as u32 + 1)
-            },
-        ));
+        return Some((parent, pseudo(slot as u32 + 1)));
     }
     let owner = tree.node(parent).parent()?;
     let outer = tree.generated(owner).iter().position(|&n| n == Some(parent))?;
@@ -250,7 +228,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     {
         ancestry.push(CascadeTarget { node: owner, pseudo });
     }
-    let trace = Trace::new(owner, input.sheets, input.index.highlight_names.clone());
+    let trace = Trace::new(owner, input.sheets);
     let mut c = Cascader::new(
         input,
         Scratch {
@@ -285,9 +263,6 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
-        PseudoElement::FirstLetter => style.generated.as_ref()?.first_letter.as_ref()?,
-        PseudoElement::FirstLine => style.generated.as_ref()?.first_line.as_ref()?,
-        PseudoElement::Backdrop => style.generated.as_ref()?.backdrop.as_ref()?,
         PseudoElement::BeforeMarker => style
             .generated
             .as_ref()?
@@ -306,9 +281,6 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
             .as_ref()?
             .marker
             .as_ref()?,
-        // The rest have no box to inspect.
-        part if part.is_highlight() => return None,
-        part => style.generated.as_ref()?.scroll.as_ref()?.of(part)?,
     }
     .clone();
     Some(CascadeReport {

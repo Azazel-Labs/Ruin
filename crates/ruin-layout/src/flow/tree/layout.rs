@@ -1,8 +1,6 @@
 //! Final data structures that represent the high-level UI layout
 use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
-use crate::flow::style::{
-    AlignItemsKeyword, AlignSelf, AlignmentSafety, AvailableSpace, CheapCloneStr, ContainingBlockClaims, Position,
-};
+use crate::flow::style::{AlignItemsKeyword, AlignSelf, AlignmentSafety, AvailableSpace, CheapCloneStr, Position};
 use crate::flow::style_helpers::TaffyMaxContent;
 use crate::flow::sys::DefaultCheapStr;
 use crate::flow::tree::NodeId;
@@ -496,21 +494,8 @@ pub struct OofCandidate {
     pub order: u32,
     /// The position style of the node (`Position::Absolute` or `Position::Fixed`)
     pub position: Position,
-    /// Whether the node is in the top layer, whose boxes only the initial containing block holds
-    pub top_layer: bool,
     /// The static position of the box in each axis
     pub static_position: Point<AxisStaticPosition>,
-}
-
-impl OofCandidate {
-    /// Whether a box with these claims is the candidate's containing block.
-    #[inline(always)]
-    pub fn claimed_by(&self, claims: ContainingBlockClaims) -> bool {
-        match self.top_layer {
-            true => claims.top_layer,
-            false => claims.for_position(self.position),
-        }
-    }
 }
 
 /// A list of [`OofCandidate`]s.

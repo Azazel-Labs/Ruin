@@ -226,7 +226,7 @@ impl Built {
         let NodeKind::Text(s) = &tree.node(n).kind else {
             return Laned::No;
         };
-        if !plain_text(s.as_bytes()) || tree.laid_text(n).1 != 0 {
+        if !plain_text(s.as_bytes()) {
             return Laned::No;
         }
         if !planned {
@@ -276,12 +276,13 @@ impl Built {
         if (!leaf.stale && !old.is(&leaf.content))
             || leaf.run != (n, n)
             || leaf.place.is_some()
-            || leaf.first.is_some()
             || leaf.align.distributes()
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
-            || styles.get(old.run_styles[0].node).is_none_or(small_caps::rewrites)
+            || styles
+                .get(old.run_styles[0].node)
+                .is_none_or(|s| s.text_transform != TextTransform::None)
         {
             return None;
         }

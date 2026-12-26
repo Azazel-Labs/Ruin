@@ -21,8 +21,6 @@ pub struct PlayingWith {
     last: Option<Used>,
     /// Where the mouse was when first seen since the pad was last used.
     mouse: Option<(f32, f32)>,
-    /// Whether they last used a touch screen, and not a pad or the keyboard; `None` before either.
-    touch: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,19 +45,12 @@ impl PlayingWith {
 
     /// They used the pad they have.
     pub fn use_pad(&mut self) {
-        (self.last, self.mouse, self.touch) = (Some(Used::Pad), None, Some(false));
+        (self.last, self.mouse) = (Some(Used::Pad), None);
     }
 
     /// They used the keyboard or mouse.
     pub fn use_keys(&mut self) {
-        (self.last, self.touch) = (Some(Used::Keys), Some(false));
-    }
-
-    /// Whether they last used a touch screen (`Some(true)`), or a gamepad or the keyboard (`Some(false)`); `None` until
-    /// they've used one. It's apart from [`PlayingWith::with`], which touch doesn't change. The mouse says nothing of
-    /// it, as it works a page's touch controls too.
-    pub fn touching(&self) -> Option<bool> {
-        self.touch
+        self.last = Some(Used::Keys);
     }
 
     /// The gamepad they play with, or `None` for the keyboard and mouse: see [`Document::playing_with`].
@@ -75,39 +66,21 @@ impl PlayingWith {
     pub fn take(&mut self, input: &Input<'_>) {
         // A Steam Deck's trackpads and screen move the mouse: it's still a Deck in their hands.
         let deck = self.pad == Some(PadKind::SteamDeck);
-        let touch = self.touch;
         match input {
             Input::Pad { down: true, .. } => self.use_pad(),
             Input::Axis { value, .. } if value.abs() >= STICK_MOVED => self.use_pad(),
-            Input::Key(k) if k.down => {
-                self.use_keys();
-                if of_a_phone(k.key) {
-                    self.touch = touch;
-                }
-            }
-            Input::PointerDown { pointer, .. } if pointer.kind != PointerKind::Mouse => self.touch = Some(true),
-            Input::PointerDown { pointer, .. } if pointer.kind == PointerKind::Mouse && !deck => self.use_mouse(),
-            Input::Wheel { .. } if !deck => self.use_mouse(),
+            Input::Key(k) if k.down => self.use_keys(),
+            Input::PointerDown { pointer, .. } if pointer.kind == PointerKind::Mouse && !deck => self.use_keys(),
+            Input::Wheel { .. } if !deck => self.use_keys(),
             Input::PointerMove(p) if p.kind == PointerKind::Mouse && !deck => {
                 let (x, y) = *self.mouse.get_or_insert((p.x, p.y));
                 if (p.x - x).hypot(p.y - y) > MOUSE_MOVED {
-                    self.use_mouse();
+                    self.use_keys();
                 }
             }
             _ => {}
         }
     }
-
-    fn use_mouse(&mut self) {
-        self.last = Some(Used::Keys);
-    }
-}
-
-/// Whether a phone has a button for `key` of its own, so that pressing it is no sign of a keyboard.
-fn of_a_phone(key: &str) -> bool {
-    matches!(key, "BrowserBack" | "GoBack" | "GoHome" | "Power" | "Unidentified")
-        || key.starts_with("Audio")
-        || key.starts_with("Media")
 }
 
 impl Document {
@@ -136,29 +109,14 @@ impl Document {
 
     /// Says what `user` plays with, for a host that knows of more input than it sends this page: see [`PlayingWith`].
     pub fn set_playing(&mut self, user: User, playing: PlayingWith) {
-        let mut playing = playing;
-        let before = self.input.playing[user.index()];
-        // A phone's own keyboard has keys as well.
-        let typing = playing.last == Some(Used::Keys) && self.focused(user).is_some_and(|n| self.is_text_field(n));
-        // The controls aren't put away from under a thumb that's on them.
-        if playing.touch == Some(false) && (typing || self.touches_controls(user)) {
-            playing.touch = before.touch;
-        }
-        self.input.playing[user.index()] = playing;
+        let before = std::mem::replace(&mut self.input.playing[user.index()], playing);
         if playing.with() != before.with() {
             self.pads_changed();
-        }
-        if playing.touch != before.touch {
-            self.show_touch_away();
         }
     }
 
     /// Takes in what `input` says `user` plays with.
     pub(crate) fn track_playing(&mut self, user: User, input: &Input<'_>) {
-        // An engine whose gamepad has the touch controls in it gives them back to the page: that's still a thumb.
-        if self.echoes_touch_pad(user, input) {
-            return;
-        }
         let mut playing = self.playing(user);
         playing.take(input);
         self.set_playing(user, playing);
@@ -168,7 +126,6 @@ impl Document {
     pub(crate) fn keep_playing_from(&mut self, old: &Document) {
         self.input.playing = old.input.playing;
         self.pads_changed();
-        self.show_touch_away();
     }
 
     /// Shows the buttons' pictures of what's played with now.

@@ -302,8 +302,6 @@ impl Builder<'_> {
     /// Emphasis mark `mark` shaped in `font` at `size`.
     fn mark(&mut self, mark: &str, font: FontId, size: f32) -> Arc<Paragraph> {
         let run = [crate::text::TextRun {
-            emoji: Default::default(),
-            later: Default::default(),
             features: Default::default(),
             line_height: None,
             range: 0..mark.len(),

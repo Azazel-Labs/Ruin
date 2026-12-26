@@ -98,8 +98,7 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
   [a real one there](examples/unreal/README.md#controls-the-game-draws): [Cold Berth](examples/unreal/README.md#cold-berth) is
   a game with no other HUD.
 - 🏠 **At home on every system.** One style, `ruin:native`, looks like Windows 11, macOS, GNOME, KDE, iOS or Android,
-  whichever it's on, and follows the user's dark mode. Screen readers read the page in Ruin's window on
-  computers, and on the web.
+  whichever it's on, and follows the user's dark mode. On computers, screen readers read the page in Ruin's window.
   Or ignore the system and make it look like nothing else.
 - 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
   Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.
@@ -115,9 +114,9 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
 
 ## How it works, by a button
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, pixels with eyes work out whether they are inside a corner, a letter is made of distances, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/"><img src="docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): nine minutes on how a button gets from markup to pixels.
+[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): twelve minutes on how a button gets from markup to pixels, and a click back to the page.
 It isn’t a video. Ruin draws every frame as you watch, and the film, its narrator, its sounds and the player are
 [one HTML file](examples/film/player) that needs no other.
 

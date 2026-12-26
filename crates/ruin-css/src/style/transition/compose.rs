@@ -25,28 +25,24 @@ pub fn compose(under: &AnimatedValue, over: &AnimatedValue, composite: Composite
         (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(add_layout(a, b)),
         (AnimatedValue::SvgLength(a), AnimatedValue::SvgLength(b)) => AnimatedValue::SvgLength(add_layout(a, b)),
         (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(ClipValue::add(a, b)),
-        (AnimatedValue::Positions(a), AnimatedValue::Positions(b)) => {
-            AnimatedValue::Positions(super::tiles::add_positions(a, b))
-        }
         _ => over.clone(),
     }
 }
 
-/// Two colors added channel by channel, premultiplied, each clamped as CSS clamps a color: to white, or to the brighter
-/// of the two when that's past it.
+/// Two colors added channel by channel, premultiplied, each clamped as CSS clamps a color.
 fn add_color(a: Color, b: Color) -> Color {
     let (pa, pb) = (
         [a.r * a.a, a.g * a.a, a.b * a.a, a.a],
         [b.r * b.a, b.g * b.a, b.b * b.a, b.a],
     );
-    let m: [f32; 4] = std::array::from_fn(|k| (pa[k] + pb[k]).clamp(0.0, pa[k].max(pb[k]).max(1.0)));
+    let m: [f32; 4] = std::array::from_fn(|k| (pa[k] + pb[k]).clamp(0.0, 1.0));
     if m[3] <= 0.0 {
         return Color::TRANSPARENT;
     }
     Color::rgba(
-        (m[0] / m[3]).min(a.r.max(b.r).max(1.0)),
-        (m[1] / m[3]).min(a.g.max(b.g).max(1.0)),
-        (m[2] / m[3]).min(a.b.max(b.b).max(1.0)),
+        (m[0] / m[3]).min(1.0),
+        (m[1] / m[3]).min(1.0),
+        (m[2] / m[3]).min(1.0),
         m[3],
     )
 }

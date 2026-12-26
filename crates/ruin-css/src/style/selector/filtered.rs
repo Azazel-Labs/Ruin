@@ -137,7 +137,7 @@ pub(super) fn parse(
     let mut specificity = 0;
     for part in logical::items(&toks[of + 1..]) {
         let selector = parse_one(part, atoms, depth + 1, warnings)?;
-        if selector.is_pseudo_element() {
+        if selector.element != PseudoElement::None {
             return Err(err(
                 span,
                 "an of selector list cannot contain pseudo-elements",

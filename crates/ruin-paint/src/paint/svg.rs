@@ -15,8 +15,8 @@ use std::sync::Arc;
 use crate::dom::{Atoms, NodeId, NodeKind, Tree};
 use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{
-    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, Geometry, Isolation, MaskType, MaskValue,
-    SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
+    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Geometry, Isolation, MaskType,
+    MaskValue, SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
 };
 use crate::style::transition::{Animatable, AnimatedValue};
 use crate::style::values::{Color, ColorValue, Length};

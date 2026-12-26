@@ -14,12 +14,6 @@ pub(super) fn configure(doc: &mut Document, options: &Options) {
     if let Some(input) = options.media_input {
         doc.set_media_input(input);
     }
-    if options.hdr {
-        doc.set_media_screen(crate::document::MediaScreen {
-            high_dynamic_range: true,
-            ..doc.media_screen()
-        });
-    }
     doc.set_system_fonts(options.system_fonts);
     for font in &options.fallback_fonts {
         doc.add_fallback_font(font);

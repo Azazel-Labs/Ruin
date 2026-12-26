@@ -172,7 +172,7 @@ pub(crate) fn substitute_all(
 /// A declaration of `name` with no `var()` or `env()` is checked as it's parsed, as browsers do:
 /// its value has to parse with either branch.
 pub(crate) fn check_light_dark(name: &str, value: &str) -> Result<(), crate::style::props::DeclError> {
-    if crate::style::function::calls(value) || crate::style::cascade::contains_var(value) || {
+    if crate::style::cascade::contains_var(value) || {
         let b = value.as_bytes();
         b.windows(4).any(|s| s.eq_ignore_ascii_case(b"env("))
     } {

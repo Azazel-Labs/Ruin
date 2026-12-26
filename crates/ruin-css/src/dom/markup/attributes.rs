@@ -45,10 +45,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "How many rows of options a select shows; over 1, it's a list box (4 rows when `multiple` leaves it out)",
     ),
     (
-        "rows",
-        "How many lines a textarea shows where its `height` is `auto` (2 when left out)",
-    ),
-    (
         "label",
         "What an option shows in place of its text; an optgroup's heading",
     ),
@@ -69,20 +65,12 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Fewest characters a text field's value needs once the user edits it, or it's `:invalid` (an empty value is left to `required`)",
     ),
     (
-        "pattern",
-        "A regular expression that all of a text field's value has to match, or it's `:invalid` (an empty value is left to `required`)",
-    ),
-    (
-        "accept",
-        "The files a file input takes, which the app's file dialog reads: `image/*,.pdf`",
-    ),
-    (
         "min",
-        "Lowest value of a range input (0 when left out), or of a number or date field (`:out-of-range` below it)",
+        "Lowest value of a range input (0 when left out), or of a number field (`:out-of-range` below it)",
     ),
     (
         "max",
-        "Highest value of a range input (100 when left out, and never below `min`), or of a number or date field (`:out-of-range` above it)",
+        "Highest value of a range input (100 when left out, and never below `min`), or of a number field (`:out-of-range` above it)",
     ),
     (
         "step",
@@ -90,7 +78,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "for",
-        "The `id` of the control a label is of; without it, the first one it holds. A click on the label checks it, presses it or puts the focus in it",
+        "The `id` of the checkbox or radio button a label activates; without it, the first one it holds",
     ),
     (
         "placeholder",
@@ -121,49 +109,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "disabled",
         "Disables a control; matches `:disabled`, and can't be focused",
     ),
-    (
-        "autofocus",
-        "The element in a `dialog` or popover that takes the focus as it opens, in place of the first that can",
-    ),
-    (
-        "open",
-        "Shows a `dialog`, without keeping the user in it (`Document::show_dialog`); matches `:open`",
-    ),
-    (
-        "closedby",
-        "What closes a `dialog` besides the app: `any` (Escape, or a press outside it), `closerequest` (Escape: what a modal one has) or `none`",
-    ),
-    (
-        "popover",
-        "Makes the element a popover, hidden until it's shown over everything (`:popover-open`): `auto` (Escape, a press outside and another popover close it), `hint` (it leaves `auto` ones open) or `manual` (only the app and its buttons close it)",
-    ),
-    (
-        "interestfor",
-        "The `id` of what a button or link shows while it's pointed at or has the focus: a popover, after `interest-delay`",
-    ),
-    ("popovertarget", "The `id` of the popover a button shows and hides"),
-    (
-        "popovertargetaction",
-        "What a `popovertarget` button does: `toggle`, `show` or `hide`",
-    ),
-    (
-        "commandfor",
-        "The `id` of the dialog or popover a button's `command` is for",
-    ),
-    (
-        "command",
-        "What a `commandfor` button does: `show-modal`, `close`, `request-close`, `show-popover`, `hide-popover`, `toggle-popover`, or a name of the app's own that starts with `--`",
-    ),
-    (
-        "method",
-        "`dialog` makes a form's submit buttons close the `dialog` it's in; Ruin sends no forms",
-    ),
-    ("formmethod", "A submit button's own `method`, in place of its form's"),
-    (
-        "novalidate",
-        "Lets a form's buttons close its `dialog` though a control in it is `:invalid`",
-    ),
-    ("formnovalidate", "`novalidate`, for one submit button"),
     (
         "tabindex",
         "Makes an element focusable; 0 or more puts it in the Tab order too, positive values first in their order",
@@ -205,36 +150,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "player",
         "The player (1 to 8) the element and everything in it belongs to, as a split-screen game's view does: the host chooses what other players' input may do there (`Document::set_player_input`)",
     ),
-    (
-        "touch-control",
-        "Makes the element a game's control for fingers, by what it does: a stick (`left-stick`, `right-stick`), `dpad`, `look` (a camera's drag), `gestures` (taps, long presses, swipes, pinches), and any of the gamepad's buttons (`south`, `right-trigger`) or `button`, one of the game's own. Matches `:active` while it's held",
-    ),
-    (
-        "touch-origin",
-        "Where a stick's middle is: `fixed` (the element's), `floating` (where the finger goes down) or `follow` (that, pulled along past its edge)",
-    ),
-    (
-        "touch-dead-zone",
-        "How far from its middle a stick starts, from 0 to 0.9 of its way; `0.1` when it's left out",
-    ),
-    (
-        "touch-curve",
-        "What how far a stick is out is raised to, from 1 (as far as the thumb is) to 4: `2` moves finer near its middle",
-    ),
-    (
-        "touch-lock",
-        "A stick let go of far over its top stays there, straight up, until it's touched again: a run that needs no thumb",
-    ),
-    ("touch-axis", "`x` or `y`: a stick that goes one way only"),
-    ("touch-ways", "`4`: a d-pad without diagonals; `8` when it's left out"),
-    (
-        "touch-toggle",
-        "A tap holds the control's button down, and the next lets go",
-    ),
-    (
-        "touch-slide",
-        "A finger slides between the touch buttons in the element without lifting, and holds two when it's between them",
-    ),
     ("title", "Tooltip text"),
     (
         "type",
@@ -267,11 +182,11 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "width",
-        "Width of an svg or lottie (when CSS leaves it auto), a table, a cell or a column, an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
+        "Width of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
     ),
     (
         "height",
-        "Height of an svg or lottie (when CSS leaves it auto), a table, a row or a cell, an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
+        "Height of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
     ),
     (
         "fill",
@@ -454,7 +369,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "form",
-        "The `id` of the form a control outside it belongs to; or where a formula's `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
+        "Where an `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
     ),
     (
         "stretchy",
@@ -501,40 +416,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("depth", "How far an `mspace` or `mpadded` reaches below its line"),
     ("voffset", "How far an `mpadded`'s content is raised"),
     ("columnspan", "How many columns an `mtd` covers"),
-    (
-        "rowspan",
-        "How many rows an `mtd`, `td` or `th` covers; `0` in a table for the rest of its row group",
-    ),
-    ("colspan", "How many columns a `td` or `th` covers"),
-    (
-        "cellpadding",
-        "The padding of a table's cells, in pixels: `padding` on them says it in CSS",
-    ),
-    (
-        "cellspacing",
-        "The space between a table's cells, in pixels: `border-spacing` says it in CSS",
-    ),
-    (
-        "border",
-        "How wide a table's border is, in pixels, with a thin one around each cell: `border` says it in CSS",
-    ),
-    (
-        "align",
-        "Where a table goes, or the text of its parts: `margin`, `float` and `text-align` say it in CSS",
-    ),
-    (
-        "valign",
-        "Where a cell's content goes in a taller row: `vertical-align` says it in CSS",
-    ),
-    (
-        "bgcolor",
-        "The background of a table or a part of one: `background-color` says it in CSS",
-    ),
-    (
-        "nowrap",
-        "Keeps a cell's text on one line: `white-space: nowrap` says it in CSS",
-    ),
-    ("span", "How many columns a `col` or an empty `colgroup` stands for"),
+    ("rowspan", "How many rows an `mtd` covers"),
     ("encoding", "Language of an `annotation`; ignored"),
     (
         "intent",
@@ -603,18 +485,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "aria-live",
         "How changes to the element's content are announced: `polite`, `assertive` or `off`",
     ),
-    (
-        "aria-atomic",
-        "`true`: a change in a live region is announced with the rest of the element, not on its own",
-    ),
-    (
-        "aria-relevant",
-        "Which changes in a live region are announced: `additions`, `removals`, `text` or `all`",
-    ),
-    (
-        "aria-owns",
-        "The `id`s of elements that belong in this one, though they're elsewhere on the page",
-    ),
     ("aria-level", "A heading's level, or a tree item's depth"),
     (
         "aria-valuenow",
@@ -652,27 +522,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "aria-setsize",
         "How many items its set has, when not all of it is on the page",
     ),
-    (
-        "aria-rowcount",
-        "How many rows a table or grid has, when not all are on the page (`-1` for not known)",
-    ),
-    (
-        "aria-colcount",
-        "How many columns a table or grid has, when not all are on the page (`-1` for not known)",
-    ),
-    (
-        "aria-rowindex",
-        "The row this is, counting from 1; the rows after it count on",
-    ),
-    (
-        "aria-colindex",
-        "The column this is, counting from 1; the cells after it count on",
-    ),
-    ("aria-rowspan", "How many rows a cell that isn't a `td` or `th` covers"),
-    (
-        "aria-colspan",
-        "How many columns a cell that isn't a `td` or `th` covers",
-    ),
     ("aria-controls", "The `id`s of the elements this one changes"),
     (
         "aria-activedescendant",
@@ -683,11 +532,20 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
 /// ARIA attributes Ruin knows of but its accessibility tree doesn't carry yet: each is a `planned-attribute`
 /// warning.
 pub const PLANNED_ARIA: &[&str] = &[
+    "aria-atomic",
+    "aria-relevant",
+    "aria-owns",
     "aria-flowto",
     "aria-details",
     "aria-errormessage",
+    "aria-colcount",
+    "aria-colindex",
     "aria-colindextext",
+    "aria-colspan",
+    "aria-rowcount",
+    "aria-rowindex",
     "aria-rowindextext",
+    "aria-rowspan",
     "aria-sort",
     "aria-autocomplete",
     "aria-multiline",

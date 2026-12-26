@@ -8,7 +8,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::Window;
 
-use crate::document::{AccessRevision, AccessTree, Document, User};
+use crate::document::{AccessTree, Damage, Document, User};
 use crate::window::pipeline::HostEvent;
 
 /// What the platform's accessibility API told the window: a tool started listening, wants an action, or stopped.
@@ -83,8 +83,10 @@ impl Adapter {
 #[derive(Default)]
 pub(crate) struct PageAccess {
     on: bool,
-    sent: Option<(AccessTree, Affine, AccessRevision)>,
+    sent: Option<(AccessTree, Affine)>,
     actions: Vec<ActionRequest>,
+    /// An action ran since the tree was last sent.
+    acted: bool,
     /// Where updates go when the page runs on a thread of its own: the window's event loop.
     send: Option<EventLoopProxy<HostEvent>>,
 }
@@ -115,28 +117,35 @@ impl PageAccess {
     pub(crate) fn act(&mut self, doc: &mut Document) {
         for request in self.actions.drain(..) {
             doc.accesskit_action(User::FIRST, &request);
+            self.acted = true;
         }
     }
 
-    /// The update to send after the page's update, if a tool is listening and the tree may have changed
-    /// ([`Document::access_revision`]), or the page moved in the window. `scale` is device pixels to a CSS pixel and
-    /// `scroll` how far the window scrolled the page, in CSS pixels.
-    pub(crate) fn update(&mut self, doc: &Document, scale: f32, scroll: f32) -> Option<TreeUpdate> {
+    /// The update to send after the page's update, if a tool is listening and the tree may have changed: the
+    /// frame was damaged, an action ran, the focus moved, or the page moved in the window. `scale` is device
+    /// pixels to a CSS pixel and `scroll` how far the window scrolled the page, in CSS pixels.
+    pub(crate) fn update(&mut self, doc: &Document, damage: &Damage, scale: f32, scroll: f32) -> Option<TreeUpdate> {
         if !self.on {
             return None;
         }
         let transform = Affine::scale(scale as f64) * Affine::translate(Vec2::new(0.0, -scroll as f64));
-        let revision = doc.access_revision();
-        if (self.sent.as_ref()).is_some_and(|(_, at, sent)| *at == transform && *sent == revision) {
-            return None;
+        if let Some((tree, at)) = &self.sent {
+            let still = matches!(damage, Damage::None)
+                && !self.acted
+                && *at == transform
+                && tree.focus() == doc.focused(User::FIRST);
+            if still {
+                return None;
+            }
         }
         profiling::scope!("ruin access tree");
+        self.acted = false;
         let tree = doc.access_tree(User::FIRST);
         let update = match &self.sent {
-            Some((before, ..)) => tree.accesskit_changes(before, transform),
+            Some((before, _)) => tree.accesskit_changes(before, transform),
             None => tree.to_accesskit(transform),
         };
-        self.sent = Some((tree, transform, revision));
+        self.sent = Some((tree, transform));
         match &self.send {
             Some(proxy) => {
                 _ = proxy.send_event(HostEvent::AccessUpdate(Box::new(update)));

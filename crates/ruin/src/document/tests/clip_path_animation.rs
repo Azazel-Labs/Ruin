@@ -73,7 +73,7 @@ fn assert_alike(doc: &mut Document, pairs: &[(String, String, String)], what: &s
 #[test]
 fn keyframes_mix_shapes_as_chrome_does() {
     let cases = cases("  ");
-    assert_eq!(cases.len(), 38, "every case is read");
+    assert_eq!(cases.len(), 27, "every case is read");
     for t in ["0.25", "0.5", "0.75"] {
         let mut css = String::new();
         let rows: Vec<_> = cases

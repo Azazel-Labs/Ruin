@@ -281,7 +281,6 @@ impl Item {
             (Item::Color(ColorValue::Color(a)), Item::Color(ColorValue::Color(b))) => {
                 Item::Color(ColorValue::Color(mix_color(*a, *b, t)))
             }
-            (Item::Ident(a), Item::Ident(b)) if a == b => Item::Ident(a.clone()),
             // A length against a percentage would be a new `calc()` each frame: they flip instead.
             _ => return None,
         })

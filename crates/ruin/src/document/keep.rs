@@ -29,7 +29,6 @@ impl Document {
         self.set_env_variables(old.env_variables());
         self.set_system_accent(old.accent);
         self.page_scroll = old.page_scroll;
-        self.animating.set_page(old.page_scroll);
         self.set_page_scrollbar(old.page_scrollbar());
         self.set_touch_selection(old.touch_selection());
         self.set_edit_menu(old.edit_menu());

@@ -594,7 +594,6 @@ impl Raster {
                 widths,
                 colors,
                 dash,
-                light: _,
             } => self.border(outer, *widths, colors.map(Rgba8::color), *dash),
             Cmd::SeamUnderlay(seam) => self.shadow(&seam.shape(), seam.color, 0.0, &seam.hole),
             Cmd::Shadow {
@@ -893,13 +892,7 @@ impl Raster {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
                         if s[3] > 0.0 {
                             let under = space.encoded(*d);
-                            // A sum is of the layer as faded as it is, not a sum that's faded.
-                            let (fade, cov) = match top.blend {
-                                BlendMode::PlusLighter => (top.opacity, 1.0),
-                                _ => (1.0, top.opacity),
-                            };
-                            let mix = |s: [f32; 4]| mix::mixed(top.blend, under, s.map(|c| c * fade));
-                            blend(d, space.in_srgb(*s, mix), cov);
+                            blend(d, space.in_srgb(*s, |s| mix::mixed(top.blend, under, s)), top.opacity);
                         }
                     }
                 }

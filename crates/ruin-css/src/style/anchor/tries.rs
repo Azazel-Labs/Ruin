@@ -275,5 +275,3 @@ pub(crate) fn tried_styles<'r>(
         .collect();
     Some(styles)
 }
-
-crate::style::compiled::wire::wire! { struct PositionVisibility(a) }

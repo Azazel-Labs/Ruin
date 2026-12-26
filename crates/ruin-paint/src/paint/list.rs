@@ -205,12 +205,6 @@ impl Rgba8 {
     }
 }
 
-/// The `light` of a [`Cmd::Border`] in `colors`: them, when one is brighter than white.
-#[inline]
-pub fn border_light(colors: &[Color; 4]) -> Option<Arc<[Color; 4]>> {
-    colors.iter().any(|c| c.is_past_white()).then(|| Arc::new(*colors))
-}
-
 /// What a fill is painted with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paint {
@@ -489,8 +483,6 @@ pub enum Cmd {
         widths: [f32; 4],
         colors: [Rgba8; 4],
         dash: [Dash; 4],
-        /// The colors as they are, when one is brighter than white, which `colors` clips ([`border_light`]).
-        light: Option<Arc<[Color; 4]>>,
     },
     /// An outer box shadow: `shape` blurred by a gaussian of `sigma`, not drawn inside `clip_out`.
     Shadow {
@@ -1255,13 +1247,11 @@ impl Cmd {
                 widths,
                 colors,
                 dash,
-                light,
             } => Cmd::Border {
                 outer: rr(*outer),
                 widths: widths.map(|w| w * s),
                 colors: *colors,
                 dash: *dash,
-                light: light.clone(),
             },
             Cmd::SeamUnderlay(seam) => Cmd::SeamUnderlay(Arc::new(SeamUnderlay {
                 child: rr(seam.child),

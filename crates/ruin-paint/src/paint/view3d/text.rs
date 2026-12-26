@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::text::{FontChoice, FontId, LaterFonts, OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
+use crate::text::{FontChoice, FontId, OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
 
 use crate::paint::vector::{Path, PathBuilder};
 
@@ -11,7 +11,6 @@ use crate::paint::vector::{Path, PathBuilder};
 pub struct Letters<'a> {
     engine: &'a mut TextEngine,
     font: FontId,
-    later: LaterFonts,
     /// The slant added when no italic face matched.
     skew: f32,
 }
@@ -25,7 +24,6 @@ impl<'a> Letters<'a> {
         Letters {
             engine,
             font: choice.font,
-            later: choice.later,
             skew: if choice.synthetic_italic {
                 crate::paint::text::ITALIC_SKEW
             } else {
@@ -49,12 +47,10 @@ impl<'a> Letters<'a> {
             wrap_style: Default::default(),
         };
         let run = TextRun {
-            emoji: Default::default(),
             features: Default::default(),
             line_height: None,
             range: 0..text.len(),
             font: self.font,
-            later: self.later,
             size: SET_SIZE,
             style: 0,
             letter_spacing: 0.0,

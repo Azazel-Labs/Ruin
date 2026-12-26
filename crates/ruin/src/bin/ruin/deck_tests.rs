@@ -13,7 +13,7 @@ use crate::samples::{self, App, SAMPLES};
 const P1: User = User::FIRST;
 
 /// The samples that are a game's screens, played from the couch.
-const PLAYED: [&str; 18] = [
+const PLAYED: [&str; 17] = [
     "title-screen.html",
     "menu.html",
     "settings.html",
@@ -30,7 +30,6 @@ const PLAYED: [&str; 18] = [
     "journal.html",
     "achievements.html",
     "leaderboard.html",
-    "carousels.html",
     "gamepad.html",
 ];
 

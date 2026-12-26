@@ -21,9 +21,6 @@ type Names = (FastMap<Box<str>, u32>, Vec<&'static str>);
 
 static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
 
-/// The bit that tells an opener's name ([`AnchorName::opener`]) from those interned.
-const OPENER: u32 = 1 << 31;
-
 impl AnchorName {
     /// The name `name` (with its two dashes), interned.
     pub fn new(name: &str) -> AnchorName {
@@ -37,17 +34,8 @@ impl AnchorName {
         AnchorName(id)
     }
 
-    /// The name the element at DOM index `index` has for what it opened, which has no other default anchor. No
-    /// style sheet can write it.
-    pub(crate) fn opener(index: usize) -> AnchorName {
-        AnchorName(OPENER | index as u32)
-    }
-
-    /// The name, with its two dashes: empty for an opener's.
+    /// The name, with its two dashes.
     pub fn as_str(self) -> &'static str {
-        if self.0 & OPENER != 0 {
-            return "";
-        }
         NAMES.lock().unwrap_or_else(|e| e.into_inner()).1[self.0 as usize]
     }
 
@@ -91,8 +79,7 @@ impl AnchorScope {
     pub fn covers(&self, name: AnchorName) -> bool {
         match self {
             AnchorScope::None => false,
-            // What opened a box is its anchor from anywhere.
-            AnchorScope::All => name.0 & OPENER == 0,
+            AnchorScope::All => true,
             AnchorScope::Names(names) => names.contains(&name),
         }
     }
@@ -493,26 +480,6 @@ fn physical(f: AnchorFn, prop: AnchorProp, rtl: bool) -> Option<AnchorFn> {
         (AnchorWhat::At { .. }, _) => f.what,
     };
     Some(AnchorFn { what, ..f })
-}
-
-/// Interned again by whoever reads it.
-impl crate::style::compiled::wire::Wire for AnchorName {
-    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
-        self.as_str().write(w);
-    }
-    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
-        AnchorName::new(<&'static str>::read(r))
-    }
-}
-
-/// As the function it is, interned again by whoever reads it.
-impl crate::style::compiled::wire::Wire for AnchorRef {
-    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
-        self.get().write(w);
-    }
-    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
-        AnchorRef::new(AnchorFn::read(r))
-    }
 }
 
 mod tries;

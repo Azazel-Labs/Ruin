@@ -16,7 +16,6 @@ pub mod capture;
 #[cfg(feature = "terminal")]
 pub mod cells;
 mod clip;
-mod corners;
 pub mod cpu;
 mod decor;
 mod delta;
@@ -46,17 +45,13 @@ mod seam;
 mod shadow;
 mod splice;
 mod svg;
-mod tables;
 mod text;
 mod text_decor;
-mod text_highlight;
 mod text_shadow;
 mod tile;
-mod tiling;
 mod transform;
 pub mod vector;
 pub mod view3d;
-mod view_transition;
 mod windows;
 
 pub use crate::dom::NodeId;
@@ -73,14 +68,14 @@ pub use crate::layout::RRect;
 use crate::layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextLayout};
 use crate::style::Styles;
 use crate::style::computed::{
-    BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, HighlightStyle,
-    ImageOrientation, ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, Resize, ScrollbarWidth, TextDirection,
-    TextOverflow, Visibility,
+    BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,
+    ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, UserSelect, Visibility,
 };
 use crate::style::corner;
 use crate::style::transition::{Animatable, Track};
 use crate::style::values::{
-    BG_ORIGIN, BgImage, BgRepeat, BgSize, Color, Gradient, GradientKind, Hue, Length, LengthCtx, Mixing, TransformFn,
+    BG_ORIGIN, BgImage, BgRepeat, BgSize, Color, Gradient, GradientKind, Hue, Length, LengthCtx, Mixing, RadialSize,
+    TransformFn,
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextAlign, TextEngine};
 use discrete::Running;
@@ -89,8 +84,6 @@ use fade::Fades;
 pub use animation::{animated, animated_tracks};
 use background::*;
 pub use builder::*;
-pub use corners::samples_corners;
-use corners::{Shaped, constrain};
 pub use decor::*;
 pub use fallback::Fallback;
 use fallback::index_mismatch;
@@ -112,11 +105,7 @@ pub use seam::SeamUnderlay;
 pub use shadow::AnimatedShadow;
 use text::*;
 pub use tile::Tile;
-pub use tiling::{DECOR_IMAGES, MASK};
-use tiling::{Moved, Tiling};
 pub use transform::*;
-#[doc(hidden)]
-pub use view_transition::{Snapshot, ViewPicture, ViewTransition};
 pub use windows::*;
 
 #[cfg(test)]

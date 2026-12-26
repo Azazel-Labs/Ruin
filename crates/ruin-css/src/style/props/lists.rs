@@ -6,10 +6,6 @@ pub(super) fn kind(i: &mut Input<'_, '_>) -> Result<crate::style::lists::Type, O
     }
     counters::style(i).map(crate::style::lists::Type::Counter)
 }
-/// The `display` that CSS text `s` is.
-pub(crate) fn display_named(s: &str) -> Option<Display> {
-    display(&mut Input::new(&crate::style::token::tokenize(s))).ok()
-}
 pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError>> {
     let first = i.ident().ok_or(None)?;
     let first = lowercase(first);
@@ -33,16 +29,6 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             "list-item" => Some(Display::ListItem),
             "ruby" => Some(Display::Ruby),
             "ruby-text" => Some(Display::RubyText),
-            "table" => Some(Display::Table),
-            "inline-table" => Some(Display::InlineTable),
-            "table-row" => Some(Display::TableRow),
-            "table-cell" => Some(Display::TableCell),
-            "table-row-group" => Some(Display::TableRowGroup),
-            "table-header-group" => Some(Display::TableHeaderGroup),
-            "table-footer-group" => Some(Display::TableFooterGroup),
-            "table-column" => Some(Display::TableColumn),
-            "table-column-group" => Some(Display::TableColumnGroup),
-            "table-caption" => Some(Display::TableCaption),
             // As `inline math`.
             "math" => Some(Display::InlineMath),
             _ => None,
@@ -62,20 +48,24 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
     }
     let mut outer = None;
     let mut inner = None;
-    let (mut list, mut math, mut table) = (false, false, false);
+    let (mut list, mut math) = (false, false);
     let mut next = Some(first);
     while let Some(word) = next {
         match word.as_ref() {
             "inline" | "block" if outer.is_none() => outer = Some(word == "inline"),
-            "math" if !math && !list && !table && inner.is_none() => math = true,
-            "flow" | "flow-root" if !math && !table && inner.is_none() => inner = Some(word == "flow-root"),
-            "list-item" if !math && !table && !list => list = true,
-            "table" if !math && !list && !table && inner.is_none() => table = true,
+            "math" if !math && !list && inner.is_none() => math = true,
+            "flow" | "flow-root" if !math && inner.is_none() => inner = Some(word == "flow-root"),
+            "list-item" if !math && !list => list = true,
+            "table" | "inline-table" | "table-row" | "table-cell" | "table-row-group" | "table-header-group"
+            | "table-footer-group" | "table-column" | "table-column-group" | "table-caption" => {
+                return Err(Some(DeclError::UnsupportedValue {
+                    reason: "tables aren't supported; use display: grid",
+                }));
+            }
             // Words `display` takes, alone or with others.
             "inline" | "block" | "math" | "flow" | "flow-root" | "list-item" | "none" | "flex" | "grid" | "ruby"
             | "ruby-text" | "inline-block" | "inline-flex" | "inline-grid" | "contents" | "run-in" | "grid-lanes"
-            | "inline-grid-lanes" | "table" | "inline-table" | "table-row" | "table-cell" | "table-row-group"
-            | "table-header-group" | "table-footer-group" | "table-column" | "table-column-group" | "table-caption" => {
+            | "inline-grid-lanes" => {
                 return Err(Some(DeclError::UnsupportedValue {
                     reason: "this display combination is not implemented",
                 }));
@@ -98,13 +88,6 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             Display::Math
         } else {
             Display::InlineMath
-        });
-    }
-    if table {
-        return Ok(if outer == Some(true) {
-            Display::InlineTable
-        } else {
-            Display::Table
         });
     }
     Ok(match (outer.unwrap_or(false), inner.unwrap_or(false), list) {

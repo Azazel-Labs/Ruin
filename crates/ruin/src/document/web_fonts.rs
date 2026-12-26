@@ -1,7 +1,7 @@
 //! The fonts the page's `@font-face` rules name: read through the host, decoded, and added to the text engine.
 
 use super::*;
-use crate::style::font_face::{FaceSettings, FontFaceRule, FontSource};
+use crate::style::font_face::{FontFaceRule, FontSource};
 
 /// The font files the page's `@font-face` rules named and the faces made of them.
 #[derive(Default)]
@@ -20,7 +20,6 @@ struct Face {
     weight: Option<(u16, u16)>,
     italic: bool,
     ranges: Arc<[(u32, u32)]>,
-    settings: FaceSettings,
 }
 
 impl Document {
@@ -144,7 +143,6 @@ impl Document {
                     weight: rule.weight,
                     italic: rule.italic,
                     ranges: rule.ranges.clone(),
-                    settings: rule.settings.clone(),
                 };
                 if !self.web_fonts.added.contains(&face) && !faces.iter().any(|(f, _)| *f == face) {
                     faces.push((face, font));
@@ -163,11 +161,10 @@ impl Document {
                     italic: face.italic,
                     variable_weight: Some((lo.clamp(min, max), hi.clamp(min, max))),
                 },
-                // One that doesn't say is for any weight its font's axis has, and a normal one without.
                 (None, axis) => FaceInfo {
-                    weight: 400,
                     italic: face.italic,
                     variable_weight: axis,
+                    ..own
                 },
                 (Some((lo, _)), None) => FaceInfo {
                     weight: lo,
@@ -176,7 +173,7 @@ impl Document {
                 },
             };
             self.engine
-                .add_face_with(&face.family, font.to_vec(), info, &face.ranges, &face.settings);
+                .add_face_for(&face.family, font.to_vec(), info, &face.ranges);
             self.web_fonts.added.push(face);
         }
         self.current = None;

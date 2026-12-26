@@ -10,15 +10,11 @@ pub mod border_image;
 mod calc;
 pub mod cascade;
 pub mod cells;
-pub mod compiled;
 pub mod computed;
 pub mod container;
 pub mod corner;
 pub mod counters;
 pub mod font_face;
-pub mod font_values;
-pub mod function;
-pub mod inline;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
@@ -32,28 +28,20 @@ pub mod property;
 pub mod props;
 pub mod quotes;
 mod recolor;
-pub mod scope;
 pub mod selector;
-pub mod shape;
 pub mod sheet;
-pub mod shown;
-#[doc(hidden)]
-pub mod table_hints;
 pub mod token;
 pub mod transform3d;
 pub mod transition;
 pub mod values;
-pub mod view_transition;
 
 pub use cascade::{
     CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, environment_differs,
     restyle, restyle_into,
 };
-pub use compiled::{CompiledSheet, Css};
 pub use computed::ComputedStyle;
-pub use inline::{CompiledStyle, InlineStyle};
 pub use recolor::only_colors_differ;
-pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared, read_sheet_shared};
+pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
 
 use crate::dom::Status;
 use crate::dom::json;
@@ -66,31 +54,12 @@ head, title, meta, link, style, script, [hidden] { display: none }
 [dir="ltr"] { direction: ltr }
 :dragging { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form,
-address, blockquote, figure, figcaption, dl, dt, dd, dialog,
+address, blockquote, figure, figcaption, dl, dt, dd,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 body { margin: 8px }
-html { view-transition-name: root }
 q::before { content: open-quote }
 q::after { content: close-quote }
 html, button, input, select, textarea { user-select: none }
-dialog {
-  position: absolute; inset-inline: 0; width: fit-content; height: fit-content; margin: auto; padding: 1em;
-  border: 1px solid #767676; border-radius: 4px; background-color: #fff; color: #000;
-}
-dialog:not([open]) { display: none }
-dialog:modal {
-  position: fixed; inset-block: 0; max-width: calc(100% - 38px); max-height: calc(100% - 38px); overflow: auto;
-  overlay: auto;
-}
-dialog::backdrop, [popover]::backdrop { position: fixed; inset: 0 }
-dialog::backdrop { background-color: rgba(0, 0, 0, 0.1) }
-[popover] {
-  position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; padding: 0.25em;
-  border: 1px solid #767676; overflow: auto; background-color: #fff; color: #000;
-}
-[popover]:not(:popover-open, dialog[open]) { display: none }
-[popover]:popover-open { overlay: auto }
-[popover]:popover-open::backdrop { pointer-events: none; background-color: transparent }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
 p, pre, ul, ol { margin: 1em 0 }
 pre { white-space: pre }
@@ -123,25 +92,7 @@ rt { display: ruby-text; font-size: 50%; line-height: normal }
 rp { display: none }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
-fieldset {
-  display: block; min-width: min-content; margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #c0c0c0;
-}
-legend { display: block; width: fit-content; padding: 0 2px }
 dd { margin-inline-start: 40px }
-table {
-  display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0;
-}
-caption { display: table-caption; text-align: center }
-colgroup { display: table-column-group }
-col { display: table-column }
-thead { display: table-header-group }
-tbody { display: table-row-group }
-tfoot { display: table-footer-group }
-tr { display: table-row; vertical-align: inherit }
-td, th { display: table-cell; padding: 1px; vertical-align: inherit }
-th { font-weight: bold; text-align: -ruin-heading }
-thead, tbody, tfoot, table > tr { vertical-align: middle }
-thead, tbody, tfoot, tr { border-color: inherit }
 hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }
 canvas { display: block; width: 300px; height: 150px }
 svg, lottie { display: block; overflow: hidden }
@@ -155,47 +106,24 @@ button {
 button:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 a[href] { color: #0000ee; text-decoration: underline }
 a:focus-visible, button:focus-visible { outline: 2px solid #2f6fdf; outline-offset: 1px }
-::scroll-button(*) {
-  display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center;
-  padding: 1px 6px; border: 1px solid #767676; border-radius: 3px; background-color: #efefef;
-  color: #000; font-size: 13.333px; cursor: default; user-select: none;
-}
-::scroll-button(*):disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
-::scroll-marker { color: #0000ee; text-decoration: underline; cursor: pointer; user-select: none }
-::scroll-button(*):focus-visible, ::scroll-marker:focus-visible { outline: 2px solid #2f6fdf; outline-offset: 1px }
 input {
   display: inline-block; overflow: hidden; padding: 2px 3px; border: 1px solid #767676; border-radius: 2px;
   background-color: #fff; color: #000; font-size: 13.333px; line-height: 1.2; cursor: text;
 }
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
-input[type="hidden"] { display: none }
-input[type="submit"], input[type="reset"], input[type="button"], input[type="color"], ruin-file-button {
-  display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; padding: 1px 6px;
-  border: 1px solid #767676; border-radius: 3px; background-color: #efefef; line-height: normal; white-space: pre;
-  cursor: default;
-}
-input[type="file"], input[type="image"] {
-  display: inline-flex; align-items: center; padding: 0; border: none; background-color: transparent; cursor: default;
-}
-input[type="color"] { width: 50px; height: 27px; padding: 4px }
-ruin-swatch { display: block; flex: 1; align-self: stretch; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3) }
-ruin-file-button { flex: none; color: #000 }
-ruin-file-name { flex: 0 1 auto; margin-inline-start: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled, input[type="color"]:disabled,
-input:disabled > ruin-file-button { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
-input[type="file"]:disabled, input[type="image"]:disabled { background-color: transparent }
 textarea {
-  display: inline-block; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
+  display: inline-block; height: 2.4em; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
   line-height: 1.2; cursor: text;
 }
 textarea:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 textarea:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
+textarea:placeholder-shown ruin-text { color: #757575 }
 textarea > ruin-text { white-space: pre-wrap; overflow-wrap: break-word }
 textarea ruin-caret, textarea ruin-selection { bottom: auto; height: 1.2em }
 ruin-default { display: none }
-ruin-placeholder { color: #757575 }
+input:placeholder-shown ruin-text { color: #757575 }
 input[type="checkbox"], input[type="radio"] {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px;
   margin: 3px 3px 3px 4px; padding: 0 !important; cursor: default; overflow: visible;
@@ -236,12 +164,8 @@ ruin-thumb {
   border: 2px solid #fff; background-color: -ruin-accent-color; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
 }
 input[type="range"]:disabled ruin-fill, input[type="range"]:disabled ruin-thumb { background-color: #a0a0a0 }
-input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus,
-input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus,
-input[type="file"]:focus, input[type="image"]:focus, input[type="color"]:focus { outline: none }
-input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible,
-input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
-input[type="file"]:focus-visible, input[type="image"]:focus-visible, input[type="color"]:focus-visible {
+input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus { outline: none }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible {
   outline: 2px solid #2f6fdf; outline-offset: 1px;
 }
 select {
@@ -259,8 +183,7 @@ ruin-arrow {
   border: solid; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none;
 }
 ruin-picker {
-  display: block; position: fixed; left: 0; top: 0; overlay: auto; z-index: 2; box-sizing: border-box;
-  max-height: 300px;
+  display: block; position: fixed; left: 0; top: 0; z-index: 2147483647; box-sizing: border-box; max-height: 300px;
   overflow-y: auto; padding: 2px 0; border: 1px solid #767676; border-radius: 3px; background-color: #fff;
   color: #000; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: pre;
 }
@@ -270,81 +193,12 @@ ruin-option.grouped { padding-left: 18px }
 ruin-option:hover { background-color: #dbe6fb }
 ruin-picker > ruin-option.active { background-color: #2f6fdf; color: #fff }
 ruin-option[disabled] { color: #a0a0a0; background-color: transparent }
-ruin-chooser {
-  display: none; position: fixed; inset: 0 auto auto 0; padding: 8px; border: 1px solid #767676; background-color: #fff;
-  color: #000; font-weight: normal;
-  text-align: start; cursor: default;
-}
-ruin-chooser:popover-open { display: block; overlay: auto }
-ruin-calendar-head { display: flex; align-items: center; margin-bottom: 4px }
-ruin-calendar-title { flex: 1; font-weight: bold; text-align: center }
-ruin-calendar-step { display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 3px }
-ruin-calendar-step::before {
-  content: ""; display: block; box-sizing: border-box; width: 7px; height: 7px; border: solid; border-width: 0 0 1.5px 1.5px;
-  transform: rotate(45deg);
-}
-ruin-calendar-step[data-by="1"]::before { transform: rotate(-135deg) }
-ruin-calendar-days { display: grid; grid-template-columns: repeat(7, 28px) }
-ruin-calendar-days.months { grid-template-columns: repeat(3, 64px) }
-ruin-weekday { display: block; padding: 4px 0; text-align: center; opacity: 0.6 }
-ruin-day { display: block; padding: 3px 0; border: 2px solid transparent; border-radius: 4px; text-align: center }
-ruin-day.out { opacity: 0.45 }
-ruin-day.today { text-decoration: underline }
-ruin-day:hover, ruin-calendar-step:hover { background-color: rgba(128, 128, 128, 0.25) }
-ruin-day:checked { border-color: -ruin-accent-color; font-weight: bold }
-ruin-day.off { opacity: 0.25; background-color: transparent }
-ruin-day:focus-visible, ruin-calendar-step:focus-visible, ruin-slider:focus-visible {
-  outline: 2px solid #2f6fdf; outline-offset: -1px;
-}
-ruin-slider {
-  display: flex; align-items: center; box-sizing: border-box; width: 200px; height: 20px; padding: 0 7px; margin-bottom: 4px;
-}
-/* Whatever a page's own sliders look like, these show the colors. */
-ruin-slider > ruin-track {
-  height: 10px !important; margin: 0 !important; border-radius: 5px !important;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2) !important;
-}
-ruin-slider ruin-fill { background: transparent !important }
-ruin-slider.hue > ruin-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) !important }
-ruin-slider.saturation > ruin-track { background: linear-gradient(90deg, var(--ruin-gray), var(--ruin-pure)) !important }
-ruin-slider.value > ruin-track { background: linear-gradient(90deg, #000, var(--ruin-bright)) !important }
-ruin-field {
-  display: block; box-sizing: border-box; width: 200px; padding: 3px 5px; overflow: hidden; border: 1px solid #767676;
-  border-radius: 2px; line-height: 1.2; cursor: text;
-}
-ruin-field:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
-input[type="date"], input[type="month"], input[type="week"], input[type="datetime-local"] {
-  position: relative; padding-inline-end: 22px;
-}
-ruin-picker-icon {
-  display: block; position: absolute; inset-inline-end: 5px; top: calc(50% - 6px); box-sizing: border-box; width: 12px;
-  height: 12px; border: 1.5px solid; border-top-width: 4px; border-radius: 2px; cursor: default;
-}
 ruin-list {
   display: block; flex: 1; align-self: stretch; margin: -1px -6px; padding: 1px 0; overflow-y: auto; white-space: pre;
 }
 ruin-list > ruin-option:checked { background-color: #2f6fdf; color: #fff }
 ruin-list > ruin-option { padding-right: 16px }
 select:focus-visible ruin-list > ruin-option.active { outline: 1px dotted currentColor; outline-offset: -1px }
-ruin-view { display: block; position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 2147483647; pointer-events: none }
-ruin-view-group, ruin-view-pair, ruin-view-old, ruin-view-new, ruin-view-picture { display: block; position: absolute; left: 0; top: 0 }
-ruin-view-group {
-  animation-name: -ua-view-transition-group-anim; animation-duration: 0.25s; animation-fill-mode: both;
-}
-ruin-view-pair { width: 100%; height: 100% }
-ruin-view-old, ruin-view-new { width: 100%; animation-name: -ua-view-transition-fade-out; mix-blend-mode: plus-lighter }
-ruin-view-new { animation-name: -ua-view-transition-fade-in }
-ruin-view-pair:has(> ruin-view-old + ruin-view-new) { isolation: isolate }
-ruin-view-old:only-child, ruin-view-new:only-child { mix-blend-mode: normal }
-ruin-view-pair, ruin-view-old, ruin-view-new {
-  animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit;
-  animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit;
-  animation-play-state: inherit;
-}
-ruin-view-picture { width: 100%; height: 100%; transform-origin: 0 0 }
-@keyframes -ua-view-transition-group-anim { }
-@keyframes -ua-view-transition-fade-out { to { opacity: 0 } }
-@keyframes -ua-view-transition-fade-in { from { opacity: 0 } }
 ruin-text { display: block; position: relative; white-space: pre; min-height: 1.2em }
 ruin-caret, ruin-selection, ruin-preedit {
   position: absolute; left: 0; top: 0; bottom: 0; visibility: hidden; pointer-events: none;
@@ -364,7 +218,7 @@ ruin-caret[data-user="6"] { background-color: #e06a1b } ruin-selection[data-user
 ruin-caret[data-user="7"] { background-color: #1aa3b3 } ruin-selection[data-user="7"] { background-color: rgba(26, 163, 179, 0.35) }
 ruin-caret[data-user="8"] { background-color: #d6458f } ruin-selection[data-user="8"] { background-color: rgba(214, 69, 143, 0.35) }
 ruin-handle {
-  display: block; position: absolute; left: 0; top: 0; overlay: auto; z-index: 1; width: 40px; height: 36px;
+  display: block; position: absolute; left: 0; top: 0; z-index: 2147483646; width: 40px; height: 36px;
   --ruin-line: 1.2em; margin-top: var(--ruin-line); color: #2f6fdf; cursor: default; visibility: hidden;
 }
 ruin-handle[data-end="start"] { margin-left: -34px }
@@ -382,13 +236,8 @@ ruin-handle[data-user="5"] { color: #9b4dd6 }
 ruin-handle[data-user="6"] { color: #e06a1b }
 ruin-handle[data-user="7"] { color: #1aa3b3 }
 ruin-handle[data-user="8"] { color: #d6458f }
-[touch-control] {
-  touch-action: none; user-select: none; --touch-x: 0; --touch-y: 0; --touch-origin-x: 0px; --touch-origin-y: 0px;
-  --touch-scale: 1;
-}
-[touch-control]:state(moved) { translate: var(--touch-move-x) var(--touch-move-y); scale: var(--touch-scale) }
 ruin-edit-menu {
-  display: flex; position: absolute; left: 0; top: 0; overlay: auto; z-index: 2; box-sizing: border-box; padding: 4px;
+  display: flex; position: absolute; left: 0; top: 0; z-index: 2147483647; box-sizing: border-box; padding: 4px;
   border-radius: 8px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 20px; white-space: nowrap;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); cursor: default; visibility: hidden;
 }
@@ -397,7 +246,7 @@ ruin-edit-item { display: block; padding: 10px 12px; border-radius: 5px }
 ruin-edit-item[hidden] { display: none }
 ruin-edit-item:active { background-color: #44474d }
 ruin-keyboard {
-  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; overlay: auto; z-index: 2;
+  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; z-index: 2147483647;
   box-sizing: border-box; max-width: 100%; padding: 6px; border-radius: 6px; background-color: #26282c; color: #fff;
   font-size: 14px; line-height: 1.2; visibility: hidden;
 }
@@ -431,19 +280,10 @@ ruin-key:focus { background-color: #2f6fdf }
   button, select, input, textarea { border: none; border-radius: 0; padding: 0 0.5em }
   input, textarea, select { min-width: 4em }
   button:focus-visible, select:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
-  ruin-file-button { border: none; border-radius: 0; padding: 0 0.5em }
-  ruin-file-name { margin-inline-start: 0.5em }
-  input[type="file"], input[type="image"] { padding: 0 }
   input:focus, textarea:focus { outline: none; background-color: #dbe6fb }
   input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus {
     background-color: transparent;
   }
-  input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus { background-color: #efefef }
-  input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
-  input[type="file"]:focus-visible > ruin-file-button {
-    outline: none; background-color: #2f6fdf; color: #fff;
-  }
-  input[type="file"]:focus { background-color: transparent }
   ruin-caret { background-color: transparent }
   ruin-caret.on { animation: none }
   ruin-shown, ruin-text, ruin-option, ruin-group { min-height: 1em }
@@ -565,8 +405,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"substitutions\": [\"var(--name, fallback)\", \"env()\", \"light-dark()\", \"inherit(--name, fallback)\", \"if(style(--name: value): a; media(...): b; supports(...): c; else: d)\", \"--function(arguments)\", \"random(key?, min, max, step?)\", \"sibling-index()\", \"sibling-count()\"],\n";
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@scope\", \"@function\", \"@container\", \"@starting-style\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
     out
 }
 
@@ -606,16 +445,7 @@ mod tests {
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
-    // 1528: `corner-shape`'s four corners, in one group.
-    // 1544: axes, width, optical size, synthesis, size adjustment and palette, all in one inherited group, and the
-    // angle of an `oblique`.
-    // 1552: `overlay`, with the bytes of `field-sizing`, `resize` and `scrollbar-gutter`.
-    // 1560: `view-transition-name` and `view-transition-class`, in one group.
-    // 1568: the table properties that are inherited, in one group.
-    // 1576: `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`, all in one group.
-    // 1592: the weight, slant, width and axes a transition of them heads for, in one group.
-    // 1600: the shape lines wrap around beside a float, in one group.
-    const SIZE_BOUND: usize = 1600;
+    const SIZE_BOUND: usize = 1520;
 
     #[test]
     fn user_agent_sheet_is_clean() {
@@ -653,7 +483,6 @@ mod tests {
         assert!(j.contains("\"name\":\"grid-template-columns\""));
         assert!(j.contains("\"status\":\"planned M"));
         assert!(j.contains("\":hover\""));
-        assert!(j.contains("\"name\":\"table-layout\""));
-        assert!(j.contains("{\"name\":\"-webkit-box-orient\",\"instead\":"));
+        assert!(j.contains("{\"name\":\"table-layout\",\"instead\":\"tables aren't supported; use display: grid\"}"));
     }
 }

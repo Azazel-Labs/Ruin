@@ -496,7 +496,6 @@ fn gradient_stops_spread_evenly() {
     };
     let g = Gradient {
         kind: GradientKind::Linear {
-            keyword: false,
             angle: 90.0,
             to_corner: false,
         },

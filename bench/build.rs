@@ -11,7 +11,6 @@
 //! - `ruin_give_back`: `Document::give_back`, a frame's damage ranges handed back to be reused.
 //! - `ruin_splice`: `Damage::Splice`, commands cut out and put in, and the GPU renderer's `splice`.
 //! - `ruin_scroll`: `Document::scroll_to`, scroll containers.
-//! - `ruin_content_visibility`: `content-visibility`, content left out while it's away from the view.
 //! - `ruin_virtual_list`: `VirtualList`, rows only for what's in view.
 //! - `ruin_list_edits`: `VirtualList::insert` and `remove`, items added and taken out keeping rows bound.
 //! - `ruin_insert_clone`: `Document::insert_clone` and `remove`, elements added and taken out from Rust.
@@ -33,6 +32,9 @@
 //! - `ruin_effects`: `Document::register_effect`, with effect inputs that transition.
 //! - `ruin_parse_sheet`: `ruin::style::parse_sheet` and `ruin::dom`, a sheet parsed alone, with today's
 //!   arguments.
+//! - `ruin_pictures`: `ruin::image` and `Document::set_image`, pictures handed over as pixels.
+//! - `ruin_bindless`: many pictures' textures bound at once and drawn together, on a device made with what `gpu::wanted_features`
+//!   and `wanted_limits` say; before, each picture was a draw, or was packed into an atlas.
 //! - `ruin_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
 //!
 //! And `ruin_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
@@ -61,7 +63,8 @@ fn main() {
     println!("cargo::rerun-if-changed=../examples/stress.html");
     println!("cargo::rerun-if-changed=../examples/rust");
     println!("cargo::rerun-if-changed=../.bench-source");
-    // Ruin is one crate, `ruin`, with a module for each stage; before (0.181 and earlier) it was Sprig, a crate for
+    // A user has one crate, `ruin`, with a module for each stage, whose sources are its own or, since 0.214, those of a
+    // crate it re-exports (`ruin-css`, `ruin-layout`, `ruin-paint`); before (0.181 and earlier) it was Sprig, a crate for
     // each stage. A stage's sources are read from where the release has them, and Sprig's are read as if renamed,
     // so the texts looked for below are written once.
     let one_crate = crates.join("ruin/src/lib.rs").is_file();
@@ -80,7 +83,9 @@ fn main() {
             text = std::fs::read_to_string(crates.join("ruin/src/lib.rs")).unwrap_or_default();
         } else {
             let module = if stage == "wgpu" { "gpu" } else { stage };
-            read_sources(&crates.join("ruin/src").join(module), &mut text);
+            for entry in std::fs::read_dir(crates).into_iter().flatten().flatten() {
+                read_sources(&entry.path().join("src").join(module), &mut text);
+            }
         }
         renamed(text)
     };
@@ -126,7 +131,6 @@ fn main() {
             doc("pub fn give_back_splice(") && gpu.contains("pub fn splice("),
         ),
         ("ruin_scroll", doc("pub fn scroll_to(")),
-        ("ruin_content_visibility", doc("pub fn take_page_shift(")),
         ("ruin_virtual_list", doc("pub struct VirtualList")),
         (
             "ruin_list_edits",
@@ -174,10 +178,30 @@ fn main() {
                     "pubfnparse_sheet(text:&str,source:SourceId,base:u32,origin:Origin,atoms:&mutAtoms,diags:&mutVec<Diagnostic>,)->StyleSheet",
                 ),
         ),
+        (
+            "ruin_pictures",
+            reexports("image") && doc("pub fn set_image(") && has("pub fn from_premultiplied_rgba8("),
+        ),
+        (
+            "ruin_bindless",
+            gpu.contains("pub fn wanted_limits(") && gpu.contains("Features::TEXTURE_BINDING_ARRAY"),
+        ),
         ("ruin_load_links_with", doc("pub fn load_links_with(")),
         ("ruin_overlaid", overlaid),
         ("ruin_sprig", !one_crate),
     ];
+    // On its own sources the harness finds every API it knows, but for what another took over from: one it misses has
+    // moved, and the scenes would quietly do its work the old, slower way.
+    let gone = ["ruin_drain_events", "ruin_overlaid", "ruin_sprig"];
+    let lost: Vec<_> = cfgs
+        .iter()
+        .filter(|(n, on)| !on && !gone.contains(n))
+        .map(|(n, _)| *n)
+        .collect();
+    assert!(
+        overlaid || lost.is_empty(),
+        "bench/build.rs no longer finds these in Ruin's sources: {lost:?}"
+    );
     for (name, on) in cfgs {
         println!("cargo::rustc-check-cfg=cfg({name})");
         if *on {

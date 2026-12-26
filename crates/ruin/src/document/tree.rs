@@ -143,7 +143,6 @@ impl Document {
         if e.attr(name_atom).map(|a| a.value.as_str()) == value {
             return false;
         }
-        self.access_edits += 1;
         let mut features = std::mem::take(&mut self.features);
         features.clear();
         features.push(Feature::Attr(name_atom));
@@ -165,8 +164,9 @@ impl Document {
                 e.id = new;
             }
             // `:disabled` and `:enabled` read it, and these the form-control and link pseudo-classes.
-            "disabled" | "href" | "required" | "readonly" | "checked" | "selected" | "type" | "min" | "max"
-            | "open" => features.push(Feature::State),
+            "disabled" | "href" | "required" | "readonly" | "checked" | "selected" | "type" | "min" | "max" => {
+                features.push(Feature::State)
+            }
             _ => {}
         }
         set_attr_value(self.tree.element_mut(node).expect("an element"), name_atom, value);
@@ -192,16 +192,8 @@ impl Document {
                 self.find_playing();
             }
         }
-        // How tall it is.
-        if name == "rows" && self.is_area(node) {
-            self.texts_changed.push(node);
-        }
         if name == "player" {
             self.pads_changed();
-        }
-        // An open dialog or popover without what lets it be open is closed.
-        if value.is_none() && matches!(name, "open" | "popover") {
-            self.overlay_attr_removed(node, name);
         }
         if matches!(name, "src" | "width" | "height")
             && self
@@ -224,14 +216,6 @@ impl Document {
             self.queue_restyle(node, matches!(name, "accent" | "accentunder"));
             self.texts_changed.push(node);
         }
-        // A table's attributes are declarations, some of them of its cells', and others say which columns and rows a cell
-        // covers.
-        if crate::style::table_hints::ATTRIBUTES.contains(&name) {
-            self.queue_restyle(node, matches!(name, "cellpadding" | "border"));
-        }
-        if matches!(name, "colspan" | "rowspan" | "span") {
-            self.texts_changed.push(node);
-        }
         if let Some(svg) = svg_root(&self.tree, &self.atoms, node) {
             self.svgs_changed.push(svg);
             // An svg's size comes from these.
@@ -241,17 +225,7 @@ impl Document {
         }
         if matches!(
             name,
-            "value"
-                | "placeholder"
-                | "type"
-                | "checked"
-                | "min"
-                | "max"
-                | "step"
-                | "src"
-                | "alt"
-                | "multiple"
-                | "pattern"
+            "value" | "placeholder" | "type" | "checked" | "min" | "max" | "step"
         ) {
             self.field_attr_changed(node, name);
         }
@@ -263,25 +237,9 @@ impl Document {
         }
         if matches!(
             name,
-            "required"
-                | "min"
-                | "max"
-                | "step"
-                | "minlength"
-                | "pattern"
-                | "multiple"
-                | "type"
-                | "name"
-                | "disabled"
-                | "readonly"
+            "required" | "min" | "max" | "step" | "minlength" | "multiple" | "type" | "name" | "disabled" | "readonly"
         ) {
             self.constraint_attr_changed(node, name);
-        }
-        if name == "form" || (name == "id" && !self.tree.form_links().is_empty()) {
-            self.link_forms();
-        }
-        if name == "disabled" && self.tag_name(node) == Some("fieldset") {
-            self.fieldset_changed(node);
         }
         true
     }
@@ -330,7 +288,6 @@ impl Document {
             }
             _ => return false,
         };
-        self.access_edits += 1;
         // `:empty` reads whether there's text.
         if emptied && let Some(p) = self.tree.node(node).parent() {
             self.emptiness_changed(p);

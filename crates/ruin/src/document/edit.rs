@@ -247,14 +247,16 @@ impl Document {
         // the fragment rather than to unrelated bytes in the original page.
         let source = self.sources.add(name, html);
         let markup = crate::dom::markup::parse_in(source, html, &mut self.atoms, context);
-        let [type_name, pattern] = ["type", "pattern"].map(|n| self.atoms.intern(n));
+        let type_name = self.atoms.intern("type");
         let input = self.atoms.get("input");
         let mut found: Vec<Diagnostic> = markup.diagnostics;
         let tree = &markup.tree;
         if let Some(input) = input {
             for n in tree.descendants(tree.root()) {
-                if tree.element(n).is_some_and(|e| e.tag == input) {
-                    crate::document::field::input_problems(tree, n, type_name, pattern, source, &mut found);
+                if tree.element(n).is_some_and(|e| e.tag == input)
+                    && let Some(d) = crate::document::field::planned_type(tree, n, type_name, source)
+                {
+                    found.push(d);
                 }
             }
         }
@@ -366,7 +368,6 @@ impl Document {
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.release_inside(node);
-        self.release_scroll_parts(node);
         // What's removed is let go of by the next update; its styles now, as its ids' slots may take new nodes.
         if let Some(parent) = self.tree.node(node).parent() {
             self.splices.parent(parent);
@@ -400,17 +401,7 @@ impl Document {
             }
         }
         let parent = self.tree.node(node).parent();
-        let named = self.names_forms(node).then(|| self.tree.form_links().to_vec());
         self.tree.remove(node);
-        if let Some(was) = named {
-            // Those that named a form that's gone.
-            for (n, form) in was {
-                if self.tree.get(n).is_some() && form.is_some_and(|f| self.tree.get(f).is_none()) {
-                    self.queue_restyle(n, false);
-                }
-            }
-            self.link_forms();
-        }
         if let Some(p) = parent {
             self.children_changed(p);
         }
@@ -428,7 +419,6 @@ impl Document {
         self.looks.retain(live);
         self.media.views.retain(|n, _| live(n));
         self.scenes.retain(|n, _| live(n));
-        self.overlays.retain(live);
         self.fits.retain(|n, _| live(n));
         self.pins.retain(|n, p| live(n) && live(&p.view));
         self.pin_ranks.retain(|n, _| live(n));
@@ -476,9 +466,6 @@ impl Document {
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.children_changed(parent);
-        if self.names_forms(node) {
-            self.link_forms();
-        }
         // A radio button moved can join another group.
         if moved && self.tree.descendants(node).any(|n| self.tag_name(n) == Some("input")) {
             self.check_radios();
@@ -855,7 +842,7 @@ mod tests {
             .insert_html(
                 l0,
                 None,
-                r#"<li><input id="f" value="hi"></li><style>li { color: red }</style><li><input type="colour"></li>"#,
+                r#"<li><input id="f" value="hi"></li><style>li { color: red }</style><li><input type="date"></li>"#,
             )
             .unwrap();
         assert_eq!(made.len(), 3);
@@ -863,7 +850,7 @@ mod tests {
         assert_eq!(doc.value(f), Some("hi"));
         let codes: Vec<_> = doc.diagnostics().iter().map(|d| d.code).collect();
         assert!(codes.contains(&"inserted-style"), "{codes:?}");
-        assert!(codes.contains(&"unknown-input-type"), "{codes:?}");
+        assert!(codes.contains(&"planned-input-type"), "{codes:?}");
         doc.update(viewport());
         // Focused and edited, then removed: its field is let go of.
         assert!(doc.focus(User::FIRST, Some(f), crate::document::FocusFrom::Pointer));

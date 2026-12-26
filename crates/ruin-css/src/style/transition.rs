@@ -17,11 +17,9 @@ mod border;
 pub mod clip;
 mod compose;
 pub mod filter;
-pub mod image;
 pub mod layout;
 pub mod radius;
 pub mod shadow;
-pub mod tiles;
 mod transform;
 
 pub use compose::compose;
@@ -77,29 +75,6 @@ pub enum Animatable {
     OffsetRotate,
     /// `clip-path`, two shapes of a kind mixed length by length ([`clip::ClipValue`]). Paint samples it each frame.
     ClipPath,
-    /// `background-image`: gradients mixed part by part, other images faded across ([`image::ImagesValue`]). Paint
-    /// samples it each frame.
-    BackgroundImage,
-    /// The `corner-*-shape` longhands, from one curve to another by where they cross the corner's diagonal
-    /// ([`corner::CornerShape::half`]). Paint samples them each frame.
-    CornerTopLeftShape,
-    CornerTopRightShape,
-    CornerBottomRightShape,
-    CornerBottomLeftShape,
-    /// `background-position`'s axes, `background-size`, `mask-position` and `mask-size`: where images are and how big
-    /// their tiles are ([`tiles`]). Paint samples them, and the two after them, each frame.
-    BackgroundPositionX,
-    BackgroundPositionY,
-    BackgroundSize,
-    MaskPosition,
-    MaskSize,
-    /// One image each, mixed as a background's are ([`image::SoleImage`]).
-    MaskImage,
-    BorderImageSource,
-    /// `layout`, Ruin's own: where layout put the element's box and how big it made it, whatever moved it. Not one of
-    /// [`Animatable::ALL`], as no declaration sets it and `all` doesn't take it in: a transition names it. Paint draws
-    /// the box from where it was to where it is ([`AnimatedValue::Place`]), and nothing is laid out again.
-    Place,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -127,7 +102,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 69] = [
+    pub const ALL: [Animatable; 57] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -162,18 +137,6 @@ impl Animatable {
         Animatable::OffsetDistance,
         Animatable::OffsetRotate,
         Animatable::ClipPath,
-        Animatable::BackgroundImage,
-        Animatable::CornerTopLeftShape,
-        Animatable::CornerTopRightShape,
-        Animatable::CornerBottomRightShape,
-        Animatable::CornerBottomLeftShape,
-        Animatable::BackgroundPositionX,
-        Animatable::BackgroundPositionY,
-        Animatable::BackgroundSize,
-        Animatable::MaskPosition,
-        Animatable::MaskSize,
-        Animatable::MaskImage,
-        Animatable::BorderImageSource,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -278,36 +241,10 @@ impl Animatable {
         Self::RADII.iter().position(|p| *p == self)
     }
 
-    pub const CORNER_SHAPES: [Self; 4] = [
-        Self::CornerTopLeftShape,
-        Self::CornerTopRightShape,
-        Self::CornerBottomRightShape,
-        Self::CornerBottomLeftShape,
-    ];
-
-    pub fn shape_corner(self) -> Option<usize> {
-        Self::CORNER_SHAPES.iter().position(|p| *p == self)
-    }
-
     /// Supported animated longhands affected by a shorthand, in one timing-list slot.
     pub fn shorthand(name: &str) -> &'static [Self] {
         match name {
             "border-radius" => &Self::RADII,
-            "corner-shape" => &Self::CORNER_SHAPES,
-            "corner-top-shape" => &[Self::CornerTopLeftShape, Self::CornerTopRightShape],
-            "corner-right-shape" => &[Self::CornerTopRightShape, Self::CornerBottomRightShape],
-            "corner-bottom-shape" => &[Self::CornerBottomLeftShape, Self::CornerBottomRightShape],
-            "corner-left-shape" => &[Self::CornerTopLeftShape, Self::CornerBottomLeftShape],
-            "background" => &[
-                Self::BackgroundColor,
-                Self::BackgroundImage,
-                Self::BackgroundPositionX,
-                Self::BackgroundPositionY,
-                Self::BackgroundSize,
-            ],
-            "background-position" => &[Self::BackgroundPositionX, Self::BackgroundPositionY],
-            "mask" => &[Self::MaskImage, Self::MaskPosition, Self::MaskSize],
-            "border-image" => &[Self::BorderImageSource],
             "border" | "border-color" => &Self::BORDER_COLORS,
             "border-top" => &[Self::BorderTopColor],
             "border-right" => &[Self::BorderRightColor],
@@ -328,13 +265,11 @@ impl Animatable {
             }
             // Any side: the box's writing mode and direction pick one.
             Decl::Logical(_, d) => crate::style::props::every_mapping(d).any(|d| Self::of_decl(&d) == Some(self)),
-            Decl::BackgroundPosition(_) => Self::shorthand("background-position").contains(&self),
             _ => Self::of_decl(d) == Some(self),
         }
     }
 
-    /// The property a declaration sets, if Ruin animates it (a keyframe can set it). `background-position` sets two
-    /// ([`Self::set_by`]).
+    /// The property a declaration sets, if Ruin animates it (a keyframe can set it).
     pub fn of_decl(d: &crate::style::props::Decl) -> Option<Animatable> {
         use crate::style::props::Decl;
         match d {
@@ -348,7 +283,6 @@ impl Animatable {
             Decl::Opacity(_) => Some(Animatable::Opacity),
             Decl::Transform(_) | Decl::Translate(_) | Decl::Rotate(_) | Decl::Scale(_) => Some(Animatable::Transform),
             Decl::BorderRadius(corner, _) => Self::RADII.get(*corner).copied(),
-            Decl::CornerShape(corner, _) => Self::CORNER_SHAPES.get(*corner).copied(),
             Decl::BoxShadow(_) => Some(Animatable::BoxShadow),
             Decl::TextShadow(_) => Some(Animatable::TextShadow),
             Decl::Filter(_) => Some(Animatable::Filter),
@@ -358,14 +292,6 @@ impl Animatable {
             Decl::OffsetDistance(_) => Some(Animatable::OffsetDistance),
             Decl::OffsetRotate(_) => Some(Animatable::OffsetRotate),
             Decl::ClipPath(_) => Some(Animatable::ClipPath),
-            Decl::BackgroundImage(_) => Some(Animatable::BackgroundImage),
-            Decl::BackgroundPositionX(_) => Some(Animatable::BackgroundPositionX),
-            Decl::BackgroundPositionY(_) => Some(Animatable::BackgroundPositionY),
-            Decl::BackgroundSize(_) => Some(Animatable::BackgroundSize),
-            Decl::Mask(_) => Some(Animatable::MaskImage),
-            Decl::MaskPosition(_) => Some(Animatable::MaskPosition),
-            Decl::MaskSize(_) => Some(Animatable::MaskSize),
-            Decl::BorderImageSource(_) => Some(Animatable::BorderImageSource),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -405,23 +331,10 @@ impl Animatable {
             "offset-distance" => Animatable::OffsetDistance,
             "offset-rotate" => Animatable::OffsetRotate,
             "clip-path" => Animatable::ClipPath,
-            "background-image" => Animatable::BackgroundImage,
-            "layout" => Animatable::Place,
-            "background-position-x" => Animatable::BackgroundPositionX,
-            "background-position-y" => Animatable::BackgroundPositionY,
-            "background-size" => Animatable::BackgroundSize,
-            "mask-position" => Animatable::MaskPosition,
-            "mask-size" => Animatable::MaskSize,
-            "mask-image" => Animatable::MaskImage,
-            "border-image-source" => Animatable::BorderImageSource,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
             "border-bottom-left-radius" => Animatable::BorderBottomLeftRadius,
-            "corner-top-left-shape" => Animatable::CornerTopLeftShape,
-            "corner-top-right-shape" => Animatable::CornerTopRightShape,
-            "corner-bottom-right-shape" => Animatable::CornerBottomRightShape,
-            "corner-bottom-left-shape" => Animatable::CornerBottomLeftShape,
             name => return layout::from_name(name),
         })
     }
@@ -455,19 +368,6 @@ impl Animatable {
             Animatable::OffsetDistance => "offset-distance",
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
-            Animatable::BackgroundImage => "background-image",
-            Animatable::BackgroundPositionX => "background-position-x",
-            Animatable::BackgroundPositionY => "background-position-y",
-            Animatable::BackgroundSize => "background-size",
-            Animatable::MaskPosition => "mask-position",
-            Animatable::MaskSize => "mask-size",
-            Animatable::MaskImage => "mask-image",
-            Animatable::BorderImageSource => "border-image-source",
-            Animatable::CornerTopLeftShape => "corner-top-left-shape",
-            Animatable::CornerTopRightShape => "corner-top-right-shape",
-            Animatable::CornerBottomRightShape => "corner-bottom-right-shape",
-            Animatable::CornerBottomLeftShape => "corner-bottom-left-shape",
-            Animatable::Place => "layout",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -488,14 +388,9 @@ pub enum TransitionProperty {
     /// that are parameters of a registered effect, typed by it (`ruin::fx::effect::Param`); `all` covers them
     /// too.
     Custom(Arc<str>),
-    /// A font property, or all of them for `font`: they change what every length in `em` or `ch` is measured against and
-    /// the text of what's inside, so each runs like a registered custom property. Its value of the time is cascaded into
-    /// the element, which is restyled and laid out again.
-    Font(&'static [AnimatedFont]),
-    /// `display`, with `allow-discrete`: what goes to `none` stays until the end (see [`crate::style::shown`]).
-    Display,
-    /// `visibility`: what goes to `hidden` is visible until the end.
-    Visibility,
+    /// `font-size`: it changes the size every length in `em` is measured against, so it runs like a registered
+    /// custom property: each frame's size is cascaded into the element, which is restyled and laid out again.
+    FontSize,
     /// A property Ruin doesn't animate: it changes at once. Its declaration is reported.
     Other(Arc<str>),
 }
@@ -518,9 +413,7 @@ impl TransitionBehavior {
     }
 }
 
-mod font;
 mod linear;
-pub use font::{AnimatedFont, FontAxes};
 pub use linear::LinearEasing;
 
 /// An easing function: how far along a transition is, from how far through its duration it is.
@@ -673,11 +566,6 @@ impl Transitions {
     /// How `p` transitions, if it does: the last entry that names it (or `all`), when its duration and delay
     /// add up to more than nothing.
     pub fn of(&self, p: Animatable) -> Option<Timing> {
-        // `all` is every property of the element's, and where it's laid out isn't one.
-        if p == Animatable::Place {
-            let i = self.property.iter().rposition(|q| *q == TransitionProperty::One(p))?;
-            return self.timing_at(i);
-        }
         self.timing(|q| match q {
             TransitionProperty::One(a) => *a == p,
             TransitionProperty::Many(a) => a.contains(&p),
@@ -690,7 +578,7 @@ impl Transitions {
     /// affects newly started transitions; it does not cancel one already running.
     pub fn covers(&self, p: Animatable) -> bool {
         self.property.iter().any(|q| match q {
-            TransitionProperty::All => p != Animatable::Place,
+            TransitionProperty::All => true,
             TransitionProperty::One(a) => *a == p,
             TransitionProperty::Many(a) => a.contains(&p),
             _ => false,
@@ -708,43 +596,16 @@ impl Transitions {
         self.timing(|q| matches!(q, TransitionProperty::Custom(n) if **n == *name))
     }
 
-    /// Whether the property list still covers a running transition of `f`.
-    pub fn covers_font(&self, f: AnimatedFont) -> bool {
-        self.property.iter().any(|q| match q {
-            TransitionProperty::All => true,
-            TransitionProperty::Font(of) => of.contains(&f),
-            _ => false,
-        })
-    }
-
-    /// How `f` transitions, if it does: as [`Transitions::of`].
-    pub fn of_font(&self, f: AnimatedFont) -> Option<Timing> {
-        self.timing(|q| matches!(q, TransitionProperty::Font(of) if of.contains(&f)))
-    }
-
-    /// Whether the property list still covers a running `display` transition.
-    pub fn covers_display(&self) -> bool {
+    /// Whether the property list still covers a running `font-size` transition.
+    pub fn covers_font_size(&self) -> bool {
         self.property
             .iter()
-            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::Display))
+            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::FontSize))
     }
 
-    /// How `display` transitions, if it does: as [`Transitions::of`], with `allow-discrete` alone.
-    pub fn of_display(&self) -> Option<Timing> {
-        self.timing(|q| matches!(q, TransitionProperty::Display))
-            .filter(|t| t.behavior == TransitionBehavior::AllowDiscrete)
-    }
-
-    /// Whether the property list still covers a running `visibility` transition.
-    pub fn covers_visibility(&self) -> bool {
-        self.property
-            .iter()
-            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::Visibility))
-    }
-
-    /// How `visibility` transitions, if it does: as [`Transitions::of`].
-    pub fn of_visibility(&self) -> Option<Timing> {
-        self.timing(|q| matches!(q, TransitionProperty::Visibility))
+    /// How `font-size` transitions, if it does: as [`Transitions::of`].
+    pub fn of_font_size(&self) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::FontSize))
     }
 
     /// The timing of the last entry that's `all` or `names`, if it runs for any time.
@@ -753,11 +614,6 @@ impl Transitions {
             .property
             .iter()
             .rposition(|q| matches!(q, TransitionProperty::All) || names(q))?;
-        self.timing_at(i)
-    }
-
-    /// The timing of entry `i`, if it runs for any time.
-    fn timing_at(&self, i: usize) -> Option<Timing> {
         let at = |n: usize| i % n.max(1);
         let duration = self.duration.get(at(self.duration.len())).copied().unwrap_or(0.0);
         let delay = self.delay.get(at(self.delay.len())).copied().unwrap_or(0.0);
@@ -805,21 +661,8 @@ pub enum AnimatedValue {
     OffsetDistance(LayoutValue),
     /// `offset-rotate`: see [`OffsetRotate::mix`](crate::style::computed::OffsetRotate::mix).
     OffsetRotate(crate::style::computed::OffsetRotate),
-    /// A corner's curve, by where it crosses the corner's diagonal ([`corner::CornerShape::half`]).
-    CornerShape(f32),
     /// `clip-path`, its percentages left for paint, which knows the box.
     ClipPath(Arc<clip::ClipValue>),
-    /// `background-image`, its percentages left for paint, which knows each layer's tile.
-    Images(Arc<image::ImagesValue>),
-    /// How far a box is drawn from where it's laid out, across and down, and how much wider and taller than it's laid
-    /// out: a transition of `layout` goes from what it was to nothing.
-    Place([f32; 4]),
-    /// `mask-image` and `border-image-source`, as `background-image`.
-    SoleImage(Arc<image::SoleImage>),
-    /// Places of images: each layer's along one axis of a background, or a mask's two axes.
-    Positions(Arc<[clip::ClipLength]>),
-    /// Sizes of images' tiles, a layer each.
-    Sizes(Arc<[tiles::TileSize]>),
 }
 
 impl AnimatedValue {
@@ -836,26 +679,6 @@ impl AnimatedValue {
             _ => self.clone(),
         }
     }
-
-    /// Whether a transition goes from `self` to `to` little by little. Of a pair that doesn't mix (shadows of two kinds,
-    /// `auto` and a length), the values switch halfway, and only with `allow-discrete`.
-    pub fn interpolates(&self, to: &AnimatedValue) -> bool {
-        match (self, to) {
-            (Self::Shadows(a), Self::Shadows(b)) => shadow::compatible(a, b),
-            (Self::Filters(a), Self::Filters(b)) => filter::compatible(a, b),
-            // `auto`, a keyword or a nonlinear math function with a percentage, against anything else.
-            (Self::Layout(a), Self::Layout(b)) => a.interpolates(b),
-            (Self::OffsetDistance(a), Self::OffsetDistance(b)) => a.interpolates(b),
-            (Self::OffsetRotate(a), Self::OffsetRotate(b)) => a.interpolates(b),
-            (Self::ClipPath(a), Self::ClipPath(b)) => a.interpolates(b),
-            (Self::Images(a), Self::Images(b)) => a.interpolates(b),
-            (Self::SoleImage(a), Self::SoleImage(b)) => a.interpolates(b),
-            (Self::Positions(a), Self::Positions(b)) => tiles::positions_interpolate(a, b),
-            (Self::Sizes(a), Self::Sizes(b)) => tiles::sizes_interpolate(a, b),
-            _ => true,
-        }
-    }
-
     /// The value `e` of the way from `self` to `to` (`e` may pass 0 or 1, as an overshooting curve does). Colors
     /// mix premultiplied, as CSS mixes them, and as paint.wgsl's `track_color` does. Values of different kinds
     /// don't mix: `to` is taken.
@@ -897,19 +720,7 @@ impl AnimatedValue {
             (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => {
                 AnimatedValue::OffsetRotate(a.mix(b, e))
             }
-            (AnimatedValue::CornerShape(a), AnimatedValue::CornerShape(b)) => {
-                AnimatedValue::CornerShape((a + (b - a) * e).clamp(0.0, 1.0))
-            }
             (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
-            (AnimatedValue::Images(a), AnimatedValue::Images(b)) => AnimatedValue::Images(a.mix(b, e)),
-            (AnimatedValue::Place(a), AnimatedValue::Place(b)) => {
-                AnimatedValue::Place(std::array::from_fn(|k| a[k] + (b[k] - a[k]) * e))
-            }
-            (AnimatedValue::SoleImage(a), AnimatedValue::SoleImage(b)) => AnimatedValue::SoleImage(a.mix(b, e)),
-            (AnimatedValue::Positions(a), AnimatedValue::Positions(b)) => {
-                AnimatedValue::Positions(tiles::mix_positions(a, b, e))
-            }
-            (AnimatedValue::Sizes(a), AnimatedValue::Sizes(b)) => AnimatedValue::Sizes(tiles::mix_sizes(a, b, e)),
             _ => to.clone(),
         }
     }
@@ -921,15 +732,14 @@ pub fn mix_color(a: Color, b: Color, e: f32) -> Color {
         [a.r * a.a, a.g * a.a, a.b * a.a, a.a],
         [b.r * b.a, b.g * b.a, b.b * b.a, b.a],
     );
-    // An easing may go past its ends: a channel stops at white, or at the brighter end when that's past it.
-    let m: [f32; 4] = std::array::from_fn(|k| (pa[k] + (pb[k] - pa[k]) * e).clamp(0.0, pa[k].max(pb[k]).max(1.0)));
+    let m: [f32; 4] = std::array::from_fn(|k| (pa[k] + (pb[k] - pa[k]) * e).clamp(0.0, 1.0));
     if m[3] <= 0.0 {
         return Color::TRANSPARENT;
     }
     Color::rgba(
-        (m[0] / m[3]).min(a.r.max(b.r).max(1.0)),
-        (m[1] / m[3]).min(a.g.max(b.g).max(1.0)),
-        (m[2] / m[3]).min(a.b.max(b.b).max(1.0)),
+        (m[0] / m[3]).min(1.0),
+        (m[1] / m[3]).min(1.0),
+        (m[2] / m[3]).min(1.0),
         m[3],
     )
 }
@@ -977,17 +787,6 @@ impl Track {
         }
         let t = ((time - self.start) / f64::from(self.duration)) as f32;
         self.easing.at(t)
-    }
-
-    /// Whether one of a background's images that it goes from, to or through is a `url()` that `names` takes.
-    pub fn shows_image(&self, names: impl Fn(&str) -> bool + Copy) -> bool {
-        let shows = |v: &AnimatedValue| match v {
-            AnimatedValue::Images(v) => v.shows(names),
-            AnimatedValue::SoleImage(v) => matches!(&**v, image::SoleImage::Image(v) if v.shows(names)),
-            _ => false,
-        };
-        let stops = self.animation.iter().flat_map(|a| a.stops.iter());
-        shows(&self.from) || shows(&self.to) || stops.into_iter().any(|s| shows(&s.value))
     }
 
     /// Its value at `time`.
@@ -1114,21 +913,12 @@ pub struct AnimatedValues {
     pub offset_distance: Length,
     pub offset_rotate: crate::style::computed::OffsetRotate,
     pub clip_path: crate::style::computed::ClipPathValue,
-    pub background_image: Option<Arc<[crate::style::values::BgImage]>>,
-    pub background_position: Option<Arc<[(Length, Length)]>>,
-    pub background_size: Option<Arc<[crate::style::values::BgSize]>>,
-    pub mask: crate::style::computed::MaskValue,
-    /// Its place and size are the ones that animate.
-    pub mask_layer: Option<Arc<crate::style::computed::MaskLayer>>,
-    /// Its source is what animates.
-    pub border_image: Option<Arc<crate::style::border_image::BorderImage>>,
     /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
     pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
     pub transform: Arc<[TransformFn]>,
     /// Each corner's radii, across and down.
     pub border_radius: [[Length; 2]; 4],
-    pub corner_shape: corner::CornerShapes,
     pub box_shadow: Arc<[crate::style::values::Shadow]>,
     pub text_shadow: Arc<[crate::style::values::Shadow]>,
     pub filter: Arc<[crate::style::values::FilterFn]>,
@@ -1138,24 +928,15 @@ pub struct AnimatedValues {
     /// The custom properties without running transitions and animations of them, where they differ: what a
     /// transition of a registered property headed for ([`ComputedStyle::custom_base`]).
     pub custom_base: Option<crate::style::computed::CustomProperties>,
-    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`](crate::style::ComputedStyle::font_size_base)).
+    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`]).
     pub font_size: f32,
     pub font_size_base: Option<f32>,
-    /// As the size: drawn, and without a running transition or animation of them.
-    pub font_axes: FontAxes,
-    pub font_axes_base: Option<Arc<FontAxes>>,
-    /// Whether it shows: its `display` and `visibility`.
-    pub shown: crate::style::shown::Shown,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,
 }
 
 impl AnimatedValues {
-    fn mask_layer(&self) -> crate::style::computed::MaskLayer {
-        self.mask_layer.as_deref().copied().unwrap_or_default()
-    }
-
     /// Svg geometry property `g`'s value as written; `None` is `auto`.
     fn geometry_of(&self, g: Geometry) -> Option<Length> {
         match &self.geometry {
@@ -1179,19 +960,12 @@ impl AnimatedValues {
             offset_distance: style.motion().distance,
             offset_rotate: style.motion().rotate,
             clip_path: style.clip_path.clone(),
-            background_image: style.background_image.clone(),
-            background_position: style.background_position.clone(),
-            background_size: style.background_size.clone(),
-            mask: style.mask.clone(),
-            mask_layer: style.mask_layer.clone(),
-            border_image: style.border_image.clone(),
             geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
                 std::borrow::Cow::Owned(all) => Arc::from(all),
             },
             border_radius: std::array::from_fn(|k| style.corner(k)),
-            corner_shape: style.corner_shapes(),
             box_shadow: style.box_shadow.clone(),
             text_shadow: style.text_shadow.clone(),
             filter: style.filter.clone(),
@@ -1199,10 +973,7 @@ impl AnimatedValues {
             custom: style.custom.clone(),
             custom_base: style.custom_base.clone(),
             font_size: style.font_size,
-            font_size_base: style.font_size_base(),
-            font_axes: FontAxes::of(style),
-            font_axes_base: style.font_axes_base().cloned(),
-            shown: crate::style::shown::Shown::of(style),
+            font_size_base: style.font_size_base,
             layout: LayoutValues::of(style),
         }
     }
@@ -1229,12 +1000,6 @@ impl AnimatedValues {
             | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
             Animatable::OffsetRotate => AnimatedValue::OffsetRotate(self.offset_rotate),
-            Animatable::CornerTopLeftShape
-            | Animatable::CornerTopRightShape
-            | Animatable::CornerBottomRightShape
-            | Animatable::CornerBottomLeftShape => {
-                AnimatedValue::CornerShape(self.corner_shape[p.shape_corner()?].half())
-            }
             Animatable::Transform
             | Animatable::BorderTopLeftRadius
             | Animatable::BorderTopRightRadius
@@ -1277,30 +1042,6 @@ impl AnimatedValues {
             Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
             Animatable::OffsetDistance => self.offset_distance == to.offset_distance,
             Animatable::ClipPath => self.clip_path == to.clip_path,
-            Animatable::BackgroundImage => match (&self.background_image, &to.background_image) {
-                (None, None) => true,
-                (Some(a), Some(b)) => same(a, b, color),
-                _ => false,
-            },
-            Animatable::BackgroundPositionX | Animatable::BackgroundPositionY => tiles::same_positions(
-                &self.background_position,
-                &to.background_position,
-                usize::from(p == Animatable::BackgroundPositionY),
-            ),
-            Animatable::BackgroundSize => self.background_size == to.background_size,
-            Animatable::MaskPosition => self.mask_layer().position == to.mask_layer().position,
-            Animatable::MaskSize => self.mask_layer().size == to.mask_layer().size,
-            Animatable::MaskImage => {
-                self.mask == to.mask && (color || !matches!(self.mask, crate::style::computed::MaskValue::Image(_)))
-            }
-            Animatable::BorderImageSource => {
-                let source = |v: &AnimatedValues| v.border_image.as_ref().and_then(|b| b.source.clone());
-                match (&self.border_image, &to.border_image) {
-                    (None, None) => true,
-                    (Some(a), Some(b)) if Arc::ptr_eq(a, b) => color,
-                    _ => source(self) == source(to) && color,
-                }
-            }
             p if p.geometry().is_some() => {
                 let g = p.geometry().unwrap();
                 self.geometry_of(g) == to.geometry_of(g)
@@ -1332,41 +1073,6 @@ impl AnimatedValues {
                 &self.clip_path,
                 ctx,
             ))));
-        }
-        if p == Animatable::BackgroundImage {
-            return Some(AnimatedValue::Images(Arc::new(image::ImagesValue::of(
-                &self.background_image,
-                self.color,
-                ctx,
-            ))));
-        }
-        match p {
-            Animatable::BackgroundPositionX | Animatable::BackgroundPositionY => {
-                let axis = usize::from(p == Animatable::BackgroundPositionY);
-                let list = tiles::positions(&self.background_position, axis, ctx);
-                return Some(AnimatedValue::Positions(list));
-            }
-            Animatable::BackgroundSize => {
-                return Some(AnimatedValue::Sizes(tiles::sizes(&self.background_size, ctx)));
-            }
-            Animatable::MaskPosition => {
-                let (x, y) = self.mask_layer().position;
-                let at = [x, y].map(|l| clip::ClipLength::of(l, ctx));
-                return Some(AnimatedValue::Positions(Arc::new(at)));
-            }
-            Animatable::MaskSize => {
-                let size = tiles::TileSize::of(self.mask_layer().size, ctx);
-                return Some(AnimatedValue::Sizes(Arc::new([size])));
-            }
-            Animatable::MaskImage => {
-                let mask = image::SoleImage::of_mask(&self.mask, self.color, ctx);
-                return Some(AnimatedValue::SoleImage(Arc::new(mask)));
-            }
-            Animatable::BorderImageSource => {
-                let source = image::SoleImage::of_border(self.border_image.as_deref(), self.color, ctx);
-                return Some(AnimatedValue::SoleImage(Arc::new(source)));
-            }
-            _ => {}
         }
         if p == Animatable::StrokeDashoffset {
             return Some(AnimatedValue::SvgLength(LayoutValue::of_length(
@@ -1428,4 +1134,225 @@ pub fn placed(
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn easings() {
+        for e in [
+            Easing::LINEAR,
+            Easing::EASE,
+            Easing::EASE_IN,
+            Easing::EASE_OUT,
+            Easing::EASE_IN_OUT,
+        ] {
+            assert_eq!((e.at(-1.0), e.at(0.0)), (0.0, 0.0), "{e:?}");
+            assert!(
+                (e.at(1.0) - 1.0).abs() < 1e-5 && (e.at(2.0) - 1.0).abs() < 1e-5,
+                "{e:?}"
+            );
+        }
+        assert_eq!(Easing::LINEAR.at(0.25), 0.25);
+        // ease-in-out is symmetric; ease is ahead of linear by the middle.
+        let m = Easing::EASE_IN_OUT;
+        assert!((m.at(0.3) + m.at(0.7) - 1.0).abs() < 1e-4);
+        assert!((m.at(0.5) - 0.5).abs() < 1e-4);
+        assert!((Easing::EASE.at(0.5) - 0.8024).abs() < 1e-3, "{}", Easing::EASE.at(0.5));
+        // An overshooting curve passes 1.
+        assert!(Easing::CubicBezier([0.3, 1.6, 0.6, 1.0]).at(0.6) > 1.0);
+        let steps = |n, p, t| Easing::Steps(n, p).at(t);
+        assert_eq!(
+            [0.0, 0.24, 0.25, 0.99, 1.0].map(|t| steps(4, StepPosition::End, t)),
+            [0.0, 0.0, 0.25, 0.75, 1.0]
+        );
+        assert_eq!(
+            [0.0, 0.24, 0.99, 1.0].map(|t| steps(4, StepPosition::Start, t)),
+            [0.25, 0.25, 1.0, 1.0]
+        );
+        assert_eq!(
+            [0.0, 0.5, 1.0].map(|t| steps(3, StepPosition::None, t)),
+            [0.0, 0.5, 1.0]
+        );
+        assert_eq!(
+            [0.0, 0.5, 1.0].map(|t| steps(2, StepPosition::Both, t)),
+            [1.0 / 3.0, 2.0 / 3.0, 1.0]
+        );
+    }
+
+    #[test]
+    fn colors_mix_premultiplied() {
+        let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+        // From transparent, the color doesn't pass through black: it fades in as itself.
+        let half = mix_color(Color::TRANSPARENT, red, 0.5);
+        assert_eq!((half.r, half.g, half.a), (1.0, 0.0, 0.5));
+        let mid = mix_color(red, Color::rgba(0.0, 0.0, 1.0, 1.0), 0.25);
+        assert_eq!((mid.r, mid.b, mid.a), (0.75, 0.25, 1.0));
+        let a = AnimatedValue::Opacity(0.2).mix(&AnimatedValue::Opacity(1.0), 0.5);
+        assert_eq!(a, AnimatedValue::Opacity(0.6));
+    }
+
+    /// How far a transform track scales what's inside it, whatever the time: past its ends as far as its easing
+    /// goes, and over every keyframe.
+    #[test]
+    fn a_track_knows_how_far_it_scales() {
+        let of = |prims: &[Prim]| AnimatedValue::Transform(TransformValue::of(prims));
+        let track = |from: &AnimatedValue, to: &AnimatedValue, easing: Easing| Track {
+            node: NodeId::from_bits(1 << 32).unwrap(),
+            property: Animatable::Transform,
+            from: from.clone(),
+            to: to.clone(),
+            start: 0.0,
+            duration: 1.0,
+            easing,
+            pivot: [40.0, 30.0, 40.0, 30.0],
+            perspective: [0.0; 3],
+            radii_mask: 15,
+            scale: 1.0,
+            animation: None,
+        };
+        let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5;
+        let (small, big) = (of(&[Prim::Scale(0.5, 0.8)]), of(&[Prim::Scale(1.2, 1.5)]));
+        let s = track(&small, &big, Easing::LINEAR).scales();
+        assert!(close(s, [0.5, 1.5]), "{s:?}");
+        // An overshoot goes past the end, and its values stay within what was said.
+        let t = track(&small, &big, Easing::CubicBezier([0.3, 1.6, 0.6, 1.0]));
+        let s = t.scales();
+        assert!(s[1] > 1.5, "{s:?}");
+        for k in 0..=50 {
+            let [lo, hi] = plane_scales(&t.transform_at(f64::from(k) / 50.0).unwrap());
+            assert!(lo >= s[0] - 1e-5 && hi <= s[1] + 1e-5, "{k}: {lo} {hi} {s:?}");
+        }
+        // Moving and turning scale nothing, exactly.
+        let (a, b) = (
+            of(&[Prim::Translate(3.0, 4.0), Prim::Rotate(10.0)]),
+            of(&[Prim::Translate(90.0, 0.0), Prim::Rotate(200.0)]),
+        );
+        assert_eq!(track(&a, &b, Easing::EASE).scales(), [1.0, 1.0]);
+        let turned = plane_scales(&TransformValue::of(&[Prim::Rotate(37.0)]).matrix());
+        assert!(close(turned, [1.0, 1.0]), "{turned:?}");
+        // Another property scales nothing.
+        let fade = track(&AnimatedValue::Opacity(0.0), &AnimatedValue::Opacity(1.0), Easing::EASE);
+        assert_eq!(fade.scales(), [1.0, 1.0]);
+    }
+
+    /// The middle of a transform transition, from `from` to `to` (lists of functions, in a 100 by 50 box).
+    /// A transform's keyframes line up with each other, so each mixes with the next function by function: as
+    /// written when they pair as CSS pairs two, taken apart as matrices otherwise.
+    #[test]
+    fn transform_keyframes_line_up() {
+        use crate::style::values::Length;
+        use TransformFn as F;
+        let ctx = LengthCtx {
+            font_size: 16.0,
+            line_height: 20.0,
+            root_font_size: 16.0,
+            root_line_height: 20.0,
+            viewport: (800.0, 600.0),
+            container: (800.0, 600.0),
+            units: crate::style::values::FontUnits::DEFAULT,
+            root_units: crate::style::values::FontUnits::DEFAULT,
+        };
+        let ops = |list: &[TransformFn]| Ops::of(list, (100.0, 50.0), &ctx);
+        let kinds = |v: &TransformValue| v.prims().iter().map(|p| p.kind()).collect::<Vec<_>>();
+        let lined = transform_stops(&[
+            ops(&[]),
+            ops(&[F::Translate(Length::Percent(10.0), Length::ZERO)]),
+            ops(&[F::Translate(Length::Px(20.0), Length::ZERO), F::Rotate(720.0)]),
+        ]);
+        assert!(lined.iter().all(|v| kinds(v) == [0, 2]), "{lined:?}");
+        assert_eq!(lined[0].prims(), [Prim::Translate(0.0, 0.0), Prim::Rotate(0.0)]);
+        assert_eq!(
+            lined[1].prims()[0],
+            Prim::Translate(10.0, 0.0),
+            "a percentage of the box"
+        );
+        assert_eq!(lined[2].prims()[1], Prim::Rotate(720.0), "turns as written");
+        let apart = transform_stops(&[ops(&[F::Rotate(170.0)]), ops(&[F::Scale(2.0, 2.0), F::Rotate(-170.0)])]);
+        assert!(apart.iter().all(|v| kinds(v) == [0, 2, 3, 1]), "{apart:?}");
+        let Prim::Rotate(turn) = apart[1].prims()[1] else {
+            unreachable!()
+        };
+        assert!((turn - 190.0).abs() < 1e-3, "the short way: {turn}");
+        assert_eq!(
+            Ops::value(&ops(&[F::Matrix([1.0, 0.0, 0.0, 1.0, 5.0, 6.0])])).prims()[0],
+            Prim::Translate(5.0, 6.0)
+        );
+    }
+
+    fn halfway(from: &[TransformFn], to: &[TransformFn]) -> [f32; 6] {
+        let ctx = LengthCtx {
+            font_size: 16.0,
+            line_height: 20.0,
+            root_font_size: 16.0,
+            root_line_height: 20.0,
+            viewport: (800.0, 600.0),
+            container: (800.0, 600.0),
+            units: crate::style::values::FontUnits::DEFAULT,
+            root_units: crate::style::values::FontUnits::DEFAULT,
+        };
+        let (a, b) = transform_pair(&Ops::of(from, (100.0, 50.0), &ctx), &Ops::of(to, (100.0, 50.0), &ctx));
+        a.mix(b, 0.5).matrix()
+    }
+
+    fn near(a: [f32; 6], b: [f32; 6]) -> bool {
+        a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3)
+    }
+
+    /// Lists of the same functions mix function by function (two turns go round twice, from `none` too, with
+    /// percentages of the box); any others as matrices taken apart, turning the short way; and the ends are the
+    /// lists' own matrices.
+    #[test]
+    fn transforms_pair_their_functions() {
+        use crate::style::values::Length;
+        use TransformFn as F;
+        let turn = |deg: f32| Prim::Rotate(deg).matrix();
+        assert!(near(halfway(&[F::Rotate(0.0)], &[F::Rotate(720.0)]), turn(360.0)));
+        assert!(near(halfway(&[], &[F::Rotate(720.0)]), turn(360.0)));
+        let moved = halfway(&[], &[F::Translate(Length::Percent(50.0), Length::Px(10.0))]);
+        assert!(near(moved, [1.0, 0.0, 0.0, 1.0, 25.0, 5.0]), "{moved:?}");
+        // A turn of 350deg against a scale: as matrices, 10deg back the other way, halfway at -5deg.
+        let m = halfway(&[F::Scale(1.0, 1.0)], &[F::Rotate(350.0)]);
+        assert!(near(m, turn(-5.0)), "{m:?}");
+        // Matrices taken apart are made again at the ends.
+        let ends = [
+            [F::Rotate(30.0), F::Scale(2.0, 0.5)],
+            [F::Skew(20.0, 0.0), F::Translate(Length::Px(4.0), Length::Px(-3.0))],
+        ];
+        let ctx = LengthCtx {
+            font_size: 16.0,
+            line_height: 20.0,
+            root_font_size: 16.0,
+            root_line_height: 20.0,
+            viewport: (800.0, 600.0),
+            container: (800.0, 600.0),
+            units: crate::style::values::FontUnits::DEFAULT,
+            root_units: crate::style::values::FontUnits::DEFAULT,
+        };
+        let (from, to) = (Ops::of(&ends[0], (1.0, 1.0), &ctx), Ops::of(&ends[1], (1.0, 1.0), &ctx));
+        let (a, b) = transform_pair(&from, &to);
+        assert!(near(a.mix(b, 0.0).matrix(), from.matrix_2d()) && near(a.mix(b, 1.0).matrix(), to.matrix_2d()));
+        let (m, back) = (
+            from.matrix_2d(),
+            TransformValue::of(&decompose(&from.matrix_2d())).matrix(),
+        );
+        assert!(near(m, back), "{m:?} {back:?}");
+    }
+
+    #[test]
+    fn the_last_entry_naming_a_property_wins() {
+        let t = Transitions {
+            property: Arc::from([
+                TransitionProperty::All,
+                TransitionProperty::Other("width".into()),
+                TransitionProperty::One(Animatable::Opacity),
+            ]),
+            duration: Arc::from([1.0, 2.0]),
+            delay: Arc::from([0.0]),
+            easing: Arc::from([Easing::LINEAR]),
+            behavior: Arc::from([TransitionBehavior::Normal]),
+        };
+        assert_eq!(t.of(Animatable::Opacity).map(|t| t.duration), Some(1.0));
+        assert_eq!(t.of(Animatable::Color).map(|t| t.duration), Some(1.0));
+        assert_eq!(Transitions::initial().of(Animatable::Color), None);
+    }
+}

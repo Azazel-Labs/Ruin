@@ -85,7 +85,6 @@ impl Frame {
         if self == Frame::Page {
             return t;
         }
-        t.contain_intrinsic = s.contain_intrinsic.transpose();
         t.margin = self.sides_in(s.margin);
         t.padding = self.sides_in(s.padding);
         t.border = self.sides_in(s.border);

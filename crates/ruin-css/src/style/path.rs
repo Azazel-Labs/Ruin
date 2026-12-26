@@ -2,8 +2,6 @@
 
 use std::fmt::Write;
 
-mod outline;
-
 /// Numbers in SVG's attribute syntax: separated by whitespace or commas, or by nothing where a sign or a second
 /// decimal point starts the next.
 pub struct Numbers<'a> {
@@ -105,7 +103,7 @@ pub struct PathNumbers {
 }
 
 /// How many numbers command `c` (uppercase) takes.
-pub(crate) fn takes(c: u8) -> usize {
+fn takes(c: u8) -> usize {
     match c {
         b'M' | b'L' | b'T' => 2,
         b'H' | b'V' => 1,

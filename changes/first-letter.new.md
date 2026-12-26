@@ -1,1 +1,0 @@
-- `::first-letter` styles the letter a block's text starts with, and the punctuation around it. With `float: left` it's a drop cap, the lines beside it going around it.

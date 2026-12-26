@@ -77,13 +77,18 @@ pub(crate) fn empty_strut(
     if style.height != Size::Auto {
         return None;
     }
-    let font = engine.choose_for(style).font;
+    let font = engine
+        .choose(
+            &style.font_family,
+            style.font_weight,
+            style.font_style == FontStyle::Italic,
+        )
+        .font;
     let (ascent, descent, natural) = engine.metrics(font);
-    let size = engine.drawn_size(font, style);
-    let height = style.line_height_at(natural, size);
+    let height = style.line_height_px(natural);
     flow.size.height = crate::flow::Dimension::length(height);
     // As a line of text in it would be set (see `Builder::leaf_content`).
-    Some(crate::text::LineStrut::new(ascent * size, descent * size, height).above)
+    Some(crate::text::LineStrut::new(ascent * style.font_size, descent * style.font_size, height).above)
 }
 
 /// Unwrapped marker contents, including preserved separator spaces.

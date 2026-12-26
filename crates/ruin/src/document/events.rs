@@ -97,14 +97,6 @@ pub enum EventKind {
     /// matches `:nav-blocked` ([`KeyOutcome::Blocked`]). Logged once for each hit: a held key's or d-pad's
     /// repeats against the same wall log none.
     NavBlocked { toward: crate::document::Key },
-    /// A dialog or popover opened or closed: by [`Document::show_modal`] and its kin, a button that names it, Escape
-    /// or a press outside. Of a button that did it, this comes before its [`EventKind::Activated`].
-    Toggle { open: bool },
-    /// A dialog is closing because the user pressed Escape, or outside it, or activated a button with
-    /// `command="request-close"`: not by its own choice of buttons. [`EventKind::Close`] follows.
-    Cancel,
-    /// A dialog closed: [`Document::dialog_return_value`] has what with.
-    Close,
     /// An event the app's own code raised on the element with [`Document::emit`]: what a custom control did
     /// (`knob-change`), named with a hyphen as custom elements are, so it never takes the name of one of the
     /// events above. `detail` is whatever it carries, as text (a number, some JSON), or empty.
@@ -281,7 +273,6 @@ impl Document {
 
     /// Starts a frame's lists: what the last frame's readers had is let go of.
     pub(crate) fn next_frame_events(&mut self) {
-        self.note_places();
         #[cfg(feature = "event-trace")]
         {
             self.events.traces.retain(|trace| trace.strong_count() != 0);

@@ -894,8 +894,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
             // coinciding with the grid's content edges (grid placement does not apply when the
             // grid is not the containing block).
             // https://www.w3.org/TR/css-grid-1/#static-position
-            let top_layer = child_style.contain().intersects(Contain::TOP_LAYER);
-            let area = if containing_block_claims.for_position(position) && !top_layer {
+            let area = if containing_block_claims.for_position(position) {
                 resolve_static_position_grid_area(
                     &child_style,
                     &name_resolver,
@@ -925,7 +924,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
                 node: child,
                 order,
                 position,
-                top_layer,
                 static_position: Point {
                     x: AxisStaticPosition::from_alignment(
                         justify_self,

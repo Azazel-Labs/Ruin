@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::ComputedStyle;
+use super::{ComputedStyle, FontStyle};
 use crate::style::values::{Color, ColorValue, Length, Root};
 
 /// The lines `text-decoration-line` draws through text.
@@ -180,8 +180,7 @@ pub struct EmphasisPosition {
     pub left: bool,
 }
 
-/// The inherited text decoration and emphasis properties, `caret-color`, `interest-delay` and the text's highlights,
-/// together.
+/// The inherited text decoration and emphasis properties, and `caret-color`, together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextDecor {
     /// `text-underline-offset`: `None` is `auto`; percentages are of the decorating element's font size.
@@ -193,11 +192,6 @@ pub struct TextDecor {
     pub emphasis_position: EmphasisPosition,
     /// `caret-color`: `auto` is `currentColor`.
     pub caret_color: ColorValue,
-    /// How the text is drawn where it's highlighted (`::selection` and the like): `None` while no rule says. Each
-    /// kind is inherited from the parent's of the same.
-    pub highlights: Option<Arc<super::Highlights>>,
-    /// `interest-delay-start` and `interest-delay-end`, in seconds: `None` is `normal`.
-    pub interest_delay: [Option<f32>; 2],
 }
 
 impl Default for TextDecor {
@@ -210,8 +204,6 @@ impl Default for TextDecor {
             emphasis_color: ColorValue::CurrentColor,
             emphasis_position: EmphasisPosition::default(),
             caret_color: ColorValue::CurrentColor,
-            highlights: None,
-            interest_delay: [None; 2],
         }
     }
 }
@@ -252,7 +244,7 @@ impl ComputedStyle {
                 Some(DecorationFont {
                     family: self.font_family.clone(),
                     weight: self.font_weight,
-                    italic: self.font_style.leans(),
+                    italic: self.font_style != FontStyle::Normal,
                     size: self.font_size,
                 }),
             ),

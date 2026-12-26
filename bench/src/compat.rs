@@ -45,10 +45,6 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
         Scene::ParseSheet | Scene::ParseFrame | Scene::ParseMany if !cfg!(ruin_load_links_with) => {
             Some("no linked sheets read from the host (Document::load_links_with)")
         }
-        Scene::Document { skips } | Scene::OpenDocument { skips } if skips && !cfg!(ruin_content_visibility) => {
-            Some("nothing left out of layout (content-visibility)")
-        }
-        Scene::Document { .. } if !cfg!(ruin_scroll) => Some("no scroll containers (Document::scroll_to)"),
         _ => None,
     }
 }

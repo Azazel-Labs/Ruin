@@ -59,7 +59,6 @@ impl Builder<'_> {
     pub(crate) fn seam_underlays(&mut self, b: &BoxLayout, style: &ComputedStyle, shape: RRect) -> bool {
         let (colors, _) = self.border_colors(b.node, style);
         if style.border_image.is_some()
-            || self.track(b.node, Animatable::BorderImageSource).is_some()
             || scrolls(style)
             || colors.iter().any(|c| *c != colors[0])
             || !self.ring_hides_fill(b.node, style, b.border)
@@ -136,8 +135,7 @@ impl Builder<'_> {
         layers.iter().enumerate().any(|(k, layer)| match layer {
             BgImage::Gradient(g) => {
                 g.stops.iter().all(|s| s.color.resolve(current).a >= 1.0)
-                    && Tiling::of_layer(style, k, &Moved::default(), area)
-                        .place(area, &ctx, None)
+                    && layer_tile(style, k, area, &ctx, None)
                         .is_some_and(|(rect, tile)| !tile.has_gaps() && (rect == area || tile.repeat == [true; 2]))
             }
             BgImage::Url(_) => false,

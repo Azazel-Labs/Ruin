@@ -14,10 +14,8 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
     `RuinOverlay.InputSystem.cs` reads Unity's Input System package, and `RuinOverlay.InputManager.cs` the old Input
     Manager.
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
-    `Runtime/Resources/Ruin`. `Runtime/RuinViews.cs` draws the page's 3D views for it.
+    `Runtime/Resources/Ruin`.
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
-  - `Runtime/PageReader.cs`: the page for screen readers (see [Screen readers](#screen-readers)).
-  - `Runtime/RuinOverlay.Touch.cs`: the page's touch controls as a gamepad
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -120,11 +118,6 @@ Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
 - `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or
   its key for the keyboard and mouse. A page that leaves the gamepad to the game (`gamepad` off) is told with
   `Document.SetPlayingWith`.
-- [Touch controls](../../docs/touch-controls.md), the page's elements with a `touch-control`, are a gamepad of the Input
-  System's, "Ruin touch controls", from the first touch on one: the game's actions and `Gamepad.current` have them, a frame
-  after the touch, as Unity's own on-screen controls are. `overlay.TakeLook()` is what a camera turns by, and the `TouchTick`
-  event is when to tick the phone's motor. The old Input Manager can't be given input: read `overlay.TouchPad` there. They
-  hide while the player uses a gamepad or a keyboard. (Not yet run in Unity.)
 - Losing the window's focus blurs the page, so what was pressed is let go unclicked.
 
 - A text field opens the system's own keyboard on a phone or a tablet, of the kind the field asks for, and its Done key
@@ -143,27 +136,6 @@ input until it closes. A line it names opens in the script editor Unity uses.
 It works in the editor and in development builds; a release build never opens it. The component's `inspector` setting
 turns it off, and `overlay.InspectorShown = true` opens it from a debug menu, or on a phone. The library `sync.py` builds
 has the inspector in it: `python examples/unity/sync.py --no-inspector` leaves it out, for the game you ship.
-
-## Screen readers
-
-From Unity 6000.3, a screen reader that the user has on reads the page and uses it: Narrator on Windows, VoiceOver on macOS
-and iOS, and TalkBack on Android. There's nothing to turn on, and it costs nothing while no reader is. The component's
-`screenReaders` setting turns it off.
-
-- The reader hears each control's name, value and state, headings, pictures' `alt` text, and a paragraph as one line. What
-  `aria-live` announces is announced. A button it presses, a slider it steps and an option it chooses are the user's own
-  input, page events included.
-- What the reader is on scrolls into view, and on a computer it has the page's focus, so that keys go to it. Tab moves
-  the reader.
-- The page's nodes go into your game's own `AssistiveSupport.activeHierarchy` when it has one, after what's there, and else
-  into one that's made for them. Two overlays share it.
-- To see what a reader would find, play the page in the editor and open Window > Accessibility > Hierarchy
-  Viewer.
-
-Unity has no role for landmarks, tables, trees and progress bars, and no levels for headings: a progress bar is a name and a
-value, and a table is its cells in order. A page in world space isn't read: its nodes would need places on the screen.
-
-This has run against a stand-in for Unity's API in the tests of the C# bindings, and not in Unity or with a reader yet.
 
 ## Testing
 
@@ -219,12 +191,6 @@ read `Texture` when it returns true.
   done. On Direct3D 11 that's two or three minutes for a usual page after the first import, and about as long again the
   first time one has an SVG path, a filter or a curved `clip-path`. `RuinPainter.IsReady` starts them all.
 
-3D views ([docs/csharp.md](../../docs/csharp.md#3d-views)) are drawn on the GPU too, by `RuinViews`: what's in a view stays in
-buffers there, so a camera that moves sends a few vectors and no picture. Each is drawn into a texture of its own, with depth
-and as many samples as the view asks for, before the page that shows it. `RuinPainter.DrawsViews` says whether it is: until the
-editor has compiled the shader, or where it can't run, Ruin draws each view on the CPU whenever it changes. **This part is new
-and hasn't run in Unity yet**: see [Without Unity](#without-unity) for how it was checked.
-
 Where the GPU can't draw a page (WebGL 2, OpenGL ES, or no graphics device), Ruin's CPU renderer
 (`ruin_document_render_cpu`) draws it into a `Texture2D`, and the console says why. It looks the same and costs a
 full-screen CPU draw and upload whenever the page changes. `drawOnCpu` picks it anywhere, and `DrawnOnGpu` says which
@@ -237,23 +203,6 @@ game's own picture (over the rest of the page it works). Where the CPU draws the
 compressed images and the game's own textures. They pass
 on Windows with Direct3D 11, Direct3D 12 and Vulkan. A built game's page has been looked at in gamma and linear projects,
 and in the built-in pipeline, URP and HDRP. Metal, consoles and phones haven't been tried.
-
-### Without Unity
-
-`python examples/unity/offline/run.py` runs `RuinPainter` and `RuinViews` with no Unity at all. Their C# is compiled over classes
-of the same names that write down what's asked of the graphics card, their shaders are compiled by
-[dxc](https://github.com/microsoft/DirectXShaderCompiler) (set `DXC` to it), and a small player carries it out on any GPU, or on
-Mesa's lavapipe, and compares the pictures with the CPU renderer's. It's quick, and needs no license, but it only knows what
-the package asks for. What Unity makes of it takes Unity:
-
-- that `ZTest`, and the depth a texture is cleared to, turn around on the graphics APIs where near is 1, as its manual says;
-- that a `ResolveAntiAliasedSurface` from a temporary texture of several samples works on each graphics API;
-- that a buffer can be `Index` and `Raw` at once on each;
-- FXC, for Direct3D 11, and the translations for Metal, OpenGL and consoles, of `RuinView3D.shader`;
-- the editor's change from the CPU's pictures to the GPU's once that shader is compiled;
-- and what it costs: a frame's garbage, and its time on a real graphics card.
-
-`PainterTests.ViewsInThreeDimensionsAreDrawnTheSame` covers the first four on the machine it's run on.
 
 ## Platforms
 

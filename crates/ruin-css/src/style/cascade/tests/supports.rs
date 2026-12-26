@@ -29,7 +29,7 @@ fn feature_queries_use_supported_values_and_declaration_syntax() {
         assert!(query(condition), "{condition}");
     }
     for condition in [
-        "(display:contents)",
+        "(display:table)",
         "(display:bogus)",
         "(made-up:initial)",
         "(writing-mode:upright)",
@@ -56,15 +56,15 @@ fn feature_queries_use_supported_values_and_declaration_syntax() {
 #[test]
 fn boolean_grammar_and_future_syntax_preserve_false_vs_invalid() {
     for condition in [
-        "not (display:contents)",
+        "not (display:table)",
         "(display:grid) and (width:1px)",
-        "(display:contents) or (display:flex) or (display:grid)",
+        "(display:table) or (display:flex) or (display:grid)",
         "((display:grid) and (width:1px)) or (future:unknown)",
         "not future([a] {b:c;d:e})",
         "not (future tokens)",
         "not ()",
         "not ((display:grid) and (width:1px) or (height:1px))",
-        r"n\6f t (display:contents)",
+        r"n\6f t (display:table)",
         "(display:grid) AND (width:1px)",
         "not/**/(unknown:value)",
         "(display:grid)and/**/(width:1px)",
@@ -76,7 +76,7 @@ fn boolean_grammar_and_future_syntax_preserve_false_vs_invalid() {
         "display:grid",
         "not not (display:grid)",
         "(display:grid) and (width:1px) or (height:1px)",
-        "not (display:contents) and (width:1px)",
+        "not (display:table) and (width:1px)",
         "(display:grid) or garbage",
         "(display:grid) and",
         "(display:grid), (width:1px)",
@@ -137,7 +137,7 @@ fn inactive_groups_cannot_register_layers_or_keyframes_or_emit_feature_errors() 
     let mut d = doc(
         "<div id='c'></div>",
         r"
-        @supports (display:contents) {
+        @supports (display:table) {
             @layer theme, base;
             @keyframes absent {from {opacity:0} to {opacity:1}}
             :unknown {made-up:garbage}

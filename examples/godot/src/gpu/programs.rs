@@ -18,7 +18,7 @@ use godot::prelude::*;
 
 use crate::background::Job;
 use crate::baked::{self, Key};
-use crate::shader::{FIRST, Kind, SHADERS, Shader};
+use crate::shader::{FIRST, Kind, SHADERS};
 
 /// How long the first page waits for its shaders before the CPU draws it. A driver that has seen them needs less, and
 /// the CPU would take about as long for the page.
@@ -29,8 +29,6 @@ const PATIENCE: Duration = Duration::from_millis(150);
 pub struct Program {
     pub shader: Rid,
     pub pipeline: Rid,
-    /// The same for a 3D view's faded shapes, which blend with what's behind them. Invalid where nothing is ever drawn so.
-    pub faded: Rid,
     /// Whether it reads the layer and mask textures (group 1).
     pub layers: bool,
     /// Whether it reads a picture's texture (group 2).
@@ -64,44 +62,36 @@ enum Step {
     /// The graphics driver is compiling its pipeline.
     Linking {
         shader: Rid,
-        jobs: Links,
+        job: Job,
     },
     Made(Program),
 }
 
-/// The jobs that make a shader's pipeline, and the one of its faded shapes.
-pub(super) type Links = (Job, Option<Job>);
-
-/// Starts making the pipelines of the shader at a place among its programs.
-type Link = dyn Fn(&Gd<RenderingDevice>, usize, Rid) -> Links;
-
-/// Programs that are made together, by their places in `shaders`.
-pub(super) struct Programs<const N: usize> {
+struct Programs {
     rd: Gd<RenderingDevice>,
-    shaders: &'static [Shader; N],
-    /// How many of them, from the first, are made before the others.
-    first: usize,
-    link: Box<Link>,
+    /// The format of the framebuffers they draw into.
+    format: i64,
     key: Option<Key>,
     started: Instant,
-    steps: [Step; N],
+    steps: [Step; SHADERS.len()],
     failed: Option<String>,
 }
 
 thread_local! {
     /// Never dropped with its thread, by which time Godot is gone: [`stop`] empties it. Pages are the main thread's.
-    static PROGRAMS: ManuallyDrop<RefCell<Option<Programs<{ SHADERS.len() }>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
+    static PROGRAMS: ManuallyDrop<RefCell<Option<Programs>>> = const { ManuallyDrop::new(RefCell::new(None)) };
 }
 
 /// Starts making the programs, for framebuffers of `format`, unless a page did.
 pub fn start(rd: &Gd<RenderingDevice>, format: i64) {
     PROGRAMS.with(|programs| {
-        programs.borrow_mut().get_or_insert_with(|| {
-            let link = move |rd: &Gd<RenderingDevice>, i: usize, shader: Rid| {
-                let triangles = Kind::Effects as usize == i || Kind::Scene as usize == i;
-                (link(rd, format, triangles, shader), None)
-            };
-            Programs::new(rd, &SHADERS, FIRST, link)
+        programs.borrow_mut().get_or_insert_with(|| Programs {
+            rd: rd.clone(),
+            format,
+            key: Key::of_this_run(),
+            started: Instant::now(),
+            steps: std::array::from_fn(|_| Step::Waiting),
+            failed: None,
         });
     });
 }
@@ -121,10 +111,17 @@ pub fn made() -> Result<Made, String> {
 /// All the programs, after waiting for them: for tests.
 #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
 pub fn wait() -> Result<Made, String> {
-    with(Programs::wait)
+    with(|programs| {
+        programs.go_on();
+        while !has_all(&programs.made()) && programs.failed.is_none() {
+            std::thread::sleep(Duration::from_millis(1));
+            programs.go_on();
+        }
+        programs.result()
+    })
 }
 
-fn with(f: impl FnOnce(&mut Programs<{ SHADERS.len() }>) -> Result<Made, String>) -> Result<Made, String> {
+fn with(f: impl FnOnce(&mut Programs) -> Result<Made, String>) -> Result<Made, String> {
     PROGRAMS.with(|programs| {
         programs
             .borrow_mut()
@@ -136,10 +133,22 @@ fn with(f: impl FnOnce(&mut Programs<{ SHADERS.len() }>) -> Result<Made, String>
 /// Lets go of them all, after waiting for the threads that are at work: call it once no page is left, before the
 /// library is unloaded.
 pub fn stop() {
-    if let Some(programs) = PROGRAMS.with(|programs| programs.borrow_mut().take()) {
-        programs.free();
+    let Some(mut programs) = PROGRAMS.with(|programs| programs.borrow_mut().take()) else {
+        return;
+    };
+    let mut rids = Vec::new();
+    for step in programs.steps {
+        match step {
+            Step::Waiting => {}
+            Step::Compiling(job) => drop(job.wait()),
+            Step::Loading { job, .. } => rids.push(rid(job)),
+            Step::Linking { shader, job } => rids.extend([rid(job), shader]),
+            Step::Made(p) => rids.extend([p.pipeline, p.shader]),
+        }
     }
-    super::views::programs::stop();
+    for rid in rids.into_iter().filter(|rid| rid.is_valid()) {
+        programs.rd.free_rid(rid);
+    }
 }
 
 /// The RID `job` returned: invalid when it failed.
@@ -147,80 +156,29 @@ fn rid(job: Job) -> Rid {
     job.wait().try_to().unwrap_or(Rid::Invalid)
 }
 
-impl<const N: usize> Programs<N> {
-    pub(super) fn new(
-        rd: &Gd<RenderingDevice>,
-        shaders: &'static [Shader; N],
-        first: usize,
-        link: impl Fn(&Gd<RenderingDevice>, usize, Rid) -> Links + 'static,
-    ) -> Programs<N> {
-        Programs {
-            rd: rd.clone(),
-            shaders,
-            first,
-            link: Box::new(link),
-            key: Key::of_this_run(),
-            started: Instant::now(),
-            steps: std::array::from_fn(|_| Step::Waiting),
-            failed: None,
-        }
-    }
-
-    /// Frees them, after waiting for the threads that are at work.
-    pub(super) fn free(mut self) {
-        let mut rids = Vec::new();
-        for step in self.steps {
-            match step {
-                Step::Waiting => {}
-                Step::Compiling(job) => drop(job.wait()),
-                Step::Loading { job, .. } => rids.push(rid(job)),
-                Step::Linking { shader, jobs } => {
-                    rids.push(rid(jobs.0));
-                    rids.extend(jobs.1.map(rid));
-                    rids.push(shader);
-                }
-                Step::Made(p) => rids.extend([p.pipeline, p.faded, p.shader]),
-            }
-        }
-        for rid in rids.into_iter().filter(|rid| rid.is_valid()) {
-            self.rd.free_rid(rid);
-        }
-    }
-
-    /// All of them, after waiting for them: for tests.
-    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
-    pub(super) fn wait(&mut self) -> Result<[Option<Program>; N], String> {
-        self.go_on();
-        while !self.made().iter().all(Option::is_some) && self.failed.is_none() {
-            std::thread::sleep(Duration::from_millis(1));
-            self.go_on();
-        }
-        self.result()
-    }
-
-    fn made(&self) -> [Option<Program>; N] {
+impl Programs {
+    fn made(&self) -> Made {
         std::array::from_fn(|i| match &self.steps[i] {
             Step::Made(p) => Some(*p),
             _ => None,
         })
     }
 
-    pub(super) fn result(&self) -> Result<[Option<Program>; N], String> {
+    fn result(&self) -> Result<Made, String> {
         self.failed.clone().map_or_else(|| Ok(self.made()), Err)
     }
 
     /// Takes each program as far as it goes without waiting.
-    pub(super) fn go_on(&mut self) {
-        for i in 0..N {
+    fn go_on(&mut self) {
+        for i in 0..SHADERS.len() {
             // The first ones have the processor to themselves.
-            if i >= self.first && !self.made()[..self.first].iter().all(Option::is_some) {
+            if i >= FIRST && !has_first(&self.made()) {
                 return;
             }
             while self.failed.is_none() {
                 let ready = match &mut self.steps[i] {
                     Step::Waiting => true,
-                    Step::Compiling(job) | Step::Loading { job, .. } => job.is_done(),
-                    Step::Linking { jobs, .. } => jobs.0.is_done() && jobs.1.as_mut().is_none_or(Job::is_done),
+                    Step::Compiling(job) | Step::Loading { job, .. } | Step::Linking { job, .. } => job.is_done(),
                     Step::Made(_) => false,
                 };
                 if !ready {
@@ -233,7 +191,7 @@ impl<const N: usize> Programs<N> {
                 }
                 if matches!(self.steps[i], Step::Made(_)) && Os::singleton().is_stdout_verbose() {
                     let took = self.started.elapsed().as_millis();
-                    godot_print!("Ruin's {} shader is ready after {took} ms", self.shaders[i].name);
+                    godot_print!("Ruin's {} shader is ready after {took} ms", SHADERS[i].name);
                 }
             }
         }
@@ -241,7 +199,7 @@ impl<const N: usize> Programs<N> {
 
     /// What comes after `step`, which is done, for program `i`.
     fn next(&mut self, i: usize, step: Step) -> Result<Step, String> {
-        let shader = &self.shaders[i];
+        let shader = &SHADERS[i];
         let refused = || format!("Godot didn't take Ruin's {} shader (its errors are above)", shader.name);
         Ok(match step {
             Step::Waiting => self.load(i, 0),
@@ -258,19 +216,16 @@ impl<const N: usize> Programs<N> {
             Step::Loading { job, kept } => match (rid(job), kept) {
                 (rid, _) if rid.is_valid() => Step::Linking {
                     shader: rid,
-                    jobs: (self.link)(&self.rd, i, rid),
+                    job: self.link(Kind::Effects as usize == i || Kind::Scene as usize == i, rid),
                 },
                 // What was kept is no good: a file cut short, say.
                 (_, Some(tried)) => self.load(i, tried),
                 _ => return Err(refused()),
             },
-            Step::Linking { shader: rid, jobs } => {
-                let fades = jobs.1.is_some();
-                let (pipeline, faded) = (self::rid(jobs.0), jobs.1.map_or(Rid::Invalid, self::rid));
-                if !pipeline.is_valid() || (fades && !faded.is_valid()) {
-                    for made in [pipeline, faded, rid].into_iter().filter(|r| r.is_valid()) {
-                        self.rd.free_rid(made);
-                    }
+            Step::Linking { shader: rid, job } => {
+                let pipeline = self::rid(job);
+                if !pipeline.is_valid() {
+                    self.rd.free_rid(rid);
                     return Err(format!(
                         "the graphics driver didn't take Ruin's {} shader (its errors are above)",
                         shader.name
@@ -279,7 +234,6 @@ impl<const N: usize> Programs<N> {
                 Step::Made(Program {
                     shader: rid,
                     pipeline,
-                    faded,
                     layers: shader.binds(1),
                     pictures: shader.binds(2),
                 })
@@ -290,7 +244,7 @@ impl<const N: usize> Programs<N> {
 
     /// Program `i`'s shader as it's kept, past the `tried` first places, or else compiled.
     fn load(&self, i: usize, tried: usize) -> Step {
-        let shader = &self.shaders[i];
+        let shader = &SHADERS[i];
         let Some(key) = &self.key else {
             let args = [baked::spirv(shader).to_variant(), shader.name.to_variant()];
             return Step::Loading {
@@ -310,41 +264,36 @@ impl<const N: usize> Programs<N> {
             kept,
         }
     }
-}
 
-/// Compiles `shader`'s pipeline for framebuffers of `format`: premultiplied alpha over what's there, no depth.
-fn link(rd: &Gd<RenderingDevice>, format: i64, triangles: bool, shader: Rid) -> Job {
-    let primitive = if triangles {
-        RenderPrimitive::TRIANGLES
-    } else {
-        RenderPrimitive::TRIANGLE_STRIPS
-    };
-    let args = [
-        shader.to_variant(),
-        format.to_variant(),
-        (RenderingDevice::INVALID_FORMAT_ID as i64).to_variant(),
-        primitive.to_variant(),
-        RdPipelineRasterizationState::new_gd().to_variant(),
-        RdPipelineMultisampleState::new_gd().to_variant(),
-        RdPipelineDepthStencilState::new_gd().to_variant(),
-        blending(true).to_variant(),
-    ];
-    Job::start(rd, "render_pipeline_create", &args)
-}
-
-/// One color target, drawn over with premultiplied alpha, or replaced.
-pub(super) fn blending(over: bool) -> Gd<RdPipelineColorBlendState> {
-    let mut blend = RdPipelineColorBlendStateAttachment::new_gd();
-    blend.set_enable_blend(over);
-    blend.set_src_color_blend_factor(BlendFactor::ONE);
-    blend.set_dst_color_blend_factor(BlendFactor::ONE_MINUS_SRC_ALPHA);
-    blend.set_color_blend_op(BlendOperation::ADD);
-    blend.set_src_alpha_blend_factor(BlendFactor::ONE);
-    blend.set_dst_alpha_blend_factor(BlendFactor::ONE_MINUS_SRC_ALPHA);
-    blend.set_alpha_blend_op(BlendOperation::ADD);
-    let mut attachments = Array::new();
-    attachments.push(&blend);
-    let mut state = RdPipelineColorBlendState::new_gd();
-    state.set_attachments(&attachments);
-    state
+    /// Compiles `shader`'s pipeline: premultiplied alpha over what's there, no depth.
+    fn link(&self, triangles: bool, shader: Rid) -> Job {
+        let mut blend = RdPipelineColorBlendStateAttachment::new_gd();
+        blend.set_enable_blend(true);
+        blend.set_src_color_blend_factor(BlendFactor::ONE);
+        blend.set_dst_color_blend_factor(BlendFactor::ONE_MINUS_SRC_ALPHA);
+        blend.set_color_blend_op(BlendOperation::ADD);
+        blend.set_src_alpha_blend_factor(BlendFactor::ONE);
+        blend.set_dst_alpha_blend_factor(BlendFactor::ONE_MINUS_SRC_ALPHA);
+        blend.set_alpha_blend_op(BlendOperation::ADD);
+        let mut attachments = Array::new();
+        attachments.push(&blend);
+        let mut state = RdPipelineColorBlendState::new_gd();
+        state.set_attachments(&attachments);
+        let primitive = if triangles {
+            RenderPrimitive::TRIANGLES
+        } else {
+            RenderPrimitive::TRIANGLE_STRIPS
+        };
+        let args = [
+            shader.to_variant(),
+            self.format.to_variant(),
+            (RenderingDevice::INVALID_FORMAT_ID as i64).to_variant(),
+            primitive.to_variant(),
+            RdPipelineRasterizationState::new_gd().to_variant(),
+            RdPipelineMultisampleState::new_gd().to_variant(),
+            RdPipelineDepthStencilState::new_gd().to_variant(),
+            state.to_variant(),
+        ];
+        Job::start(&self.rd, "render_pipeline_create", &args)
+    }
 }

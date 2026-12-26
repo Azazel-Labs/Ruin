@@ -146,11 +146,7 @@ pub fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
         return [0.0; 4];
     }
     let size = (rect.w, rect.h);
-    let radii = corner::fit(style.corners(size, ctx), size);
-    match &style.corner_shape {
-        Some(shapes) => constrain(radii, shapes, size),
-        None => radii,
-    }
+    corner::fit(style.corners(size, ctx), size)
 }
 
 /// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping an
@@ -169,6 +165,104 @@ pub(crate) fn map4<T: Copy, U>(a: [T; 4], mut f: impl FnMut(T) -> U) -> [U; 4] {
     [f(a[0]), f(a[1]), f(a[2]), f(a[3])]
 }
 
+/// Where background layer `k` of a box with padding box `area` is drawn: the rect of its first tile, and on which
+/// axes it repeats; `None` when it's empty. `natural` is an image's size, `None` for a gradient's.
+pub(crate) fn layer_tile(
+    style: &ComputedStyle,
+    k: usize,
+    area: Rect,
+    ctx: &LengthCtx,
+    natural: Option<(f32, f32)>,
+) -> Option<(Rect, Tile)> {
+    fn nth<T: Copy>(list: &Option<Arc<[T]>>, k: usize, initial: T) -> T {
+        list.as_ref().map_or(initial, |l| l[k % l.len()])
+    }
+    let size = nth(&style.background_size, k, BgSize::AUTO);
+    let repeat = nth(&style.background_repeat, k, [BgRepeat::Repeat; 2]);
+    let at = nth(&style.background_position, k, BG_ORIGIN);
+    place_tile(size, repeat, at, area, ctx, natural)
+}
+
+/// Where an image `size`d, `repeat`ed and placed `at` in positioning area `area` is drawn, as a background
+/// layer or a mask is: the rect of its first tile, and on which axes it repeats; `None` when it's empty.
+pub(crate) fn place_tile(
+    size: BgSize,
+    repeat: [BgRepeat; 2],
+    (x, y): (Length, Length),
+    area: Rect,
+    ctx: &LengthCtx,
+    natural: Option<(f32, f32)>,
+) -> Option<(Rect, Tile)> {
+    // A gradient has no size of its own: auto, cover and contain are the area's. An image's auto is its natural
+    // size, or its shape when the other side is set, and cover and contain scale it to the area.
+    let (w0, h0) = match (size, natural.filter(|&(w, h)| w > 0.0 && h > 0.0)) {
+        (BgSize::Size(w, h), natural) => {
+            let w = w.map(|l| l.resolve(area.w, ctx));
+            let h = h.map(|l| l.resolve(area.h, ctx));
+            match (w, h, natural) {
+                (Some(w), Some(h), _) => (w, h),
+                (Some(w), None, Some((nw, nh))) => (w, w * nh / nw),
+                (None, Some(h), Some((nw, nh))) => (h * nw / nh, h),
+                (None, None, Some(n)) => n,
+                (w, h, None) => (w.unwrap_or(area.w), h.unwrap_or(area.h)),
+            }
+        }
+        (BgSize::Cover | BgSize::Contain, Some((nw, nh))) => {
+            let (sx, sy) = (area.w / nw, area.h / nh);
+            let s = if size == BgSize::Cover { sx.max(sy) } else { sx.min(sy) };
+            (nw * s, nh * s)
+        }
+        (BgSize::Cover | BgSize::Contain, None) => (area.w, area.h),
+    };
+    // `round` fits a whole number of tiles; when it's on one axis, an auto size on the other keeps the shape.
+    let round = repeat.map(|r| r == BgRepeat::Round);
+    let fit = |len: f32, tile: f32| len / (len / tile).round().max(1.0);
+    let (mut w, mut h) = (w0, h0);
+    if round[0] && w0 > 0.0 {
+        w = fit(area.w, w0);
+    }
+    if round[1] && h0 > 0.0 {
+        h = fit(area.h, h0);
+    }
+    match (size, round) {
+        (BgSize::Size(_, None), [true, false]) if w0 > 0.0 => h = h0 * w / w0,
+        (BgSize::Size(None, _), [false, true]) if h0 > 0.0 => w = w0 * h / h0,
+        _ => {}
+    }
+    if !(w > 0.0 && h > 0.0) {
+        return None;
+    }
+    // A percentage places that point of the tile at that point of the area.
+    let mut rect = Rect::new(
+        area.x + x.resolve(area.w - w, ctx),
+        area.y + y.resolve(area.h - h, ctx),
+        w,
+        h,
+    );
+    let mut tile = Tile {
+        origin: [rect.x, rect.y],
+        size: [w, h],
+        repeat: repeat.map(|r| r != BgRepeat::NoRepeat),
+        gap: [0.0; 2],
+    };
+    for axis in 0..2 {
+        if repeat[axis] != BgRepeat::Space {
+            continue;
+        }
+        let length = [area.w, area.h][axis];
+        let count = (length / tile.size[axis]).floor();
+        if count >= 2.0 {
+            tile.origin[axis] = [area.x, area.y][axis];
+            tile.gap[axis] = ((length - count * tile.size[axis]) / (count - 1.0)).max(0.0);
+        } else {
+            tile.repeat[axis] = false;
+        }
+    }
+    rect.x = tile.origin[0];
+    rect.y = tile.origin[1];
+    Some((rect, tile))
+}
+
 /// Resolves a gradient against the box it's laid out in, drawn in `tile`. A repeating one whose stops span less
 /// than [`FINEST_REPEAT`] is its stops' average color, as CSS allows: finer stripes would only shimmer.
 pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx, tile: Option<Tile>) -> Paint {
@@ -181,7 +275,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
         _ => false,
     };
     match &g.kind {
-        GradientKind::Linear { angle, to_corner, .. } => {
+        GradientKind::Linear { angle, to_corner } => {
             let a = angle.to_radians();
             // Cardinal gradients are exactly horizontal or vertical. A trig approximation's tiny
             // cross-axis component can put different rows on opposite sides of the same hard stop.
@@ -219,7 +313,31 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 rect.x + center.0.resolve(rect.w, ctx),
                 rect.y + center.1.resolve(rect.h, ctx),
             ];
-            let radius = size.radii(*circle, (c[0] - rect.x, c[1] - rect.y), (rect.w, rect.h), ctx);
+            let (l, r, t, b) = (c[0] - rect.x, rect.right() - c[0], c[1] - rect.y, rect.bottom() - c[1]);
+            let (sx, sy) = match size {
+                RadialSize::ClosestSide | RadialSize::ClosestCorner => (l.min(r), t.min(b)),
+                RadialSize::FarthestSide | RadialSize::FarthestCorner => (l.max(r), t.max(b)),
+                // Percentages of the gradient box's width and height.
+                RadialSize::Radii(x, y) => (x.resolve(rect.w, ctx).max(0.0), y.resolve(rect.h, ctx).max(0.0)),
+            };
+            let corner = matches!(size, RadialSize::ClosestCorner | RadialSize::FarthestCorner);
+            let radius = if let RadialSize::Radii(..) = size {
+                [sx, sy]
+            } else if *circle {
+                let r = if corner {
+                    sx.hypot(sy)
+                } else if matches!(size, RadialSize::ClosestSide) {
+                    sx.min(sy)
+                } else {
+                    sx.max(sy)
+                };
+                [r, r]
+            } else if corner {
+                // An ellipse through the corner with the side ratio kept.
+                [sx * std::f32::consts::SQRT_2, sy * std::f32::consts::SQRT_2]
+            } else {
+                [sx, sy]
+            };
             let len = radius[0].max(1e-3);
             let stops = stops(g, len, current, ctx);
             if too_fine(&stops, len.min(radius[1].max(1e-3))) {
@@ -245,82 +363,6 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
             repeat,
             tile: tile.map(Arc::new),
         },
-    }
-}
-
-/// Where a gradient is opaque, for [`crate::layout::OpaqueRows`]: the first and the last places in each row of pixels, in
-/// a box `w` by `h`, where `g` is more opaque than `threshold` at a pixel's middle.
-#[doc(hidden)]
-pub fn gradient_rows(
-    g: &Gradient,
-    [w, h]: [f32; 2],
-    current: Color,
-    ctx: &LengthCtx,
-    threshold: f32,
-) -> Vec<Option<[f32; 2]>> {
-    let paint = gradient(g, Rect::new(0.0, 0.0, w, h), current, ctx, None);
-    let ready = cpu::gradient::Prepared::new(&paint);
-    opaque_rows([w, h], |x, y| {
-        ready.at(x as f32 + 0.5, y as f32 + 0.5, 0.0)[3] > threshold
-    })
-}
-
-/// [`gradient_rows`] of an image, stretched over the box. `None` when its pixels are on the GPU alone.
-#[doc(hidden)]
-pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32) -> Option<Vec<Option<[f32; 2]>>> {
-    if sprite.picture.is_none() && !sprite.image.has_cpu_pixels() {
-        return None;
-    }
-    let shape = RRect::new(Rect::new(0.0, 0.0, w, h), [0.0; 4]);
-    let tile = Tile {
-        origin: [0.0; 2],
-        size: [w, h],
-        repeat: [false; 2],
-        gap: [0.0; 2],
-    };
-    let mut cmds = Vec::new();
-    match &sprite.picture {
-        Some(picture) => picture.draw(tile, shape, &mut cmds),
-        None => cmds.push(Cmd::Image {
-            image: sprite.image.clone(),
-            region: sprite.region,
-            tint: [255; 4],
-            tile,
-            shape,
-            filter: ImageFilter::Smooth,
-            joins: [false; 4],
-        }),
-    }
-    let list = DisplayList {
-        size: (w.ceil(), h.ceil()),
-        cmds,
-        ..DisplayList::default()
-    };
-    let drawn = cpu::render(&list, &mut NoGlyphs);
-    let least = threshold * 255.0;
-    Some(opaque_rows([w, h], |x, y| {
-        f32::from(drawn.pixels[(y * drawn.width as usize + x) * 4 + 3]) > least
-    }))
-}
-
-/// The first and the last pixels that are `opaque` in each row of a box's.
-fn opaque_rows([w, h]: [f32; 2], opaque: impl Fn(usize, usize) -> bool) -> Vec<Option<[f32; 2]>> {
-    let columns = w.ceil() as usize;
-    (0..h.ceil() as usize)
-        .map(|y| {
-            let first = (0..columns).find(|&x| opaque(x, y))?;
-            let last = (first..columns).rev().find(|&x| opaque(x, y))?;
-            Some([first as f32, (last + 1) as f32])
-        })
-        .collect()
-}
-
-/// An image has no glyphs: an SVG file's are paths.
-struct NoGlyphs;
-
-impl crate::text::GlyphSource for NoGlyphs {
-    fn outline(&mut self, _: FontId, _: u32) -> crate::text::Outline {
-        Vec::new().into()
     }
 }
 

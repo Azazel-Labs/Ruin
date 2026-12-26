@@ -18,10 +18,10 @@ pub(crate) fn condition(
 
 impl Document {
     /// Insert a distinct link occurrence, or replace every occurrence of a named source.
-    pub(crate) fn put_stylesheet(&mut self, name: &str, css: Css<'_>, linked: Option<NodeId>, origin: Origin) {
-        let source = self.sources.add(name, css.text());
+    pub(crate) fn put_stylesheet(&mut self, name: &str, css: &str, linked: Option<NodeId>, origin: Origin) {
+        let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
-        let (sheet, shared) = read_sheet_shared(css, source, origin, &mut self.atoms, &mut diagnostics);
+        let (sheet, shared) = parse_sheet_shared(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
         if let Some(owner) = linked {
             let order: FastMap<_, _> = self
                 .tree
@@ -43,7 +43,6 @@ impl Document {
             let (condition, media_diagnostics) = self.current_media_condition(owner, name);
             let mut sheet = sheet;
             sheet.condition = condition;
-            sheet.owner = Some(owner);
             let at = at.min(self.sheets.len());
             self.sheets.insert(at, sheet);
             self.sheet_info.insert(
@@ -66,7 +65,6 @@ impl Document {
             {
                 let mut replacement = sheet.clone();
                 replacement.condition = old.condition.clone();
-                replacement.owner = old.owner;
                 *old = replacement;
                 info.diagnostics = diagnostics.clone();
                 info.shared = shared.clone();
@@ -130,11 +128,6 @@ impl Document {
 
     /// Reorder markup-owned sheets among their slots, leaving host-installed sheets in place.
     pub(crate) fn reorder_stylesheets(&mut self) {
-        // An `@scope` without a selector is of the element its sheet is in, which may be another now.
-        let implicit = |s: &StyleSheet| s.owner.is_some() && s.scopes.iter().any(|s| s.start.is_none());
-        if self.sheets.iter().any(implicit) {
-            self.index = None;
-        }
         let slots: Vec<_> = self
             .sheet_info
             .iter()

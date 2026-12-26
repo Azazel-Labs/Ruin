@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::dom::{NodeId, Tree};
 use crate::hash::FastMap;
 
-use crate::style::computed::{ComputedStyle, Contain, ContentVisibility};
+use crate::style::computed::{ComputedStyle, Contain};
 use crate::style::media::{QueryList, Truth};
 use crate::style::props::DeclError;
 use crate::style::token::{Tok, Token, lowercase, name_value};
@@ -43,10 +43,8 @@ pub struct Container {
 }
 
 impl ComputedStyle {
-    /// The containment the box has: its `contain`, what its `container-type` applies with it (style
-    /// containment, and size containment in the axes it answers), and what its `content-visibility` does (layout,
-    /// style and paint containment, and size containment while its content is left out: always when `hidden`, and
-    /// when `auto` as [`Skips`](crate::style::computed::Skips) says).
+    /// The containment the box has: its `contain`, and what its `container-type` applies with it (style
+    /// containment, and size containment in the axes it answers).
     pub fn containment(&self) -> Contain {
         let mut contain = self.contain;
         match self.container.kind {
@@ -59,13 +57,6 @@ impl ComputedStyle {
             ContainerKind::InlineSize => {
                 contain.style = true;
                 contain.inline_size = true;
-            }
-        }
-        let content = self.content_visibility();
-        if content != ContentVisibility::Visible {
-            (contain.layout, contain.paint, contain.style) = (true, true, true);
-            if content == ContentVisibility::Hidden {
-                (contain.inline_size, contain.block_size) = (true, true);
             }
         }
         contain

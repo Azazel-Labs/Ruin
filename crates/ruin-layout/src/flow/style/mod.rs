@@ -174,7 +174,6 @@ pub trait CoreStyle {
         ContainingBlockClaims {
             absolute: self.position().is_positioned(),
             fixed: false,
-            top_layer: false,
         }
     }
 
@@ -222,12 +221,6 @@ pub trait CoreStyle {
     #[inline(always)]
     fn contain(&self) -> Contain {
         Contain::NONE
-    }
-    /// The size size containment takes the box's content for, in the axes it's contained in (CSS
-    /// `contain-intrinsic-size`)
-    #[inline(always)]
-    fn contain_intrinsic(&self) -> Size<f32> {
-        Size::ZERO
     }
 }
 

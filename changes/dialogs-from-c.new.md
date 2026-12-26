@@ -1,1 +1,0 @@
-- The C API opens dialogs and popovers (`ruin_document_show_modal`, `ruin_document_show_popover` and their kin), says what's wrong with a form (`ruin_document_why_invalid`, `ruin_document_report_validity`), resets one and takes a file input's files.

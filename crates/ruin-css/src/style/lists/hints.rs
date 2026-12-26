@@ -1,10 +1,8 @@
-//! HTML list attributes and `lang` are author-origin presentational hints, below author rules.
-use std::sync::Arc;
-
+//! HTML list attributes are author-origin presentational hints, below author rules.
 use crate::dom::{Atom, Atoms, Element, Namespace, Span};
 use crate::style::{
     counters::{Change, Reset, Start, Style},
-    props::{Decl, FontControl},
+    props::Decl,
     sheet::Declaration,
 };
 #[derive(Clone, Copy, Debug)]
@@ -16,7 +14,6 @@ pub(crate) struct Hints {
     reversed: Atom,
     value: Atom,
     kind: Atom,
-    lang: Atom,
 }
 impl Hints {
     pub fn new(a: &mut Atoms) -> Self {
@@ -28,13 +25,9 @@ impl Hints {
             reversed: a.intern("reversed"),
             value: a.intern("value"),
             kind: a.intern("type"),
-            lang: a.intern("lang"),
         }
     }
     pub fn applies(&self, e: &Element) -> bool {
-        e.attr(self.lang).is_some() || self.lists(e)
-    }
-    fn lists(&self, e: &Element) -> bool {
         e.namespace == Namespace::Html
             && [self.ol, self.ul, self.li].contains(&e.tag)
             && [self.start, self.reversed, self.value, self.kind]
@@ -42,6 +35,9 @@ impl Hints {
                 .any(|&a| e.attr(a).is_some())
     }
     pub fn append(&self, e: &Element, out: &mut Vec<Declaration>) {
+        if !self.applies(e) {
+            return;
+        }
         let mut push = |decl, span| {
             out.push(Declaration {
                 decl,
@@ -49,14 +45,6 @@ impl Hints {
                 important: false,
             })
         };
-        // The language of the text, for a font's forms of it. An empty one says that it isn't known.
-        if let Some(a) = e.attr(self.lang) {
-            let language = Some(a.value.trim()).filter(|l| !l.is_empty()).map(Arc::from);
-            push(Decl::FontControl(FontControl::Language(language)), a.value_span);
-        }
-        if !self.lists(e) {
-            return;
-        }
         if e.tag == self.ol && (e.attr(self.start).is_some() || e.attr(self.reversed).is_some()) {
             let start = e.attr(self.start).and_then(|a| integer(&a.value));
             let reversed = e.attr(self.reversed).is_some();

@@ -14,8 +14,7 @@
 //!    `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the
 //!    textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of
 //!    `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the
-//!    host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after
-//!    `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;
+//!    host's own texture, used as it is), then calls `ruin_core_clear_writes`;
 //! 3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target
 //!    format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);
 //! 4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,
@@ -102,9 +101,6 @@
 //!   [`RUIN_BINDING_IMAGES`] the image atlas, a 2D float texture. The
 //!   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
 //!   the fragment stage.
-//!   A core that keeps colors past white (`ruin_core_keep_light`) has one more, [`RUIN_BINDING_LIGHTS`]: a word whose alpha
-//!   is 1 names a color of that texture by its other 24 bits, and `ruin_light(i)` reads it, straight and sRGB-encoded, on
-//!   past 1 along its curve.
 //! - Group [`RUIN_GROUP_LAYER`]: [`RUIN_BINDING_LAYER`] and [`RUIN_BINDING_MASK_LAYER`], 2D float textures.
 //! - Group [`RUIN_GROUP_PICTURE`]: [`RUIN_BINDING_PICTURE`], the 2D float texture of a [`RUIN_ITEM_IMAGE`]'s picture, and
 //!   [`RUIN_BINDING_PICTURE_SAMPLER`], a sampler that filters linearly and clamps at the edges.
@@ -225,11 +221,6 @@ pub const RUIN_BINDING_XFORMS: u32 = 4;
 pub const RUIN_BINDING_COLDS: u32 = 5;
 /// The image atlas' binding: a 2D float texture (RGBA8 unorm), read with `textureLoad`.
 pub const RUIN_BINDING_IMAGES: u32 = 6;
-/// The binding of the colors past white (`ruin_core_lights`), for a core that keeps them: a 2D float texture (RGBA32
-/// float, unfilterable), [`RUIN_LIGHTS_WIDTH`] texels wide, read with `textureLoad` by both stages.
-pub const RUIN_BINDING_LIGHTS: u32 = 7;
-/// The colors in a row of the texture at [`RUIN_BINDING_LIGHTS`].
-pub const RUIN_LIGHTS_WIDTH: u32 = 256;
 /// In [`RUIN_GROUP_LAYER`]: the texture a composite draws (a layer's, what a mask masks, a rounded canvas').
 pub const RUIN_BINDING_LAYER: u32 = 0;
 /// In [`RUIN_GROUP_LAYER`]: the mask's texture, for [`RUIN_ITEM_MASKED`].

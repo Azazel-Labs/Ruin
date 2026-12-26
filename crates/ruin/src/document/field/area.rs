@@ -13,10 +13,9 @@ use crate::document::Document;
 use crate::document::focus::{KeyOutcome, User};
 
 /// The boxes a text area makes in itself, which aren't content of its.
-const PARTS: [&str; 6] = [
+const PARTS: [&str; 5] = [
     "ruin-default",
     "ruin-text",
-    "ruin-placeholder",
     "ruin-caret",
     "ruin-selection",
     "ruin-preedit",
@@ -99,14 +98,6 @@ impl Document {
             }
         }
         out
-    }
-
-    /// What text area `node` starts with.
-    pub(super) fn area_default(&self, node: NodeId) -> String {
-        self.tree
-            .children(node)
-            .find(|&c| self.tag_name(c) == Some("ruin-default"))
-            .map_or_else(String::new, |d| self.text_inside(d))
     }
 
     /// Takes in `node` added under a text area, or its text changed: a change to the area's starting value, for
@@ -233,7 +224,6 @@ impl Document {
         // How far the text box is down the area's scrolled content, and how much of it the area shows.
         let offset = inner_box.padding_box().y - area_box.padding_box().y;
         let shown_height = area_box.padding_box().h;
-        let styled = self.styles_selection(f.inner);
         let mut places: [Option<[(f32, f32, f32); 2]>; USER_COUNT] = [None; USER_COUNT];
         let mut carets: [Option<(f32, f32, f32)>; USER_COUNT] = [None; USER_COUNT];
         let p = &f.preedit;
@@ -253,7 +243,7 @@ impl Document {
                 carets[u] = Some(rows.caret(Self::shown_at(f, e.caret)));
             }
             let r = e.range();
-            if !r.is_empty() && !styled {
+            if !r.is_empty() {
                 places[u] = Some([
                     rows.caret(Self::shown_at(f, r.start)),
                     rows.caret(Self::shown_at(f, r.end)),

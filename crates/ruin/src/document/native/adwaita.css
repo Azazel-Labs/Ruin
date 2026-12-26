@@ -41,7 +41,7 @@
 
   /* The keyboard's place. */
   :is(a, button, select, summary, input, textarea):focus-visible, .native-choice label:has(:focus-visible) { outline: 2px solid var(--native-focus); outline-offset: 1px }
-  :is(a, button).native-row:focus-visible, .native-tabs a:focus-visible, :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"], [type="color"]), textarea):focus { outline: 2px solid var(--native-focus); outline-offset: -2px }
+  :is(a, button).native-row:focus-visible, .native-tabs a:focus-visible, :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus { outline: 2px solid var(--native-focus); outline-offset: -2px }
 
   /* The header bar: the window's name in the middle, whatever is beside it. */
   .native-bar { position: relative; min-height: 34px; margin-bottom: 18px }
@@ -110,24 +110,24 @@
   .native-choice label:not(:has(:checked)):active { background: var(--native-pressed) }
   .native-choice label:has(:checked) { background: light-dark(#ffffff, rgb(255 255 255 / 0.2)); box-shadow: 0 1px 3px 1px rgb(0 0 6 / 0.07), 0 2px 6px 2px rgb(0 0 6 / 0.03) }
 
-  button, input:where([type="submit"], [type="reset"], [type="button"]), select {
+  button, select {
     min-height: 34px; padding: 5px 17px; border: none; border-radius: 9px; background: var(--native-control); color: var(--native-text);
     font-size: 0.9167rem; line-height: 1.25rem; font-weight: 700; transition: background-color 200ms;
   }
   select { padding: 5px 10px; font-weight: 400 }
-  :is(button, input:where([type="submit"], [type="reset"], [type="button"]), select):hover { background: var(--native-control-hover) }
-  :is(button, input:where([type="submit"], [type="reset"], [type="button"]), select):active { background: var(--native-control-pressed) }
+  :is(button, select):hover { background: var(--native-control-hover) }
+  :is(button, select):active { background: var(--native-control-pressed) }
   .native-primary { display: flex; width: fit-content; min-height: 40px; margin: 24px auto 0; padding: 10px 32px; border-radius: 20px; background: var(--native-accent); color: white }
   .native-primary:hover { background: color-mix(in srgb, var(--native-accent) 90%, white) }
   .native-primary:active { background: color-mix(in srgb, var(--native-accent) 80%, black) }
 
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"], [type="color"]), textarea {
+  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea {
     box-sizing: border-box; min-height: 34px; padding: 6px 9px; border: none; border-radius: 9px; background: var(--native-control); color: var(--native-text);
     font-size: 0.9167rem; line-height: 1.25rem;
   }
   textarea { background: light-dark(#ffffff, #1d1d20); box-shadow: 0 0 0 1px var(--native-line) }
-  :is(input, textarea)::placeholder { color: var(--native-dim) }
-  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"], [type="color"]) { flex: none; width: 220px; margin-left: auto; background: var(--native-control); text-align: left }
+  :is(input, textarea):placeholder-shown ruin-text { color: var(--native-dim) }
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: none; width: 220px; margin-left: auto; background: var(--native-control); text-align: left }
 
   .native-row > select { margin-left: auto; padding: 5px 0; background: transparent }
   ruin-arrow { width: 8px; height: 8px; margin: -4px 4px 0 10px; border-width: 0 2px 2px 0 }

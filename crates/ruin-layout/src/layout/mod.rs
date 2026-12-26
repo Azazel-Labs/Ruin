@@ -23,8 +23,8 @@ use crate::jobs::{Jobs, Pool};
 use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
-    GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection, TextTransform,
-    VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
+    FontStyle, GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
+    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
 };
 use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
@@ -34,15 +34,12 @@ use crate::style::values::{
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextEngine, TextRun};
 
-#[doc(hidden)]
-pub mod basic_shape;
 mod boxes;
 mod builder;
 mod built;
 mod columns;
 mod convert;
 pub mod custom;
-mod first_line;
 mod font_features;
 mod frame;
 mod lanes;
@@ -50,16 +47,10 @@ mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
-mod skipping;
-mod small_caps;
 mod spacing;
-mod table;
 mod text_box;
 mod vertical;
 mod walk;
-
-#[doc(hidden)]
-pub use table::{TableLine, TableLines, TableMark};
 
 #[cfg(feature = "math")]
 #[doc(hidden)]
@@ -70,20 +61,16 @@ pub(crate) use boxes::MathSpec;
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;
-use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
-pub(crate) use small_caps::is_mark;
-pub use small_caps::{MadeCaps, SMALL_CAPS, small_caps};
 pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-pub use boxes::OpaqueRows;
-use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, ShapeSpec, SpanNames, part_of, tries_of};
+use boxes::{Area, Boxes, Col, CustomBox, Frag, RubyRole, tries_of};
 use columns::Cols;
 
 /// A rectangle in page pixels.
@@ -227,11 +214,9 @@ pub struct RunStyle {
     /// The element whose computed style gives the run its color.
     pub node: NodeId,
     pub font: FontId,
-    pub later: crate::text::LaterFonts,
     pub synthetic_italic: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
-    pub emoji: crate::style::computed::FontVariantEmoji,
     /// Its resolved OpenType feature settings.
     pub features: crate::text::FontFeatures,
     /// In pixels; `None` for `normal`, the natural height of each font its text is drawn in.
@@ -603,8 +588,6 @@ pub struct LayoutResult {
     /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
     #[cfg(feature = "math")]
     math: Vec<(u32, Marks)>,
-    /// What drawing each table and part of one goes by, by box index (see [`LayoutResult::table_mark`]).
-    tables: Vec<(u32, TableMark)>,
     /// Which of its layouter's passes made it.
     pass: u64,
 }

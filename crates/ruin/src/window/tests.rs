@@ -399,23 +399,6 @@ fn window_media_resolution_uses_scale_or_an_explicit_override() {
     assert_eq!(page.doc.media_input(), input);
 }
 
-/// An HDR window's page is told `dynamic-range: high`, until the window turns out to be drawn by the CPU, which clips.
-#[test]
-fn a_page_the_cpu_draws_is_not_told_of_a_high_dynamic_range() {
-    let options = Options {
-        hdr: true,
-        ..Options::default()
-    };
-    let mut doc = Document::from_html("page.html", "<p>Hi</p>");
-    configure(&mut doc, &options);
-    let mut page = Page::new(PathBuf::from("no-such-page"), options, doc);
-    assert!(page.doc.media_screen().high_dynamic_range);
-    page.input(Input::Clipped);
-    assert!(!page.doc.media_screen().high_dynamic_range);
-    // Nor is the page read again.
-    assert!(!page.options.hdr);
-}
-
 /// A runtime for `text/x-show`: each block's text becomes the text of `#out`, and `src` files reload it.
 #[cfg(feature = "script")]
 struct Show;
@@ -1250,67 +1233,4 @@ fn a_windows_page_scrolls_by_its_scrollbar() {
     page.input(Input::Cursor(Some((x, 50.0))));
     page.update(&mut None);
     assert_eq!(page.scroll, 0.0, "let go of");
-}
-
-/// Touch controls on the page are a gamepad to the app: told in order, held, and let go with the finger or the window.
-#[test]
-fn touch_controls_come_as_a_gamepads_news() {
-    use crate::document::{PadAxis, PadButton};
-    let html = r#"<html><head><style>
-        body { margin: 0 }
-        div { position: absolute; top: 0; width: 100px; height: 100px }
-    </style></head><body>
-        <div id="a" touch-control="left-stick" touch-dead-zone="0"></div>
-        <div style="left: 150px" touch-control="south"></div></body></html>"#;
-    let mut page = Page::new(
-        PathBuf::from("touch.html"),
-        Options::default(),
-        Document::from_html("touch.html", html),
-    );
-    (page.size, page.scale) = (SIZE, SCALE);
-    type Now = (Vec<AppInput>, bool, f32);
-    let now = Arc::new(std::sync::Mutex::new(Now::default()));
-    let app = now.clone();
-    page.app.on = true;
-    let mut app: Option<FrameFn> = Some(Box::new(move |_, frame| {
-        let pad = frame.is_pad_down(User::FIRST, PadButton::South);
-        let news = frame.input().iter().filter(|i| !matches!(i, AppInput::Touch { .. }));
-        *app.lock().unwrap() = (
-            news.cloned().collect(),
-            pad,
-            frame.pad_axis(User::FIRST, PadAxis::LeftX),
-        );
-    }));
-    page.update(&mut app);
-    let at = |x: f32, y: f32| (x * SCALE, y * SCALE);
-    let south = |down| AppInput::PadButton {
-        user: User::FIRST,
-        button: PadButton::South,
-        down,
-        taken: false,
-    };
-    page.touch(1, TouchPhase::Started, at(50.0, 50.0), None);
-    page.touch(1, TouchPhase::Moved, at(100.0, 50.0), None);
-    page.touch(2, TouchPhase::Started, at(200.0, 50.0), None);
-    page.update(&mut app);
-    let axis = |value| AppInput::PadAxis {
-        user: User::FIRST,
-        axis: PadAxis::LeftX,
-        value,
-        taken: false,
-    };
-    assert_eq!(*now.lock().unwrap(), (vec![axis(1.0), south(true)], true, 1.0));
-    // A tap between two frames is told of whole.
-    page.touch(2, TouchPhase::Ended, at(200.0, 50.0), None);
-    page.touch(2, TouchPhase::Started, at(200.0, 50.0), None);
-    page.touch(2, TouchPhase::Ended, at(200.0, 50.0), None);
-    page.update(&mut app);
-    let tap = vec![south(false), south(true), south(false)];
-    assert_eq!(*now.lock().unwrap(), (tap, false, 1.0));
-    // A control that's gone lets go with no input: the app hears of it in the frame after.
-    let a = page.doc.element_by_id("a").unwrap();
-    page.doc.set_attr(a, "disabled", Some(""));
-    page.update(&mut app);
-    page.update(&mut app);
-    assert_eq!(*now.lock().unwrap(), (vec![axis(0.0)], false, 0.0));
 }

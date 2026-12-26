@@ -13,7 +13,7 @@ impl Built {
         viewport: Viewport,
         // Whether flex is laid out the plain way, a classic scrollbar's width (0 for overlay ones), and the
         // custom layouts it lays out with.
-        (plain_flex, scrollbar, layouts, opaque): (bool, f32, &custom::Layouts, &Option<Arc<dyn OpaqueRows>>),
+        (plain_flex, scrollbar, layouts): (bool, f32, &custom::Layouts),
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -88,7 +88,6 @@ impl Built {
             plain_flex,
             scrollbar,
             layouts: layouts.clone(),
-            opaque: opaque.clone(),
             undefined_layouts: Vec::new(),
             dirty,
             replay,
@@ -124,7 +123,6 @@ impl Built {
             scratch: InlineBuilder::default(),
             like: [None; LIKE],
             anonymous: None,
-            first_line: None,
         };
         for child in tree.children(tree.root()) {
             if let Some(n) = b.element(child) {
@@ -133,7 +131,6 @@ impl Built {
         }
         let kids = std::mem::take(&mut b.kids);
         built.boxes.set_children(doc, &kids);
-        built.boxes.collapse_tables();
         built.frames(styles);
         built
     }
@@ -151,22 +148,12 @@ impl Built {
                 let k = self.boxes.kids_of(n)[i];
                 let own = match self.boxes.kind(k) {
                     Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
-                    Kind::Text(_) | Kind::Document | Kind::Anon => f,
+                    Kind::Text(_) | Kind::Document => f,
                 };
                 self.boxes.set_frames(k, f, own);
                 stack.push((k, own));
             }
         }
-    }
-
-    /// Keeps the shape lines go around beside element `n`, if it floats and has one. Its lengths may be in viewport
-    /// units.
-    pub(crate) fn set_float_shape(&mut self, n: NodeId, style: &ComputedStyle, ctx: &LengthCtx) {
-        let spec = ShapeSpec::of(style, ctx, &self.opaque);
-        if spec.is_some() {
-            self.uses_viewport(n);
-        }
-        self.boxes.set_float_shape(n.index(), spec);
     }
 
     /// Notes that element `n`'s `ruin::flow` style has a length in viewport units.
@@ -203,9 +190,38 @@ impl Built {
         }
         // What the removed nodes had goes: nothing reaches their boxes once their parents' children are made again.
         for &n in splice.removed {
-            self.forget(n, engine);
+            let Some(info) = self.info.get_mut(n.index()) else {
+                continue;
+            };
+            let info = std::mem::take(info);
+            if info.viewport {
+                self.viewport_boxes.retain(|&v| v != n);
+            }
+            let boxed = info.flow.map(|f| self.boxes.kind(f));
+            if let Some(f) = info.flow {
+                self.dead += 1;
+                self.boxes.forget_anchor(f);
+            }
+            // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
+            let (leaf, own_box) = match boxed {
+                Some(Kind::TextBox(_, l)) => (Some(l), false),
+                _ => (info.leaf, true),
+            };
+            if let Some(l) = leaf {
+                let leaf = &mut self.leaves[l as usize];
+                if !leaf.dead {
+                    leaf.dead = true;
+                    leaf.forget(engine);
+                    let content = std::mem::replace(&mut leaf.content, self.empty.clone());
+                    if self.spare.len() < SPARE_TEXTS {
+                        self.spare.push_back(content);
+                    }
+                    leaf.unwrapped = None;
+                    leaf.retired = [None, None];
+                    self.dead += usize::from(own_box);
+                }
+            }
         }
-        let turned = self.turned(tree, styles, engine, splice.turned);
         if self.dead * 2 > self.boxes.len() {
             return false;
         }
@@ -236,34 +252,10 @@ impl Built {
             kids: built_kids,
             like: [None; LIKE],
             anonymous: None,
-            first_line: None,
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
         let mut ok = true;
-        // Boxes whose content is left out now, or put back, are made again in the places they had.
-        for (n, flow) in turned {
-            // One in a line of text is in its content too, which only building it again changes.
-            let parent = b.built.boxes.parent(flow);
-            let boxed = |&p: &crate::flow::NodeId| matches!(b.built.boxes.kind(p), Kind::Element(_));
-            let Some(parent) = parent.filter(boxed) else {
-                ok = false;
-                break;
-            };
-            let Some(made) = b.element(n) else {
-                ok = false;
-                break;
-            };
-            kids.clear();
-            kids.extend(
-                b.built
-                    .boxes
-                    .kids_of(parent)
-                    .iter()
-                    .map(|&k| if k == flow { made } else { k }),
-            );
-            b.built.boxes.set_children(parent, &kids);
-        }
         'parents: for &(_, p) in &parents {
             // What isn't laid out has no children to make: an element not rendered, or a replaced element's (an
             // svg's drawing).
@@ -282,15 +274,9 @@ impl Built {
                 continue;
             }
             let Some(flow) = b.built.info[p.index()].flow else {
-                if styles.in_skipped(tree, p) {
-                    continue;
-                }
                 ok = false;
                 break;
             };
-            if b.built.info[p.index()].skipped {
-                continue;
-            }
             // An earlier ancestor splice may have built this whole subtree, including generated
             // markers. Its queued descendant splice is already satisfied, even for a text box.
             if u64::from(flow) as usize >= existing_boxes {
@@ -308,8 +294,7 @@ impl Built {
             );
             kids.clear();
             for child in tree.rendered(p) {
-                if let NodeKind::Text(_) = &tree.node(child).kind {
-                    let (t, _) = tree.laid_text(child);
+                if let NodeKind::Text(t) = &tree.node(child).kind {
                     if !collapses || !t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
                         ok = false;
                         break 'parents;
@@ -317,7 +302,7 @@ impl Built {
                     continue;
                 }
                 let child_style = styles.get(child);
-                if inline_runs && child_style.is_some_and(|s| b.replaced.joins_runs(tree, child, s)) {
+                if inline_runs && child_style.is_some_and(joins_runs) {
                     ok = false;
                     break 'parents;
                 }
@@ -330,11 +315,6 @@ impl Built {
                 if let Some(f) = kept.or_else(|| b.element(child)) {
                     kids.push(f);
                 }
-            }
-            // One that needs an anonymous cell or table around its children is made again with the tree.
-            if !b.built.boxes.proper_kids(flow, &kids) {
-                ok = false;
-                break 'parents;
             }
             b.built.boxes.set_children(flow, &kids);
         }
@@ -349,46 +329,8 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
-        self.boxes.collapse_tables();
         self.frames(styles);
         ok
-    }
-
-    /// Lets go of what node `n` had: its box, and the text leaf it was in, which nothing reaches any more.
-    pub(crate) fn forget(&mut self, n: NodeId, engine: &mut TextEngine) {
-        let Some(info) = self.info.get_mut(n.index()) else {
-            return;
-        };
-        let info = std::mem::take(info);
-        if info.viewport {
-            self.viewport_boxes.retain(|&v| v != n);
-        }
-        let boxed = info.flow.map(|f| self.boxes.kind(f));
-        if let Some(f) = info.flow {
-            self.dead += 1;
-            self.boxes.forget_anchor(f);
-            self.boxes.retire(f);
-            self.boxes.set_table(f, None);
-        }
-        // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
-        let (leaf, own_box) = match boxed {
-            Some(Kind::TextBox(_, l)) => (Some(l), false),
-            _ => (info.leaf, true),
-        };
-        if let Some(l) = leaf {
-            let leaf = &mut self.leaves[l as usize];
-            if !leaf.dead {
-                leaf.dead = true;
-                leaf.forget(engine);
-                let content = std::mem::replace(&mut leaf.content, self.empty.clone());
-                if self.spare.len() < SPARE_TEXTS {
-                    self.spare.push_back(content);
-                }
-                leaf.unwrapped = None;
-                leaf.retired = [None, None];
-                self.dead += usize::from(own_box);
-            }
-        }
     }
 
     /// Takes in `changed` in place. Returns false if it can't, and everything must be built again.
@@ -431,7 +373,6 @@ impl Built {
                 let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                 replaced.control_baseline(tree, n, style, engine, &mut ts);
                 if self.info[n.index()].marker.is_some()
-                    && !self.info[n.index()].skipped
                     && matches!(self.boxes.kind(t), Kind::Element(_))
                     && self.boxes.kids_of(t).is_empty()
                 {
@@ -450,8 +391,6 @@ impl Built {
                 let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                 self.boxes.set_custom(n.index(), c);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
-                self.boxes
-                    .set_float_shape(n.index(), ShapeSpec::of(style, &ctx, &self.opaque));
                 #[cfg(feature = "math")]
                 if let Some(names) = &math {
                     let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -460,8 +399,6 @@ impl Built {
                     }
                 }
                 self.boxes.set_default_anchor(n, t, style);
-                self.boxes
-                    .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                 self.boxes.set_style(t, ts);
             }
         }
@@ -491,11 +428,10 @@ impl Built {
                             != self.boxes.frag_of(n).columns.is_some()
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
-                        || info.floated != lifted_out(style)
+                        || info.floated != (style.float != Float::None)
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain
-                        || info.skipped != styles.skips.skips(n, style)
                         || info.flow.is_some_and(|t| {
                             !self.boxes.anchor_names_are(t, style.anchor_names())
                                 || !self.boxes.anchor_scope_is(t, style.anchor_scope())
@@ -503,20 +439,7 @@ impl Built {
                     {
                         return false;
                     }
-                    let replaced = Replaced::new(atoms, self.scrollbar);
-                    if let Some(t) = info.flow
-                        && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
-                            // In a table it's in an anonymous cell, or out of flow in none.
-                            || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
-                                && self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())))
-                    {
-                        return false;
-                    }
                     if let Some(l) = info.leaf {
-                        // An anonymous table in the text has the direction of the element it's in, which isn't kept.
-                        if self.boxes.holds_anonymous(self.leaves[l as usize].node) {
-                            return false;
-                        }
                         dirty.push(l);
                     }
                     self.moved = true;
@@ -525,10 +448,10 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
+                        let replaced = Replaced::new(atoms, self.scrollbar);
                         let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                         replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
-                            && !info.skipped
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).is_empty()
                         {
@@ -536,7 +459,6 @@ impl Built {
                         }
                         // An empty field's text box keeps its line (see `Builder::element`).
                         if replaced.is_field_text(tree, n)
-                            && !info.skipped
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                         {
@@ -552,9 +474,6 @@ impl Built {
                         let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                         self.boxes.set_custom(n.index(), c);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
-                        let shape = ShapeSpec::of(style, &ctx, &self.opaque);
-                        let shaped = shape.is_some();
-                        self.boxes.set_float_shape(n.index(), shape);
                         #[cfg(feature = "math")]
                         if let Some(names) = &math {
                             let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -563,10 +482,8 @@ impl Built {
                             }
                         }
                         self.boxes.set_default_anchor(n, t, style);
-                        self.boxes
-                            .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                         self.boxes.set_style(t, ts);
-                        viewport_lengths = rel.viewport || shaped;
+                        viewport_lengths = rel.viewport;
                         dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));
                     }
                     if info.leaf.is_none() && info.flow.is_none() {
@@ -579,7 +496,6 @@ impl Built {
                 NodeKind::Document => return false,
             }
         }
-        self.boxes.collapse_tables();
         dirty.sort_unstable();
         dirty.dedup();
         let mut b = Builder {
@@ -595,7 +511,6 @@ impl Built {
             kids: Vec::new(),
             like: [None; LIKE],
             anonymous: None,
-            first_line: None,
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];
@@ -643,7 +558,7 @@ impl Built {
         let node = leaves[l].node;
         // Text around inline boxes places them, and text beside floats is set by where they are: it's laid out
         // again with them.
-        if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() || leaves[l].first.is_some() {
+        if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() {
             return false;
         }
         // Text within what its records answer, as they did for the text before, answers them alike: they're
@@ -827,7 +742,6 @@ impl Built {
         out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();
-        out.tables.clear();
         flow.clear();
         positioned.clear();
         lifted.clear();
@@ -961,15 +875,6 @@ impl boxes::Measure for Measurer<'_> {
         }
     }
 
-    fn line_height(&mut self, kind: Kind) -> f32 {
-        let Some((leaf, engine)) = self.of(kind) else {
-            return 0.0;
-        };
-        leaf.content.runs.first().map_or(0.0, |run| {
-            run.line_height.unwrap_or_else(|| engine.metrics(run.font).2 * run.size)
-        })
-    }
-
     fn floats(&mut self, kind: Kind) -> Option<Arc<[u32]>> {
         self.of(kind)?.0.floats.clone()
     }
@@ -998,9 +903,7 @@ impl boxes::Measure for Measurer<'_> {
         if let Some(bands) = bands {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
-            let p = if let Some(p) = leaf.first_lines(engine, params.width, leaf.words, bands, false) {
-                p
-            } else if bands.is_empty() {
+            let p = if bands.is_empty() {
                 engine
                     .layout_unaligned(&leaf.content.text, &leaf.content.runs, &params)
                     .0

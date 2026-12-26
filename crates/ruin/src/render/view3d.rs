@@ -2,12 +2,10 @@
 //! with [`VIEW3D_SHADER`], from geometry it keeps on the GPU, rather than uploading the pixels the CPU would draw
 //! for it. A backend that doesn't draw 3D uploads the image's pixels instead.
 //!
-//! [`Passes3d`](super::Passes3d) keeps all of it and lists what to draw, so a backend only makes the GPU's calls.
-//!
 //! What the GPU keeps:
 //!
 //! - Shared unit meshes, the same for every view: a capsule at each of [`LODS`] (a sphere is a capsule whose ends
-//!   meet) and a cube ([`unit_capsule`], [`unit_cube`]).
+//!   meet) and a cube ([`unit_meshes`]).
 //! - For each view, a [`Scene3d`]: instance buffers a slot a shape, in the order the view draws its shapes (as a
 //!   fresh view's are, so solids at the same depth draw alike however the view came to them), so an unchanged
 //!   shape writes nothing and a changed one only its own slot ([`Slots::writes`]); and its flat shapes' chunks
@@ -32,7 +30,7 @@
 //!    blended over, each model's in its place among them ([`steps`]).
 //!
 //! Depth is reversed (1 at the near plane, toward 0 far away), compared `Greater` and written by solids; back
-//! faces of capsules are culled, blocks' by the shader (their axes may turn them inside out). Flat vertices are
+//! faces of capsules are culled, blocks' aren't (their axes may turn them inside out). Flat vertices are
 //! [`FLAT_STRIDE`] bytes: nine `Float32x4` attributes at locations 0 to 8 and a `Uint32x4` at 9, entry points
 //! `vs_flat`, `vs_hidden` and `fs_flat`. Mesh vertices are [`MESH_STRIDE`] bytes: a `Float32x3`, a `Unorm8x4` and
 //! two `Snorm8x4` at locations 0 to 3, drawn from both sides.
@@ -73,30 +71,19 @@ pub const MESH_STRIDE: u64 = (MESH_WORDS * 4) as u64;
 /// The capsules' levels of detail: points round each.
 pub const LODS: [u32; 5] = [8, 16, 32, 64, 128];
 
-/// The unit capsule at level of detail `lod` of [`LODS`]: its vertices ([`CAPSULE_VERTEX_STRIDE`] bytes each) and indices.
-pub fn unit_capsule(lod: usize) -> (Vec<[f32; 4]>, Vec<u32>) {
-    let n = LODS[lod.min(LODS.len() - 1)];
-    capsule_mesh(n, n / 4)
-}
-
-/// The unit cube: its vertices ([`CUBE_VERTEX_STRIDE`] bytes each) and indices.
-pub fn unit_cube() -> (Vec<[f32; 6]>, Vec<u32>) {
-    cube_mesh()
-}
-
 /// The shared unit meshes, uploaded once per device.
 pub struct UnitMeshes {
-    /// [`unit_capsule`] at each of [`LODS`].
+    /// A capsule at each of [`LODS`]: its vertices ([`CAPSULE_VERTEX_STRIDE`] bytes each) and indices.
     pub capsules: Vec<(Vec<[f32; 4]>, Vec<u32>)>,
-    /// [`unit_cube`].
+    /// The cube: its vertices ([`CUBE_VERTEX_STRIDE`] bytes each) and indices.
     pub cube: (Vec<[f32; 6]>, Vec<u32>),
 }
 
-/// The shared unit meshes, all at once.
+/// The shared unit meshes.
 pub fn unit_meshes() -> UnitMeshes {
     UnitMeshes {
-        capsules: (0..LODS.len()).map(unit_capsule).collect(),
-        cube: unit_cube(),
+        capsules: LODS.iter().map(|&n| capsule_mesh(n, n / 4)).collect(),
+        cube: cube_mesh(),
     }
 }
 

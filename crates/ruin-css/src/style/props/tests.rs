@@ -3,7 +3,6 @@ use crate::style::token::tokenize;
 
 mod backgrounds;
 mod decor;
-mod font_controls;
 mod font_features;
 mod image;
 mod math;
@@ -11,8 +10,6 @@ mod mathml;
 mod motion;
 mod multicol;
 mod ruby;
-mod shapes;
-mod skipping;
 mod standard;
 mod text;
 mod text_box;
@@ -40,23 +37,6 @@ fn table_names_are_unique_and_lowercase() {
 fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
-        ("corner-shape", "bevel"),
-        ("corner-top-left-shape", "bevel"),
-        ("corner-top-right-shape", "bevel"),
-        ("corner-bottom-right-shape", "bevel"),
-        ("corner-bottom-left-shape", "bevel"),
-        ("corner-top-shape", "bevel"),
-        ("corner-right-shape", "bevel"),
-        ("corner-bottom-shape", "bevel"),
-        ("corner-left-shape", "bevel"),
-        ("corner-start-start-shape", "bevel"),
-        ("corner-start-end-shape", "bevel"),
-        ("corner-end-start-shape", "bevel"),
-        ("corner-end-end-shape", "bevel"),
-        ("corner-block-start-shape", "bevel"),
-        ("corner-block-end-shape", "bevel"),
-        ("corner-inline-start-shape", "bevel"),
-        ("corner-inline-end-shape", "bevel"),
         ("quotes", "auto"),
         ("list-style-type", "decimal"),
         ("list-style-position", "outside"),
@@ -74,9 +54,6 @@ fn every_supported_property_parses_something() {
         ("nav-right", "#target"),
         ("nav-up", "#target"),
         ("inset", "0"),
-        ("shape-outside", "circle(20%) padding-box"),
-        ("shape-margin", "5%"),
-        ("shape-image-threshold", "50%"),
         ("image-tint", "currentColor"),
         ("border-image", "url(f.png) 8 fill / 4px round"),
         ("border-image-source", "none"),
@@ -95,9 +72,6 @@ fn every_supported_property_parses_something() {
         ("cursor", "pointer"),
         ("touch-action", "pan-y pinch-zoom"),
         ("scrollbar-width", "thin"),
-        ("scrollbar-gutter", "stable both-edges"),
-        ("resize", "vertical"),
-        ("field-sizing", "content"),
         ("scrollbar-color", "#888 transparent"),
         ("background", "red"),
         ("box-shadow", "none"),
@@ -164,29 +138,11 @@ fn every_supported_property_parses_something() {
         ("view-timeline-axis", "inline"),
         ("view-timeline-inset", "10% auto"),
         ("timeline-scope", "--a"),
-        ("animation-trigger", "--a play pause"),
-        ("timeline-trigger", "--a view() contain / cover"),
-        ("timeline-trigger-name", "--a"),
-        ("timeline-trigger-source", "view()"),
-        ("timeline-trigger-activation-range", "entry 10% exit"),
-        ("timeline-trigger-activation-range-start", "cover 10%"),
-        ("timeline-trigger-activation-range-end", "contain"),
-        ("timeline-trigger-active-range", "auto"),
-        ("timeline-trigger-active-range-start", "cover 10%"),
-        ("timeline-trigger-active-range-end", "contain"),
-        ("timeline-trigger-range", "entry 10% exit / cover"),
-        ("event-trigger", "--a click() / click()"),
-        ("event-trigger-name", "--a"),
-        ("event-trigger-source", "pointerdown()"),
-        ("trigger-scope", "--a"),
         ("text-box", "trim-both cap alphabetic"),
         ("text-box-trim", "trim-start"),
         ("appearance", "host(brass-lever)"),
         ("text-box-edge", "ex alphabetic"),
         ("text-emphasis-position", "under left"),
-        ("border-collapse", "collapse"),
-        ("caption-side", "bottom"),
-        ("empty-cells", "hide"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);
@@ -428,10 +384,12 @@ fn font_shorthand_expands() {
     ] {
         assert!(matches!(parse_str("font", v), Err(DeclError::Invalid { .. })), "{v}");
     }
-    assert!(matches!(
-        parse_str("font", "caption"),
-        Err(DeclError::UnsupportedValue { .. })
-    ));
+    for v in ["condensed 12px serif", "caption"] {
+        assert!(
+            matches!(parse_str("font", v), Err(DeclError::UnsupportedValue { .. })),
+            "{v}"
+        );
+    }
 }
 
 #[test]
@@ -961,7 +919,7 @@ fn explains_what_it_refuses() {
         })
     );
     assert!(matches!(
-        parse_str("-webkit-box-orient", "vertical"),
+        parse_str("table-layout", "fixed"),
         Err(DeclError::Unsupported { .. })
     ));
     assert!(matches!(
@@ -1059,16 +1017,8 @@ fn explains_what_it_refuses() {
         parse_str("display", "inline-grid").unwrap(),
         [Decl::Display(Display::InlineGrid)]
     );
-    assert_eq!(
-        parse_str("display", "inline table").unwrap(),
-        [Decl::Display(Display::InlineTable)]
-    );
-    assert_eq!(
-        parse_str("display", "table block").unwrap(),
-        [Decl::Display(Display::Table)]
-    );
     assert!(matches!(
-        parse_str("display", "table flow-root"),
+        parse_str("display", "table"),
         Err(DeclError::UnsupportedValue { .. })
     ));
     assert!(matches!(parse_str("width", "red"), Err(DeclError::Invalid { .. })));
@@ -1117,9 +1067,7 @@ fn transitions() {
     );
     assert_eq!(
         parse_str("transition-property", "Font-Size").unwrap(),
-        vec![Decl::TransitionProperty(Arc::from([TP::Font(
-            crate::style::transition::AnimatedFont::set_by("font-size")
-        )]))]
+        vec![Decl::TransitionProperty(Arc::from([TP::FontSize]))]
     );
     // Custom properties keep their case; `all` covers them.
     let t = parse_str("transition", "--Glow-Size 2s linear, opacity 1s").unwrap();
@@ -1301,42 +1249,4 @@ fn translate_rotate_and_scale_parse() {
     assert_eq!(fns("scale", "1 2 3"), [T::Scale(1.0, 2.0), T::ScaleZ(3.0)]);
     assert_eq!(fns("scale", "none"), []);
     assert!(parse_str("scale", "1 2 3 4").is_err());
-}
-
-/// CSS Tables' properties: their keywords, and a spacing of one length or two, never negative or a percentage.
-#[test]
-fn table_properties() {
-    let px = Length::Px;
-    assert_eq!(
-        parse_str("border-collapse", "collapse").unwrap(),
-        [Decl::BorderCollapse(true)]
-    );
-    assert_eq!(
-        parse_str("border-spacing", "3px").unwrap(),
-        [Decl::BorderSpacing(px(3.0), px(3.0))]
-    );
-    assert_eq!(
-        parse_str("border-spacing", "0 5px").unwrap(),
-        [Decl::BorderSpacing(px(0.0), px(5.0))]
-    );
-    for bad in ["-1px", "10%", "1px 2px 3px", "calc(1px + 2%)", "auto"] {
-        assert!(
-            matches!(parse_str("border-spacing", bad), Err(DeclError::Invalid { .. })),
-            "{bad}"
-        );
-    }
-    assert_eq!(
-        parse_str("caption-side", "bottom").unwrap(),
-        [Decl::CaptionSide(CaptionSide::Bottom)]
-    );
-    assert!(matches!(
-        parse_str("caption-side", "left"),
-        Err(DeclError::Invalid { .. })
-    ));
-    assert_eq!(parse_str("empty-cells", "hide").unwrap(), [Decl::EmptyCells(true)]);
-    assert_eq!(parse_str("table-layout", "fixed").unwrap(), [Decl::TableLayout(true)]);
-    assert_eq!(
-        parse_str("visibility", "collapse").unwrap(),
-        [Decl::Visibility(Visibility::Collapse)]
-    );
 }

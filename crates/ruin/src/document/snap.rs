@@ -7,7 +7,7 @@
 //! there from the speed it had, and one that lands on the way holds it; a dragged thumb snaps when it's dropped.
 //! Each axis snaps on its own.
 
-pub(crate) mod pick;
+mod pick;
 
 use crate::document::Document;
 use crate::dom::NodeId;
@@ -43,13 +43,6 @@ pub(crate) struct Snapping {
 impl Snapping {
     pub(crate) fn moving(&self) -> bool {
         !self.settling.is_empty() || !self.glides.is_empty()
-    }
-
-    /// Has `node`'s glide, while it has one, end `by` further down: what it glides over moved so.
-    pub(crate) fn shift(&mut self, node: NodeId, by: f32) {
-        if let Some(g) = self.glides.iter_mut().find(|g| g.node == node) {
-            g.to[1] += by;
-        }
     }
 
     /// `node`'s glide, while it has one.
@@ -233,11 +226,6 @@ impl Document {
         }
     }
 
-    /// Where scroll container `node` is gliding to, while it is.
-    pub(crate) fn gliding_to(&self, node: NodeId) -> Option<(f32, f32)> {
-        self.input.snapping.glide(node).map(|g| (g.to[0], g.to[1]))
-    }
-
     /// Glides scroll container `node` to `to`, from the speed `v`, at `rate` or as much faster as a throw at
     /// that speed needs to stop there without passing it.
     fn glide(&mut self, node: NodeId, to: (f32, f32), v: [f32; 2], rate: f32) {
@@ -262,7 +250,6 @@ impl Document {
             }
         }
         self.input.snapping.glides.push(g);
-        self.carousels.stale = true;
     }
 
     /// Glides scroll container `node`, if it snaps, to the snap position nearest where it is: a touch that held it
@@ -326,10 +313,7 @@ impl Document {
     pub(crate) fn stop_snapping(&mut self, node: NodeId) {
         let s = &mut self.input.snapping;
         s.settling.retain(|t| t.node != node);
-        let gliding = s.glides.len();
         s.glides.retain(|g| g.node != node);
-        // It's headed nowhere now but where it is, which its scroll buttons and markers show.
-        self.carousels.stale |= s.glides.len() != gliding;
     }
 
     /// Moves the scroll containers on their way to a snap position on by `dt` seconds: those still for long

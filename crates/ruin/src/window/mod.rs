@@ -114,9 +114,6 @@ pub struct Options {
     /// Windows, macOS and Linux. Each is a player of its own by default; a game for one player wants
     /// [`Gamepads::OnePlayer`]. [`Gamepads::Off`] for an app that reads them itself.
     pub gamepads: Gamepads,
-    /// Tick a phone's motor as a finger presses one of the page's touch controls (its `touch-control` elements), as
-    /// the phone's own keys do, if the user has that on: iOS and Android. On by default.
-    pub touch_haptics: bool,
     /// How that keyboard lays out its letters (see [`Document::set_keyboard_layout`]).
     pub keyboard_layout: KeyboardLayout,
     /// Run the page on a thread of its own and draw on another, leaving the window's thread only its events
@@ -224,11 +221,6 @@ pub struct Options {
     /// Let the desktop show through where the page is see-through, on the GPU where the system allows it: the
     /// page is drawn on nothing rather than white.
     pub transparent: bool,
-    /// Draw colors brighter than white (`color(srgb-linear 4 2 1)`) as that on an HDR display, with a glow around them,
-    /// weaker the more the display shows, and as the glow alone on another; the page is told `dynamic-range: high`. On
-    /// the GPU, and off by default: a page that has none is drawn for less without it. A first version, which hasn't been
-    /// tried on an HDR display (docs/hdr.md).
-    pub hdr: bool,
     /// Keep the window over others.
     pub always_on_top: bool,
     /// Close the window on an Escape nothing took, as a viewer does. Off by default: an app has Escape (see
@@ -252,7 +244,6 @@ impl Default for Options {
             system_fonts: false,
             on_screen_keyboard: false,
             gamepads: Gamepads::default(),
-            touch_haptics: true,
             keyboard_layout: KeyboardLayout::Qwerty,
             threads: true,
             event_driven: false,
@@ -290,7 +281,6 @@ impl Default for Options {
             max_size: None,
             maximized: false,
             transparent: false,
-            hdr: false,
             always_on_top: false,
             escape_closes: false,
             log_events: false,
@@ -586,8 +576,6 @@ impl Page {
         #[cfg(feature = "access")]
         self.access.act(&mut self.doc);
         if self.make.is_some() || app.is_some() {
-            // A touch control may have let go with no input, as when the app hid it.
-            self.app.touch_controls(&self.doc);
             let mut frame = AppFrame {
                 time: now,
                 pointer: self.cursor.map(|c| self.on_page(c)),
@@ -641,9 +629,7 @@ impl Page {
         }
         self.printed = frame.diagnostics.len();
         self.page_height = frame.layout.size.1;
-        // A page that got shorter, or longer than it was when it was asked to scroll, or whose content above the view
-        // is another size than it was.
-        let wanted = wanted + self.doc.take_page_shift();
+        // A page that got shorter, or longer than it was when it was asked to scroll.
         self.scroll = wanted;
         self.clamp_scroll();
         if self.doc.page_scroll().1 != self.shown_scroll() {
@@ -658,7 +644,7 @@ impl Page {
         self.sync_window();
         #[cfg(feature = "access")]
         {
-            self.access_update = self.access.update(&self.doc, self.scale, self.scroll);
+            self.access_update = self.access.update(&self.doc, &damage, self.scale, self.scroll);
         }
         #[cfg(target_os = "ios")]
         self.tell_controls(&damage);
@@ -747,7 +733,6 @@ impl Page {
             }
             Input::Density(density) => self.set_density(density),
             Input::Scheme(scheme) => self.scheme = Some(scheme),
-            Input::Clipped => self.clip_at_white(),
             Input::SafeArea(covered) => self.safe_area = Some(covered),
             Input::TextScale(scale) => self.hear_settings(settings::Settings {
                 text_scale: Some(scale),
@@ -1130,8 +1115,6 @@ impl ApplicationHandler<HostEvent> for App {
             HostEvent::News => {}
             #[cfg(target_os = "ios")]
             HostEvent::Controls(controls) => self.heard.controls(&controls),
-            #[cfg(target_os = "ios")]
-            HostEvent::Tick => uikit::tick(),
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(_) => {}
@@ -1183,8 +1166,8 @@ impl ApplicationHandler<HostEvent> for App {
                     self.page.app.gpu = g.gpu_context();
                 }
                 self.page.input(g.opened());
-                for input in g.scheme().into_iter().chain(g.clipped()) {
-                    self.page.input(input);
+                if let Some(scheme) = g.scheme() {
+                    self.page.input(scheme);
                 }
                 #[cfg(feature = "inspector")]
                 {
@@ -1279,8 +1262,6 @@ mod gfx;
 #[cfg(feature = "window")]
 mod gpu;
 mod hands;
-#[cfg(feature = "window")]
-mod hdr;
 #[cfg(any(target_os = "ios", test))]
 mod hover;
 mod icon;

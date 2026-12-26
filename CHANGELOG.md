@@ -117,6 +117,10 @@ Linux, for up to eight players. An app hears what the page didn't take, with `Ap
 and `frame.pad_axis`. `Options::gamepads` makes them all one player's, or turns them off. In an engine nothing changes:
 the engine reads them.
 
+**The GPU draws what moves in a layer wherever it goes.** An element that an animation moves inside an isolated, faded
+one was cut off where it was when the frame was built. And a blended element (`mix-blend-mode`) whose opacity animates
+fades on the GPU as it does on the CPU: it kept the opacity it began with.
+
 - Breaking: the C ABI is 22. The mask atlas is a texture array: `RuinAtlasWrite` has a `layer`,
   `ruin_core_atlas_layers` says how many there are, and `RuinAtlasStats` has `layers` and `max_layers`. When only the
   number of layers grew, a host makes a bigger array and copies the old layers over (docs/engines.md).
@@ -164,6 +168,8 @@ the engine reads them.
 - Breaking: `set_image_atlas_budget` is `set_image_budget`, `Options::image_atlas_budget` is `image_budget`, `IMAGE_ATLAS_BUDGET` is `IMAGE_BUDGET`, and in C `ruin_core_set_image_atlas_budget` is `ruin_core_set_image_budget` and `RUIN_IMAGE_ATLAS_BUDGET` is `RUIN_IMAGE_BUDGET`. It holds all the memory pictures take, not one shared texture's, so it's 256 MiB unless you say otherwise. `RenderFallback::ExternalImage` is gone, as an engine's texture no longer makes the page build its draws again.
 - Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `update` and `round`. Code that writes out every field
   adds `..MediaScreen::default()`.
+- Breaking: in Rust, `RunSpacing` gains `nowrap` and `ends_at_break`: give both `false` where you build one yourself. `SpaceHandling` has `HangAtWraps` and `BreakWords` has `Letters`, for `white-space: pre-wrap` and `word-break: break-all`: a `match` on every one of them needs an arm for each.
+- Breaking: a `<br>`, or a newline kept by `white-space: pre` and the like, at the end of a block adds no empty line below it, as CSS says. A page that made room with one writes two, or a margin.
 - Breaking: values that the CSS standard refuses are errors now, as browsers refuse them, where Ruin took or guessed at them: a negative `width`, `height`, `flex-basis`, `border-width`, `outline-width` or shadow blur, a percentage as a border's width, `rgb(100%, 0, 0)` and the like that mix numbers with percentages between commas, and `border: 1px 2px solid`. The message names the value: write one the property takes, or take the declaration out.
 - Breaking: `overflow-x: hidden` alone makes `overflow-y` compute to `auto`, as CSS says, so a box that's too short for what's in it scrolls down instead of cutting it. Write `overflow: hidden` to cut both ways, or `overflow-x: clip` to cut across alone.
 - Breaking: a border image that is a gradient with `border-image-width: auto` is as wide as its slices, as in browsers, where it was as wide as the border. Leave `border-image-width` out, or set it to 1, for the border's width.
@@ -296,6 +302,10 @@ the engine reads them.
 - `AccentColor` and `AccentColorText` are the accent color the user picked. Ruin's window follows it, the text size and the animation setting on Windows, while the app is open. Other hosts set it with `Document::set_system_accent`, or `ruin_document_set_system_accent` in C.
 - Scrollbars on a page with the native style come and go as the system's do, on Windows, iOS and Android.
 - A window whose page scrolls now has a scrollbar. Hosts that scroll their own view ask for one with `Document::set_page_scrollbar`.
+- One `@keyframes` name listed twice in `animation` (`press .4s 1s, press .4s 3s`) is two animations, as in CSS. Only
+  the first played, and with the event log on each frame reported a start.
+- An animation that ended without a fill plays again when the clock is set back to before its end (`set_time`), as a
+  seek bar does. It was left out until its element's style changed.
 - A page keeps its text, icons and shapes however many it has: the GPU renderer's atlas grows a layer at a time, up to
   64 MB, without moving what's drawn, and shrinks again after a big page. An ordinary page's atlas still takes 4 MB on
   Direct3D 12 and Vulkan, and takes 8 MB on Macs, iPhones, in browsers and on OpenGL.
@@ -336,9 +346,16 @@ the engine reads them.
 - An app opens in Apple's simulators with wgpu 31, where it closed as it started. Ruin draws on the CPU there until
   wgpu's own fix is released, so `Renderer::Gpu` finds no GPU in a simulator. iPhones and iPads draw on their GPUs as
   before.
+- A keyframe that sets `scale` and leaves out `translate` no longer moves the element back to where it would be
+  without one: `translate`, `rotate`, `scale` and `transform` each go by the keyframes that set them, with their own
+  easing. With `animation-composition: add` or `accumulate`, each is added to the element's own value of that property
+  alone.
 - A line with a set `line-height` keeps it when it has emoji or other characters from a fallback font, as in browsers;
   it used to grow a pixel or more. With `line-height: normal`, a line is as tall as each font it uses needs, so text
   in a taller font such as Noto Sans Arabic gets more room than before.
+- An animation with more than 16 keyframes of one property plays all of them. The later ones were dropped before,
+  without a word. A renderer that evaluates `RuinTrack` with a shader of its own finds the count past 255 in `head[1]
+  >> 13`.
 - A chart's line that changes every frame, as a slider moves it, is drawn in place. Its texture was made again each time, as big as the chart and nearly all empty, and it soon filled the glyph atlas, so the whole page was built again for almost every frame. Big thin strokes are drawn from their edges now, on the GPU and the CPU, with no texture.
 - The playground draws only the part of a page that's on the screen, and only when something changed. It drew the whole height of a page, every frame, which made long samples slow on phones: the notebook is five screens tall. Pages many screens tall are no longer cut off at the bottom, either.
 - A finger drawn across a plot in the notebook, or across the molecule, the orbits or the radar, moves it, where it did nothing before. A finger drawn up or down still scrolls the page.
@@ -371,17 +388,26 @@ the engine reads them.
 - Text on the Game Boy Advance, the ESP32, the Pebble, the Playdate and electronic paper is kerned and evenly spaced:
   the page compiler for small devices places small letters by quarters of a pixel where the screen has soft edges, and
   elsewhere picks the best whole number of pixels between each two.
+- White space follows the CSS standard more closely: a `white-space: nowrap` element in a paragraph that wraps stays
+  on one line, `pre-wrap` counts the spaces before a line break toward the width, a no-break space at the end of a
+  line is kept, `word-break: break-all` no longer starts a line with a space, text that doesn't wrap sits beside a
+  float instead of over it, and a tab passes over a stop less than half a `ch` away.
 - `linear-gradient(to top right, ...)` and the other corners are aimed so that the middle color runs through the other two corners, as CSS says. On a box that isn't square it was drawn at 45 degrees.
 - A `background-image` set after `background: no-repeat`, or after any `background` with a position, size or repeat and no image, keeps them.
 - A property that inherits `currentColor` gets each element's own `color`, not its parent's: `border-color: inherit` in a red element is red.
 - `var(--n)px` with `--n: 20` is no longer read as `20px`. Browsers don't join them either: write `calc(var(--n) * 1px)`.
 - `overflow: clip` doesn't make a box a scroll container for layout: an inline block with it keeps its text's baseline.
 - A box with `contain: size` and `overflow: scroll` keeps room for its scrollbars when they take any.
+- `:state(name)` in a big style sheet works in every document that uses the sheet: from the second on, it could test
+  for another name's state.
 - The inspector outlines a shape picked in an SVG, and says how big it is and where. It said `not drawn`.
   `Document::drawn_rect` finds such a shape, or a group of them, too.
 - In the playground on a phone, a quick swipe that starts on a text field only scrolls: it could open the keyboard
   when Ruin answered a moment late.
 - A text field with uneven padding sat a pixel off its line until the next layout.
+- Text beside a value that changes stays in its place when their box is kept at the right (by `justify-content`, say).
+  It was drawn as far off as the box's left side moved, until something else had it drawn again.
+- In text fields, the caret, clicks, Delete and double-click selection take an emoji, a flag or an accented letter as one character rather than stopping inside it. Backspace takes an emoji whole and a letter's accents one by one, and a password shows one dot for each character.
 - In a window, the inspector's Cost tab says why a frame was built again and for which element, as it did in the
   browser, and a captured frame says what the renderer did. An engine that draws on another thread can do the same
   with `Document::note_render_of` and `InspectorPanel::note_render`.

@@ -1,7 +1,6 @@
 //! Clocks are document state, not rendering tracks: a fully overridden animation still runs.
 use super::Phase;
 use super::scroll::{Driven, Source};
-use super::trigger::Triggered;
 use crate::dom::NodeId;
 use crate::style::animation::Timing;
 use std::sync::Arc;
@@ -10,14 +9,14 @@ use std::sync::Arc;
 pub(super) struct Timeline {
     pub node: NodeId,
     pub name: Arc<str>,
+    /// How many more its element has of the same name after it: styles that change match them up from the last.
+    pub nth: u32,
     pub start: f64,
     pub held: Option<f32>,
     /// Its timing as its tracks play it: for one that follows scrolling, as [`super::scroll::timing`] makes it.
     pub timing: Timing,
     /// What it follows, if it follows scrolling rather than the clock. Its hold is where that's at.
     pub driven: Option<Driven>,
-    /// How it plays, if triggers start and stop it.
-    pub triggered: Option<Box<Triggered>>,
     #[cfg(feature = "inspect")]
     pub source: Option<crate::style::animation::KeyframeSource>,
 }
@@ -27,15 +26,15 @@ impl Timeline {
         let mut new = Self {
             node,
             name,
+            nth: 0,
             start: time + f64::from(timing.delay),
             held: timing.paused.then_some(-timing.delay),
             timing,
             driven: None,
-            triggered: None,
             #[cfg(feature = "inspect")]
             source: None,
         };
-        if let Some(old) = old.filter(|o| o.driven.is_none() && o.triggered.is_none()) {
+        if let Some(old) = old.filter(|o| o.driven.is_none()) {
             let delay_change = f64::from(new.timing.delay - old.timing.delay);
             new.start = old.start + delay_change;
             new.held = match (old.held, new.timing.paused) {
@@ -71,45 +70,19 @@ impl Timeline {
         Self {
             node,
             name,
+            nth: 0,
             start: 0.0,
             held: Some(held),
             timing,
             driven: Some(Driven { raw, source }),
-            triggered: None,
             #[cfg(feature = "inspect")]
             source: None,
         }
     }
 
-    /// A triggered animation's timeline, `raw` as the style times it: waiting for its trigger, or as that has it.
-    pub fn triggered(old: Option<&Self>, node: NodeId, name: Arc<str>, raw: Timing, time: f64) -> Self {
-        let was = old.and_then(|o| o.triggered.as_deref());
-        let mut new = Self {
-            node,
-            name,
-            start: 0.0,
-            held: None,
-            timing: raw.clone(),
-            driven: None,
-            triggered: Some(Box::new(Triggered::new(was, raw, time))),
-            #[cfg(feature = "inspect")]
-            source: None,
-        };
-        new.play_triggered();
-        new
-    }
-
-    /// Takes how it plays again, once a trigger changed that.
-    pub fn play_triggered(&mut self) {
-        if let Some(t) = &self.triggered {
-            (self.timing, self.start, self.held) = t.played();
-        }
-    }
-
-    /// The seconds of it played when its tracks are `elapsed` from their start: they start at its end while it's played
-    /// backwards.
-    pub fn active(&self, elapsed: f64) -> f64 {
-        self.triggered.as_ref().map_or(elapsed, |t| t.active(elapsed))
+    /// Whether it's the one an element has `nth` from the last of those called `name`.
+    pub fn is(&self, name: &str, nth: u32) -> bool {
+        self.nth == nth && &*self.name == name
     }
 
     /// Whether it follows a timeline that can't be followed, and so has no effect.
@@ -118,11 +91,6 @@ impl Timeline {
     }
 
     pub fn restart(&mut self, time: f64) {
-        if let Some(t) = &mut self.triggered {
-            t.restart(time);
-            self.play_triggered();
-            return;
-        }
         self.start = time + f64::from(self.timing.delay);
         self.held = self.timing.paused.then_some(-self.timing.delay);
     }

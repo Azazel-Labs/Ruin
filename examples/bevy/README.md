@@ -144,21 +144,6 @@ fn focus_play(ready: On<RuinReady>, mut pages: Query<&mut RuinPage>) {
 
 Each gamepad can be a player of its own: put `RuinPlayer(2)` on its entity.
 
-[Touch controls](../../docs/touch-controls.md) on a page are a gamepad too. From the first touch on one there's an entity
-with a `Gamepad`, a `RuinTouchPad` and the `RuinPlayer` whose thumbs they are, so a system that reads `Query<&Gamepad>`
-plays with them as it is. The right thumb's `look` is a distance, not a stick, so ask the page for it:
-
-```rust
-fn turn(mut pages: Query<&mut RuinPage>, mut camera: Single<&mut Transform, With<Camera3d>>) {
-    for mut page in &mut pages {
-        if let Some(doc) = page.doc_mut() {
-            let (x, _) = doc.take_look(User::FIRST);
-            camera.rotate_y(-x * 0.005);
-        }
-    }
-}
-```
-
 `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad the player
 uses, or the key when they go back to the keyboard and mouse, on a HUD that leaves the gamepad to the game too.
 
@@ -221,23 +206,6 @@ cargo run --example hud --features inspector
 `page.show_inspector(true)` opens it from a debug menu. A line it names opens in your editor (`RUIN_EDITOR`, or VS Code).
 Leave the feature out of the game you ship.
 
-## Screen readers
-
-A screen reader finds the page in the window: what each thing on it is, its name, value and state, where the focus is, and what
-`aria-live` announces. What it presses, steps or types is the user's own input, page events included. It goes through Bevy's own
-support for them, so it starts when a reader asks, and the page is read with the game's other
-`AccessibilityNode`s: each thing on it is an entity under the page's, with a `RuinAccessNode` that says which element it
-is. Bevy's `InputFocus` follows the page's focus while a reader is on.
-
-On Linux, Bevy has it only with its feature `accesskit_unix`:
-
-```toml
-bevy = { version = "0.20", features = ["accesskit_unix"] }
-```
-
-Bevy gives readers its primary window alone, so a page in another isn't read. The feature `access` has all of this, and is on
-unless you turn it off.
-
 ## Tests
 
 `cargo test` runs the input tests and one that loads the example's page without a window, and `tests/draws.rs`, which
@@ -245,6 +213,7 @@ draws pages over a camera's picture and checks the colors. That one needs a GPU.
 
 ## Not done yet
 
+- Screen readers: Ruin and Bevy 0.20 use different versions of AccessKit.
 - WebGL2, which has no storage buffers. Bevy on the web needs its `webgpu` feature.
 - Pages on objects in the world. A camera that draws to an image can have a page, but nothing maps the mouse onto it:
   call `doc_mut()?.input(...)` with positions of your own.

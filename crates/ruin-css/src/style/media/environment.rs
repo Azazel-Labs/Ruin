@@ -101,9 +101,6 @@ pub struct Screen {
     /// it is at first, is a screen with colors, for `color`.
     pub monochrome: u8,
     pub grid: bool,
-    /// Whether colors brighter than white show as that, for `dynamic-range: high`: on an HDR display, or as a glow
-    /// around them (`ruin::gpu::HdrOutput`). Without it they're clipped to white, and a page can say what else to draw.
-    pub high_dynamic_range: bool,
 }
 
 /// Accuracy of the primary pointing device, including a non-pointing primary input.

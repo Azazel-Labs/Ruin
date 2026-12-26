@@ -24,7 +24,6 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 Decl::AnimationTimeline(Arc::from([AnimationTimeline::Auto])),
                 Decl::AnimationRangeStart(Arc::from([RangeEdge::Normal])),
                 Decl::AnimationRangeEnd(Arc::from([RangeEdge::Normal])),
-                Decl::AnimationTrigger(Arc::from([Arc::from([])])),
             ]);
         }
         "animation-timeline" => out.push(Decl::AnimationTimeline(comma_list(i, timeline)?)),
@@ -82,33 +81,29 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             out.push(Decl::ViewTimelineInset(list.iter().map(|t| t.2).collect()));
         }
         "timeline-scope" => {
-            out.push(Decl::TimelineScope(scope(i)?));
+            let scope = if i.eat_ident("none") {
+                TimelineScope::None
+            } else if i.eat_ident("all") {
+                TimelineScope::All
+            } else {
+                TimelineScope::Names(comma_list(i, dashed)?)
+            };
+            out.push(Decl::TimelineScope(scope));
         }
         _ => return Ok(false),
     }
     Ok(true)
 }
 
-/// `none`, `all` or the names an element scopes.
-pub(super) fn scope(i: &mut Input<'_, '_>) -> Result<TimelineScope, Option<DeclError>> {
-    Ok(if i.eat_ident("none") {
-        TimelineScope::None
-    } else if i.eat_ident("all") {
-        TimelineScope::All
-    } else {
-        TimelineScope::Names(comma_list(i, dashed)?)
-    })
-}
-
 /// A `<dashed-ident>`, `--` and all.
-pub(super) fn dashed(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
+fn dashed(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
     let s = i.ident()?;
     let name = crate::style::token::name_value(s);
     (name.starts_with("--") && name.len() > 2).then(|| Arc::from(name.as_ref()))
 }
 
 /// `none` or a `<dashed-ident>`.
-pub(super) fn timeline_name(i: &mut Input<'_, '_>) -> Option<Option<Arc<str>>> {
+fn timeline_name(i: &mut Input<'_, '_>) -> Option<Option<Arc<str>>> {
     if i.eat_ident("none") {
         return Some(None);
     }
@@ -146,7 +141,7 @@ fn inset(i: &mut Input<'_, '_>) -> Option<Inset> {
 }
 
 /// An `animation-timeline` entry.
-pub(super) fn timeline(i: &mut Input<'_, '_>) -> Option<AnimationTimeline> {
+fn timeline(i: &mut Input<'_, '_>) -> Option<AnimationTimeline> {
     match i.peek()? {
         Tok::Function(f) => {
             let f = lowercase(f);
@@ -203,7 +198,7 @@ pub(super) fn timeline(i: &mut Input<'_, '_>) -> Option<AnimationTimeline> {
 
 /// An `animation-range-start` (or, with `end`, `-end`) entry: `normal`, a length-percentage into the timeline, or
 /// a named range with an offset into it (0% for a start without one, 100% for an end).
-pub(super) fn edge(i: &mut Input<'_, '_>, end: bool) -> Option<RangeEdge> {
+fn edge(i: &mut Input<'_, '_>, end: bool) -> Option<RangeEdge> {
     if i.eat_ident("normal") {
         return Some(RangeEdge::Normal);
     }

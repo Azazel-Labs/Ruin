@@ -14,8 +14,6 @@ pub(crate) enum Kind {
     /// inside the element's padding and border) instead of as a block holding it. Also a flex row whose only
     /// item would be that text (a button's label, say): see [`Place`].
     TextBox(NodeId, u32),
-    /// A cell or a table with no element, around what needs one (see [`boxes::TableBox`]).
-    Anon,
 }
 
 /// Where the text of a flex row with no other items goes in its content box, which is where flex layout would
@@ -117,9 +115,6 @@ pub(crate) struct Leaf {
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     pub(crate) bands: Option<Arc<[Band]>>,
-    /// Its text as its block's `::first-line` styles it: then it's laid out in that and its own (see
-    /// [`FirstLine`]), and `content` is both, as they were last laid out.
-    pub(crate) first: Option<Box<FirstLine>>,
     /// Whether `unwrapped` is its character drawn at another size, as a formula stretches an operator.
     #[cfg(feature = "math")]
     pub(crate) stretched: bool,
@@ -222,7 +217,7 @@ impl Words {
         use crate::text::BreakWords;
         let (breaks, clusters) = match (style.word_break, style.overflow_wrap) {
             _ if style.text_spacing().line_break == LineBreak::Anywhere => (BreakWords::Anywhere, true),
-            (WordBreak::BreakAll, _) => (BreakWords::Anywhere, true),
+            (WordBreak::BreakAll, _) => (BreakWords::Letters, true),
             (WordBreak::BreakWord, _) | (_, OverflowWrap::Anywhere) => (BreakWords::Overflowing, true),
             (_, OverflowWrap::BreakWord) => (BreakWords::Overflowing, false),
             _ => (BreakWords::Never, false),
@@ -256,8 +251,6 @@ pub(crate) struct LeafContent {
     pub(crate) fit: Option<crate::text::TextFit>,
     /// Its owner's `text-wrap-style`: how its wrapped lines are balanced.
     pub(crate) wrap_style: crate::text::WrapStyle,
-    /// Its text in its block's `::first-line`, if it starts one.
-    pub(crate) first: Option<Box<FirstLine>>,
     /// The byte offset in the text of each float in it (see [`Leaf::line_at`]).
     pub(crate) floats: Option<Arc<[u32]>>,
 }
@@ -285,13 +278,6 @@ impl Leaf {
         rect: Rect,
     ) -> (Arc<Paragraph>, crate::text::TextAlign) {
         let width = rect.w + 1e-3;
-        if self.first.is_some() {
-            let bands = self.bands.clone();
-            let bands = bands.as_deref().unwrap_or(&[]);
-            if let Some(p) = self.first_lines(engine, Some(width), self.words, bands, true) {
-                return (p, crate::text::TextAlign::Left);
-            }
-        }
         if let Some(bands) = &self.bands {
             let params = self.params(Some(width), self.align);
             let p = engine.layout_around(&self.content.text, &self.content.runs, &params, bands);
@@ -327,9 +313,8 @@ impl Leaf {
     /// Its unwrapped paragraph, if that's how it's laid out at `limit` (or unwrapped): when it doesn't wrap, or
     /// fits unbroken, as [`TextEngine`] has it.
     pub(crate) fn fitting(&mut self, engine: &mut TextEngine, limit: Option<f32>) -> Option<&Arc<Paragraph>> {
-        // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are. Nor are they with
-        // a first line of its own style, laid out apart.
-        if self.bands.is_some() && self.wrap && limit.is_some() || self.first.is_some() {
+        // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are.
+        if self.bands.is_some() && limit.is_some() {
             return None;
         }
         if self.unwrapped.is_none() {
@@ -373,9 +358,6 @@ impl Leaf {
     /// Lets the engine forget its paragraph: it's laid out no more (unless another leaf has it). A flex row's
     /// text was measured from the cache as the row was laid out (see [`Walk::flex_text`]).
     pub(crate) fn forget(&self, engine: &mut TextEngine) {
-        if self.first.is_some() {
-            return;
-        }
         match &self.unwrapped {
             Some(Some((Some(key), p))) => engine.forget_unwrapped(*key, p),
             _ if self.fresh && !self.cached && self.place.is_none() => {}
@@ -403,7 +385,6 @@ impl Leaf {
         self.max_lines = c.max_lines;
         self.fit = c.fit;
         self.wrap_style = c.wrap_style;
-        self.first = c.first;
         self.floats = c.floats;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
@@ -422,9 +403,6 @@ impl Leaf {
     /// Takes the sizes of the inline boxes in its text, in the text's order, dropping what was measured if they
     /// changed.
     pub(crate) fn set_boxes(&mut self, boxes: &[crate::text::InlineBox]) {
-        if let Some(first) = &mut self.first {
-            first.set_boxes(boxes);
-        }
         let now = self.content.runs.iter().filter_map(|r| r.inline_box.as_deref());
         if now.eq(boxes.iter()) {
             return;
@@ -505,6 +483,9 @@ impl Leaf {
         };
         let used = if fresh {
             0.0
+        } else if !self.wrap {
+            // What comes after the float is on its line too.
+            line.width
         } else {
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
             glyphs
@@ -553,19 +534,11 @@ impl Leaf {
         }
         // Beside floats, its lines are as the room they leave has them, laid out afresh.
         if !bands.is_empty()
-            && self.wrap
             && !width_only
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
-            let height = match self.first_lines(engine, Some(w), self.words, bands, false) {
-                Some(p) => p.height,
-                None => {
-                    let params = self.params(Some(w), self.align);
-                    engine
-                        .measure_around(&self.content.text, &self.content.runs, &params, bands)
-                        .1
-                }
-            };
+            let params = self.params(Some(w), self.align);
+            let (_, height) = engine.measure_around(&self.content.text, &self.content.runs, &params, bands);
             return crate::flow::Size {
                 width: known.width.unwrap_or(w),
                 height: known.height.unwrap_or(height),
@@ -624,14 +597,6 @@ impl Leaf {
         }
         match self.cache.get(limit) {
             Some(size) => size,
-            None if self.first.is_some() => {
-                let p = self
-                    .first_lines(engine, limit, self.words, &[], false)
-                    .unwrap_or_default();
-                let w = limit.map_or(p.content_width, |l| p.content_width.min(l));
-                self.cache.put(limit, w, p.height);
-                (w, p.height)
-            }
             None => {
                 self.cached = true;
                 let (content_width, height) = engine.measure(
@@ -650,26 +615,12 @@ impl Leaf {
         if let Some(w) = self.min_content {
             return w;
         }
-        if self.first.is_some() {
-            // Each word on a line of its own.
-            let words = match self.words.clusters {
-                true => Words {
-                    breaks: crate::text::BreakWords::Anywhere,
-                    clusters: true,
-                },
-                false => self.words,
-            };
-            let at = self.wrap.then_some(0.0);
-            let p = self.first_lines(engine, at, words, &[], false).unwrap_or_default();
-            self.min_content = Some(p.content_width);
-            return p.content_width;
-        }
         // Its widest word, as its unwrapped paragraph has it: one word is as wide as the whole text.
         if self
             .content
             .runs
             .iter()
-            .all(|r| r.spaces == crate::text::SpaceHandling::Hang)
+            .all(|r| r.spaces == crate::text::SpaceHandling::Hang && !r.spacing.nowrap)
             // A line broken at a soft hyphen is as wide as its hyphen makes it.
             && !self.content.text.contains('\u{ad}')
             && self.fitting(engine, None).is_some()

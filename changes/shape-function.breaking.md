@@ -1,1 +1,0 @@
-Breaking: `BasicShape` gains `Shape`, for `shape()`, and `Decl` gains `FloatShape`. Code that matches on every one of either needs an arm for it: `ShapePath::resolve` gives a shape's path data in a box of a size.

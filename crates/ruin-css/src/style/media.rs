@@ -29,21 +29,21 @@ pub(crate) enum Truth {
 }
 
 impl Truth {
-    pub(crate) fn not(self) -> Self {
+    fn not(self) -> Self {
         match self {
             Self::False => Self::True,
             Self::True => Self::False,
             Self::Unknown => Self::Unknown,
         }
     }
-    pub(crate) fn and(self, rhs: Self) -> Self {
+    fn and(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::False, _) | (_, Self::False) => Self::False,
             (Self::True, Self::True) => Self::True,
             _ => Self::Unknown,
         }
     }
-    pub(crate) fn or(self, rhs: Self) -> Self {
+    fn or(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::True, _) | (_, Self::True) => Self::True,
             (Self::False, Self::False) => Self::False,
@@ -402,10 +402,4 @@ impl Matches {
     pub fn invalidate(&mut self) {
         self.environment = None;
     }
-}
-
-crate::style::compiled::wire::wire! {
-    enum Truth { False, True, Unknown }
-    enum Node { Constant(a), Feature(a), Not(a), And(a, b), Or(a, b) }
-    struct QueryList { nodes, roots, invalid, unknown, container, block }
 }

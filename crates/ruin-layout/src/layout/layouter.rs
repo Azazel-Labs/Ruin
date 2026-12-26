@@ -14,16 +14,14 @@ pub(crate) struct NodeInfo {
     pub(crate) display: Option<Display>,
     /// Whitespace mode can create or remove previously omitted text leaves, changing tree topology.
     pub(crate) white_space: Option<WhiteSpace>,
-    /// What made it a box whatever its display when it was laid out.
-    pub(crate) floated: LiftedOut,
+    /// Whether it was floated when laid out (a float is block-level whatever its display).
+    pub(crate) floated: bool,
     /// The text leaf holding it, for inline content.
     pub(crate) leaf: Option<u32>,
     /// The leaves made while building its box: its own and its descendants'.
     pub(crate) leaves: Range<u32>,
     /// Whether its style made it a flex row that a lone text item is laid out as (see [`Place`]).
     pub(crate) flex_text: bool,
-    /// Whether what's in it was left out (see [`Skips`](crate::style::computed::Skips)).
-    pub(crate) skipped: bool,
     /// Whether its `ruin::flow` style has had a length in viewport units, and it's in [`Built::viewport_boxes`].
     pub(crate) viewport: bool,
     /// Its `text-box-trim` when laid out: one gained or lost changes which leaves' lines are trimmed.
@@ -46,8 +44,6 @@ pub struct Layouter {
     pub(crate) scrollbar: f32,
     /// See [`Layouter::set_layouts`].
     pub(crate) layouts: custom::Layouts,
-    /// See [`Layouter::set_opaque_rows`].
-    pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
     /// A result done with, whose buffers the next pass fills (see [`Layouter::recycle`]).
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
@@ -82,8 +78,6 @@ pub struct Splice<'a> {
     pub parents: &'a [NodeId],
     /// The nodes removed, every one of their subtrees', with the ids they had: their slots may hold new nodes now.
     pub removed: &'a [NodeId],
-    /// Elements whose content may be left out now, or put back ([`Styles::skips`]): those it's so of are made again.
-    pub turned: &'a [NodeId],
 }
 
 /// What [`Built::lane`] works in: each changed text's new paragraph (laid out here first, and swapped with the
@@ -190,7 +184,6 @@ pub(crate) struct Built {
     pub(crate) scrollbar: f32,
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
     pub(crate) layouts: custom::Layouts,
-    pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
     /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
     /// not be any more (see [`Layouter::undefined_layouts`]).
     pub(crate) undefined_layouts: Vec<NodeId>,
@@ -318,12 +311,6 @@ impl Layouter {
             self.layouts = layouts;
             self.built = None;
         }
-    }
-
-    /// Has `rows` say where images are opaque, for a float whose `shape-outside` is one: without it, lines go around
-    /// such a float's margin box.
-    pub fn set_opaque_rows(&mut self, rows: Arc<dyn OpaqueRows>) {
-        self.opaque = Some(rows);
     }
 
     /// The custom layouts it lays out with.
@@ -526,7 +513,7 @@ impl Layouter {
             let origin = b.boxes.holder(n).and_then(|p| match b.boxes.kind(p) {
                 Kind::Document => Some((0.0, 0.0)),
                 Kind::Element(dom) | Kind::TextBox(dom, _) => last.box_of(dom).map(|r| (r.rect.x, r.rect.y)),
-                Kind::Text(_) | Kind::Anon => None,
+                Kind::Text(_) => None,
             });
             match origin {
                 Some(origin) => {
@@ -586,7 +573,7 @@ impl Layouter {
         };
         ok = ok
             && tops.iter().all(|top| {
-                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
+                (walk.depth, walk.clipped) = (top.depth, top.clipped);
                 walk.reread(top.node, top.origin, true, moved, texts)
             });
         // An automatic page height is the lowest bottom of all (see [`Built::compute`]). It stays what it was,
@@ -599,7 +586,7 @@ impl Layouter {
         }
         if ok {
             for top in &tops {
-                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
+                (walk.depth, walk.clipped) = (top.depth, top.clipped);
                 walk.reread(top.node, top.origin, false, moved, texts);
             }
             if b.viewport.auto_height {
@@ -638,7 +625,7 @@ impl Layouter {
                 styles,
                 engine,
                 viewport,
-                (self.plain_flex, self.scrollbar, &self.layouts, &self.opaque),
+                (self.plain_flex, self.scrollbar, &self.layouts),
                 old,
             ));
         }

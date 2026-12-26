@@ -1,9 +1,7 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
-mod calls;
 mod cascader;
 pub(crate) mod functions;
 mod has;
-mod highlights;
 mod inline_checks;
 mod siblings;
 pub use siblings::SiblingRestyle;
@@ -23,24 +21,16 @@ use std::sync::Arc;
 
 use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId, Tree};
 
-use crate::style::computed::{
-    ComputedStyle, Content, ContentVisibility, DecorationLines, Display, Float, Generated, affects_layout,
-};
+use crate::style::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
 use crate::style::props::{self, Decl};
-use crate::style::selector::{
-    HIGHLIGHTS, MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed, matches_scoped,
-};
+use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
 use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
 
-/// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit: a sheet has up to four
-/// million rules, and a page a thousand names for `::highlight()`.
-const KIND_SHIFT: u32 = 22;
-/// The kinds of rules for a scroll container's boxes and the markers in them ([`PseudoElement::has_state`]).
-const SCROLL_PARTS: std::ops::RangeInclusive<u32> = 9..=18;
+/// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit.
+const KIND_SHIFT: u32 = 29;
 const RULE_BITS: u32 = (1 << KIND_SHIFT) - 1;
-const HIGHLIGHT_NAMES: usize = (1 << (32 - KIND_SHIFT)) - HIGHLIGHTS as usize;
 
 /// Where a rule's selector is, plus what orders it.
 #[derive(Clone, Copy, Debug)]
@@ -59,25 +49,14 @@ pub struct RuleIndex {
     media: crate::style::media::Matches,
     layers: crate::style::layers::LayerOrder,
     counter_styles: Arc<crate::style::counters::named::Registry>,
-    /// What the page names of its fonts' palettes and features.
-    font_values: crate::style::font_values::Registry,
     /// The registered custom properties in effect (`@property`, and the host's).
     properties: Arc<crate::style::property::Registry>,
-    /// The `@function`s in effect.
-    functions: Arc<crate::style::function::Functions>,
     /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
     host_properties: Arc<[Arc<crate::style::property::Registration>]>,
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
-    /// The names given to `::highlight()`: a name's place here tells its rules apart.
-    highlight_names: Vec<Atom>,
-    /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
-    /// author's rule gives such a box.
-    parts: Vec<Entry>,
-    /// The rules in `@starting-style`, matched only for an element that wasn't drawn before.
-    starting: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -124,9 +103,7 @@ impl Default for RuleIndex {
         let layers = crate::style::layers::LayerOrder::default();
         Self {
             counter_styles: crate::style::counters::named::Registry::for_sheets(&[], &media, &layers),
-            font_values: crate::style::font_values::Registry::default(),
             properties: Arc::default(),
-            functions: Arc::default(),
             host_properties: Arc::from([]),
             media,
             layers,
@@ -134,9 +111,6 @@ impl Default for RuleIndex {
             by_class: FastMap::default(),
             by_tag: FastMap::default(),
             universal: Vec::new(),
-            highlight_names: Vec::new(),
-            parts: Vec::new(),
-            starting: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -166,17 +140,6 @@ pub enum Feature {
 }
 
 impl RuleIndex {
-    /// The kind a matched rule for `element` is kept as.
-    fn kind(&self, element: PseudoElement) -> u32 {
-        match element {
-            PseudoElement::Highlight(name) => {
-                let at = self.highlight_names.iter().position(|&n| n == name);
-                HIGHLIGHTS + at.expect("an indexed name") as u32
-            }
-            e => e.code(),
-        }
-    }
-
     /// The winning named keyframes, using the sheets this index was built from.
     pub fn keyframes<'a>(
         &self,
@@ -300,17 +263,9 @@ impl RuleIndex {
         };
         let mut order = 0u32;
         index.counter_styles = crate::style::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
-        index.font_values = crate::style::font_values::Registry::for_sheets(sheets, &index.media, &index.layers);
         index.properties = crate::style::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
-        index.functions = crate::style::function::Functions::for_sheets(sheets, &index.media, &index.layers);
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
-            // An element that starts or ends a scope, or stops, changes what applies to all that's in it.
-            for scope in &sheet.scopes {
-                for sel in scope.start.iter().chain([&scope.end]).flat_map(|list| list.iter()) {
-                    index.selector_dependencies(&crate::style::scope::inside(sel));
-                }
-            }
             let origin = match sheet.origin {
                 Origin::UserAgent => 0,
                 Origin::User => 1,
@@ -324,41 +279,16 @@ impl RuleIndex {
                 index.container_queries |= rule.container.is_some();
                 index.container_units |= sheet.container_units;
                 for (xi, sel) in rule.selectors.iter().enumerate() {
-                    if let PseudoElement::Highlight(name) = sel.element
-                        && !index.highlight_names.contains(&name)
-                    {
-                        // Past the names there's room to tell apart, none matches.
-                        if index.highlight_names.len() >= HIGHLIGHT_NAMES {
-                            continue;
-                        }
-                        index.highlight_names.push(name);
-                    }
                     let e = Entry {
                         sheet: si as u32,
                         rule: ri as u32,
                         selector: xi as u32,
                         key: (origin, sel.specificity, order),
                     };
-                    if origin == 0 && sel.element.has_state() {
-                        index.parts.push(e);
-                        continue;
-                    }
-                    // What an element starts from is worked out once, as it's first drawn: no change after that
-                    // restyles it, whatever its selectors test.
-                    if rule.starting {
-                        index.starting.push(e);
-                        continue;
-                    }
                     index.selector_dependencies(sel);
                     let s = sel.subject();
                     keys.clear();
-                    let starts = rule.scope.and_then(|k| sheet.scopes[k as usize].start.as_deref());
-                    if !s.candidate_keys(&mut keys)
-                        && !starts.is_some_and(|starts| {
-                            // What's a scope's root is what starts it.
-                            s.is_scope_root() && starts.iter().all(|s| s.subject().candidate_keys(&mut keys))
-                        })
-                    {
+                    if !s.candidate_keys(&mut keys) {
                         index.universal.push(e);
                     } else {
                         for key in &keys {
@@ -444,19 +374,10 @@ pub struct Styles {
     /// `sibling-count()`), so that adding, removing or moving a child must restyle its siblings. Once set, it
     /// stays.
     pub tree_counting: bool,
-    /// Whether a style has a `content-visibility` other than `visible`, so that content may be left out of layout.
-    /// Once set, it stays.
-    pub skipping: bool,
-    /// Which content is left out of layout and paint: the document decides it, and layout reads it (see
-    /// [`Skips`](crate::style::computed::Skips)).
-    pub skips: crate::style::computed::Skips,
     /// What restyles changed of elements that have transitions (before or after): each element and its
     /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
-    /// them. One that wasn't drawn before is here with what `@starting-style` has it start from, if that says so.
+    /// them.
     pub transition_from: Vec<(NodeId, crate::style::transition::AnimatedValues)>,
-    /// As `transition_from`, for `::before` (0) and `::after` (1) boxes that weren't there before, by the element
-    /// they're of: what makes the boxes takes them.
-    pub generated_from: Vec<(NodeId, usize, crate::style::transition::AnimatedValues)>,
     /// The values of the elements' running layout transitions and animations at the document's time, which layout
     /// reads in place of these styles' (see [`crate::style::transition::LayoutSamples`]). Restyles leave them; the
     /// document samples them again before each layout.
@@ -477,9 +398,6 @@ pub struct Styles {
     /// element (or generated box): restyles give them to the elements in place of their own (see
     /// [`crate::style::property::Sample`]). The document sets them before each restyle.
     pub custom_samples: crate::style::property::Samples,
-    /// Whether restyles leave an element that goes to `display: none` shown, where its `transition` has it stay until
-    /// the end: the caller starts that from `transition_from`, and has it in `custom_samples` from then on.
-    pub leaving: bool,
     /// What a restyle keeps for the next.
     scratch: Scratch,
 }
@@ -514,9 +432,6 @@ struct Scratch {
     known: Option<KnownAtoms>,
     /// See [`Work`].
     vars: FastMap<VarKey, Resolved>,
-    /// Whether one of `vars` was worked out with an `if()` or an `@function`, whose answers are of the rules and the
-    /// environment: they're kept as long as `epoch` is.
-    called: bool,
     /// The `env()` variables `vars` were resolved with.
     variables: crate::style::media::Variables,
     /// The system's accent color they were resolved with.
@@ -544,11 +459,6 @@ struct Scratch {
     diffed_next: usize,
     /// Makes every style anew, for the tests to compare sharing with.
     no_share: bool,
-    /// The scopes elements are in, found this run.
-    scopes: crate::style::scope::Memo,
-    /// Of the rules being matched, each one's place in the cascade, where one is of an `@scope`: its origin and
-    /// specificity, then how near its scope's root is.
-    nearness: Vec<((u8, u32), std::cmp::Reverse<u32>)>,
     /// Elements' places among their siblings found this run, for `sibling-index()` and `sibling-count()`.
     siblings: crate::style::calc::tree::Memo,
     /// The style [`Cascader::styled`] last made, until it's stored: kept here rather than returned, so the
@@ -573,8 +483,6 @@ struct Shared {
     /// The `style` attribute of the element the style was made for, empty without one: elements with the same
     /// inline declarations share a style too.
     inline: String,
-    /// The element's own declarations as a value: held, so that no other block has its address while this lasts.
-    block: Option<crate::style::InlineStyle>,
     style: Option<StyleId>,
     viewport_dependent: bool,
     /// The size container units are of for the element it was made for.
@@ -594,8 +502,6 @@ struct KnownAtoms {
     replaced: [Option<Atom>; 3],
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
-    /// Tables' attributes, in a document with any.
-    table_hints: Option<Arc<crate::style::table_hints::Names>>,
     /// MathML's, in a document with a `math`.
     math: Option<Arc<crate::style::math::Names>>,
     len: usize,
@@ -607,8 +513,8 @@ struct Matched {
     node: NodeId,
     /// Its set's index in `Scratch::matched_sets`.
     set: u32,
-    /// Whether it has declarations of its own: a `style` attribute, a style set as a value, or an svg element's
-    /// presentation attributes. Any of them changing restyles it as changed itself, so it's matched again.
+    /// Whether it has declarations of its own: a `style` attribute, or an svg element's presentation attributes.
+    /// Either changing restyles it as changed itself, so it's matched again.
     own: bool,
 }
 
@@ -699,7 +605,6 @@ impl Styles {
 
     /// Stores `style`, held once.
     fn add(&mut self, style: ComputedStyle) -> StyleId {
-        self.skipping |= style.content_visibility() != ContentVisibility::Visible;
         match self.free.pop() {
             Some(i) => {
                 self.counted[i as usize] = counted(&style);
@@ -721,7 +626,6 @@ impl Styles {
     fn replace(&mut self, old: Option<StyleId>, style: ComputedStyle) -> StyleId {
         match old {
             Some(id) if self.refs[id.0 as usize] == 1 => {
-                self.skipping |= style.content_visibility() != ContentVisibility::Visible;
                 self.counted[id.0 as usize] = counted(&style);
                 self.slab[id.0 as usize] = style;
                 id
@@ -819,46 +723,6 @@ impl Styles {
     }
 }
 
-/// The element that scroll button, marker group or marker `node` is of, and which of its boxes that is; `None` for any
-/// other node.
-pub fn scroll_part(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
-    let owner = tree.scroll_part_of(node)?;
-    let is = |p: PseudoElement| part_box(tree, owner, p.code()) == Some(node);
-    let kinds = [PseudoElement::ScrollMarkerGroup, PseudoElement::ScrollMarker];
-    (kinds.into_iter())
-        .chain(PseudoElement::SCROLL_BUTTONS)
-        .find(|&p| is(p))
-        .map(|p| (owner, p))
-}
-
-/// Element `node`'s scroll button, marker group or marker that is `pseudo`, once it's made.
-pub fn scroll_part_box(tree: &Tree, node: NodeId, pseudo: PseudoElement) -> Option<NodeId> {
-    (pseudo.has_state() && pseudo != PseudoElement::ScrollButtons)
-        .then(|| part_box(tree, node, pseudo.code()))
-        .flatten()
-}
-
-/// The box of `node` that rules of `kind` for a scroll button, marker group or marker are for, once it's made.
-fn part_box(tree: &Tree, node: NodeId, kind: u32) -> Option<NodeId> {
-    use crate::dom::Side;
-    if kind == PseudoElement::ScrollMarker.code() {
-        return tree.scroll_marker(node);
-    }
-    let b = tree.beside(node)?;
-    let toward = |side: Side| b.buttons[b.sides.iter().position(|s| *s == side)?];
-    match kind {
-        k if k == PseudoElement::ScrollMarkerGroup.code() => b.group,
-        k if k == PseudoElement::ScrollButtonUp.code() => toward(Side::Up),
-        k if k == PseudoElement::ScrollButtonRight.code() => toward(Side::Right),
-        k if k == PseudoElement::ScrollButtonDown.code() => toward(Side::Down),
-        k if k == PseudoElement::ScrollButtonLeft.code() => toward(Side::Left),
-        k => PseudoElement::SCROLL_BUTTONS
-            .iter()
-            .position(|b| b.code() == k)
-            .and_then(|slot| b.buttons[slot]),
-    }
-}
-
 /// Whether an element with this style takes part in counters or quotes: it changes a counter, is a list item, or
 /// has generated boxes that do or that show one.
 fn counted(s: &ComputedStyle) -> bool {
@@ -866,9 +730,7 @@ fn counted(s: &ComputedStyle) -> bool {
         return true;
     }
     s.generated.as_deref().is_some_and(|g| {
-        let marker = g.scroll.as_deref().and_then(|s| s.marker.as_ref());
-        let boxes = g.before.iter().chain(&g.after).chain(&g.marker).chain(marker);
-        boxes.into_iter().any(|p| {
+        g.before.iter().chain(g.after.iter()).chain(g.marker.iter()).any(|p| {
             if p.counters.is_some() || p.display.is_list_item() {
                 return true;
             }

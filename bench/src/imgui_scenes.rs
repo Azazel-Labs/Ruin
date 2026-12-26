@@ -140,9 +140,7 @@ pub fn run(scene: Scene, frames: Frames) -> Stats {
         | Scene::Hud
         | Scene::ParseSheet
         | Scene::ParseFrame
-        | Scene::ParseMany
-        | Scene::Document { .. }
-        | Scene::OpenDocument { .. } => unreachable!("a scene for Ruin only"),
+        | Scene::ParseMany => unreachable!("a scene for Ruin only"),
         Scene::Startup => {
             let d = Dashboard::new();
             measure_cold(frames, |_| {

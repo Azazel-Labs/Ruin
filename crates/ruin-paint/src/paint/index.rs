@@ -121,11 +121,6 @@ impl PaintIndex {
         }
     }
 
-    /// Whether box `i` was drawn at all: not at `opacity: 0`, or scrolled out of sight.
-    pub fn draws(&self, i: usize) -> bool {
-        self.boxes.get(i).is_some_and(BoxCmds::is_painted)
-    }
-
     /// Whether box `i` is drawn differently in `new` than it was in `old`, which have the same boxes: whether its
     /// border or padding changed, or where it is in the coordinates it's drawn in. A box in a group that moved
     /// with it is drawn the same; a group that moved has its transform rewritten.
@@ -176,9 +171,6 @@ impl PaintIndex {
         }
         #[cfg(feature = "math")]
         if !old.same_marks(i, new, j) {
-            return true;
-        }
-        if !old.same_table_mark(i, new, j) {
             return true;
         }
         let Some(bc) = self.boxes.get(i) else {
@@ -990,7 +982,7 @@ impl PaintIndex {
                 && is(bc.clip_path(), |c| matches!(c, Cmd::PushClipPath(_) | Cmd::PushClip(_)))
                 && is(bc.filter(), |c| matches!(c, Cmd::PushFilter(_)))
                 && is(bc.group(), transform)
-                && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_) | Cmd::PushClipPath(_)))
+                && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_)))
                 && is(bc.scroll(), transform)
         })
     }
@@ -1085,7 +1077,7 @@ impl PaintIndex {
 /// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
 /// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
 pub(crate) fn groups(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
-    layout.children(b).len() >= 2 && !tables::clips(layout, b, style) && !scrolls(style)
+    layout.children(b).len() >= 2 && !style.clips() && !scrolls(style)
 }
 
 /// The origin of the group last asked about, kept for the boxes after it in the same one.

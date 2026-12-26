@@ -44,11 +44,7 @@ impl Document {
     /// What the live frame found the units of the font `style` chooses to be, if something in it has that font.
     fn measured(&self, style: &ComputedStyle) -> Option<FontUnits> {
         let same = |s: &&ComputedStyle| {
-            s.font_family == style.font_family
-                && s.font_weight == style.font_weight
-                && s.font_style == style.font_style
-                && s.font_size == style.font_size
-                && s.font_control == style.font_control
+            s.font_family == style.font_family && s.font_weight == style.font_weight && s.font_style == style.font_style
         };
         let (frame, _) = self.current.as_ref()?;
         let mut styles = self

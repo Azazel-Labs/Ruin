@@ -91,18 +91,12 @@ pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope
             .find(|d| matches!(&d.decl, Decl::Custom(n, _) | Decl::CustomWide(n, _) if *n == r.name));
         match decl.map(|d| &d.decl) {
             Some(Decl::Custom(_, written)) => {
-                let text = if crate::style::function::calls(written) {
-                    // Worked out already, unless it's invalid.
-                    let found = custom.iter().rev().find(|(n, _)| *n == r.name);
-                    found.map(|(_, v)| v.to_string())
-                } else if contains_var(written) {
+                let text = if contains_var(written) {
                     substitute_in(written, custom, 0)
                 } else {
                     Some(written.to_string())
                 };
-                // A registered value is computed on the element, so `sibling-index()` and `random()` in it
-                // are the element's.
-                ctx.siblings.start(&r.name);
+                // A registered value is computed on the element, so `sibling-index()` in it is the element's.
                 let text = text.map(|t| ctx.siblings.replace(&t).unwrap_or(t));
                 let value = match text.as_deref().map(|t| r.syntax.compute(t, None)) {
                     Some(Ok(v)) => Some(Arc::from(v.to_css())),

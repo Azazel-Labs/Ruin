@@ -1,1 +1,0 @@
-`@scope (.card) to (.content) { img { ... } }` limits rules to a part of the page: what's inside a card, down to its content. Of rules as specific as each other, the nearest card's win, so a light card inside a dark one looks right whichever is written first.

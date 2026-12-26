@@ -497,36 +497,6 @@ jobs:
           name: terminal
           path: examples/terminal/target/check
 
-  # A page read by Orca, a real screen reader, in Ruin's window and in Chrome: it must say what a person has approved
-  # (scripts/orca). It's new, and nobody knows yet how steady it is on these machines, so it holds up nothing when it fails.
-  orca:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
-    # Its Orca is the one that said what's approved.
-    runs-on: ubuntu-24.04
-    continue-on-error: true
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install Orca, a screen to read and what the build needs
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y orca at-spi2-core dbus-x11 xvfb openbox xdotool speech-dispatcher python3-speechd \
-            libxkbcommon-x11-0 libudev-dev
-      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      # The version Cargo.lock has: the tool and the crate must match.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen@0.2.130
-      - run: cargo build --locked -p ruin --features cli,access,window-software
-      - run: scripts/orca-check.sh window
-      # Which exports the playground too.
-      - run: node scripts/web-draws.mjs --software --out "$RUNNER_TEMP/web-draws"
-      - run: scripts/orca-check.sh chrome "$RUNNER_TEMP/web-draws/site"
-
   # The Game Boy Advance example's cartridge, played in the mGBA emulator with no window: every picture must be the one
   # its tests' pretend console shows, and on time.
   gba:

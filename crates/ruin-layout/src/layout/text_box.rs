@@ -18,7 +18,7 @@ impl Builder<'_> {
             return LineTrim::default();
         }
         let style = self.styles.get(owner).expect("owner style");
-        let size = self.engine.drawn_size(font, style);
+        let size = style.font_size;
         let e = self.engine.font_edges(font);
         let over = |edge: TextBoxEdge| match edge.over {
             TextEdge::Text | TextEdge::Alphabetic => TrimEdge::Metric(e.ascent * size),
@@ -109,11 +109,10 @@ impl Builder<'_> {
 
     /// Whether `child` comes first (or with `end`, last) of `block`'s rendered children that hold a line or are
     /// boxes in its flow: floats, boxes out of flow and collapsible white space don't count.
-    pub(crate) fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
+    fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
         let counts = |n: NodeId| -> bool {
             match &self.tree.node(n).kind {
-                NodeKind::Text(_) => {
-                    let (t, _) = self.tree.laid_text(n);
+                NodeKind::Text(t) => {
                     let collapses = self.styles.get(block).is_none_or(|s| {
                         matches!(
                             s.white_space.collapse,

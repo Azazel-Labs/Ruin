@@ -1,1 +1,0 @@
-- C, and the bindings made of its header, can find text in a document (`ruin_document_find_text`), paint it with a `::highlight()` name (`ruin_document_highlight`), mark misspellings and the target of a search (`ruin_document_mark_text`), scroll it into view (`ruin_document_scroll_text_into_view`), and follow a link's fragment (`ruin_document_follow_fragment`).

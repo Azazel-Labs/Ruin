@@ -141,8 +141,7 @@ RuinStatus ruin_last_status(void);
 //    `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the
 //    textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of
 //    `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the
-//    host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after
-//    `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;
+//    host's own texture, used as it is), then calls `ruin_core_clear_writes`;
 // 3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target
 //    format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);
 // 4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,
@@ -229,9 +228,6 @@ RuinStatus ruin_last_status(void);
 //   `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The
 //   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
 //   the fragment stage.
-//   A core that keeps colors past white (`ruin_core_keep_light`) has one more, `RUIN_BINDING_LIGHTS`: a word whose alpha
-//   is 1 names a color of that texture by its other 24 bits, and `ruin_light(i)` reads it, straight and sRGB-encoded, on
-//   past 1 along its curve.
 // - Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.
 // - Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture, and
 //   `RUIN_BINDING_PICTURE_SAMPLER`, a sampler that filters linearly and clamps at the edges.
@@ -379,13 +375,6 @@ typedef uint32_t RuinBuffer;
 
 // The image atlas' binding: a 2D float texture (RGBA8 unorm), read with `textureLoad`.
 #define RUIN_BINDING_IMAGES 6u
-
-// The binding of the colors past white (`ruin_core_lights`), for a core that keeps them: a 2D float texture (RGBA32
-// float, unfilterable), `RUIN_LIGHTS_WIDTH` texels wide, read with `textureLoad` by both stages.
-#define RUIN_BINDING_LIGHTS 7u
-
-// The colors in a row of the texture at `RUIN_BINDING_LIGHTS`.
-#define RUIN_LIGHTS_WIDTH 256u
 
 // In `RUIN_GROUP_LAYER`: the texture a composite draws (a layer's, what a mask masks, a rounded canvas').
 #define RUIN_BINDING_LAYER 0u
@@ -2182,14 +2171,6 @@ RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
 // `doc` is null or a live document.
 RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
 
-// Says whether the screen shows colors brighter than white, for `@media (dynamic-range: high)`: at first it doesn't. Say
-// so too where they only glow, as the page may then use them. See
-// `ruin_core_keep_light`.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStatus ruin_document_set_high_dynamic_range(RuinDocument *doc, bool on);
-
 // Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
 // isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.
 //
@@ -2612,589 +2593,6 @@ RuinNode ruin_document_target(RuinDocument *doc);
 // `doc` is null or a live document.
 bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
-// access --------------------------------------------------------------------------------------------------------------
-//
-// The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):
-// a tree of nodes, each with a role, a name, a value, its states and where it's drawn.
-//
-// While a screen reader is on, call `ruin_document_access_update` after each `ruin_document_update`. It says how
-// much changed since the last call: the nodes that are new or differ (`ruin_document_access_changed`), those that
-// went (`ruin_document_access_removed`), and what the page's live regions announce
-// (`ruin_document_access_announcements`). When nothing changed the tree isn't built again, so calling it each frame
-// costs little. `ruin_document_access_nodes` is the whole tree. What the screen reader asks for goes to
-// `ruin_document_access_action`. `ruin_document_access_stop` lets go of it all once the reader is off.
-//
-// Each user of a split screen (1 to 8) has a tree of their own, which differs in the focus.
-
-// The page itself: the first node.
-#define RUIN_ROLE_DOCUMENT 0u
-
-// An element that means nothing more than its content, kept because it has a name, the focus or an action.
-#define RUIN_ROLE_GENERIC 1u
-
-// A run of text: its `name`.
-#define RUIN_ROLE_STATIC_TEXT 2u
-
-// ARIA's `paragraph`.
-#define RUIN_ROLE_PARAGRAPH 3u
-
-// ARIA's `heading`.
-#define RUIN_ROLE_HEADING 4u
-
-// ARIA's `link`.
-#define RUIN_ROLE_LINK 5u
-
-// ARIA's `button`.
-#define RUIN_ROLE_BUTTON 6u
-
-// ARIA's `checkbox`.
-#define RUIN_ROLE_CHECK_BOX 7u
-
-// ARIA's `switch`.
-#define RUIN_ROLE_SWITCH 8u
-
-// ARIA's `radio`.
-#define RUIN_ROLE_RADIO_BUTTON 9u
-
-// ARIA's `radiogroup`.
-#define RUIN_ROLE_RADIO_GROUP 10u
-
-// ARIA's `slider`.
-#define RUIN_ROLE_SLIDER 11u
-
-// ARIA's `spinbutton`.
-#define RUIN_ROLE_SPIN_BUTTON 12u
-
-// A one-line text field.
-#define RUIN_ROLE_TEXT_INPUT 13u
-
-// A text area.
-#define RUIN_ROLE_MULTILINE_TEXT_INPUT 14u
-
-// ARIA's `searchbox`.
-#define RUIN_ROLE_SEARCH_INPUT 15u
-
-// A password field: its value is dots.
-#define RUIN_ROLE_PASSWORD_INPUT 16u
-
-// An `input type="email"`.
-#define RUIN_ROLE_EMAIL_INPUT 17u
-
-// An `input type="url"`.
-#define RUIN_ROLE_URL_INPUT 18u
-
-// An `input type="tel"`.
-#define RUIN_ROLE_PHONE_NUMBER_INPUT 19u
-
-// A closed `select`, or `role="combobox"`.
-#define RUIN_ROLE_COMBO_BOX 20u
-
-// A `select` showing its options as a list, or `role="listbox"`.
-#define RUIN_ROLE_LIST_BOX 21u
-
-// An option of a `RUIN_ROLE_LIST_BOX` or a `RUIN_ROLE_COMBO_BOX`.
-#define RUIN_ROLE_LIST_BOX_OPTION 22u
-
-// ARIA's `img`.
-#define RUIN_ROLE_IMAGE 23u
-
-// ARIA's `list`.
-#define RUIN_ROLE_LIST 24u
-
-// ARIA's `listitem`.
-#define RUIN_ROLE_LIST_ITEM 25u
-
-// ARIA's `table`.
-#define RUIN_ROLE_TABLE 26u
-
-// ARIA's `row`.
-#define RUIN_ROLE_ROW 27u
-
-// ARIA's `cell`.
-#define RUIN_ROLE_CELL 28u
-
-// ARIA's `columnheader`.
-#define RUIN_ROLE_COLUMN_HEADER 29u
-
-// ARIA's `rowheader`.
-#define RUIN_ROLE_ROW_HEADER 30u
-
-// ARIA's `grid`.
-#define RUIN_ROLE_GRID 31u
-
-// ARIA's `gridcell`.
-#define RUIN_ROLE_GRID_CELL 32u
-
-// ARIA's `dialog`.
-#define RUIN_ROLE_DIALOG 33u
-
-// ARIA's `alertdialog`.
-#define RUIN_ROLE_ALERT_DIALOG 34u
-
-// ARIA's `alert`.
-#define RUIN_ROLE_ALERT 35u
-
-// ARIA's `status`.
-#define RUIN_ROLE_STATUS 36u
-
-// ARIA's `log`.
-#define RUIN_ROLE_LOG 37u
-
-// ARIA's `marquee`.
-#define RUIN_ROLE_MARQUEE 38u
-
-// ARIA's `timer`.
-#define RUIN_ROLE_TIMER 39u
-
-// ARIA's `tooltip`.
-#define RUIN_ROLE_TOOLTIP 40u
-
-// ARIA's `navigation`.
-#define RUIN_ROLE_NAVIGATION 41u
-
-// ARIA's `main`.
-#define RUIN_ROLE_MAIN 42u
-
-// ARIA's `banner`.
-#define RUIN_ROLE_BANNER 43u
-
-// ARIA's `contentinfo`.
-#define RUIN_ROLE_CONTENT_INFO 44u
-
-// ARIA's `complementary`.
-#define RUIN_ROLE_COMPLEMENTARY 45u
-
-// ARIA's `region`.
-#define RUIN_ROLE_REGION 46u
-
-// ARIA's `form`.
-#define RUIN_ROLE_FORM 47u
-
-// ARIA's `search`.
-#define RUIN_ROLE_SEARCH 48u
-
-// ARIA's `article`.
-#define RUIN_ROLE_ARTICLE 49u
-
-// ARIA's `group`.
-#define RUIN_ROLE_GROUP 50u
-
-// ARIA's `separator`.
-#define RUIN_ROLE_SEPARATOR 51u
-
-// ARIA's `progressbar`.
-#define RUIN_ROLE_PROGRESS_BAR 52u
-
-// ARIA's `meter`.
-#define RUIN_ROLE_METER 53u
-
-// ARIA's `scrollbar`.
-#define RUIN_ROLE_SCROLLBAR 54u
-
-// ARIA's `tab`.
-#define RUIN_ROLE_TAB 55u
-
-// ARIA's `tablist`.
-#define RUIN_ROLE_TAB_LIST 56u
-
-// ARIA's `tabpanel`.
-#define RUIN_ROLE_TAB_PANEL 57u
-
-// ARIA's `menu`.
-#define RUIN_ROLE_MENU 58u
-
-// ARIA's `menubar`.
-#define RUIN_ROLE_MENU_BAR 59u
-
-// ARIA's `menuitem`.
-#define RUIN_ROLE_MENU_ITEM 60u
-
-// ARIA's `menuitemcheckbox`.
-#define RUIN_ROLE_MENU_ITEM_CHECK_BOX 61u
-
-// ARIA's `menuitemradio`.
-#define RUIN_ROLE_MENU_ITEM_RADIO 62u
-
-// ARIA's `toolbar`.
-#define RUIN_ROLE_TOOLBAR 63u
-
-// ARIA's `tree`.
-#define RUIN_ROLE_TREE 64u
-
-// ARIA's `treeitem`.
-#define RUIN_ROLE_TREE_ITEM 65u
-
-// ARIA's `treegrid`.
-#define RUIN_ROLE_TREE_GRID 66u
-
-// A `<label>`.
-#define RUIN_ROLE_LABEL 67u
-
-// ARIA's `figure`.
-#define RUIN_ROLE_FIGURE 68u
-
-// What the page's host, a 3D view or an animation draws.
-#define RUIN_ROLE_CANVAS 69u
-
-// ARIA's `code`.
-#define RUIN_ROLE_CODE 70u
-
-// ARIA's `blockquote`.
-#define RUIN_ROLE_BLOCKQUOTE 71u
-
-// ARIA's `emphasis`.
-#define RUIN_ROLE_EMPHASIS 72u
-
-// ARIA's `strong`.
-#define RUIN_ROLE_STRONG 73u
-
-// ARIA's `note`.
-#define RUIN_ROLE_NOTE 74u
-
-// ARIA's `term`.
-#define RUIN_ROLE_TERM 75u
-
-// ARIA's `definition`.
-#define RUIN_ROLE_DEFINITION 76u
-
-// ARIA's `feed`.
-#define RUIN_ROLE_FEED 77u
-
-// ARIA's `math`.
-#define RUIN_ROLE_MATH 78u
-
-// ARIA's `application`.
-#define RUIN_ROLE_APPLICATION 79u
-
-// A role newer than this header.
-#define RUIN_ROLE_OTHER 255u
-
-// The node has no such state.
-#define RUIN_TRISTATE_NONE 0u
-
-#define RUIN_TRISTATE_FALSE 1u
-
-#define RUIN_TRISTATE_TRUE 2u
-
-// Some of what it stands for is on and some off: an indeterminate checkbox.
-#define RUIN_TRISTATE_MIXED 3u
-
-// Not said of the node itself: what it's in says.
-#define RUIN_LIVE_NONE 0u
-
-// Changes in it aren't announced.
-#define RUIN_LIVE_OFF 1u
-
-// Changes in it are announced once what's being said has ended.
-#define RUIN_LIVE_POLITE 2u
-
-// Changes in it are announced at once, interrupting.
-#define RUIN_LIVE_ASSERTIVE 3u
-
-// It can take the focus.
-#define RUIN_ACCESS_STATE_FOCUSABLE 1u
-
-// It has the user's focus.
-#define RUIN_ACCESS_STATE_FOCUSED 2u
-
-#define RUIN_ACCESS_STATE_DISABLED 4u
-
-// It has to be filled in.
-#define RUIN_ACCESS_STATE_REQUIRED 8u
-
-// Its value breaks a constraint.
-#define RUIN_ACCESS_STATE_INVALID 16u
-
-#define RUIN_ACCESS_STATE_READ_ONLY 32u
-
-// Any number of its items can be chosen.
-#define RUIN_ACCESS_STATE_MULTISELECTABLE 64u
-
-// A dialog that keeps the user in it.
-#define RUIN_ACCESS_STATE_MODAL 128u
-
-// Its content is changing, to be read once it's done.
-#define RUIN_ACCESS_STATE_BUSY 256u
-
-// A password field.
-#define RUIN_ACCESS_STATE_PROTECTED 512u
-
-// It's on the page, but outside its scroll containers' view or the page's.
-#define RUIN_ACCESS_STATE_OFFSCREEN 1024u
-
-// The node takes `RUIN_ACCESS_ACTION_FOCUS`.
-#define RUIN_ACCESS_CAN_FOCUS 1u
-
-// The node takes `RUIN_ACCESS_ACTION_CLICK`.
-#define RUIN_ACCESS_CAN_CLICK 2u
-
-// The node takes `RUIN_ACCESS_ACTION_SET_VALUE`.
-#define RUIN_ACCESS_CAN_SET_VALUE 4u
-
-// The node takes `RUIN_ACCESS_ACTION_INCREMENT`.
-#define RUIN_ACCESS_CAN_INCREMENT 8u
-
-// The node takes `RUIN_ACCESS_ACTION_DECREMENT`.
-#define RUIN_ACCESS_CAN_DECREMENT 16u
-
-// The node takes `RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW`.
-#define RUIN_ACCESS_CAN_SCROLL_INTO_VIEW 32u
-
-// The node takes `RUIN_ACCESS_ACTION_EXPAND`.
-#define RUIN_ACCESS_CAN_EXPAND 64u
-
-// The node takes `RUIN_ACCESS_ACTION_COLLAPSE`.
-#define RUIN_ACCESS_CAN_COLLAPSE 128u
-
-// Moves the user's focus to the node, shown as a keyboard's is.
-#define RUIN_ACCESS_ACTION_FOCUS 0u
-
-// Activates the node as a click does.
-#define RUIN_ACCESS_ACTION_CLICK 1u
-
-// Gives a text field its text, or a slider its number written as text: the action's `value`.
-#define RUIN_ACCESS_ACTION_SET_VALUE 2u
-
-// Moves a slider or a number field a step up.
-#define RUIN_ACCESS_ACTION_INCREMENT 3u
-
-// Moves a slider or a number field a step down.
-#define RUIN_ACCESS_ACTION_DECREMENT 4u
-
-// Scrolls what the node is in to show it.
-#define RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW 5u
-
-// Opens a select.
-#define RUIN_ACCESS_ACTION_EXPAND 6u
-
-// Closes a select.
-#define RUIN_ACCESS_ACTION_COLLAPSE 7u
-
-// One node of the page as assistive technology sees it: an element, or a run of text. Its strings are the
-// document's, as the array it's in is; one with a null `ptr` isn't there.
-typedef struct RuinAccessNode {
-    // The element or text node it is, the same for as long as it's on the page.
-    RuinNode node;
-    // The node it's in: `RUIN_NO_NODE` for the first, the page. With `aria-owns` it isn't always the element's
-    // parent.
-    RuinNode parent;
-    // Where that is in `ruin_document_access_nodes`; 0 for the page too.
-    uint32_t parent_index;
-    // How many nodes are right in it. They come after it in `ruin_document_access_nodes`, in reading order.
-    uint32_t child_count;
-    uint32_t role;
-    // `RUIN_ACCESS_STATE_*` flags.
-    uint32_t states;
-    // What `ruin_document_access_action` can do to it: `RUIN_ACCESS_CAN_*` flags.
-    uint32_t actions;
-    // A heading's level, 1 to 6 as in HTML; 0 for none.
-    uint32_t level;
-    // A checkbox's, a radio button's or a switch's state.
-    uint32_t checked;
-    // A toggle button's.
-    uint32_t pressed;
-    // Whether what it controls is shown: an open select.
-    uint32_t expanded;
-    // An option's, a tab's, a row's.
-    uint32_t selected;
-    // How changes in it are announced. A host that takes `ruin_document_access_announcements` needn't read it.
-    uint32_t live;
-    // Its place in its set, from 1, and the set's size, when not all of the set is on the page; else 0.
-    uint32_t position;
-    uint32_t set_size;
-    // Where it's drawn, in target pixels; all 0 when it isn't drawn.
-    float x;
-    float y;
-    float width;
-    float height;
-    // A slider's, a number field's or a progress bar's number; NaN for a node that has none.
-    double number;
-    // The least and the most it can be; NaN when nothing says.
-    double min;
-    double max;
-    // What a step moves it by; 0 when it moves to any number.
-    double step;
-    // The item a composite widget's focus is on (`aria-activedescendant`), or `RUIN_NO_NODE`.
-    RuinNode active_descendant;
-    // What it's called: its label, its text, its `alt`.
-    RuinStr name;
-    // What else is said about it.
-    RuinStr description;
-    // Its value as text: a text field's, a select's choice, a slider's number. A password's is dots.
-    RuinStr value;
-    // A text field's hint while it's empty.
-    RuinStr placeholder;
-    // What it's called in place of its role's name.
-    RuinStr role_description;
-    // The keys that act on it, as `Control+S`.
-    RuinStr key_shortcuts;
-    // Which of a set is the current one: `page`, `step`, `location`, `date`, `time` or `true`.
-    RuinStr current;
-    // What it opens: `menu`, `listbox`, `tree`, `grid`, `dialog` or `true`.
-    RuinStr has_popup;
-    // `horizontal` or `vertical`.
-    RuinStr orientation;
-} RuinAccessNode;
-
-// What a live region (`aria-live`, `role="status"`, `alert` or `log`) says of a change.
-typedef struct RuinAnnouncement {
-    // The live region.
-    RuinNode node;
-    // `RUIN_LIVE_ASSERTIVE` interrupts what's being said, `RUIN_LIVE_POLITE` waits for it to end.
-    uint32_t live;
-    // The text went, in a region that announces that.
-    bool removed;
-    RuinStr text;
-} RuinAnnouncement;
-
-// How much `ruin_document_access_update` found.
-typedef struct RuinAccessUpdate {
-    // How many nodes the tree has.
-    size_t nodes;
-    // How many are new or differ: all of them the first time.
-    size_t changed;
-    // How many went.
-    size_t removed;
-    // How many announcements the live regions make.
-    size_t announcements;
-    // The node with the user's focus, or `RUIN_NO_NODE`.
-    RuinNode focus;
-    // Whether that's another than the last time.
-    bool focus_moved;
-} RuinAccessUpdate;
-
-// Brings `user`'s (1 to 8) accessibility tree up to date with the page's last `ruin_document_update`, and writes to
-// `out` how much changed since the last call: the first time every node, and no announcements. What changed is there
-// until the next call. When the page didn't change, the tree isn't built again.
-//
-// Safety:
-// `doc` is null or a live document; `out` is null or writable.
-RuinStatus ruin_document_access_update(RuinDocument *doc, uint32_t user, RuinAccessUpdate *out);
-
-// `user`'s whole tree as of their last `ruin_document_access_update`, and how many nodes it has at `count`: the
-// page first, each node after the one it's in, in reading order.
-//
-// Safety:
-// `doc` is null or a live document; `count` is null or writable.
-const RuinAccessNode *ruin_document_access_nodes(RuinDocument *doc, uint32_t user, size_t *count);
-
-// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's
-// in them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
-//
-// Safety:
-// `doc` is null or a live document; `count` is null or writable.
-const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, size_t *count);
-
-// The nodes that `user`'s last `ruin_document_access_update` found gone from the tree, and how many at `count`.
-//
-// Safety:
-// `doc` is null or a live document; `count` is null or writable.
-const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
-
-// What the page's live regions said with `user`'s last `ruin_document_access_update`, in the page's order, and how
-// many announcements at `count`: for the platform's announcement call, or a voice of the engine's own. A platform
-// that follows live regions itself (Windows, given each node's `live`) says them without this.
-//
-// Safety:
-// `doc` is null or a live document; `count` is null or writable.
-const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
-
-// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`
-// bytes at `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input
-// from a user has, which the event log has too: a button clicked this way is acted on as any other. It's
-// `RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.
-//
-// Safety:
-// `doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).
-uint32_t ruin_document_access_action(
-    RuinDocument *doc,
-    uint32_t user,
-    RuinNode node,
-    uint32_t action,
-    const char *value,
-    size_t len);
-
-// Lets go of `user`'s tree: their screen reader is off. The next `ruin_document_access_update` starts afresh, with
-// every node.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
-
-// dialogs -------------------------------------------------------------------------------------------------------------
-//
-// Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does
-// without the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and
-// `RUIN_EVENT_CLOSE` say when.
-
-// Opens dialog `node` over the whole page for `user` (1 to 8), who and every other user can use nothing else until it
-// closes: it matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. Returns whether it opened:
-// not when it was open, or isn't a `dialog`.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_show_modal(RuinDocument *doc, uint32_t user, RuinNode node);
-
-// Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. Returns whether
-// it opened.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
-
-// Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`
-// then says; null leaves what it said. Returns whether it was open.
-//
-// Safety:
-// `doc` is null or a live document; `value` is null or points to as many readable bytes as its length says.
-bool ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, const char *value, size_t value_len);
-
-// What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until
-// the next call on the document.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
-
-// Whether `node` is a dialog that's open and holds the users in it (`:modal`).
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
-
-// Opens what form control `node` has to choose its value from, for `user`: a date input's calendar, a color input's
-// sliders, or a select's list. Returns whether it opened: not when it's disabled or `readonly`, is open, or has none.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_show_picker(RuinDocument *doc, uint32_t user, RuinNode node);
-
-// Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
-// is what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
-
-// Hides popover `node`, and those shown from it. Returns whether it was open.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
-
-// Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's open. Returns whether
-// it's open now.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
-
-// Whether `node` is a popover that's open (`:popover-open`).
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_is_popover_open(RuinDocument *doc, RuinNode node);
-
 // domain --------------------------------------------------------------------------------------------------------------
 //
 // Each user's focus, and focus domains: documents that share it, apart from those that keep their own.
@@ -3321,19 +2719,6 @@ bool ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
 // `name` says which, and `text` carries its detail.
 #define RUIN_EVENT_CUSTOM 19u
-
-// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
-#define RUIN_EVENT_OPENED 20u
-
-// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
-#define RUIN_EVENT_HIDDEN 21u
-
-// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
-// `RUIN_EVENT_CLOSE` follows.
-#define RUIN_EVENT_CANCEL 22u
-
-// A dialog closed: `ruin_document_dialog_return_value` has what with.
-#define RUIN_EVENT_CLOSE 23u
 
 // For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
 #define RUIN_SCENE_PRESS 0u
@@ -3516,7 +2901,7 @@ typedef struct RuinTransitionEvent {
     // Border colors/radii currently report their shared track name, border-color/border-radius.
     const char *property;
     size_t property_len;
-    // RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER, AFTER_MARKER or FIRST_LETTER.
+    // RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
     uint32_t pseudo;
 } RuinTransitionEvent;
 
@@ -3549,27 +2934,6 @@ bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransit
 // The marker of an element's generated after list item.
 #define RUIN_PSEUDO_AFTER_MARKER 5u
 
-// The element's `::first-letter` animates.
-#define RUIN_PSEUDO_FIRST_LETTER 6u
-
-// The `::backdrop` of a modal dialog or popover.
-#define RUIN_PSEUDO_BACKDROP 8u
-
-// A scroll container's `::scroll-marker-group`.
-#define RUIN_PSEUDO_SCROLL_MARKER_GROUP 9u
-
-// The element's `::scroll-marker`.
-#define RUIN_PSEUDO_SCROLL_MARKER 10u
-
-// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
-#define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START 15u
-
-#define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START 16u
-
-#define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END 17u
-
-#define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END 18u
-
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.
 typedef struct RuinAnimationEvent {
@@ -3584,8 +2948,7 @@ typedef struct RuinAnimationEvent {
     const char *name;
     size_t name_len;
     // The generated target: `RUIN_PSEUDO_NONE`, `RUIN_PSEUDO_BEFORE`, `RUIN_PSEUDO_AFTER`,
-    // `RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER`, `RUIN_PSEUDO_AFTER_MARKER` or
-    // `RUIN_PSEUDO_FIRST_LETTER`.
+    // `RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER` or `RUIN_PSEUDO_AFTER_MARKER`.
     uint32_t pseudo;
 } RuinAnimationEvent;
 
@@ -3633,96 +2996,6 @@ size_t ruin_document_animation_event_count(RuinDocument *doc);
 // Safety:
 // `doc` is null or a live document; `out` is null or writable.
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
-
-// forms ---------------------------------------------------------------------------------------------------------------
-//
-// What's wrong with a form that `ruin_document_is_valid` says isn't filled in
-// as it asks, putting it back, and its files. What sending it does is the host's.
-
-// Nothing's wrong with the control's value, or it isn't one that's checked.
-#define RUIN_INVALID_NONE 0u
-
-// It's `required`, and empty, unchecked or not chosen.
-#define RUIN_INVALID_VALUE_MISSING 1u
-
-// It isn't a number, or a date or time as `type` has them.
-#define RUIN_INVALID_BAD_INPUT 2u
-
-// It isn't an e-mail address, or a URL.
-#define RUIN_INVALID_TYPE_MISMATCH 3u
-
-// It doesn't match its `pattern`.
-#define RUIN_INVALID_PATTERN_MISMATCH 4u
-
-// It's shorter than its `minlength`.
-#define RUIN_INVALID_TOO_SHORT 5u
-
-// It's under its `min`.
-#define RUIN_INVALID_RANGE_UNDERFLOW 6u
-
-// It's over its `max`.
-#define RUIN_INVALID_RANGE_OVERFLOW 7u
-
-// It isn't one of its `step`s.
-#define RUIN_INVALID_STEP_MISMATCH 8u
-
-// The host says so, with `ruin_document_set_custom_validity`.
-#define RUIN_INVALID_CUSTOM 9u
-
-// What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.
-//
-// Safety:
-// `doc` is null or a live document.
-uint32_t ruin_document_why_invalid(RuinDocument *doc, RuinNode node);
-
-// Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control
-// that isn't matches `:user-invalid`, and the first takes the focus.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_report_validity(RuinDocument *doc, uint32_t user, RuinNode node);
-
-// Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.
-// Returns whether that's new.
-//
-// Safety:
-// `doc` is null or a live document; `message` points to as many readable bytes as its length says.
-bool ruin_document_set_custom_validity(RuinDocument *doc, RuinNode node, const char *message, size_t len);
-
-// What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the
-// document.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStr ruin_document_custom_validity(RuinDocument *doc, RuinNode node);
-
-// Puts the controls of form `node` back to what the page says, as its `type="reset"` button does. Each that changed is a
-// `RUIN_EVENT_EDITED` of `user`'s in the event log. Returns whether any did.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_reset_form(RuinDocument *doc, uint32_t user, RuinNode node);
-
-// Gives `<input type="file">` `node` the `count` files `user` chose, by the path or name the host has for each: what to
-// call once the host's own file dialog, opened when the input was activated, answers. None empties it. Returns whether
-// they changed.
-//
-// Safety:
-// `doc` is null or a live document; `files` points to `count` readable strings, each readable for its length.
-bool ruin_document_choose_files(RuinDocument *doc, uint32_t user, RuinNode node, const RuinStr *files, size_t count);
-
-// How many files are chosen in `<input type="file">` `node`.
-//
-// Safety:
-// `doc` is null or a live document.
-size_t ruin_document_file_count(RuinDocument *doc, RuinNode node);
-
-// The file at `index` of those chosen in `<input type="file">` `node`, as the host gave it. Empty past the last. Valid
-// until the next call on the document.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStr ruin_document_file(RuinDocument *doc, RuinNode node, size_t index);
 
 // cues ----------------------------------------------------------------------------------------------------------------
 //
@@ -4028,152 +3301,6 @@ RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_
 // `doc` is null or a live document.
 uint32_t ruin_document_player_of(RuinDocument *doc, RuinNode node);
 
-// touch ---------------------------------------------------------------------------------------------------------------
-//
-// Touch game controls: what a page's `touch-control` elements (docs/touch-controls.md) do, for a host that gives the
-// document its touches. Lengths are in target pixels.
-
-// The control is held now. A tick of the phone's motor goes well with it.
-#define RUIN_TOUCH_DOWN 0u
-
-// The control is let go of.
-#define RUIN_TOUCH_UP 1u
-
-// The gamepad's button `button` went down, whichever controls hold it.
-#define RUIN_TOUCH_PAD_DOWN 2u
-
-// The gamepad's button `button` came up.
-#define RUIN_TOUCH_PAD_UP 3u
-
-// A tap on a `gestures` area, at `x`, `y`: the `count`th in a row there, from 1.
-#define RUIN_TOUCH_TAP 4u
-
-// A finger lay still on a `gestures` area for half a second, at `x`, `y`.
-#define RUIN_TOUCH_LONG_PRESS 5u
-
-// A flick across a `gestures` area `toward` an arrow's way, `dx` and `dy` pixels a second.
-#define RUIN_TOUCH_SWIPE 6u
-
-// Two fingers on a `gestures` area, their middle at `x`, `y`, panned by `dx` and `dy`, spread by `scale` and turned by
-// `rotation`.
-#define RUIN_TOUCH_GESTURE 7u
-
-// Something newer than this header knows.
-#define RUIN_TOUCH_OTHER 255u
-
-// What a player's touch controls hold down, as a gamepad has it, from `ruin_document_touch_pad`.
-typedef struct RuinTouchPad {
-    // The buttons held, a bit for each: `1 << index`, by its index on the standard layout (0 is the bottom face button).
-    uint32_t buttons;
-    // The left stick, from -1 to 1, right and down positive.
-    float left_x;
-    float left_y;
-    // The right stick.
-    float right_x;
-    float right_y;
-} RuinTouchPad;
-
-// Something a finger did on a touch control, from `ruin_document_take_touch_event`. What its kind doesn't say is zero.
-typedef struct RuinTouchEvent {
-    // The control: the element with the `touch-control`.
-    RuinNode node;
-    // The player whose control it is, from 1.
-    uint32_t user;
-    // What happened: `RUIN_TOUCH_*`.
-    uint32_t kind;
-    // Where, on the page.
-    float x;
-    float y;
-    // How far a gesture panned, or how fast a swipe went.
-    float dx;
-    float dy;
-    // A gesture's scale, as a factor, and its turn, in degrees clockwise.
-    float scale;
-    float rotation;
-    // The gamepad's button, by its index on the standard layout.
-    uint32_t button;
-    // How many taps in a row this makes.
-    uint32_t count;
-    // The way of a swipe, a `RUIN_NAV_*` arrow.
-    uint32_t toward;
-    // Zero.
-    uint32_t reserved;
-} RuinTouchEvent;
-
-RUIN_STATIC_ASSERT(sizeof(RuinTouchEvent) == 56, RuinTouchEvent_is_56_bytes);
-
-// Where a player put a touch control, from where its page has it: see `ruin_document_set_touch_editing`.
-typedef struct RuinTouchPlace {
-    // The control. Save the place by its `id`, which outlives this run.
-    RuinNode node;
-    // How far it's moved right and down.
-    float x;
-    float y;
-    // How large it is, over the page's size.
-    float scale;
-    // Zero.
-    uint32_t reserved;
-} RuinTouchPlace;
-
-RUIN_STATIC_ASSERT(sizeof(RuinTouchPlace) == 24, RuinTouchPlace_is_24_bytes);
-
-// What the touch controls of `user` (1 to 8) hold down now, into `out`, for the game to read each frame as it does a
-// gamepad. False when `user` isn't one.
-//
-// Safety:
-// `doc` is null or a live document, and `out` null or writable.
-bool ruin_document_touch_pad(RuinDocument *doc, uint32_t user, RuinTouchPad *out);
-
-// How far the fingers of `user` (1 to 8) moved on their `look` controls since this was last asked, into `dx` and `dy`:
-// what a camera turns by. False when `user` isn't one.
-//
-// Safety:
-// `doc` is null or a live document, and `dx` and `dy` null or writable.
-bool ruin_document_take_look(RuinDocument *doc, uint32_t user, float *dx, float *dy);
-
-// Takes the oldest thing a finger did on the touch controls into `out`: false when none is left. They're kept across
-// updates until taken; past 256, the oldest go.
-//
-// Safety:
-// `doc` is null or a live document, and `out` null or writable.
-bool ruin_document_take_touch_event(RuinDocument *doc, RuinTouchEvent *out);
-
-// Whether a finger pressed a touch control since this was last asked: a button, a d-pad's direction, or a stick far
-// enough up to lock. For the phone's motor to tick then.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_take_touch_tick(RuinDocument *doc);
-
-// Whether the players left the touch controls for a gamepad or the keyboard, by the input the page got or what the
-// host said (ruin_document_set_playing_with): the page's root matches `:state(touch-away)`, and `ruin:touch` doesn't
-// show the controls, until a finger touches the page again.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_touch_away(RuinDocument *doc);
-
-// Lets the players move and resize the touch controls that have an `id`, or stops it: while it's on, a finger drags a
-// control, a second one resizes it, and none of them plays.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
-
-// The `index`th control the players moved or resized, into `out`: false past the last. For the game to save, a set for
-// each shape of screen it plays on.
-//
-// Safety:
-// `doc` is null or a live document, and `out` null or writable.
-bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
-
-// Puts touch control `node` `x` and `y` from where its page has it, `scale` times as large: what was saved. 0, 0 and 1
-// put it back. Fails with RUIN_ERROR_RANGE for a control with no `id`.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
-
 // text ----------------------------------------------------------------------------------------------------------------
 //
 // Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
@@ -4269,88 +3396,6 @@ RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, siz
 // Safety:
 // `doc` is null or a live document.
 RuinStr ruin_document_cursor(RuinDocument *doc);
-
-// marks ---------------------------------------------------------------------------------------------------------------
-//
-// Parts of the page's text: found, highlighted and marked for the page's rules to style, and followed to from a
-// link's fragment.
-
-// A stretch of a document's text, from one place to another after it, as a DOM `Range` is: byte `start_at` of the
-// text of `start` (a text node, or an element for all the text in it) to byte `end_at` of that of `end`. It's of the
-// text as the document has it, before white space collapses or `text-transform` applies.
-typedef struct RuinTextRange {
-    RuinNode start;
-    size_t start_at;
-    RuinNode end;
-    size_t end_at;
-} RuinTextRange;
-
-// What a spelling checker found: `::spelling-error`, a wavy red underline unless the page says otherwise.
-#define RUIN_MARK_MISSPELLED 0u
-
-// What a grammar checker found: `::grammar-error`, a wavy green underline unless the page says otherwise.
-#define RUIN_MARK_UNGRAMMATICAL 1u
-
-// What a link leads to: `::target-text`. `ruin_document_follow_fragment` sets it too.
-#define RUIN_MARK_TARGET 2u
-
-// Finds `text` on the page as last updated, in order, for `ruin_document_highlight` to show: in any case, its white
-// space matching any, across inline elements but not from one block to the next. Text that isn't laid out, is hidden
-// or is generated isn't found. Writes up to `cap` of them to `out`, and how many there are to `count`: ask with a
-// null `out` first to know, or again with more room.
-//
-// Safety:
-// `doc` is null or a live document; `text` points to `len` readable bytes; `out` is null or has room for `cap`;
-// `count` is null or writable.
-RuinStatus ruin_document_find_text(
-    RuinDocument *doc,
-    const char *text,
-    size_t len,
-    RuinTextRange *out,
-    size_t cap,
-    size_t *count);
-
-// Highlights `ranges` (`count` of them) of the page's text as its rules for `::highlight(name)` say, in place of what
-// was highlighted under that name; null with 0 takes the highlight away. One of a higher `priority` is drawn over
-// those of a lower where they overlap, and of two alike the one first set later: 0 will do. Nothing is laid out
-// again. Returns whether it changed.
-//
-// Safety:
-// `doc` is null or a live document; `name` points to `name_len` readable bytes; `ranges` is null or points to `count`
-// readable ranges.
-bool ruin_document_highlight(
-    RuinDocument *doc,
-    const char *name,
-    size_t name_len,
-    int32_t priority,
-    const RuinTextRange *ranges,
-    size_t count);
-
-// Marks `ranges` (`count` of them) of the page's text as what a spelling or grammar checker found or a link leads to
-// (`mark`: `RUIN_MARK_MISSPELLED` and the rest), in place of what was marked so; null with 0 takes the marks away.
-// Returns whether it changed.
-//
-// Safety:
-// `doc` is null or a live document; `ranges` is null or points to `count` readable ranges.
-bool ruin_document_mark_text(RuinDocument *doc, uint32_t mark, const RuinTextRange *ranges, size_t count);
-
-// Goes where a link's `fragment` leads (what's after the address's `#`), once the page is updated: makes the element
-// it names the page's `:target`, or marks the text it quotes (`:~:text=start,end`) for `::target-text`, and scrolls
-// the containers it's in to show it. Writes where that is to `out`, in target pixels, for a host that scrolls the page
-// to show it too. Returns false when it leads nowhere: a host goes to the top of the page for an empty one, or `top`.
-// The target and marks of a fragment followed before are gone either way.
-//
-// Safety:
-// `doc` is null or a live document; `fragment` points to `len` readable bytes; `out` is null or writable.
-bool ruin_document_follow_fragment(RuinDocument *doc, const char *fragment, size_t len, RuinRect *out);
-
-// Scrolls the containers `range` is in to show its first line, such as the next of what `ruin_document_find_text`
-// found. Writes where that is to `out`, in target pixels, for a host that scrolls the page to show it too. Returns
-// false when it isn't drawn, or `range` is null.
-//
-// Safety:
-// `doc` is null or a live document; `range` is null or readable; `out` is null or writable.
-bool ruin_document_scroll_text_into_view(RuinDocument *doc, const RuinTextRange *range, RuinRect *out);
 
 // window --------------------------------------------------------------------------------------------------------------
 //
@@ -6462,45 +5507,13 @@ RuinStatus ruin_control_track_at(
 // `track` is null or readable, and `out` is null or writable for three numbers.
 RuinStatus ruin_control_track_point(const RuinControlTrack *track, RuinTrackPoint at, double *out);
 
-// view_transition -----------------------------------------------------------------------------------------------------
-//
-// View transitions: one page becoming another.
-
-// Shows what the host changes in the page next as a view transition: call it, change the page (put another screen in it,
-// sort a list, set a class), and update as ever. The page as it's drawn now fades into the page as the update has it, and
-// elements with a `view-transition-name` travel to where the one with their name is then. The page's rules for
-// `::view-transition-group()` and the rest say how. `types` are names with spaces between them for
-// `:active-view-transition-type()` to tell one kind of change from another (`"back"`), or empty.
-//
-// The page is what it has become from the next update on: input goes to it as it is, and nothing waits for the transition's
-// end. One started while another runs goes on from what's drawn then. Returns `false`, with nothing started, before the
-// first update: there's nothing to go from.
-//
-// Safety:
-// `doc` is null or a live document; `types` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
-bool ruin_document_start_view_transition(RuinDocument *doc, const char *types, size_t len);
-
-// Ends the view transition that's starting or running: the page is drawn as it is from the next update on. Returns
-// whether there was one.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_skip_view_transition(RuinDocument *doc);
-
-// Whether a view transition is starting or running.
-//
-// Safety:
-// `doc` is null or a live document.
-bool ruin_document_in_view_transition(RuinDocument *doc);
-
 // views3d -------------------------------------------------------------------------------------------------------------
 //
 // 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,
 // sectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
 // camera with `ruin_view3d_set_camera`, then record a frame's shapes between `ruin_view3d_begin` and
 // `ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the
-// last repaints nothing. What doesn't change from frame to frame is kept as a model instead (`ruin_model3d_begin`),
-// and terrain is a mesh (`ruin_mesh3d_new`) or voxels (`ruin_voxels_new`).
+// last repaints nothing.
 
 // A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
 #define RUIN_LENGTH3D_PX 0u
@@ -6721,15 +5734,6 @@ RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d r
 // `doc` is null or live.
 RuinStatus ruin_view3d_hidden_lines(RuinDocument *doc, float share);
 
-// Draws the lines added after it no thinner than `px` pixels, however far off they are: a width in scene units
-// (`RUIN_LENGTH3D_WORLD`) shrinks with distance down to that, so a road is as wide as its lanes from near by and still
-// a line from high above. It starts at 0 each frame. A width that isn't finite, or is under 0, returns
-// `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `doc` is null or live.
-RuinStatus ruin_view3d_least_width(RuinDocument *doc, float px);
-
 // Adds the `len` bytes of UTF-8 `text` (`RUIN_NUL` up to its NUL) at `at`, set in the
 // view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,
 // the first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in
@@ -6798,30 +5802,6 @@ RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 // `doc` is null or live; `out_pick` is null or writable.
 RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, uint64_t *out_pick);
 
-// Writes to `out_from` and `out_way` the ray of 3D view `node` under point (`x`, `y`) (in target pixels, as input is):
-// the camera's eye, and the way from it through the point, a unit long, both in the scene's units. It's what a pointer
-// is over where there's no shape to pick: where on the ground a click lands (`ruin_voxels_hit`), or where a drag
-// crosses a plane. A node that isn't a 3D view, or isn't laid out yet, returns `RUIN_ERROR_STATE`.
-//
-// Safety:
-// `doc` is null or live; `out_from` and `out_way` are null or writable.
-RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
-
-// Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to
-// what the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost memory
-// and time. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
-//
-// Safety:
-// `doc` is null or live.
-RuinStatus ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
-
-// Draws the document's 3D views with `samples` samples a pixel, as `ruin_view3d_set_samples` takes them, unless a view
-// says otherwise. It starts at 1.
-//
-// Safety:
-// `doc` is null or live.
-RuinStatus ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
-
 // Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor
 // (`anchor_x`, `anchor_y`, shares of its border box: 0.5, 1 is the middle of its bottom edge) is where the point
 // is seen. The label should be an absolutely positioned child of the view; a point behind the camera puts it
@@ -6836,20 +5816,6 @@ RuinStatus ruin_view3d_pin(
     RuinVec3 point,
     float anchor_x,
     float anchor_y);
-
-// Has pinned label `label` make room for the others pinned in its view, as the names on a map do: it's
-// `:state(crowded)` while its box, with `room` CSS pixels more on every side, is over that of a label with a higher
-// `rank` that's shown, and the page's CSS says what that does (`opacity: 0`, say). Labels without a rank take no part.
-//
-// Safety:
-// `doc` is null or live.
-RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
-
-// Takes `label`'s rank away (`ruin_view3d_rank_pin`): it's shown whatever is under it.
-//
-// Safety:
-// `doc` is null or live.
-RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
 
 // Unpins `label`, putting it back where it's laid out.
 //
@@ -6872,8 +5838,6 @@ RuinStatus ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
 //
 // Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
 // the scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.
-//
-// Meshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.
 
 // A group: nothing of its own, a place and a look for what it holds.
 #define RUIN_SHAPE3D_GROUP 0u
@@ -6968,29 +5932,6 @@ typedef struct RuinTransform3d {
     float rotate[4];
     RuinVec3 scale;
 } RuinTransform3d;
-
-// Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its
-// camera where the file's `<camera>` is, if it has one:
-//
-//     <scene>
-//       <camera eye="0 0 6" />
-//       <text name="score" at="0 1 0" size="0.6" fill="white">3 : 1</text>
-//       <arc name="clock" center="0 0 0" radius="1" from="90" sweep="270" normal="0 0 1" stroke="gold" />
-//     </scene>
-//
-// Its nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under
-// `name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for
-// `RUIN_NUL`.
-RuinStatus ruin_scene_load(
-    RuinDocument *doc,
-    RuinNode view,
-    const char *name,
-    size_t name_len,
-    const char *markup,
-    size_t markup_len);
 
 // Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
 // what's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the
@@ -7138,300 +6079,6 @@ RuinStatus ruin_scene_pin(
 // `doc` is null or live.
 RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
 
-// models3d ------------------------------------------------------------------------------------------------------------
-//
-// Meshes and models: triangles, and drawings kept to draw again. A 3D view records its shapes afresh each frame, which
-// is cheap for a gizmo and dear for a town. A mesh (`ruin_mesh3d_new`) is triangles handed over once, and a model
-// (`ruin_model3d_begin`) is any shapes recorded once, drawn from then on for the cost of a line, wherever it's put, in
-// as many views and documents as want it.
-//
-//     RuinMesh3d *hills = ruin_mesh3d_new(&data);
-//     ruin_model3d_begin(doc, view);              // the ruin_view3d_ shapes go to the model until it's ended
-//     ruin_view3d_style(doc, white);
-//     ruin_view3d_mesh(doc, hills);
-//     RuinModel3d *tile = ruin_model3d_end(doc);
-//     ruin_mesh3d_free(hills);                    // the model keeps what it draws
-//     // Each frame:
-//     ruin_view3d_begin(doc, view);
-//     ruin_view3d_model(doc, tile, where, 1.0f);
-//     ruin_view3d_end(doc, NULL);
-//
-// Neither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what
-// already draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.
-//
-// The scene's axes are right-handed, y up. A left-handed, y-up engine (Unity) gives (x, y, -z) for its points, normals
-// and places, and (-x, -y, z, w) for its quaternions. A left-handed, z-up one (Unreal) gives (y, z, -x) and
-// (-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs
-// no change.
-
-// Triangles, kept to draw. Any thread may use it, and several at once.
-typedef struct RuinMesh3d RuinMesh3d;
-
-// A drawing, kept to draw again. Any thread may use it, and several at once.
-typedef struct RuinModel3d RuinModel3d;
-
-// What a mesh is made of (`ruin_mesh3d_new`), read during the call. `points` holds `point_count` points, and `indices`
-// `index_count` numbers of them, three a triangle. `colors`, one a point (straight-alpha RGBA8, red in the low byte),
-// are blended between them and tinted by the fill it's drawn with; null is white. `normals`, one a point, have it lit
-// by the light; with null it's drawn in its plain colors. `matte` leaves the light's highlight out, as earth, cloth and
-// plaster have none.
-typedef struct RuinMeshData3d {
-    const RuinVec3 *points;
-    size_t point_count;
-    const uint32_t *indices;
-    size_t index_count;
-    const uint32_t *colors;
-    const RuinVec3 *normals;
-    bool matte;
-} RuinMeshData3d;
-
-// What's in a model: the box round it, from `min` to `max` (`min` over `max` when it draws nothing), and how many
-// bytes its geometry takes, in memory and again on a GPU that draws it.
-typedef struct RuinModelInfo3d {
-    RuinVec3 min;
-    RuinVec3 max;
-    uint64_t bytes;
-} RuinModelInfo3d;
-
-// Makes a mesh of the triangles in `data`, copying them. An `index_count` that isn't three a triangle, or an index past
-// the last point, fails with `RUIN_ERROR_RANGE`; a triangle with a point that isn't finite is left out. Free it with
-// `ruin_mesh3d_free`. Null on a failure.
-//
-// Safety:
-// `data` is null or points to a mesh's data whose arrays are readable as it says.
-RuinMesh3d *ruin_mesh3d_new(const RuinMeshData3d *data);
-
-// Frees a mesh. Null does nothing. What draws it goes on drawing it.
-//
-// Safety:
-// `mesh` is null or a mesh from this library that isn't used again.
-void ruin_mesh3d_free(RuinMesh3d *mesh);
-
-// Adds a mesh to what's being recorded, its colors tinted by the style's fill (white leaves them as they are; without
-// a fill it draws nothing) and lit by `ruin_view3d_light` where it has normals. An opaque one hides what's behind it,
-// as a block does. It has no stroke.
-//
-// Safety:
-// `doc` is null or live; `mesh` is null or live.
-RuinStatus ruin_view3d_mesh(RuinDocument *doc, const RuinMesh3d *mesh);
-
-// Starts recording a model: the shapes the `ruin_view3d_` functions add go to it, in the starting style, until
-// `ruin_model3d_end`, and what was being recorded goes on after that where it was. Its text is set in the font of
-// element `node`, which needn't be a 3D view. Models may hold others.
-//
-// Safety:
-// `doc` is null or live.
-RuinStatus ruin_model3d_begin(RuinDocument *doc, RuinNode node);
-
-// Ends the model `ruin_model3d_begin` started, and returns it: free it with `ruin_model3d_free`. Null on a failure,
-// with `RUIN_ERROR_STATE` when none is being recorded.
-//
-// Safety:
-// `doc` is null or live.
-RuinModel3d *ruin_model3d_end(RuinDocument *doc);
-
-// Frees a model. Null does nothing. What draws it goes on drawing it, and its memory goes when nothing does.
-//
-// Safety:
-// `model` is null or a model from this library that isn't used again.
-void ruin_model3d_free(RuinModel3d *model);
-
-// Writes what's in `model` to `out`.
-//
-// Safety:
-// `model` is null or live; `out` is null or writable.
-RuinStatus ruin_model3d_info(const RuinModel3d *model, RuinModelInfo3d *out);
-
-// Adds `model` to what's being recorded, in the colors it was recorded in, placed by `transform` (scaled, turned, then
-// moved) and faded to `opacity`, from 0 to 1. The light stays where it is as the model turns. With the style's pick id
-// it's picked whole; with 0, its shapes are picked by the ids they were recorded with. A scale that mirrors leaves it
-// unmirrored, and one of 0 on an axis flattens it. A transform or an opacity that isn't finite returns
-// `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `doc` is null or live; `model` is null or live.
-RuinStatus ruin_view3d_model(RuinDocument *doc, const RuinModel3d *model, RuinTransform3d transform, float opacity);
-
-// Adds a node that draws `mesh` to 3D view `view`'s scene, as `ruin_scene_add` adds a shape: its material's `fill`
-// tints it, and the scene's light lights it.
-//
-// Safety:
-// `doc` is null or live; `mesh` is null or live; `out_node` is null or writable.
-RuinStatus ruin_scene_add_mesh(
-    RuinDocument *doc,
-    RuinNode view,
-    uint64_t parent,
-    const RuinMesh3d *mesh,
-    uint64_t *out_node);
-
-// Adds a node that draws `model` to 3D view `view`'s scene, as `ruin_scene_add` adds a shape. It's in its own colors
-// and light, `opacity` fades it, and it's picked whole, as its node.
-//
-// Safety:
-// `doc` is null or live; `model` is null or live; `out_node` is null or writable.
-RuinStatus ruin_scene_add_model(
-    RuinDocument *doc,
-    RuinNode view,
-    uint64_t parent,
-    const RuinModel3d *model,
-    uint64_t *out_node);
-
-// Makes node `node` of 3D view `view`'s scene draw `mesh`, as `ruin_scene_set_shape` gives it a shape: terrain made again.
-//
-// Safety:
-// `doc` is null or live; `mesh` is null or live.
-RuinStatus ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
-
-// Makes node `node` of 3D view `view`'s scene draw `model`, as `ruin_scene_set_shape` gives it a shape: another level of detail, or voxels that were dug.
-//
-// Safety:
-// `doc` is null or live; `model` is null or live.
-RuinStatus ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
-
-// voxels3d ------------------------------------------------------------------------------------------------------------
-//
-// Voxel terrain: ground with caves and overhangs that can be dug into and built on. A `RuinVoxels` is a box of cells
-// with, at each of their corners, how deep inside the solid that point is (over 0 inside, under 0 in the air) and what
-// color it is there. Ruin finds the surface between them by marching cubes, smooth however coarse the cells are, and
-// keeps it in chunks, so an edit makes and sends only the part it touched.
-//
-//     RuinVoxelBox3d all = {{0, 0, 0}, {97, 33, 97}};          // a corner more than cells each way
-//     RuinVoxels *ground = ruin_voxels_new(&grid);             // 96 by 32 by 96 cells
-//     ruin_voxels_write(ground, all, depths, colors, 97 * 33 * 97); // x fastest, then y, then z
-//     // Each frame, between ruin_view3d_begin and _end:
-//     ruin_view3d_voxels(doc, ground, where, 1.0f);
-//     // A click digs where it lands:
-//     ruin_view3d_ray(doc, view, x, y, &eye, &way);
-//     ruin_voxels_hit(ground, eye, way, &hit);
-//     if (hit.hit) ruin_voxels_dig(ground, hit.at, 4.0f);
-//
-// Voxels aren't a document's: any thread may work on them, one at a time, and any document's views draw them.
-
-// Terrain made of voxels.
-typedef struct RuinVoxels RuinVoxels;
-
-// The cells a `RuinVoxels` has (`ruin_voxels_new`): `cells` across (x), high (y) and deep (z), each `cell` scene units
-// wide, the least corner of them all at `origin`. With `walls`, it's closed where its box cuts through the solid, as a
-// block of ground shows its layers; without, it's open there, for boxes set side by side, which meet with no gap where
-// they hold the same.
-typedef struct RuinVoxelGrid3d {
-    uint32_t cells[3];
-    float cell;
-    RuinVec3 origin;
-    bool walls;
-} RuinVoxelGrid3d;
-
-// Some of a `RuinVoxels`' corners: `size` of them along x, y and z from corner `first`. There's a corner more along each
-// axis than there are cells.
-typedef struct RuinVoxelBox3d {
-    uint32_t first[3];
-    uint32_t size[3];
-} RuinVoxelBox3d;
-
-// Where a ray meets voxels (`ruin_voxels_hit`): whether it does, and then the point, the way the surface faces there, a
-// unit long, and how far along the ray it is, in lengths of its direction.
-typedef struct RuinVoxelHit3d {
-    bool hit;
-    RuinVec3 at;
-    RuinVec3 normal;
-    float far;
-} RuinVoxelHit3d;
-
-// Makes voxels with the cells `grid` says, all air. No cells along an axis, a cell that isn't wider than 0, an origin
-// that isn't finite, or more than 2^28 corners fail with `RUIN_ERROR_RANGE`. Each corner takes 8 bytes. Free them with
-// `ruin_voxels_free`. Null on a failure.
-//
-// Safety:
-// `grid` is null or points to a readable struct.
-RuinVoxels *ruin_voxels_new(const RuinVoxelGrid3d *grid);
-
-// Frees voxels. Null does nothing. A view goes on drawing them as they were.
-//
-// Safety:
-// `voxels` is null or voxels from this library that aren't used again.
-void ruin_voxels_free(RuinVoxels *voxels);
-
-// Sets the corners in `corners`: `depths` has how deep inside the solid each is, in scene units, over 0 inside and under
-// 0 in the air, and `colors` its color there (RGBA8, red in the low byte; it's drawn opaque), or is null to leave them
-// as they are. Both are in order along x first, then y, then z. The depths needn't be exact: what counts is where they
-// pass 0, and that they change evenly there, so give what's just outside the surface one too. Only the chunks round the
-// corners that changed are made again. Corners there aren't, or a `count` that isn't how many `corners` has, return
-// `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `voxels` is null or live; `depths` holds `count` numbers, and `colors` is null or holds as many.
-RuinStatus ruin_voxels_write(
-    RuinVoxels *voxels,
-    RuinVoxelBox3d corners,
-    const float *depths,
-    const uint32_t *colors,
-    size_t count);
-
-// Reads the corners in `corners` into `out_depths` and `out_colors`, in the order `ruin_voxels_write` takes them: to
-// save them, or to change them and write them back. Either may be null. Corners there aren't, or a `count` that isn't how
-// many `corners` has, return `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `voxels` is null or live; `out_depths` and `out_colors` are null or have room for `count` numbers.
-RuinStatus ruin_voxels_read(
-    RuinVoxels *voxels,
-    RuinVoxelBox3d corners,
-    float *out_depths,
-    uint32_t *out_colors,
-    size_t count);
-
-// Takes the ball `radius` round `center` away. A ball that isn't finite, or has no size, returns `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `voxels` is null or live.
-RuinStatus ruin_voxels_dig(RuinVoxels *voxels, RuinVec3 center, float radius);
-
-// Adds the ball `radius` round `center`, in `color` (RGBA8, red in the low byte). What's solid already keeps its color.
-// A ball that isn't finite, or has no size, returns `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `voxels` is null or live.
-RuinStatus ruin_voxels_build(RuinVoxels *voxels, RuinVec3 center, float radius, uint32_t color);
-
-// Wears down the bumps in the ball `radius` round `center` by `share`, held to 0 to 1, the most in its middle. A ball
-// that isn't finite, or has no size, or a share that isn't a number, returns `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `voxels` is null or live.
-RuinStatus ruin_voxels_smooth(RuinVoxels *voxels, RuinVec3 center, float radius, float share);
-
-// Writes to `out_depth` how deep inside the solid `point` is, blended between the corners round it (under 0 in the air),
-// and to `out_color` the color of the nearest solid one: for what mustn't walk into a wall. A point outside the cells
-// returns `RUIN_ERROR_RANGE`.
-//
-// Safety:
-// `voxels` is null or live; `out_depth` and `out_color` are null or writable.
-RuinStatus ruin_voxels_at(RuinVoxels *voxels, RuinVec3 point, float *out_depth, uint32_t *out_color);
-
-// Writes to `out` where a ray from `from` toward `way` first meets the surface or the walls: what a click is on
-// (`ruin_view3d_ray` gives its ray), how high the ground is under something, what a shot hits. The ray is in the
-// voxels' own space: when they're drawn moved, turned or scaled, it's to be taken back through that first.
-//
-// Safety:
-// `voxels` is null or live; `out` is null or writable.
-RuinStatus ruin_voxels_hit(RuinVoxels *voxels, RuinVec3 from, RuinVec3 way, RuinVoxelHit3d *out);
-
-// Adds `voxels` as they are now to what's being recorded, in their own colors, placed and faded as `ruin_view3d_model`
-// does a model and picked by the style's pick id. They're lit by `ruin_view3d_light`: keep it still, as a new one makes
-// every chunk again.
-//
-// Safety:
-// `doc` and `voxels` are null or live.
-RuinStatus ruin_view3d_voxels(RuinDocument *doc, RuinVoxels *voxels, RuinTransform3d transform, float opacity);
-
-// `voxels` as a model, lit by the light views start with: for a scene (`ruin_scene_add_model`), or for another thread to
-// draw. It stays as they are now when they change; ask again after, and only the chunks that changed are made again.
-// Free it with `ruin_model3d_free`. Null on a failure.
-//
-// Safety:
-// `voxels` is null or live.
-RuinModel3d *ruin_voxels_model(RuinVoxels *voxels);
-
 // render --------------------------------------------------------------------------------------------------------------
 //
 // The render core: a document's draw data, for a backend to upload and draw (see `records` for
@@ -7495,8 +6142,7 @@ typedef struct RuinTextureWrite {
     uint32_t level;
     // Padding: 0.
     uint32_t reserved;
-    // The texels, or the blocks, in rows from the top, tightly packed: `len` bytes. Null, and `len` 0, for a 3D view
-    // the backend draws itself (`ruin_core_passes3d`).
+    // The texels, or the blocks, in rows from the top, tightly packed: `len` bytes.
     const uint8_t *pixels;
     size_t len;
 } RuinTextureWrite;
@@ -7968,52 +6614,6 @@ RuinStatus ruin_core_forget_glyphs(RuinCore *core);
 // `core` is null or a live core.
 uint64_t ruin_core_uploaded(RuinCore *core);
 
-// lights --------------------------------------------------------------------------------------------------------------
-//
-// ## Colors brighter than white
-//
-// A core draws them clipped to white, or, asked to, keeps them for a float target
-// (HDR and glow (https://github.com/Azazel-Labs/Ruin/blob/main/docs/hdr.md)).
-
-// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
-// past 1 along its curve.
-typedef struct RuinLight {
-    float r;
-    float g;
-    float b;
-    float a;
-} RuinLight;
-
-RUIN_STATIC_ASSERT(sizeof(RuinLight) == 16, RuinLight_is_16_bytes);
-
-// Keeps colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, for a float target, rather than clip them
-// to it, which it does at first. The page is then drawn with the HDR shaders
-// (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and
-// `ruin_core_lights` in a texture at `RUIN_BINDING_LIGHTS`. What the target holds is
-// for the host to bloom, tone map and show. The next `ruin_core_update` builds the frame again. It doesn't change what
-// `@media (dynamic-range: high)` answers: `ruin_document_set_high_dynamic_range` does.
-//
-// Safety:
-// `core` is null or a live core.
-RuinStatus ruin_core_keep_light(RuinCore *core, bool on);
-
-// Whether anything drawn is brighter than white, so there's something to bloom: only a core that keeps light says so
-// (`ruin_core_keep_light`). A host's own canvases and textures may be all the same.
-//
-// Safety:
-// `core` is null or a live core.
-bool ruin_core_has_light(RuinCore *core);
-
-// The colors brighter than white, their count at `count`, and at `changed` the first that changed since
-// `ruin_core_clear_writes`: copy it and those after it to the texture at
-// `RUIN_BINDING_LIGHTS`, color `i` to texel (`i % 256`, `i / 256`); it's `count` when none did.
-// There are at most 65536, so a texture 256 texels square holds all there can be. One that's replaced for a bigger is
-// written whole. They're valid until the core changes, or it's cleared.
-//
-// Safety:
-// `core` is null or a live core; `count` and `changed` are null or writable.
-const RuinLight *ruin_core_lights(RuinCore *core, size_t *count, size_t *changed);
-
 // frames --------------------------------------------------------------------------------------------------------------
 //
 // Owned frame handoff: record on the document owner, apply on the render owner. Recycle frame handles after
@@ -8085,177 +6685,6 @@ RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *reco
 // core is null or live and exclusive; frame is null or live and not mutated/freed during this call.
 RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 
-// passes3d ------------------------------------------------------------------------------------------------------------
-//
-// ## 3D views on the backend's GPU
-//
-// A 3D view is a picture with a texture of its own, and to begin with the core draws it on the CPU:
-// `ruin_core_texture_writes` has its pixels, all of them whenever the view
-// changes or its camera moves. A backend that draws views itself gets their geometry instead: buffers that change only
-// where a shape did, and a list of draws, so a camera that moves costs a few hundred bytes. It's what the wgpu renderer
-// does, and the pictures are the same.
-//
-// Ask for it once with `ruin_core_set_draws_3d`. Then after each `ruin_core_update` (`_apply_frame`, `_set_view`):
-//
-// 1. `ruin_core_passes3d`, before `ruin_core_texture_writes`: the views to draw again.
-// 2. Let go of the buffers `ruin_core_buffer_drops3d` names, once the GPU is done with them.
-// 3. Copy `ruin_core_buffer_writes3d`, in order, making a buffer of `size` bytes the first time its id comes.
-// 4. Put `ruin_core_uniforms3d` where the shader reads them: a constant buffer each, or all in one.
-// 5. For each texture write with no pixels, make its texture (or keep the one it has) as something to draw into, and
-//    draw the pass whose `texture` is its id, before the page: into a color target (RGBA8 unorm) and a depth target (32-bit float) of
-//    the pass' size and samples, cleared to transparent and to 0, its `RuinCall3d`s in order, resolved into the texture.
-// 6. `ruin_core_clear_writes`, as always, which clears these too.
-//
-// The shader is `ruin_view3d_shader_wgsl` or `ruin_view3d_shader_hlsl`, whole: uniforms at group 0 binding 0 (register
-// b0), `RUIN_UNIFORMS3D_FLOATS` floats, and no textures. Its positions have +y up, as Direct3D, Metal and wgpu want. The
-// pipelines draw triangles from 32-bit indices:
-//
-// | Pipeline | Stages | Buffer 0, a vertex | Buffer 1, an instance | Depth test | Culls |
-// | --- | --- | --- | --- | --- | --- |
-// | `RUIN_PIPELINE3D_BLOCK` | `vs_block`, `fs_lit` | 24 bytes: float3 at 0 and 1 | 96 bytes: float4 at 2 to 7 | greater, writes | nothing |
-// | `RUIN_PIPELINE3D_ROUND` | `vs_round`, `fs_lit` | 16 bytes: float4 at 0 | 64 bytes: float4 at 1 to 4 | greater, writes | back faces |
-// | `RUIN_PIPELINE3D_MESH` | `vs_mesh`, `fs_lit` | 24 bytes: float3 at 0, unorm8x4 at 1, snorm8x4 at 2 and 3 | none | greater, writes | nothing |
-// | `RUIN_PIPELINE3D_FLAT` | `vs_flat`, `fs_flat` | 160 bytes: float4 at 0 to 8, uint4 at 9 | none | greater, doesn't write | nothing |
-// | `RUIN_PIPELINE3D_HIDDEN` | `vs_hidden`, `fs_flat` | as flat's | none | less, doesn't write | nothing |
-//
-// The first three replace what's drawn. `RUIN_PIPELINE3D_FADED_BLOCK`, `_FADED_ROUND` and `_FADED_MESH` are the same, blended
-// over it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise
-// seen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.
-//
-// An engine that binds no vertex buffers, or no constant buffers of its own, wraps the HLSL: with `RUIN_OWN_UNIFORMS` defined
-// its uniforms are a variable, `cam`, for a wrapper's entry points to set, and its entry points are functions to call with
-// what a wrapper read. The Unity package's `RuinView3D.shader` is made so.
-
-// The floats of a call's uniforms (`ruin_core_uniforms3d`).
-#define RUIN_UNIFORMS3D_FLOATS 40u
-
-// How a `RuinCall3d` draws: blocks, instances of a cube.
-#define RUIN_PIPELINE3D_BLOCK 0u
-
-// Spheres and capsules, instances of a capsule.
-#define RUIN_PIPELINE3D_ROUND 1u
-
-// Triangles, lit at their vertices' normals.
-#define RUIN_PIPELINE3D_MESH 2u
-
-// A faded model's blocks, over what's drawn.
-#define RUIN_PIPELINE3D_FADED_BLOCK 3u
-
-// A faded model's spheres and capsules.
-#define RUIN_PIPELINE3D_FADED_ROUND 4u
-
-// A faded model's triangles.
-#define RUIN_PIPELINE3D_FADED_MESH 5u
-
-// Fills, lines and text.
-#define RUIN_PIPELINE3D_FLAT 6u
-
-// Lines where solids hide them.
-#define RUIN_PIPELINE3D_HIDDEN 7u
-
-// A 3D view to draw (`ruin_core_passes3d`).
-typedef struct RuinPass3d {
-    // The view's own key, the same from frame to frame.
-    uint64_t key;
-    // The texture to draw into: `RuinTextureWrite::id`.
-    uint32_t texture;
-    // The texture's size.
-    uint32_t width;
-    uint32_t height;
-    // The samples a pixel asked for, 1 to 8: draw with the most the GPU has at or under it.
-    uint32_t samples;
-    // Which of `ruin_core_calls3d` draw it.
-    uint32_t first_call;
-    uint32_t call_count;
-} RuinPass3d;
-
-// A draw of a `RuinPass3d`: `index_count` indices from `first_index` on, for each of `instance_count` instances.
-typedef struct RuinCall3d {
-    // Where in `vertex_buffer` the vertices start, in bytes: what an index of 0 names.
-    uint64_t vertex_offset;
-    // Where in `instance_buffer` the instances start, in bytes.
-    uint64_t instance_offset;
-    // `RUIN_PIPELINE3D_*`.
-    uint32_t pipeline;
-    // Which of `ruin_core_uniforms3d` it's drawn with.
-    uint32_t uniforms;
-    // The buffer bound as vertex buffer 0, by its id.
-    uint32_t vertex_buffer;
-    // The buffer bound as vertex buffer 1, or 0 for none.
-    uint32_t instance_buffer;
-    uint32_t instance_count;
-    // The buffer of its 32-bit indices.
-    uint32_t index_buffer;
-    uint32_t first_index;
-    uint32_t index_count;
-} RuinCall3d;
-
-// Bytes to copy into a buffer of a 3D view's (`ruin_core_buffer_writes3d`).
-typedef struct RuinBufferWrite3d {
-    // The size to make the buffer, in bytes, always the same for one.
-    uint64_t size;
-    // Where the bytes go in it: a multiple of 4.
-    uint64_t offset;
-    // The bytes, `len` of them: a multiple of 4.
-    const uint8_t *data;
-    size_t len;
-    // The buffer's id, never 0 nor used again for another.
-    uint32_t buffer;
-    // 1 for a buffer of indices, 0 for vertices and instances.
-    uint32_t index;
-} RuinBufferWrite3d;
-
-RUIN_STATIC_ASSERT(sizeof(RuinPass3d) == 32, RuinPass3d_is_32_bytes);
-RUIN_STATIC_ASSERT(sizeof(RuinCall3d) == 48, RuinCall3d_is_48_bytes);
-
-// Says whether the backend draws 3D views itself, which it doesn't to begin with. Turning it on or off writes every
-// buffer again under new ids: what the backend had is to be let go of.
-//
-// Safety:
-// `core` is null or a live core.
-RuinStatus ruin_core_set_draws_3d(RuinCore *core, bool draws);
-
-// The 3D views to draw again, and their count at `count`: none unless `ruin_core_set_draws_3d` said so. It works out
-// what the other functions here give, so call it first, after each change to the core and before
-// `ruin_core_texture_writes`, whose writes for these have no pixels then. Good until the next call that changes the
-// core, or of this function, as the others' are.
-//
-// Safety:
-// `core` is null or a live core; `count` is null or writable.
-const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
-
-// The draws of all the passes `ruin_core_passes3d` gave, and their count at `count`.
-//
-// Safety:
-// `core` is null or a live core; `count` is null or writable.
-const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
-
-// The uniforms those draws name, `RUIN_UNIFORMS3D_FLOATS` floats each, one after another, and the count of floats in all
-// at `count`.
-//
-// Safety:
-// `core` is null or a live core; `count` is null or writable.
-const float *ruin_core_uniforms3d(RuinCore *core, size_t *count);
-
-// The bytes to copy into 3D views' buffers, in order, and how many writes there are at `count`.
-//
-// Safety:
-// `core` is null or a live core; `count` is null or writable.
-const RuinBufferWrite3d *ruin_core_buffer_writes3d(RuinCore *core, size_t *count);
-
-// The ids of the buffers no 3D view draws with any more, and their count at `count`: let go of them once the frames that
-// drew with them are done. One may be an id the backend never made a buffer for.
-//
-// Safety:
-// `core` is null or a live core; `count` is null or writable.
-const uint32_t *ruin_core_buffer_drops3d(RuinCore *core, size_t *count);
-
-// The shader that draws 3D views, in WGSL, whole. Valid for as long as the library is loaded, and NUL-terminated.
-RuinStr ruin_view3d_shader_wgsl(void);
-
-// The same in HLSL (`ruin_view3d.hlsl`), translated from the WGSL, so the two can't drift.
-RuinStr ruin_view3d_shader_hlsl(void);
-
 // shaders -------------------------------------------------------------------------------------------------------------
 //
 // ## Shaders
@@ -8273,18 +6702,11 @@ RuinStr ruin_view3d_shader_hlsl(void);
 //   the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry
 //   point, or flips the viewport.
 //
-// A core that keeps colors past white (`ruin_core_keep_light`) is drawn with shaders of its own, into float targets: the
-// WGSL that ends with `_hdr`, or the HLSL compiled with `RUIN_HDR` defined as 1.
-//
 // Every string here is valid for as long as the library is loaded, and NUL-terminated.
 
 // The paint shader in WGSL, whole: its math and the wgpu renderer's bindings and entry points (`vs`, `fs`), as
 // `records` describes them.
 RuinStr ruin_shader_wgsl(void);
-
-// `ruin_shader_wgsl` for a core that keeps colors past white (`ruin_core_keep_light`),
-// into a float target: with the palette of them at `RUIN_BINDING_LIGHTS`.
-RuinStr ruin_shader_wgsl_hdr(void);
 
 // The paint shader's math in WGSL, without bindings or entry points.
 RuinStr ruin_shader_wgsl_core(void);
@@ -8298,10 +6720,6 @@ RuinStr ruin_shader_hlsl_bindings(void);
 
 // The effect shader in WGSL, whole, for `RUIN_ITEM_EFFECT`.
 RuinStr ruin_fx_shader_wgsl(void);
-
-// `ruin_fx_shader_wgsl` for a core that keeps colors past white
-// (`ruin_core_keep_light`), into a float target.
-RuinStr ruin_fx_shader_wgsl_hdr(void);
 
 // The effect shader's math in WGSL, without its binding or entry points.
 RuinStr ruin_fx_shader_wgsl_core(void);

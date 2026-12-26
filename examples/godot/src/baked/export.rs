@@ -67,7 +67,7 @@ impl IEditorExportPlugin for RuinShaderExport {
         for driver in DRIVERS.into_iter().filter(|driver| runs_on(driver, &has)) {
             let Some(key) = Key::of(driver) else { continue };
             let Some(compiled) = compiled(&key) else { continue };
-            for (shader, compiled) in shader::all().zip(&compiled) {
+            for (shader, compiled) in shader::SHADERS.iter().zip(&compiled) {
                 self.base_mut().add_file(&key.path(PROJECT, shader), compiled, false);
             }
             has_direct3d |= driver == "d3d12";
@@ -106,15 +106,13 @@ impl RuinShaderExport {
 /// The shaders compiled for `key`'s driver: what the project keeps of them, and the rest compiled now, when the editor
 /// runs on that driver.
 fn compiled(key: &Key) -> Option<Vec<PackedByteArray>> {
-    let kept: Vec<Option<PackedByteArray>> = shader::all()
-        .map(|shader| {
-            let path = key.path(PROJECT, shader);
-            let exists = FileAccess::file_exists(&path);
-            exists
-                .then(|| FileAccess::get_file_as_bytes(&path))
-                .filter(|kept| !kept.is_empty())
-        })
-        .collect();
+    let kept = shader::SHADERS.map(|shader| {
+        let path = key.path(PROJECT, &shader);
+        let exists = FileAccess::file_exists(&path);
+        exists
+            .then(|| FileAccess::get_file_as_bytes(&path))
+            .filter(|kept| !kept.is_empty())
+    });
     let server = RenderingServer::singleton();
     let rd = server
         .get_rendering_device()
@@ -125,13 +123,13 @@ fn compiled(key: &Key) -> Option<Vec<PackedByteArray>> {
     // All at once: each takes seconds on Direct3D 12.
     let jobs: Vec<Option<Job>> = kept
         .iter()
-        .zip(shader::all())
+        .zip(&shader::SHADERS)
         .map(|(kept, shader)| rd.as_ref().filter(|_| kept.is_none()).map(|rd| compile(rd, shader)))
         .collect();
     let all: Vec<_> = kept
         .into_iter()
         .zip(jobs)
-        .zip(shader::all())
+        .zip(&shader::SHADERS)
         .map(|((kept, job), shader)| {
             let Some(job) = job else { return kept };
             let compiled = job.wait().try_to::<PackedByteArray>().ok().filter(|c| !c.is_empty())?;

@@ -433,33 +433,6 @@ async function byMouse(p) {
   });
 }
 
-// A long page whose rows are 150px tall, and guessed to be 100px until they're near the view.
-const LONG = `<style>
-  body { margin: 0; font-size: 16px }
-  section { content-visibility: auto; contain-intrinsic-size: 100px }
-  button { display: block; box-sizing: border-box; width: 250px; height: 150px; margin: 0 }
-</style>${Array.from({ length: 80 }, (_, i) => `<section><button id="far${i}">Row ${i}</button></section>`).join("")}`;
-
-async function farDown(p) {
-  await p.check("what's in view stays there as rows above it turn out taller than was guessed", async () => {
-    await p.evaluate(`markup = ${JSON.stringify(LONG)}; syncRuin()`);
-    await p.until("the long page didn't load", secs * 1000, "view.scrollHeight > 8000");
-    // As by the scrollbar.
-    await p.evaluate("view.scrollTop = 4000");
-    await sleep(500);
-    const middle = [100, 300];
-    await p.press(middle);
-    await p.until("no row is there", 5000, "/^activated button#far[0-9]+$/.test(inputStatus)");
-    const row = Number(await p.evaluate("inputStatus.match(/[0-9]+$/)[0]"));
-    for (let up = 1; up <= 8; up++) {
-      await p.wheel(middle, -150);
-      await sleep(400);
-      await p.press(middle);
-      await p.did(`activated button#far${row - up}`, `the page jumped, ${up} rows up from row ${row}`);
-    }
-  });
-}
-
 // A phone's browser puts a tab away: it may take the GPU device, stop the frames, or end the worker, and the network may
 // not be back when the tab is. Whatever it did, a page chosen after draws, and answers a tap.
 async function putAway(p, onGpu = false) {
@@ -578,8 +551,6 @@ try {
     ["a phone", { phone: true }, byFinger],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
     ["a window", { phone: false }, byMouse],
-    ["a window", { phone: false }, farDown],
-    ["a window, with Ruin in the page", { phone: false, query: "&main-thread" }, farDown],
     ["a phone", { phone: true }, putAway],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],
   ]) {

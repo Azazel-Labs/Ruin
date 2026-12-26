@@ -26,8 +26,7 @@ impl Document {
     /// [`Document::hit_test`] as if `skip`, and everything in it, weren't there: what's under an element being
     /// dragged.
     pub(crate) fn hit_test_without(&self, x: f32, y: f32, skip: Option<NodeId>) -> Option<NodeId> {
-        // What's under a modal dialog is out of reach.
-        self.hit(x, y, skip, false).filter(|&n| !self.inert(n))
+        self.hit(x, y, skip, false)
     }
 
     /// The innermost element drawn at a point of the live frame, as [`Document::hit_test`] finds it but counting
@@ -53,7 +52,7 @@ impl Document {
             (painted || s.pointer_events != PointerEvents::None) && s.visibility == Visibility::Visible
         }
         /// The innermost inline element of text `t` whose glyph is at the point.
-        fn inline_at(tree: &Tree, frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
+        fn inline_at(frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
             let t = &frame.layout.texts[t];
             let p = &t.paragraph;
             let inside = t.rect.contains(x, y);
@@ -90,8 +89,7 @@ impl Document {
             spans
                 .iter()
                 .rev()
-                // What styles the first line is no element: it's in the block.
-                .filter(|s| s.range.contains(&at) && !tree.is_first_line(s.node))
+                .filter(|s| s.range.contains(&at))
                 .min_by_key(|s| s.range.len())
                 .map(|s| s.node)
                 .filter(|&n| frame.styles.get(n).is_some_and(|s| takes(s, painted)))
@@ -109,7 +107,7 @@ impl Document {
             for &item in items.iter().rev() {
                 let i = match item {
                     Item::Box(i) => i,
-                    Item::Text(t) => match inline_at(tree, frame, t, x, y, seek.painted) {
+                    Item::Text(t) => match inline_at(frame, t, x, y, seek.painted) {
                         Some(n) => return Some(n),
                         None => continue,
                     },
@@ -169,8 +167,7 @@ impl Document {
             // What its overflow clips is hit only inside its padding box, and a scroll container's content
             // where it's scrolled to.
             let axes = style.map_or([false; 2], ComputedStyle::clip_axes);
-            let drawn = media.drawn_size(b);
-            if axes == [false; 2] || crate::paint::clip_window(drawn.inset(b.border), axes).contains(x, y) {
+            if axes == [false; 2] || crate::paint::clip_window(b.padding_box(), axes).contains(x, y) {
                 let (sx, sy) = media.scroll_offset(b.node);
                 let children = frame.layout.children(b);
                 let found = if planes {
@@ -188,7 +185,7 @@ impl Document {
                 }
             }
             let style = style?;
-            if !drawn.contains(x, y) {
+            if !b.rect.contains(x, y) {
                 return None;
             }
             // An svg's shapes are hit where they're drawn, the topmost first, and the svg itself elsewhere in
@@ -259,8 +256,7 @@ impl Document {
 
     /// How far scroll container `node` can scroll in the live frame, `(x, y)`: how far its content reaches past
     /// its padding box, with its end padding, on each axis that scrolls. `None` when it isn't a scroll container
-    /// in the live frame: one has `overflow: scroll` or `auto`, or `hidden` with `scroll-snap-type`,
-    /// `scroll-marker-group` or a `::scroll-button()`.
+    /// (`overflow: scroll` or `auto`) in the live frame.
     pub fn scroll_range(&self, node: NodeId) -> Option<(f32, f32)> {
         let (frame, _) = self.current.as_ref()?;
         scroll_range_in(&frame.styles, &frame.layout, node)
@@ -274,15 +270,6 @@ impl Document {
         let r = self.scroll_range(node)?;
         self.scroll_ranges.push((node, r));
         Some(r)
-    }
-
-    /// How far a user scrolls `node` by hand: [`Document::scroll_range`], but for the axes only its style and the app
-    /// scroll (`overflow: hidden`). `None` when that's all of them.
-    pub(crate) fn hand_scroll_range(&mut self, node: NodeId) -> Option<(f32, f32)> {
-        let (w, h) = self.kept_scroll_range(node)?;
-        let s = self.current.as_ref()?.0.styles.get(node)?;
-        let (x, y) = (s.overflow_x.user_scrolls(), s.overflow_y.user_scrolls());
-        (x || y).then_some((if x { w } else { 0.0 }, if y { h } else { 0.0 }))
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
@@ -384,14 +371,11 @@ impl Document {
         let mut delta = delta;
         let mut at = node;
         while let Some(n) = at {
-            if let Some((w, h)) = self.hand_scroll_range(n) {
+            if let Some((w, h)) = self.kept_scroll_range(n) {
                 let (sx, sy) = self.media.scroll_offset(n);
                 let moves = |d: f32, s: f32, range: f32| (d < 0.0 && s > 0.0) || (d > 0.0 && s < range);
                 if moves(delta.0, sx, w) || moves(delta.1, sy, h) {
-                    // An axis only its style scrolls stays where it is.
-                    let (all_x, all_y) = self.kept_scroll_range(n).unwrap_or_default();
-                    let by = |d: f32, range: f32, all: f32| if range < all { 0.0 } else { d };
-                    return (Some(n), (by(delta.0, w, all_x), by(delta.1, h, all_y)));
+                    return (Some(n), delta);
                 }
                 delta = self.kept_by(n, delta);
                 if delta == (0.0, 0.0) {
@@ -411,7 +395,7 @@ impl Document {
         while let Some(n) = at
             && rest != (0.0, 0.0)
         {
-            if self.hand_scroll_range(n).is_some() {
+            if self.kept_scroll_range(n).is_some() {
                 rest = self.kept_by(n, rest);
             }
             at = self.tree.node(n).parent();
@@ -427,7 +411,7 @@ impl Document {
         while let Some(n) = at
             && n != scroller
         {
-            if self.hand_scroll_range(n).is_some() {
+            if self.kept_scroll_range(n).is_some() {
                 delta = self.kept_by(n, delta);
             }
             at = self.tree.node(n).parent();

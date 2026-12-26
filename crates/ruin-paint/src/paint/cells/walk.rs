@@ -216,7 +216,6 @@ pub(crate) fn walk(list: &DisplayList, engine: &TextEngine, (columns, rows): (us
                 widths,
                 colors,
                 dash,
-                ..
             } => second = w.border(outer, widths, colors, dash),
             Cmd::Glyphs {
                 font,

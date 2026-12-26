@@ -11,7 +11,6 @@ pub use anchored::Anchored;
 pub(crate) use anchors::Area;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
-mod float_shapes;
 mod frames;
 mod inline;
 #[cfg(feature = "math")]
@@ -19,8 +18,6 @@ mod math;
 mod multicol;
 mod ruby;
 pub(crate) use custom::CustomBox;
-pub use float_shapes::OpaqueRows;
-pub(crate) use float_shapes::ShapeSpec;
 #[cfg(feature = "math")]
 pub use math::Marks;
 #[cfg(feature = "math")]
@@ -28,8 +25,6 @@ pub(crate) use math::{MathSpec, Stretched, Token};
 pub(crate) use multicol::{Col, Frag, Plan};
 pub(crate) use ruby::RubyRole;
 mod stretch;
-mod table;
-pub(crate) use table::{Part, SpanNames, TableBox, part_of};
 mod view;
 
 pub(crate) use inline::Objects;
@@ -44,7 +39,6 @@ use crate::flow::{
 
 use crate::style::values::{Calc, LengthCtx};
 
-use crate::hash::FastMap;
 use crate::layout::Kind;
 use crate::layout::frame::Frame;
 
@@ -412,22 +406,8 @@ pub(crate) struct Boxes {
     maths: Vec<Option<Box<math::MathBox>>>,
     /// By DOM node index: what the element's box is to custom layouts (see [`CustomBox`]).
     customs: Vec<CustomBox>,
-    /// The tables and their parts (see [`table`]), and whether the borders of those that share them are to be worked
-    /// out again.
-    tables: FastMap<NodeId, TableBox>,
-    tables_stale: bool,
-    /// The borders of the tables whose cells share them.
-    collapsed: FastMap<NodeId, std::sync::Arc<table::Collapsed>>,
-    /// What drawing each table and part of one goes by, from its last layout.
-    table_marks: FastMap<NodeId, crate::layout::TableMark>,
-    /// How far down a table moved the content of each of its cells from where the cell laid it out.
-    shifts: FastMap<NodeId, f32>,
-    /// The tables with cells aligned by their baselines.
-    baselines: FastMap<NodeId, ()>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
-    /// By DOM node index: the shape lines go around beside the element (see [`ShapeSpec`]).
-    float_shapes: Vec<Option<Box<ShapeSpec>>>,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
@@ -507,14 +487,7 @@ impl Default for Boxes {
             #[cfg(feature = "math")]
             maths: Vec::new(),
             customs: Vec::new(),
-            tables: FastMap::default(),
-            tables_stale: false,
-            collapsed: FastMap::default(),
-            table_marks: FastMap::default(),
-            shifts: FastMap::default(),
-            baselines: FastMap::default(),
             frags: Vec::new(),
-            float_shapes: Vec::new(),
             plans: Vec::new(),
             relayout: Vec::new(),
             track: false,
@@ -663,14 +636,7 @@ impl Boxes {
         #[cfg(feature = "math")]
         self.maths.clear();
         self.customs.clear();
-        self.tables.clear();
-        self.tables_stale = false;
-        self.collapsed.clear();
-        self.table_marks.clear();
-        self.shifts.clear();
-        self.baselines.clear();
         self.frags.clear();
-        self.float_shapes.clear();
         self.plans.clear();
     }
 
@@ -890,14 +856,6 @@ impl Boxes {
         self.mark_dirty(n);
     }
 
-    /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats: while any
-    /// does, layout keeps less (see [`Boxes::floaters`]).
-    pub(crate) fn retire(&mut self, n: NodeId) {
-        if floats_matter(self.style_at(n)) {
-            self.set_style(n, Style::default());
-        }
-    }
-
     /// Where `style` is kept, for one more box: where it already is if it's among the recent styles, or in a
     /// new place.
     fn intern(&mut self, style: Style) -> u32 {
@@ -1008,11 +966,6 @@ impl Boxes {
     /// Whether `n` is out of flow: `position: absolute` or `fixed`.
     pub(crate) fn out_of_flow(&self, n: NodeId) -> bool {
         self.style_at(n).position.is_out_of_flow()
-    }
-
-    /// Whether box `n` is in the top layer, which the page alone holds.
-    pub(crate) fn top_layer(&self, n: NodeId) -> bool {
-        self.style_at(n).contain.intersects(crate::flow::Contain::TOP_LAYER)
     }
 
     /// Box `n` is an empty field's text box whose line's baseline is `above` from the top of its content box, or

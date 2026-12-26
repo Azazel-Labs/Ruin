@@ -1,7 +1,6 @@
 //! Parsing CSS Scroll Snap's properties, and `scroll-behavior`.
 
 use super::*;
-use crate::style::computed::MarkerGroup;
 
 /// Parses scroll snap property `name` (or a side of `scroll-padding` or `scroll-margin`) into `out`.
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
@@ -47,48 +46,6 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 return Err(None);
             };
             out.push(Decl::ScrollSnapStop(always));
-        }
-        "scroll-marker-group" => {
-            let (mut place, mut tabs) = (None, None);
-            if !i.eat_ident("none") {
-                while !i.at_end() {
-                    match lowercase(i.ident().ok_or(None)?).as_ref() {
-                        "before" if place.is_none() => place = Some(MarkerGroup::Before),
-                        "after" if place.is_none() => place = Some(MarkerGroup::After),
-                        "links" if tabs.is_none() => tabs = Some(false),
-                        "tabs" if tabs.is_none() => tabs = Some(true),
-                        _ => return Err(None),
-                    }
-                }
-                // With the kind of group alone, it's after.
-                place = place.or(tabs.map(|_| MarkerGroup::After));
-                if place.is_none() {
-                    return Err(None);
-                }
-            }
-            out.push(Decl::ScrollMarkerGroup(
-                place.unwrap_or_default(),
-                tabs.unwrap_or_default(),
-            ));
-        }
-        "scroll-target-group" | "scroll-initial-target" => {
-            let on = if name == "scroll-target-group" {
-                "auto"
-            } else {
-                "nearest"
-            };
-            let on = if i.eat_ident(on) {
-                true
-            } else if i.eat_ident("none") {
-                false
-            } else {
-                return Err(None);
-            };
-            out.push(if name == "scroll-target-group" {
-                Decl::ScrollTargetGroup(on)
-            } else {
-                Decl::ScrollInitialTarget(on)
-            });
         }
         "scroll-behavior" => {
             let smooth = if i.eat_ident("smooth") {

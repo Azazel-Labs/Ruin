@@ -162,26 +162,6 @@ pub unsafe extern "C" fn ruin_document_set_screen_kind(
     }
 }
 
-/// Says whether the screen shows colors brighter than white, for `@media (dynamic-range: high)`: at first it doesn't. Say
-/// so too where they only glow, as the page may then use them. See
-/// [`ruin_core_keep_light`](crate::lights::ruin_core_keep_light).
-///
-/// # Safety
-/// `doc` is null or a live document.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_high_dynamic_range(doc: *mut RuinDocument, on: bool) -> RuinStatus {
-    // SAFETY: the caller promises doc is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_media_screen(MediaScreen {
-                high_dynamic_range: on,
-                ..d.doc.media_screen()
-            });
-            Ok(())
-        })
-    }
-}
-
 /// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
 /// isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.
 ///

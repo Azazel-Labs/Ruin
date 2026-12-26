@@ -226,39 +226,6 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
     }
 }
 
-/// A faded model's blocks show what's behind the model through them, not their own far sides: big ones, tapered, turned,
-/// stretched, mirrored and put inside out, so a side that shows is most of the picture.
-#[test]
-fn faded_blocks_hide_their_far_sides() {
-    let Some(mut gpu) = gpu() else { return };
-    let mut doc = Document::from_html("views3d-faded.html", PAGE);
-    doc.update(VIEW);
-    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
-    let house = Model3d::record(|d| {
-        d.no_stroke().fill(Color::WHITE).block([0.0, 1.0, 0.0], [4.0, 2.0, 3.0]);
-        d.fill(orange()).block([0.0, 3.0, 0.0], [4.4, 2.0, 3.4]).taper(0.6);
-        d.fill(teal())
-            .block([0.0, 4.6, 0.0], [2.0, 1.2, 2.0])
-            .along([1.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
-    });
-    // No highlight on the ground, which the CPU lights at its corners alone.
-    let ground = Arc::new(hills(2, 12.0, true).matte());
-    for (yaw, stretch) in [(20.0, [1.0; 3]), (110.0, [1.6, 0.7, 1.1]), (250.0, [-1.0, 1.0, 1.3])] {
-        for v in [a, b, c] {
-            doc.set_camera(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 35.0, 11.0).fov_deg(42.0));
-            doc.draw3d(v, |d| {
-                d.no_stroke().fill(Color::from_hex(0x3c6a42)).mesh(&ground);
-                d.model(&house).turn([0.0, 1.0, 0.0], 15.0).stretch(stretch).fade(0.5);
-            });
-        }
-        let frame = doc.frame(VIEW);
-        let cpu = doc.render(&frame, 1.0);
-        let list = frame.display_list.scaled(1.0);
-        let drawn = (gpu.renderer).render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-        check_within(&format!("faded3d-{yaw}"), &cpu, &drawn, 1.0, 0.01, Some(0.5));
-    }
-}
-
 /// Ground of voxels, more than a chunk across, with a cave under it and walls round it.
 fn ground() -> Voxels {
     let mut v = Voxels::new([48, 20, 40], 0.25).at([-6.0, -3.0, -5.0]).walls(true);

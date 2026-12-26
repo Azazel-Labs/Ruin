@@ -153,7 +153,7 @@ impl Document {
         self.has_stylesheet(NATIVE_STYLE)
     }
 
-    /// Gives a page made without a `link` (built from Rust, say) the native style.
+    /// Gives a page made without a `link` (built from Rust, or [`Document::from_html`]'s) the native style.
     pub fn use_native_style(&mut self) {
         self.set_stylesheet(NATIVE_STYLE, sheet(self.platform));
     }
@@ -161,19 +161,7 @@ impl Document {
     /// Adds the sheet of Ruin's own that `link` names, or reports that there's none by that name.
     pub(super) fn link_builtin(&mut self, link: &StyleLink) {
         if link.href == NATIVE_STYLE {
-            self.put_stylesheet(
-                NATIVE_STYLE,
-                Css::Text(sheet(self.platform)),
-                Some(link.node),
-                Origin::Author,
-            );
-        } else if link.href == TOUCH_STYLE {
-            self.put_stylesheet(
-                TOUCH_STYLE,
-                Css::Text(input::TOUCH_SHEET),
-                Some(link.node),
-                Origin::Author,
-            );
+            self.put_stylesheet(NATIVE_STYLE, sheet(self.platform), Some(link.node), Origin::Author);
         } else {
             self.parse_diagnostics.push(
                 Diagnostic::error(
@@ -182,7 +170,7 @@ impl Document {
                     link.span,
                     format!("Ruin has no style sheet `{}`", link.href),
                 )
-                .with_help("`ruin:native` is the native style and `ruin:touch` the touch controls' look; name a file without the `ruin:`"),
+                .with_help("`ruin:native` is the native style; name a file without the `ruin:`"),
             );
         }
     }

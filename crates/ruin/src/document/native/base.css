@@ -19,7 +19,7 @@
   body { margin: 0; min-height: 100vh; box-sizing: border-box; user-select: none }
   h1, h2, h3, p { margin: 0 }
   button, input, select, textarea { font-family: inherit; letter-spacing: inherit }
-  :is(button, input:where([type="submit"], [type="reset"], [type="button"])) { cursor: default }
+  button { cursor: default }
   /* The other users of a page keep their own colors. */
   ruin-handle[data-user="1"] { color: var(--native-accent) }
   ruin-selection[data-user="1"] { background-color: color-mix(in srgb, var(--native-accent) 32%, transparent) }
@@ -39,7 +39,7 @@
   .native-label:has(+ input[type="range"]) { flex: none }
   .native-label small { display: block }
   .native-row > input[type="range"] { flex: 1; min-width: 0 }
-  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="button"], [type="image"], [type="file"], [type="color"]) { flex: 1; min-width: 0; border: none; background: transparent; text-align: right }
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: 1; min-width: 0; border: none; background: transparent; text-align: right }
 
   .native-choice { display: flex; box-sizing: border-box }
   .native-choice label { flex: 1; display: grid; place-items: center; text-align: center }
@@ -49,22 +49,6 @@
 
   .native-tabs { position: fixed; z-index: 1; display: flex; box-sizing: border-box }
   .native-tabs a { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none }
-
-  /* Dialogs, popovers and what a date or a color opens. */
-  :is(dialog, [popover], ruin-chooser) {
-    border: 1px solid var(--native-line); border-radius: 10px; color: var(--native-text);
-    /* A surface may be see-through, for the page under it. */
-    background: linear-gradient(var(--native-surface), var(--native-surface)), var(--native-page);
-    box-shadow: 0 8px 28px rgb(0 0 0 / 25%);
-  }
-  dialog { padding: 20px; border-radius: 14px }
-  dialog::backdrop { background: rgb(0 0 0 / 35%) }
-  input[type="color"] { border: 1px solid var(--native-line); border-radius: 6px; background: var(--native-surface) }
-  ruin-swatch { border-radius: 3px }
-  ruin-field { border-color: var(--native-line); border-radius: 5px; background: transparent }
-  ruin-field:focus, ruin-day:focus-visible, ruin-calendar-step:focus-visible, ruin-slider:focus-visible {
-    outline-color: var(--native-accent);
-  }
 
   /* The menu a right click opens in a field: a list, where a touch selection's is a bar. */
   ruin-edit-menu.context { flex-direction: column; min-width: 8rem }

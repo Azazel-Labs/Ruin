@@ -21,7 +21,7 @@ discards its new records without replay on resume; clearing one does not clear a
 
 Full stylesheet replacement reconciles running transitions against the previous frame, using the same logic
 as incremental edits. Hiding an ancestor cancels its descendants' transitions. Newly rendered elements do not
-transition from an old hidden style, only from what `@starting-style` gives them. A removed target's cancellation keeps
+transition from an old hidden style; `@starting-style` is not implemented. A removed target's cancellation keeps
 its stale generational ID; check that a node still exists before inspecting it. Generated targets identify
 their authored owner and exact pseudo-element, including nested markers. Registered effect parameters use
 their custom-property names, such as `--glow-strength`; this typed effect behavior is a Ruin extension.

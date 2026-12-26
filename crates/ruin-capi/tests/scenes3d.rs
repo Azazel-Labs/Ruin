@@ -165,33 +165,3 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
         ruin_document_free(doc);
     }
 }
-
-#[test]
-fn a_scene_file_is_loaded_and_says_what_is_wrong() {
-    // SAFETY: the document is live until freed; strings and outputs are locals.
-    unsafe {
-        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
-        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
-        let load = |view, markup: &std::ffi::CStr| {
-            ruin_scene_load(doc, view, c"dot.scene".as_ptr(), RUIN_NUL, markup.as_ptr(), RUIN_NUL)
-        };
-        let good = c"<scene><camera eye='0 0 5'/><disc name='dot' center='0 0 0' radius='1' normal='0 0 1' fill='red'/></scene>";
-        assert_eq!(load(a, good), RUIN_OK);
-        assert_eq!(ruin_document_diagnostics(doc).len, 0);
-        assert_ne!(ruin_document_update(doc, 200, 100, 1.0), RUIN_DAMAGE_ERROR);
-        let (mut dot, mut picked) = (0, 0);
-        assert_eq!(ruin_scene_find(doc, a, c"dot".as_ptr(), RUIN_NUL, &mut dot), RUIN_OK);
-        assert_eq!(ruin_scene_pick(doc, a, 100.0, 50.0, &mut picked), RUIN_OK);
-        assert!(dot != 0 && picked == dot);
-        assert_eq!(load(a, c"<scene><disk center='0 0 0' radius='1'/></scene>"), RUIN_OK);
-        let said = ruin_document_diagnostics(doc);
-        let said = std::str::from_utf8(std::slice::from_raw_parts(said.ptr.cast::<u8>(), said.len)).unwrap();
-        assert!(
-            said.contains("dot.scene:1:") && said.contains("did you mean `<disc>`?"),
-            "{said}"
-        );
-        assert_eq!(load(RUIN_NO_NODE, good), RUIN_ERROR_RANGE);
-        ruin_document_free(doc);
-    }
-}

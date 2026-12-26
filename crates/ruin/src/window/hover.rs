@@ -35,9 +35,7 @@ pub(crate) fn control(area: &TapArea, scroll: f32) -> Control {
 #[cfg(target_os = "ios")]
 #[derive(Debug, Default)]
 pub(crate) struct Told {
-    /// The window's thread, which alone may ask UIKit things.
-    window: Option<winit::event_loop::EventLoopProxy<super::HostEvent>>,
-    /// The same, on a device that lights up controls.
+    /// How it's told, on a device that lights up controls.
     to: Option<winit::event_loop::EventLoopProxy<super::HostEvent>>,
     controls: Vec<Control>,
     scroll: f32,
@@ -49,14 +47,6 @@ impl Told {
     /// the window's thread.
     pub(crate) fn send_to(&mut self, proxy: &winit::event_loop::EventLoopProxy<super::HostEvent>) {
         self.to = super::uikit::lights_up().then(|| proxy.clone());
-        self.window = Some(proxy.clone());
-    }
-
-    /// Has the phone's motor tick.
-    pub(super) fn tick(&self) {
-        if let Some(window) = &self.window {
-            _ = window.send_event(super::HostEvent::Tick);
-        }
     }
 }
 

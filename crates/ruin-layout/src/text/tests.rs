@@ -9,8 +9,6 @@ mod trim;
 pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
     vec![TextRun {
-        emoji: Default::default(),
-        later: Default::default(),
         features: Default::default(),
         line_height: None,
         range: 0..text.len(),
@@ -640,8 +638,6 @@ fn finds_installed_families_only_when_asked() {
     // Text in it lays out with its glyphs.
     let text = "Installed";
     let runs = [TextRun {
-        emoji: Default::default(),
-        later: Default::default(),
         features: Default::default(),
         line_height: None,
         range: 0..text.len(),
@@ -664,7 +660,7 @@ fn finds_installed_families_only_when_asked() {
     assert_ne!(added.font, upright.font);
     // Off again, installed faces aren't chosen.
     e.set_system_fonts(false);
-    assert_eq!(e.choose(&families, 400, false).font, added.font);
+    assert_eq!(e.choose(&families, 400, false), added);
     assert!(
         e.choose(&families, 400, true).synthetic_italic,
         "the installed italic isn't chosen"

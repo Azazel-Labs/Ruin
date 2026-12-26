@@ -11,13 +11,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <DefineConstants>$(DefineConstants);UNITY_6000_3_OR_NEWER</DefineConstants>
     <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../../../'))</RepoRoot>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Ruin.csproj" />
-    <!-- The Unity sample's page for screen readers, against the stand-in for Unity in UnityStandIn.cs. -->
-    <Compile Include="$(RepoRoot)examples/unity/Packages/com.azazel-labs.ruin/Runtime/PageReader.cs" />
   </ItemGroup>
   <Target Name="BuildRuinCapi" BeforeTargets="Build" Condition="'$(SkipCargo)' != 'true'">
     <Exec Command="cargo build -p ruin-capi" WorkingDirectory="$(RepoRoot)" />

@@ -1,10 +1,7 @@
 //! `@font-face`: a font file for a family, at a weight and style, for some characters.
 
 use crate::dom::{Diagnostic, SourceId, Span};
-use crate::style::computed::{FontFeatureSettings, FontVariations};
-use crate::style::props;
 use crate::style::token::{Tok, Token, lowercase, name_value, tokenize, unescape};
-use crate::style::values::Input;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -19,40 +16,16 @@ pub struct FontFaceRule {
     pub family: Arc<str>,
     /// `src`'s files Ruin can read, in order: the first that loads is the face.
     pub sources: Vec<FontSource>,
-    /// `font-weight`: the weights it's for, or `None` for `auto`: any its axis has, or a normal one.
+    /// `font-weight`: the weights it's for, or `None` for `auto` (the font's own).
     pub weight: Option<(u16, u16)>,
     /// `font-style` is `italic` or `oblique`.
     pub italic: bool,
-    /// The rest of what it says of how its file is drawn.
-    pub settings: FaceSettings,
     /// `unicode-range`: the characters it draws, inclusive; every one when empty.
     pub ranges: Arc<[(u32, u32)]>,
     pub display: FontDisplay,
     /// Where it's written, for what's reported about loading it.
     pub source: SourceId,
     pub span: Span,
-}
-
-/// How a face draws its font file: `@font-face`'s descriptors besides the family, files, weight, style and characters.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct FaceSettings {
-    /// `font-width` (`font-stretch`): the widths it's for, in percent, or `None` for `auto`: any its axis has, or a
-    /// normal one.
-    pub width: Option<(f32, f32)>,
-    /// `font-style: oblique` with angles: how far it leans, in degrees; `None` for any its axis has.
-    pub slant: Option<(f32, f32)>,
-    /// `font-named-instance`: one of the points of its design space the font names; `None` for `auto`.
-    pub named_instance: Option<Arc<str>>,
-    pub variations: FontVariations,
-    pub features: FontFeatureSettings,
-    /// `font-language-override`: the OpenType language system its text is set in, but where the text says another.
-    pub language: Option<[u8; 4]>,
-    /// `size-adjust`: its glyphs' size, 1 for as they are.
-    pub size_adjust: Option<f32>,
-    /// `ascent-override`, `descent-override` and `line-gap-override`, of the font size; `None` for the font's own.
-    pub ascent: Option<f32>,
-    pub descent: Option<f32>,
-    pub line_gap: Option<f32>,
 }
 
 /// One of `src`'s fonts.
@@ -107,9 +80,8 @@ pub(crate) fn rule(
         layer: None,
         family: Arc::from(""),
         sources: Vec::new(),
-        weight: None,
+        weight: Some((400, 400)),
         italic: false,
-        settings: FaceSettings::default(),
         ranges: Arc::from([]),
         display: FontDisplay::Auto,
         source,
@@ -170,32 +142,29 @@ pub(crate) fn rule(
                 sources(value).map(|s| face.sources = s)
             }
             "font-weight" => weight(value).map(|w| face.weight = w),
-            "font-style" => style(value).map(|(i, slant)| (face.italic, face.settings.slant) = (i, slant)),
-            "font-width" | "font-stretch" => width(value).map(|w| face.settings.width = w),
-            "font-named-instance" => named_instance(value).map(|n| face.settings.named_instance = n),
-            "font-variation-settings" => {
-                settings(value, props::variations, "axis tags with numbers").map(|v| face.settings.variations = v)
-            }
-            "font-feature-settings" => settings(value, props::feature_settings, "feature tags with whole numbers")
-                .map(|v| face.settings.features = v),
-            "size-adjust" => percent(value).map(|v| face.settings.size_adjust = Some(v)),
-            "ascent-override" => metric(value).map(|v| face.settings.ascent = v),
-            "descent-override" => metric(value).map(|v| face.settings.descent = v),
-            "line-gap-override" => metric(value).map(|v| face.settings.line_gap = v),
+            "font-style" => style(value).map(|i| face.italic = i),
             "unicode-range" => ranges(value).map(|r| face.ranges = r.into()),
             "font-display" => display(value).map(|d| face.display = d),
-            "font-language-override" => {
-                let toks = tokenize(value);
-                let mut i = Input::new(&toks);
-                match props::font_language(&mut i).filter(|_| i.at_end()) {
-                    Some(v) => {
-                        face.settings.language = v;
-                        Ok(())
-                    }
-                    None => Err(format!(
-                        "`{value}` isn't `normal` or an OpenType language system's tag in quotes, such as 'TRK'"
-                    )),
-                }
+            "font-stretch"
+            | "font-width"
+            | "font-feature-settings"
+            | "font-variation-settings"
+            | "font-named-instance"
+            | "font-language-override"
+            | "size-adjust"
+            | "ascent-override"
+            | "descent-override"
+            | "line-gap-override" => {
+                diags.push(
+                    Diagnostic::warning(
+                        "unsupported-font-descriptor",
+                        source,
+                        at(whole),
+                        format!("`@font-face` doesn't take `{name}` yet; it's ignored"),
+                    )
+                    .with_help("it takes font-family, src, font-weight, font-style, unicode-range and font-display"),
+                );
+                Ok(())
             }
             _ => Err(format!("`{name}` isn't an `@font-face` descriptor")),
         };
@@ -444,104 +413,14 @@ fn weight(v: &str) -> Result<Option<(u16, u16)>, String> {
     }
 }
 
-/// What `font-style` says: whether it's for leaning text, and the angles it leans, where it says.
-type Style = (bool, Option<(f32, f32)>);
-
-/// `font-style`: `auto`, `normal`, `italic`, or `oblique` with an angle or two.
-fn style(v: &str) -> Result<Style, String> {
-    let bad = || format!("`{v}` isn't `normal`, `italic` or `oblique` with an angle or two");
-    let toks = tokenize(v);
-    let mut i = Input::new(&toks);
-    let word = i.ident().map(lowercase).ok_or_else(bad)?;
-    let style = match word.as_ref() {
-        // Nothing said: a font with an axis for it leans as far as that goes.
-        "auto" => (false, None),
-        "normal" => (false, Some((0.0, 0.0))),
-        "italic" => (true, None),
-        "oblique" => {
-            let mut angle = |default| {
-                if i.at_end() {
-                    return Ok(default);
-                }
-                i.angle().filter(|a| (-90.0..=90.0).contains(a)).ok_or_else(bad)
-            };
-            let a = angle(14.0)?;
-            let b = angle(a)?;
-            // One that starts upright is for upright text too.
-            (a.min(b) > 0.0 || a.max(b) < 0.0, Some((a.min(b), a.max(b))))
-        }
-        _ => return Err(bad()),
-    };
-    if i.at_end() { Ok(style) } else { Err(bad()) }
-}
-
-/// `font-width`: `auto`, or one or two widths, keywords or percentages.
-fn width(v: &str) -> Result<Option<(f32, f32)>, String> {
-    let bad = || format!("`{v}` isn't a width or two, such as `condensed`, `75%` or `75% 125%`, or `auto`");
-    let toks = tokenize(v);
-    let mut i = Input::new(&toks);
-    if i.eat_ident("auto") && i.at_end() {
-        return Ok(None);
-    }
-    let mut one = || match i.peek()? {
-        Tok::Percentage(p) if p >= 0.0 => {
-            i.next();
-            Some(p)
-        }
-        Tok::Ident(k) => {
-            i.next();
-            props::width_keyword(&lowercase(k))
-        }
-        _ => None,
-    };
-    let a = one().ok_or_else(bad)?;
-    let b = one().unwrap_or(a);
-    if i.at_end() {
-        Ok(Some((a.min(b), a.max(b))))
-    } else {
-        Err(bad())
-    }
-}
-
-/// `font-named-instance`: `auto`, or a name in quotes.
-fn named_instance(v: &str) -> Result<Option<Arc<str>>, String> {
-    if v.eq_ignore_ascii_case("auto") {
-        return Ok(None);
-    }
-    match string(v) {
-        Some((name, "")) => Ok(Some(name.into())),
-        _ => Err(format!("`{v}` isn't the name of an instance in quotes, or `auto`")),
-    }
-}
-
-/// Settings `read` reads the whole of `v` as; `what` they are, if it can't.
-fn settings<T>(v: &str, read: impl FnOnce(&mut Input<'_, '_>) -> Option<T>, what: &str) -> Result<T, String> {
-    let toks = tokenize(v);
-    let mut i = Input::new(&toks);
-    read(&mut i)
-        .filter(|_| i.at_end())
-        .ok_or_else(|| format!("`{v}` isn't `normal` or a list of {what}, each tag four characters in quotes"))
-}
-
-/// A percentage of at least 0, as a share.
-fn percent(v: &str) -> Result<f32, String> {
-    match tokenize(v)[..] {
-        [
-            Token {
-                tok: Tok::Percentage(p),
-                ..
-            },
-        ] if p >= 0.0 => Ok(p / 100.0),
-        _ => Err(format!("`{v}` isn't a percentage of at least 0")),
-    }
-}
-
-/// `normal`, or a percentage of the font size.
-fn metric(v: &str) -> Result<Option<f32>, String> {
-    if v.eq_ignore_ascii_case("normal") {
-        Ok(None)
-    } else {
-        percent(v).map(Some)
+/// `font-style`: whether it's `italic` or `oblique` (with any angles), or `normal`.
+fn style(v: &str) -> Result<bool, String> {
+    let words: Vec<String> = v.split_whitespace().map(str::to_ascii_lowercase).collect();
+    match words.first().map(String::as_str) {
+        Some("normal" | "auto") if words.len() == 1 => Ok(false),
+        Some("italic") if words.len() == 1 => Ok(true),
+        Some("oblique") if words.len() <= 3 && words[1..].iter().all(|a| a.ends_with("deg")) => Ok(true),
+        _ => Err(format!("`{v}` isn't `normal`, `italic` or `oblique`")),
     }
 }
 

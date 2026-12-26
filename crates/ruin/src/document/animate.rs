@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crate::dom::{BACKDROP, LETTER, LINE, NodeId, Tree};
+use crate::dom::{NodeId, Tree};
 use crate::layout::LayoutResult;
 use crate::paint::Media;
 use crate::style::animation::{self, Animation};
@@ -14,7 +14,7 @@ mod custom;
 pub(crate) mod inspect;
 mod timeline;
 use crate::style::selector::PseudoElement;
-use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, FontAxes, Ops, Track};
+use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
 use crate::style::{ComputedStyle, StyleSheet, Styles};
 pub(crate) use custom::CustomTrack;
 use overlap::{Overlap, Wanted};
@@ -23,12 +23,10 @@ use timeline::Timeline;
 use crate::document::AnimationEvent;
 mod reporter;
 pub(crate) use reporter::Reporter;
-mod event_trigger;
 mod overlap;
 mod scroll;
 #[cfg(feature = "event-trace")]
 mod trace;
-mod trigger;
 
 /// What keeps animations going between updates.
 #[derive(Clone, Debug, Default)]
@@ -38,31 +36,18 @@ pub(crate) struct Animating {
     /// Keyframe animations of custom properties, in order of element: not drawn, but sampled into the styles.
     custom: Vec<CustomTrack>,
     /// The elements that have several animations of one property, in order: which of them is drawn changes as they
-    /// start and end.
+    /// start and end. And those with one that ended and has no effect since, which it has again when the clock is set
+    /// back.
     overlaps: Vec<Overlap>,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
     reporter: Reporter,
-    /// The elements that name triggers, in order, and those triggers as last measured.
-    triggering: Vec<NodeId>,
-    attached: Vec<trigger::Attached>,
-    /// Whether an element names others now, or the host scrolled the page: they're to be measured again.
-    triggers_stale: bool,
-    /// Whether the update is about to lay boxes out again, and measures triggers after that.
-    pub awaiting_layout: bool,
-    /// How far the host scrolled its view of the page.
-    page: (f32, f32),
-    /// The triggers input fires.
-    pub event_triggers: event_trigger::EventTriggers,
     #[cfg(feature = "event-trace")]
     pub observers: Vec<crate::document::event_trace::Observer>,
     pub events: Vec<AnimationEvent>,
 }
 
 pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
-    if let Some(part) = crate::style::cascade::scroll_part(tree, node) {
-        return part;
-    }
     tree.get(node)
         .and_then(|n| n.parent())
         .and_then(|parent| {
@@ -81,9 +66,6 @@ pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement)
                         match i {
                             0 => PseudoElement::Before,
                             1 => PseudoElement::After,
-                            LETTER => PseudoElement::FirstLetter,
-                            LINE => PseudoElement::FirstLine,
-                            BACKDROP => PseudoElement::Backdrop,
                             _ => PseudoElement::Marker,
                         },
                     )
@@ -91,6 +73,11 @@ pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement)
             })
         })
         .unwrap_or((node, PseudoElement::None))
+}
+
+/// How many times `named` lists the animation `name`.
+fn times(named: &animation::Animations, name: &Arc<str>) -> u32 {
+    named.name.iter().flatten().filter(|n| *n == name).count() as u32
 }
 
 /// Where an animation is in its run.
@@ -141,9 +128,7 @@ impl Animating {
             return false;
         }
         self.restart.is_empty()
-            && self.event_triggers.quiet()
-            && !self.triggers_stale
-            && self.overlaps.is_empty()
+            && self.overlaps.iter().all(|o| o.holds(media.time))
             && !media
                 .tracks
                 .iter()
@@ -161,12 +146,6 @@ impl Animating {
             .iter()
             .take_while(|t| t.node == track.node)
             .any(|t| t.name == a.name && t.driven.is_some())
-    }
-
-    /// Takes in how far the host scrolled its view of the page, which triggers on the page itself follow.
-    pub fn set_page(&mut self, page: (f32, f32)) {
-        self.triggers_stale |= self.page != page && !self.triggering.is_empty();
-        self.page = page;
     }
 
     /// Moves the scroll-driven animations of the scroll containers in `scrolled` (every one, its timeline found
@@ -189,15 +168,12 @@ impl Animating {
             };
             let source = match scrolled {
                 Some(s) => {
-                    if !d
-                        .source
-                        .is_some_and(|src| src.scroller().is_some_and(|n| s.contains(&n)))
-                    {
+                    if !d.source.is_some_and(|src| s.contains(&src.scroller())) {
                         continue;
                     }
                     d.source
                 }
-                None => scroll::resolve(cx.tree, cx.styles, cx.layout, t.node, &d.raw.timeline, false),
+                None => scroll::resolve(cx.tree, cx.styles, cx.layout, t.node, &d.raw.timeline),
             };
             let now = scroll::Driven {
                 raw: d.raw.clone(),
@@ -241,9 +217,6 @@ impl Animating {
             }
         }
         resync.dedup();
-        if self.measure_triggers(media, cx, scrolled) {
-            resync.extend(self.fire(cx, media.time));
-        }
         for node in resync {
             self.sync_node(media, cx, node, repaint);
         }
@@ -279,7 +252,6 @@ impl Animating {
         self.timelines.retain(|t| tree.get(t.node).is_some());
         self.custom.retain(|t| tree.get(t.node).is_some());
         self.overlaps.retain(|o| tree.get(o.node).is_some());
-        self.retain_triggers(tree);
     }
 
     /// The keyframe animations of custom properties, in order of element.
@@ -321,7 +293,6 @@ impl Animating {
         self.trace_sample(time);
         let before = repaint.len();
         let restarted = std::mem::take(&mut self.restart);
-        let mut replayed = Vec::new();
         for &node in &restarted {
             for t in media.tracks.iter_mut().filter(|t| t.node == node) {
                 if self.scroll_driven(t) {
@@ -341,9 +312,6 @@ impl Animating {
                 .filter(|t| t.node == node && t.driven.is_none())
             {
                 t.restart(time);
-                if t.triggered.is_some() {
-                    replayed.push(node);
-                }
                 for c in self.custom.iter_mut().filter(|c| c.node == node) {
                     c.follow(t);
                 }
@@ -353,22 +321,13 @@ impl Animating {
         media.tracks.retain(|t| {
             let over = t.animation.is_some() && time >= t.end();
             if over {
+                overlap::ended(&mut self.overlaps, t.node, t.end());
                 repaint.push(t.node);
             }
             !over
         });
         self.sync_overlaps(media, cx, &restarted, repaint);
-        for node in nodes.chain(replayed) {
-            self.note_triggers(cx, node);
-            self.sync_node(media, cx, node, repaint);
-        }
-        if self.triggers_stale && !self.awaiting_layout {
-            self.measure_triggers(media, cx, None);
-        }
-        // An animation that's new answers to triggers active already.
-        let mut fired = self.fire(cx, time);
-        fired.extend(self.hear(cx, time));
-        for node in fired {
+        for node in nodes {
             self.sync_node(media, cx, node, repaint);
         }
         self.reporter
@@ -439,29 +398,26 @@ impl Animating {
         self.reporter.sample_node(node, &self.timelines[lo..hi], time);
         let mut timelines = Vec::new();
         if let Some(named) = named {
-            let played = |name: &str| cx.index.keyframes(cx.sheets, name).is_some();
-            for (i, (name, timing)) in named.each().filter(|(name, _)| played(name)).enumerate() {
-                // Of several of one name, each goes on from the one as far from the last as it is.
-                let after = named.each().filter(|(n, _)| played(n)).skip(i + 1);
-                let after = after.filter(|(n, _)| *n == name).count();
-                let old = self.timelines[lo..hi]
-                    .iter()
-                    .rev()
-                    .filter(|t| t.name == *name)
-                    .nth(after);
+            for (name, timing) in named.each() {
+                if cx.index.keyframes(cx.sheets, name).is_none() {
+                    continue;
+                }
+                // One name listed twice is two animations, and each keeps its own clock.
+                let nth = timelines.iter().filter(|t: &&Timeline| t.name == *name).count() as u32;
+                let nth = times(named, name) - 1 - nth;
+                let old = self.timelines[lo..hi].iter().find(|t| t.is(name, nth));
                 let timeline = if timing.timeline.scroll_driven() {
-                    let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline, false);
+                    let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline);
                     let driven = scroll::Driven {
                         raw: timing.clone(),
                         source,
                     };
                     let at = scroll::timing(media, cx.styles, cx.layout, cx.viewport, node, &driven);
                     Timeline::driven(old, node, name.clone(), timing, source, at)
-                } else if !timing.trigger.is_empty() {
-                    Timeline::triggered(old, node, name.clone(), timing, time)
                 } else {
                     Timeline::updated(old, node, name.clone(), timing, time)
                 };
+                let timeline = Timeline { nth, ..timeline };
                 #[cfg(feature = "inspect")]
                 let timeline = Timeline {
                     source: cx.index.keyframes(cx.sheets, name).map(|k| k.source.clone()),
@@ -488,20 +444,22 @@ impl Animating {
             let own = AnimatedValues::of(style);
             let size = cx.size(node);
             let environment = cx.index.environment();
-            // The timelines are in the order of the names that have keyframes.
-            let mut at = lo..lo + count;
+            // In the order they're named, as the timelines above.
+            let mut own_timelines = self.timelines[lo..lo + count].iter();
             for (name, _) in named.each() {
                 let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
                     continue;
                 };
-                let at = at.next().expect("a named animation has a timeline");
                 let keyframes = &*keyframes.eased(style, parent, &environment);
-                let timeline = &self.timelines[at];
+                let timeline = own_timelines.next().expect("a named animation has a timeline");
                 // A scroll-driven one keeps its tracks wherever its timeline is, for scrolling to move them.
                 let timing = timeline.timing.clone();
                 if timeline.inactive()
                     || timeline.driven.is_none() && !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended
                 {
+                    if timeline.held.is_none() && !timeline.inactive() {
+                        wanted.ended(timeline.span(time).1);
+                    }
                     continue;
                 }
                 // Custom properties are sampled into the styles, so they're of the element's own values.
@@ -523,23 +481,8 @@ impl Animating {
                     keyframes,
                     &timing,
                     timeline,
-                    style.font_size_base().unwrap_or(style.font_size),
+                    style.font_size_base.unwrap_or(style.font_size),
                     |v| crate::style::props::font_size(v, style, parent, cx.styles.root, cx.viewport),
-                    &mut custom,
-                );
-                let axes = style.font_axes_base().map(|a| (**a).clone());
-                CustomTrack::font_axes(
-                    node,
-                    name,
-                    keyframes,
-                    &timing,
-                    timeline,
-                    &axes.unwrap_or_else(|| FontAxes::of(style)),
-                    |d| {
-                        let mut set = style.clone();
-                        crate::style::props::apply(&mut set, d, parent, cx.styles.root, cx.viewport);
-                        FontAxes::of(&set)
-                    },
                     &mut custom,
                 );
                 let span = timeline.span(time);

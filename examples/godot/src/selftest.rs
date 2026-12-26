@@ -15,7 +15,6 @@ use crate::page::Page;
 
 mod pictures;
 mod still;
-mod views;
 
 /// The phases of a page's check: its first frame, then the changes, in order (see [`RuinSelftest::change`]).
 const PHASES: [&str; 5] = ["first frame", "class", "text", "hover", "wheel"];
@@ -66,7 +65,11 @@ impl IControl for RuinSelftest {
             checks: 0,
             failures: Vec::new(),
             done: false,
-            save_all: save_all(),
+            save_all: godot::classes::Os::singleton()
+                .get_cmdline_user_args()
+                .as_slice()
+                .iter()
+                .any(|a| *a == "--ruin-save"),
             base,
         }
     }
@@ -253,16 +256,6 @@ impl RuinSelftest {
             godot_print!("ruin selftest: {why}");
             self.failures.push(why);
         }
-        self.checks += 1;
-        let views = views::check();
-        godot_print!(
-            "ruin selftest: 3D views are drawn on the GPU as the CPU draws them: {}",
-            if views.is_empty() { "yes" } else { "NO" }
-        );
-        for why in views {
-            godot_print!("ruin selftest: {why}");
-            self.failures.push(why);
-        }
         let code = if self.failures.is_empty() {
             godot_print!(
                 "RUIN SELFTEST PASSED: {} checks of {} pages",
@@ -283,12 +276,6 @@ impl RuinSelftest {
         self.done = true;
         self.base().get_tree().quit_ex().exit_code(code).done();
     }
-}
-
-/// Whether Godot's command line asks for every frame's images.
-fn save_all() -> bool {
-    let args = godot::classes::Os::singleton().get_cmdline_user_args();
-    args.as_slice().iter().any(|a| *a == "--ruin-save")
 }
 
 /// A frame of the GPU's beside the CPU's.

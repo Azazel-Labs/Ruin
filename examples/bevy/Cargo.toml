@@ -12,9 +12,7 @@ publish = false
 [workspace]
 
 [features]
-default = ["access", "bevy_ui"]
-# Gives pages to screen readers through Bevy's own support for them.
-access = ["dep:accesskit", "bevy/bevy_input_focus"]
+default = ["bevy_ui"]
 # Draws pages after Bevy's own UI, so they're over it. Without it the order of the two isn't set; leave it out of a
 # game that doesn't use `bevy_ui`.
 bevy_ui = ["bevy/bevy_ui_render"]
@@ -44,9 +42,6 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 # The version Bevy draws with, which Ruin's feature `wgpu-30` is for: one device for the two.
 wgpu = { version = "30", default-features = false }
-
-# The version Bevy has, which isn't the one that Ruin's own window has.
-accesskit = { version = "0.24", optional = true }
 
 # To open the system's keyboard again when a field is tapped: a phone's windows are always winit's.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

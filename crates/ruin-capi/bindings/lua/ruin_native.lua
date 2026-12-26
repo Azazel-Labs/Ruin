@@ -49,20 +49,13 @@ typedef struct RuinJobs RuinJobs;
 typedef struct RuinAttr RuinAttr;
 typedef uint64_t RuinTemplate;
 typedef struct RuinClass RuinClass;
-typedef struct RuinAccessNode RuinAccessNode;
-typedef struct RuinAnnouncement RuinAnnouncement;
-typedef struct RuinAccessUpdate RuinAccessUpdate;
 typedef struct RuinFocusDomain RuinFocusDomain;
 typedef struct RuinEvent RuinEvent;
 typedef struct RuinTransitionEvent RuinTransitionEvent;
 typedef struct RuinAnimationEvent RuinAnimationEvent;
 typedef struct RuinCue RuinCue;
 typedef struct RuinInputHints RuinInputHints;
-typedef struct RuinTouchPad RuinTouchPad;
-typedef struct RuinTouchEvent RuinTouchEvent;
-typedef struct RuinTouchPlace RuinTouchPlace;
 typedef struct RuinTextInput RuinTextInput;
-typedef struct RuinTextRange RuinTextRange;
 typedef struct RuinString RuinString;
 typedef struct RuinIm RuinIm;
 typedef struct RuinUi RuinUi;
@@ -105,14 +98,6 @@ typedef struct RuinStyle3d RuinStyle3d;
 typedef struct RuinRound3d RuinRound3d;
 typedef struct RuinShape3d RuinShape3d;
 typedef struct RuinTransform3d RuinTransform3d;
-typedef struct RuinMesh3d RuinMesh3d;
-typedef struct RuinModel3d RuinModel3d;
-typedef struct RuinMeshData3d RuinMeshData3d;
-typedef struct RuinModelInfo3d RuinModelInfo3d;
-typedef struct RuinVoxels RuinVoxels;
-typedef struct RuinVoxelGrid3d RuinVoxelGrid3d;
-typedef struct RuinVoxelBox3d RuinVoxelBox3d;
-typedef struct RuinVoxelHit3d RuinVoxelHit3d;
 typedef struct RuinCore RuinCore;
 typedef struct RuinSize RuinSize;
 typedef struct RuinBufferWrite RuinBufferWrite;
@@ -126,13 +111,9 @@ typedef struct RuinBackdropCopy RuinBackdropCopy;
 typedef struct RuinColor RuinColor;
 typedef struct RuinView RuinView;
 typedef struct RuinAtlasStats RuinAtlasStats;
-typedef struct RuinLight RuinLight;
 typedef struct RuinFrame RuinFrame;
 typedef struct RuinFrameRecorder RuinFrameRecorder;
 typedef struct RuinFrameInfo RuinFrameInfo;
-typedef struct RuinPass3d RuinPass3d;
-typedef struct RuinCall3d RuinCall3d;
-typedef struct RuinBufferWrite3d RuinBufferWrite3d;
 typedef struct RuinBrowser RuinBrowser;
 typedef uint32_t RuinRequestKind;
 typedef struct RuinRequest RuinRequest;
@@ -413,7 +394,6 @@ struct RuinEnvVariables {
 RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
 RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
 RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
-RuinStatus ruin_document_set_high_dynamic_range(RuinDocument *doc, bool on);
 RuinStatus ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
 RuinEnvVariables ruin_document_env_variables(RuinDocument *doc);
 
@@ -480,74 +460,6 @@ bool ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 RuinNode ruin_document_target(RuinDocument *doc);
 bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
-struct RuinAccessNode {
-    RuinNode node;
-    RuinNode parent;
-    uint32_t parent_index;
-    uint32_t child_count;
-    uint32_t role;
-    uint32_t states;
-    uint32_t actions;
-    uint32_t level;
-    uint32_t checked;
-    uint32_t pressed;
-    uint32_t expanded;
-    uint32_t selected;
-    uint32_t live;
-    uint32_t position;
-    uint32_t set_size;
-    float x;
-    float y;
-    float width;
-    float height;
-    double number;
-    double min;
-    double max;
-    double step;
-    RuinNode active_descendant;
-    RuinStr name;
-    RuinStr description;
-    RuinStr value;
-    RuinStr placeholder;
-    RuinStr role_description;
-    RuinStr key_shortcuts;
-    RuinStr current;
-    RuinStr has_popup;
-    RuinStr orientation;
-};
-struct RuinAnnouncement {
-    RuinNode node;
-    uint32_t live;
-    bool removed;
-    RuinStr text;
-};
-struct RuinAccessUpdate {
-    size_t nodes;
-    size_t changed;
-    size_t removed;
-    size_t announcements;
-    RuinNode focus;
-    bool focus_moved;
-};
-RuinStatus ruin_document_access_update(RuinDocument *doc, uint32_t user, RuinAccessUpdate *out);
-const RuinAccessNode *ruin_document_access_nodes(RuinDocument *doc, uint32_t user, size_t *count);
-const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, size_t *count);
-const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
-const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
-uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, const char *value, size_t len);
-RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
-
-bool ruin_document_show_modal(RuinDocument *doc, uint32_t user, RuinNode node);
-bool ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
-bool ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, const char *value, size_t value_len);
-RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
-bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
-bool ruin_document_show_picker(RuinDocument *doc, uint32_t user, RuinNode node);
-bool ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
-bool ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
-bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
-bool ruin_document_is_popover_open(RuinDocument *doc, RuinNode node);
-
 RuinFocusDomain *ruin_focus_domain_new(void);
 void ruin_focus_domain_free(RuinFocusDomain *domain);
 bool ruin_focus_domain_is_focused(const RuinFocusDomain *domain, uint32_t user);
@@ -600,15 +512,6 @@ RuinStatus ruin_document_fraction_in(RuinDocument *doc, RuinNode node, float x, 
 size_t ruin_document_animation_event_count(RuinDocument *doc);
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
 
-uint32_t ruin_document_why_invalid(RuinDocument *doc, RuinNode node);
-bool ruin_document_report_validity(RuinDocument *doc, uint32_t user, RuinNode node);
-bool ruin_document_set_custom_validity(RuinDocument *doc, RuinNode node, const char *message, size_t len);
-RuinStr ruin_document_custom_validity(RuinDocument *doc, RuinNode node);
-bool ruin_document_reset_form(RuinDocument *doc, uint32_t user, RuinNode node);
-bool ruin_document_choose_files(RuinDocument *doc, uint32_t user, RuinNode node, const RuinStr *files, size_t count);
-size_t ruin_document_file_count(RuinDocument *doc, RuinNode node);
-RuinStr ruin_document_file(RuinDocument *doc, RuinNode node, size_t index);
-
 struct RuinCue {
     RuinNode node;
     uint32_t user;
@@ -645,44 +548,6 @@ uint32_t ruin_document_acting_as(RuinDocument *doc, uint32_t user);
 RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
 uint32_t ruin_document_player_of(RuinDocument *doc, RuinNode node);
 
-struct RuinTouchPad {
-    uint32_t buttons;
-    float left_x;
-    float left_y;
-    float right_x;
-    float right_y;
-};
-struct RuinTouchEvent {
-    RuinNode node;
-    uint32_t user;
-    uint32_t kind;
-    float x;
-    float y;
-    float dx;
-    float dy;
-    float scale;
-    float rotation;
-    uint32_t button;
-    uint32_t count;
-    uint32_t toward;
-    uint32_t reserved;
-};
-struct RuinTouchPlace {
-    RuinNode node;
-    float x;
-    float y;
-    float scale;
-    uint32_t reserved;
-};
-bool ruin_document_touch_pad(RuinDocument *doc, uint32_t user, RuinTouchPad *out);
-bool ruin_document_take_look(RuinDocument *doc, uint32_t user, float *dx, float *dy);
-bool ruin_document_take_touch_event(RuinDocument *doc, RuinTouchEvent *out);
-bool ruin_document_take_touch_tick(RuinDocument *doc);
-bool ruin_document_touch_away(RuinDocument *doc);
-RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
-bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
-RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
-
 struct RuinTextInput {
     RuinNode field;
     RuinRect rect;
@@ -696,18 +561,6 @@ RuinResponse ruin_document_compose(RuinDocument *doc, const char *text, size_t l
 bool ruin_document_text_input(RuinDocument *doc, RuinTextInput *out);
 RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, size_t len, bool submit);
 RuinStr ruin_document_cursor(RuinDocument *doc);
-
-struct RuinTextRange {
-    RuinNode start;
-    size_t start_at;
-    RuinNode end;
-    size_t end_at;
-};
-RuinStatus ruin_document_find_text(RuinDocument *doc, const char *text, size_t len, RuinTextRange *out, size_t cap, size_t *count);
-bool ruin_document_highlight(RuinDocument *doc, const char *name, size_t name_len, int32_t priority, const RuinTextRange *ranges, size_t count);
-bool ruin_document_mark_text(RuinDocument *doc, uint32_t mark, const RuinTextRange *ranges, size_t count);
-bool ruin_document_follow_fragment(RuinDocument *doc, const char *fragment, size_t len, RuinRect *out);
-bool ruin_document_scroll_text_into_view(RuinDocument *doc, const RuinTextRange *range, RuinRect *out);
 
 RuinStr ruin_key_name_glfw(int32_t key);
 RuinStr ruin_key_name_sdl(uint32_t key);
@@ -1057,10 +910,6 @@ bool ruin_document_custom_color(RuinDocument *doc, RuinNode node, const char *na
 RuinStatus ruin_control_track_at(const RuinControlTrack *track, const double *origin, const double *dir, RuinTrackPoint *at);
 RuinStatus ruin_control_track_point(const RuinControlTrack *track, RuinTrackPoint at, double *out);
 
-bool ruin_document_start_view_transition(RuinDocument *doc, const char *types, size_t len);
-bool ruin_document_skip_view_transition(RuinDocument *doc);
-bool ruin_document_in_view_transition(RuinDocument *doc);
-
 struct RuinVec3 {
     float x;
     float y;
@@ -1121,7 +970,6 @@ RuinStatus ruin_view3d_grid(RuinDocument *doc, RuinVec3 origin, RuinVec3 u, Ruin
 RuinStatus ruin_view3d_light(RuinDocument *doc, RuinVec3 toward);
 RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d radius);
 RuinStatus ruin_view3d_hidden_lines(RuinDocument *doc, float share);
-RuinStatus ruin_view3d_least_width(RuinDocument *doc, float px);
 RuinStatus ruin_view3d_text(RuinDocument *doc, RuinVec3 at, const char *text, size_t len, RuinLength3d size, RuinVec3 across, RuinVec3 up);
 RuinStatus ruin_view3d_capsule(RuinDocument *doc, RuinVec3 a, RuinVec3 b, RuinLength3d radius);
 RuinStatus ruin_view3d_block(RuinDocument *doc, RuinVec3 center, RuinVec3 size, RuinVec3 across, RuinVec3 up, float taper);
@@ -1129,12 +977,7 @@ RuinStatus ruin_view3d_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, Ruin
 RuinStatus ruin_view3d_end(RuinDocument *doc, bool *out_changed);
 RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, uint64_t *out_pick);
-RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
-RuinStatus ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
-RuinStatus ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
 RuinStatus ruin_view3d_pin(RuinDocument *doc, RuinNode label, RuinNode view, RuinVec3 point, float anchor_x, float anchor_y);
-RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
-RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
 RuinStatus ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
 
 struct RuinShape3d {
@@ -1162,7 +1005,6 @@ struct RuinTransform3d {
     float rotate[4];
     RuinVec3 scale;
 };
-RuinStatus ruin_scene_load(RuinDocument *doc, RuinNode view, const char *name, size_t name_len, const char *markup, size_t markup_len);
 RuinStatus ruin_scene_add(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinShape3d *shape, uint64_t *out_node);
 RuinStatus ruin_scene_set_shape(RuinDocument *doc, RuinNode view, uint64_t node, const RuinShape3d *shape);
 RuinStatus ruin_scene_remove(RuinDocument *doc, RuinNode view, uint64_t node);
@@ -1179,61 +1021,6 @@ RuinStatus ruin_scene_pick(RuinDocument *doc, RuinNode view, float x, float y, u
 RuinStatus ruin_scene_states(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t *out_states);
 RuinStatus ruin_scene_pin(RuinDocument *doc, RuinNode label, RuinNode view, uint64_t node, RuinVec3 point, float anchor_x, float anchor_y);
 RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
-
-struct RuinMeshData3d {
-    const RuinVec3 *points;
-    size_t point_count;
-    const uint32_t *indices;
-    size_t index_count;
-    const uint32_t *colors;
-    const RuinVec3 *normals;
-    bool matte;
-};
-struct RuinModelInfo3d {
-    RuinVec3 min;
-    RuinVec3 max;
-    uint64_t bytes;
-};
-RuinMesh3d *ruin_mesh3d_new(const RuinMeshData3d *data);
-void ruin_mesh3d_free(RuinMesh3d *mesh);
-RuinStatus ruin_view3d_mesh(RuinDocument *doc, const RuinMesh3d *mesh);
-RuinStatus ruin_model3d_begin(RuinDocument *doc, RuinNode node);
-RuinModel3d *ruin_model3d_end(RuinDocument *doc);
-void ruin_model3d_free(RuinModel3d *model);
-RuinStatus ruin_model3d_info(const RuinModel3d *model, RuinModelInfo3d *out);
-RuinStatus ruin_view3d_model(RuinDocument *doc, const RuinModel3d *model, RuinTransform3d transform, float opacity);
-RuinStatus ruin_scene_add_mesh(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinMesh3d *mesh, uint64_t *out_node);
-RuinStatus ruin_scene_add_model(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinModel3d *model, uint64_t *out_node);
-RuinStatus ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
-RuinStatus ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
-
-struct RuinVoxelGrid3d {
-    uint32_t cells[3];
-    float cell;
-    RuinVec3 origin;
-    bool walls;
-};
-struct RuinVoxelBox3d {
-    uint32_t first[3];
-    uint32_t size[3];
-};
-struct RuinVoxelHit3d {
-    bool hit;
-    RuinVec3 at;
-    RuinVec3 normal;
-    float far;
-};
-RuinVoxels *ruin_voxels_new(const RuinVoxelGrid3d *grid);
-void ruin_voxels_free(RuinVoxels *voxels);
-RuinStatus ruin_voxels_write(RuinVoxels *voxels, RuinVoxelBox3d corners, const float *depths, const uint32_t *colors, size_t count);
-RuinStatus ruin_voxels_read(RuinVoxels *voxels, RuinVoxelBox3d corners, float *out_depths, uint32_t *out_colors, size_t count);
-RuinStatus ruin_voxels_dig(RuinVoxels *voxels, RuinVec3 center, float radius);
-RuinStatus ruin_voxels_build(RuinVoxels *voxels, RuinVec3 center, float radius, uint32_t color);
-RuinStatus ruin_voxels_smooth(RuinVoxels *voxels, RuinVec3 center, float radius, float share);
-RuinStatus ruin_voxels_at(RuinVoxels *voxels, RuinVec3 point, float *out_depth, uint32_t *out_color);
-RuinStatus ruin_voxels_hit(RuinVoxels *voxels, RuinVec3 from, RuinVec3 way, RuinVoxelHit3d *out);
-RuinStatus ruin_view3d_voxels(RuinDocument *doc, RuinVoxels *voxels, RuinTransform3d transform, float opacity);
-RuinModel3d *ruin_voxels_model(RuinVoxels *voxels);
 
 struct RuinSize {
     uint32_t width;
@@ -1377,16 +1164,6 @@ RuinImageStats ruin_core_image_stats(RuinCore *core);
 RuinStatus ruin_core_forget_glyphs(RuinCore *core);
 uint64_t ruin_core_uploaded(RuinCore *core);
 
-struct RuinLight {
-    float r;
-    float g;
-    float b;
-    float a;
-};
-RuinStatus ruin_core_keep_light(RuinCore *core, bool on);
-bool ruin_core_has_light(RuinCore *core);
-const RuinLight *ruin_core_lights(RuinCore *core, size_t *count, size_t *changed);
-
 struct RuinFrameInfo {
     uint64_t stream;
     uint64_t sequence;
@@ -1405,51 +1182,11 @@ RuinStatus ruin_frame_info(const RuinFrame *frame, RuinFrameInfo *out);
 RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *recorder, RuinFrame *frame, bool full);
 RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 
-struct RuinPass3d {
-    uint64_t key;
-    uint32_t texture;
-    uint32_t width;
-    uint32_t height;
-    uint32_t samples;
-    uint32_t first_call;
-    uint32_t call_count;
-};
-struct RuinCall3d {
-    uint64_t vertex_offset;
-    uint64_t instance_offset;
-    uint32_t pipeline;
-    uint32_t uniforms;
-    uint32_t vertex_buffer;
-    uint32_t instance_buffer;
-    uint32_t instance_count;
-    uint32_t index_buffer;
-    uint32_t first_index;
-    uint32_t index_count;
-};
-struct RuinBufferWrite3d {
-    uint64_t size;
-    uint64_t offset;
-    const uint8_t *data;
-    size_t len;
-    uint32_t buffer;
-    uint32_t index;
-};
-RuinStatus ruin_core_set_draws_3d(RuinCore *core, bool draws);
-const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
-const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
-const float *ruin_core_uniforms3d(RuinCore *core, size_t *count);
-const RuinBufferWrite3d *ruin_core_buffer_writes3d(RuinCore *core, size_t *count);
-const uint32_t *ruin_core_buffer_drops3d(RuinCore *core, size_t *count);
-RuinStr ruin_view3d_shader_wgsl(void);
-RuinStr ruin_view3d_shader_hlsl(void);
-
 RuinStr ruin_shader_wgsl(void);
-RuinStr ruin_shader_wgsl_hdr(void);
 RuinStr ruin_shader_wgsl_core(void);
 RuinStr ruin_shader_hlsl(void);
 RuinStr ruin_shader_hlsl_bindings(void);
 RuinStr ruin_fx_shader_wgsl(void);
-RuinStr ruin_fx_shader_wgsl_hdr(void);
 RuinStr ruin_fx_shader_wgsl_core(void);
 RuinStr ruin_fx_shader_hlsl(void);
 RuinStr ruin_fx_shader_hlsl_bindings(void);
@@ -1544,8 +1281,6 @@ return {
     RUIN_BINDING_XFORMS = 4,
     RUIN_BINDING_COLDS = 5,
     RUIN_BINDING_IMAGES = 6,
-    RUIN_BINDING_LIGHTS = 7,
-    RUIN_LIGHTS_WIDTH = 256,
     RUIN_BINDING_LAYER = 0,
     RUIN_BINDING_MASK_LAYER = 1,
     RUIN_BINDING_PICTURE = 0,
@@ -1718,122 +1453,6 @@ return {
     RUIN_UPDATE_SLOW = 1,
     RUIN_UPDATE_NONE = 2,
     RUIN_NO_TEMPLATE = 0,
-    RUIN_ROLE_DOCUMENT = 0,
-    RUIN_ROLE_GENERIC = 1,
-    RUIN_ROLE_STATIC_TEXT = 2,
-    RUIN_ROLE_PARAGRAPH = 3,
-    RUIN_ROLE_HEADING = 4,
-    RUIN_ROLE_LINK = 5,
-    RUIN_ROLE_BUTTON = 6,
-    RUIN_ROLE_CHECK_BOX = 7,
-    RUIN_ROLE_SWITCH = 8,
-    RUIN_ROLE_RADIO_BUTTON = 9,
-    RUIN_ROLE_RADIO_GROUP = 10,
-    RUIN_ROLE_SLIDER = 11,
-    RUIN_ROLE_SPIN_BUTTON = 12,
-    RUIN_ROLE_TEXT_INPUT = 13,
-    RUIN_ROLE_MULTILINE_TEXT_INPUT = 14,
-    RUIN_ROLE_SEARCH_INPUT = 15,
-    RUIN_ROLE_PASSWORD_INPUT = 16,
-    RUIN_ROLE_EMAIL_INPUT = 17,
-    RUIN_ROLE_URL_INPUT = 18,
-    RUIN_ROLE_PHONE_NUMBER_INPUT = 19,
-    RUIN_ROLE_COMBO_BOX = 20,
-    RUIN_ROLE_LIST_BOX = 21,
-    RUIN_ROLE_LIST_BOX_OPTION = 22,
-    RUIN_ROLE_IMAGE = 23,
-    RUIN_ROLE_LIST = 24,
-    RUIN_ROLE_LIST_ITEM = 25,
-    RUIN_ROLE_TABLE = 26,
-    RUIN_ROLE_ROW = 27,
-    RUIN_ROLE_CELL = 28,
-    RUIN_ROLE_COLUMN_HEADER = 29,
-    RUIN_ROLE_ROW_HEADER = 30,
-    RUIN_ROLE_GRID = 31,
-    RUIN_ROLE_GRID_CELL = 32,
-    RUIN_ROLE_DIALOG = 33,
-    RUIN_ROLE_ALERT_DIALOG = 34,
-    RUIN_ROLE_ALERT = 35,
-    RUIN_ROLE_STATUS = 36,
-    RUIN_ROLE_LOG = 37,
-    RUIN_ROLE_MARQUEE = 38,
-    RUIN_ROLE_TIMER = 39,
-    RUIN_ROLE_TOOLTIP = 40,
-    RUIN_ROLE_NAVIGATION = 41,
-    RUIN_ROLE_MAIN = 42,
-    RUIN_ROLE_BANNER = 43,
-    RUIN_ROLE_CONTENT_INFO = 44,
-    RUIN_ROLE_COMPLEMENTARY = 45,
-    RUIN_ROLE_REGION = 46,
-    RUIN_ROLE_FORM = 47,
-    RUIN_ROLE_SEARCH = 48,
-    RUIN_ROLE_ARTICLE = 49,
-    RUIN_ROLE_GROUP = 50,
-    RUIN_ROLE_SEPARATOR = 51,
-    RUIN_ROLE_PROGRESS_BAR = 52,
-    RUIN_ROLE_METER = 53,
-    RUIN_ROLE_SCROLLBAR = 54,
-    RUIN_ROLE_TAB = 55,
-    RUIN_ROLE_TAB_LIST = 56,
-    RUIN_ROLE_TAB_PANEL = 57,
-    RUIN_ROLE_MENU = 58,
-    RUIN_ROLE_MENU_BAR = 59,
-    RUIN_ROLE_MENU_ITEM = 60,
-    RUIN_ROLE_MENU_ITEM_CHECK_BOX = 61,
-    RUIN_ROLE_MENU_ITEM_RADIO = 62,
-    RUIN_ROLE_TOOLBAR = 63,
-    RUIN_ROLE_TREE = 64,
-    RUIN_ROLE_TREE_ITEM = 65,
-    RUIN_ROLE_TREE_GRID = 66,
-    RUIN_ROLE_LABEL = 67,
-    RUIN_ROLE_FIGURE = 68,
-    RUIN_ROLE_CANVAS = 69,
-    RUIN_ROLE_CODE = 70,
-    RUIN_ROLE_BLOCKQUOTE = 71,
-    RUIN_ROLE_EMPHASIS = 72,
-    RUIN_ROLE_STRONG = 73,
-    RUIN_ROLE_NOTE = 74,
-    RUIN_ROLE_TERM = 75,
-    RUIN_ROLE_DEFINITION = 76,
-    RUIN_ROLE_FEED = 77,
-    RUIN_ROLE_MATH = 78,
-    RUIN_ROLE_APPLICATION = 79,
-    RUIN_ROLE_OTHER = 255,
-    RUIN_TRISTATE_NONE = 0,
-    RUIN_TRISTATE_FALSE = 1,
-    RUIN_TRISTATE_TRUE = 2,
-    RUIN_TRISTATE_MIXED = 3,
-    RUIN_LIVE_NONE = 0,
-    RUIN_LIVE_OFF = 1,
-    RUIN_LIVE_POLITE = 2,
-    RUIN_LIVE_ASSERTIVE = 3,
-    RUIN_ACCESS_STATE_FOCUSABLE = 1,
-    RUIN_ACCESS_STATE_FOCUSED = 2,
-    RUIN_ACCESS_STATE_DISABLED = 4,
-    RUIN_ACCESS_STATE_REQUIRED = 8,
-    RUIN_ACCESS_STATE_INVALID = 16,
-    RUIN_ACCESS_STATE_READ_ONLY = 32,
-    RUIN_ACCESS_STATE_MULTISELECTABLE = 64,
-    RUIN_ACCESS_STATE_MODAL = 128,
-    RUIN_ACCESS_STATE_BUSY = 256,
-    RUIN_ACCESS_STATE_PROTECTED = 512,
-    RUIN_ACCESS_STATE_OFFSCREEN = 1024,
-    RUIN_ACCESS_CAN_FOCUS = 1,
-    RUIN_ACCESS_CAN_CLICK = 2,
-    RUIN_ACCESS_CAN_SET_VALUE = 4,
-    RUIN_ACCESS_CAN_INCREMENT = 8,
-    RUIN_ACCESS_CAN_DECREMENT = 16,
-    RUIN_ACCESS_CAN_SCROLL_INTO_VIEW = 32,
-    RUIN_ACCESS_CAN_EXPAND = 64,
-    RUIN_ACCESS_CAN_COLLAPSE = 128,
-    RUIN_ACCESS_ACTION_FOCUS = 0,
-    RUIN_ACCESS_ACTION_CLICK = 1,
-    RUIN_ACCESS_ACTION_SET_VALUE = 2,
-    RUIN_ACCESS_ACTION_INCREMENT = 3,
-    RUIN_ACCESS_ACTION_DECREMENT = 4,
-    RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW = 5,
-    RUIN_ACCESS_ACTION_EXPAND = 6,
-    RUIN_ACCESS_ACTION_COLLAPSE = 7,
     RUIN_EVENT_ACTIVATED = 0,
     RUIN_EVENT_EDITED = 1,
     RUIN_EVENT_SUBMITTED = 2,
@@ -1854,10 +1473,6 @@ return {
     RUIN_EVENT_SCENE = 17,
     RUIN_EVENT_NAV_BLOCKED = 18,
     RUIN_EVENT_CUSTOM = 19,
-    RUIN_EVENT_OPENED = 20,
-    RUIN_EVENT_HIDDEN = 21,
-    RUIN_EVENT_CANCEL = 22,
-    RUIN_EVENT_CLOSE = 23,
     RUIN_SCENE_PRESS = 0,
     RUIN_SCENE_DRAG = 1,
     RUIN_SCENE_RELEASE = 2,
@@ -1906,24 +1521,6 @@ return {
     RUIN_PSEUDO_MARKER = 3,
     RUIN_PSEUDO_BEFORE_MARKER = 4,
     RUIN_PSEUDO_AFTER_MARKER = 5,
-    RUIN_PSEUDO_FIRST_LETTER = 6,
-    RUIN_PSEUDO_BACKDROP = 8,
-    RUIN_PSEUDO_SCROLL_MARKER_GROUP = 9,
-    RUIN_PSEUDO_SCROLL_MARKER = 10,
-    RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START = 15,
-    RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START = 16,
-    RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END = 17,
-    RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 18,
-    RUIN_INVALID_NONE = 0,
-    RUIN_INVALID_VALUE_MISSING = 1,
-    RUIN_INVALID_BAD_INPUT = 2,
-    RUIN_INVALID_TYPE_MISMATCH = 3,
-    RUIN_INVALID_PATTERN_MISMATCH = 4,
-    RUIN_INVALID_TOO_SHORT = 5,
-    RUIN_INVALID_RANGE_UNDERFLOW = 6,
-    RUIN_INVALID_RANGE_OVERFLOW = 7,
-    RUIN_INVALID_STEP_MISMATCH = 8,
-    RUIN_INVALID_CUSTOM = 9,
     RUIN_CUE_MOVE = 0,
     RUIN_CUE_BLOCKED = 1,
     RUIN_CUE_CONFIRM = 2,
@@ -1964,18 +1561,6 @@ return {
     RUIN_PLAYER_INPUT_SHARED = 0,
     RUIN_PLAYER_INPUT_FOLLOW = 1,
     RUIN_PLAYER_INPUT_OWNER = 2,
-    RUIN_TOUCH_DOWN = 0,
-    RUIN_TOUCH_UP = 1,
-    RUIN_TOUCH_PAD_DOWN = 2,
-    RUIN_TOUCH_PAD_UP = 3,
-    RUIN_TOUCH_TAP = 4,
-    RUIN_TOUCH_LONG_PRESS = 5,
-    RUIN_TOUCH_SWIPE = 6,
-    RUIN_TOUCH_GESTURE = 7,
-    RUIN_TOUCH_OTHER = 255,
-    RUIN_MARK_MISSPELLED = 0,
-    RUIN_MARK_UNGRAMMATICAL = 1,
-    RUIN_MARK_TARGET = 2,
     RUIN_NO_SELECTION = ffi.cast("size_t", -1),
     RUIN_LOG_DEBUG = 0,
     RUIN_LOG_INFO = 1,
@@ -2057,15 +1642,6 @@ return {
     RUIN_SHAPE3D_CAPSULE = 11,
     RUIN_SHAPE3D_BLOCK = 12,
     RUIN_SHAPE3D_TEXT = 13,
-    RUIN_UNIFORMS3D_FLOATS = 40,
-    RUIN_PIPELINE3D_BLOCK = 0,
-    RUIN_PIPELINE3D_ROUND = 1,
-    RUIN_PIPELINE3D_MESH = 2,
-    RUIN_PIPELINE3D_FADED_BLOCK = 3,
-    RUIN_PIPELINE3D_FADED_ROUND = 4,
-    RUIN_PIPELINE3D_FADED_MESH = 5,
-    RUIN_PIPELINE3D_FLAT = 6,
-    RUIN_PIPELINE3D_HIDDEN = 7,
     RUIN_REQUEST_PAGE = 0,
     RUIN_REQUEST_STYLE_SHEET = 1,
     RUIN_REQUEST_IMAGE = 2,
@@ -2107,19 +1683,12 @@ return {
         RuinEnvVariables = { 72, 72 },
         RuinAttr = { 32, 16 },
         RuinClass = { 16, 16 },
-        RuinAccessNode = { 272, 200 },
-        RuinAnnouncement = { 32, 24 },
-        RuinAccessUpdate = { 48, 32 },
         RuinEvent = { 104, 88 },
         RuinTransitionEvent = { 40, 32 },
         RuinAnimationEvent = { 40, 32 },
         RuinCue = { 24, 24 },
         RuinInputHints = { 16, 16 },
-        RuinTouchPad = { 20, 20 },
-        RuinTouchEvent = { 56, 56 },
-        RuinTouchPlace = { 24, 24 },
         RuinTextInput = { 56, 56 },
-        RuinTextRange = { 32, 32 },
         RuinUiResponse = { 16, 16 },
         RuinPropsView = { 16, 12 },
         RuinProp = { 48, 24 },
@@ -2154,11 +1723,6 @@ return {
         RuinRound3d = { 48, 48 },
         RuinShape3d = { 136, 120 },
         RuinTransform3d = { 40, 40 },
-        RuinMeshData3d = { 56, 28 },
-        RuinModelInfo3d = { 32, 32 },
-        RuinVoxelGrid3d = { 32, 32 },
-        RuinVoxelBox3d = { 24, 24 },
-        RuinVoxelHit3d = { 32, 32 },
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },
         RuinAtlasWrite = { 40, 28 },
@@ -2171,11 +1735,7 @@ return {
         RuinColor = { 16, 16 },
         RuinView = { 16, 16 },
         RuinAtlasStats = { 48, 48 },
-        RuinLight = { 16, 16 },
         RuinFrameInfo = { 48, 48 },
-        RuinPass3d = { 32, 32 },
-        RuinCall3d = { 48, 48 },
-        RuinBufferWrite3d = { 40, 32 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
     },

@@ -41,18 +41,6 @@ pub use session::{Pane, Session, edit_json, reply_json, set_declaration};
 /// The largest image side the CPU draws, in device pixels.
 pub const CPU_MAX_SIDE: u32 = 8192;
 
-/// The day it is where the browser is, for the page's calendars: Rust has no clock of its own there.
-#[cfg(target_arch = "wasm32")]
-fn today() -> String {
-    let now = wasm_bindgen_futures::js_sys::Date::new_0();
-    format!(
-        "{:04}-{:02}-{:02}",
-        now.get_full_year(),
-        now.get_month() + 1,
-        now.get_date()
-    )
-}
-
 /// A page kept between frames.
 pub struct Page {
     pub doc: Document,
@@ -62,9 +50,6 @@ pub struct Page {
     /// What the last update scrolled past what's on the page (a fling, a gamepad's stick): the pane scrolls by
     /// it.
     pub unscrolled: (f32, f32),
-    /// How much further down the pane is to scroll after the last update, for what's in view to stay there: what's
-    /// above it turned out another size (see [`ruin::Document::take_page_shift`]).
-    pub shift: f32,
     /// Where the page's keyframe animations got to in the last update.
     pub animations: Vec<AnimationEvent>,
     /// The Rust that builds the page's UI, for a sample that has it: run each frame, before the update.
@@ -92,8 +77,6 @@ impl Page {
         doc.set_effects(samples::effects());
         doc.set_layouts(samples::layouts());
         doc.set_event_log(true);
-        #[cfg(target_arch = "wasm32")]
-        doc.set_today(&today());
         // One browser tries every player of a sample: pressing into a player's UI plays as them. An app may choose
         // otherwise.
         doc.set_player_input(ruin::PlayerInput::Follow);
@@ -114,7 +97,6 @@ impl Page {
             cpu: on_white(),
             cpu_list: ScaledList::new(),
             unscrolled: (0.0, 0.0),
-            shift: 0.0,
             animations: Vec::new(),
         }
     }
@@ -138,7 +120,6 @@ impl Page {
         }
         self.files.tick(time);
         self.unscrolled = self.doc.take_unscrolled();
-        self.shift = self.doc.take_page_shift();
         self.animations.clear();
         self.animations.extend_from_slice(self.doc.animation_events());
         damage
@@ -404,7 +385,7 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
 /// Where the field `user` is typing into is, as JSON (`null` for none): its box, its caret (x, y, height), the
 /// keyboard it wants (`mode`, `enter`, `capitalize`, `autocorrect`, `secret`, `multiline`: see
 /// [`ruin::TextInputHints`]) and its value, for a browser's text box to go over it and a phone to show the
-/// right keyboard; and its `node`, as the screen readers' mirror has it.
+/// right keyboard.
 pub(crate) fn typing_json(doc: &Document, user: User) -> String {
     text_input_json(doc, doc.text_input(doc.acting_as(user)))
 }
@@ -423,7 +404,7 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
             format!(
                 "{{\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"caret\":[{},{},{}],\"mode\":\"{}\",\
                  \"enter\":\"{}\",\"capitalize\":\"{}\",\"autocorrect\":{},\"secret\":{},\"multiline\":{},\
-                 \"value\":{},\"node\":\"{}\"}}",
+                 \"value\":{}}}",
                 b.x,
                 b.y,
                 b.w,
@@ -437,8 +418,7 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
                 h.autocorrect,
                 h.secret,
                 h.multiline,
-                samples::json_string(doc.value(t.field).unwrap_or("")),
-                t.field.to_bits()
+                samples::json_string(doc.value(t.field).unwrap_or(""))
             )
         },
     )
@@ -504,13 +484,6 @@ impl Canvas {
     }
 }
 
-/// How a browser shows a canvas past white: it takes extended sRGB and doesn't say how bright the screen gets, so 4
-/// times white is taken for granted. A dimmer one clips there, as the browser does.
-pub const BROWSER_HDR: ruin::gpu::Display = ruin::gpu::Display {
-    encoding: ruin::gpu::Encoding::ExtendedSrgb,
-    headroom: 4.0,
-};
-
 /// What the GPU draws: the renderer, and the display list on it (in device pixels) with the scale it was made
 /// at, kept between frames as the native window keeps them.
 pub struct Screen {
@@ -521,12 +494,6 @@ pub struct Screen {
 impl Screen {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Screen {
         Screen::with_renderer(Renderer::new(device, format))
-    }
-
-    /// One that keeps colors brighter than white, for [`HdrOutput`](ruin::gpu::HdrOutput) to show.
-    pub fn hdr(device: &wgpu::Device) -> Screen {
-        let format = ruin::gpu::HdrOutput::PAGE_FORMAT;
-        Screen::with_renderer(Renderer::hdr(device, format, ruin::gpu::Blend::Srgb))
     }
 
     /// Another screen on this one's device and format, reusing its compiled pipelines.
@@ -615,8 +582,7 @@ pub enum GpuTime {
 /// pane scrolls over the page (`page_height`, in CSS pixels), the renderer that drew it (`webgpu`, or `wasm` for the CPU), whether the frame changed anything (`changed`), how
 /// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
 /// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
-/// (`unscrolled`), how much further down the pane is to scroll as what's above its view is another size than it was, once
-/// it's as tall as this drawing says (`shift`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
+/// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
 /// they're the ones sent with the drawing before, for the page not to show them again every frame; what the
 /// renderer did with the frame's change (`render`, as [`render_json`] writes it); then the inspector's overlay, as
 /// [`inspector_json`] writes it.
@@ -640,7 +606,7 @@ pub fn drawn_json(
     };
     format!(
         "{{\"width\":{},\"height\":{},\"scale\":{},\"page_height\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
-         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"shift\":{},\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
+         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
         canvas.width,
         canvas.height,
         canvas.scale,
@@ -649,7 +615,6 @@ pub fn drawn_json(
         page.animations_json(),
         page.unscrolled.0,
         page.unscrolled.1,
-        page.shift,
         notes.join(","),
         diagnostics.as_deref().unwrap_or("null"),
         render_json(&page.doc, changed),

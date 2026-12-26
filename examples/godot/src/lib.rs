@@ -5,7 +5,6 @@
 use godot::init::InitStage;
 use godot::prelude::*;
 
-mod access;
 mod background;
 mod baked;
 mod data;
@@ -17,14 +16,12 @@ mod inspector;
 mod jobs;
 mod keyboard;
 mod page;
-mod scenes;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod shader;
 mod surface;
 mod sync;
 mod textures;
-mod touch;
 mod view;
 
 struct RuinExtension;

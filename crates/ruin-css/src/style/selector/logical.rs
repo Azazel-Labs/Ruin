@@ -71,16 +71,6 @@ impl Compound {
         false
     }
 
-    /// Whether it matches no element but a scope's root (`:scope`, or `:where(:scope)`).
-    pub(crate) fn is_scope_root(&self) -> bool {
-        self.pseudos.contains(&Pseudo::ScopeRoot)
-            || self.logical.iter().any(|l| {
-                !matches!(l, Logical::Not(_))
-                    && !l.arguments().is_empty()
-                    && l.arguments().iter().all(|s| s.subject().is_scope_root())
-            })
-    }
-
     /// Visits this compound and every compound in its logical, position-filter and `:has()` arguments.
     pub fn visit(&self, f: &mut impl FnMut(&Compound)) {
         f(self);
@@ -171,7 +161,7 @@ pub(super) fn parse(
     }
     for part in items(toks) {
         let parsed = parse_one(part, atoms, depth + 1, warnings).and_then(|s| {
-            if s.is_pseudo_element() {
+            if s.element != PseudoElement::None {
                 Err(err(
                     part.first().map_or(span, |t| t.span),
                     format!("`:{name}()` takes selectors without pseudo-elements"),

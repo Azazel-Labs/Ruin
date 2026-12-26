@@ -40,8 +40,6 @@ pub(crate) struct Build {
     pub(crate) masks: Vec<MaskOpen>,
     /// The paths' programs, kept from one full build to the next.
     pub(crate) programs: Programs,
-    /// Its colors past white, when it keeps them.
-    pub(crate) lights: Lights,
     /// Emptied item lists for the passes it opens.
     pub(crate) item_pool: Vec<Vec<PassItem>>,
     pub(crate) clip: u32,
@@ -262,7 +260,6 @@ pub(crate) struct Spare {
     pub(crate) records: Vec<CmdRecord>,
     pub(crate) clips_through: Vec<(u32, bool)>,
     pub(crate) scratch: Scratch,
-    pub(crate) lights: Lights,
     pub(crate) layer_budget: u64,
     pub(crate) squeeze: u8,
 }
@@ -389,7 +386,6 @@ impl Build {
             mut hosts,
             mut records,
             mut clips_through,
-            mut lights,
             scratch:
                 Scratch {
                     mut colds_written,
@@ -401,7 +397,6 @@ impl Build {
                 },
         } = spare;
         programs.begin();
-        lights.clear();
         for pass in passes.drain(..) {
             let mut items = pass.items;
             items.clear();
@@ -475,7 +470,6 @@ impl Build {
             masks,
             item_pool,
             programs,
-            lights,
             clip: 0,
             xform: 0,
             full: false,
@@ -532,8 +526,7 @@ impl Build {
                 transform: 0,
                 more: 0,
             };
-            let color = b.lights.pack(list.canvas);
-            b.place(hot, None, None, color, [0.0, 0.0, w, h]);
+            b.place(hot, None, None, pack(list.canvas), [0.0, 0.0, w, h]);
         }
         let pop_fade = Cmd::PopOpacity;
         for (i, cmd) in list.cmds.iter().enumerate() {
@@ -673,7 +666,6 @@ impl Build {
                 faded: self.faded,
                 programs: self.programs,
             },
-            lights: self.lights,
             layer_budget: self.layer_budget,
             squeeze: self.squeeze,
         }
@@ -1365,7 +1357,7 @@ impl Build {
         let start = self.stops.len();
         self.stops.extend(stops.iter().map(|s| StopRecord {
             offset: s.offset,
-            color: self.lights.pack(s.color),
+            color: pack(s.color),
         }));
         // What the patched instance had: its stops and header.
         let instance = self.patch.as_ref().filter(|p| p.at < p.end).map(|p| p.at);
@@ -1381,7 +1373,7 @@ impl Build {
             self.stops.truncate(start);
             return (at as u32, count as u32, had);
         }
-        let has = strip::extend(&mut self.stops, start, self.lights.on());
+        let has = strip::extend(&mut self.stops, start);
         let made = self.stops.len() - start;
         if let Some((at, had)) = old {
             let room = count + if had { strip::len_at(&self.stops, at + count) } else { 0 };
@@ -1410,14 +1402,14 @@ impl Build {
             && kept
                 .iter()
                 .zip(stops)
-                .all(|(k, s)| k.offset.to_bits() == s.offset.to_bits() && k.color == self.lights.pack(s.color))
+                .all(|(k, s)| k.offset.to_bits() == s.offset.to_bits() && k.color == pack(s.color))
         {
             return (cold.stops, cold.flags);
         }
         let start = self.stops.len() as u32;
         self.stops.extend(stops.iter().map(|s| StopRecord {
             offset: s.offset,
-            color: self.lights.pack(s.color),
+            color: pack(s.color),
         }));
         (start, stops.len() as u32)
     }

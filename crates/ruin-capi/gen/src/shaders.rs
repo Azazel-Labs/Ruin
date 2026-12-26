@@ -19,34 +19,6 @@ const LINEAR_BLEND_HLSL: &str = "\
 #endif
 bool ruin_linear_blend() { return RUIN_LINEAR_BLEND != 0; }";
 
-/// The switch that says whether colors may be past white, as naga writes it and as HLSL has it.
-const HDR: &str = "static const bool HDR = false;";
-const HDR_HLSL: &str = "\
-// Whether colors go past white, for a core that keeps them (ruin_core_keep_light): define RUIN_HDR as 1 before this file
-// if it does.
-#ifndef RUIN_HDR
-#define RUIN_HDR 0
-#endif
-static const bool HDR = RUIN_HDR != 0;";
-
-/// What follows `line` where it reads a color from its word, as the paint shader does in one place: a word whose alpha is
-/// a 255th names a color past white (`ruin::render`'s lights.wgsl).
-fn light_hlsl(line: &str) -> Option<String> {
-    let (color, read) = line.trim().strip_prefix("float4 ")?.split_once(" = (float4(")?;
-    let (word, rest) = read.split_once(" & 0xFF, ")?;
-    rest.ends_with("/ 255.0);").then(|| {
-        format!(
-            "\n#if RUIN_HDR\n    if ({word} >> 24 == 1u) {{\n        {color} = ruin_light({word} & 0xFFFFFFu);\n    \
-             }}\n#endif"
-        )
-    })
-}
-/// The prototype of what that calls, among the other records'.
-const LIGHT_PROTOTYPE: &str = "
-#if RUIN_HDR
-float4 ruin_light(uint i);
-#endif";
-
 /// naga's HLSL for the WGSL module `wgsl`, whole.
 fn hlsl(wgsl: &str) -> Result<String, String> {
     let module = naga::front::wgsl::parse_str(wgsl).map_err(|e| e.emit_to_string(wgsl))?;
@@ -155,38 +127,6 @@ float4 ruin_picture(float2 p, uint source)
 }
 #endif";
 
-/// The WGSL shader `wgsl`, bindings and entry points and all, as HLSL headed by `header`: for one with only uniforms,
-/// which an engine binds, or with `RUIN_OWN_UNIFORMS` defined sets itself.
-pub fn whole_hlsl(wgsl: &str, header: &str) -> Result<String, String> {
-    let lines: Vec<String> = hlsl(wgsl)?
-        .lines()
-        .map(|l| {
-            let l = single_parens(l);
-            // `cbuffer cam : register(b0) { Camera cam; }`, or the engine's own way to it.
-            match l.strip_prefix("cbuffer ").and_then(|c| c.split_once("{ ")) {
-                Some((_, inside)) => {
-                    let own = inside.trim_end_matches(" }");
-                    format!("#ifdef RUIN_OWN_UNIFORMS\nstatic {own}\n#else\n{l}\n#endif")
-                }
-                None => l,
-            }
-        })
-        .collect();
-    Ok(format!("{}\n{}\n", comment(header), lines.join("\n").trim_end()))
-}
-
-/// `text` as lines of a comment.
-fn comment(text: &str) -> String {
-    let line = |l: &str| {
-        if l.is_empty() {
-            "//\n".to_owned()
-        } else {
-            format!("// {l}\n")
-        }
-    };
-    text.lines().map(line).collect()
-}
-
 /// The math of the shader made of `core` and `prelude` (WGSL), as HLSL: see the module docs. `header` heads it, as
 /// lines of a comment, and `guard` names its include guard.
 pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result<String, String> {
@@ -255,19 +195,9 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
     prototypes.sort_by_key(|(n, _)| defined.iter().position(|d| d == n));
     let prototypes: Vec<String> = prototypes.into_iter().map(|(_, p)| p).collect();
     let at = first_function.unwrap_or(kept.len());
-    let mut lit = false;
-    for item in &mut kept {
-        *item = item.replace(HDR, HDR_HLSL);
-        let light = item.lines().find_map(|l| Some((l.to_owned(), light_hlsl(l)?)));
-        if let Some((line, light)) = light {
-            *item = item.replacen(&line, &format!("{line}{light}"), 1);
-            lit = true;
-        }
-    }
     let declared = format!(
-        "// What the bindings define: each record or texel the math reads, by its index or position.\n{}{}",
-        prototypes.join("\n"),
-        if lit { LIGHT_PROTOTYPE } else { "" }
+        "// What the bindings define: each record or texel the math reads, by its index or position.\n{}",
+        prototypes.join("\n")
     );
     kept.insert(at, declared);
     if defined.contains(&LINEAR_BLEND) {
@@ -276,7 +206,12 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
     if defined.contains(&PICTURE) {
         kept.push(PICTURE_HLSL.to_owned());
     }
-    let mut out = comment(header);
+    let mut out = String::new();
+    for line in header.lines() {
+        out.push_str(if line.is_empty() { "//" } else { "// " });
+        out.push_str(line);
+        out.push('\n');
+    }
     out.push_str(&format!("\n#ifndef {guard}\n#define {guard}\n\n"));
     out.push_str(&kept.join("\n\n"));
     out.push_str(&format!("\n\n#endif // {guard}\n"));

@@ -10,10 +10,6 @@
 // and is entered through `ruin_vertex` and `ruin_fragment`. paint_wgpu.wgsl gives the wgpu renderer's bindings
 // for them, and ruin-capi-gen translates this part to HLSL for engines that bind their own way.
 
-// Whether colors may be brighter than white, for a float target that keeps them: an HDR renderer's copy of this shader
-// says true (shaders.rs `hdr`), and reads its colors with `ruin_light` (lights.wgsl).
-const HDR: bool = false;
-
 const FILL: u32 = 0u;
 const LINEAR: u32 = 1u;
 const RADIAL: u32 = 2u;
@@ -122,8 +118,6 @@ const IMAGE_GRAY: u32 = 16384u;
 const IMAGE_READ: u32 = 30720u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
-// The brightest a channel gets in an HDR renderer: past PQ's 10,000 cd/m², as ruin-css's color_spaces.rs `MAX_LIGHT`.
-const MOST_LIGHT: f32 = 128.0;
 const TAU: f32 = 6.2831855;
 // A gradient's clear end this far out or more is taken as none: it's infinite (stats.rs `REACH_FAR`).
 const REACH_FAR: f32 = 1e30;
@@ -609,10 +603,6 @@ fn track_mix(k: u32) -> Mix {
 
 // a to b, e of the way, premultiplied, each channel kept within 0 to 1 (transition.rs `mix_color`).
 fn mix_color(a: u32, b: u32, e: f32) -> u32 {
-    // A mix through colors past white is worked out before (lights.rs `move_lights`): both ends name it.
-    if HDR && a == b {
-        return a;
-    }
     let pa = premul(a);
     let m = clamp(pa + (premul(b) - pa) * e, vec4(0.0), vec4(1.0));
     if m.a <= 0.0 {
@@ -1340,11 +1330,7 @@ fn ink(c: vec4<f32>) -> vec4<f32> {
     if !ruin_linear_blend() {
         return c;
     }
-    var k = max(max(c.a, c.r), max(c.g, c.b));
-    if HDR && c.a > 0.0 {
-        // A color past white is its own, however much more than its alpha.
-        k = c.a;
-    }
+    let k = max(max(c.a, c.r), max(c.g, c.b));
     if k <= 0.0 {
         return c;
     }
@@ -2066,7 +2052,7 @@ fn read_texel(texel: vec4<f32>, flags: u32) -> vec4<f32> {
         if (flags & IMAGE_STRAIGHT) == 0u {
             k = max(c.a, 1e-6);
         }
-        let l = clamp(c.rgb / k, vec3(0.0), vec3(select(1.0, MOST_LIGHT, HDR)));
+        let l = clamp(c.rgb / k, vec3(0.0), vec3(1.0));
         c = vec4(vec3(channel_srgb(l.r), channel_srgb(l.g), channel_srgb(l.b)) * k, c.a);
     }
     if (flags & IMAGE_STRAIGHT) != 0u {
@@ -2111,16 +2097,7 @@ fn layer_texel(i: vec2<f32>, size: vec2<f32>, corner: vec2<f32>, source: u32) ->
 fn color_matrix(m: Cold, c: vec4<f32>) -> vec4<f32> {
     let a = clamp(dot(bitcast<vec4<f32>>(m.tail), c), 0.0, 1.0);
     let rgb = vec3(dot(m.radii, c), dot(m.aux0, c), dot(bitcast<vec4<f32>>(m.aux1), c));
-    return vec4(clamp(rgb, vec3(0.0), vec3(brightest(a, c))), a);
-}
-
-// The most a filter makes a channel of premultiplied color c, whose alpha it makes a: white, or as bright as c is when
-// that's past white. A filter keeps light, and makes none.
-fn brightest(a: f32, c: vec4<f32>) -> f32 {
-    if HDR && c.a > 0.0 {
-        return a * max(max(c.r, max(c.g, c.b)) / c.a, 1.0);
-    }
-    return a;
+    return vec4(clamp(rgb, vec3(0.0), vec3(a)), a);
 }
 
 // What a layer's premultiplied color s becomes over premultiplied backdrop b once blend mode `mode` has mixed them,
@@ -2130,49 +2107,14 @@ fn blend_mixed(mode: u32, b: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
     if mode == 0u || s.a <= 0.0 {
         return s;
     }
-    let most = vec3(select(1.0, MOST_LIGHT, HDR));
-    if mode == 16u {
-        // plus-lighter: composited over b, it leaves b + s (cpu `mix::added`).
-        let left = 1.0 - b.a;
-        let a = select(1.0, s.a / max(left, 1e-6), s.a < left);
-        return vec4(min(s.rgb + b.rgb, most) - (1.0 - a) * b.rgb, a);
-    }
-    let cs = clamp(s.rgb / s.a, vec3(0.0), most);
+    let cs = clamp(s.rgb / s.a, vec3(0.0), vec3(1.0));
     var cb = vec3(0.0);
     if b.a > 0.0 {
-        cb = clamp(b.rgb / b.a, vec3(0.0), most);
+        cb = clamp(b.rgb / b.a, vec3(0.0), vec3(1.0));
     }
-    var m: vec3<f32>;
-    if HDR {
-        m = blended_light(mode, cb, cs);
-    } else {
-        m = blended(mode, cb, cs);
-    }
+    let m = blended(mode, cb, cs);
     let ab = clamp(b.a, 0.0, 1.0);
     return vec4(((1.0 - ab) * cs + ab * m) * s.a, s.a);
-}
-
-// B(cb, cs) where either may be past white, which the modes have no word for. Those that only multiply, compare or
-// subtract do so. The others mix the colors up to white, then make the result as many times brighter as what it's made
-// of was: so a lamp under white, or white under a lamp, is the lamp in every mode that has white for the two.
-fn blended_light(mode: u32, cb: vec3<f32>, cs: vec3<f32>) -> vec3<f32> {
-    if mode == 1u || mode == 4u || mode == 5u || mode == 10u {
-        return blended(mode, cb, cs);
-    }
-    let m = blended(mode, min(cb, vec3(1.0)), min(cs, vec3(1.0)));
-    if mode == 7u {
-        // A brighter color burns no less than white does, which burns nothing.
-        return m * max(cb, vec3(1.0));
-    }
-    if mode >= 12u {
-        // The hue of one and the luminance of the other: as bright as the other.
-        var l = cb;
-        if mode == 15u {
-            l = cs;
-        }
-        return m * max(max(l.r, max(l.g, l.b)), 1.0);
-    }
-    return m * max(max(cb, cs), vec3(1.0));
 }
 
 // B(cb, cs) of blend mode `mode` (cpu `mix::blended`).
@@ -2282,7 +2224,7 @@ fn tritone(t: Cold, c: vec4<f32>) -> vec4<f32> {
         tone = mix(t.aux0.rgb, bitcast<vec4<f32>>(t.aux1).rgb, 2.0 * l - 1.0);
     }
     let rgb = mix(tone * c.a, c.rgb, t.radii.w);
-    return vec4(clamp(rgb, vec3(0.0), vec3(brightest(c.a, c))), c.a);
+    return vec4(clamp(rgb, vec3(0.0), vec3(c.a)), c.a);
 }
 
 // What a LAYER composite makes of its layer's color c: its tint's, or its matrix's, then its tritone's. They change
@@ -2746,7 +2688,7 @@ fn repeated_filtered(start: u32, count: u32, t: f32, width: f32) -> vec4<f32> {
         if full > 0.0 { color += full * gradient_segment(a, b, first, last); }
         if full == 0.0 && end == first && b.offset >= hi { break; }
     }
-    return clamp(color / width, vec4(0.0), vec4(select(1.0, MOST_LIGHT, HDR)));
+    return clamp(color / width, vec4(0.0), vec4(1.0));
 }
 
 // Interpolates between stops in premultiplied sRGB.
@@ -3241,14 +3183,8 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
                 let k = p - v.rect.xy;
                 let b = encoded(ruin_mask_layer(vec2<i32>(k + v.radii.zw)));
                 cov = param;
-                var s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
-                let mode = v.tail.w >> MASKED_BLEND_SHIFT;
-                // A sum is of the layer as faded as it is, not a sum that's faded.
-                if mode == 16u {
-                    s *= param;
-                    cov = 1.0;
-                }
-                src = ink(blend_mixed(mode, b, s));
+                let s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+                src = ink(blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, s));
             } else {
                 // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
                 // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).

@@ -3,7 +3,7 @@
 // frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
 // in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
-// `access` (what changed for screen readers: see ruin_access.js), `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
+// `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
 // input or an edit did), `kept` (what it downloaded, for a new worker to start from), `lost` (the browser took the GPU
 // device away: the page makes a new worker, and in the page itself Ruin loads afresh), `panic` and `error`.
 //
@@ -48,10 +48,8 @@ const RETRY_MS = [500, 2000];
 export class Host {
   // `post(message)` is where what Ruin says goes: the page's handler, or the worker's `postMessage`. `wasm` and `code`
   // are what a worker before `kept`; `replaced` is whether the page makes a new worker once this one lost the GPU.
-  // `hdr` keeps colors past white: `true` on a screen that shows them, `false` for them only to glow.
-  constructor(post, { wasm = null, code = null, replaced = false, hdr = undefined } = {}) {
+  constructor(post, { wasm = null, code = null, replaced = false } = {}) {
     this.post = post;
-    this.hdr = hdr;
     this.replaced = replaced;
     this.over = false;
     this.ruin = null;
@@ -224,7 +222,7 @@ export class Host {
     }
     loading({ step: "start" });
     const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
-    const ruin = offscreen ? m.playground_offscreen(gpu, overlay, this.hdr) : m.playground(gpu, overlay, this.hdr);
+    const ruin = offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay);
     this.module = m;
     this.ruin = ruin;
     if (this.handOver) ruin.hand_over();
@@ -335,7 +333,7 @@ export class Host {
     }
     this.fallBackFor(message);
     const tag = message.slice(0, message.indexOf("\u001f") >>> 0);
-    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll" || tag === "access";
+    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll";
     if (!this.ruin) {
       // A start tells Ruin the settings and the page first: what was meant for the page before is moot.
       if (setting) {
@@ -436,8 +434,6 @@ export class Host {
       this.takeFiles();
       r = JSON.parse(ruin.draw(this.clock()));
       this.fetchFiles();
-      const access = ruin.access_changes();
-      if (access) this.post({ type: "access", update: access });
     } catch (e) {
       this.failed(e, true);
       return;
@@ -481,7 +477,7 @@ export class Host {
     const i = r.inspector;
     const shown = `${r.renderer} ${compiling} ${gpu} ${r.width}x${r.height}@${r.scale} of ${r.page_height} ${r.notes.join("\n")} files ${this.fetching.size} ` +
       (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
-    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.shift || r.diagnostics !== null || i?.opened;
+    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {
       this.shown = shown;
       this.lastPost = now;
@@ -681,8 +677,8 @@ if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlob
       site = message.site ?? site;
       // Asked to draw on the CPU: as in a browser with no WebGPU.
       if (message.noGpu) Object.defineProperty(navigator, "gpu", { value: undefined });
-      const { wasm, code, handOver, hdr } = message;
-      host = new Host((m, transfer = []) => postMessage(m, transfer), { wasm, code, hdr, replaced: !handOver });
+      const { wasm, code, handOver } = message;
+      host = new Host((m, transfer = []) => postMessage(m, transfer), { wasm, code, replaced: !handOver });
       const canvases = handOver ? host.ownCanvases()
         : [message.gpu, message.cpu, message.overlay, message.overlayPixels];
       host.start(...canvases).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));

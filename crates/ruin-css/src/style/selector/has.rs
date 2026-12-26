@@ -109,7 +109,7 @@ pub(super) fn parse(
             }
             e
         })?;
-        if selector.is_pseudo_element() {
+        if selector.element != PseudoElement::None {
             return Err(err(
                 at,
                 "`:has()` takes selectors without pseudo-elements",

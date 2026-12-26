@@ -11,10 +11,6 @@ use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct State {
-    /// The elements that style a `::first-letter`, in or out of the page's text (see `letters::sync`).
-    pub letters: Vec<NodeId>,
-    /// Those that style a `::first-line` (see `lines::sync`).
-    pub lines: Vec<NodeId>,
     owners: Vec<NodeId>,
     nodes: Vec<(NodeId, Snapshot)>,
     steps: Vec<(usize, bool)>,
@@ -38,8 +34,7 @@ struct Snapshot {
     contained: bool,
     language: Option<String>,
     operations: Option<Arc<crate::style::counters::Operations>>,
-    /// Its `::before`, `::after`, `::marker`, the markers of the first two, and its `::scroll-marker`.
-    parts: [Option<Part>; 6],
+    parts: [Option<Part>; 5],
 }
 fn attribute<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId, name: &str) -> Option<&'a str> {
     tree.element(node)?.attr(atoms.get(name)?).map(|a| a.value.as_str())
@@ -51,8 +46,7 @@ fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle,
         1 => generated.after.as_ref()?,
         2 => generated.marker.as_ref()?,
         3 => generated.before.as_ref()?.generated.as_ref()?.marker.as_ref()?,
-        4 => generated.after.as_ref()?.generated.as_ref()?.marker.as_ref()?,
-        _ => generated.scroll.as_ref()?.marker.as_ref()?,
+        _ => generated.after.as_ref()?.generated.as_ref()?.marker.as_ref()?,
     };
     let Content::Parts(parts) = &style.content else {
         return None;
@@ -107,7 +101,7 @@ impl Snapshot {
         {
             return false;
         }
-        (0..6).all(|which| match (&self.parts[which], parts(styles, node, which)) {
+        (0..5).all(|which| match (&self.parts[which], parts(styles, node, which)) {
             (None, None) => true,
             (Some(old), Some((style, content))) => {
                 old.list_item == style.display.is_list_item()
@@ -130,10 +124,6 @@ impl State {
         self.nodes.clear();
         self.steps.clear();
         self.texts.clear();
-    }
-    /// Whether nothing generated depends on more than the styles just made.
-    pub(crate) fn is_idle(&self) -> bool {
-        self.owners.is_empty() && self.letters.is_empty() && self.lines.is_empty()
     }
     pub(crate) fn owners(&self) -> &[NodeId] {
         &self.owners
@@ -230,7 +220,7 @@ impl State {
             } else {
                 stack.pop().expect("paired context traversal")
             };
-            for &which in if enter { &[5, 2, 0][..] } else { &[1][..] } {
+            for &which in if enter { &[2, 0][..] } else { &[1][..] } {
                 if let Some(part) = &input.parts[which] {
                     counters.enter(level + 1);
                     let text = if hidden {
@@ -297,7 +287,6 @@ fn render(
                     out.push_str(value)
                 }
             }
-            ContentPart::Alt => break,
             ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, emit)),
             ContentPart::Quote(kind) => match kind {
                 Quote::Open | Quote::NoOpen => {

@@ -237,10 +237,8 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             widths,
             colors,
             dash,
-            light,
         } => {
-            // Tag 1 has no light, as before there was any.
-            w.u8(if light.is_some() { 29 } else { 1 });
+            w.u8(1);
             rrect(w, outer);
             w.f32s(widths);
             for c in colors {
@@ -248,9 +246,6 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             }
             for d in dash {
                 w.u8(*d as u8);
-            }
-            for c in light.iter().flat_map(|l| l.iter()) {
-                color(w, *c);
             }
         }
         Cmd::Shadow {
@@ -685,20 +680,11 @@ fn read_cmd(
             paint: read_paint(r)?,
             joins: read_bools4(r)?,
         },
-        tag @ (1 | 29) => Cmd::Border {
+        1 => Cmd::Border {
             outer: read_rrect(r)?,
             widths: r.f32s()?,
             colors: [Rgba8(r.u32()?), Rgba8(r.u32()?), Rgba8(r.u32()?), Rgba8(r.u32()?)],
             dash: [read_dash(r)?, read_dash(r)?, read_dash(r)?, read_dash(r)?],
-            light: match tag {
-                29 => Some(Arc::new([
-                    read_color(r)?,
-                    read_color(r)?,
-                    read_color(r)?,
-                    read_color(r)?,
-                ])),
-                _ => None,
-            },
         },
         2 => Cmd::Shadow {
             shape: read_rrect(r)?,

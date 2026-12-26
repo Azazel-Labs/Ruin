@@ -10,7 +10,6 @@ use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{SourceId, Span};
 use crate::dom::site::{CodeSite, SiteId, Sites};
 use crate::hash::{FastMap, Few, Packed, SmallString};
-use crate::style::InlineStyle;
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger. Ids order by
 /// index, then generation.
@@ -170,22 +169,6 @@ impl ElementState {
     pub const NAV_BLOCKED_LEFT: ElementState = ElementState(524288);
     /// Blocked any way: the four `NAV_BLOCKED_*` states together.
     pub const NAV_BLOCKED: ElementState = ElementState(65536 | 131072 | 262144 | 524288);
-    /// A dialog open over the page that keeps the user in it (`:modal`).
-    pub const MODAL: ElementState = ElementState(1 << 20);
-    /// A popover that's shown (`:popover-open`).
-    pub const POPOVER_OPEN: ElementState = ElementState(1 << 21);
-    /// A scroll marker, or a link of a `scroll-target-group`, whose target is what its scroll container is
-    /// scrolled to (`:target-current`), and one before it or after it in its group.
-    pub const TARGET_CURRENT: ElementState = ElementState(1 << 22);
-    pub const TARGET_BEFORE: ElementState = ElementState(1 << 23);
-    pub const TARGET_AFTER: ElementState = ElementState(1 << 24);
-    /// A scroll button whose scroll container can't scroll on that way (`::scroll-button():disabled`). An element
-    /// is disabled by its attribute.
-    pub const DISABLED: ElementState = ElementState(1 << 25);
-    /// A button or link that a user points at and that shows something (`:interest-source`), and what it shows
-    /// (`:interest-target`): see `interestfor`.
-    pub const INTEREST_SOURCE: ElementState = ElementState(1 << 26);
-    pub const INTEREST_TARGET: ElementState = ElementState(1 << 27);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
@@ -345,7 +328,7 @@ pub struct Node {
     pub state: ElementState,
     /// Which users have the states in `state` that users have.
     pub users: UserStates,
-    pub(super) parent: Option<NodeId>,
+    parent: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
     prev_sibling: Option<NodeId>,
@@ -410,52 +393,24 @@ pub struct Tree {
     len: usize,
     /// How many of the live nodes are elements.
     elements: usize,
-    /// Elements' generated boxes, `::before`, `::after`, `::marker` and `::backdrop`: nodes whose parent is the element without being
+    /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; GENERATED]>,
-    /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
-    pub(super) letters: FastMap<NodeId, Letter>,
-    /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
-    pub(super) parts: super::beside::Parts,
+    generated: FastMap<NodeId, [Option<NodeId>; 3]>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
     pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
-    /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
-    top_layer: Vec<(NodeId, u32)>,
-    /// The elements over the page that something opened, and it ([`Tree::opener`]).
-    openers: Vec<(NodeId, NodeId)>,
-    /// The controls with a `form` attribute, and the form it names ([`Tree::form_links`]).
-    form_links: Vec<(NodeId, Option<NodeId>)>,
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
     upgraded: FastMap<NodeId, ()>,
-    /// Elements' own declarations as values ([`Tree::inline_style`]): nothing until one is set.
-    inline: FastMap<NodeId, InlineStyle>,
 }
 
-/// The slot of [`Tree::generated`] with the `::first-letter` box.
-pub const LETTER: usize = 3;
-/// The slot of [`Tree::generated`] with what styles an element's text in its block's `::first-line`.
-pub const LINE: usize = 4;
-
-/// Where a `::first-letter` box is and what's in it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Letter {
-    /// The element whose rules style it.
-    pub owner: NodeId,
-    /// What it's rendered right before, in the element it's in: the text, or what the text is in.
-    pub before: NodeId,
-    /// The text node its letter starts, and how many bytes of that are the box's.
-    pub text: NodeId,
-    pub len: usize,
-}
-
-/// The slot of [`Tree::generated`] with the `::backdrop`.
-pub const BACKDROP: usize = 5;
-/// How many generated boxes an element can have: see [`Tree::generated`].
-pub const GENERATED: usize = 6;
+/// An element's children with its generated boxes around them: [`Tree::rendered`].
+pub type Rendered<'a> = std::iter::Chain<
+    std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
+    std::option::IntoIter<NodeId>,
+>;
 
 impl Default for Tree {
     fn default() -> Self {
@@ -481,15 +436,9 @@ impl Tree {
             len: 0,
             elements: 0,
             generated: FastMap::default(),
-            letters: FastMap::default(),
-            parts: super::beside::Parts::default(),
             states: FastMap::default(),
-            top_layer: Vec::new(),
-            openers: Vec::new(),
-            form_links: Vec::new(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
-            inline: FastMap::default(),
             sites: Sites::default(),
         };
         t.root = t.create(NodeKind::Document, Span::default());
@@ -586,7 +535,7 @@ impl Tree {
     }
 
     #[inline]
-    pub(super) fn node_mut(&mut self, id: NodeId) -> &mut Node {
+    fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.get_mut(id).expect("stale NodeId")
     }
 
@@ -617,7 +566,6 @@ impl Tree {
             None => self.node_mut(parent).first_child = Some(child),
         }
         self.node_mut(parent).last_child = Some(child);
-        self.carry_parts(child, parent);
         self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
     }
 
@@ -639,7 +587,6 @@ impl Tree {
             Some(p) => self.node_mut(p).next_sibling = Some(child),
             None => self.node_mut(parent).first_child = Some(child),
         }
-        self.carry_parts(child, parent);
         self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
     }
 
@@ -650,19 +597,13 @@ impl Tree {
             (n.parent, n.prev_sibling, n.next_sibling)
         };
         let Some(parent) = parent else { return };
-        if self.detach_part(id, parent) {
-            return;
-        }
         // A generated box leaves its slot, not a list of children.
         if !self.generated.is_empty()
             && let Some(slots) = self.generated.get_mut(&parent)
             && let Some(slot) = slots.iter_mut().find(|s| **s == Some(id))
         {
             *slot = None;
-            if slots[LETTER].is_none() {
-                self.letters.remove(&parent);
-            }
-            if *slots == [None; GENERATED] {
+            if *slots == [None, None, None] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -695,9 +636,7 @@ impl Tree {
                 && let Some(slots) = self.generated.remove(&n)
             {
                 stack.extend(slots.into_iter().flatten());
-                self.letters.remove(&n);
             }
-            self.remove_parts(n);
             let slot = &mut self.slots[n.index as usize];
             if let Some(Node {
                 kind: NodeKind::Element(_),
@@ -715,19 +654,6 @@ impl Tree {
             if !self.upgraded.is_empty() {
                 self.upgraded.remove(&n);
             }
-            if !self.inline.is_empty() {
-                self.inline.remove(&n);
-            }
-            if !self.top_layer.is_empty() {
-                self.top_layer.retain(|&(t, _)| t != n);
-                self.openers.retain(|&(t, by)| t != n && by != n);
-            }
-            if !self.form_links.is_empty() {
-                self.form_links.retain(|&(t, _)| t != n);
-                for link in &mut self.form_links {
-                    link.1 = link.1.filter(|&f| f != n);
-                }
-            }
             self.free.push(n.index);
             self.len -= 1;
         }
@@ -741,9 +667,6 @@ impl Tree {
         self.sites.set(copy.index(), self.sites.of(id.index()));
         if self.is_upgraded(id) {
             self.upgraded.insert(copy, ());
-        }
-        if let Some(block) = self.inline_style(id).cloned() {
-            self.inline.insert(copy, block);
         }
         let mut child = self.node(id).first_child;
         while let Some(c) = child {
@@ -767,42 +690,11 @@ impl Tree {
         if from.is_upgraded(id) {
             self.upgraded.insert(copy, ());
         }
-        if let Some(block) = from.inline_style(id) {
-            self.inline.insert(copy, block.clone());
-        }
         for c in from.children(id) {
             let c_copy = self.graft(from, c);
             self.append(copy, c_copy);
         }
         copy
-    }
-
-    /// Element `id`'s own declarations, besides its `style` attribute's, which come after them: what
-    /// `ruin::Document::set_style` gave it. Copies keep them.
-    #[inline]
-    pub fn inline_style(&self, id: NodeId) -> Option<&InlineStyle> {
-        if self.inline.is_empty() {
-            return None;
-        }
-        self.inline.get(&id)
-    }
-
-    /// Every element with declarations of its own as values, in no order.
-    pub fn inline_styles(&self) -> impl Iterator<Item = (NodeId, &InlineStyle)> {
-        self.inline.iter().map(|(&n, b)| (n, b))
-    }
-
-    /// Gives element `id` declarations of its own, or takes them away. Whether that changes what it declares; false
-    /// for what isn't an element.
-    pub fn set_inline_style(&mut self, id: NodeId, block: Option<InlineStyle>) -> bool {
-        if self.element(id).is_none() || self.inline_style(id) == block.as_ref() {
-            return false;
-        }
-        match block {
-            Some(block) => self.inline.insert(id, block),
-            None => self.inline.remove(&id),
-        };
-        true
     }
 
     /// Element `id`'s custom states, as the app set them ([`Tree::set_custom_state`]), for `:state()`: what a
@@ -888,18 +780,16 @@ impl Tree {
         }
     }
 
-    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker`, the `::first-letter` box of the text
-    /// in it, a node that's never rendered, whose style is that of the element's text in a `::first-line`, and its
-    /// `::backdrop` (in slot order).
+    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker` (in slot order).
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; GENERATED] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 3] {
         if self.generated.is_empty() {
-            return [None; GENERATED];
+            return [None, None, None];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }
 
-    /// Makes detached node `node` element `owner`'s `::before` (`which` 0), `::after` (1), `::marker` (2) or `::backdrop` ([`BACKDROP`]): its parent is the
+    /// Makes detached node `node` element `owner`'s `::before` (`which` 0) or `::after` (1), or `::marker` (2): its parent is the
     /// element, but it's in none of its lists of children. The slot must be empty.
     pub fn set_generated(&mut self, owner: NodeId, which: usize, node: NodeId) {
         self.detach(node);
@@ -910,132 +800,9 @@ impl Tree {
         self.mark(owner, Dirty::LAYOUT | Dirty::PAINT);
     }
 
-    /// Makes detached node `node` the `::first-letter` box in element `parent`, where `letter` says: what it says of
-    /// a text node is laid out in the box, and only the rest of the text in the text's place.
-    pub fn set_first_letter(&mut self, parent: NodeId, node: NodeId, letter: Letter) {
-        self.set_generated(parent, LETTER, node);
-        self.letters.insert(parent, letter);
-    }
-
-    /// Changes what's in the `::first-letter` box in element `parent`.
-    pub fn move_first_letter(&mut self, parent: NodeId, letter: Letter) {
-        if let Some(l) = self.letters.get_mut(&parent) {
-            *l = letter;
-        }
-    }
-
-    /// The `::first-letter` boxes: what each is in, the box, and what's in it, in no order.
-    pub fn first_letters(&self) -> impl Iterator<Item = (NodeId, NodeId, Letter)> + '_ {
-        self.letters
-            .iter()
-            .filter_map(|(&p, &l)| Some((p, self.generated(p)[LETTER]?, l)))
-    }
-
-    /// The `::first-letter` box that has the start of text node `text`, and what's in it.
-    pub fn letter_of(&self, text: NodeId) -> Option<(NodeId, Letter)> {
-        if self.letters.is_empty() {
-            return None;
-        }
-        self.ancestors(text)
-            .find_map(|p| self.letters.get(&p).filter(|l| l.text == text).map(|&l| (p, l)))
-            .and_then(|(p, l)| Some((self.generated(p)[LETTER]?, l)))
-    }
-
-    /// The letter in `node`, if it's a `::first-letter` box.
-    pub fn first_letter(&self, node: NodeId) -> Option<Letter> {
-        if self.letters.is_empty() {
-            return None;
-        }
-        let p = self.get(node)?.parent?;
-        self.letters
-            .get(&p)
-            .copied()
-            .filter(|_| self.generated(p)[LETTER] == Some(node))
-    }
-
-    /// What's laid out of text node `node` in its own place, and how many bytes before it aren't: all of it and
-    /// none, but for what's in a `::first-letter` box.
-    #[inline]
-    pub fn laid_text(&self, node: NodeId) -> (&str, usize) {
-        let text = self.node(node).text().unwrap_or_default();
-        if self.letters.is_empty() {
-            return (text, 0);
-        }
-        let len = self.letter_of(node).map_or(0, |(_, l)| l.len);
-        text.get(len..).map_or((text, 0), |rest| (rest, len))
-    }
-
-    /// The elements over the page (open modal dialogs and popovers), from the lowest, each with a number that says
-    /// where: the later one was opened, the higher. An element's `overlay` says whether it's drawn there.
-    #[inline]
-    pub fn top_layer(&self) -> &[(NodeId, u32)] {
-        &self.top_layer
-    }
-
-    /// Element `id`'s place over the page (see [`Tree::top_layer`]), if it's there.
-    #[inline]
-    pub fn top_layer_place(&self, id: NodeId) -> Option<u32> {
-        if self.top_layer.is_empty() {
-            return None;
-        }
-        self.top_layer.iter().find(|&&(n, _)| n == id).map(|&(_, at)| at)
-    }
-
-    /// Puts element `id` over the page, above what's there already. The caller restyles it.
-    pub fn raise_to_top_layer(&mut self, id: NodeId) {
-        self.top_layer.retain(|&(n, _)| n != id);
-        // From 1: see `Overlay`.
-        let at = self.top_layer.last().map_or(1, |&(_, at)| at + 1);
-        self.top_layer.push((id, at));
-    }
-
-    /// Takes element `id` from over the page. The caller restyles it. Returns whether it was there.
-    pub fn leave_top_layer(&mut self, id: NodeId) -> bool {
-        let before = self.top_layer.len();
-        self.top_layer.retain(|&(n, _)| n != id);
-        self.openers.retain(|&(n, _)| n != id);
-        self.top_layer.len() != before
-    }
-
-    /// The element that opened element `id`, one over the page: its anchor, when its style names none.
-    #[inline]
-    pub fn opener(&self, id: NodeId) -> Option<NodeId> {
-        self.openers.iter().find(|&&(n, _)| n == id).map(|&(_, by)| by)
-    }
-
-    /// Whether element `id` opened one that's over the page.
-    #[inline]
-    pub fn is_opener(&self, id: NodeId) -> bool {
-        self.openers.iter().any(|&(_, by)| by == id)
-    }
-
-    /// Says that `by` opened `id`, which is over the page, until it leaves. The caller restyles both.
-    pub fn set_opener(&mut self, id: NodeId, by: NodeId) {
-        self.openers.retain(|&(n, _)| n != id);
-        self.openers.push((id, by));
-    }
-
-    /// The form controls with a `form` attribute, in tree order, each with the form it names, if there's one: a control
-    /// here isn't its nearest form's.
-    #[inline]
-    pub fn form_links(&self) -> &[(NodeId, Option<NodeId>)] {
-        &self.form_links
-    }
-
-    /// Sets what [`Tree::form_links`] says. The caller restyles the forms.
-    pub fn set_form_links(&mut self, links: Vec<(NodeId, Option<NodeId>)>) {
-        self.form_links = links;
-    }
-
     /// Whether any element has generated boxes.
     pub fn has_generated(&self) -> bool {
         !self.generated.is_empty()
-    }
-
-    /// Whether `node` stands for an element's text in a `::first-line` (see [`LINE`]).
-    pub fn is_first_line(&self, node: NodeId) -> bool {
-        let owner = self.get(node).and_then(|n| n.parent());
-        owner.is_some_and(|o| self.generated(o)[LINE] == Some(node))
     }
 
     /// The elements with generated boxes, in no order.
@@ -1064,6 +831,38 @@ impl Tree {
             .last()
             .and_then(|g| self.node(g).parent)
             .unwrap_or(id)
+    }
+
+    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`.
+    #[inline]
+    pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
+        let [before, after, marker] = self.generated(id);
+        [marker, before]
+            .into_iter()
+            .flatten()
+            .chain(self.children(id))
+            .chain(after)
+    }
+
+    /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
+    /// generated boxes first and last.
+    #[inline]
+    pub fn next_rendered(&self, id: NodeId) -> Option<NodeId> {
+        let n = self.node(id);
+        if self.generated.is_empty() {
+            return n.next_sibling;
+        }
+        let Some(p) = n.parent else { return n.next_sibling };
+        let [before, after, marker] = self.generated(p);
+        if marker == Some(id) {
+            before.or(self.node(p).first_child).or(after)
+        } else if before == Some(id) {
+            self.node(p).first_child.or(after)
+        } else if after == Some(id) {
+            None
+        } else {
+            n.next_sibling.or(after)
+        }
     }
 
     /// Whether `id` is `ancestor` or under it.
@@ -1102,7 +901,6 @@ impl Tree {
     }
 }
 
-#[derive(Clone)]
 pub struct Children<'a> {
     tree: &'a Tree,
     next: Option<NodeId>,
@@ -1146,8 +944,6 @@ impl Iterator for Descendants<'_> {
         Some(id)
     }
 }
-
-crate::style::compiled::wire::wire! { struct ElementState(a) }
 
 #[cfg(test)]
 mod tests {

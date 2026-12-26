@@ -1,1 +1,0 @@
-**Gradients that move.** `background-image` transitions and animates: a gradient's angle, center, size, stops and colors go smoothly to another's, and any other two images cross-fade, `none` included. Browsers switch gradients halfway instead.

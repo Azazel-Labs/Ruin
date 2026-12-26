@@ -12,7 +12,7 @@ impl Document {
 
     pub(crate) fn select_takes_text(&self, user: User) -> bool {
         self.focused(user)
-            .is_some_and(|n| self.select_index(n).is_some() && !self.is_disabled(n))
+            .is_some_and(|n| self.select_index(n).is_some() && self.attr(n, "disabled").is_none())
     }
 
     pub(crate) fn select_search_pending(&self, user: User) -> bool {
@@ -28,7 +28,7 @@ impl Document {
     pub(crate) fn select_text(&mut self, user: User, text: &str) -> Option<KeyOutcome> {
         let node = self.focused(user)?;
         let i = self.select_index(node)?;
-        if self.is_disabled(node) || text.is_empty() || text.chars().any(char::is_control) {
+        if self.attr(node, "disabled").is_some() || text.is_empty() || text.chars().any(char::is_control) {
             return None;
         }
         let time = self.time();

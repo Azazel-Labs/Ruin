@@ -2,9 +2,11 @@
 //! parses the text and the rest are handed the module it made (native only: on the web, the browser is handed
 //! the text, which it compiles itself).
 
-use std::sync::OnceLock;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use crate::paint::Blend;
 use crate::render::shaders;
@@ -22,24 +24,6 @@ pub(crate) fn paint(blend: Blend, bindless: bool) -> &'static Parsed {
         (Blend::Srgb, true) => &MANY,
         (Blend::Linear, true) => &MANY_LINEAR,
     }
-}
-
-/// The paint shader an HDR renderer draws with ([`shaders::hdr`]).
-pub(crate) fn hdr(blend: Blend, bindless: bool) -> &'static Parsed {
-    static MADE: [OnceLock<Parsed>; 4] = [const { OnceLock::new() }; 4];
-    MADE[usize::from(bindless) * 2 + usize::from(blend == Blend::Linear)]
-        .get_or_init(|| Parsed::new(shaders::hdr(blend, bindless)))
-}
-
-/// The effects' shader an HDR renderer draws with ([`shaders::hdr_fx`]).
-pub(crate) fn hdr_fx(blend: Blend) -> &'static Parsed {
-    static SRGB: OnceLock<Parsed> = OnceLock::new();
-    static LINEAR: OnceLock<Parsed> = OnceLock::new();
-    match blend {
-        Blend::Srgb => &SRGB,
-        Blend::Linear => &LINEAR,
-    }
-    .get_or_init(|| Parsed::new(shaders::hdr_fx(blend)))
 }
 
 /// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.

@@ -198,16 +198,6 @@ impl Inherited for ClipPathValue {
     }
 }
 
-impl Inherited for ShapeOutside {
-    fn inherited(&self, ctx: &LengthCtx) -> Self {
-        match self {
-            Self::Shape(s, b) => Self::Shape(s.inherited(ctx), *b),
-            Self::Image(i) => Self::Image(i.inherited(ctx)),
-            v => v.clone(),
-        }
-    }
-}
-
 impl Inherited for MaskValue {
     fn inherited(&self, ctx: &LengthCtx) -> Self {
         match self {
@@ -236,10 +226,6 @@ impl Inherited for BasicShape {
             Self::Polygon { rule, points } => Self::Polygon {
                 rule: *rule,
                 points: points.inherited(ctx),
-            },
-            Self::Shape { rule, path } => Self::Shape {
-                rule: *rule,
-                path: Arc::new(path.map(|l, _| l.inherited(ctx))),
             },
             v => v.clone(),
         }

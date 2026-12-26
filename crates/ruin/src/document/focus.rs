@@ -6,10 +6,9 @@
 use crate::dom::{ElementState, NodeId, NodeKind, USERS};
 use crate::hash::FastMap;
 use crate::layout::Rect;
-use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Position, Visibility};
+use crate::style::computed::{Display, Position, Visibility};
 
 use crate::document::Document;
-use crate::document::text_range::TextRange;
 
 /// One of the users a document tells apart, numbered from 1 up to 8. A page used by one person needs only
 /// [`User::FIRST`].
@@ -205,6 +204,7 @@ pub(crate) struct Tags {
     select: Option<crate::dom::Atom>,
     href: Option<crate::dom::Atom>,
     tabindex: Option<crate::dom::Atom>,
+    disabled: Option<crate::dom::Atom>,
     /// Elements whose children aren't rendered as boxes: fallback content, or an svg's drawing.
     replaced: [Option<crate::dom::Atom>; 3],
 }
@@ -224,6 +224,7 @@ impl Document {
             select: a.get("select"),
             href: a.get("href"),
             tabindex: a.get("tabindex"),
+            disabled: a.get("disabled"),
             replaced: [a.get("canvas"), a.svg(), a.get("lottie")],
         }
     }
@@ -298,12 +299,9 @@ impl Document {
     /// `None` when it can't be focused at all (it's disabled, or nothing makes it focusable). A negative one can
     /// be focused by the pointer or a script, but isn't in the Tab order.
     pub(crate) fn tab_index(&self, node: NodeId, t: &Tags) -> Option<i32> {
-        if let Some(index) = self.scroll_part_tab(node) {
-            return index;
-        }
         let e = self.tree.element(node)?;
         let attr = |name: Option<crate::dom::Atom>| name.and_then(|n| e.attr(n));
-        if self.is_disabled(node) {
+        if attr(t.disabled).is_some() {
             return None;
         }
         if let Some(i) = attr(t.tabindex) {
@@ -339,11 +337,9 @@ impl Document {
             .styles
             .get(node)
             .is_some_and(|s| s.visibility == Visibility::Visible && s.display != Display::None)
-            // What `content-visibility: hidden` leaves out isn't there; `auto`'s is laid out once it's focused.
             && !self.tree.ancestors(node).any(|a| {
-                let left_out = |s: &ComputedStyle| s.content_visibility() == ContentVisibility::Hidden;
                 self.tree.element(a).is_some_and(|e| t.replaced.contains(&Some(e.tag)))
-                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None || left_out(s))
+                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None)
             })
     }
 
@@ -417,13 +413,6 @@ impl Document {
                 continue;
             };
             if self.users[user.index()].focused == Some(node) && !self.focus_shown(node) {
-                // A dialog that just opened has another for it, if anything in it takes the focus.
-                let within = self.overlay_of(node);
-                let next = within.and_then(|o| self.overlay_focus(user, o, true, true));
-                if next.is_some() || within.is_some_and(|o| self.is_modal(o)) {
-                    changed |= self.move_focus(user, next, FocusFrom::Script);
-                    continue;
-                }
                 let old = old.filter(|&o| self.tree.element(o).is_some() && self.is_focusable(o));
                 changed |= self.move_focus(user, old, FocusFrom::Script);
             }
@@ -468,7 +457,6 @@ impl Document {
             self.set_user_state(n, user, ElementState::FOCUS_VISIBLE, visible);
         }
         self.users[user.index()].focused = node;
-        self.access_edits += 1;
         self.trails[user.index()].follow(node);
         if old != node {
             self.navigation_focus &= !(1 << user.index());
@@ -512,45 +500,6 @@ impl Document {
             }
             if inside(&self.tree, u.focused) {
                 self.move_focus(user, None, FocusFrom::Script);
-            }
-        }
-    }
-
-    /// Lets go of scroll buttons and markers that users pointed at, pressed or focused and that are gone since: a
-    /// style took them away. What was around them stops matching `:hover`, `:active` and `:focus-within` too.
-    pub(crate) fn forget_gone_boxes(&mut self) {
-        for i in 1..=USERS {
-            let user = User(i);
-            let u = self.users[user.index()];
-            let gone = |n: Option<NodeId>| n.is_some_and(|n| self.tree.get(n).is_none());
-            if ![u.hovered, u.pressed, u.space_pressed, u.focused, u.press_target]
-                .into_iter()
-                .any(gone)
-            {
-                continue;
-            }
-            let live = |n: Option<NodeId>| n.filter(|&n| self.tree.get(n).is_some());
-            let kept = UserInput {
-                hovered: live(u.hovered),
-                pressed: live(u.pressed),
-                space_pressed: live(u.space_pressed),
-                focused: live(u.focused),
-                press_target: live(u.press_target),
-                ..u
-            };
-            self.users[user.index()] = kept;
-            let all: Vec<NodeId> = self.tree.descendants(self.tree.root()).collect();
-            for (of, state) in [
-                ([kept.hovered, None], ElementState::HOVER),
-                ([kept.pressed, kept.space_pressed], ElementState::ACTIVE),
-                ([kept.focused, None], ElementState::FOCUS_WITHIN),
-            ] {
-                for &n in &all {
-                    self.set_user_state(n, user, state, false);
-                }
-                for n in of {
-                    self.set_user_chain(n, user, state, true);
-                }
             }
         }
     }
@@ -615,7 +564,7 @@ impl Document {
         // From where the focused element is in the order; one out of it (tabindex -1) is where it is in the
         // document.
         let from: Option<TabKey> = self.focused(user).and_then(|f| {
-            let at = self.tree.focus_order(root).position(|n| n == f)?;
+            let at = self.tree.descendants(root).position(|n| n == f)?;
             let i = self.tab_index(f, &t).unwrap_or(0);
             Some(if i > 0 { (false, i, at) } else { (true, 0, at) })
         });
@@ -634,7 +583,7 @@ impl Document {
         let radios = self.grouped_radios();
         // The stop of each group of radio buttons so far, and whether it's checked.
         let mut stops: FastMap<_, (bool, TabKey, NodeId)> = FastMap::default();
-        for (at, n) in self.tree.focus_order(root).enumerate() {
+        for (at, n) in self.tree.descendants(root).enumerate() {
             if !matches!(self.tree.node(n).kind, NodeKind::Element(_)) {
                 continue;
             }
@@ -713,7 +662,7 @@ impl Document {
             return Some(back);
         }
         let mut best: Option<((f32, f32), NodeId)> = None;
-        for n in self.tree.focus_order(self.tree.root()) {
+        for n in self.tree.descendants(self.tree.root()) {
             if n == from || !can(self, n) {
                 continue;
             }
@@ -783,27 +732,12 @@ impl Document {
     /// don't move it. Returns where it is then (once any `scroll-behavior: smooth` glide is over), as
     /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
-        let node = self.reveal_later(node)?;
-        self.scroll_to_show(node, |doc| doc.element_rect(node))
-    }
-
-    /// [`Document::scroll_into_view`], of the first line of `range` of the page's text.
-    pub fn scroll_text_into_view(&mut self, range: &TextRange) -> Option<Rect> {
-        let node = self.reveal_later(range.start.node)?;
-        if node != range.start.node {
-            return self.scroll_to_show(node, |doc| doc.element_rect(node));
-        }
-        self.scroll_to_show(node, |doc| doc.text_rects(range).first().copied())
-    }
-
-    /// [`Document::scroll_into_view`], of what `place` finds the place of, in `node`.
-    fn scroll_to_show(&mut self, node: NodeId, place: impl Fn(&Document) -> Option<Rect>) -> Option<Rect> {
-        let mut rect = place(self)?;
+        let mut rect = self.element_rect(node)?;
         let fixed = |doc: &Document, n: NodeId| {
             doc.current
                 .as_ref()
                 .and_then(|(f, _)| f.styles.get(n))
-                .is_some_and(|s| s.position == Position::Fixed || s.overlay.is_on())
+                .is_some_and(|s| s.position == Position::Fixed)
         };
         // How much further a scroll container still gliding will go.
         let left = |doc: &Document, n: NodeId| {
@@ -848,7 +782,7 @@ impl Document {
             let dy = by(rect.y, rect.bottom(), view.y, view.bottom());
             if (dx != 0.0 || dy != 0.0) && self.scroll_by(a, (dx, dy)) {
                 (lx, ly) = left(self, a);
-                rect = place(self)?;
+                rect = self.element_rect(node)?;
                 rect.x -= owed.0 + lx;
                 rect.y -= owed.1 + ly;
             }
@@ -888,10 +822,6 @@ impl Document {
         if let Some(out) = self.edit_menu_key(user, key) {
             return out;
         }
-        // A calendar's or color picker's, and what opens one.
-        if let Some(out) = self.picker_key(user, key) {
-            return out;
-        }
         // An element the app defined takes the keys its behavior takes.
         if let Some(out) = self.behavior_key(user, key, shift) {
             return out;
@@ -916,7 +846,7 @@ impl Document {
         if matches!(key, Key::Left | Key::Right)
             && let Some(n) = self.focused(user)
             && self.nav_keys(n) == NavKeys::Dpad
-            && !self.is_disabled(n)
+            && self.attr(n, "disabled").is_none()
             && self.control_kind(n) == Some(crate::document::controls::Kind::Check)
         {
             return if self.set_checked(n, key == Key::Right) {
@@ -966,11 +896,6 @@ impl Document {
         {
             return KeyOutcome::Pressed;
         }
-        if let Some(n) = focused
-            && let Some(out) = self.scroll_tab_key(user, n, key)
-        {
-            return out;
-        }
         match key {
             Key::ContextMenu => self.keyboard_context_menu(user),
             Key::Tab => self
@@ -993,18 +918,14 @@ impl Document {
             },
             // Inside `navkeys="dpad"`, Enter (a pad's confirm button) toggles a checkbox or radio button.
             Key::Enter => match focused {
-                Some(n) if self.is_scroll_control(n) => self.activate_scroll_part(n).unwrap_or(KeyOutcome::Pressed),
-                Some(n) if focused_tag == Some(t.a) || self.is_pressed(n) => {
-                    self.follow_target_link(n);
-                    KeyOutcome::Activated(n)
-                }
+                Some(n) if focused_tag == Some(t.button) || focused_tag == Some(t.a) => KeyOutcome::Activated(n),
                 Some(n) if self.is_check(n) && self.nav_keys(n) == NavKeys::Dpad => {
                     self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
                 }
                 _ => KeyOutcome::Ignored,
             },
             Key::Space => match focused {
-                Some(n) if self.is_pressed(n) || self.is_check(n) || self.is_scroll_control(n) => {
+                Some(n) if focused_tag == Some(t.button) || self.is_check(n) => {
                     let u = &mut self.users[user.index()];
                     if u.space_pressed != Some(n) {
                         u.space_pressed = Some(n);
@@ -1098,7 +1019,7 @@ impl Document {
     /// Whether Up and Down pass over `user`'s focused `node` to move the focus: it's in `navkeys="dpad"`, and
     /// a one-line text field (with no on-screen keyboard open), a slider, a closed drop-down or a radio button.
     fn dpad_passes(&self, user: User, node: NodeId) -> bool {
-        if self.nav_keys(node) != NavKeys::Dpad || self.is_disabled(node) {
+        if self.nav_keys(node) != NavKeys::Dpad || self.attr(node, "disabled").is_some() {
             return false;
         }
         if self.is_text_field(node) {
@@ -1124,7 +1045,7 @@ impl Document {
         let mut at = Some(from);
         while let Some(n) = at {
             at = self.tree.node(n).parent().filter(|_| Some(n) != scope);
-            let Some((w, h)) = self.hand_scroll_range(n) else {
+            let Some((w, h)) = self.kept_scroll_range(n) else {
                 continue;
             };
             let Some(view) = self
@@ -1175,10 +1096,7 @@ impl Document {
         self.set_user_chain(pressed, user, ElementState::ACTIVE, true);
         if self.focused(user) == Some(n) {
             // A checkbox or radio button toggles, as a click does.
-            let out = self.activate_control(n).unwrap_or(KeyOutcome::Activated(n));
-            let out = self.of_picker(user, out);
-            self.act_on(user, out);
-            out
+            self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
         } else {
             KeyOutcome::Ignored
         }

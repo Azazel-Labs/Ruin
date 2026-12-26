@@ -91,20 +91,8 @@ pub enum Message {
     Inspector(bool),
     /// Shows the perf overlay over the page (`true`) or hides it (see [`ruin::render::PerfOverlay`]).
     PerfOverlay(bool),
-    /// Whether the page is mirrored into the browser's for screen readers (see [`crate::Session::access_changes`]).
-    /// Turned on again, it's mirrored whole.
-    Access(bool),
-    /// What a screen reader asked of a node of that mirror, by its handle: `focus`, `click`, `increment`, `decrement`
-    /// or `set`, which gives it `value`.
-    AccessAction {
-        user: u8,
-        node: u64,
-        action: String,
-        value: String,
-    },
-    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page. And
-    /// how much of that the pane scrolled because a drawing's `shift` said to (see [`crate::drawn_json`]).
-    Scroll { x: f32, y: f32, shifted: f32 },
+    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page.
+    Scroll { x: f32, y: f32 },
     /// What the pane couldn't scroll by of what a drawing gave it, in CSS pixels: the page is at its end that way
     /// (see [`ruin::Document::page_stopped`]).
     Stopped { x: f32, y: f32 },
@@ -279,14 +267,7 @@ impl Message {
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
             Message::Inspector(on) => w.tag("inspector").flag(*on),
             Message::PerfOverlay(on) => w.tag("perf").flag(*on),
-            Message::Access(on) => w.tag("access").flag(*on),
-            Message::AccessAction {
-                user,
-                node,
-                action,
-                value,
-            } => w.tag("accessdo").num(user).num(node).text(action).text(value),
-            Message::Scroll { x, y, shifted } => w.tag("scroll").num(x).num(y).num(shifted),
+            Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
             Message::Stopped { x, y } => w.tag("stopped").num(x).num(y),
             Message::Density {
                 css_px_per_inch,
@@ -422,17 +403,9 @@ impl Message {
             "osk" => Message::OnScreenKeyboard(r.flag()?),
             "inspector" => Message::Inspector(r.flag()?),
             "perf" => Message::PerfOverlay(r.flag()?),
-            "access" => Message::Access(r.flag()?),
-            "accessdo" => Message::AccessAction {
-                user: r.num()?,
-                node: r.num()?,
-                action: r.text()?,
-                value: r.text()?,
-            },
             "scroll" => Message::Scroll {
                 x: r.num()?,
                 y: r.num()?,
-                shifted: r.num()?,
             },
             "stopped" => Message::Stopped {
                 x: r.num()?,

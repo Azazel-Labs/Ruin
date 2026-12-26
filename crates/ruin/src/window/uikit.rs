@@ -5,8 +5,8 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, available};
 use objc2_ui_kit::{
-    UIApplication, UIDevice, UIHoverStyle, UIImpactFeedbackGenerator, UIImpactFeedbackStyle, UIShape,
-    UITraitCollection, UITraitEnvironment, UIUserInterfaceIdiom, UIUserInterfaceStyle, UIView, UIWindowScene,
+    UIApplication, UIDevice, UIHoverStyle, UIShape, UITraitCollection, UITraitEnvironment, UIUserInterfaceIdiom,
+    UIUserInterfaceStyle, UIView, UIWindowScene,
 };
 
 use crate::document::ColorScheme;
@@ -62,23 +62,6 @@ fn view(app: &UIApplication) -> Option<Retained<UIView>> {
         .find(|window| window.isKeyWindow())?
         .rootViewController()?
         .view()
-}
-
-thread_local! {
-    /// What ticks the phone's motor, kept so that the next tick comes at once.
-    static MOTOR: std::cell::OnceCell<Retained<UIImpactFeedbackGenerator>> = const { std::cell::OnceCell::new() };
-}
-
-/// Ticks the phone's motor, unless the user has that off.
-#[expect(deprecated, reason = "what replaces it came with iOS 17.5")]
-pub(super) fn tick() {
-    let Some(main) = MainThreadMarker::new() else { return };
-    MOTOR.with(|motor| {
-        let motor =
-            motor.get_or_init(|| UIImpactFeedbackGenerator::initWithStyle(main.alloc(), UIImpactFeedbackStyle::Light));
-        motor.impactOccurred();
-        motor.prepare();
-    });
 }
 
 /// Whether `traits` are light or dark.

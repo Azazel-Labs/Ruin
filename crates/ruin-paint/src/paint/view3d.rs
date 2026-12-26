@@ -656,19 +656,6 @@ impl Added<'_> {
         self
     }
 
-    /// Places a model by a scene node's transform, in place of where it was: scaled, turned by a quaternion, then moved,
-    /// as an engine's own objects are. One that isn't finite leaves it where it was.
-    pub fn placed(mut self, by: scene::Transform) -> Self {
-        if let Some(p) = self.placement()
-            && by.valid()
-        {
-            let opacity = p.opacity;
-            *p = by.into();
-            p.opacity = opacity;
-        }
-        self
-    }
-
     /// Fades a model to `opacity`, from 0 to 1, over what's drawn before it and what's behind it.
     pub fn fade(mut self, opacity: f32) -> Self {
         if let Some(p) = self.placement() {

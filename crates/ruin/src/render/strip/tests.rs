@@ -66,7 +66,7 @@ fn stops(list: &[(f32, u32)]) -> Vec<StopRecord> {
 fn compare(list: &[(f32, u32)], lo: f32, hi: f32, samples: usize) -> (f32, usize) {
     let mut records = stops(list);
     let count = records.len();
-    let header = if extend(&mut records, 0, false) { count } else { 0 };
+    let header = if extend(&mut records, 0) { count } else { 0 };
     let mut worst = 0.0f32;
     let mut rounded = 0;
     let mut check = |t: f32| {
@@ -184,14 +184,14 @@ fn strips_match_the_stop_loop() {
 #[test]
 fn gradients_without_a_strip_or_clear_end_have_no_header() {
     let mut records = stops(&[(0.5, RED)]);
-    assert!(!extend(&mut records, 0, false));
+    assert!(!extend(&mut records, 0));
     assert_eq!(records.len(), 1);
     // All at one place: nothing to look up.
     let mut records = stops(&[(0.5, RED), (0.5, BLUE), (0.5, GREEN), (0.5, RED), (0.5, BLUE)]);
-    assert!(!extend(&mut records, 0, false));
+    assert!(!extend(&mut records, 0));
     // Fewer than five opaque stops: the loop walks them faster than a strip is read.
     let mut records = stops(&[(0.0, RED), (0.5, GREEN), (0.7, RED), (1.0, BLUE)]);
-    assert!(!extend(&mut records, 0, false));
+    assert!(!extend(&mut records, 0));
     assert_eq!(records.len(), 4);
 }
 
@@ -218,14 +218,14 @@ fn clear_ends_are_where_every_stop_mixed_is_transparent() {
 #[test]
 fn headers_and_strips_fit_where_they_were() {
     let mut records = stops(&[(0.0, RED), (0.4, GREEN), (0.6, RED), (0.8, GREEN), (1.0, BLUE)]);
-    assert!(extend(&mut records, 0, false));
+    assert!(extend(&mut records, 0));
     assert_eq!(len_at(&records, 5), records.len() - 5);
     let mut recolored = stops(&[(0.0, BLUE), (0.4, RED), (0.6, CLEAR), (0.8, RED), (1.0, GREEN)]);
-    assert!(extend(&mut recolored, 0, false));
+    assert!(extend(&mut recolored, 0));
     assert_eq!(recolored.len(), records.len());
     // A clear end without a strip: its header alone.
     let mut few = stops(&[(0.0, RED), (0.5, GREEN), (1.0, CLEAR)]);
-    assert!(extend(&mut few, 0, false));
+    assert!(extend(&mut few, 0));
     assert_eq!(len_at(&few, 3), HEADER);
     assert_eq!(few.len(), 3 + HEADER);
 }

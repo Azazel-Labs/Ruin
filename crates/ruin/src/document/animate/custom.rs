@@ -1,7 +1,7 @@
 //! Keyframe animations of custom properties: a registered one's keyframes interpolate by its syntax, an
 //! unregistered one's flip halfway. They aren't drawn by the renderers: their values at the clock's time restyle
-//! their elements (see `crate::document::property`), so whatever reads them with `var()` follows. Keyframes of the
-//! font's properties run the same way.
+//! their elements (see `crate::document::property`), so whatever reads them with `var()` follows. Keyframes of `font-size`
+//! run the same way, in pixels.
 
 use std::sync::Arc;
 
@@ -9,8 +9,7 @@ use crate::dom::NodeId;
 use crate::style::animation::{Animation, Keyframes, Timing};
 use crate::style::property::{Item, Registry, Value, keyframe_value};
 use crate::style::props::{Decl, FontSizeValue};
-use crate::style::sheet::Declaration;
-use crate::style::transition::{AnimatedFont, Easing, FontAxes};
+use crate::style::transition::Easing;
 use crate::style::values::LengthCtx;
 
 use super::timeline::Timeline;
@@ -23,6 +22,8 @@ pub(crate) struct CustomTrack {
     pub name: Arc<str>,
     /// Its `@keyframes` rule's name.
     animation: Arc<str>,
+    /// Which one of that name it is (see [`Timeline::nth`]).
+    nth: u32,
     /// The animation's timing (its delay, iterations, direction, fill and where it's held); its stops are
     /// `stops`.
     timing: Animation,
@@ -119,47 +120,8 @@ impl CustomTrack {
             })
             .collect();
         if !stops.is_empty() {
-            let property = Arc::from(AnimatedFont::Size.name());
+            let property = Arc::from(crate::document::property::FONT_SIZE);
             Self::push(node, property, name, timing, timeline, stops, Some(px(own)), out);
-        }
-    }
-
-    /// The tracks of the font's other properties `keyframes` gives `node`, as [`CustomTrack::font_size`]: `value` is what
-    /// a keyframe's declaration computes to on the element, and `own` the element's.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn font_axes(
-        node: NodeId,
-        name: &Arc<str>,
-        keyframes: &Keyframes,
-        timing: &Timing,
-        timeline: &Timeline,
-        own: &FontAxes,
-        value: impl Fn(&Decl) -> FontAxes,
-        out: &mut Vec<CustomTrack>,
-    ) {
-        for &f in AnimatedFont::ALL.iter().filter(|&&f| f != AnimatedFont::Size) {
-            let set = |d: &&Declaration| !d.important && AnimatedFont::of_decl(&d.decl) == Some(f);
-            let stops: Vec<_> = keyframes
-                .frames
-                .iter()
-                .filter_map(|frame| {
-                    let d = frame.declarations.iter().rev().find(set)?;
-                    let easing = frame.easing.clone().unwrap_or_else(|| timing.easing.clone());
-                    Some((frame.offset, Some(value(&d.decl).value(f)), easing))
-                })
-                .collect();
-            if !stops.is_empty() {
-                Self::push(
-                    node,
-                    f.name().into(),
-                    name,
-                    timing,
-                    timeline,
-                    stops,
-                    Some(own.value(f)),
-                    out,
-                );
-            }
         }
     }
 
@@ -190,6 +152,7 @@ impl CustomTrack {
             node,
             name: property,
             animation: name.clone(),
+            nth: timeline.nth,
             timing: Animation {
                 name: name.clone(),
                 delay: timing.delay,
@@ -220,7 +183,7 @@ impl CustomTrack {
         let (a, b) = (&stops[k], &stops[(k + 1).min(stops.len() - 1)]);
         let span = b.0 - a.0;
         let t = if span > 0.0 { (p - a.0) / span } else { 1.0 };
-        let t = AnimatedFont::stepped(&self.name, a.2.at_with_before(t, before));
+        let t = a.2.at_with_before(t, before);
         match (&a.1, &b.1) {
             (Some(x), Some(y)) => Some(x.mix_or_flip(y, t)),
             // A side the element has no value for flips halfway too.
@@ -241,7 +204,7 @@ impl CustomTrack {
 
     /// Takes the start and hold of its animation's timeline again, after a restart.
     pub(super) fn follow(&mut self, timeline: &Timeline) {
-        if timeline.node == self.node && timeline.name == self.animation {
+        if timeline.node == self.node && timeline.is(&self.animation, self.nth) {
             self.start = timeline.start;
             self.timing.held = timeline.held;
         }

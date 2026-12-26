@@ -41,7 +41,6 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Guide](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md): everything about building with Ruin
 - [What it supports](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#what-it-supports): the markup, selectors and CSS, in words
 - [From Rust](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#from-rust): the crate's features, changing a live page, events, lists and elements of your own
-- [Dialogs and popovers](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#dialogs-and-popovers): `<dialog>`, `popover` and the buttons that open them, with no code
 - [Immediate mode](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#immediate-mode): `ruin::im`
 - [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself
 - [A window something else made](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-something-else-made): a page in a window you have a handle of
@@ -49,10 +48,8 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [An iOS app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-ios-app): the same
 - [In a terminal](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#in-a-terminal): a page as a terminal app, over SSH too, with [a sample](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/terminal/README.md)
 - [Electronic paper](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#electronic-paper): a page in a panel's few inks, and which refresh to give it
-- [HDR and glow](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/hdr.md): colors brighter than white, that glow or show on an HDR display (a prototype)
 - [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C#, Lua, Python or a script
 - [Input](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/input.md): passing on mouse, touch, keys and gamepads, and knowing which the UI took
-- [Touch game controls](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/touch-controls.md): sticks, buttons and d-pads for a game on a phone, with `touch-control`
 - [Rust API](https://docs.rs/ruin/latest/ruin/): every module and type, on docs.rs
 - [What Ruin supports, as JSON](https://azazel-labs.github.io/Ruin/spec.json): the newest code's `ruin spec`, with nothing to install
 - [Changelog](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/CHANGELOG.md): what changed in each version, and what to do about what breaks
@@ -70,7 +67,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Lua](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/lua.md): for LuaJIT and LÖVE, a page that shows a plain Lua table, and the whole C API
 - [Python](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/python.md): a window or an image of a page that shows ordinary Python values
 - [Any other language](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/other-languages.md): the C API as JSON, [`ruin.abi.json`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.abi.json), to generate a wrapper from
-- [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer, and [its 3D views](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/backend3d/README.md) on your own GPU
+- [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer
 - [Controls the engine draws](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#controls-your-app-draws): a lever or gauge that is a mesh in the game's world and a control of the page
 - [Small devices](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/small/README.md): pages compiled ahead for chips with too little memory for all of Ruin
 

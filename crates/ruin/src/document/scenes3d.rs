@@ -3,8 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::dom::Diagnostic;
-use crate::paint::view3d::scene::{Scene, SceneFile, SceneNode, parse_color};
+use crate::paint::view3d::scene::{Scene, SceneNode, parse_color};
 use crate::paint::view3d::{Color, Shape3d, View3d};
 
 use crate::document::{Document, NodeId};
@@ -21,8 +20,6 @@ pub(crate) struct SceneSlot {
     pub vars: Vec<(Arc<str>, Option<Color>)>,
     /// Users' presses on its nodes.
     pub presses: Vec<crate::document::scene_input::ScenePress>,
-    /// What was wrong in the file it was read from.
-    pub diagnostics: Vec<Diagnostic>,
 }
 
 impl Document {
@@ -60,46 +57,6 @@ impl Document {
         let slot = self.scenes.entry(node).or_default();
         slot.dirty = true;
         Some(&mut slot.scene)
-    }
-
-    /// Makes `markup`, a scene file ([`SceneFile`]), the scene element `node` shows as a 3D view, in place of the one it
-    /// had, and moves its camera where the file's `<camera>` is, if it has one. What's wrong in it is among
-    /// [`Document::diagnostics`] under `name`, until the view's scene is read again or taken away; the rest of it is
-    /// shown. False for a node that isn't an element.
-    ///
-    /// ```
-    /// use ruin::document::Document;
-    ///
-    /// let mut doc = Document::from_html("score", "<div id='stage' style='width:200px;height:100px'></div>");
-    /// let stage = doc.element_by_id("stage").unwrap();
-    /// doc.load_scene3d(
-    ///     stage,
-    ///     "clock.scene",
-    ///     r#"<scene>
-    ///          <camera eye="0 0 6" />
-    ///          <text name="score" at="0 1 0" size="0.6" fill="white">3 : 1</text>
-    ///          <arc name="clock" center="0 0 0" radius="1" from="90" sweep="270" normal="0 0 1" stroke="gold" />
-    ///        </scene>"#,
-    /// );
-    /// assert!(doc.diagnostics().is_empty());
-    /// let score = doc.scene3d(stage).unwrap().find("score");
-    /// assert!(score.is_some());
-    /// ```
-    pub fn load_scene3d(&mut self, node: NodeId, name: &str, markup: &str) -> bool {
-        if self.tree.element(node).is_none() {
-            return false;
-        }
-        let source = self.sources.add(name, markup);
-        let file = SceneFile::read_as(source, self.sources.get(source));
-        if let Some(camera) = file.camera {
-            self.set_camera(node, camera);
-        }
-        let slot = self.scenes.entry(node).or_default();
-        slot.scene = file.scene;
-        slot.diagnostics = file.diagnostics;
-        slot.presses.clear();
-        slot.dirty = true;
-        true
     }
 
     /// Takes the scene away from 3D view `node`: it draws only what [`Document::draw3d`] draws again. Returns

@@ -1,4 +1,0 @@
-- Forms check a field's `pattern`, `Document::set_custom_validity` says what the page can't ask for, and `Document::why_invalid` what's wrong with a value. `Document::report_validity` shows a user which controls to fix.
-- A `type="reset"` button puts its form back to what the page says, as `Document::reset_form` does.
-- `<fieldset>` and `<legend>` are elements Ruin has, and `disabled` on a fieldset disables the controls in it.
-- A click on a `<label>` puts the focus in its text field, or presses its button.

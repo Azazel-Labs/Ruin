@@ -137,7 +137,7 @@ impl Document {
         }
         match &self.fields.keyboards[user.index()] {
             Some(k) if k.open => k.has(node),
-            _ => !self.fields.keyboards.iter().flatten().any(|k| k.has(node)) && !self.inert(node),
+            _ => !self.fields.keyboards.iter().flatten().any(|k| k.has(node)),
         }
     }
 
@@ -151,10 +151,6 @@ impl Document {
                 .iter()
                 .enumerate()
                 .any(|(u, k)| u != user.index() && k.as_ref().is_some_and(|k| k.has(node)))
-            && (self.fields.keyboards[user.index()]
-                .as_ref()
-                .is_some_and(|k| k.has(node))
-                || !self.inert(node))
     }
 
     /// Chooses how `user` types into text fields: on the host's keyboard, or on Ruin's on-screen one. Leaving
@@ -199,10 +195,6 @@ impl Document {
     /// ([`InputMode::None`]).
     pub fn open_keyboard(&mut self, user: User, focus_key: bool) -> Option<NodeId> {
         let hints = self.input_hints(user)?;
-        // A date is quicker to point at than to type a key at a time.
-        if let Some(field) = self.editing(user).filter(|&f| self.calendar_kind(f).is_some()) {
-            return self.show_picker(user, field).then(|| self.focused(user)).flatten();
-        }
         if hints.mode == InputMode::None {
             return None;
         }

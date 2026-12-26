@@ -115,10 +115,8 @@ fn feature_cascade_inheritance_wide_keywords_and_font_resets() {
         ("reset", &FontFeatures::default()),
     ] {
         let node = doc.element_by_id(id).unwrap();
-        let style = doc.current().unwrap().styles.get(node).unwrap().clone();
-        let font = doc.engine.choose_for(&style).font;
         assert_eq!(
-            crate::layout::font_features(&style, font, &doc.engine),
+            crate::layout::font_features(doc.current().unwrap().styles.get(node).unwrap()),
             *features,
             "{id}"
         );

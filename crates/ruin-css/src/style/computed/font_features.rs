@@ -64,6 +64,9 @@ keywords!(FontVariantEastAsian, u16;
     PROPORTIONAL_WIDTH, "proportional-width", 128, 192;
     RUBY, "ruby", 256, 256;
 );
+keywords!(FontVariantAlternates, u8;
+    HISTORICAL, "historical-forms", 1, 1;
+);
 
 /// `font-variant-numeric`: the figures, fractions and zeros text uses, as OpenType features; empty for
 /// `normal`. One bit each.

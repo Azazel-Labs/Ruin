@@ -211,6 +211,8 @@ timed stages have none, and releases from before `Document::update_timings` have
     library (or backend), `stages` (each stage's mean µs per frame, in the order they run), `threads` (each
     stage's thread: `page`, `render` or `app`), and in completed frames `gpu_us` with `gpu_kind`, by the device's
     type: `cpu-rasterizer` for lavapipe and WARP, `discrete-gpu`, `integrated-gpu`, `virtual-gpu`, or `gpu`.
+- `replaced/<version>/`: records the bench got wrong, moved here when the version was measured again, and in no chart. From
+  0.214.0 to 0.218.1 it timed a stand-in for Ruin's CPU renderer that draws every frame whole.
 - `batches/<id>/<platform>.json`: one same-machine batch (schema 1): `id` (the run, attempt and job), `run`,
   `measured`, `machine`, `hardware` (its CPU's key, `+none`), `harness`, `rounds`, `order` (how the rounds ran), `anchor` (its commit) and `refs`. Each
   ref has `ref`, `commit`, `status` (`measured`, or why it was skipped), `subject`, `date`, `after` (the release

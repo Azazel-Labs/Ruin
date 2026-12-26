@@ -46,8 +46,6 @@ mod samples;
 #[cfg(test)]
 mod samples3d_tests;
 #[cfg(test)]
-mod touch_tests;
-#[cfg(test)]
 mod widgets_sample_tests;
 
 struct Args {
@@ -63,8 +61,6 @@ struct Args {
     deck: bool,
     gpu: bool,
     overdraw: bool,
-    /// Draw with an HDR renderer, and bloom what's past white.
-    hdr: bool,
     browser: bool,
     size_given: bool,
     time: f64,
@@ -191,7 +187,6 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         deck: false,
         gpu: false,
         overdraw: false,
-        hdr: false,
         browser: false,
         size_given: false,
         time: 0.0,
@@ -366,7 +361,6 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--deck" => args.deck = true,
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
-            "--hdr" if matches!(args.command.as_str(), "render" | "view") => args.hdr = true,
             "--browser" => args.browser = true,
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
@@ -527,7 +521,6 @@ fn run(args: Args) -> Result<ExitCode, String> {
             if let Some(who) = args.remote {
                 inspect::listen(&mut options, who, args.port)?;
             }
-            options.hdr = args.hdr;
             // A viewer's window: Escape closes it, and what the page's controls do is printed.
             options.escape_closes = true;
             options.log_events = true;
@@ -634,12 +627,6 @@ fn run(args: Args) -> Result<ExitCode, String> {
             };
             doc.set_system_fonts(args.system_fonts);
             args.look.apply(doc);
-            if args.hdr {
-                doc.set_media_screen(MediaScreen {
-                    high_dynamic_range: true,
-                    ..doc.media_screen()
-                });
-            }
             samples::add_fallback_fonts(doc);
             doc.set_effects(samples::effects());
             doc.set_layouts(samples::layouts());
@@ -668,7 +655,6 @@ fn run(args: Args) -> Result<ExitCode, String> {
             if args.command == "check" {
                 diagnostics.extend(doc.lints());
                 diagnostics.extend(doc.mark_lints(args.viewport));
-                diagnostics.extend(doc.font_axis_lints(args.viewport));
             }
             if args.access {
                 doc.update(args.viewport);
@@ -709,10 +695,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 }
                 _ => {
                     eprint!("{}", doc.render_diagnostics(&diagnostics));
-                    let mut image = if args.hdr {
-                        let list = frame.display_list.scaled(args.scale);
-                        canvases::hdr_image(&list, doc.engine_mut(), canvases.as_deref(), args.scale)?
-                    } else if args.gpu || args.overdraw {
+                    let mut image = if args.gpu || args.overdraw {
                         let (device, queue) = ruin::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
                         let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
                         let list = frame.display_list.scaled(args.scale);

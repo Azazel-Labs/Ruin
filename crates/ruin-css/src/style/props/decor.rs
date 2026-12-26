@@ -1,5 +1,5 @@
 //! `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, the `text-emphasis`
-//! properties, `caret-color` and `interest-delay`.
+//! properties and `caret-color`.
 
 use super::*;
 
@@ -48,25 +48,9 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         } else {
             i.color().ok_or(None)?
         })),
-        "interest-delay-start" => out.push(Decl::InterestDelayStart(delay(i)?)),
-        "interest-delay-end" => out.push(Decl::InterestDelayEnd(delay(i)?)),
-        "interest-delay" => {
-            let start = delay(i)?;
-            let end = if i.at_end() { start } else { delay(i)? };
-            out.push(Decl::InterestDelayStart(start));
-            out.push(Decl::InterestDelayEnd(end));
-        }
         _ => return Err(None),
     }
     Ok(())
-}
-
-/// `normal | <time [0s,∞]>`.
-fn delay(i: &mut Input<'_, '_>) -> Result<Option<f32>, Option<DeclError>> {
-    if i.eat_ident("normal") {
-        return Ok(None);
-    }
-    i.time().filter(|&t| t >= 0.0).map(Some).ok_or(None)
 }
 
 /// `auto | [from-font | under] || [left | right]`.

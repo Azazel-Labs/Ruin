@@ -101,10 +101,7 @@
 use super::{DetailedLayoutInfo, Layout, LayoutInput, LayoutOutput, NodeId, RequestedAxis, RunMode, SizingMode};
 use crate::flow::CheapCloneStr;
 use crate::flow::debug::debug_log;
-use std::sync::Arc;
-
-use crate::flow::compute::FloatArea;
-use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
+use crate::flow::geometry::{AbsoluteAxis, Line, Point, Size};
 use crate::flow::style::CalcHandle;
 use crate::flow::style::{AvailableSpace, CoreStyle, OofItemStyle};
 use crate::flow::style::{FlexboxContainerStyle, FlexboxItemStyle};
@@ -397,22 +394,6 @@ pub trait LayoutBlockContainer: LayoutPartialTree {
     /// there are none.
     fn may_have_floats(&self) -> bool {
         true
-    }
-
-    /// What lines keep clear of beside floated child `node_id`, when it isn't all of the child's margin box
-    /// (`margin_box` big, `margin`, `border` and `padding` in from its edges): CSS's `shape-outside`.
-    /// `container_width` is what percentages of the containing block's width are of.
-    fn float_area(
-        &mut self,
-        node_id: NodeId,
-        margin_box: Size<f32>,
-        margin: Rect<f32>,
-        border: Rect<f32>,
-        padding: Rect<f32>,
-        container_width: f32,
-    ) -> Option<Arc<FloatArea>> {
-        let _ = (node_id, margin_box, margin, border, padding, container_width);
-        None
     }
 
     /// Whether children `a` and `b` have the same styles, so that block layout reads what it needs of a run of

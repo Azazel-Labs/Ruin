@@ -63,6 +63,7 @@ pub enum Decl {
     FontVariantCaps(FontVariantCaps),
     FontVariantPosition(FontVariantPosition),
     FontVariantEastAsian(FontVariantEastAsian),
+    FontVariantAlternates(FontVariantAlternates),
     FontVariantNumeric(FontVariantNumeric),
     /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
     Translate(Arc<[TransformFn]>),
@@ -90,8 +91,6 @@ pub enum Decl {
     Contain(Contain),
     ContainerType(crate::style::container::ContainerKind),
     ContainerName(crate::style::container::Names),
-    ViewTransitionName(crate::style::view_transition::ViewName),
-    ViewTransitionClass(Arc<[Arc<str>]>),
     OverflowX(Overflow),
     OverflowY(Overflow),
     Margin(usize, LengthAuto),
@@ -143,7 +142,6 @@ pub enum Decl {
     OutlineOffset(Length),
     /// A corner's radii, across and down.
     BorderRadius(usize, [Length; 2]),
-    CornerShape(usize, CornerShape),
     BoxShadow(Arc<[Shadow]>),
     TextShadow(Arc<[Shadow]>),
     Opacity(f32),
@@ -183,18 +181,6 @@ pub enum Decl {
     ViewTimelineAxis(Arc<[crate::style::animation::TimelineAxis]>),
     ViewTimelineInset(Arc<[crate::style::animation::Inset]>),
     TimelineScope(crate::style::animation::TimelineScope),
-    AnimationTrigger(Arc<[Arc<[crate::style::animation::AnimationTrigger]>]>),
-    /// `none` entries are `None`.
-    TimelineTriggerName(Arc<[Option<Arc<str>>]>),
-    TimelineTriggerSource(Arc<[crate::style::animation::AnimationTimeline]>),
-    TimelineTriggerActivationStart(Arc<[crate::style::animation::RangeEdge]>),
-    TimelineTriggerActivationEnd(Arc<[crate::style::animation::RangeEdge]>),
-    /// `auto` entries are `None`.
-    TimelineTriggerActiveStart(Arc<[Option<crate::style::animation::RangeEdge>]>),
-    TimelineTriggerActiveEnd(Arc<[Option<crate::style::animation::RangeEdge>]>),
-    TriggerScope(crate::style::animation::TimelineScope),
-    EventTriggerName(Arc<[Option<Arc<str>>]>),
-    EventTriggerSource(Arc<[crate::style::animation::EventSource]>),
     Transform(Arc<[TransformFn]>),
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),
@@ -220,8 +206,6 @@ pub enum Decl {
     FontStyle(FontStyle),
     LineHeight(LineHeightValue),
     TextAlign(TextAlign),
-    /// A table heading's: centered, unless what it's in is aligned some way.
-    TextAlignHeading,
     Direction(TextDirection),
     WritingMode(WritingMode),
     TextOrientation(TextOrientation),
@@ -231,8 +215,6 @@ pub enum Decl {
     TextWrapMode(bool),
     /// A text spacing, justification, wrapping style or hyphenation property.
     Spacing(Spacing),
-    /// An axis, width, optical size, synthesis, size adjustment or palette of the font.
-    FontControl(FontControl),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
     TextOverflow(TextOverflow),
@@ -266,9 +248,6 @@ pub enum Decl {
     TextEmphasisPosition(EmphasisPosition),
     /// `auto` is `currentColor`.
     CaretColor(ColorValue),
-    /// `interest-delay-start` and `-end`, in seconds; `None` is `normal`.
-    InterestDelayStart(Option<f32>),
-    InterestDelayEnd(Option<f32>),
     Visibility(Visibility),
     ObjectFit(ObjectFit),
     ObjectPosition((Length, Length)),
@@ -278,8 +257,6 @@ pub enum Decl {
     ImageTint(Option<ColorValue>),
     /// `color-scheme`, `accent-color`, `print-color-adjust` or `forced-color-adjust`.
     ColorAdjust(ColorAdjustDecl),
-    /// `field-sizing`, `resize`, `scrollbar-gutter` or the user agent's `overlay`.
-    FormBox(FormBoxDecl),
     /// The user agent sheet's accent color for a control's part, or (`true`) the color that stands out on it.
     Accent(AccentTarget, bool),
     /// `None` for `none`.
@@ -297,15 +274,6 @@ pub enum Decl {
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),
-    /// `border-collapse: collapse`.
-    BorderCollapse(bool),
-    /// `border-spacing`, across and down.
-    BorderSpacing(Length, Length),
-    CaptionSide(CaptionSide),
-    /// `empty-cells: hide`.
-    EmptyCells(bool),
-    /// `table-layout: fixed`.
-    TableLayout(bool),
     MathStyle(MathStyle),
     MathShift(MathShift),
     MathDepth(MathDepth),
@@ -353,27 +321,14 @@ pub enum Decl {
     ScrollSnapAlign([SnapAlign; 2]),
     /// `scroll-snap-stop`: whether it's `always`.
     ScrollSnapStop(bool),
-    /// `scroll-marker-group`: where the group is, and whether its markers are tabs.
-    ScrollMarkerGroup(MarkerGroup, bool),
-    /// `scroll-target-group`: whether it's `auto`.
-    ScrollTargetGroup(bool),
-    /// `scroll-initial-target`: whether it's `nearest`.
-    ScrollInitialTarget(bool),
     /// `scroll-behavior`: whether it's `smooth`.
     ScrollBehavior(bool),
     /// A side of `scroll-padding` (top, right, bottom, left): `None` is `auto`.
     ScrollPadding(usize, Option<Length>),
     /// A side of `scroll-margin`.
     ScrollMargin(usize, Length),
-    ContentVisibility(ContentVisibility),
-    /// `contain-intrinsic-width` (0) or `-height` (1).
-    ContainIntrinsic(usize, IntrinsicSize),
-    /// `overflow-anchor`: whether it's `none`.
-    OverflowAnchor(bool),
     /// A multi-column or break longhand.
     Column(ColumnDecl),
-    /// `shape-outside`, `shape-margin` or `shape-image-threshold`.
-    FloatShape(ShapeDecl),
     /// `vector-effect`: whether it's `non-scaling-stroke`.
     VectorEffect(bool),
     /// `--name: value`.

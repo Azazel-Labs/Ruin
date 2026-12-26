@@ -37,9 +37,7 @@ fn field(doc: &Document, node: NodeId) -> &Field {
 
 /// The text a field's text box shows.
 fn shown(doc: &Document, node: NodeId) -> String {
-    let f = field(doc, node);
-    let of = |n: NodeId| doc.tree().node(n).text().unwrap().to_owned();
-    of(f.text) + &f.placeholder.map(of).unwrap_or_default()
+    doc.tree().node(field(doc, node).text).text().unwrap().to_owned()
 }
 
 /// Where a user's caret is drawn in its field's text box.
@@ -82,12 +80,12 @@ fn fields_show_values_and_placeholders() {
     assert!(placeholder(&doc, b) && !placeholder(&doc, a));
     assert_eq!(shown(&doc, p), "\u{2022}\u{2022}\u{2022}");
     // The placeholder is dimmer than a value.
-    let color = |doc: &Document, n: NodeId| doc.current().unwrap().styles.get(n).unwrap().color;
-    let holder = doc.tree().node(field(&doc, b).placeholder.unwrap()).parent().unwrap();
-    assert_ne!(color(&doc, a), color(&doc, holder));
+    let color = |doc: &Document, n: NodeId| doc.current().unwrap().styles.get(field(doc, n).inner).unwrap().color;
+    assert_ne!(color(&doc, a), color(&doc, b));
     assert!(step(&mut doc, |d| d.set_value(b, "Ada\n")));
     assert_eq!((doc.value(b), shown(&doc, b).as_str()), (Some("Ada"), "Ada"));
     assert!(!placeholder(&doc, b));
+    assert_eq!(color(&doc, a), color(&doc, b));
     step(&mut doc, |d| d.set_attr(a, "value", Some("")));
     assert!(!placeholder(&doc, a));
     step(&mut doc, |d| d.set_attr(a, "placeholder", Some("Say hi")));
@@ -98,12 +96,13 @@ fn fields_show_values_and_placeholders() {
 
     let doc = Document::from_html(
         "check.html",
-        r#"<input type="color"><input type="date"><input type="submit"><input type="checkbox"><input type="range">"#,
+        r#"<input type="date"><input type="checkbox"><input type="range">"#,
     );
     let d = doc.diagnostics();
-    assert!(d.is_empty(), "{d:?}");
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, "planned-input-type");
 
-    // A type HTML doesn't have is a mistake, likely a typo.
+    // A type HTML doesn't have isn't planned: it's a mistake, likely a typo.
     let doc = Document::from_html(
         "check.html",
         r#"<input type="chekbox"><input type="zzz"><input type="">"#,
@@ -669,99 +668,4 @@ fn carets_move_by_whole_characters() {
             assert!(grapheme::is_boundary(&v, e.caret), "{x}: {}", e.caret);
         }
     }
-}
-
-/// `::placeholder` styles the placeholder and nothing else: the value and the caret keep the field's color.
-#[test]
-fn the_placeholder_has_a_style_of_its_own() {
-    let css = "body { margin: 0 } input { color: #00f; padding: 0; border: 0 } input::placeholder { color: #f00; font-style: italic }
-               textarea:focus::placeholder { opacity: 0.5 }";
-    let html = format!(
-        r#"<html><head><style>{css}</style></head><body><input id="a" placeholder="Name"><input id="b"><textarea id="t" placeholder="Notes"></textarea></body></html>"#
-    );
-    let mut doc = Document::from_html("placeholder.html", &html);
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
-    let vp = Viewport {
-        width: 300.0,
-        height: 200.0,
-        auto_height: false,
-    };
-    let settle = |doc: &mut Document| {
-        doc.update(vp);
-        let live = doc.current().unwrap().display_list.clone();
-        assert_eq!(live, doc.frame(vp).display_list);
-    };
-    settle(&mut doc);
-    let [a, b, t] = ["a", "b", "t"].map(|n| doc.element_by_id(n).unwrap());
-    let red = |doc: &Document, n: NodeId| {
-        let frame = doc.current().unwrap();
-        let holder = doc
-            .tree()
-            .descendants(n)
-            .find(|&c| doc.tag_name(c) == Some("ruin-placeholder"));
-        holder.map(|h| {
-            let color = frame.styles.get(h).unwrap().color;
-            (color.r > 0.9, doc.text_of(h))
-        })
-    };
-    assert_eq!(red(&doc, a), Some((true, "Name".into())));
-    assert_eq!(red(&doc, b), None);
-    let user = User::FIRST;
-    doc.focus(user, Some(a), FocusFrom::Script);
-    settle(&mut doc);
-    doc.insert_text(user, "Ada");
-    settle(&mut doc);
-    assert_eq!((doc.value(a), red(&doc, a)), (Some("Ada"), Some((true, String::new()))));
-    doc.set_value(a, "");
-    doc.set_attr(a, "placeholder", Some("Your name"));
-    doc.set_attr(b, "placeholder", Some("Later"));
-    doc.focus(user, Some(t), FocusFrom::Script);
-    settle(&mut doc);
-    assert_eq!(red(&doc, a), Some((true, "Your name".into())));
-    assert_eq!(red(&doc, b), Some((true, "Later".into())));
-    doc.set_attr(a, "placeholder", None);
-    doc.set_value(t, "Two\nlines");
-    settle(&mut doc);
-    assert_eq!(red(&doc, a), Some((true, String::new())));
-}
-
-/// `field-sizing: content` makes a field as wide as its text, or its placeholder, and a text area as tall too; `rows`
-/// says how tall one that isn't is.
-#[test]
-fn a_field_can_be_as_big_as_its_text() {
-    let html = r#"<html><head><style>body { margin: 0 } input, textarea { field-sizing: content; padding: 0 5px; border: 0; vertical-align: top }
-        textarea { max-width: 100px; min-height: 3em } #r { field-sizing: fixed; min-height: 0; line-height: 20px; box-sizing: border-box; padding: 2px }</style></head>
-        <body><input id="a" placeholder="Type"><input id="b" value="W"><textarea id="t">One</textarea><textarea id="r" rows="3"></textarea></body></html>"#;
-    let mut doc = Document::from_html("sizing.html", html);
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
-    step(&mut doc, |_| ());
-    let [a, b, t, r] = ["a", "b", "t", "r"].map(|n| id(&doc, n));
-    let size = |doc: &Document, n: NodeId| {
-        let r = doc.element_rect(n).unwrap();
-        (r.w, r.h)
-    };
-    let hint = size(&doc, a).0;
-    assert!(hint > 25.0 && hint < 60.0, "{hint}");
-    let user = User::FIRST;
-    doc.focus(user, Some(a), FocusFrom::Script);
-    step(&mut doc, |d| d.insert_text(user, "i"));
-    let one = size(&doc, a).0;
-    assert!(one < hint && one > 10.0, "{one}");
-    step(&mut doc, |d| d.insert_text(user, "mmmmmmmmmmmmmmmmmmmmmmmm"));
-    // Past the 150 pixels it would have, and showing all of it from its start.
-    assert!(size(&doc, a).0 > 200.0);
-    let inner = field(&doc, a).inner;
-    assert_eq!(doc.translate(inner).unwrap_or_default().0, 0.0);
-    assert!(size(&doc, b).0 < 30.0);
-    let small = size(&doc, t);
-    assert!((small.1 - 40.0).abs() < 0.1, "{small:?}");
-    step(&mut doc, |d| {
-        d.set_value(t, "One\ntwo\nthree\nfour and a line long enough to wrap")
-    });
-    let big = size(&doc, t);
-    assert_eq!(big.0, 110.0);
-    assert!(big.1 > 80.0, "{big:?}");
-    assert_eq!(size(&doc, r).1, 64.0);
-    step(&mut doc, |d| d.set_attr(r, "rows", None));
-    assert_eq!(size(&doc, r).1, 44.0);
 }

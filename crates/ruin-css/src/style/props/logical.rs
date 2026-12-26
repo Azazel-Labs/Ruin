@@ -52,10 +52,6 @@ const LONGHANDS: &[(&str, &str)] = &[
     ("border-start-end-radius", "border-top-right-radius"),
     ("border-end-end-radius", "border-bottom-right-radius"),
     ("border-end-start-radius", "border-bottom-left-radius"),
-    ("corner-start-start-shape", "corner-top-left-shape"),
-    ("corner-start-end-shape", "corner-top-right-shape"),
-    ("corner-end-end-shape", "corner-bottom-right-shape"),
-    ("corner-end-start-shape", "corner-bottom-left-shape"),
     ("inline-size", "width"),
     ("block-size", "height"),
     ("min-inline-size", "min-width"),
@@ -64,8 +60,6 @@ const LONGHANDS: &[(&str, &str)] = &[
     ("max-block-size", "max-height"),
     ("overscroll-behavior-inline", "overscroll-behavior-x"),
     ("overscroll-behavior-block", "overscroll-behavior-y"),
-    ("contain-intrinsic-inline-size", "contain-intrinsic-width"),
-    ("contain-intrinsic-block-size", "contain-intrinsic-height"),
 ];
 
 /// Physical longhands of the four sides, top, right, bottom, left.
@@ -119,7 +113,6 @@ const SIZES: &[[&str; 2]] = &[
     ["min-width", "min-height"],
     ["max-width", "max-height"],
     ["overscroll-behavior-x", "overscroll-behavior-y"],
-    ["contain-intrinsic-width", "contain-intrinsic-height"],
 ];
 
 /// Shorthands of a start and an end side: one value for both, or the start's then the end's.
@@ -169,22 +162,6 @@ const PAIRS: &[(&str, [&str; 2])] = &[
     (
         "border-inline-color",
         ["border-inline-start-color", "border-inline-end-color"],
-    ),
-    (
-        "corner-block-start-shape",
-        ["corner-start-start-shape", "corner-start-end-shape"],
-    ),
-    (
-        "corner-block-end-shape",
-        ["corner-end-start-shape", "corner-end-end-shape"],
-    ),
-    (
-        "corner-inline-start-shape",
-        ["corner-start-start-shape", "corner-end-start-shape"],
-    ),
-    (
-        "corner-inline-end-shape",
-        ["corner-start-end-shape", "corner-end-end-shape"],
     ),
 ];
 
@@ -256,10 +233,8 @@ fn physical_name(name: &'static str, sides: Sides) -> &'static str {
             return family[sides[s]];
         }
     }
-    for corners in [&CORNERS, &SHAPED_CORNERS] {
-        if let Some(c) = corners.iter().position(|n| *n == name) {
-            return corners[corner(c, sides)];
-        }
+    if let Some(c) = CORNERS.iter().position(|n| *n == name) {
+        return CORNERS[corner(c, sides)];
     }
     if let Some(pair) = SIZES.iter().find(|p| p.contains(&name)) {
         let height = pair[1] == name;
@@ -327,7 +302,6 @@ pub(crate) fn mapped(d: &Decl, sides: Sides) -> Decl {
         Decl::BorderStyle(s, v) => Decl::BorderStyle(sides[s], v),
         Decl::BorderColor(s, v) => Decl::BorderColor(sides[s], v),
         Decl::BorderRadius(c, v) => Decl::BorderRadius(corner(c, sides), v),
-        Decl::CornerShape(c, v) => Decl::CornerShape(corner(c, sides), v),
         Decl::Width(v) if swap => Decl::Height(v),
         Decl::Height(v) if swap => Decl::Width(v),
         Decl::MinWidth(v) if swap => Decl::MinHeight(v),
@@ -335,7 +309,6 @@ pub(crate) fn mapped(d: &Decl, sides: Sides) -> Decl {
         Decl::MaxWidth(v) if swap => Decl::MaxHeight(v),
         Decl::MaxHeight(v) if swap => Decl::MaxWidth(v),
         Decl::Overscroll(axis, v) if swap => Decl::Overscroll(1 - axis, v),
-        Decl::ContainIntrinsic(axis, v) if swap => Decl::ContainIntrinsic(1 - axis, v),
         other => other,
     }
 }

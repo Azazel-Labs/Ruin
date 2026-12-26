@@ -1,4 +1,4 @@
-"""Rebuild Emoji.ttf, a small color font, and Plain.ttf, the same characters without color, with the already-installed fontTools package; tests use the checked-in font.
+"""Rebuild Emoji.ttf, a small color font, with the already-installed fontTools package; tests use the checked-in font.
 
 A glyph is a square from the baseline to 0.8 em up. Drawn as it should be, it's green (or blue, for the heart);
 in the color of text that is red, or in the red an emoji's parts have on their own, a test sees it's broken.
@@ -71,7 +71,7 @@ def square(size):
     return pen.glyph()
 
 
-def build(color):
+def main():
     order = [".notdef", *CHARS.values(), "astronaut", "flag", "keycap_one", "thumb_tone"]
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(order)
@@ -81,20 +81,17 @@ def build(color):
     fb.setupHorizontalMetrics(advance)
     fb.setupHorizontalHeader(ascent=900, descent=-200)
     fb.setupOS2(sTypoAscender=900, sTypoDescender=-200, usWinAscent=900, usWinDescent=200)
-    name = "Ruin Test Emoji" if color else "Ruin Test Plain"
-    fb.setupNameTable({"familyName": name, "styleName": "Regular"})
+    fb.setupNameTable({"familyName": "Ruin Test Emoji", "styleName": "Regular"})
     fb.setupPost()
-    if color:
-        fb.font["COLR"] = buildCOLR({name: [(name, color)] for name, color in COLORS.items()}, version=0)
-        palette = [(0.0, 170 / 255, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (1.0, 0.0, 0.0, 1.0)]
-        fb.font["CPAL"] = buildCPAL([palette])
-        addOpenTypeFeaturesFromString(fb.font, FEATURES)
+    fb.font["COLR"] = buildCOLR({name: [(name, color)] for name, color in COLORS.items()}, version=0)
+    palette = [(0.0, 170 / 255, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (1.0, 0.0, 0.0, 1.0)]
+    fb.font["CPAL"] = buildCPAL([palette])
+    addOpenTypeFeaturesFromString(fb.font, FEATURES)
     # The same bytes each time.
     fb.font["head"].created = fb.font["head"].modified = 0
     fb.font.recalcTimestamp = False
-    fb.save(Path(__file__).parent / ("Emoji.ttf" if color else "Plain.ttf"))
+    fb.save(Path(__file__).parent / "Emoji.ttf")
 
 
 if __name__ == "__main__":
-    build(True)
-    build(False)
+    main()

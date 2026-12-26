@@ -18,11 +18,6 @@ pub(crate) fn user_agent<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
-/// Whether the user agent sheet is being parsed.
-pub(super) fn in_user_agent() -> bool {
-    USER_AGENT.with(Cell::get)
-}
-
 /// One of the four properties' values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ColorAdjustDecl {
@@ -108,7 +103,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             Some("preserve-parent-color") => ForcedColorAdjust::PreserveParentColor,
             _ => return Err(None),
         }),
-        "background-color" | "border-color" if in_user_agent() => {
+        "background-color" | "border-color" if USER_AGENT.with(Cell::get) => {
             let contrast = if i.eat_ident("-ruin-accent-color") {
                 false
             } else if i.eat_ident("-ruin-accent-contrast") {

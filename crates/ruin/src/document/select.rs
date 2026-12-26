@@ -10,8 +10,10 @@
 
 use crate::dom::USERS;
 use crate::layout::{LayoutResult, Rect, TextLayout};
+use crate::paint::Highlight;
 use crate::style::Styles;
 use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
+use crate::style::values::Color;
 
 use crate::document::characters::{nearest, word_at};
 use crate::document::focus::User;
@@ -21,7 +23,7 @@ use crate::document::{Document, NodeId};
 mod tests;
 
 /// Each user's selection color, as their selection in a text field has it.
-pub(crate) const COLORS: [u32; USERS as usize] = [
+const COLORS: [u32; USERS as usize] = [
     0x2f6fdf, 0xd93a3a, 0x2e9e4f, 0xd9a400, 0x9b4dd6, 0xe06a1b, 0x1aa3b3, 0xd6458f,
 ];
 
@@ -51,8 +53,6 @@ impl PageSelection {
 #[derive(Debug, Default)]
 pub(crate) struct Selections {
     users: [Option<PageSelection>; USERS as usize],
-    /// Who selected the whole page while some of it was left out of layout: selected again once it's all laid out.
-    whole: [bool; USERS as usize],
     /// Whether a selection changed since the highlights were worked out.
     pub(crate) stale: bool,
 }
@@ -63,28 +63,9 @@ impl Selections {
         self.users.iter().any(Option::is_some)
     }
 
-    /// Whether someone selects the whole page, to be laid out whole.
-    pub(crate) fn whole(&self) -> bool {
-        self.whole.contains(&true)
-    }
-
-    /// The elements each selection of something starts and ends in.
-    pub(crate) fn ends(&self) -> impl Iterator<Item = (NodeId, NodeId)> + '_ {
-        let some = self.users.iter().flatten().filter(|s| !s.is_empty());
-        some.map(|s| (s.anchor.owner, s.focus.owner))
-    }
-
     /// `user`'s selection.
     pub(crate) fn of(&self, user: User) -> Option<PageSelection> {
         self.users[user.index()]
-    }
-
-    /// Every selection, with its user's index.
-    pub(crate) fn each(&self) -> impl Iterator<Item = (usize, &PageSelection)> {
-        self.users
-            .iter()
-            .enumerate()
-            .filter_map(|(u, s)| Some((u, s.as_ref()?)))
     }
 
     /// Makes `s` `user`'s selection.
@@ -93,7 +74,6 @@ impl Selections {
     }
 
     fn set(&mut self, user: User, s: Option<PageSelection>) -> bool {
-        self.whole[user.index()] = false;
         let slot = &mut self.users[user.index()];
         if *slot == s {
             return false;
@@ -105,7 +85,7 @@ impl Selections {
 }
 
 /// Whether the user can select what's styled `s` and drawn.
-pub(crate) fn selectable_style(s: &ComputedStyle) -> bool {
+fn selectable_style(s: &ComputedStyle) -> bool {
     s.user_select == UserSelect::Text && s.visibility == Visibility::Visible
 }
 
@@ -157,7 +137,7 @@ fn span(layout: &LayoutResult, s: &PageSelection) -> Option<((usize, u32), (usiz
 
 /// The selected bytes of each text a selection covers, in order: those of its ends' texts from and to them, and
 /// all of those between that the user can select.
-pub(crate) fn ranges<'a>(
+fn ranges<'a>(
     layout: &'a LayoutResult,
     styles: &'a Styles,
     s: &PageSelection,
@@ -171,6 +151,50 @@ pub(crate) fn ranges<'a>(
         let to = if i == b { to } else { t.content.text.len() as u32 };
         (from < to && selectable(styles, t)).then_some((i, from..to))
     })
+}
+
+/// Works out what the selections highlight in `layout` into `out`, in order of text, and pushes onto `changed`
+/// each text whose highlights aren't what they were. Returns whether any changed.
+pub(crate) fn highlights(
+    sel: &Selections,
+    layout: &LayoutResult,
+    styles: &Styles,
+    out: &mut Vec<Highlight>,
+    changed: &mut Vec<usize>,
+) -> bool {
+    let mut now = Vec::new();
+    for (u, s) in sel.users.iter().enumerate() {
+        let Some(s) = s else { continue };
+        let color = Color::from_hex(COLORS[u]).with_alpha(0.35);
+        now.extend(ranges(layout, styles, s).map(|(i, range)| Highlight {
+            text: i as u32,
+            range,
+            color,
+        }));
+    }
+    // In order of text, each text's in order of user.
+    now.sort_by_key(|h| h.text);
+    if now == *out {
+        return false;
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < out.len() || j < now.len() {
+        let t = match (out.get(i), now.get(j)) {
+            (Some(a), Some(b)) => a.text.min(b.text),
+            (Some(a), None) => a.text,
+            (None, Some(b)) => b.text,
+            (None, None) => break,
+        };
+        let a = out[i..].iter().take_while(|h| h.text == t).count();
+        let b = now[j..].iter().take_while(|h| h.text == t).count();
+        if out[i..i + a] != now[j..j + b] {
+            changed.push(t as usize);
+        }
+        i += a;
+        j += b;
+    }
+    *out = now;
+    true
 }
 
 /// The byte of text `t` nearest `(x, y)`, which is in the text's own coordinates: on the nearest line, the
@@ -239,7 +263,7 @@ fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
 impl Document {
     /// Text `t`'s box on the page, scrolled where its scroll containers are, as [`Document::element_rect`] has
     /// boxes.
-    pub(crate) fn text_rect(&self, t: &TextLayout) -> Rect {
+    fn text_rect(&self, t: &TextLayout) -> Rect {
         let mut rect = t.rect;
         for a in std::iter::once(t.owner).chain(self.tree.ancestors(t.owner)) {
             let (sx, sy) = self.media.scroll_offset(a);
@@ -435,19 +459,7 @@ impl Document {
             return false;
         };
         self.selections.set(user, Some(s));
-        self.selections.whole[user.index()] = self.current.as_ref().is_some_and(|(f, _)| f.styles.skipping);
         true
-    }
-
-    /// Selects the whole page again for whoever did while some of it was left out, now that it's laid out. Returns
-    /// whether that's more than was selected.
-    pub(crate) fn select_whole(&mut self) -> bool {
-        let Some(s) = self.whole_page_selection() else {
-            return false;
-        };
-        let whole = std::mem::take(&mut self.selections.whole);
-        let each = User::ALL.into_iter().filter(|u| whole[u.index()]);
-        each.fold(false, |more, user| self.selections.set(user, Some(s)) | more)
     }
 
     /// The text `user` has selected on the page, outside text fields: what they can select of it, each text
@@ -457,13 +469,13 @@ impl Document {
         let (frame, _) = self.current.as_ref()?;
         let styles = &frame.styles;
         let mut out = String::new();
-        let mut goes_on = true;
+        let mut any = false;
         for (i, range) in ranges(&frame.layout, styles, &s) {
             let t = &frame.layout.texts[i];
-            if !goes_on {
+            if any {
                 out.push('\n');
             }
-            goes_on = self.starts_next(t.owner);
+            any = true;
             for run in t.content.runs.iter() {
                 let Some(style) = t.content.run_styles.get(run.style as usize) else {
                     continue;

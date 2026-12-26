@@ -33,12 +33,6 @@ const fn inh(name: &'static str, group: &'static str, syntax: &'static str) -> P
 pub(crate) const LEN: &str = "<length> | <percentage>";
 /// A corner's radius, or its two: across, then down.
 pub(crate) const RADIUS: &str = "[<length> | <percentage>]{1,2}";
-pub(crate) const CORNER_SHAPE: &str =
-    "round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)";
-pub(crate) const CORNER_SHAPES: &str =
-    "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,4}";
-pub(crate) const CORNER_SHAPE_PAIR: &str =
-    "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,2}";
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
@@ -47,22 +41,14 @@ pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flex-start | f
 pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center | left | \
      right> | baseline | stretch | normal";
 
-/// One axis of `contain-intrinsic-size`.
-pub(crate) const INTRINSIC: &str = "auto? [none | <length>]";
-
 pub(crate) const BREAK: &str =
     "auto | avoid | avoid-column | column | always | all | avoid-page | page | left | right | recto | verso";
 pub(crate) const LINE_WIDTH: &str = "thin | medium | thick | <length>";
 pub(crate) const BORDER: &str = "[thin | medium | thick | <length>] || <border-style> || <color>";
-pub(crate) const BORDER_STYLE: &str =
-    "none | hidden | solid | dashed | dotted | double | groove | ridge | inset | outset";
+pub(crate) const BORDER_STYLE: &str = "none | solid | dashed | dotted | double | groove | ridge | inset | outset";
 pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>)";
 pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
-
-/// What `font-width` and its older name, `font-stretch`, take.
-const FONT_ALTERNATES: &str = "normal | [stylistic(<name>) || historical-forms || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]";
-const FONT_WIDTH: &str = "normal | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded | <percentage [0,∞]>";
 
 /// Every property Ruin knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
@@ -71,7 +57,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -103,24 +89,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("float", "box", "none | left | right"),
     p("clear", "box", "none | left | right | both"),
     p(
-        "shape-outside",
-        "box",
-        "none | <basic-shape> || [margin-box | border-box | padding-box | content-box] | <gradient> | url()",
-    ),
-    p("shape-margin", "box", "<length-percentage [0,∞]>"),
-    p("shape-image-threshold", "box", "<number> | <percentage>"),
-    p(
         "contain",
         "box",
         "none | strict | content | [[size | inline-size] || layout || paint || style]",
     ),
-    p("content-visibility", "box", "visible | auto | hidden"),
-    p("contain-intrinsic-size", "box", "[auto? [none | <length>]]{1,2}"),
-    p("contain-intrinsic-width", "box", INTRINSIC),
-    p("contain-intrinsic-height", "box", INTRINSIC),
-    p("contain-intrinsic-inline-size", "box", INTRINSIC),
-    p("contain-intrinsic-block-size", "box", INTRINSIC),
-    p("overflow-anchor", "box", "auto | none"),
     p("container-type", "box", "normal | size | inline-size"),
     p("container-name", "box", "none | <custom-ident>+"),
     p("container", "box", "<'container-name'> [ / <'container-type'> ]?"),
@@ -128,9 +100,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("overflow-x", "box", "visible | hidden | clip | scroll | auto"),
     p("overflow-y", "box", "visible | hidden | clip | scroll | auto"),
     p("scrollbar-width", "box", "auto | thin | none"),
-    p("scrollbar-gutter", "box", "auto | stable && both-edges?"),
-    p("resize", "box", "none | both | horizontal | vertical | block | inline"),
-    p("field-sizing", "box", "fixed | content"),
     p(
         "scroll-snap-type",
         "box",
@@ -139,13 +108,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("scroll-snap-align", "box", "[none | start | end | center]{1,2}"),
     p("scroll-snap-stop", "box", "normal | always"),
     p("scroll-behavior", "box", "auto | smooth"),
-    p(
-        "scroll-marker-group",
-        "box",
-        "none | [[before | after] || [links | tabs]]",
-    ),
-    p("scroll-target-group", "box", "none | auto"),
-    p("scroll-initial-target", "box", "none | nearest"),
     p("scroll-padding", "box", "[auto | <length-percentage>]{1,4}"),
     p("scroll-padding-top", "box", LEN_AUTO),
     p("scroll-padding-right", "box", LEN_AUTO),
@@ -379,23 +341,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("border-top-right-radius", "paint", RADIUS),
     p("border-bottom-right-radius", "paint", RADIUS),
     p("border-bottom-left-radius", "paint", RADIUS),
-    p("corner-shape", "paint", CORNER_SHAPES),
-    p("corner-top-left-shape", "paint", CORNER_SHAPE),
-    p("corner-top-right-shape", "paint", CORNER_SHAPE),
-    p("corner-bottom-right-shape", "paint", CORNER_SHAPE),
-    p("corner-bottom-left-shape", "paint", CORNER_SHAPE),
-    p("corner-start-start-shape", "paint", CORNER_SHAPE),
-    p("corner-start-end-shape", "paint", CORNER_SHAPE),
-    p("corner-end-end-shape", "paint", CORNER_SHAPE),
-    p("corner-end-start-shape", "paint", CORNER_SHAPE),
-    p("corner-top-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-right-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-bottom-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-left-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-block-start-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-block-end-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-inline-start-shape", "paint", CORNER_SHAPE_PAIR),
-    p("corner-inline-end-shape", "paint", CORNER_SHAPE_PAIR),
     p("border-block", "paint", BORDER),
     p("border-inline", "paint", BORDER),
     p("border-block-start", "paint", BORDER),
@@ -467,12 +412,10 @@ pub const PROPERTIES: &[PropSpec] = &[
         "box",
         "<'position-try-order'>? <'position-try-fallbacks'>",
     ),
-    p("view-transition-name", "paint", "none | match-element | <custom-ident>"),
-    p("view-transition-class", "paint", "none | <custom-ident>+"),
     p(
         "mix-blend-mode",
         "paint",
-        "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity | plus-lighter",
+        "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",
     ),
     p("filter", "paint", "none | <filter-function>+"),
     // Both filter lists share the Animatable registry and Filter Effects interpolation.
@@ -530,7 +473,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "clip-path",
         "paint",
-        "none | url(#id) | inset() | xywh() | rect() | circle() | ellipse() | polygon() | path() | shape()",
+        "none | url(#id) | inset() | circle() | ellipse() | polygon() | path()",
     ),
     p(
         "mask",
@@ -583,15 +526,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | bold | bolder | lighter | <number 1-1000>",
     ),
-    inh(
-        "font-style",
-        "text",
-        "normal | italic | oblique <angle [-90deg,90deg]>?",
-    ),
+    inh("font-style", "text", "normal | italic | oblique"),
     inh(
         "font",
         "text",
-        "[<font-style> || <font-weight> || small-caps || [ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded] || normal]? <font-size>[/<line-height>]? <font-family>",
+        "[<font-style> || <font-weight> || small-caps || normal]? <font-size>[/<line-height>]? <font-family>",
     ),
     inh("line-height", "text", "normal | <number> | <length> | <percentage>"),
     inh(
@@ -667,29 +606,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("font-kerning", "text", "auto | normal | none"),
     inh(
-        "font-variation-settings",
-        "text",
-        "normal | [<string (4 printable ASCII characters)> <number>]#",
-    ),
-    inh("font-width", "text", FONT_WIDTH),
-    inh("font-stretch", "text", FONT_WIDTH),
-    inh("font-optical-sizing", "text", "auto | none"),
-    inh(
-        "font-synthesis",
-        "text",
-        "none | [weight || style || small-caps || position]",
-    ),
-    inh("font-synthesis-weight", "text", "auto | none"),
-    inh("font-synthesis-style", "text", "auto | none | oblique-only"),
-    inh("font-synthesis-small-caps", "text", "auto | none"),
-    inh(
-        "font-size-adjust",
-        "text",
-        "none | [ex-height | cap-height | ch-width | ic-width | ic-height]? [from-font | <number [0,∞]>]",
-    ),
-    inh("font-language-override", "text", "normal | <string>"),
-    inh("font-palette", "text", "normal | light | dark | <dashed-ident>"),
-    inh(
         "font-variant-ligatures",
         "text",
         "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual]]",
@@ -705,12 +621,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | [[jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby]",
     ),
-    inh("font-variant-alternates", "text", FONT_ALTERNATES),
-    inh("font-variant-emoji", "text", "normal | text | emoji | unicode"),
+    inh("font-variant-alternates", "text", "normal | historical-forms"),
     inh(
         "font-variant",
         "text",
-        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || stylistic(<name>) || historical-forms || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>) || [text | emoji | unicode]]",
+        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms]",
     ),
     inh(
         "font-variant-numeric",
@@ -720,7 +635,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "content",
         "text",
-        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+ [/ [<string> | attr(<name>)]+]?",
+        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+",
     ),
     p(
         "counter-reset",
@@ -750,12 +665,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("ruby-align", "ruby", "start | center | space-between | space-around"),
     inh("ruby-merge", "ruby", "separate | merge | auto"),
-    // Tables.
-    p("table-layout", "tables", "auto | fixed"),
-    inh("border-collapse", "tables", "separate | collapse"),
-    inh("border-spacing", "tables", "<length [0,∞]>{1,2}"),
-    inh("caption-side", "tables", "top | bottom"),
-    inh("empty-cells", "tables", "show | hide"),
     // Math.
     inh("math-style", "math", "normal | compact"),
     inh("math-shift", "math", "normal | compact"),
@@ -846,7 +755,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[stretch | repeat | round | space]{1,2}",
     ),
     // Interaction.
-    inh("visibility", "interaction", "visible | hidden | collapse"),
+    inh("visibility", "interaction", "visible | hidden"),
     inh(
         "cursor",
         "interaction",
@@ -855,9 +764,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("pointer-events", "interaction", "auto | none"),
     inh("user-select", "interaction", "auto | none | text"),
     inh("caret-color", "interaction", "auto | <color>"),
-    inh("interest-delay", "interaction", "[normal | <time [0s,∞]>]{1,2}"),
-    inh("interest-delay-start", "interaction", "normal | <time [0s,∞]>"),
-    inh("interest-delay-end", "interaction", "normal | <time [0s,∞]>"),
     p(
         "touch-action",
         "interaction",
@@ -973,69 +879,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("view-timeline-axis", "motion", "[block | inline | x | y]#"),
     p("view-timeline-inset", "motion", "[[auto | <length-percentage>]{1,2}]#"),
     p("timeline-scope", "motion", "none | all | <dashed-ident>#"),
-    p(
-        "animation-trigger",
-        "motion",
-        "[none | [<dashed-ident> <animation-action>+]+]# where <animation-action> = none | play | play-once | play-forwards | play-backwards | pause | reset | replay",
-    ),
-    p(
-        "timeline-trigger",
-        "motion",
-        "none | [<'timeline-trigger-name'> <'timeline-trigger-source'> [<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]?]#",
-    ),
-    p("timeline-trigger-name", "motion", "[none | <dashed-ident>]#"),
-    p(
-        "timeline-trigger-source",
-        "motion",
-        "[auto | none | <dashed-ident> | scroll([<scroller> || <axis>]?) | view([<axis> || <'view-timeline-inset'>]?)]#",
-    ),
-    p(
-        "timeline-trigger-activation-range",
-        "motion",
-        "[<'timeline-trigger-activation-range-start'> <'timeline-trigger-activation-range-end'>?]#",
-    ),
-    p(
-        "timeline-trigger-activation-range-start",
-        "motion",
-        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
-    ),
-    p(
-        "timeline-trigger-activation-range-end",
-        "motion",
-        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
-    ),
-    p(
-        "timeline-trigger-active-range",
-        "motion",
-        "[<'timeline-trigger-active-range-start'> <'timeline-trigger-active-range-end'>?]#",
-    ),
-    p(
-        "timeline-trigger-active-range-start",
-        "motion",
-        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
-    ),
-    p(
-        "timeline-trigger-active-range-end",
-        "motion",
-        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
-    ),
-    p(
-        "timeline-trigger-range",
-        "motion",
-        "[<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]#",
-    ),
-    p(
-        "event-trigger",
-        "motion",
-        "none | [<'event-trigger-name'> <'event-trigger-source'>]#",
-    ),
-    p("event-trigger-name", "motion", "[none | <dashed-ident>]#"),
-    p(
-        "event-trigger-source",
-        "motion",
-        "[none | [click() | dblclick() | pointerenter() | pointerleave() | pointerdown() | pointerup() | keypress(<string>?) | focusin() | focusout() | input() | change()]+ [/ <event>+]?]#",
-    ),
-    p("trigger-scope", "motion", "none | all | <dashed-ident>#"),
     p("nav-up", "interaction", "auto | <id> [current | root | <target-name>]?"),
     p(
         "nav-right",
@@ -1060,6 +903,7 @@ pub const PROPERTIES: &[PropSpec] = &[
 
 /// Properties Ruin deliberately leaves out, and what to use instead.
 pub const UNSUPPORTED: &[(&str, &str)] = &[
+    ("table-layout", "tables aren't supported; use display: grid"),
     (
         "-webkit-box-orient",
         "legacy box layout isn't supported; line-clamp works on a block without it",

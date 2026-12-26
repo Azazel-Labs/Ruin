@@ -271,32 +271,6 @@ fn a_fragment_scrolls_the_page_once_its_laid_out() {
     assert!(r.y >= 0.0 && r.y < VIEW.height, "{r:?}");
 }
 
-/// A link may quote the text it leads to; and one that leads nowhere goes to the top once, leaving the page to scroll.
-#[test]
-fn a_fragment_quotes_text_or_goes_to_the_top_once() {
-    let page = "<style>html { height: 100%; overflow: auto }</style><body style=\"margin: 0\">\
-                <div style=\"height: 2000px\"></div><p id=p>Some words here</p><div style=\"height: 900px\"></div></body>";
-    let site = Site::with(&[("https://x.org/long", page)]);
-    let mut b = site.browser();
-    b.navigate("https://x.org/long#:~:text=words%20here").unwrap();
-    for _ in 0..2 {
-        b.poll();
-        b.document_mut().update(VIEW);
-    }
-    let p = b.document().element_by_id("p").unwrap();
-    assert_eq!(b.document().target(), Some(p));
-    let html = b.document().tree().ancestors(p).nth(1).unwrap();
-    let offset = |b: &Browser| b.document().scroll_offset(html).1;
-    assert!(offset(&b) > 1000.0);
-    b.follow("#nowhere");
-    b.poll();
-    b.document_mut().update(VIEW);
-    assert_eq!((offset(&b), b.document().target()), (0.0, None));
-    b.document_mut().scroll_to(html, (0.0, 300.0));
-    b.poll();
-    assert_eq!(offset(&b), 300.0);
-}
-
 /// An engine that keeps what it's given.
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<Ran>>>);

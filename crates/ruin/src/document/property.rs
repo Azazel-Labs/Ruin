@@ -5,40 +5,27 @@
 //! the declarations that read them with `var()` follow, and so do the descendants that inherit them. Nothing is
 //! restyled while nothing animates, and a fresh frame computes its styles with the same samples.
 
-mod shown;
-
 use super::*;
-use crate::document::input::TouchControls;
 use crate::style::StyleChange;
 use crate::style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
-use crate::style::transition::{AnimatedFont, FontAxes, TransitionBehavior};
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
-/// is drawn over a transition of it. `touch` has those its controls show where fingers are with.
-pub(crate) fn samples(media: &Media, animating: &animate::Animating, touch: &TouchControls) -> Samples {
+/// is drawn over a transition of it.
+pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples {
     let (tracks, custom) = (&media.properties, animating.custom());
-    if tracks.is_empty() && custom.is_empty() && touch.at_rest() {
+    if tracks.is_empty() && custom.is_empty() {
         return Samples::default();
     }
     let time = media.time;
     let mut by_node: FastMap<NodeId, Vec<Sample>> = FastMap::default();
     // One that ended has the element's own value: it's taken away at this update.
     for t in tracks.iter().filter(|t| time < t.end()) {
-        let value = match shown::is(&t.name) {
-            true => shown::at(t, time),
-            false => Some(t.at(time)),
-        };
-        let Some(value) = value else { continue };
         by_node.entry(t.node).or_default().push(Sample {
             name: t.name.clone(),
-            value: Arc::from(value.to_css()),
+            value: Arc::from(t.at(time).to_css()),
             transition: true,
         });
-    }
-    // What a touch control is doing, which the page's own animations may still move.
-    for (node, list) in touch.samples() {
-        by_node.entry(node).or_default().extend(list.iter().cloned());
     }
     // In the order they're named: of several animations of a property, the last with a value now stays.
     for t in custom {
@@ -134,11 +121,7 @@ impl Restyle<'_> {
             diagnostics,
             changes,
         );
-        if !styles.generated.is_empty()
-            || self.tree.has_generated()
-            || self.tree.has_beside()
-            || !self.context.is_idle()
-        {
+        if !styles.generated.is_empty() || self.tree.has_generated() || !self.context.owners().is_empty() {
             let restyled: Vec<NodeId> = changes[before..].iter().map(|c| c.node).collect();
             let (changed, structural) = match update {
                 Some((splices, texts, spliced)) => (
@@ -164,12 +147,6 @@ impl Restyle<'_> {
         }
         styles.transition_from.truncate(from);
     }
-}
-
-/// Whether what `node` is in is drawn, whether or not it is.
-fn placed(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
-    let parent = tree.get(node).and_then(|n| n.parent());
-    parent.is_none_or(|p| rendered(tree, styles, p))
 }
 
 /// The value of registered property `name` in custom properties `custom`, computed by its syntax.
@@ -199,23 +176,16 @@ pub(crate) fn transition(
     let time = media.time;
     for (node, was) in from {
         let node = *node;
-        let Some(style) = styles.get(node).filter(|_| placed(tree, styles, node)) else {
+        let Some(style) = styles.get(node).filter(|_| rendered(tree, styles, node)) else {
             continue;
         };
-        shown::start(media, node, was, style);
-        if style.display == crate::style::computed::Display::None {
-            continue;
-        }
-        for &f in AnimatedFont::ALL {
-            font(f, media, node, was, style);
-        }
+        font_size(media, node, was, style);
         if !registry.is_empty() {
             let before = was.custom_base.as_ref().unwrap_or(&was.custom);
             let after = style.custom_base.as_ref().unwrap_or(&style.custom);
-            // (The tracks of properties that aren't custom are kept or stopped where they're started.)
-            let covered = |name: &str| {
-                !name.starts_with("--") || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name))
-            };
+            // (`font-size`'s track is kept or stopped by [`font_size`].)
+            let covered =
+                |name: &str| name == FONT_SIZE || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name));
             // A running track whose property no longer transitions stops.
             let lo = media.properties.partition_point(|t| t.node < node);
             let hi = lo + media.properties[lo..].partition_point(|t| t.node == node);
@@ -243,7 +213,7 @@ pub(crate) fn transition(
                 let timing = style.transitions.as_ref().and_then(|t| t.of_custom(&r.name));
                 let track = match (timing, start, to) {
                     (Some(tm), Some(start), Some(to)) if start != to => {
-                        let discrete = tm.behavior == TransitionBehavior::AllowDiscrete;
+                        let discrete = tm.behavior == crate::style::transition::TransitionBehavior::AllowDiscrete;
                         (discrete || start.interpolates(&to)).then(|| {
                             // Going back to where a running transition started takes as long as it took to get
                             // here (CSS's reversing shortening).
@@ -278,55 +248,43 @@ pub(crate) fn transition(
     }
     media.properties.retain(|t| {
         time < t.end()
-            && (!t.name.starts_with("--") || registry.get(&t.name).is_some())
+            && (&*t.name == FONT_SIZE || registry.get(&t.name).is_some())
             && tree.get(t.node).is_some()
             && styles.get(t.node).is_some()
-            && match shown::is(&t.name) {
-                // One that leaves was styled as gone, where every element was styled afresh: it's yet to have a sample.
-                true => placed(tree, styles, t.node),
-                false => rendered(tree, styles, t.node),
-            }
+            && rendered(tree, styles, t.node)
     });
 }
 
-/// Starts, turns or stops element `node`'s transition of the font property `f`, of what was `was`: its own values (what
-/// it has without a sample) are compared, as for registered properties.
-fn font(f: AnimatedFont, media: &mut Media, node: NodeId, was: &AnimatedValues, style: &ComputedStyle) {
+/// The name a `font-size` track goes by: it runs as a registered property's does, in pixels.
+pub(crate) const FONT_SIZE: &str = "font-size";
+
+/// Starts, turns or stops element `node`'s transition of `font-size`, which was `was`: its own size (what it has
+/// without a sample) is compared, as for registered properties.
+fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &ComputedStyle) {
     let time = media.time;
     let at = media
         .properties
-        .binary_search_by(|t| (t.node, &*t.name).cmp(&(node, f.name())));
+        .binary_search_by(|t| (t.node, &*t.name).cmp(&(node, FONT_SIZE)));
     let transitions = style.transitions.as_ref();
-    if !transitions.is_some_and(|t| t.covers_font(f)) {
+    if !transitions.is_some_and(|t| t.covers_font_size()) {
         if let Ok(k) = at {
             media.properties.remove(k);
         }
         return;
     }
-    let px = |v: f32| Value::One(Item::Length(v));
-    let (before, to, drawn) = if f == AnimatedFont::Size {
-        (
-            px(was.font_size_base.unwrap_or(was.font_size)),
-            px(style.font_size_base().unwrap_or(style.font_size)),
-            px(was.font_size),
-        )
-    } else {
-        let own = style.font_axes_base().map(|a| a.value(f));
-        (
-            was.font_axes_base.as_deref().unwrap_or(&was.font_axes).value(f),
-            own.unwrap_or_else(|| FontAxes::of(style).value(f)),
-            was.font_axes.value(f),
-        )
-    };
-    if before == to {
+    let before = was.font_size_base.unwrap_or(was.font_size);
+    let after = style.font_size_base.unwrap_or(style.font_size);
+    if before == after {
         return;
     }
     let running = at.ok().map(|k| &media.properties[k]);
-    // From where it is: a running transition's value now, or the one the element had (drawn).
-    let start = running.map_or(drawn, |t| t.at(time));
+    let px = |v: f32| Value::One(Item::Length(v));
+    // From where it is: a running transition's size now, or the size the element had (drawn).
+    let start = running.map_or_else(|| px(was.font_size), |t| t.at(time));
+    let to = px(after);
     let track = transitions
-        .and_then(|t| t.of_font(f))
-        .filter(|tm| start != to && (tm.behavior == TransitionBehavior::AllowDiscrete || start.interpolates(&to)))
+        .and_then(|t| t.of_font_size())
+        .filter(|_| start != to)
         .map(|tm| {
             // Going back to where a running transition started takes as long as it took to get here.
             let factor = match running {
@@ -336,7 +294,7 @@ fn font(f: AnimatedFont, media: &mut Media, node: NodeId, was: &AnimatedValues, 
             let delay = if tm.delay < 0.0 { tm.delay * factor } else { tm.delay };
             PropertyTrack {
                 node,
-                name: Arc::from(f.name()),
+                name: Arc::from(FONT_SIZE),
                 from: start,
                 to,
                 start: time + f64::from(delay),

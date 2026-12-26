@@ -3,7 +3,7 @@
 //! colors (`oklch(from var(--brand) calc(l + 0.1) c h)`). Each is converted to sRGB as it's parsed, gamut
 //! mapped the way CSS does.
 
-use super::color_spaces::{Space, convert, to_light, to_srgb_gamut};
+use super::color_spaces::{Space, convert, to_srgb_gamut};
 use super::*;
 
 /// A channel's value, or `None` for `none` (a missing channel).
@@ -157,7 +157,7 @@ fn color_space_function(args: &mut Input<'_, '_>) -> Option<Color> {
         };
         alpha = channel(args, &refs)?;
     }
-    args.at_end().then(|| light(space, values, alpha))
+    args.at_end().then(|| finish(space, values, alpha))
 }
 
 /// `alpha(from <color> / <alpha>)`: the origin with another alpha, which can refer to the origin's as `alpha`.
@@ -394,18 +394,6 @@ fn finish(space: Space, values: [Channel; 3], alpha: Channel) -> Color {
     )
 }
 
-/// [`finish`] for `color()`, whose colors aren't clipped to sRGB as `rgb()`'s are, and may be brighter than white
-/// ([`to_light`]).
-fn light(space: Space, values: [Channel; 3], alpha: Channel) -> Color {
-    let rgb = to_light(space, values.map(|v| v.unwrap_or(0.0))).map(tidy);
-    Color::rgba(
-        rgb[0] as f32,
-        rgb[1] as f32,
-        rgb[2] as f32,
-        alpha.unwrap_or(0.0).clamp(0.0, 1.0) as f32,
-    )
-}
-
 /// Whether the color `color` starts with is in one of sRGB's older forms (a name, `#rgb`, `rgb()`, `hsl()`, `hwb()`,
 /// none of them from another color), which gradients mix in sRGB as they always have.
 pub(crate) fn older_form(color: &Input<'_, '_>) -> bool {
@@ -479,7 +467,7 @@ impl Mixing {
         if !args.eat_ident("in") {
             return None;
         }
-        let space = Space::named(&lowercase(args.ident()?)).filter(|s| s.mixes())?;
+        let space = Space::named(&lowercase(args.ident()?))?;
         let mut hue = Hue::Shorter;
         if space.hue().is_some()
             && let Some(Tok::Ident(word)) = args.peek()
@@ -542,8 +530,6 @@ impl Mixing {
             out[h] = out[h].rem_euclid(360.0);
         }
         let rgb = match space {
-            // Mixed with one past white, it may be past white too.
-            _ if a.is_past_white() || b.is_past_white() => to_light(space, out),
             Space::Srgb => out.map(|v| v.clamp(0.0, 1.0)),
             _ => to_srgb_gamut(space, out),
         }

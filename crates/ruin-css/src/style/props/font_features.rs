@@ -1,7 +1,6 @@
 //! The font feature longhands and font-variant shorthand.
 
 use super::*;
-use crate::style::token::name_value;
 
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
     if name == "font-feature-settings" {
@@ -25,22 +24,36 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         v.ligatures = FontVariantLigatures::NONE;
     } else {
         let mut any = false;
-        let mut named: Vec<(AlternateKind, Arc<str>)> = Vec::new();
+        let mut planned = 0u8;
         while !i.at_end() {
             if let Some(Tok::Function(function)) = i.peek()
                 && matches!(name, "font-variant" | "font-variant-alternates")
+                && matches!(
+                    lowercase(function).as_str(),
+                    "stylistic" | "styleset" | "character-variant" | "swash" | "ornaments" | "annotation"
+                )
             {
+                // Validate the function before reporting its implementation milestone.
                 let function = lowercase(function);
-                let kind = AlternateKind::ALL
-                    .into_iter()
-                    .find(|k| function == k.at_rule())
-                    .ok_or(None)?;
-                if named.iter().any(|(k, _)| *k == kind) {
+                let index = [
+                    "stylistic",
+                    "styleset",
+                    "character-variant",
+                    "swash",
+                    "ornaments",
+                    "annotation",
+                ]
+                .iter()
+                .position(|&f| f == function.as_str())
+                .unwrap();
+                let bit = 1 << index;
+                if planned & bit != 0 {
                     return Err(None);
                 }
+                planned |= bit;
                 i.next();
                 let mut args = i.args().ok_or(None)?;
-                let many = matches!(kind, AlternateKind::Styleset | AlternateKind::CharacterVariant);
+                let many = matches!(function.as_str(), "styleset" | "character-variant");
                 loop {
                     let arg = args.ident().ok_or(None)?;
                     if matches!(
@@ -49,7 +62,6 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                     ) {
                         return Err(None);
                     }
-                    named.push((kind, name_value(arg).as_ref().into()));
                     if !many || !args.eat(Tok::Comma) {
                         break;
                     }
@@ -67,17 +79,14 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         if !any {
             return Err(None);
         }
-        // Their order says nothing, so it's always the same; names of one kind stay as they are.
-        named.sort_by_key(|(k, _)| *k);
-        v.alternates.named = named.into();
+        if planned != 0 {
+            return Err(Some(DeclError::Planned {
+                milestone: "@font-feature-values",
+            }));
+        }
     }
     v.push(name, out);
     Ok(())
-}
-
-/// `normal`, or feature tags with their values: what `font-feature-settings` takes, here and in `@font-face`.
-pub(crate) fn feature_settings(i: &mut Input<'_, '_>) -> Option<FontFeatureSettings> {
-    settings(i).ok()
 }
 
 fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclError>> {
@@ -123,8 +132,7 @@ struct Variants {
     position: FontVariantPosition,
     numeric: FontVariantNumeric,
     east_asian: FontVariantEastAsian,
-    alternates: FontAlternates,
-    emoji: FontVariantEmoji,
+    alternates: FontVariantAlternates,
 }
 
 impl Variants {
@@ -146,28 +154,7 @@ impl Variants {
         take!("font-variant-caps", caps, FontVariantCaps);
         take!("font-variant-position", position, FontVariantPosition);
         take!("font-variant-east-asian", east_asian, FontVariantEastAsian);
-        if matches!(name, "font-variant" | "font-variant-alternates") && word == "historical-forms" {
-            return if std::mem::replace(&mut self.alternates.historical, true) {
-                Err(None)
-            } else {
-                Ok(())
-            };
-        }
-        if matches!(name, "font-variant" | "font-variant-emoji") {
-            let emoji = match word {
-                "text" => FontVariantEmoji::Text,
-                "emoji" => FontVariantEmoji::Emoji,
-                "unicode" => FontVariantEmoji::Unicode,
-                _ => FontVariantEmoji::Normal,
-            };
-            if emoji != FontVariantEmoji::Normal {
-                return if std::mem::replace(&mut self.emoji, emoji) == FontVariantEmoji::Normal {
-                    Ok(())
-                } else {
-                    Err(None)
-                };
-            }
-        }
+        take!("font-variant-alternates", alternates, FontVariantAlternates);
         if matches!(name, "font-variant" | "font-variant-numeric")
             && let Some((k, &(_, value))) = FontVariantNumeric::KEYWORDS
                 .iter()
@@ -191,8 +178,7 @@ impl Variants {
             Decl::FontVariantPosition(self.position),
             Decl::FontVariantNumeric(self.numeric),
             Decl::FontVariantEastAsian(self.east_asian),
-            Decl::FontControl(FontControl::Alternates(self.alternates)),
-            Decl::FontControl(FontControl::Emoji(self.emoji)),
+            Decl::FontVariantAlternates(self.alternates),
         ] {
             if name == "font-variant" || decl.longhand_name() == name {
                 out.push(decl);

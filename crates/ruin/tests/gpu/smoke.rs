@@ -18,7 +18,7 @@ use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadButton, Pointer, Pointing, Rect, User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -42,7 +42,7 @@ fn everything() {
     doc.define_element("my-tag", tag).unwrap();
     doc.claim_look("smoke-switch");
     let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
-    for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf", "emoji/Plain.ttf"] {
+    for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf"] {
         let bytes = std::fs::read(fonts.join(file)).unwrap();
         let font = FallbackFont::new(bytes);
         assert!(doc.add_fallback_font(&font), "{file}: not added");
@@ -393,12 +393,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     tick(doc, t);
 
-    // A popover, over the tile that would clip it, placed by that tile, which opens it.
-    let (pop, tile) = (id(doc, "pop"), id(doc, "popped"));
-    if !doc.show_popover(User::new(8).unwrap(), pop, Some(tile)) {
-        fail("#pop: the popover didn't open".into());
-    }
-
     // An element of the app's own raises its own event, and a custom state restyles it (`:state(open)`).
     let dial = id(doc, "dial");
     if !doc.emit(USER, dial, "dial-turn", "1")
@@ -463,12 +457,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     if (sy - 48.0).abs() > 0.5 {
         fail(format!("#scroller: a 30px wheel should snap to 48, it's at {sy}"));
     }
-
-    // A click on a carousel's ::scroll-button(right) goes on to the item after the one it starts at.
-    let carousel = doc.element_rect(id(doc, "carousel")).expect("drawn");
-    click(doc, (carousel.x + 56.0, carousel.y + 50.0));
-    t += 0.05;
-    tick(doc, t);
 
     // A wheel over a scroller whose background scrolls with its content (background-attachment: local).
     let local = id(doc, "bg-local");
@@ -570,30 +558,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     doc.input(finger, Input::Key(KeyEvent::down("Escape", "Escape")));
     tick(doc, t);
 
-    // Two fingers on touch controls: one takes the stick to its right edge, the other holds a button. A fifth user, who
-    // keeps them there for the drawing.
-    let thumbs = User::new(5).unwrap();
-    let (stick, south) = (
-        center(doc, id(doc, "touch-stick")),
-        center(doc, id(doc, "touch-button")),
-    );
-    for (finger, (x, y)) in [(1, stick), (2, south)] {
-        let pointer = Pointer::touch(finger, x, y);
-        doc.input(thumbs, Input::PointerDown { pointer, button });
-    }
-    doc.input(thumbs, Input::PointerMove(Pointer::touch(1, stick.0 + 30.0, stick.1)));
-    tick(doc, t);
-    let pad = doc.touch_pad(thumbs);
-    if !pad.is_down(PadButton::South) || pad.axis(PadAxis::LeftX) != 1.0 {
-        fail(format!("#touch-controls: two fingers made the gamepad {pad:?}"));
-    }
-    // Text the app highlights, which the page's `::highlight()` colors.
-    let found = doc.find_text("found");
-    if !doc.highlight("smoke", found) {
-        fail("#found: nothing to highlight".to_owned());
-    }
-    tick(doc, t);
-
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on
     // the drawing), with one cue for the hit. A third user, whose focus nothing after moves.
     let waller = User::new(3).unwrap();
@@ -638,20 +602,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     tick(doc, t);
     if next != Some(second) || doc.focused(USER) != Some(second) {
         fail(format!("#first: Tab went to {next:?}, not #second"));
-    }
-
-    // A box laid out elsewhere is drawn where it was as it sets off to glide there, and so is what a view transition
-    // carries, which it shows as it was (checked on the drawing).
-    let (glides, travels) = (id(doc, "glides"), id(doc, "travels"));
-    doc.set_class(glides, "moved", true);
-    tick(doc, t);
-    if !doc.start_view_transition(&[]) {
-        fail("#travels: no view transition started".into());
-    }
-    doc.set_class(travels, "moved", true);
-    tick(doc, t);
-    if !doc.in_view_transition() {
-        fail("#travels: the view transition isn't running".into());
     }
 }
 

@@ -125,33 +125,21 @@ impl TextEngine {
         edges
     }
 
-    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses, at the size it's drawn at, in em of the style's.
+    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
-        let font = self.choose_for(style).font;
-        let units = match self.units.get(&font) {
-            Some(u) => *u,
-            None => {
-                let edges = self.font_edges(font);
-                let units = FontUnits {
-                    ex: edges.x_height,
-                    ch: self.advance(font, '0').unwrap_or(FontUnits::DEFAULT.ch),
-                    cap: edges.cap_height,
-                    ic: self.advance(font, '水').unwrap_or(FontUnits::DEFAULT.ic),
-                };
-                self.units.insert(font, units);
-                units
-            }
+        let italic = style.font_style == crate::style::computed::FontStyle::Italic;
+        let font = self.choose(&style.font_family, style.font_weight, italic).font;
+        let edges = self.font_edges(font);
+        let mut advance = |text: &str| {
+            let face = self.fonts.get(font.0 as usize)?;
+            face.glyph(text.chars().next()?)?;
+            Some(self.shaper.shape_line(face, text).width)
         };
-        let drawn = self.drawn_size(font, style);
-        if drawn == style.font_size {
-            return units;
-        }
-        let k = drawn / style.font_size;
         FontUnits {
-            ex: units.ex * k,
-            ch: units.ch * k,
-            cap: units.cap * k,
-            ic: units.ic * k,
+            ex: edges.x_height,
+            ch: advance("0").unwrap_or(FontUnits::DEFAULT.ch),
+            cap: edges.cap_height,
+            ic: advance("水").unwrap_or(FontUnits::DEFAULT.ic),
         }
     }
 

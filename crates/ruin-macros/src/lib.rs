@@ -63,22 +63,41 @@ mod paint {
     }
 }
 
-/// See `ruin::css!`, which tells it where the crate is.
+/// A style sheet written as CSS, checked as it compiles: `css! { .quest { display: flex; gap: 10px } }` is the
+/// sheet's text, a `&'static str` for [`Document::set_stylesheet`](https://docs.rs/ruin/latest/ruin/document/).
+///
+/// Write CSS as in a `.css` file, with Rust comments (`//` and `/* */`) between the rules. A property Ruin
+/// doesn't know, a value it can't read or a selector it refuses is a compile error on the token it starts at, with
+/// the fix when Ruin knows one, where a string would only show up as a diagnostic at run time:
+///
+/// ```ignore
+/// doc.set_stylesheet("app.css", ruin::css! {
+///     // The accent the theme's widgets use.
+///     body.ru-root { --ru-accent: #ff8a3d; background: linear-gradient(160deg, #2a1d14, #120d0a) }
+///     .gold { color: #ffd166; font-weight: 700 }
+///     .quest:hover { background: rgba(255, 255, 255, 0.08); transition: background-color 0.3s }
+/// });
+/// ```
+///
+/// Rust reads the CSS as its own tokens first, which costs two things: strings take double quotes (`"Inter"`,
+/// not `'Inter'`), and a color whose digits Rust reads as a broken number (a digit, then an `e` and a letter, as
+/// in `#3ecf8e`) is written as a string after its `#`, with a space, which Rust 2024 asks for:
+/// `# "3ecf8e"`.
+///
+/// ```
+/// # use ruin_macros as ruin;
+/// let sheet: &str = ruin::css! { .a { color: # "3ecf8e"; margin: 0 auto } };
+/// assert_eq!(sheet, ".a { color: #3ecf8e; margin: 0 auto }");
+/// ```
+///
+/// ```compile_fail
+/// # use ruin_macros as ruin;
+/// // error: unknown property `colour`
+/// let sheet: &str = ruin::css! { .a { colour: red } };
+/// ```
 #[proc_macro]
 pub fn css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     css::expand(input)
-}
-
-/// See `ruin::style!`, which tells it where the crate is.
-#[proc_macro]
-pub fn style(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    css::expand_style(input)
-}
-
-/// See `ruin::include_css!`, which tells it where the crate is.
-#[proc_macro]
-pub fn include_css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    css::expand_files(input)
 }
 
 /// Rows of a property grid for a struct's fields, and a picker for an enum: see `ruin::im::Inspect`.

@@ -12,8 +12,6 @@ pub struct RenderCore {
     /// Whether a display list was prepared.
     pub(crate) prepared: bool,
     pub(crate) atlas: Atlas,
-    /// Its colors past white, when it keeps them ([`RenderCore::keep_light`]).
-    pub(crate) lights: Lights,
     pub(crate) passes: Vec<Pass>,
     /// The sizes of the layer passes' textures (see [`RenderCore::targets`]), and the depths and order
     /// [`place_passes`] works in.
@@ -201,7 +199,6 @@ impl RenderCore {
             writes: Vec::new(),
             prepared: false,
             atlas: Atlas::new(max_texture, ATLAS_BUDGET),
-            lights: Lights::default(),
             passes: Vec::new(),
             targets: Vec::new(),
             depths: Vec::new(),
@@ -409,7 +406,6 @@ impl RenderCore {
     pub fn clear_writes(&mut self) {
         self.note_atlas_writes();
         self.writes.clear();
-        self.lights.clear_writes();
         self.atlas.pending.clear();
         self.atlas.pixels.clear();
         self.atlas.images.pending.clear();
@@ -597,7 +593,6 @@ impl RenderCore {
             records: std::mem::take(&mut self.back_records),
             clips_through: std::mem::take(&mut self.clips_through),
             scratch: std::mem::take(&mut self.build_scratch),
-            lights: std::mem::take(&mut self.lights),
             layer_budget: self.layer_budget,
             squeeze: self.squeeze,
         };
@@ -695,10 +690,8 @@ impl RenderCore {
             projection_plan,
             edges_from,
             textured,
-            lights,
             ..
         } = built;
-        self.lights = lights;
         self.edges_from = edges_from;
         self.clips_through = clips_through;
         self.masks_through = masks_through;
@@ -739,7 +732,6 @@ impl RenderCore {
         // The transitions' records follow the cold records.
         self.track_at = colds.len() as u32;
         self.make_track_records(list);
-        self.find_light_tracks();
         bind_shape_radii(list, &records, &xf_info, &mut self.track_records);
         self.filter_track_records(list, &mut hot);
         let track_bytes = size_of_val(self.track_records.as_slice());

@@ -9,18 +9,15 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
-use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
 use crate::layout::{BoxLayout, Rect};
-use crate::style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue};
-use crate::style::path::PathNumbers;
-use crate::style::shape::ShapePath;
-use crate::style::transition::image::{ImageValue, SoleImage};
+use crate::style::computed::{
+    self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue, ShapeRadius,
+};
+use crate::style::corner;
 use crate::style::transition::{Animatable, AnimatedValue};
-use crate::style::values::{Gradient, LengthCtx};
+use crate::style::values::{Length, LengthCtx};
 
-use crate::paint::fallback::Fallback;
 use crate::paint::index::{BoxCmds, Edit};
-use crate::paint::tiling::Tiling;
 use crate::paint::vector::{self, FillRule, IDENTITY, Point};
 use crate::paint::{Builder, ClipPart, ClipPath, Cmd, DisplayList, ExactShape, RRect};
 
@@ -44,22 +41,55 @@ pub(crate) fn fill_rule(r: computed::FillRule) -> FillRule {
     }
 }
 
-/// `shape()`'s path in a reference box as big as `r`, from the box's corner.
-pub(crate) fn shape_path(path: &ShapePath, r: Rect, ctx: &LengthCtx) -> vector::Path {
-    let p = path.resolve(r.w, r.h, ctx);
-    vector::parse_path_data(&PathNumbers::text(&p.commands, &p.numbers)).0
+/// An `inset()`'s box in `r`: x0, y0, x1, y1. Insets that cross meet.
+pub(crate) fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32; 4] {
+    let x0 = r.x + insets[3].resolve(r.w, ctx);
+    let y0 = r.y + insets[0].resolve(r.h, ctx);
+    let x1 = (r.x + r.w - insets[1].resolve(r.w, ctx)).max(x0);
+    let y1 = (r.y + r.h - insets[2].resolve(r.h, ctx)).max(y0);
+    [x0, y0, x1, y1]
 }
 
-/// A clip's part that's `path`, drawn from `r`'s corner.
-fn path_part(path: vector::Path, rule: computed::FillRule, r: Rect) -> ClipPart {
-    ClipPart::new(
-        Arc::new(path.transformed(&[1.0, 0.0, 0.0, 1.0, r.x, r.y])),
-        fill_rule(rule),
-    )
+/// Corner radii (top left on) of a `w` by `h` box in reference box `of`, which percentages are of, scaled down
+/// together where neighbors would overlap, as CSS does.
+pub(crate) fn corner_radii(radii: &[[Length; 2]; 4], of: Rect, w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
+    let radii = radii.map(|[x, y]| corner::animated([x.resolve(of.w, ctx), y.resolve(of.h, ctx)]));
+    corner::fit(radii, (w, h))
+}
+
+/// A circle's center and radius in `r`.
+pub(crate) fn circle(radius: ShapeRadius, at: (Length, Length), r: Rect, ctx: &LengthCtx) -> (Point, f32) {
+    let c = [r.x + at.0.resolve(r.w, ctx), r.y + at.1.resolve(r.h, ctx)];
+    let sides = [c[0] - r.x, r.x + r.w - c[0], c[1] - r.y, r.y + r.h - c[1]].map(f32::abs);
+    let radius = match radius {
+        ShapeRadius::ClosestSide => sides.into_iter().fold(f32::INFINITY, f32::min),
+        ShapeRadius::FarthestSide => sides.into_iter().fold(0.0, f32::max),
+        ShapeRadius::Length(l) => l.resolve(r.w.hypot(r.h) / std::f32::consts::SQRT_2, ctx),
+    };
+    (c, radius.max(0.0))
+}
+
+/// An ellipse's center and radii in `r`.
+pub(crate) fn ellipse(
+    rx: ShapeRadius,
+    ry: ShapeRadius,
+    at: (Length, Length),
+    r: Rect,
+    ctx: &LengthCtx,
+) -> (Point, f32, f32) {
+    let c = [r.x + at.0.resolve(r.w, ctx), r.y + at.1.resolve(r.h, ctx)];
+    let one = |radius: ShapeRadius, near: f32, far: f32, basis: f32| match radius {
+        ShapeRadius::ClosestSide => near.abs().min(far.abs()),
+        ShapeRadius::FarthestSide => near.abs().max(far.abs()),
+        ShapeRadius::Length(l) => l.resolve(basis, ctx).max(0.0),
+    };
+    let rx = one(rx, c[0] - r.x, r.x + r.w - c[0], r.w);
+    let ry = one(ry, c[1] - r.y, r.y + r.h - c[1], r.h);
+    (c, rx, ry)
 }
 
 /// A basic shape in the coordinates its reference box `r` is in, as a clip's part: one renderers cover exactly
-/// (see [`ExactShape`]), or `path()`'s or `shape()`'s path.
+/// (see [`ExactShape`]), or `path()`'s path.
 pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPart {
     let exact = match shape {
         BasicShape::Inset { insets, radii } => {
@@ -88,29 +118,18 @@ pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPa
                 .collect();
             return ClipPart::exact(ExactShape::Polygon(pts.into()), fill_rule(*rule));
         }
-        BasicShape::Path { rule, d } => return path_part(vector::parse_path_data(d).0, *rule, r),
-        BasicShape::Shape { rule, path } => return path_part(shape_path(path, r, ctx), *rule, r),
+        BasicShape::Path { rule, d } => {
+            let path = vector::parse_path_data(d).0;
+            return ClipPart::new(
+                Arc::new(path.transformed(&[1.0, 0.0, 0.0, 1.0, r.x, r.y])),
+                fill_rule(*rule),
+            );
+        }
     };
     ClipPart::exact(exact, FillRule::NonZero)
 }
 
-/// What masks a box.
-enum Mask<'a> {
-    Image,
-    /// The svg `mask` element with that id.
-    Svg(&'a str),
-}
-
 impl Builder<'_> {
-    /// Box `node`'s `mask-image` at the clock's time, when it animates.
-    fn mask_now(&self, node: NodeId) -> Option<Arc<SoleImage>> {
-        let k = self.track(node, Animatable::MaskImage)?;
-        match self.media.tracks[k].at(self.media.time) {
-            AnimatedValue::SoleImage(v) => Some(v),
-            _ => None,
-        }
-    }
-
     /// The clip a box's `clip-path` makes, around everything it draws: `None` without one, or when its `url()`
     /// names no `clipPath` (which, as in CSS, clips nothing).
     /// Opens a box's `mask`, if it has one: a clip to where it masks, [`Cmd::PushMask`], what masks and
@@ -125,19 +144,9 @@ impl Builder<'_> {
             MaskMode::Alpha => Some(false),
             MaskMode::Luminance => Some(true),
         };
-        let now = self.mask_now(b.node);
-        let mask = match now.as_deref() {
-            Some(SoleImage::None) => return false,
-            Some(SoleImage::Mask(id)) => Mask::Svg(id),
-            Some(SoleImage::Image(_)) => Mask::Image,
-            None => match &style.mask {
-                MaskValue::None => return false,
-                MaskValue::Url(id) => Mask::Svg(id),
-                MaskValue::Image(_) => Mask::Image,
-            },
-        };
-        match mask {
-            Mask::Image => {
+        match &style.mask {
+            MaskValue::None => false,
+            MaskValue::Image(g) => {
                 let ctx = self.ctx(style);
                 let area = mask_box(b, layer.origin);
                 // Not cut, it reaches as far as it can draw, which is past anything on the page.
@@ -153,59 +162,27 @@ impl Builder<'_> {
                     luminance: luminance.unwrap_or(false),
                     inverted: false,
                 });
-                let moved = self.mask_moved(b.node);
-                if let Some((rect, tile)) = Tiling::of_mask(layer, &moved, area).place(area, &ctx, None) {
+                if let Some((rect, tile)) =
+                    crate::paint::decor::place_tile(layer.size, layer.repeat, layer.position, area, &ctx, None)
+                {
                     // A gradient that fills its area is drawn without a tile.
                     let tile = (rect != area || area != cut).then_some(tile);
-                    let fill = |b: &mut Self, g: &Gradient| {
-                        b.cmds.push(Cmd::Fill {
-                            joins: [false; 4],
-                            shape,
-                            paint: crate::paint::gradient(g, rect, style.color, &ctx, tile),
-                        });
-                    };
-                    match (now.as_deref(), &style.mask) {
-                        (Some(now), _) => self.faded(now.images(), cut, |b, image, share| {
-                            if let ImageValue::Gradient(g) = image {
-                                fill(b, &g.resolve(rect.w, rect.h, share));
-                            }
-                        }),
-                        (None, MaskValue::Image(g)) => fill(self, g),
-                        _ => {}
-                    }
+                    self.cmds.push(Cmd::Fill {
+                        joins: [false; 4],
+                        shape,
+                        paint: crate::paint::gradient(g, rect, style.color, &ctx, tile),
+                    });
                 }
                 self.cmds.push(Cmd::MaskContent);
                 true
             }
-            Mask::Svg(id) => {
+            MaskValue::Url(id) => {
                 let user = [1.0, 0.0, 0.0, 1.0, r.x, r.y];
                 let root = self.tree.root();
                 self.note_reader(b.node);
                 self.svg_mask(root, id, user, Some([0.0, 0.0, r.w, r.h]), [r.w, r.h], luminance, 0)
             }
         }
-    }
-
-    /// Queues what a painted box's mask draws now. One whose region or drawing changed shape, or that came or went, is a
-    /// rebuild.
-    pub(crate) fn patch_mask(
-        &mut self,
-        list: &DisplayList,
-        bc: &BoxCmds,
-        b: &BoxLayout,
-        style: &ComputedStyle,
-        edits: &mut Vec<Edit>,
-    ) -> Result<bool, Fallback> {
-        let at = self.cmds.len();
-        let masked = self.box_mask(b, style);
-        match bc.mask() {
-            None if !masked => {}
-            Some(r) if masked && self.cmds.len() - at == r.len() && list.cmds.get(r.start) == self.cmds.get(at) => {
-                edits.push(Edit::new(r.clone(), at));
-            }
-            _ => return Err(Fallback::MaskChanged),
-        }
-        Ok(masked)
     }
 
     /// Queues what a painted box's `clip-path` changed: nothing, or its one command when it's a clip path still,

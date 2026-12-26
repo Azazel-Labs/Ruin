@@ -49,8 +49,7 @@ fn a_font_face_defaults_to_normal_for_every_character() {
     let (f, diags) = faces("@font-face { font-family: My Font; src: url(a.otf) }");
     assert!(diags.is_empty(), "{diags:?}");
     assert_eq!(&*f[0].family, "My Font");
-    assert_eq!(f[0].weight, None, "any weight its axis has");
-    assert_eq!(f[0].settings, FaceSettings::default());
+    assert_eq!(f[0].weight, Some((400, 400)));
     assert!(!f[0].italic && f[0].ranges.is_empty());
     assert_eq!(f[0].display, FontDisplay::Auto);
     let (f, _) = faces("@font-face { font-family: v; src: url(v.ttf); font-weight: auto }");
@@ -72,10 +71,10 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
 }
 
 #[test]
-fn bad_font_face_descriptors_are_reported() {
+fn bad_and_unsupported_font_face_descriptors_are_reported() {
     let (f, diags) = faces(
         "@font-face { font-family: a; src: url(a.ttf); font-weight: heavy; unicode-range: U+zz; color: red;
-            size-adjust: -90%; font-language-override: TRK; font-display: fast }",
+            size-adjust: 90%; font-display: fast }",
     );
     assert_eq!(f.len(), 1, "the rule stands with what's valid");
     let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
@@ -85,12 +84,11 @@ fn bad_font_face_descriptors_are_reported() {
             "invalid-font-descriptor",
             "invalid-font-descriptor",
             "invalid-font-descriptor",
-            "invalid-font-descriptor",
-            "invalid-font-descriptor",
+            "unsupported-font-descriptor",
             "invalid-font-descriptor"
         ]
     );
-    assert_eq!(f[0].weight, None);
+    assert_eq!(f[0].weight, Some((400, 400)));
 }
 
 #[test]
@@ -120,64 +118,4 @@ fn escapes_in_a_font_face_mean_the_characters_they_stand_for() {
         ]
     );
     assert_eq!(f.weight, Some((700, 700)));
-}
-
-#[test]
-fn a_font_face_says_how_its_file_is_drawn() {
-    let (f, diags) = faces(
-        r#"@font-face {
-            font-family: a;
-            src: url(a.ttf);
-            font-style: oblique 0deg 10deg;
-            font-stretch: condensed 150%;
-            font-named-instance: "Heavy Wide";
-            font-variation-settings: "GRAD" 50, "opsz" 20;
-            font-feature-settings: "ss01", "liga" off;
-            font-language-override: "SRB";
-            size-adjust: 90%;
-            ascent-override: 95.5%;
-            descent-override: normal;
-            line-gap-override: 0%;
-        }"#,
-    );
-    assert!(diags.is_empty(), "{diags:?}");
-    let [f] = &f[..] else { panic!("{f:?}") };
-    assert!(!f.italic, "one that starts upright is for upright text too");
-    assert_eq!(
-        f.settings,
-        FaceSettings {
-            width: Some((75.0, 150.0)),
-            slant: Some((0.0, 10.0)),
-            named_instance: Some("Heavy Wide".into()),
-            variations: Some([(*b"GRAD", 50.0), (*b"opsz", 20.0)].into()),
-            features: Some([(*b"liga", 0), (*b"ss01", 1)].into()),
-            language: Some(*b"SRB "),
-            size_adjust: Some(0.9),
-            ascent: Some(0.955),
-            descent: None,
-            line_gap: Some(0.0),
-        }
-    );
-    // `font-width` is the newer name, and one width stands for both ends.
-    let (f, diags) = faces("@font-face { font-family: a; src: url(a.ttf); font-width: 75%; font-style: oblique }");
-    assert!(diags.is_empty(), "{diags:?}");
-    assert_eq!(f[0].settings.width, Some((75.0, 75.0)));
-    assert_eq!((f[0].italic, f[0].settings.slant), (true, Some((14.0, 14.0))));
-    for bad in [
-        "font-width: wide",
-        "font-width: 75% 100% 125%",
-        "font-width: -5%",
-        "font-named-instance: Heavy",
-        "font-variation-settings: 'wdth'",
-        "font-variation-settings: 'wide axis' 3",
-        "font-feature-settings: 'ss01' 1.5",
-        "ascent-override: 10px",
-        "size-adjust: normal",
-        "font-style: oblique 100deg",
-        "font-style: oblique 1deg 2deg 3deg",
-    ] {
-        let (_, diags) = faces(&format!("@font-face {{ font-family: a; src: url(a.ttf); {bad} }}"));
-        assert_eq!(diags.len(), 1, "{bad}: {diags:?}");
-        assert_eq!(diags[0].code, "invalid-font-descriptor", "{bad}");
-    }
 }

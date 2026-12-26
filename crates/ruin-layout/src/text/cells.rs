@@ -6,7 +6,7 @@
 //! made here rather than kept as a file, as it's nothing but the table of widths.
 
 use super::*;
-pub(super) use crate::style::cells::FAMILY;
+use crate::style::cells::FAMILY;
 
 mod widths;
 
@@ -135,12 +135,18 @@ impl TextEngine {
         self.cells = Some(self.faces.len());
         let planes = planes();
         for (weight, italic) in [(400, false), (700, false), (400, true), (700, true)] {
-            let info = FaceInfo {
-                weight,
-                italic,
-                variable_weight: None,
-            };
-            self.faces.push(Face::new(FAMILY, planes[0].clone(), 0, info));
+            self.faces.push(Face {
+                family: FAMILY.into(),
+                data: planes[0].clone(),
+                index: 0,
+                info: FaceInfo {
+                    weight,
+                    italic,
+                    variable_weight: None,
+                },
+                system: false,
+                ranges: None,
+            });
         }
         for font in &planes[1..] {
             self.add_fallback_face(&FallbackFont {

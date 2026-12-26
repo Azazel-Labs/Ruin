@@ -303,8 +303,7 @@ impl Voxels {
 
     /// Changes the corners in the box from `lo` to `hi`: `f` is given where each is and what's there. Only the chunks
     /// round those it changes are drawn again. To shape the surface smoothly, give what's just outside it a depth too,
-    /// a cell or two into the air. An `f` that only looks reads them out, to save. They come in order: along x first, then
-    /// y, then z.
+    /// a cell or two into the air. An `f` that only looks reads them out, to save.
     pub fn edit(&mut self, lo: Vec3, hi: Vec3, f: impl FnMut(Vec3, &mut Voxel)) {
         if let Some(corners) = self.corners(lo, hi) {
             self.change(corners, f);

@@ -63,15 +63,6 @@ pub const RUIN_EVENT_NAV_BLOCKED: u32 = 18;
 /// An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
 /// `name` says which, and `text` carries its detail.
 pub const RUIN_EVENT_CUSTOM: u32 = 19;
-/// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
-pub const RUIN_EVENT_OPENED: u32 = 20;
-/// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
-pub const RUIN_EVENT_HIDDEN: u32 = 21;
-/// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
-/// [`RUIN_EVENT_CLOSE`] follows.
-pub const RUIN_EVENT_CANCEL: u32 = 22;
-/// A dialog closed: `ruin_document_dialog_return_value` has what with.
-pub const RUIN_EVENT_CLOSE: u32 = 23;
 /// For [`RUIN_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
 pub const RUIN_SCENE_PRESS: u32 = 0;
 /// For [`RUIN_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
@@ -251,7 +242,7 @@ pub struct RuinTransitionEvent {
     /// Border colors/radii currently report their shared track name, border-color/border-radius.
     pub property: *const c_char,
     pub property_len: usize,
-    /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER, AFTER_MARKER or FIRST_LETTER.
+    /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }
@@ -312,16 +303,6 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         Marker => RUIN_PSEUDO_MARKER,
         BeforeMarker => RUIN_PSEUDO_BEFORE_MARKER,
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
-        Backdrop => RUIN_PSEUDO_BACKDROP,
-        FirstLetter => RUIN_PSEUDO_FIRST_LETTER,
-        ScrollMarkerGroup => RUIN_PSEUDO_SCROLL_MARKER_GROUP,
-        ScrollMarker => RUIN_PSEUDO_SCROLL_MARKER,
-        ScrollButtonBlockStart => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START,
-        ScrollButtonInlineStart => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START,
-        ScrollButtonInlineEnd => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END,
-        ScrollButtonBlockEnd => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END,
-        // The rest have no box of their own to animate, or only selectors name them.
-        _ => RUIN_PSEUDO_NONE,
     }
 }
 /// The element itself animates.
@@ -336,19 +317,6 @@ pub const RUIN_PSEUDO_MARKER: u32 = 3;
 pub const RUIN_PSEUDO_BEFORE_MARKER: u32 = 4;
 /// The marker of an element's generated after list item.
 pub const RUIN_PSEUDO_AFTER_MARKER: u32 = 5;
-/// The element's `::first-letter` animates.
-pub const RUIN_PSEUDO_FIRST_LETTER: u32 = 6;
-/// The `::backdrop` of a modal dialog or popover.
-pub const RUIN_PSEUDO_BACKDROP: u32 = 8;
-/// A scroll container's `::scroll-marker-group`.
-pub const RUIN_PSEUDO_SCROLL_MARKER_GROUP: u32 = 9;
-/// The element's `::scroll-marker`.
-pub const RUIN_PSEUDO_SCROLL_MARKER: u32 = 10;
-/// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
-pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START: u32 = 15;
-pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START: u32 = 16;
-pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END: u32 = 17;
-pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END: u32 = 18;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.
@@ -367,8 +335,7 @@ pub struct RuinAnimationEvent {
     pub name: *const c_char,
     pub name_len: usize,
     /// The generated target: [`RUIN_PSEUDO_NONE`], [`RUIN_PSEUDO_BEFORE`], [`RUIN_PSEUDO_AFTER`],
-    /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`], [`RUIN_PSEUDO_AFTER_MARKER`] or
-    /// [`RUIN_PSEUDO_FIRST_LETTER`].
+    /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`] or [`RUIN_PSEUDO_AFTER_MARKER`].
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }
@@ -463,10 +430,6 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     ev.key = nav_code(*toward);
                     RUIN_EVENT_NAV_BLOCKED
                 }
-                EventKind::Toggle { open: true } => RUIN_EVENT_OPENED,
-                EventKind::Toggle { open: false } => RUIN_EVENT_HIDDEN,
-                EventKind::Cancel => RUIN_EVENT_CANCEL,
-                EventKind::Close => RUIN_EVENT_CLOSE,
                 EventKind::ContextMenu { x, y, keyboard } => {
                     ev.keyboard = (*keyboard).into();
                     (ev.x, ev.y) = (x * s, y * s);

@@ -156,9 +156,7 @@ namespace Ruin.Unity
         void OnDestroy()
         {
             StopInput();
-            RemoveTouchDevice();
             CloseKeyboard();
-            CloseAccess();
             model?.Dispose();
             model = null;
             Document?.Dispose();
@@ -203,7 +201,6 @@ namespace Ruin.Unity
             {
                 ReadInput(doc, height);
             }
-            PlayTouch(doc);
 
             SyncKeyboard(doc);
 
@@ -226,7 +223,6 @@ namespace Ruin.Unity
             drawnWidth = width;
             drawnHeight = height;
             DrawInspector(doc);
-            SyncAccess(doc);
         }
 
         // Writes the model's changes to the page, binding it to the page the first time.

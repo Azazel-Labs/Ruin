@@ -13,9 +13,9 @@ use crate::app_sheet::{app_css, panel_html};
 #[allow(unused_imports)]
 use crate::scenes::{
     BUTTONS_HEIGHT, DASHBOARD_HEIGHT, EFFECT_CARDS, EFFECT_COLUMNS, EFFECTS_HEIGHT, FEED_ROWS, LIST_HEIGHT, LONG_ROWS,
-    NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, Scene, WIDTH, buttons_html, dashboard_html, document_html,
-    effects_html, inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into, rows_html,
-    scroll_offset, spinner_time, spinners_html, value_into,
+    NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, Scene, WIDTH, buttons_html, dashboard_html, effects_html,
+    inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into, rows_html, scroll_offset,
+    spinner_time, spinners_html, value_into,
 };
 #[allow(unused_imports)]
 use crate::scenes::{PANEL, PANELS};
@@ -167,10 +167,6 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             (d, hud_viewport())
         }
         Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
-        Scene::Document { skips } | Scene::OpenDocument { skips } => (
-            doc("document.html", &document_html(skips)),
-            viewport(WIDTH, LIST_HEIGHT),
-        ),
         Scene::LongList => (doc("long-list.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
         #[cfg(ruin_list_edits)]
         Scene::Feed => (doc("feed.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
@@ -294,10 +290,6 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         Scene::InlineStartup => {
             let html = inline_dashboard_html();
             startup(gpu, submit, frames, || Document::from_html("dashboard.html", &html))
-        }
-        Scene::OpenDocument { skips } => {
-            let html = document_html(skips);
-            startup(gpu, submit, frames, || Document::from_html("document.html", &html))
         }
         #[cfg(all(ruin_parse_sheet, ruin_load_links_with))]
         Scene::ParseSheet => {
@@ -475,7 +467,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             )
         }
         #[cfg(ruin_scroll)]
-        Scene::Scrolling | Scene::Document { .. } => {
+        Scene::Scrolling => {
             let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, LIST_HEIGHT));
             upload(gpu, &mut doc, damage);

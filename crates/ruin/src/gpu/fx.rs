@@ -30,10 +30,10 @@ pub(crate) fn fx_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 pub(crate) fn fx_pipeline(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
-    (blend, hdr): (crate::paint::Blend, bool),
+    blend: crate::paint::Blend,
     (layout, wgsl): (&wgpu::BindGroupLayout, &Arc<AtomicBool>),
 ) -> wgpu::RenderPipeline {
-    let shaders = Shaders::new(device, &crate::render::shaders::FX, (blend, hdr), wgsl);
+    let shaders = Shaders::new(device, &crate::render::shaders::FX, blend, wgsl);
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("ruin fx"),
         bind_group_layouts: &[Some(layout)],

@@ -37,7 +37,6 @@ fn page(over: Vec<Cmd>) -> DisplayList {
             widths: [3.0; 4],
             colors: Rgba8::pack4([blue; 4]),
             dash: [Dash::Solid; 4],
-            light: None,
         },
         Cmd::PushClip(RRect::new(Rect::new(30.0, 160.0, 120.0, 100.0), [0.0; 4])),
         solid(
@@ -201,7 +200,6 @@ fn boxes_hide_what_is_under_them() {
                 widths: [100.0; 4],
                 colors: Rgba8::pack4([gray; 4]),
                 dash: [Dash::Solid; 4],
-                light: None,
             }],
             0,
             false,
@@ -355,7 +353,6 @@ fn borders_leave_their_holes_alone() {
                     widths,
                     colors: Rgba8::pack4(colors),
                     dash,
-                    light: None,
                 },
             ],
             ..DisplayList::default()
@@ -473,7 +470,6 @@ fn flat_lists_changed_in_place_draw_as_fresh() {
             widths: [1.0 + k as f32 / 4.0; 4],
             colors: Rgba8::pack4([Color::BLACK; 4]),
             dash: [Dash::Solid; 4],
-            light: None,
         });
     }
     let mut list = DisplayList {

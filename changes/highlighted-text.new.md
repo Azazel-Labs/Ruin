@@ -1,5 +1,0 @@
-- A page styles selected text with `::selection`: its color, background, `text-decoration` and `text-shadow`.
-- An app highlights text without adding elements for it: `Document::find_text` finds it, `Document::highlight` names it, and the page's `::highlight(name)` rules draw it.
-- `Document::mark_text` underlines what a spelling or grammar checker found, as `::spelling-error` and `::grammar-error` say.
-- `::selection` styles what's selected in a text field too, in place of the field's own selection box.
-- `Document::follow_fragment` goes where a link's `#fragment` leads: to the element it names, or to text it quotes (`#:~:text=start,end`), which `::target-text` styles. The Browser component follows such links.

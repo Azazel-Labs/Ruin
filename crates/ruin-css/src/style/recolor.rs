@@ -66,7 +66,6 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         border_color: _,
         border_radius,
         border_radius_down,
-        corner_shape,
         box_shadow,
         outline_width,
         outline_style,
@@ -84,12 +83,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         individual_transforms,
         motion,
         anchoring,
-        view_transition,
         scroll_snap,
-        skipping,
         timelines,
         multicol,
-        shape,
         transform_origin,
         perspective,
         perspective_origin,
@@ -114,7 +110,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_stroke_width_set,
         font_family,
         font_size,
-        own: _,
+        font_size_base: _,
         font_weight,
         font_style,
         line_height,
@@ -133,8 +129,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         font_variant_caps,
         font_variant_position,
         font_variant_east_asian,
+        font_variant_alternates,
         font_variant_numeric,
-        font_control,
         text_fit,
         text_shadow,
         text_shadow_set,
@@ -158,16 +154,11 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         navigation_inherit,
         user_select,
         ruby,
-        table_style,
         math,
         spacing,
         text_box,
         touch_action,
         scrollbar_width,
-        scrollbar_gutter,
-        resize,
-        field_sizing,
-        overlay,
         overscroll,
         scrollbar_color,
         color_adjust: _,
@@ -241,7 +232,6 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *border_style == b.border_style
         && *border_radius == b.border_radius
         && *border_radius_down == b.border_radius_down
-        && *corner_shape == b.corner_shape
         && *box_shadow == b.box_shadow
         && *outline_width == b.outline_width
         && *outline_style == b.outline_style
@@ -258,12 +248,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *individual_transforms == b.individual_transforms
         && *motion == b.motion
         && *anchoring == b.anchoring
-        && *view_transition == b.view_transition
         && *scroll_snap == b.scroll_snap
-        && *skipping == b.skipping
         && *timelines == b.timelines
         && *multicol == b.multicol
-        && *shape == b.shape
         && *transform_origin == b.transform_origin
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin
@@ -300,8 +287,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *font_variant_caps == b.font_variant_caps
         && *font_variant_position == b.font_variant_position
         && *font_variant_east_asian == b.font_variant_east_asian
+        && *font_variant_alternates == b.font_variant_alternates
         && *font_variant_numeric == b.font_variant_numeric
-        && *font_control == b.font_control
         && *text_fit == b.text_fit
         && *text_shadow == b.text_shadow
         && *text_shadow_set == b.text_shadow_set
@@ -325,16 +312,11 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *navigation_inherit == b.navigation_inherit
         && *user_select == b.user_select
         && *ruby == b.ruby
-        && *table_style == b.table_style
         && *math == b.math
         && *spacing == b.spacing
         && *text_box == b.text_box
         && *touch_action == b.touch_action
         && *scrollbar_width == b.scrollbar_width
-        && *scrollbar_gutter == b.scrollbar_gutter
-        && *resize == b.resize
-        && *field_sizing == b.field_sizing
-        && *overlay == b.overlay
         && *overscroll == b.overscroll
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg

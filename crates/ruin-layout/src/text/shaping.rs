@@ -461,6 +461,10 @@ impl TextEngine {
         params: &ParagraphParams,
         out: &mut Paragraph,
     ) -> (bool, [f32; 2]) {
+        let text = match runs.last() {
+            Some(r) if r.spacing.ends_at_break => text.strip_suffix('\n').unwrap_or(text),
+            _ => text,
+        };
         // The usual label or number, unwrapped: straight into `out`. With no width, one line lands where any
         // alignment puts it.
         if let [run] = runs
@@ -496,16 +500,16 @@ impl TextEngine {
                 vertical_align: r.vertical_align,
                 edges: r.edges,
                 spaces: r.spaces,
+                nowrap: r.spacing.nowrap,
                 line_height,
                 line_box: self
                     .fonts
                     .get(r.font.0 as usize)
-                    .map(|f| line_box(f, r.line_size(), line_height)),
+                    .map(|f| line_box(f, r.size, line_height)),
             };
             self.push_spans(&mut spans, text, r, span);
         }
-        self.split_emoji(text, runs, &mut ids, &mut spans);
-        self.split_families(text, runs, &mut ids, &mut spans);
+        self.split_emoji(text, &mut ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {
@@ -545,7 +549,7 @@ impl TextEngine {
                 distribute(&mut glyphs[line.glyphs.clone()], line, text, width, params.align);
             }
             (self.ids, self.spans) = (ids, spans);
-            FontFeatures::clear(&mut self.shaper);
+            self.shaper.features.clear();
             return (rtl, fitted);
         }
         for line in &mut out.lines {
@@ -566,7 +570,7 @@ impl TextEngine {
             }
         }
         (self.ids, self.spans) = (ids, spans);
-        FontFeatures::clear(&mut self.shaper);
+        self.shaper.features.clear();
         (rtl, fitted)
     }
 
@@ -838,7 +842,7 @@ impl TextEngine {
         // mixed spans and RTL without replacing characters or losing preserved space advances.
         // So do the hyphens lines broken at soft hyphens end with.
         let hyphens = text.contains('\u{ad}') && runs.iter().any(|r| r.spacing.hyphen.is_some());
-        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang) {
+        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap) {
             let params = ParagraphParams {
                 width: Some(0.0),
                 wrap: true,

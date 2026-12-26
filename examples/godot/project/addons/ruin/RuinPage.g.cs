@@ -75,39 +75,6 @@ public partial class RuinPage
         }
     }
 
-    private int _touchDevice = 0;
-
-    /// <summary>
-    /// The gamepad that the page's touch controls (its <c>touch-control</c> elements) play as: the device of the joypad events
-    /// they send, which the game's input actions and <c>Input.get_joy_axis</c> hear of. -1 for none.
-    /// </summary>
-    [Export]
-    public int TouchDevice
-    {
-        get => _touchDevice;
-        set
-        {
-            _touchDevice = value;
-            _view?.Set(Native.TouchDevice, _touchDevice);
-        }
-    }
-
-    private bool _touchHaptics = true;
-
-    /// <summary>
-    /// Tick a phone's motor as a finger presses a touch control. An Android export needs the VIBRATE permission for it.
-    /// </summary>
-    [Export]
-    public bool TouchHaptics
-    {
-        get => _touchHaptics;
-        set
-        {
-            _touchHaptics = value;
-            _view?.Set(Native.TouchHaptics, _touchHaptics);
-        }
-    }
-
     private bool _onScreenKeyboard = false;
 
     /// <summary>
@@ -153,38 +120,6 @@ public partial class RuinPage
     public delegate void ElementFocusedEventHandler(string id);
 
     /// <summary>
-    /// A finger tapped a touch control that takes <c>gestures</c>, <paramref name="at"/> a point of the view: the <paramref name="count"/>th time in a row.
-    /// </summary>
-    [Signal]
-    public delegate void TappedEventHandler(string id, Vector2 at, int count);
-
-    /// <summary>
-    /// A finger lay still for half a second on a touch control that takes <c>gestures</c>.
-    /// </summary>
-    [Signal]
-    public delegate void LongPressedEventHandler(string id, Vector2 at);
-
-    /// <summary>
-    /// A finger flicked across a touch control that takes <c>gestures</c>, by <paramref name="speed"/> pixels a second.
-    /// </summary>
-    [Signal]
-    public delegate void SwipedEventHandler(string id, Vector2 speed);
-
-    /// <summary>
-    /// Two fingers moved on a touch control that takes <c>gestures</c>: how far they panned since the last of these, how many
-    /// times as far apart they are, and how many degrees they turned.
-    /// </summary>
-    [Signal]
-    public delegate void PinchedEventHandler(string id, Vector2 pan, float scale, float degrees);
-
-    /// <summary>
-    /// A node of the 3D scene in an element was clicked: <paramref name="node"/> is its name, or that of the nearest group around it that
-    /// has one.
-    /// </summary>
-    [Signal]
-    public delegate void SceneClickedEventHandler(string id, string node);
-
-    /// <summary>
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
     /// </summary>
@@ -216,13 +151,6 @@ public partial class RuinPage
     /// </summary>
     public bool IsPageLoaded() =>
         CallView(Native.IsPageLoaded).AsBool();
-
-    /// <summary>
-    /// How far fingers moved on the page's <c>look</c> controls since this was last asked, in the view's pixels: what a camera
-    /// turns by.
-    /// </summary>
-    public Vector2 TakeLook() =>
-        CallView(Native.TakeLook).AsVector2();
 
     /// <summary>
     /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>&lt;img src&gt;</c>, or a <c>url()</c> in its styles. Any
@@ -380,40 +308,6 @@ public partial class RuinPage
         CallView(Native.GetDiagnostics).AsString();
 
     /// <summary>
-    /// Shows a 3D scene in an element, in place of the one it had. <paramref name="markup"/> is a <c>&lt;scene&gt;</c> of shapes, as Ruin's guide
-    /// describes, and what's wrong in it is in <see cref="GetDiagnostics"/>. With no markup the scene is taken away.
-    /// </summary>
-    public bool SetElementScene(string id, string markup) =>
-        CallView(Native.SetElementScene, id, markup).AsBool();
-
-    /// <summary>
-    /// Looks at an element's scene from <paramref name="eye"/> toward <paramref name="target"/>, <paramref name="fov"/> degrees of it from the view's top to its bottom.
-    /// </summary>
-    public bool SetElementCamera(string id, Vector3 eye, Vector3 target, float fov = 45.0f) =>
-        CallView(Native.SetElementCamera, id, eye, target, fov).AsBool();
-
-    /// <summary>
-    /// Sets a property of a node of an element's scene, as in its markup: <c>fill</c>, <c>stroke</c>, <c>opacity</c>. A property or
-    /// value that isn't one is a warning.
-    /// </summary>
-    public bool SetSceneProperty(string id, string node, string property, string value) =>
-        CallView(Native.SetSceneProperty, id, node, property, value).AsBool();
-
-    /// <summary>
-    /// Places a node of an element's scene in its group: moved, turned and scaled as a Node3D would be. A Transform3D that's
-    /// sheared loses that.
-    /// </summary>
-    public bool SetSceneTransform(string id, string node, Transform3D transform) =>
-        CallView(Native.SetSceneTransform, id, node, transform).AsBool();
-
-    /// <summary>
-    /// The name of the node drawn at a place in the view, of an element's scene, or of the nearest group around it that has
-    /// one. Empty for none.
-    /// </summary>
-    public string GetSceneNodeAt(string id, Vector2 position) =>
-        CallView(Native.GetSceneNodeAt, id, position).AsString();
-
-    /// <summary>
     /// Gives the page's markup a value: <c>{{gold}}</c> shows it, <c>data-if="gold &amp;gt; 0"</c> tests it, and a field with
     /// <c>data-value="gold"</c> edits it. An Array of Dictionaries is a list for <c>data-for="item in shop"</c>, whose rows show
     /// <c>{{item.name}}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
@@ -455,8 +349,6 @@ public partial class RuinPage
         _gpu = _view!.Get(Native.Gpu).AsBool();
         _zoom = _view!.Get(Native.Zoom).AsSingle();
         _scene = _view!.Get(Native.Scene).As<SubViewport>();
-        _touchDevice = _view!.Get(Native.TouchDevice).AsInt32();
-        _touchHaptics = _view!.Get(Native.TouchHaptics).AsBool();
         _onScreenKeyboard = _view!.Get(Native.OnScreenKeyboard).AsBool();
     }
 
@@ -467,14 +359,11 @@ public partial class RuinPage
         public static readonly StringName Gpu = "gpu";
         public static readonly StringName Zoom = "zoom";
         public static readonly StringName Scene = "scene";
-        public static readonly StringName TouchDevice = "touch_device";
-        public static readonly StringName TouchHaptics = "touch_haptics";
         public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
         public static readonly StringName Reload = "reload";
         public static readonly StringName ShowInspector = "show_inspector";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";
-        public static readonly StringName TakeLook = "take_look";
         public static readonly StringName SetImageTexture = "set_image_texture";
         public static readonly StringName HasElement = "has_element";
         public static readonly StringName SetElementText = "set_element_text";
@@ -499,11 +388,6 @@ public partial class RuinPage
         public static readonly StringName ScrollToElement = "scroll_to_element";
         public static readonly StringName SetStylesheet = "set_stylesheet";
         public static readonly StringName GetDiagnostics = "get_diagnostics";
-        public static readonly StringName SetElementScene = "set_element_scene";
-        public static readonly StringName SetElementCamera = "set_element_camera";
-        public static readonly StringName SetSceneProperty = "set_scene_property";
-        public static readonly StringName SetSceneTransform = "set_scene_transform";
-        public static readonly StringName GetSceneNodeAt = "get_scene_node_at";
         public static readonly StringName SetData = "set_data";
         public static readonly StringName GetData = "get_data";
         public static readonly StringName SetFunction = "set_function";

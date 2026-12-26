@@ -103,10 +103,7 @@ extern crate wgpu_30 as wgpu;
 pub mod gpu;
 
 #[cfg(feature = "components")]
-mod css;
-#[cfg(feature = "components")]
-#[doc(hidden)]
-pub use ruin_macros::{css as __css, include_css as __include_css, style as __style};
+pub use ruin_macros::css;
 
 #[cfg(any(feature = "window", feature = "window-software"))]
 pub mod window;

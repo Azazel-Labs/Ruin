@@ -385,7 +385,7 @@ pub(crate) fn span_fragment(
     let (mut outer, mut border) = (edges.outer, edges.border);
     let starts = line.range.contains(&span.range.start);
     let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-    let (left, right) = if style.direction == TextDirection::Rtl {
+    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
         (ends, starts)
     } else {
         (starts, ends)
@@ -488,18 +488,15 @@ impl<'a> Builder<'a> {
         self.text_cmds(i, t);
         self.cmds.push(Cmd::PopTransform);
         let p = &t.paragraph;
-        let lit = self.highlights(i);
         let mut k = 0;
         while k < t.upright.len() {
             let u = t.upright[k];
             let g = p.glyphs[u.glyph as usize];
-            let ink = text_highlight::ink_at(lit, g.cluster);
             let same = t.upright[k..]
                 .iter()
                 .take_while(|v| {
                     let h = p.glyphs[v.glyph as usize];
                     (h.font, h.size, h.style, v.scale) == (g.font, g.size, g.style, u.scale)
-                        && text_highlight::ink_at(lit, h.cluster) == ink
                 })
                 .count();
             let run = &t.upright[k..k + same];
@@ -516,7 +513,7 @@ impl<'a> Builder<'a> {
             self.push_glyphs(
                 g.font,
                 g.size * u.scale,
-                ink.unwrap_or_else(|| style.text_color()),
+                style.text_color(),
                 [skew, 0.0],
                 [ox, oy],
                 positions,
@@ -533,6 +530,15 @@ impl<'a> Builder<'a> {
         let from = all.partition_point(|h| (h.text as usize) < i);
         let to = from + all[from..].iter().take_while(|h| h.text as usize == i).count();
         &all[from..to]
+    }
+
+    /// Whether the user can select the glyphs of the text's run style `style`, which are drawn.
+    pub(crate) fn selectable(&self, t: &TextLayout, style: u32) -> bool {
+        t.content
+            .run_styles
+            .get(style as usize)
+            .and_then(|r| self.styles.get(r.node))
+            .is_some_and(|s| s.user_select == UserSelect::Text && s.visibility == Visibility::Visible)
     }
 
     pub(crate) fn text_cmds(&mut self, i: usize, t: &TextLayout) {
@@ -555,8 +561,6 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
-            let sampled = self.sampled(span.node, style, (0.0, 0.0));
-            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
@@ -564,7 +568,7 @@ impl<'a> Builder<'a> {
                     let start = (self.cmds.len() - first_cmd) as u32;
                     let starts = line.range.contains(&span.range.start);
                     let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-                    let (left, right) = if style.direction == TextDirection::Rtl {
+                    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
                         (ends, starts)
                     } else {
                         (starts, ends)
@@ -581,25 +585,7 @@ impl<'a> Builder<'a> {
                         clusters: span.range.clone(),
                         line: line.glyphs.clone(),
                     });
-                    let from = self.cmds.len();
-                    let radius_end = self.decorate(
-                        span.node,
-                        style,
-                        &ctx,
-                        shape,
-                        border,
-                        &BgEdges {
-                            padding,
-                            glyphs,
-                            bordered: true,
-                            placed: None,
-                        },
-                    );
-                    if let Some(shaped) = Shaped::of(style, shape) {
-                        let after = self.cmds.split_off(radius_end);
-                        self.reshape(from, &shaped);
-                        self.cmds.extend(after);
-                    }
+                    let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
                     if Animatable::RADII.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
@@ -613,13 +599,33 @@ impl<'a> Builder<'a> {
             }
         }
 
-        // Highlighted text, over the inline backgrounds and under the glyphs.
+        // Selected text, over the inline backgrounds and under the glyphs: a rectangle on each line, as tall as
+        // the line, from the first selected glyph the user can select to the last.
         self.fade_to(t, &mut fades, None, first_cmd);
         let lit = self.highlights(i);
         if !lit.is_empty() {
             // Drawn again whenever it changes, rather than recolored or moved.
             self.text_runs.push(TextRun::Cut);
-            self.highlight_backgrounds(t, lit);
+        }
+        for h in lit {
+            for line in &p.lines {
+                let shift = t.shift(line);
+                let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+                for g in &p.glyphs[line.glyphs.clone()] {
+                    if h.range.contains(&g.cluster) && self.selectable(t, g.style) {
+                        x0 = x0.min(g.x + shift);
+                        x1 = x1.max(g.x + shift + g.advance);
+                    }
+                }
+                if x0 < x1 {
+                    let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
+                    self.cmds.push(Cmd::Fill {
+                        joins: [false; 4],
+                        shape: RRect::new(rect, [0.0; 4]),
+                        paint: Paint::Solid(h.color),
+                    });
+                }
+            }
         }
 
         // Glyph runs: consecutive glyphs of one font, size and style, each moved by its line's alignment.
@@ -634,15 +640,10 @@ impl<'a> Builder<'a> {
         // The font and size the text's decoration lines are placed by: its first decorated run's, so one line
         // stays one line through bold or smaller words.
         let mut placed_by = None;
-        self.highlight_under(t, lit, &cuts);
-        for (i, j, ink) in text_highlight::ink_runs(p, lit) {
+        for (i, j) in glyph_runs(p) {
             let first = p.glyphs[i];
             let run = t.content.run_styles.get(first.style as usize);
-            // Text drawn in no color of its own still shows in a highlight's.
-            let style = self.run_style(t, first.style).or_else(|| {
-                ink.and_then(|_| self.styles.get(run?.node))
-                    .filter(|s| s.visibility == Visibility::Visible)
-            });
+            let style = self.run_style(t, first.style);
             self.fade_to(t, &mut fades, run.map(|r| r.node), first_cmd);
             // Lines through the text, drawn even where its color is transparent: underlines and overlines go
             // under the glyphs, and line-throughs over them.
@@ -651,21 +652,10 @@ impl<'a> Builder<'a> {
                 .filter(|s| s.visibility == Visibility::Visible && decorated(s))
                 .map(|s| s.decorations.clone());
             if let Some(d) = &decorations {
-                let by = *placed_by.get_or_insert_with(|| {
-                    let small = run.is_some_and(|r| r.spacing.line_size != 0.0);
-                    let size = if small {
-                        first.size / crate::layout::SMALL_CAPS
-                    } else {
-                        first.size
-                    };
-                    (first.font, size)
-                });
+                let by = *placed_by.get_or_insert((first.font, first.size));
                 self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
-            if ink.is_some() {
-                // The highlight's color, not the element's to recolor or animate.
-                self.text_runs.push(TextRun::Cut);
-            } else if let Some(run) = run {
+            if let Some(run) = run {
                 self.text_runs.push(TextRun::Glyphs {
                     node: run.node,
                     drawn: style.is_some(),
@@ -679,8 +669,7 @@ impl<'a> Builder<'a> {
                 } else {
                     0.0
                 };
-                let (font, size) = (first.font, first.size);
-                let color = ink.unwrap_or_else(|| style.text_color());
+                let (font, size, color) = (first.font, first.size, style.text_color());
                 if p.lines.len() <= 1 && cuts.is_empty() {
                     // One line with nothing cut (most text): every glyph, moved by its alignment.
                     let positions = p.glyphs[i..j]
@@ -715,7 +704,6 @@ impl<'a> Builder<'a> {
                 self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);
             }
         }
-        self.highlight_over(t, lit, &cuts);
         for c in &cuts {
             if let Some(style) = self.run_style(t, c.style) {
                 let skew = self.skew(t, c.style);
@@ -751,8 +739,6 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
-            let sampled = self.sampled(span.node, style, (0.0, 0.0));
-            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
@@ -874,8 +860,6 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let run = [crate::text::TextRun {
-                emoji: Default::default(),
-                later: Default::default(),
                 features: Default::default(),
                 line_height: None,
                 range: 0..ELLIPSIS.len(),
@@ -933,15 +917,10 @@ impl<'a> Builder<'a> {
             .glyphs
             .iter()
             .find(|g| span.range.contains(&(g.cluster as usize)))
-            .map(|g| (g.font, g.size));
-        let (ascent, descent) = font.map_or((0.8, 0.2), |(f, size)| {
+            .map(|g| g.font);
+        let (ascent, descent) = font.map_or((0.8, 0.2), |f| {
             let (a, d, _) = self.engine.metrics(f);
-            // Of the font size, which text of an adjusted size isn't drawn at.
-            let drawn = match style.font_controls().size_adjust {
-                crate::style::computed::FontSizeAdjust::To(..) if style.font_size > 0.0 => size / style.font_size,
-                _ => 1.0,
-            };
-            (a * drawn, d * drawn)
+            (a, d)
         });
         // Its running padding transitions, as its text was laid out with them.
         use crate::style::transition::layout::PADDINGS;

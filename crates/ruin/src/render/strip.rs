@@ -116,13 +116,11 @@ fn intervals(stops: &[StopRecord]) -> Option<(usize, f32)> {
 }
 
 /// Appends what follows a fill gradient's stops, `out[start..]` (see the module): its header and strip, or
-/// nothing when it has neither a clear end nor a strip. Returns whether it has a header. `lit` says the stops are of a
-/// core that keeps light past white: a gradient through some has no strip, whose points stop at white.
-pub(crate) fn extend(out: &mut Vec<StopRecord>, start: usize, lit: bool) -> bool {
+/// nothing when it has neither a clear end nor a strip. Returns whether it has a header.
+pub(crate) fn extend(out: &mut Vec<StopRecord>, start: usize) -> bool {
     let c = out.len() - start;
     let (lead, trail) = clear(&out[start..]);
-    let light = lit && out[start..].iter().any(|s| lights::named(s.color));
-    let strip = if light { None } else { intervals(&out[start..]) };
+    let strip = intervals(&out[start..]);
     if strip.is_none() && lead == f32::NEG_INFINITY && trail == f32::INFINITY {
         return false;
     }

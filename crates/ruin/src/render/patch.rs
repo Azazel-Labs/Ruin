@@ -256,7 +256,6 @@ impl RenderCore {
             masks: Vec::new(),
             item_pool: Vec::new(),
             programs: Programs::default(),
-            lights: std::mem::take(&mut self.lights),
             clip: 0,
             xform: 0,
             full: false,
@@ -307,7 +306,6 @@ impl RenderCore {
         }
         let failed = b.full || b.images_full;
         let b_textured = b.textured;
-        self.lights = b.lights;
         (self.cpu_hot, self.cpu_colors, self.cpu_colds) = (b.hot, b.colors, b.colds);
         (self.cpu_clips, self.cpu_stops, self.cpu_xforms, self.xf_info) = (b.clips, b.stops, b.xforms, b.xf_info);
         (work.passes, work.open) = (b.passes, b.open);
@@ -555,9 +553,6 @@ impl RenderCore {
     ) -> Result<(), RenderFallback> {
         profiling::scope!("ruin patch draws");
         self.fallback_cmd = None;
-        if self.lights.outgrown() {
-            return Err(RenderFallback::StopsGrown);
-        }
         // The commands to visit, in one pass over those that changed: a mask clip that changed is rewritten in
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);
@@ -631,7 +626,6 @@ impl RenderCore {
             masks: Vec::new(),
             item_pool: Vec::new(),
             programs: Programs::default(),
-            lights: std::mem::take(&mut self.lights),
             clip: 0,
             xform: 0,
             full: false,
@@ -972,7 +966,7 @@ impl RenderCore {
             // A box that only changed color keeps its instance and takes the new color.
             if rec.count == 1 && closes.is_none() && track_of(list, i) == 0 {
                 let at = rec.first as usize;
-                if let Some(color) = cmd::only_recolored(cmd, &b.hot[at], &b.colds, &mut b.lights) {
+                if let Some(color) = cmd::only_recolored(cmd, &b.hot[at], &b.colds) {
                     if b.colors[at] != color {
                         b.colors[at] = color;
                         recolors.push(rec.first..rec.first + 1);
@@ -1010,7 +1004,7 @@ impl RenderCore {
                     glyph_key(*font, *size, [*skew, *blur, *stroke], *mask, list.run(*glyphs))
                 };
                 if !stale && key == rec.key && at == rec.at && closes.is_none() {
-                    let color = b.lights.pack(*color);
+                    let color = pack(*color);
                     let range = rec.first as usize..(rec.first + rec.count) as usize;
                     // It may start or stop following a transition too (see `tag`).
                     let track = track_of(list, i) << 16;
@@ -1112,7 +1106,6 @@ impl RenderCore {
             self.fallback_cmd = at;
         }
         self.patch_textured.extend(b.textured);
-        self.lights = b.lights;
         self.cpu_hot = b.hot;
         self.cpu_colors = b.colors;
         self.cpu_colds = b.colds;
@@ -1290,7 +1283,6 @@ impl RenderCore {
         self.find_motions(list);
         if retrack {
             self.make_track_records(list);
-            self.find_light_tracks();
             // What moves with the clock is where it is at the list's time, as a build puts it.
             self.move_with_clock(list.time);
         } else {
@@ -1312,7 +1304,7 @@ impl RenderCore {
         }
         if list.canvas != self.canvas {
             self.canvas = list.canvas;
-            self.cpu_colors[0] = self.lights.pack(list.canvas);
+            self.cpu_colors[0] = pack(list.canvas);
             self.write(Src::Colors, 0..1);
             self.uploaded += 4;
         }

@@ -70,12 +70,11 @@ pub use event_names::{EVENTS, event_name, is_event_name};
 pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
 };
-pub use field::{Capitalize, EnterKey, InputMode, Invalid, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
+pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
-pub use highlight::TextMark;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
-    TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
+    TapArea, TextInput, WHEEL_LINE,
 };
 pub use pads::{PadKind, PlayingWith};
 pub use players::PlayerInput;
@@ -90,19 +89,17 @@ pub use virtual_list::{Row, VirtualList, VirtualListError};
 
 mod access;
 pub use access::{
-    AccessAction, AccessChanges, AccessMirror, AccessNode, AccessRange, AccessRevision, AccessStates, AccessTree,
-    Actions, Announcement, Announcer, Live, MIN_TARGET, Relevant, Role, TablePlace, Toggled, role_names,
+    AccessAction, AccessChanges, AccessNode, AccessRange, AccessStates, AccessTree, Actions, Live, MIN_TARGET, Role,
+    Toggled, role_names,
 };
 #[cfg(feature = "access")]
 pub use access::{accesskit_id, from_accesskit_id, kit_role};
 mod anchored;
-mod anchoring;
 mod animate;
 mod bars;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
 pub(crate) use capture::{read_record, write_record};
-mod buttons;
 mod characters;
 mod classes;
 mod clock;
@@ -110,7 +107,6 @@ mod containers;
 mod controls;
 mod cues;
 mod define;
-mod deltas;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};
 mod density;
 mod discrete;
@@ -127,16 +123,10 @@ mod events;
 mod transition_events;
 #[cfg(feature = "event-trace")]
 pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, TraceSnapshot};
-mod carousel;
 mod extent;
 mod field;
 mod focus;
-mod font_axes;
-mod forms;
-mod fragment;
 mod generated;
-mod glide;
-mod highlight;
 mod history;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
 #[cfg(feature = "inspect")]
@@ -157,34 +147,22 @@ pub use looks::{ControlTrack, HostControl, LookChange, Pointing};
 mod marks;
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
-mod interest;
 mod navigation;
 mod open;
-mod overlays;
 mod pads;
-mod pickers;
 mod playback;
 mod players;
-pub use pickers::CalendarNames;
-#[cfg(feature = "components")]
-pub(crate) use pickers::color as picker_color;
 mod preferences;
 mod property;
-mod resize;
 mod scaled;
 mod scene_input;
 mod scenes3d;
 mod select;
-mod shape_images;
-mod skip;
 mod small_text;
 mod snap;
-mod styles;
 mod stylesheet;
 mod svg;
 mod svg_image;
-mod text_range;
-pub use text_range::{TextPosition, TextRange};
 mod timing;
 mod touch_select;
 mod trail;
@@ -192,12 +170,10 @@ mod transition;
 mod tree;
 mod typeahead;
 mod update;
-mod view_transition;
 mod views3d;
 mod virtual_list;
 mod web_fonts;
 
-use shape_images::ShapeImages;
 use snap::SnapIntent;
 use svg::*;
 use timing::{Stage, Stopwatch, Total};
@@ -213,8 +189,7 @@ use crate::style::props::Decl;
 use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track, transform_pair};
 use crate::style::values::BgImage;
 use crate::style::{
-    CascadeInput, Css, Feature, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_shared,
-    read_sheet_shared,
+    CascadeInput, Feature, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_shared,
 };
 use extent::Extent;
 
@@ -234,8 +209,6 @@ pub struct Document {
     motion_captures: inspect::triggers::Captures,
     /// Identity for document-scoped typed handles; moving the document preserves it.
     handle_scope: u64,
-    /// Counts what may have changed the accessibility tree: see [`Document::access_revision`].
-    access_edits: u64,
     media_preferences: MediaPreferences,
     media_input: MediaInput,
     media_resolution: MediaResolution,
@@ -318,13 +291,9 @@ pub struct Document {
     lottie_attrs: [Atom; 2],
     /// The live frame's layout tree, kept to update in place.
     layouter: Layouter,
-    /// The loaded images, for `layouter`.
-    shape_images: Arc<ShapeImages>,
     /// An update's lists, kept for the next.
     work: UpdateWork,
     generated_context: generated::ContextState,
-    /// Scroll buttons, markers and initial targets.
-    carousels: carousel::Carousels,
     /// What an attribute change restyles for, kept for the next.
     features: Vec<Feature>,
     /// Each user's pointer and focus.
@@ -340,17 +309,9 @@ pub struct Document {
     fields: field::Fields,
     /// The checkboxes, radio buttons and sliders.
     controls: controls::Controls,
-    /// The inputs a user presses: `type="submit"`, `"file"` and their kin.
-    buttons: buttons::InputButtons,
-    /// What each user points at that shows something (`interestfor`).
-    interests: interest::Interests,
-    /// The calendars and color pickers of inputs that have been opened.
-    pickers: pickers::Pickers,
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,
-    /// The dialogs and popovers that are open.
-    overlays: overlays::Overlays,
     /// The target element (`:target`): see [`Document::set_target`].
     target: Option<NodeId>,
     /// Each user's pointers, gamepad and the rest of their input.
@@ -364,26 +325,16 @@ pub struct Document {
     density: density::Density,
     /// The controls the app draws: see [`Document::claim_look`].
     looks: looks::Looks,
-    /// The elements with a transition of `layout`.
-    gliders: glide::Gliders,
-    /// The view transition that's starting or running: see [`Document::start_view_transition`].
-    view_transition: Option<view_transition::View>,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).
     registered: Arc<[Arc<crate::style::property::Registration>]>,
     /// Each user's selection on the page, outside text fields.
     selections: select::Selections,
-    /// The text the app highlights: see [`Document::highlight`].
-    marks: highlight::Marks,
     /// The handles and menus of what users selected with a finger.
     touch_tools: touch_select::TouchTools,
     /// How far the host scrolled its view of the page: see [`Document::set_page_scroll`].
     page_scroll: (f32, f32),
-    /// Which content is left out of layout and paint while nobody sees it: see [`skip`].
-    skip: skip::Skipping,
-    /// What stays in view as what's above it changes size: see [`anchoring`].
-    anchoring: anchoring::Anchoring,
     /// The system's clipboard, when the host plugged it in.
     clipboard: Option<Box<dyn Clipboard>>,
     /// Whether updates time their stages, and the last one's times.
@@ -411,9 +362,6 @@ pub(crate) struct UpdateWork {
     changes: Vec<crate::style::StyleChange>,
     /// For [`svg_roots`].
     path: Vec<(NodeId, Option<NodeId>)>,
-    /// The elements whose transforms transition from where `@starting-style` puts them, with those transforms: their
-    /// percentages are of boxes the coming layout makes.
-    entering: Vec<(NodeId, Arc<[crate::style::values::TransformFn]>)>,
     /// For [`Document::set_time`]: which of the display list's tracks a painted command draws with.
     tied: Vec<bool>,
 }
@@ -432,7 +380,6 @@ impl UpdateWork {
         self.recolored.clear();
         self.only_moved.clear();
         self.texts.clear();
-        self.entering.clear();
     }
 }
 
@@ -486,7 +433,6 @@ fn scroll_range_in(styles: &Styles, layout: &LayoutResult, node: NodeId) -> Opti
 /// restyled, so `extents` takes in only those.
 #[allow(clippy::too_many_arguments)]
 fn clamp_scrolls(
-    tree: &Tree,
     styles: &Styles,
     layout: &LayoutResult,
     media: &mut Media,
@@ -506,10 +452,7 @@ fn clamp_scrolls(
             }
         }
     }
-    // What's left out for now is scrolled as it was once it's back.
-    media
-        .scroll
-        .retain(|node, _| extents.iter().any(|e| e.node == *node) || styles.in_skipped(tree, *node));
+    media.scroll.retain(|node, _| extents.iter().any(|e| e.node == *node));
     media
         .scroll_range
         .retain(|node, _| extents.iter().any(|e| e.node == *node));
@@ -528,12 +471,7 @@ fn clamp_scrolls(
             None => media.scroll_range.remove(&node).is_some(),
         };
         let offset = media.scroll_offset(node);
-        let skipped = styles.get(node).is_some_and(|s| styles.skips.skips(node, s));
-        let to = match range {
-            _ if skipped => offset,
-            Some((w, h)) => (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h)),
-            None => (0.0, 0.0),
-        };
+        let to = range.map_or((0.0, 0.0), |(w, h)| (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h)));
         if to != offset {
             if to == (0.0, 0.0) {
                 media.scroll.remove(&node);

@@ -1,8 +1,6 @@
 //! Opening a document: from markup, with its style sheets, images, animations, fonts and effects.
 
 use super::*;
-use crate::style::computed::ShapeOutside;
-use crate::style::props::ShapeDecl;
 
 impl Document {
     /// An empty page: an `<html>` with an empty `<body>` ([`Document::body`]), for an app that builds all its UI
@@ -28,7 +26,6 @@ impl Document {
         );
         debug_assert!(ua_diags.is_empty(), "{ua_diags:?}");
 
-        let shape_images = Arc::<ShapeImages>::default();
         let page = sources.add(name, html);
         let markup = crate::dom::parse(page, html, &mut atoms);
         let mut sheets = vec![ua];
@@ -51,7 +48,6 @@ impl Document {
             );
             let (condition, media_diagnostics) = stylesheet::condition(&markup.tree, &atoms, block.node, page);
             sheet.condition = condition;
-            sheet.owner = Some(block.node);
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
                 name: format!("{name}#style{i}"),
@@ -86,7 +82,6 @@ impl Document {
             #[cfg(feature = "inspect")]
             motion_captures: Default::default(),
             handle_scope: classes::new_scope(),
-            access_edits: 0,
             media_preferences: MediaPreferences::default(),
             media_input: MediaInput::default(),
             media_resolution: MediaResolution::default(),
@@ -125,7 +120,6 @@ impl Document {
             extents_stale: true,
             work: UpdateWork::default(),
             generated_context: generated::ContextState::default(),
-            carousels: carousel::Carousels::default(),
             features: Vec::new(),
             media: Media::default(),
             web_fonts: Default::default(),
@@ -135,20 +129,15 @@ impl Document {
             restructured: false,
             splices: Default::default(),
             lottie_attrs,
-            layouter: update::layouter(&shape_images),
-            shape_images,
+            layouter: Layouter::default(),
             users: Default::default(),
             trails: Default::default(),
             navigation_focus: 0,
             domain: None,
             fields: Default::default(),
-            buttons: Default::default(),
-            interests: Default::default(),
-            pickers: Default::default(),
             controls: Default::default(),
             definitions: Default::default(),
             selects: Default::default(),
-            overlays: Default::default(),
             target: None,
             input: Default::default(),
             events: Default::default(),
@@ -156,33 +145,19 @@ impl Document {
             drags: Default::default(),
             density: Default::default(),
             looks: Default::default(),
-            gliders: Default::default(),
-            view_transition: None,
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),
-            marks: Default::default(),
             touch_tools: Default::default(),
             page_scroll: (0.0, 0.0),
-            skip: Default::default(),
-            anchoring: Default::default(),
             clipboard: None,
             timing: Default::default(),
             history: Default::default(),
         };
-        // Ruin's own sheets need no host to read them.
-        let links = std::mem::take(&mut doc.pending_links).into_iter();
-        let (own, files): (Vec<_>, Vec<_>) = links.partition(|l| native::is_builtin(&l.href));
-        doc.pending_links = files;
-        for link in own {
-            doc.link_builtin(&link);
-        }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
-            doc.link_forms();
         }
         doc.check_drop_actions(doc.tree.root());
-        doc.check_touch_controls(doc.tree.root());
         let mut found = Vec::new();
         field::hint_problems(&doc.tree, &doc.atoms, doc.tree.root(), doc.page, &mut found);
         doc.parse_diagnostics.extend(found);
@@ -374,11 +349,11 @@ impl Document {
     }
 
     /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
-    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`], [`TOUCH_STYLE`]) aren't among them.
+    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`]) isn't among them.
     pub fn wanted_stylesheets(&self) -> Vec<String> {
         self.pending_links
             .iter()
-            .filter(|l| self.tree.get(l.node).is_some())
+            .filter(|l| self.tree.get(l.node).is_some() && !native::is_builtin(&l.href))
             .map(|l| l.href.clone())
             .collect()
     }
@@ -418,7 +393,7 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
-        // Background, border, list marker and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
+        // Background, border and list marker images, in the sheets (whether a rule matches yet or not) and in inline styles.
         let urls = |decls: &[crate::style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
             for d in decls {
                 match &d.decl {
@@ -431,32 +406,16 @@ impl Document {
                     }
                     Decl::BorderImageSource(Some(BgImage::Url(src))) => want(src, d.span, true),
                     Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span, false),
-                    Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => {
-                        if let BgImage::Url(src) = &**image {
-                            want(src, d.span, false);
-                        }
-                    }
                     _ => {}
                 }
             }
         };
         for sheet in &self.sheets {
-            let rules = sheet.rules.iter().map(|r| &r.declarations);
-            let frames = sheet
-                .keyframes
-                .iter()
-                .flat_map(|k| k.frames.iter().map(|f| &f.declarations));
-            for declarations in rules.chain(frames) {
-                urls(declarations, &mut |src, span, border| {
+            for rule in &sheet.rules {
+                urls(&rule.declarations, &mut |src, span, border| {
                     want(src, sheet.source, span, border)
                 });
             }
-        }
-        for (n, style) in self.tree.inline_styles() {
-            let span = self.tree.node(n).span;
-            urls(style.declarations(), &mut |src, _, border| {
-                want(src, self.page, span, border)
-            });
         }
         if let Some(style) = self.atoms.get("style") {
             for n in self.tree.descendants(self.tree.root()) {
@@ -582,10 +541,9 @@ impl Document {
         self.find_playing();
     }
 
-    /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), and lays
-    /// out again the lines beside those whose shape it is, at the next update.
+    /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), at
+    /// the next update.
     pub(crate) fn repaint_backgrounds(&mut self, src: &str) {
-        self.shape_images.follow(&self.media, src);
         let Some((frame, _)) = &self.current else {
             return;
         };
@@ -599,25 +557,8 @@ impl Document {
                     || s.border_image.as_ref().and_then(|b| b.url()).is_some_and(names)
             })
         };
-        let shaped = |n: NodeId| {
-            styles.get(n).is_some_and(|s| {
-                let outside = s.shape.as_ref().map(|f| &f.outside);
-                matches!(outside, Some(ShapeOutside::Image(i)) if matches!(&**i, BgImage::Url(u) if names(u)))
-            })
-        };
-        for n in self.tree.descendants(self.tree.root()) {
-            if shows(n) {
-                self.repainted.push(n);
-            }
-            if shaped(n) {
-                self.texts_changed.push(n);
-            }
-        }
-        // Those on their way from it or to it, or that a keyframe shows it in.
-        let tracks = self.media.tracks.iter().filter(|t| {
-            matches!(t.property, Animatable::BackgroundImage | Animatable::BorderImageSource) && t.shows_image(names)
-        });
-        self.repainted.extend(tracks.map(|t| t.node));
+        let nodes = self.tree.descendants(self.tree.root()).filter(|&n| shows(n));
+        self.repainted.extend(nodes);
         // Markers can change between text and image, or change natural size. Re-enter generated
         // content through the normal style/layout path, including images that were missing before.
         let mut markers = Vec::new();
@@ -633,8 +574,6 @@ impl Document {
                 }
                 self.repainted
                     .extend(self.tree.descendants(generated).filter(|&n| shows(n)));
-                self.texts_changed
-                    .extend(self.tree.descendants(generated).filter(|&n| shaped(n)));
             }
         }
         for n in self.tree.descendants(self.tree.root()) {
@@ -731,17 +670,21 @@ impl Document {
 
     /// Loads the style sheets that `link` elements name, as [`Document::load_links`] does, from `read`, which
     /// returns a sheet's name (what its diagnostics call it) and text from its `href`, or why it can't: for a
-    /// host that keeps its files somewhere other than a directory. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
-    /// there from the start, and aren't asked for.
+    /// host that keeps its files somewhere other than a directory. `ruin:native` ([`NATIVE_STYLE`]) is Ruin's own,
+    /// and isn't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
         // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
         for link in std::mem::take(&mut self.pending_links) {
             if self.tree.get(link.node).is_none() {
                 continue;
             }
+            if native::is_builtin(&link.href) {
+                self.link_builtin(&link);
+                continue;
+            }
             match read(&link.href) {
                 Ok((name, css)) => {
-                    self.put_stylesheet(&name, Css::Text(&css), Some(link.node), Origin::Author);
+                    self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
                 }
                 Err(e) => self.parse_diagnostics.push(Diagnostic::error(
                     "missing-stylesheet",
@@ -755,18 +698,15 @@ impl Document {
 
     /// Adds an author style sheet, or replaces every occurrence already loaded under `name`.
     /// Linked occurrences retain their individual media conditions and document order.
-    ///
-    /// `css` is the sheet's text (a `&str` or `&String`), or a sheet that `ruin::css!` or `ruin::include_css!`
-    /// parsed when the program was compiled.
-    pub fn set_stylesheet<'a>(&mut self, name: &str, css: impl Into<Css<'a>>) {
-        self.put_stylesheet(name, css.into(), None, Origin::Author);
+    pub fn set_stylesheet(&mut self, name: &str, css: &str) {
+        self.set_stylesheet_with_origin(name, css, Origin::Author);
     }
 
     /// Adds or replaces a named sheet with an explicit cascade origin. Normal author rules beat
     /// user rules, which beat user-agent rules; important declarations reverse that order.
     /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
-    pub fn set_stylesheet_with_origin<'a>(&mut self, name: &str, css: impl Into<Css<'a>>, origin: Origin) {
-        self.put_stylesheet(name, css.into(), None, origin);
+    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) {
+        self.put_stylesheet(name, css, None, origin);
     }
 
     /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.
@@ -896,16 +836,13 @@ impl Document {
         &mut self.engine
     }
 
-    /// Problems in the markup, the style sheets and the scene files.
+    /// Problems in the markup and style sheets.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut all = self.parse_diagnostics.clone();
         for s in &self.sheet_info {
             all.extend(s.diagnostics.iter().cloned());
             all.extend(s.media_diagnostics.iter().cloned());
         }
-        let mut scenes: Vec<Diagnostic> = self.scenes.values().flat_map(|s| &s.diagnostics).cloned().collect();
-        scenes.sort_by_key(|d| (d.source.0, d.span.start));
-        all.extend(scenes);
         all
     }
 

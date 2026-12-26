@@ -48,7 +48,7 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
     let kind = match name {
         "linear-gradient" => {
             let to = if let Some(a) = head.angle() {
-                Some((a, false, false))
+                Some((a, false))
             } else if head.eat_ident("to") {
                 let mut x = 0;
                 let mut y = 0;
@@ -62,32 +62,28 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                     }
                 }
                 Some(match (x, y) {
-                    (0, -1) => (0.0, false, true),
-                    (1, 0) => (90.0, false, true),
-                    (0, 1) => (180.0, false, true),
-                    (-1, 0) => (270.0, false, true),
-                    (1, -1) => (45.0, true, true),
-                    (1, 1) => (135.0, true, true),
-                    (-1, 1) => (225.0, true, true),
-                    (-1, -1) => (315.0, true, true),
+                    (0, -1) => (0.0, false),
+                    (1, 0) => (90.0, false),
+                    (0, 1) => (180.0, false),
+                    (-1, 0) => (270.0, false),
+                    (1, -1) => (45.0, true),
+                    (1, 1) => (135.0, true),
+                    (-1, 1) => (225.0, true),
+                    (-1, -1) => (315.0, true),
                     _ => return None,
                 })
             } else {
                 None
             };
-            let (angle, to_corner, keyword) = match to {
+            let (angle, to_corner) = match to {
                 Some(to) if head.at_end() => to,
                 Some(_) => return None,
                 None => {
                     nothing_said(args, &mut head)?;
-                    (180.0, false, true)
+                    (180.0, false)
                 }
             };
-            GradientKind::Linear {
-                angle,
-                to_corner,
-                keyword,
-            }
+            GradientKind::Linear { angle, to_corner }
         }
         "radial-gradient" => {
             let (mut circle, mut ellipse) = (false, false);

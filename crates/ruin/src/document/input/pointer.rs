@@ -71,8 +71,6 @@ enum Drag {
     Tool(NodeId),
     /// A mouse or pen dragging this scroll container's thumb, vertical or not (its [`Track::grab`]).
     Thumb(NodeId, bool),
-    /// A mouse or pen dragging the corner that resizes this element ([`Track::corner`]).
-    Resize(NodeId),
     /// A pointer moving this slider.
     Range(NodeId),
     /// A pointer pressing this element the app defined, whose [`crate::document::Behavior`] took the press.
@@ -105,8 +103,6 @@ struct Track {
     list_scroll: f32,
     /// How far along a thumb it took it, in pixels from the thumb's start, while it drags one.
     grab: f32,
-    /// How far from the corner of the element it resizes it took it, across and down.
-    corner: (f32, f32),
     /// Whether its touch only stopped a fling: it's no tap.
     stopped_fling: bool,
     /// How fast the fling its touch stopped was going, and when it did.
@@ -177,13 +173,6 @@ pub(super) struct Pointers {
 }
 
 impl Pointers {
-    /// Whether `user`'s last press with a mouse or pen was the second of a double click.
-    pub(super) fn clicked_twice(&self, user: User) -> bool {
-        self.clicks[user.index()].count == 2
-    }
-}
-
-impl Pointers {
     pub(super) fn moving(&self) -> bool {
         let moves = |t: &Track| (t.down && t.list_scroll != 0.0) || t.waits_to_select();
         !self.flings.is_empty() || self.tracks.iter().any(moves)
@@ -237,7 +226,7 @@ fn speed(t: &Track, now: f64) -> (f32, f32) {
 
 impl Document {
     /// `p`'s time, or the document's clock when the host didn't say.
-    pub(super) fn event_time(&self, p: &Pointer) -> f64 {
+    fn event_time(&self, p: &Pointer) -> f64 {
         if p.time.is_nan() { self.media.time } else { p.time }
     }
 
@@ -262,7 +251,6 @@ impl Document {
             list_started: false,
             list_scroll: 0.0,
             grab: 0.0,
-            corner: (0.0, 0.0),
             stopped_fling: false,
             caught: ((0.0, 0.0), 0.0),
             held: None,
@@ -359,10 +347,6 @@ impl Document {
             } else {
                 self.drag_thumb(node, vertical, (p.x, p.y), t.grab);
             }
-            r.taken = true;
-        }
-        if let Drag::Resize(node) = t.drag {
-            self.drag_corner(node, (p.x - t.corner.0, p.y - t.corner.1));
             r.taken = true;
         }
         if let Drag::Range(node) = t.drag {
@@ -570,7 +554,6 @@ impl Document {
             | Drag::SelectText
             | Drag::Tool(_)
             | Drag::Thumb(..)
-            | Drag::Resize(_)
             | Drag::Gesture
             | Drag::Done
             | Drag::Lift(_)
@@ -587,10 +570,26 @@ impl Document {
         let allowed = self.input.pointers.tracks[i]
             .allowed
             .and(self.input.pointers.tracks[j].allowed);
-        let between = Gesture::between(&last, &p, &o);
-        let moved = between.pan;
+        let mid = |a: &Pointer| ((a.x + o.x) / 2.0, (a.y + o.y) / 2.0);
+        let apart = |a: &Pointer| (a.x - o.x).hypot(a.y - o.y);
+        let angle = |a: &Pointer| (a.y - o.y).atan2(a.x - o.x);
+        let (c0, c1) = (mid(&last), mid(&p));
+        let (d0, d1) = (apart(&last), apart(&p));
+        let mut turn = (angle(&p) - angle(&last)).to_degrees();
+        if turn > 180.0 {
+            turn -= 360.0;
+        } else if turn < -180.0 {
+            turn += 360.0;
+        }
+        let moved = (c1.0 - c0.0, c1.1 - c0.1);
         let pan = along(moved, allowed);
-        let g = Gesture { pan, ..between };
+        let g = Gesture {
+            x: c1.0,
+            y: c1.1,
+            pan,
+            scale: if d0 > 0.0 { d1 / d0 } else { 1.0 },
+            rotation: turn,
+        };
         let mut r = self.gesture(user, g, (moved.0 - pan.0, moved.1 - pan.1));
         r.taken = true;
         r
@@ -613,7 +612,7 @@ impl Document {
     ) -> (Option<NodeId>, (f32, f32), Option<usize>) {
         let axis = usize::from(delta.0.abs() <= delta.1.abs());
         if let (Some(n), _) = self.scroller_from(origin, railed(delta, Some(axis))) {
-            let (w, h) = self.hand_scroll_range(n).unwrap_or_default();
+            let (w, h) = self.kept_scroll_range(n).unwrap_or_default();
             let both = if axis == 0 { h > 0.0 } else { w > 0.0 };
             let rail = (!both).then_some(axis);
             let reach = self.reaching(origin, n, railed(delta, rail));
@@ -724,7 +723,6 @@ impl Document {
         }
         // An open select's list closes when a press lands outside it.
         self.close_selects_outside(target);
-        self.close_overlays_outside(user, target, pressed_at.0, pressed_at.1);
         // Where the touch really is says what it may scroll.
         let allowed = self.touch_action_of(origin);
         let t = &mut self.input.pointers.tracks[i];
@@ -814,12 +812,6 @@ impl Document {
         self.users[u].pointer = Some(at);
         self.hover_pointer(user);
         self.drop_touch_tools(user);
-        if !aimed && let Some((node, corner)) = self.grip_at(origin, at) {
-            let t = &mut self.input.pointers.tracks[i];
-            t.drag = Drag::Resize(node);
-            t.corner = corner;
-            return Response::taken(KeyOutcome::Pressed);
-        }
         if !aimed && let Some((node, bar)) = self.bar_at(origin, at) {
             return self.press_scrollbar(i, node, bar, at);
         }

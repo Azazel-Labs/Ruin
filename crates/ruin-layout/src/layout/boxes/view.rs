@@ -22,15 +22,12 @@ impl Boxes {
             self.nodes[index(n)].widths = Widths::None;
             // While there are floats a block in another's formatting context isn't cached (see
             // [`View::child_layout`]), so an empty one says nothing of the boxes holding it; nor does a
-            // multi-column box, whose layouts aren't cached, a box in a formula, whose root keeps them, or a table,
-            // whose layouts aren't cached when it goes by its cells' baselines.
+            // multi-column box, whose layouts aren't cached, or a box in a formula, whose root keeps them.
             if matches!(self.clear_cache(index(n)), crate::flow::ClearState::AlreadyEmpty)
                 && !first
                 && self.floaters == 0
                 && self.multicol(n).is_none()
                 && !self.is_math(n)
-                && !self.placed_by_table(n)
-                && !self.is_table(n)
             {
                 break;
             }
@@ -185,9 +182,6 @@ pub(crate) trait Measure {
         out: &mut Vec<Point<f32>>,
     );
 
-    /// How tall leaf `kind`'s lines are, but for what's taller in them: the first of its text's.
-    fn line_height(&mut self, kind: Kind) -> f32;
-
     /// The byte offsets in leaf `kind`'s text of the floats in it, which are its last children, in order.
     fn floats(&mut self, kind: Kind) -> Option<std::sync::Arc<[u32]>>;
 
@@ -315,7 +309,6 @@ where
             && inputs.axis == crate::flow::RequestedAxis::Horizontal
             && self.node(n).len == 0
             && self.boxes.style_at(n).display != crate::flow::Display::None
-            && !self.boxes.is_table(n)
         {
             self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
             let kind = self.boxes.nodes[index(n)].kind;
@@ -339,10 +332,8 @@ where
             return self.uncached_layout(n, inputs, block_ctx);
         }
         // A multi-column box lays its children out at other widths as it's measured: laid out, it lays them out
-        // again where they go. So does a table that lays its cells out to find their baselines.
-        if inputs.run_mode == RunMode::PerformLayout
-            && (self.boxes.multicol(n).is_some() || self.boxes.lays_out_measured(n))
-        {
+        // again where they go.
+        if inputs.run_mode == RunMode::PerformLayout && self.boxes.multicol(n).is_some() {
             return self.uncached_layout(n, inputs, block_ctx);
         }
         crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
@@ -367,17 +358,6 @@ where
                 crate::flow::compute_oof_layout(self, n, &mut output);
             }
             return output;
-        }
-        if self.boxes.is_table(n) && self.boxes.style_at(n).display != crate::flow::Display::None {
-            let mut output = self.table_layout(n, inputs);
-            if inputs.run_mode == RunMode::PerformLayout {
-                crate::flow::compute_oof_layout(self, n, &mut output);
-            }
-            return output;
-        }
-        // A cell laid out again has its content at its top until its table moves it.
-        if inputs.run_mode == RunMode::PerformLayout {
-            self.boxes.forget_shift(n);
         }
         let ruby = self.boxes.ruby(n);
         let custom = self.boxes.custom(n);
@@ -446,7 +426,7 @@ where
     /// Where the floats in leaf `n`'s block formatting context (`ctx`, its own block's) narrow its lines, from
     /// its content box's top left, into `out`.
     pub(crate) fn float_bands(
-        &mut self,
+        &self,
         n: NodeId,
         inputs: &LayoutInput,
         ctx: &BlockContext<'_>,
@@ -458,8 +438,7 @@ where
         let border = crate::flow::ResolveOrZero::resolve_or_zero(style.border, inputs.parent_size, calc);
         let content = crate::flow::FloatInsets::new(padding.left + border.left, padding.right + border.right);
         let mut floats = Vec::new();
-        let line = self.measure.line_height(self.boxes.nodes[index(n)].kind);
-        ctx.float_bands(padding.top + border.top, content, line, &mut floats);
+        ctx.float_bands(padding.top + border.top, content, &mut floats);
         out.extend(floats.iter().map(|f| crate::text::Band {
             top: f.top,
             bottom: f.bottom,
@@ -962,19 +941,6 @@ where
         block_ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
         self.child_layout(n, inputs, block_ctx)
-    }
-
-    fn float_area(
-        &mut self,
-        n: NodeId,
-        margin_box: Size<f32>,
-        margin: crate::flow::Rect<f32>,
-        border: crate::flow::Rect<f32>,
-        padding: crate::flow::Rect<f32>,
-        container_width: f32,
-    ) -> Option<std::sync::Arc<crate::flow::FloatArea>> {
-        self.boxes
-            .float_area(n, margin_box, margin, border, padding, container_width)
     }
 
     fn may_have_floats(&self) -> bool {

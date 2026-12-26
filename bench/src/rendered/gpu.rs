@@ -12,6 +12,8 @@ pub(super) struct Device {
     /// What the adapter's "GPU" time is, by its device type: `cpu-rasterizer` (lavapipe, WARP: CPU threads
     /// drawing), `discrete-gpu`, `integrated-gpu`, `virtual-gpu` or `gpu`. Charts keep each kind apart.
     pub gpu_kind: &'static str,
+    /// Whether Ruin binds many pictures' textures at once on it, and draws them together.
+    pub many_pictures: bool,
     /// With `--stages`, where the adapter can: timestamps around each frame's command buffer.
     timer: Option<Arc<Timer>>,
 }
@@ -27,8 +29,9 @@ struct Timer {
 
 impl Device {
     /// A device on the hardware or software adapter; with `timestamps`, one that times each frame's GPU work,
-    /// if the adapter can.
-    pub fn new(software: bool, timestamps: bool) -> Self {
+    /// if the adapter can. With `many_pictures`, it has what Ruin asks for to draw many pictures at once, as the device a
+    /// Ruin window makes has, if the adapter and this version of Ruin can.
+    pub fn new(software: bool, timestamps: bool, many_pictures: bool) -> Self {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             force_fallback_adapter: software,
@@ -58,10 +61,12 @@ impl Device {
         };
         let timed = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
         let timestamps = timestamps && adapter.features().contains(timed);
+        let (pictures, limits) = pictures(&adapter, many_pictures);
+        let timed = if timestamps { timed } else { wgpu::Features::empty() };
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("completed UI benchmark"),
-            required_features: if timestamps { timed } else { wgpu::Features::empty() },
-            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            required_features: timed | pictures,
+            required_limits: limits,
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             trace: wgpu::Trace::Off,
@@ -99,6 +104,7 @@ impl Device {
             description,
             environment,
             gpu_kind,
+            many_pictures: !pictures.is_empty(),
             timer,
         }
     }
@@ -140,6 +146,28 @@ impl Device {
         t.read.unmap();
         Some(ticks[1].saturating_sub(ticks[0]) as f64 * f64::from(t.period) / 1000.0)
     }
+}
+
+/// The features and limits to ask `adapter` for, with what Ruin draws many pictures at once by if `many`: no features when
+/// the adapter or this version of Ruin can't.
+fn pictures(adapter: &wgpu::Adapter, many: bool) -> (wgpu::Features, wgpu::Limits) {
+    #[cfg(ruin_bindless)]
+    {
+        let arrays = wgpu::Features::TEXTURE_BINDING_ARRAY
+            | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING;
+        let limits = ruin_wgpu::wanted_limits(adapter);
+        if many
+            && ruin_wgpu::wanted_features(adapter).contains(arrays)
+            && limits.max_binding_array_elements_per_shader_stage >= ruin::render::TEXTURES_AT_ONCE
+        {
+            return (arrays, limits);
+        }
+    }
+    let _ = many;
+    (
+        wgpu::Features::empty(),
+        wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+    )
 }
 
 pub(super) struct Target {

@@ -167,7 +167,7 @@ fn page_html() -> String {
 }
 
 /// Writes the playground to `dir` as a static site that draws pages in the browser: `index.html`, `ruin_host.js`
-/// (which runs Ruin, in a worker where the browser can), `ruin_access.js` (which lets screen readers read the page), the font, and the files pages name, which that script fetches
+/// (which runs Ruin, in a worker where the browser can), the font, and the files pages name, which that script fetches
 /// when a page does; and `vr.html`, which shows a sample (from `samples.json`) in a headset. It needs `ruin_web.js` and
 /// `ruin_web_bg.wasm` beside them: `ruin-web` built for `wasm32-unknown-unknown`, then wrapped by
 /// `wasm-bindgen --target web`.
@@ -180,7 +180,6 @@ pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let mut files: Vec<(&str, Vec<u8>)> = vec![
         ("index.html", page.replace(backend, "\"wasm\"").into_bytes()),
         ("ruin_host.js", HOST.as_bytes().to_vec()),
-        ("ruin_access.js", ruin::AccessMirror::SCRIPT.as_bytes().to_vec()),
         ("samples.json", samples_json().into_bytes()),
     ];
     files.extend(VR.iter().map(|(name, text)| (*name, text.as_bytes().to_vec())));
@@ -764,9 +763,7 @@ mod tests {
         let params = Params::parse(&parse_query("width=900&height=600&cpu=1").unwrap()).unwrap();
         for (name, html) in SAMPLES {
             let html = inline_links(html);
-            // Ruin's own sheets are no files.
-            let own = html.matches("<link rel=\"stylesheet\" href=\"ruin:").count();
-            assert_eq!(html.matches("<link").count(), own, "{name} still links a file");
+            assert!(!html.contains("<link"), "{name} still links a file");
             let r = render(&html, &params, None).unwrap();
             assert!(!r.diagnostics.contains("\"error\""), "{name}: {}", r.diagnostics);
         }
@@ -843,7 +840,6 @@ Host: 127.0.0.1:8642
         assert!(host.contains("\"./ruin_web.js\""));
         for name in [
             "ruin_host.js",
-            "ruin_access.js",
             "vr.html",
             "vr.js",
             "vr_scene.js",

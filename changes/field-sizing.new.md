@@ -1,3 +1,0 @@
-- `field-sizing: content` makes a text field as wide as its text, or its placeholder, and a text area as tall, as the user types.
-- `resize` puts a grip in the corner of a scroll container or text area for a user to drag.
-- `scrollbar-gutter` keeps room for scrollbars that take some (`Document::set_scrollbar_width`), so a list doesn't move when one comes.

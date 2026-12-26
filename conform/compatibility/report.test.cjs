@@ -9,23 +9,20 @@ const directory = process.env.RUIN_CONFORM_REPORT || path.join(__dirname, '../..
 const report = JSON.parse(fs.readFileSync(path.join(directory, 'results.json'), 'utf8'));
 const html = fs.readFileSync(path.join(directory, 'index.html'), 'utf8');
 
-test('font properties, named alternates and the face descriptors are supported', () => {
+test('font feature properties are supported while named alternates and the face descriptor remain planned', () => {
   const rows = compatibilityRows(report.spec, report.compatibility);
   for (const name of ['font-feature-settings', 'font-kerning', 'font-variant', 'font-variant-ligatures',
-    'font-variant-caps', 'font-variant-position', 'font-variant-numeric', 'font-variant-east-asian', 'font-variant-alternates',
-    'font-variant-emoji', 'font-variation-settings', 'font-width', 'font-stretch', 'font-optical-sizing', 'font-size-adjust',
-    'font-synthesis', 'font-palette', 'font-language-override']) {
+    'font-variant-caps', 'font-variant-position', 'font-variant-numeric', 'font-variant-east-asian', 'font-variant-alternates']) {
     assert(report.spec.properties.some(p => p.name === name && p.inherited && p.status === 'supported'), name);
     assert(rows.some(r => r.kind === 'property' && r.name === name && ['supported', 'subset'].includes(r.status)), name);
   }
   assert(report.spec.properties.find(p => p.name === 'font').values.includes('small-caps'));
   for (const name of ['stylistic()', 'styleset()', 'character-variant()', 'swash()', 'ornaments()', 'annotation()']) {
-    assert(rows.some(r => r.kind === 'function' && r.name === name && r.status === 'subset'), name);
+    assert(rows.some(r => r.kind === 'function' && r.name === name && r.status === 'planned' &&
+      r.note.includes('@font-feature-values')), name);
   }
-  for (const name of ['font-feature-settings', 'font-language-override']) {
-    assert(rows.some(r => r.kind === 'descriptor' && r.context === '@font-face' && r.name === name &&
-      ['supported', 'subset'].includes(r.status)), name);
-  }
+  assert(rows.some(r => r.kind === 'descriptor' && r.context === '@font-face' &&
+    r.name === 'font-feature-settings' && r.status === 'planned'));
 });
 
 test('generated report embeds the entire inventory and current spec without external scripts', () => {

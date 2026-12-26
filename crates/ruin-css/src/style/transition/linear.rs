@@ -98,8 +98,6 @@ impl LinearEasing {
     }
 }
 
-crate::style::compiled::wire::wire! { struct LinearEasing(a) }
-
 #[cfg(test)]
 mod tests {
     use super::*;

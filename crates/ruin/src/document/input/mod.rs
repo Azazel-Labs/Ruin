@@ -37,12 +37,8 @@ mod pad;
 mod pointer;
 #[cfg(test)]
 mod tests;
-mod touch_controls;
-mod trigger;
 
 pub use adjust::TapArea;
-pub(crate) use touch_controls::{TOUCH_SHEET, TouchControls};
-pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
 use crate::dom::USERS;
 use crate::layout::Rect;
@@ -384,28 +380,6 @@ impl Gesture {
         }
     }
 
-    /// What a finger going from `last` to `now` makes with another at `other`.
-    fn between(last: &Pointer, now: &Pointer, other: &Pointer) -> Gesture {
-        let mid = |a: &Pointer| ((a.x + other.x) / 2.0, (a.y + other.y) / 2.0);
-        let apart = |a: &Pointer| (a.x - other.x).hypot(a.y - other.y);
-        let angle = |a: &Pointer| (a.y - other.y).atan2(a.x - other.x);
-        let (c0, c1) = (mid(last), mid(now));
-        let (d0, d1) = (apart(last), apart(now));
-        let mut turn = (angle(now) - angle(last)).to_degrees();
-        if turn > 180.0 {
-            turn -= 360.0;
-        } else if turn < -180.0 {
-            turn += 360.0;
-        }
-        Gesture {
-            x: c1.0,
-            y: c1.1,
-            pan: (c1.0 - c0.0, c1.1 - c0.1),
-            scale: if d0 > 0.0 { d1 / d0 } else { 1.0 },
-            rotation: turn,
-        }
-    }
-
     pub fn with_pan(self, dx: f32, dy: f32) -> Gesture {
         Gesture { pan: (dx, dy), ..self }
     }
@@ -517,18 +491,6 @@ pub struct Response {
     pub gesture: Option<Gesture>,
 }
 
-impl From<KeyOutcome> for Response {
-    /// What something other than an [`Input`] did ([`Document::access_action`]), as an input's: taken, unless it's
-    /// [`KeyOutcome::Ignored`].
-    fn from(outcome: KeyOutcome) -> Response {
-        Response {
-            taken: outcome != KeyOutcome::Ignored,
-            outcome,
-            ..Response::IGNORED
-        }
-    }
-}
-
 impl Response {
     pub(crate) const IGNORED: Response = Response {
         taken: false,
@@ -592,8 +554,6 @@ pub trait Clipboard: Send {
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
     pointers: pointer::Pointers,
-    /// What event triggers were last told of where users are.
-    triggers: trigger::Seen,
     pads: [pad::Pad; USERS as usize],
     /// The text last copied or cut: see [`Document::copied`].
     pub(crate) copied: String,
@@ -609,17 +569,12 @@ pub(crate) struct InputState {
     pub(crate) aiming: Option<crate::document::looks::Aim>,
     /// What each plays with: see [`Document::playing_with`].
     pub(crate) playing: [crate::document::pads::PlayingWith; USERS as usize],
-    /// The touch game controls: see [`Document::touch_pad`].
-    pub(crate) touch: TouchControls,
 }
 
 impl InputState {
     /// Whether anything moves while no input comes in.
     pub(crate) fn moving(&self) -> bool {
-        self.pointers.moving()
-            || self.pads.iter().any(pad::Pad::moving)
-            || self.snapping.moving()
-            || self.touch.moving()
+        self.pointers.moving() || self.pads.iter().any(pad::Pad::moving) || self.snapping.moving()
     }
 }
 
@@ -628,10 +583,6 @@ impl Document {
     /// [`Document::update`]) is what's hit; update again to see what changed.
     pub fn input(&mut self, user: User, input: Input<'_>) -> Response {
         self.sync_focus_domain();
-        // A finger on a game's control is the control's alone.
-        if let Some(r) = self.touch_control_input(user, &input) {
-            return r;
-        }
         // Input that reaches into another player's UI may act as them, or not reach it at all.
         let user = match self.route_player(user, &input) {
             crate::document::players::Routed::As(user) => user,
@@ -653,11 +604,8 @@ impl Document {
             self.reset_select_search(user);
         }
         let selects = self.cue_selects();
-        let before = self.before_triggers(user);
         if !self.events.enabled() {
-            let mut r = self.dispatch(user, input);
-            r.outcome = self.of_picker(user, r.outcome);
-            self.after_triggers(user, before, &input, r.outcome);
+            let r = self.dispatch(user, input);
             self.user_changed(r.outcome);
             self.cue_input(user, &input, r.outcome, selects);
             return r;
@@ -676,8 +624,7 @@ impl Document {
             let kind = crate::document::EventKind::Key { key, shift };
             self.emit_event(crate::document::Event { user, node, kind });
         }
-        let mut r = self.dispatch(user, input);
-        r.outcome = self.of_picker(user, r.outcome);
+        let r = self.dispatch(user, input);
         let adjusted = self.input.pointers.adjusted.take();
         if let Input::PointerDown {
             pointer,
@@ -693,7 +640,6 @@ impl Document {
             self.emit_event(crate::document::Event { user, node, kind });
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
-        self.after_triggers(user, before, &input, r.outcome);
         self.user_changed(r.outcome);
         self.cue_input(user, &input, r.outcome, selects);
         r
@@ -900,7 +846,6 @@ impl Document {
     /// back.
     fn blur(&mut self, user: User) {
         self.release_pointers(user);
-        self.release_touch_controls(user);
         self.input.pads[user.index()] = pad::Pad::default();
         self.release_space(user);
         self.end_compose(user);
@@ -1114,10 +1059,6 @@ impl Document {
         let Some(node) = self.hovered(user) else {
             return "default";
         };
-        let at = self.users[user.index()].pointer;
-        if let Some(cursor) = at.and_then(|at| self.resize_cursor(node, at)) {
-            return cursor;
-        }
         let styles = self.current.as_ref().map(|(f, _)| &f.styles);
         let set = styles.and_then(|s| s.get(node)).map(|s| &*s.cursor);
         match set {
@@ -1151,7 +1092,6 @@ impl Document {
         self.advance_list_drags(dt as f32);
         self.advance_holds(dt as f32);
         self.advance_snaps(dt as f32);
-        self.advance_touch_controls(now);
     }
 
     /// What flings and the right stick scrolled that no scroll container took, since this was last asked: the

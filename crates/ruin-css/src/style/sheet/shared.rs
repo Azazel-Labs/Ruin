@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use crate::dom::{Atom, AtomMap, Atoms, Diagnostic, SourceId};
 
 use super::{Origin, StyleSheet, parse_sheet};
-use crate::style::compiled::Css;
 use crate::style::selector::{AttrSel, Compound, FilteredNth, Has, Language, Logical, Pseudo, Selector};
 
 /// Sheets shorter than this are parsed in each document: sharing them would save less than it costs.
@@ -58,46 +57,8 @@ pub fn parse_sheet_shared(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> (StyleSheet, Option<Arc<SharedSheet>>) {
-    shared(text, source, base, origin, atoms, diags, parse_sheet)
-}
-
-/// [`parse_sheet_shared`] of a whole source, whose rules are read rather than parsed when `ruin::css!` compiled it.
-pub fn read_sheet_shared(
-    css: Css<'_>,
-    source: SourceId,
-    origin: Origin,
-    atoms: &mut Atoms,
-    diags: &mut Vec<Diagnostic>,
-) -> (StyleSheet, Option<Arc<SharedSheet>>) {
-    shared(
-        css.text(),
-        source,
-        0,
-        origin,
-        atoms,
-        diags,
-        |text, source, base, origin, atoms, diags| {
-            match css {
-                // It compiled, so it has no diagnostics.
-                Css::Compiled(sheet) => sheet.read(source, origin, atoms),
-                Css::Text(_) => None,
-            }
-            .unwrap_or_else(|| parse_sheet(text, source, base, origin, atoms, diags))
-        },
-    )
-}
-
-fn shared(
-    text: &str,
-    source: SourceId,
-    base: u32,
-    origin: Origin,
-    atoms: &mut Atoms,
-    diags: &mut Vec<Diagnostic>,
-    make: impl Fn(&str, SourceId, u32, Origin, &mut Atoms, &mut Vec<Diagnostic>) -> StyleSheet,
-) -> (StyleSheet, Option<Arc<SharedSheet>>) {
     if text.len() < SHARED_FROM {
-        return (make(text, source, base, origin, atoms, diags), None);
+        return (parse_sheet(text, source, base, origin, atoms, diags), None);
     }
     let found = {
         let mut sheets = SHEETS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -118,12 +79,12 @@ fn shared(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Arc::downgrade(&shared));
-        return (make(text, source, base, origin, atoms, diags), Some(shared));
+        return (parse_sheet(text, source, base, origin, atoms, diags), Some(shared));
     };
     let parsed = shared.parsed.get_or_init(|| {
         let mut atoms = Atoms::default();
         let mut diagnostics = Vec::new();
-        let sheet = make(text, source, base, origin, &mut atoms, &mut diagnostics);
+        let sheet = parse_sheet(text, source, base, origin, &mut atoms, &mut diagnostics);
         Parsed {
             sheet,
             atoms,
@@ -151,17 +112,12 @@ impl Parsed {
             layer_declarations: _,
             media: _,
             containers: _,
-            owner: _,
-            scopes,
             container_units: _,
             keyframes: _keyframes,
             counter_styles: _,
             properties: _,
             position_tries: _,
-            functions: _,
             font_faces,
-            font_palettes: _,
-            font_features: _,
         } = &mut sheet;
         *sheet_source = source;
         for f in font_faces {
@@ -174,13 +130,6 @@ impl Parsed {
         if !map.is_identity() {
             for rule in rules {
                 selectors(&mut rule.selectors, &map);
-            }
-            for scope in scopes {
-                for list in scope.start.iter_mut().chain([&mut scope.end]) {
-                    let mut moved = list.to_vec();
-                    selectors(&mut moved, &map);
-                    *list = moved.into();
-                }
             }
         }
         sheet

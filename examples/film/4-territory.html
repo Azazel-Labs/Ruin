@@ -4,8 +4,8 @@
 <title>The secret life of a button, 3: layout</title>
 <link rel="stylesheet" href="film.css">
 <style>
-  /* 24 seconds. A crowd is measured, lined up, and given equal shares of the space left over; a browser's own boxes come down
-     on top; and the window narrows twice, so it happens again. */
+  /* 24 seconds. A crowd is measured, lined up, and given equal shares of the space left over; the places the standard gives come
+     down on top; and the window narrows twice, so it happens again. */
   body { background: var(--cream) radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
   .panel { position: absolute; left: 640px; top: 353px; border: 4px dashed var(--cobalt); border-radius: 22px; box-sizing: border-box; translate: -50% -50%;
     background: rgba(35, 72, 255, .07); animation: panel 24s linear both; }
@@ -46,11 +46,11 @@
   .spare { left: 0; } @keyframes pop2 { from { transform: scaleY(0); } }
   @keyframes share { to { translate: var(--b) 0; } }
 
-  /* Where a browser puts the same boxes. */
-  .browser { position: absolute; inset: 0; animation: down 4s linear 13.6s both; }
+  /* Where the web's standard puts the same boxes. */
+  .rules { position: absolute; inset: 0; animation: down 4s linear 13.6s both; }
   @keyframes down { 0% { translate: 1080px 0; animation-timing-function: cubic-bezier(.3, 0, .5, 1); } 18%, 84% { translate: 0 0; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { translate: 0 -720px; } }
-  .browser i { position: absolute; box-sizing: border-box; border: 5px solid var(--mint); border-radius: 18px; }
-  .browser code { position: absolute; left: 240px; top: 206px; padding: 4px 12px 5px; border-radius: 9px 9px 9px 0; background: var(--mint); color: var(--ink); font-size: 20px; font-weight: 800; }
+  .rules i { position: absolute; box-sizing: border-box; border: 5px solid var(--mint); border-radius: 18px; }
+  .rules code { position: absolute; left: 240px; top: 206px; padding: 4px 12px 5px; border-radius: 9px 9px 9px 0; background: var(--mint); color: var(--ink); font-size: 20px; font-weight: 800; }
   .stamp { position: absolute; left: 700px; top: 448px; padding: 10px 24px 14px; border: 7px solid var(--tomato); border-radius: 16px; color: var(--tomato); background: var(--paper); text-align: center;
     transform: rotate(-7deg); animation: stamp 2.7s linear 14.8s both; z-index: 40; }
   .stamp b { display: block; font-size: 46px; font-weight: 900; line-height: 1; letter-spacing: -.02em; } .stamp span { font-size: 21px; font-weight: 800; }
@@ -82,10 +82,10 @@
     <div class="fweep"><svg viewBox="0 0 210 150"><path d="M105 4 L124 32 L158 12 L156 46 L204 46 L172 74 L202 104 L158 102 L156 138 L122 114 L104 146 L86 114 L52 138 L52 102 L8 106 L38 74 L6 46 L54 46 L52 12 L88 32 Z"/></svg><b>FWEEP!</b></div>
     <div class="css"><code>justify-content: space-evenly</code></div>
     <svg class="grip l" viewBox="0 0 62 62"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg><svg class="grip r" viewBox="0 0 62 62"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg>
-    <div class="browser"><code>A browser's boxes</code><i style="left: 240px; top: 255px; width: 800px; height: 190px; border-radius: 0 22px 22px 22px"></i>
+    <div class="rules"><code>Where the standard puts them</code><i style="left: 240px; top: 255px; width: 800px; height: 190px; border-radius: 0 22px 22px 22px"></i>
       <i style="left: 276px; top: 324px; width: 170px; height: 58px"></i><i style="left: 482px; top: 324px; width: 150px; height: 58px"></i>
       <i style="left: 668px; top: 324px; width: 150px; height: 58px"></i><i style="left: 854px; top: 324px; width: 150px; height: 58px"></i></div>
-    <div class="stamp"><b>SAME PLACE</b><span>checked on 6,800 layouts</span></div>
+    <div class="stamp"><b>BY THE RULES</b><span>of the web’s own standard</span></div>
     </div>
     <div class="note first" style="--at: .5s"><b><i>3</i> Layout</b><p>flex, grid, floats, text</p></div>
     <div class="note" style="--at: 18.2s"><b><i>3</i> Layout</b><p>a scene graph that lays itself out</p></div>
@@ -93,7 +93,7 @@
     <div class="say" style="--at: 4.8s; --for: 2.2s"><span>First, each one is measured.</span></div>
     <div class="say" style="--at: 8s; --for: 2.2s"><span>That leaves some space over,</span></div>
     <div class="say" style="--at: 10.6s; --for: 2.3s"><span>which is shared out evenly.</span></div>
-    <div class="say" style="--at: 13.7s; --for: 3.3s"><span>And that is just where a browser puts them.</span></div>
+    <div class="say" style="--at: 13.7s; --for: 3.7s"><span>And that is just where the web’s own standard puts them.</span></div>
     <div class="say" style="--at: 18.3s; --for: 2.1s"><span>If the window gets narrower,</span></div>
     <div class="say" style="--at: 20.9s; --for: 2.4s"><span>it all happens again.</span></div>
     <div class="wipe open" style="background: #f3ede2"></div>

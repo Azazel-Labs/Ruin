@@ -5,14 +5,10 @@
 mod important;
 mod parts;
 mod timeline;
-mod trigger;
 pub use important::Important;
 pub(crate) use timeline::cycled;
 pub use timeline::{
     AnimationTimeline, Composite, Inset, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope, Timelines,
-};
-pub use trigger::{
-    AnimationTrigger, EventSource, EventTriggers, TimelineTrigger, TimelineTriggers, TriggerAction, TriggerEvent,
 };
 
 use std::borrow::Cow;
@@ -112,8 +108,6 @@ pub struct Animations {
     pub range_end: Arc<[RangeEdge]>,
     /// `animation-composition`.
     pub composition: Arc<[Composite]>,
-    /// `animation-trigger`: an empty entry is `none`.
-    pub trigger: Arc<[Arc<[AnimationTrigger]>]>,
 }
 
 /// How one animation plays.
@@ -135,27 +129,6 @@ pub struct Timing {
     pub range: (RangeEdge, RangeEdge),
     /// How its keyframes combine with the element's own value.
     pub composite: Composite,
-    /// What starts and stops it, rather than its being applied, if there's anything.
-    pub trigger: Arc<[AnimationTrigger]>,
-}
-
-impl Default for Timing {
-    /// Nothing at all, for no time.
-    fn default() -> Timing {
-        Timing {
-            duration: 0.0,
-            delay: 0.0,
-            easing: Easing::EASE,
-            iterations: 1.0,
-            direction: Direction::Normal,
-            fill: Fill::None,
-            paused: false,
-            timeline: AnimationTimeline::Auto,
-            range: (RangeEdge::Normal, RangeEdge::Normal),
-            composite: Composite::Replace,
-            trigger: Arc::from([]),
-        }
-    }
 }
 
 impl Animations {
@@ -174,7 +147,6 @@ impl Animations {
             range_start: Arc::from([RangeEdge::Normal]),
             range_end: Arc::from([RangeEdge::Normal]),
             composition: Arc::from([Composite::Replace]),
-            trigger: Arc::from([Arc::from([])]),
         }
     }
 
@@ -199,7 +171,6 @@ impl Animations {
                         cycled(&self.range_end, i, RangeEdge::Normal),
                     ),
                     composite: cycled(&self.composition, i, Composite::Replace),
-                    trigger: cycled(&self.trigger, i, Arc::from([])),
                 },
             ))
         })
@@ -215,8 +186,6 @@ pub struct Keyframes {
     pub layer: Option<u32>,
     pub name: Arc<str>,
     pub frames: Vec<Keyframe>,
-    /// Where the rule is written.
-    pub span: crate::dom::Span,
     /// Authored source retained only by development inspection builds.
     #[cfg(feature = "inspect")]
     pub source: KeyframeSource,
@@ -229,35 +198,6 @@ pub struct KeyframeSource {
     pub source: crate::dom::SourceId,
     pub span: crate::dom::Span,
     pub frames: Arc<[Keyframe]>,
-}
-
-/// By hand, as only a build with the feature `inspect` has a `source`, which the rest says.
-impl crate::style::compiled::wire::Wire for Keyframes {
-    fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
-        self.span.write(w);
-        self.media.write(w);
-        self.layer.write(w);
-        self.name.write(w);
-        self.frames.write(w);
-    }
-    fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
-        let span = <_>::read(r);
-        let (media, layer, name) = <_>::read(r);
-        let frames = Vec::<Keyframe>::read(r);
-        Keyframes {
-            media,
-            layer,
-            name,
-            #[cfg(feature = "inspect")]
-            source: KeyframeSource {
-                source: <_>::read(r),
-                span,
-                frames: frames.clone().into(),
-            },
-            frames,
-            span,
-        }
-    }
 }
 
 /// One keyframe of a `@keyframes` rule.
@@ -636,13 +576,13 @@ fn frames<V: Clone>(
                         continue;
                     };
                     for d in &decls {
-                        if property.set_by(d) && !style.important.keeps(property, d) {
+                        if property.set_by(d) && !style.important.blocks(d) {
                             apply_frame_decl(&mut s, d, style, parent, root, viewport);
                             applied = true;
                         }
                     }
                 }
-                d if !style.important.keeps(property, d) => {
+                d if !style.important.blocks(d) => {
                     apply_frame_decl(&mut s, d, style, parent, root, viewport);
                     applied = true;
                 }
@@ -731,7 +671,7 @@ mod tests {
     use super::*;
     use crate::dom::{Atoms, Diagnostic, SourceId};
     use crate::style::sheet::{Origin, parse_sheet};
-    use crate::style::transition::{Animatable, StepPosition};
+    use crate::style::transition::StepPosition;
     use crate::style::values::Color;
 
     fn sheet(css: &str) -> (crate::style::StyleSheet, Vec<Diagnostic>) {
@@ -766,34 +706,6 @@ mod tests {
         assert_eq!(codes, ["expected-keyframes-name", "bad-keyframe-selector"]);
     }
 
-    /// A shorthand keeps what animates of it, and says what doesn't.
-    #[test]
-    fn a_keyframe_keeps_the_animated_parts_of_a_shorthand() {
-        for (css, kept, said) in [
-            (
-                "background: linear-gradient(red, blue) right 2px top / 10px",
-                5,
-                "of `background`, a keyframe sets only the color",
-            ),
-            (
-                "mask: linear-gradient(red, blue) 0 0 / 10px",
-                3,
-                "of `mask`, a keyframe sets only the image",
-            ),
-            (
-                "border-image: linear-gradient(red, blue) 1",
-                1,
-                "of `border-image`, a keyframe sets only the source",
-            ),
-        ] {
-            let (s, diags) = sheet(&format!("@keyframes k {{ to {{ {css} }} }}"));
-            let set = |p: &Animatable| s.keyframes[0].frames[0].declarations.iter().any(|d| p.set_by(&d.decl));
-            assert_eq!(Animatable::ALL.iter().filter(|p| set(p)).count(), kept, "{css}");
-            assert_eq!(diags.len(), 1, "{diags:?}");
-            assert!(diags[0].message.starts_with(said), "{}", diags[0].message);
-        }
-    }
-
     #[test]
     fn animation_properties_parse() {
         let a = decls("animation: 2s ease-in 1s infinite alternate both spin, fade .5s");
@@ -818,7 +730,6 @@ mod tests {
                 timeline: AnimationTimeline::Auto,
                 range: (RangeEdge::Normal, RangeEdge::Normal),
                 composite: Composite::Replace,
-                trigger: Arc::from([]),
             }
         );
         assert_eq!(

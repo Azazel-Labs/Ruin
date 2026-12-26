@@ -27,27 +27,16 @@
 //! <https://www.w3.org/TR/CSS22/visuren.html#floats>
 
 use core::ops::{Index, IndexMut, Range};
-use std::sync::Arc;
-
-mod area;
 
 use crate::flow::geometry::{FloatInsets, Point, Size};
 use crate::flow::style::{AvailableSpace, Clear, Direction, FloatDirection};
 use crate::flow::util::debug::debug_log;
 use crate::flow::util::sys::Vec;
 
-pub use area::{AreaShape, FloatArea};
-
 /// Tolerance used when checking whether a box fits in a horizontal space, to absorb `f32`
 /// rounding errors (e.g. percentage widths and margins that sum to exactly 100% may otherwise
 /// exceed the container width and spuriously wrap)
 pub(crate) const FIT_TOLERANCE: f32 = 0.001;
-
-/// How far short of its ends a stretch beside a shape stops, for lines that end there but for rounding.
-const BAND_GAP: f32 = 1.0 / 1024.0;
-
-/// The most stretches a shape's outline is followed in: a taller one's are taller than a pixel.
-const MOST_BANDS: f32 = 4096.0;
 
 /// An empty "slot" that avoids floats that is suitable for non-floated content
 /// to be laid out into
@@ -119,8 +108,6 @@ pub struct PlacedFloatedBox {
     pub x_inset: f32,
     /// Vertical distance from top edge of the container
     pub y: f32,
-    /// What lines beside the box keep clear of (CSS `shape-outside`), if it isn't the whole box
-    pub area: Option<Arc<FloatArea>>,
 }
 
 /// A non-overlapping horizontal segment of the Block Formatting Context container
@@ -292,8 +279,6 @@ pub struct FloatContext {
     available_width: f32,
     /// Whether the float context contains any floats
     has_floats: bool,
-    /// Whether lines go around any of its floats by a shape of its own
-    has_areas: bool,
     /// A list of left-floated boxes within the context
     left_floats: Vec<PlacedFloatedBox>,
     /// A list of right-floated boxes within the context
@@ -321,7 +306,6 @@ impl Default for FloatContext {
         Self {
             available_width: 0.0,
             has_floats: false,
-            has_areas: false,
             left_floats: Vec::new(),
             right_floats: Vec::new(),
             segments: Vec::new(),
@@ -407,9 +391,7 @@ impl FloatContext {
     }
 
     /// Position a floated box with the context, returning the (x, y) coordinates.
-    /// `id` is stored with the placed box and is not otherwise interpreted. `area` is what lines beside it keep
-    /// clear of, `None` for all of it: other floats and boxes keep clear of all of it whatever it is.
-    #[allow(clippy::too_many_arguments)]
+    /// `id` is stored with the placed box and is not otherwise interpreted.
     pub fn place_floated_box(
         &mut self,
         id: u64,
@@ -418,14 +400,11 @@ impl FloatContext {
         containing_block_insets: FloatInsets,
         direction: FloatDirection,
         clear: Clear,
-        area: Option<Arc<FloatArea>>,
     ) -> Point<f32> {
         self.has_floats = true;
-        self.has_areas |= area.is_some();
 
-        let mut placed_floated_box =
+        let placed_floated_box =
             self.place_floated_box_inner(id, floated_box, min_y, containing_block_insets, direction, clear);
-        placed_floated_box.area = area;
 
         let slot = direction as usize;
         let bottom = placed_floated_box.y + placed_floated_box.height;
@@ -606,7 +585,6 @@ impl FloatContext {
                 height: floated_box.height,
                 y: start_y,
                 x_inset: containing_block_insets[direction],
-                area: None,
             };
         }
 
@@ -693,7 +671,6 @@ impl FloatContext {
             height: floated_box.height,
             y: start_y,
             x_inset: placed_inset,
-            area: None,
         }
     }
 
@@ -725,22 +702,10 @@ impl FloatContext {
     }
 
     /// The stretches from `min_y` down where floats reach in past `insets` (the content's edges, in from the
-    /// context's), each from its top and bottom less `min_y`, into `out`. Beside a shape they're a pixel tall or less,
-    /// a whole number of them to `line`, how tall the content's lines are (see [`Self::area_bands`]).
-    pub(crate) fn bands(&self, min_y: f32, insets: FloatInsets, line: f32, out: &mut Vec<FloatBand>) {
+    /// context's), each from its top and bottom less `min_y`, into `out`.
+    pub(crate) fn bands(&self, min_y: f32, insets: FloatInsets, out: &mut Vec<FloatBand>) {
         out.clear();
         if !self.has_active_floats(min_y) {
-            return;
-        }
-        if self.has_areas {
-            for (floats, direction) in [
-                (&self.left_floats, FloatDirection::Left),
-                (&self.right_floats, FloatDirection::Right),
-            ] {
-                for placed in floats {
-                    Self::area_bands(placed, direction, min_y, insets[direction], line, out);
-                }
-            }
             return;
         }
         for segment in self.segments.iter().filter(|s| s.y.end > min_y) {
@@ -760,71 +725,6 @@ impl FloatContext {
                     left,
                     right,
                 });
-            }
-        }
-    }
-
-    /// The stretches from `min_y` down where `placed` reaches in past `inset` on its side, into `out`: one for a whole
-    /// box, and as many as follow the outline for a shape.
-    ///
-    /// A line is as narrow as the widest part of the shape beside any of it. So that a stretch beside a line is
-    /// beside all of itself, stretches start at `min_y` and a whole number of them make up `line`: then lines of
-    /// that height, from `min_y` down, are exactly as wide as the shape leaves them. A line among them that's taller,
-    /// or lower for a word that didn't fit, may count up to a pixel of the shape more.
-    fn area_bands(
-        placed: &PlacedFloatedBox,
-        direction: FloatDirection,
-        min_y: f32,
-        inset: f32,
-        line: f32,
-        out: &mut Vec<FloatBand>,
-    ) {
-        let first_band = out.len();
-        let mut push = |top: f32, bottom: f32, reach: f32| {
-            let reach = placed.x_inset + reach - inset;
-            if reach <= 0.0 {
-                return;
-            }
-            let (left, right) = match direction {
-                FloatDirection::Left => (reach, 0.0),
-                FloatDirection::Right => (0.0, reach),
-            };
-            match out[first_band..].last_mut() {
-                // Straight down from the one before it.
-                Some(last) if last.bottom + 2.0 * BAND_GAP >= top && (last.left, last.right) == (left, right) => {
-                    last.bottom = bottom
-                }
-                _ => out.push(FloatBand {
-                    // Short of its ends, for lines that end there but for rounding.
-                    top: top + BAND_GAP,
-                    bottom,
-                    left,
-                    right,
-                }),
-            }
-        };
-        let (top, bottom) = (placed.y - min_y, placed.y + placed.height - min_y);
-        if bottom <= 0.0 {
-            return;
-        }
-        let Some(area) = &placed.area else {
-            push(top.max(0.0) - BAND_GAP, bottom, placed.width);
-            return;
-        };
-        let mut step = if line > 0.0 { line / line.ceil() } else { 1.0 };
-        while (bottom - top) / step > MOST_BANDS {
-            step *= 2.0;
-        }
-        let first = (top.max(0.0) / step).floor() as usize;
-        let past = (bottom / step).ceil() as usize;
-        for k in first..past {
-            let (from, to) = (k as f32 * step, (k + 1) as f32 * step);
-            if let Some((left, right)) = area.reach(from - top, to - top) {
-                let reach = match direction {
-                    FloatDirection::Left => right,
-                    FloatDirection::Right => placed.width - left,
-                };
-                push(from, to - BAND_GAP, reach);
             }
         }
     }

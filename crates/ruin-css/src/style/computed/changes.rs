@@ -41,12 +41,6 @@ pub fn holds_fixed(s: &ComputedStyle) -> bool {
         || contain.paint
 }
 
-/// Whether the borders of a box with this style may be shared with the cells around it (`border-collapse: collapse`):
-/// their styles then say which one is drawn, and so how wide it is.
-fn collapses(s: &ComputedStyle) -> bool {
-    s.table().collapse && (s.display.is_table_part() || s.display.inner() == Display::Table)
-}
-
 /// Whether a style change can move or resize anything, as opposed to only changing pixels: a box's geometry,
 /// how its children flow, or how its text shapes. A change that doesn't can skip layout.
 pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
@@ -61,9 +55,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.marker_image != b.marker_image
         || a.position != b.position
         || a.z_index != b.z_index
-        || a.overlay != b.overlay
-        || a.scrollbar_gutter != b.scrollbar_gutter
-        || a.field_sizing != b.field_sizing
         || stacks(a) != stacks(b)
         || may_fade(a) != may_fade(b)
         || (a.has_transform() != b.has_transform())
@@ -82,7 +73,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.clear != b.clear
         || a.contain != b.contain
         || a.container != b.container
-        || a.skipping != b.skipping
         || a.cq != b.cq
         || a.measured != b.measured
         || a.overflow_x != b.overflow_x
@@ -116,7 +106,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.grid_auto_flow != b.grid_auto_flow
         || a.border_width != b.border_width
         || borders(a) != borders(b)
-        || (collapses(a) && a.border_style != b.border_style)
         || a.font_family != b.font_family
         || a.font_size != b.font_size
         || a.font_weight != b.font_weight
@@ -134,22 +123,19 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.font_variant_caps != b.font_variant_caps
         || a.font_variant_position != b.font_variant_position
         || a.font_variant_east_asian != b.font_variant_east_asian
+        || a.font_variant_alternates != b.font_variant_alternates
         || a.font_variant_numeric != b.font_variant_numeric
-        || a.font_control != b.font_control
         || a.text_fit != b.text_fit
         || a.ruby != b.ruby
-        || a.table_style != b.table_style
-        || (a.visibility == Visibility::Collapse) != (b.visibility == Visibility::Collapse)
         || a.math != b.math
         || a.spacing != b.spacing
         || a.text_box != b.text_box
         || a.multicol != b.multicol
-        || a.shape != b.shape
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.image_orientation != b.image_orientation
         || a.content != b.content
         || a.quotes != b.quotes
         || a.counters != b.counters
-        || !Generated::same_inside(a.generated.as_deref(), b.generated.as_deref())
+        || a.generated != b.generated
 }

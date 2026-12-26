@@ -174,15 +174,21 @@ impl RuinView {
     /// whether it did anything.
     #[func]
     pub fn activate_element(&mut self, id: GString) -> bool {
-        // The document logs what input does, and this isn't any.
         let happened = self.element(&id, |doc, node| match doc.activate(User::FIRST, node) {
-            KeyOutcome::Activated(n) => Some((Happened::Activated(n), n, EventKind::Activated)),
-            KeyOutcome::Edited(n) => Some((Happened::Changed(n), n, EventKind::Edited)),
-            KeyOutcome::Submitted(n) => Some((Happened::Submitted(n), n, EventKind::Submitted)),
+            KeyOutcome::Activated(n) => Some(Happened::Activated(n)),
+            KeyOutcome::Edited(n) => Some(Happened::Changed(n)),
+            KeyOutcome::Submitted(n) => Some(Happened::Submitted(n)),
             _ => None,
         });
-        let Some((happened, node, kind)) = happened.flatten() else {
+        let Some(happened) = happened.flatten() else {
             return false;
+        };
+        // The document logs what input does, and this isn't any.
+        let (node, kind) = match happened {
+            Happened::Activated(n) => (n, EventKind::Activated),
+            Happened::Changed(n) => (n, EventKind::Edited),
+            Happened::Submitted(n) => (n, EventKind::Submitted),
+            Happened::Focused(n) => (n, EventKind::Focused),
         };
         let user = User::FIRST;
         self.give_page_event(Event { user, node, kind });
@@ -266,7 +272,7 @@ fn problems(doc: &Document, all: &[Diagnostic]) -> String {
 
 impl RuinView {
     /// Runs `f` on the element with this `id`; none when there's no page, or no such element.
-    pub(crate) fn element<R>(&mut self, id: &GString, f: impl FnOnce(&mut Document, NodeId) -> R) -> Option<R> {
+    fn element<R>(&mut self, id: &GString, f: impl FnOnce(&mut Document, NodeId) -> R) -> Option<R> {
         let doc = &mut self.page_mut()?.doc;
         let node = doc.element_by_id(&id.to_string())?;
         Some(f(doc, node))

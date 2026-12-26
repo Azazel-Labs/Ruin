@@ -72,7 +72,7 @@ impl Builder<'_> {
     fn fade_chain(&self, t: &TextLayout, node: NodeId, out: &mut Vec<NodeId>) {
         let spans = &t.content.spans;
         let mut at = Some(node);
-        // Spans are listed before the ones they hold, so those around a span come before it.
+        // Spans are listed after the ones they hold, so those around a span come after it.
         let k = loop {
             let Some(n) = at.filter(|&n| n != t.owner) else {
                 return;
@@ -88,8 +88,9 @@ impl Builder<'_> {
         };
         let r = &spans[k].range;
         out.extend(
-            spans[..=k]
+            spans[k..]
                 .iter()
+                .rev()
                 .filter(|s| s.range.start <= r.start && r.end <= s.range.end && self.inline_fades(s.node))
                 .map(|s| s.node),
         );

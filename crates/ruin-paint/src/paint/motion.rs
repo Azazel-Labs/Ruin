@@ -2,8 +2,7 @@
 //! resolves a transform against.
 
 use super::*;
-use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
-use crate::paint::clip::shape_path;
+use crate::paint::clip::{circle, corner_radii, ellipse, inset_box};
 use crate::style::computed::{
     BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
     holds_fixed,
@@ -133,9 +132,6 @@ pub fn motion_transform(
 fn holder_box<'l>(tree: &Tree, styles: &Styles, layout: &'l LayoutResult, node: NodeId) -> Option<&'l BoxLayout> {
     let own = layout.box_index(node).map(Item::Box);
     let position = styles.get(node).map_or(Position::Static, |s| s.position);
-    if styles.get(node).is_some_and(|s| s.overlay.is_on()) {
-        return None;
-    }
     if matches!(position, Position::Absolute | Position::Fixed) {
         let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && s.position.positioned());
         let block = tree
@@ -240,11 +236,6 @@ fn path_geometry(
                         .map(|(x, y)| [cb.x + x.resolve(cb.w, ctx), cb.y + y.resolve(cb.h, ctx)])
                         .collect();
                     p.polyline(&pts, true);
-                }
-                BasicShape::Shape { path, .. } => {
-                    let path = shape_path(path, cb, ctx).transformed(&[1.0, 0.0, 0.0, 1.0, cb.x, cb.y]);
-                    let closed = matches!(path.segs().last(), Some(vector::Seg::Close));
-                    return Some((path, closed));
                 }
                 BasicShape::Path { .. } => return None,
             }

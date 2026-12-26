@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, events</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 27.2 seconds. What a click is, whom it is told to, and how the game hears of it. */
+  body { background: #ffd978; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .cur { position: absolute; left: 0; top: 0; width: 72px; height: 94px; transform-origin: 5px 5px; animation: cur 26.8s linear .4s both; z-index: 5; }
+  @keyframes cur { 0% { translate: 1010px 560px; scale: 1; animation-timing-function: cubic-bezier(.3, 0, .2, 1) } 4.48% { translate: 660px 380px; scale: 1 } 5.04% { translate: 660px 392px; scale: .88 } 9.33% { translate: 660px 392px; scale: .88 } 10.07% { translate: 660px 380px; scale: 1 } 17.16% { translate: 660px 380px; scale: 1 } 17.72% { translate: 660px 392px; scale: .88 } 19.78% { translate: 660px 392px; scale: .88; animation-timing-function: cubic-bezier(.4, 0, .3, 1) } 22.76% { translate: 1010px 500px; scale: .88 } 23.69% { translate: 1010px 500px; scale: .88 } 24.25% { translate: 1010px 490px; scale: 1 } 100% { translate: 1010px 490px; scale: 1 } }
+  .huge { position: absolute; left: 565px; top: 356px; width: 150px; height: 104px; scale: 2.2; transform-origin: 50% 100%; }
+  .huge > div { position: absolute; left: 0; top: 0; width: 150px; height: 104px; transform-origin: 50% 100%; animation: sq 27.2s linear both; }
+  @keyframes sq { 0%, 6.43% { transform: scale(1, 1) } 6.8%, 10.85% { transform: scale(1.09, .78) } 11.4% { transform: scale(.95, 1.1) } 12.13%, 18.93% { transform: scale(1, 1) } 19.3%, 22.43% { transform: scale(1.09, .78) } 23.35%, 100% { transform: scale(1, 1) } }
+  .stampd { position: absolute; padding: 8px 24px 12px; border: 5px solid var(--ink); border-radius: 16px; font-size: 46px; font-weight: 900; letter-spacing: -.03em; rotate: -6deg; animation: pin .45s var(--boing) var(--at) both, gone .2s linear var(--end) forwards; transform-origin: 50% 50%; }
+
+  .env { position: absolute; width: 84px; height: 60px; z-index: 6; }
+  .env svg { position: absolute; left: 0; top: 0; width: 84px; height: 60px; }
+  .from { animation: from 1.5s cubic-bezier(.4, 0, .3, 1) var(--at) both; }
+  @keyframes from { 0% { opacity: 0; translate: 0 0; scale: .3; } 20% { opacity: 1; translate: 0 0; scale: 1; } 85% { opacity: 1; translate: var(--dx) var(--dy); scale: 1; } 100% { opacity: 0; translate: var(--dx) var(--dy); scale: .4; } }
+  .lbl { position: absolute; left: 902px; top: 318px; padding: 14px 30px 18px; border: 5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); font-size: 50px; font-weight: 900; letter-spacing: -.03em; }
+  .tick { animation: bump .35s ease-out var(--at); }
+  .bump { animation: bump .4s ease-out 9.8s, bump .4s ease-out 10.7s, bump .4s ease-out 11.6s; }
+  @keyframes bump { 40% { transform: scale(1.12); } }
+
+  /* The family: the page, its menu, and the menu's buttons. */
+  .kin { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+  .kin path { fill: none; stroke: var(--ink); stroke-width: 6px; stroke-linecap: round; stroke-linejoin: round; }
+  .box2 { position: absolute; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 18px; background: var(--paper); font-size: 27px; font-weight: 900; }
+  .box2 b { position: absolute; left: 82px; top: 14px; }
+  .climb { left: 752px; top: 448px; animation: climb 7.8s linear 13.6s both; }
+  @keyframes climb { 0%, 6.41% { translate: 0 0; scale: 0 } 11.54% { translate: 0 0; scale: 1 } 24.36% { translate: 0 0; scale: 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 32.05%, 43.59% { translate: 0 -174px; scale: 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 51.28%, 100% { translate: 0 -320px; scale: 1 } }
+
+  .ord { position: absolute; width: 46px; height: 46px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 50%; background: var(--tomato); color: var(--paper); text-align: center; font-size: 25px; line-height: 36px; font-style: normal; font-weight: 900; z-index: 7; }
+  .ear { position: absolute; width: 60px; height: 70px; z-index: 6; }
+  .ear path { fill: #ffb39e; stroke: var(--ink); stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; } .ear .in { fill: none; }
+
+  /* The list, and the game that comes to read it. */
+  .board { position: absolute; left: 500px; top: 96px; width: 480px; height: 400px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 20px; background: #c98a1b; }
+  .board::before { content: ""; position: absolute; left: 18px; top: 34px; width: 434px; height: 338px; border-radius: 8px; background: var(--paper); }
+  .board::after { content: ""; position: absolute; left: 170px; top: -22px; width: 130px; height: 48px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 12px; background: #cfc5b2; }
+  .row { position: absolute; left: 540px; width: 400px; height: 76px; border-bottom: 3px solid #d9d2c4; font-size: 30px; font-weight: 800; line-height: 76px; animation: slip-in .4s var(--out) var(--at) both, tone .3s linear var(--end) forwards; }
+  @keyframes slip-in { from { translate: -520px 0; opacity: 0; } }
+  @keyframes tone { to { opacity: .35; } }
+  .row b { position: absolute; right: 8px; top: 0; font-weight: 900; color: var(--tomato); }
+  .strike { position: absolute; left: 0; top: 40px; width: 400px; height: 5px; border-radius: 3px; background: var(--ink); transform-origin: 0 50%; animation: strike .35s var(--out) var(--end) both; }
+  @keyframes strike { from { transform: scaleX(0); } }
+  .reader { position: absolute; left: 0; top: 0; width: 172px; height: 132px; animation: reader 1.4s cubic-bezier(.2, .6, .4, 1) 23s both; }
+  @keyframes reader { from { translate: 1340px 440px; } to { translate: 1030px 440px; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 7.8s"><div class="huge"><div><div class="b play" style="--lx: 3px; --ly: 2px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div></div>
+      <span class="word pop gone" style="left: 270px; top: 300px; font-size: 32px; --at: 1.8s; --end: 4.5s">down…</span><span class="word pop gone" style="left: 270px; top: 380px; font-size: 32px; --at: 3s; --end: 4.5s">…and up</span>
+      <span class="stampd" style="left: 850px; top: 210px; background: var(--mint); --at: 3.15s; --end: 4.5s">a click!</span>
+      <span class="word pop" style="left: 270px; top: 300px; font-size: 32px; --at: 5.2s">down…</span><span class="word pop" style="left: 1010px; top: 420px; font-size: 32px; --at: 6.9s">…up here</span>
+      <span class="stampd" style="left: 800px; top: 210px; background: var(--paper); --at: 7s; --end: 60s">not a click</span>
+      <svg class="cur" viewBox="0 0 46 60"><path d="M4 3 L4 47 L15 37 L22 55 L31 51 L24 34 L39 33 Z" fill="#fff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></svg></div>
+    <div class="act" style="--in: 7.8s; --end: 13.5s">
+      <svg style="position: absolute; left: 150px; top: 172px; width: 78px; height: 100px" viewBox="0 0 104 134"><rect x="3" y="3" width="98" height="128" rx="49" fill="#fffaf2" stroke="#141414" stroke-width="5"/><path d="M3 52 H101 M52 3 V52" stroke="#141414" stroke-width="5"/><rect x="45" y="16" width="14" height="24" rx="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/></svg>
+      <svg style="position: absolute; left: 140px; top: 306px; width: 100px; height: 100px" viewBox="0 0 116 116"><rect x="3" y="3" width="110" height="110" rx="18" fill="#cfc5b2" stroke="#141414" stroke-width="5"/><rect x="14" y="8" width="88" height="86" rx="12" fill="#fffaf2" stroke="#141414" stroke-width="4"/><path d="M74 34 V52 H40 M52 40 L40 52 L52 64" fill="none" stroke="#141414" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="gm " style="left: 104px; top: 446px; --gc: #1fc58e; --lx: 5px"><svg class="pad" viewBox="0 0 172 116"><path d="M44 8 H128 C152 8 160 34 166 74 C170 104 148 116 132 98 L118 82 H54 L40 98 C24 116 2 104 6 74 C12 34 20 8 44 8 Z"/><path style="fill: #fff; stroke-width: 3px" d="M28 44 H36 V36 H46 V44 H54 V54 H46 V62 H36 V54 H28 Z"/><circle cx="131" cy="36" r="7" fill="#ffc531" stroke="#141414" stroke-width="3"/><circle cx="145" cy="50" r="7" fill="#1fc58e" stroke="#141414" stroke-width="3"/><circle cx="117" cy="50" r="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/><circle cx="131" cy="64" r="7" fill="#fff" stroke="#141414" stroke-width="3"/></svg><i class="e" style="left: 58px; top: 20px"></i><i class="e" style="left: 86px; top: 20px"></i></div>
+      <div class="bump" style="position: absolute; left: 480px; top: 200px; width: 290px; height: 230px; transform-origin: 50% 100%"><div style="position: absolute; left: 60px; top: 116px; scale: 1.8; transform-origin: 50% 100%"><div class="b play" style="--lx: 5px"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div></div>
+      <div class="env from" style="left: 262px; top: 192px; --at: 8.6s; --dx: 250px; --dy: 130px"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><div class="env from" style="left: 262px; top: 326px; --at: 9.5s; --dx: 250px; --dy: 0px"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div><div class="env from" style="left: 290px; top: 470px; --at: 10.4s; --dx: 220px; --dy: -130px"><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div>
+      <div class="lbl pop" style="--at: 11.4s">activated</div><svg class="pop" style="--at: 11.2s; position: absolute; left: 828px; top: 340px; width: 60px; height: 44px" viewBox="0 0 60 44"><path d="M5 22 H52 M36 7 L53 22 L36 37" fill="none" stroke="#141414" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="act" style="--in: 13.5s; --end: 21.4s"><svg class="kin" viewBox="0 0 1280 720"><path d="M640 200 V262 M640 340 V400 M360 420 V400 H920 V420 M640 400 V420"/></svg>
+      <div class="box2" style="left: 510px; top: 108px; width: 260px; height: 92px; border-radius: 6px 34px 6px 6px"><i class="e" style="left: 16px; top: 28px"></i><i class="e" style="left: 46px; top: 28px"></i><b style="top: 26px; left: 92px">the page</b></div>
+      <div class="box2" style="left: 510px; top: 254px; width: 260px; height: 88px; background: #bcd0ff"><i class="e" style="left: 16px; top: 26px; --blink: -1s"></i><i class="e" style="left: 46px; top: 26px; --blink: -1s"></i><b style="top: 24px; left: 92px">the menu</b></div>
+      <div class="b settings" style="left: 285px; top: 420px; --blink: -2s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div><div class="b quit" style="left: 845px; top: 420px; --blink: -.6s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div><div class="b play" style="left: 565px; top: 420px; --blink: 0s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div><div class="env climb" style=""><svg viewBox="0 0 84 60"><path d="M4 4 H80 V56 H4 Z" fill="#fffaf2" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><path d="M4 4 L42 34 L80 4" fill="none" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="42" cy="36" r="9" fill="#ff4f2b" stroke="#141414" stroke-width="4"/></svg></div>
+      <i class="ord pop" style="left: 540px; top: 494px; --at: 14.4s">1</i><i class="ord pop" style="left: 488px; top: 232px; --at: 16.2s">2</i><i class="ord pop" style="left: 488px; top: 86px; --at: 17.7s">3</i>
+      <div class="ear pop" style="left: 866px; top: 254px; --at: 18.9s"><svg viewBox="0 0 60 70"><path d="M16 44 C4 30 8 5 32 5 C52 5 58 24 48 38 C42 46 42 52 38 60 C33 68 20 66 20 56"/><path class="in" d="M20 28 C20 16 40 14 42 26 C42 34 32 34 32 44"/></svg></div><div class="ear pop" style="left: 866px; top: 112px; --at: 19.3s"><svg viewBox="0 0 60 70"><path d="M16 44 C4 30 8 5 32 5 C52 5 58 24 48 38 C42 46 42 52 38 60 C33 68 20 66 20 56"/><path class="in" d="M20 28 C20 16 40 14 42 26 C42 34 32 34 32 44"/></svg></div><span class="word pop" style="left: 944px; top: 232px; --at: 19.7s">I heard that</span></div>
+    <div class="act" style="--in: 21.4s; --end: 60s"><div class="board"></div>
+      <div class="row" style="top: 150px; --at: 21.70s; --end: 24.70s">Play<b>activated</b></div><i class="strike" style="left: 540px; top: 190px; --end: 24.70s"></i><div class="row" style="top: 238px; --at: 22.15s; --end: 25.20s">Volume<b>edited</b></div><i class="strike" style="left: 540px; top: 278px; --end: 25.20s"></i><div class="row" style="top: 326px; --at: 22.60s; --end: 25.70s">Name<b>submitted</b></div><i class="strike" style="left: 540px; top: 366px; --end: 25.70s"></i>
+      <div class="pg " style="left: 330px; top: 400px; --lx: 5px; --ly: -2px"><i class="g" style="left: 36px"></i><i class="g" style="left: 74px"></i><svg class="paper" viewBox="0 0 116 136"><path d="M3 3 H82 L113 34 V133 H3 Z"/><path class="fold" d="M82 3 V34 H113 Z"/><path class="l" d="M20 62 H96"/><path class="l hot" d="M20 82 H84"/><path class="l" d="M20 102 H92"/></svg><i class="e" style="left: 22px; top: 18px"></i><i class="e" style="left: 54px; top: 18px"></i></div>
+      <div class="reader"><div class="gm " style="--lx: -5px; --ly: -4px"><i class="g" style="left: 62px"></i><i class="g" style="left: 104px"></i><svg class="pad" viewBox="0 0 172 116"><path d="M44 8 H128 C152 8 160 34 166 74 C170 104 148 116 132 98 L118 82 H54 L40 98 C24 116 2 104 6 74 C12 34 20 8 44 8 Z"/><path style="fill: #fff; stroke-width: 3px" d="M28 44 H36 V36 H46 V44 H54 V54 H46 V62 H36 V54 H28 Z"/><circle cx="131" cy="36" r="7" fill="#ffc531" stroke="#141414" stroke-width="3"/><circle cx="145" cy="50" r="7" fill="#1fc58e" stroke="#141414" stroke-width="3"/><circle cx="117" cy="50" r="7" fill="#ff4f2b" stroke="#141414" stroke-width="3"/><circle cx="131" cy="64" r="7" fill="#fff" stroke="#141414" stroke-width="3"/></svg><i class="e" style="left: 58px; top: 20px"></i><i class="e" style="left: 86px; top: 20px"></i></div><span class="word" style="left: 20px; top: -62px; animation: pop-in .35s var(--boing) 24.5s both">thank you!</span></div></div>
+    <div class="note" style="--at: 1s"><b><i>Events</i></b><p>what happened, and to whom</p></div>
+    <div class="say" style="--at: .7s; --for: 3.5s"><span>Down on Play, and up on Play: that is a click.</span></div>
+    <div class="say" style="--at: 4.6s; --for: 3s"><span>Slide off before letting go, and it is not.</span></div>
+    <div class="say" style="--at: 8.1s; --for: 5.1s"><span>By mouse, by key, or by gamepad, the news is the same: activated.</span></div>
+    <div class="say" style="--at: 13.8s; --for: 4.6s"><span>The button is told first, then its parent, and on up the family.</span></div>
+    <div class="say" style="--at: 18.8s; --for: 2.4s"><span>Anyone on the way can be listening.</span></div>
+    <div class="say" style="--at: 21.6s; --for: 4.8s"><span>And it waits on a list, until the game is ready to read it.</span></div>
+    <div class="wipe open" style="background: #ffd978"></div>
+    <div class="wipe shut" style="background: #ffd3c4; --at: 26.85s"></div>
+  </div>
+</body>
+</html>

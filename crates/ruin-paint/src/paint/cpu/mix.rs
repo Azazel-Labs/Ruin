@@ -23,21 +23,10 @@ pub fn mixed(mode: BlendMode, b: [f32; 4], s: [f32; 4]) -> [f32; 4] {
         false => [0.0; 3],
     };
     let (cb, cs) = (unmul(b), unmul(s));
-    if mode == BlendMode::PlusLighter {
-        return added(b, s);
-    }
     let m = blended(mode, cb, cs);
     let ab = b[3].clamp(0.0, 1.0);
     let at = |i: usize| ((1.0 - ab) * cs[i] + ab * m[i]) * s[3];
     [at(0), at(1), at(2), s[3]]
-}
-
-/// The pixel that composited over `b` leaves `b + s`, each channel at most 1 (`plus-lighter`).
-fn added(b: [f32; 4], s: [f32; 4]) -> [f32; 4] {
-    let left = 1.0 - b[3];
-    let a = if s[3] < left { s[3] / left } else { 1.0 };
-    let at = |i: usize| (s[i] + b[i]).min(1.0) - (1.0 - a) * b[i];
-    [at(0), at(1), at(2), a]
 }
 
 /// `c` rounded to 8 bits a channel.
@@ -92,8 +81,6 @@ pub fn blended(mode: BlendMode, cb: [f32; 3], cs: [f32; 3]) -> [f32; 3] {
         BlendMode::Saturation => set_lum(set_sat(cb, sat(cs)), lum(cb)),
         BlendMode::Color => set_lum(cs, lum(cb)),
         BlendMode::Luminosity => set_lum(cb, lum(cs)),
-        // Where both are opaque. [`mixed`] adds their alphas too.
-        BlendMode::PlusLighter => each(|b, s| (b + s).min(1.0)),
     }
 }
 
@@ -188,28 +175,6 @@ mod tests {
         assert!(close(blended(BlendMode::Saturation, red, gray), set_lum([0.0; 3], 0.3)));
         let h = blended(BlendMode::Hue, [0.2, 0.6, 0.2], [0.0, 0.0, 1.0]);
         assert!((lum(h) - lum([0.2, 0.6, 0.2])).abs() < 1e-5 && h[2] > h[0] && (h[0] - h[1]).abs() < 1e-5);
-    }
-
-    #[test]
-    fn plus_lighter_adds_premultiplied_colors_and_alphas() {
-        let over = |b: [f32; 4], s: [f32; 4]| -> [f32; 4] {
-            let m = mixed(BlendMode::PlusLighter, b, s);
-            [0, 1, 2, 3].map(|i| m[i] + (1.0 - m[3]) * b[i])
-        };
-        let pairs: [([f32; 4], [f32; 4]); 4] = [
-            ([0.2, 0.0, 0.4, 0.4], [0.0, 0.2, 0.4, 0.6]),
-            ([0.2, 0.0, 0.2, 0.2], [0.0, 0.2, 0.2, 0.2]),
-            ([0.8, 0.4, 0.0, 1.0], [0.4, 0.4, 0.0, 0.4]),
-            ([1.0, 1.0, 1.0, 1.0], [0.4, 0.2, 0.0, 1.0]),
-        ];
-        for (b, s) in pairs {
-            let sum: [f32; 4] = std::array::from_fn(|i| (b[i] + s[i]).min(1.0));
-            let got = over(b, s);
-            assert!(
-                got.iter().zip(sum).all(|(a, b)| (a - b).abs() < 1e-5),
-                "{got:?} for {sum:?}"
-            );
-        }
     }
 
     #[test]

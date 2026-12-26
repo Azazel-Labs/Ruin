@@ -164,7 +164,6 @@ fn picks_land_where_the_pane_is_scrolled_to() {
         &Message::Scroll {
             x: 0.0,
             y: low.1 - 150.0,
-            shifted: 0.0,
         },
         0.0,
     );

@@ -1,7 +1,6 @@
 //! What a page draws from outside its markup: the clock, scroll offsets, offsets set from code, and the tracks that animate commands.
 
 use super::*;
-use crate::style::transition::AnimatedValue;
 
 /// How far a host moves a box, as CSS's `translate` property with lengths and percentages: pixels, plus shares of
 /// the box's own width and height. Painted alone, with nothing restyled or laid out (see
@@ -96,7 +95,7 @@ pub struct Media {
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
     pub tracks: Vec<Track>,
-    /// The highlighted text, in order of text and then from the lowest to the topmost. Kept up to date with the layout by whoever
+    /// The selected text, drawn under its glyphs, in order of text. Kept up to date with the layout by whoever
     /// keeps the selection.
     pub highlights: Vec<Highlight>,
     /// The effects elements can name with `effect`, registered by the host.
@@ -110,8 +109,6 @@ pub struct Media {
     /// at most for each. They aren't drawn by the renderers: their values restyle their elements each update, so
     /// what reads them with `var()` follows.
     pub properties: Vec<crate::style::property::Track>,
-    /// The running view transition, if there's one.
-    pub view_transition: Option<Arc<ViewTransition>>,
 }
 
 /// A host value that takes precedence over an effect's CSS input and its transition.
@@ -132,15 +129,15 @@ pub struct ParamRamp {
     pub ramp: crate::fx::effect::Ramp,
 }
 
-/// Text highlighted on the page (selected, found, misspelled): bytes of one of the layout's texts, and how
-/// they're drawn over how the text is. Where highlights overlap, the later is on top.
+/// Text selected on the page: bytes of one of the layout's texts, drawn under in a color. Only the glyphs of
+/// elements whose `user-select` is `text` are covered.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Highlight {
     /// The text, an index into the layout's texts.
     pub text: u32,
-    /// The bytes highlighted.
+    /// The bytes selected.
     pub range: Range<u32>,
-    pub style: HighlightStyle,
+    pub color: Color,
 }
 
 /// An image, or the region of one that an address's `#xywh=` fragment names: a sprite on a sheet. Drawn, it's as
@@ -331,50 +328,21 @@ impl Media {
         self.scroll.get(&node).copied().unwrap_or_default()
     }
 
-    /// How far a box `w` by `h` is moved, in pixels, if it is: by the host, with its anchor, and on its way to where
-    /// it's laid out ([`Media::place`]).
+    /// How far the host moved a box `w` by `h`, in pixels, if it did.
     #[inline]
     pub fn translate(&self, node: NodeId, w: f32, h: f32) -> Option<(f32, f32)> {
         let host = self.translate.get(&node).map(|t| t.resolve(w, h));
-        let follow = self.follow.get(&node).copied();
-        let place = self.place(node).map(|[x, y, ..]| (x, y));
-        [host, follow, place]
-            .into_iter()
-            .flatten()
-            .reduce(|(x, y), (dx, dy)| (x + dx, y + dy))
+        match (host, self.follow.get(&node)) {
+            (host, None) => host,
+            (None, Some(&f)) => Some(f),
+            (Some((x, y)), Some(&(fx, fy))) => Some((x + fx, y + fy)),
+        }
     }
 
-    /// Whether the host moves a box, or it follows its anchor, or is on its way to where it's laid out.
+    /// Whether the host moves a box, or it follows its anchor.
     #[inline]
     pub fn translated(&self, node: NodeId) -> bool {
-        self.translate.contains_key(&node)
-            || (!self.follow.is_empty() && self.follow.contains_key(&node))
-            || self.track(node, Animatable::Place).is_some()
-    }
-
-    /// How far from where it's laid out a box with a running transition of `layout` is drawn, across and down, and how
-    /// much wider and taller than it's laid out.
-    #[inline]
-    pub fn place(&self, node: NodeId) -> Option<[f32; 4]> {
-        match self.tracks[self.track(node, Animatable::Place)?].at(self.time) {
-            AnimatedValue::Place(p) => Some(p),
-            _ => None,
-        }
-    }
-
-    /// The border box of `b` as big as it's drawn: on its way to the size it's laid out at ([`Media::place`]), the
-    /// size it has now, at the least its borders. What it holds is as it's laid out.
-    #[inline]
-    pub fn drawn_size(&self, b: &BoxLayout) -> Rect {
-        match self.place(b.node) {
-            Some([_, _, w, h]) => Rect::new(
-                b.rect.x,
-                b.rect.y,
-                (b.rect.w + w).max(b.border[1] + b.border[3]),
-                (b.rect.h + h).max(b.border[0] + b.border[2]),
-            ),
-            None => b.rect,
-        }
+        self.translate.contains_key(&node) || (!self.follow.is_empty() && self.follow.contains_key(&node))
     }
 
     /// Whether `position-visibility` hides a box.
@@ -516,20 +484,12 @@ pub(crate) fn attach_tracks(
         if t.property.discrete()
             || matches!(
                 t.property,
-                Animatable::Place
-                    | Animatable::Color
-                    | Animatable::TextFillColor
-                    | Animatable::TextStrokeColor
-                    | Animatable::TextShadow
+                Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor | Animatable::TextShadow
             )
         {
             continue;
         }
         let Some(style) = styles.get(t.node) else { continue };
-        // Drawn at its value now, and again as the clock moves.
-        if samples_corners(style, media, t.node, t.property) {
-            continue;
-        }
         let bc = layout
             .box_index(t.node)
             .and_then(|i| index.boxes.get(i))
@@ -720,12 +680,6 @@ pub(crate) fn attach_tracks(
         // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
         // Visit the animated node's ranges only; other animations must not scan the entire display list.
         let mut shadow_tracks = Vec::new();
-        let cells_apart = layout.box_index(t.node).is_some_and(|i| {
-            matches!(
-                layout.table_mark(i),
-                Some(crate::layout::TableMark::Part { cells: Some(_) })
-            )
-        });
         for r in ranges {
             for c in r {
                 match (&cmds[c], t.property) {
@@ -751,10 +705,7 @@ pub(crate) fn attach_tracks(
                         Animatable::BackgroundColor,
                     ) if *color == style.background_color.resolve(style.color) => {
                         tie(&mut now, c, k);
-                        // Behind each of a table row's cells, one after another.
-                        if !cells_apart {
-                            break;
-                        }
+                        break;
                     }
                     (Cmd::Border { .. }, p) if p.border_side().is_some() && plain_border(style) => tie(&mut now, c, k),
                     _ => {}

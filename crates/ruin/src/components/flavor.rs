@@ -3,13 +3,12 @@
 
 use crate::document::Document;
 
-use crate::components::{THEME_NAME, THEME_SHEET};
-use crate::style::CompiledSheet;
+use crate::components::{THEME, THEME_NAME};
 
-/// The name [`set_flavor`] adds a flavor's style sheet under, after [`THEME`](crate::components::THEME).
+/// The name [`set_flavor`] adds a flavor's style sheet under, after [`THEME`].
 pub const FLAVOR_NAME: &str = "ruin-flavor";
 
-/// A look for the components: a style sheet over [`THEME`](crate::components::THEME), set with [`set_flavor`].
+/// A look for the components: a style sheet over [`THEME`], set with [`set_flavor`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Flavor {
     /// The theme as it is: dark, rounded, with quick hover transitions. For overlays and demos.
@@ -58,20 +57,15 @@ impl Flavor {
         Flavor::ALL.into_iter().find(|f| f.name() == name)
     }
 
-    /// Its style sheet: empty for [`Flavor::Base`], whose tokens are [`THEME`](crate::components::THEME)'s own.
+    /// Its style sheet: empty for [`Flavor::Base`], whose tokens are [`THEME`]'s own.
     pub fn css(self) -> &'static str {
-        self.sheet().text()
-    }
-
-    /// [`Flavor::css`] as it was parsed when Ruin was compiled.
-    fn sheet(self) -> &'static CompiledSheet {
         match self {
-            Flavor::Base => crate::css!(""),
-            Flavor::Editor => crate::include_css!("flavors/editor.css"),
-            Flavor::EditorLight => crate::include_css!("flavors/editor-light.css"),
-            Flavor::App => crate::include_css!("flavors/app.css"),
-            Flavor::AppDark => crate::include_css!("flavors/app-dark.css"),
-            Flavor::Hud => crate::include_css!("flavors/hud.css"),
+            Flavor::Base => "",
+            Flavor::Editor => include_str!("flavors/editor.css"),
+            Flavor::EditorLight => include_str!("flavors/editor-light.css"),
+            Flavor::App => include_str!("flavors/app.css"),
+            Flavor::AppDark => include_str!("flavors/app-dark.css"),
+            Flavor::Hud => include_str!("flavors/hud.css"),
         }
     }
 
@@ -82,11 +76,10 @@ impl Flavor {
 }
 
 /// Gives the page's components `flavor`'s look: its style sheet, under [`FLAVOR_NAME`], replacing the last
-/// flavor's. [`THEME`](crate::components::THEME) is added first if the page doesn't have it yet, so the flavor comes
-/// after it and wins.
+/// flavor's. [`THEME`] is added first if the page doesn't have it yet, so the flavor comes after it and wins.
 pub fn set_flavor(doc: &mut Document, flavor: Flavor) {
     if !doc.has_stylesheet(THEME_NAME) {
-        doc.set_stylesheet(THEME_NAME, THEME_SHEET);
+        doc.set_stylesheet(THEME_NAME, THEME);
     }
-    doc.set_stylesheet(FLAVOR_NAME, flavor.sheet());
+    doc.set_stylesheet(FLAVOR_NAME, flavor.css());
 }

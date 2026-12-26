@@ -478,7 +478,6 @@ fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
         widths: [1.0; 4],
         colors: [Rgba8::pack(Color::BLACK); 4],
         dash: [Dash::Solid; 4],
-        light: None,
     };
     fn rect(next: &mut impl FnMut(u32) -> u32, w: u32, h: u32) -> Region {
         let (x0, y0) = (next(380) as usize, next(380) as usize);

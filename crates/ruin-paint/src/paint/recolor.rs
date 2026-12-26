@@ -33,14 +33,7 @@ impl Builder<'_> {
             || !style.backdrop_filter.is_empty()
             || !style.filter.is_empty()
             || style.effect.is_some()
-            || style.corner_shape.is_some()
-            || Animatable::CORNER_SHAPES
-                .iter()
-                .any(|&p| self.media.track(b.node, p).is_some())
-            || self.table_mark(b.node).is_some()
             || !matches!(style.mask, MaskValue::None)
-            || self.media.track(b.node, Animatable::MaskImage).is_some()
-            || self.media.track(b.node, Animatable::BorderImageSource).is_some()
             || bc.transform().is_some()
             || self.media.translated(b.node)
             || self.track(b.node, Animatable::Transform).is_some()
@@ -119,9 +112,6 @@ fn take_rings<'a>(
 ) -> bool {
     for (_, colors) in rings.into_iter().flatten() {
         match cmds.next() {
-            // One brighter than white has them beside these, which are patched whole.
-            Some((_, Cmd::Border { light: Some(_), .. })) => return false,
-            Some((_, Cmd::Border { .. })) if colors.iter().any(|c| c.is_past_white()) => return false,
             Some((k, Cmd::Border { .. })) => out.push((start + k, DecorColor::Border(Rgba8::pack4(colors)))),
             _ => return false,
         }

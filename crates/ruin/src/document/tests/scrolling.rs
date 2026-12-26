@@ -61,10 +61,10 @@ fn scrolling_rewrites_one_transform() {
         d.scroll_by(list, (0.0, -21.0));
     });
     assert!(matches!(d, Damage::Paint(_)), "{d:?}");
-    // A row that grows above the view keeps what's in view where it was: the list is scrolled as much further.
+    // A row that grows keeps the list where it was scrolled.
     let r3 = row(&doc, 3).unwrap();
     step(&mut doc, |d| _ = d.set_class(r3, "tall", true));
-    assert_eq!(doc.scroll_offset(list), (0.0, 949.0));
+    assert_eq!(doc.scroll_offset(list), (0.0, 929.0));
     assert!(doc.scroll_by(list, (0.0, 10_000.0)));
     step(&mut doc, |_| {});
     assert_eq!(doc.scroll_offset(list), (0.0, 970.0));
@@ -826,46 +826,5 @@ fn classic_scrollbars_keep_room_for_their_bars() {
         doc.set_scrollbar_width(15.0);
         let r = size(&mut doc);
         assert_eq!((r.w, r.h), (50.0, 50.0), "{style}");
-    }
-}
-
-/// `scrollbar-gutter: stable` keeps the scrollbar's room whether or not the box scrolls, and `both-edges` as much on
-/// the other side; not where scrollbars lie over the content, nor in a box that has none.
-#[test]
-fn a_gutter_keeps_room_for_a_scrollbar() {
-    let html = |css: &str| {
-        format!(
-            "<style>body {{ margin: 0 }} #a {{ width: 100px; height: 50px; {css} }}</style><body><div id=\"a\"><p id=\"in\">x</p></div></body>"
-        )
-    };
-    let cases = [
-        ("overflow: auto", (0.0, 100.0)),
-        ("overflow: auto; scrollbar-gutter: stable", (0.0, 85.0)),
-        ("overflow: hidden; scrollbar-gutter: stable", (0.0, 85.0)),
-        ("overflow: auto; scrollbar-gutter: stable both-edges", (15.0, 70.0)),
-        (
-            "overflow: auto; scrollbar-gutter: stable both-edges; padding: 0 5px",
-            (20.0, 70.0),
-        ),
-        ("overflow: auto; scrollbar-gutter: stable; direction: rtl", (15.0, 85.0)),
-        (
-            "overflow: auto; scrollbar-gutter: stable; scrollbar-width: none",
-            (0.0, 100.0),
-        ),
-        ("scrollbar-gutter: stable", (0.0, 100.0)),
-        ("overflow: clip; scrollbar-gutter: stable", (0.0, 100.0)),
-    ];
-    for (css, want) in cases {
-        let mut doc = Document::from_html("gutter.html", &html(css));
-        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
-        let inside = |doc: &mut Document| {
-            doc.update(viewport());
-            let r = doc.element_rect(doc.element_by_id("in").unwrap()).unwrap();
-            (r.x, r.w)
-        };
-        let overlaid = inside(&mut doc);
-        assert_eq!(overlaid.1, 100.0, "{css}: scrollbars over the content");
-        doc.set_scrollbar_width(15.0);
-        assert_eq!(inside(&mut doc), want, "{css}");
     }
 }

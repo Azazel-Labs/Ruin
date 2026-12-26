@@ -84,8 +84,6 @@ pub(crate) enum Input {
     Unfocus,
     /// The system's light or dark setting, as the window opened or since it changed.
     Scheme(ColorScheme),
-    /// The window opened with the CPU drawing it, which clips at white.
-    Clipped,
     /// How far in from each edge of the window the system's bars and cutouts reach, in device pixels.
     SafeArea(EdgeInsets),
     /// The text size the user asks the system for, over its usual size.

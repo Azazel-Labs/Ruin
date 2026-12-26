@@ -3,8 +3,6 @@
 use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
-use crate::style::transition::{AnimatedFont, FontAxes};
-use calls::Around;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
@@ -20,16 +18,6 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     // inherited set needs it (a missing initial value, one that doesn't inherit), and running transitions and
     // animations of them sampled in.
     let registry = work.registry;
-    let environment = work.environment;
-    let around = Around {
-        parent,
-        registry,
-        functions: work.functions,
-        environment,
-        against: Against::of(style, environment),
-        root,
-        viewport,
-    };
     let samples = work.samples.take();
     let declares = matched().any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)));
     let fix = !registry.is_empty() && {
@@ -103,7 +91,6 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 _ => {}
             }
         }
-        calls::customs(custom, declarations, around, &matched, work.ctx);
         if !registry.is_empty() {
             registered::fix(custom, parent, registry, declarations, &matched, work.ctx, &mut late);
         }
@@ -114,6 +101,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         custom.clear();
     }
     let ctx = &mut *work.ctx;
+    let environment = work.environment;
     // The element's color scheme next: `light-dark()` in everything else chooses by it.
     if matched().any(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
         let resolved = &mut *work.resolved;
@@ -125,9 +113,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         };
         for (src, d, _, scope) in matched().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
             let decls = match &d.decl {
-                Decl::Pending { name, value } => {
-                    resolve_var(name, value, style, Around { against, ..around }, src, d, ctx)
-                }
+                Decl::Pending { name, value } => resolve_var(name, value, style, against, src, d, ctx),
                 other => vec![other.clone()],
             };
             resolved.extend(decls.into_iter().map(|decl| ScopedDecl {
@@ -170,16 +156,12 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
                 let reads_environment = ctx.reads_environment;
                 ctx.reads_environment = false;
-                (ctx.siblings.asked, ctx.own, ctx.called, ctx.media) = (false, false, false, false);
-                let decls = resolve_var(name, value, style, Around { against, ..around }, src, d, ctx);
-                if ctx.media && !kept {
-                    ctx.asks_inline();
-                }
+                ctx.siblings.asked = false;
+                let decls = resolve_var(name, value, style, against, src, d, ctx);
                 let reads = ctx.reads_environment;
                 ctx.reads_environment |= reads_environment;
                 // What's of the element's place among its siblings is the element's alone.
-                let kept = kept && !ctx.siblings.asked && !ctx.own;
-                *work.called |= kept && ctx.called;
+                let kept = kept && !ctx.siblings.asked;
                 resolved.extend(decls.iter().cloned().map(|decl| ScopedDecl {
                     #[cfg(feature = "inspect")]
                     trace: work.trace.as_mut().map(|t| t.record(d, &decl, scope)),
@@ -252,24 +234,18 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     for d in resolved.iter().filter(|d| props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
     }
-    // A running transition or animation of the font's size, or of what else chooses the font, puts its value of the
-    // time in place of the element's own, before anything measured in `em` is resolved; an animation doesn't override
-    // `!important`.
-    if let Some(samples) = samples {
-        let own = samples.iter().any(|s| AnimatedFont::named(&s.name).is_some());
-        let own = own.then(|| (style.font_size, FontAxes::of(style)));
-        for s in samples.iter() {
-            if let Some(f) = AnimatedFont::named(&s.name)
-                && (s.transition || !resolved.iter().any(|d| d.important && f.is_set_by(&d.decl)))
-            {
-                f.put(&s.value, style);
-            }
-        }
-        if let Some((size, axes)) = own {
-            let size = Some(size).filter(|&own| own != style.font_size);
-            let axes = (axes != FontAxes::of(style)).then(|| Arc::new(axes));
-            style.set_own(|o| (o.font_size, o.font_axes) = (size, axes));
-        }
+    // A running transition or animation of the font size puts its size of the time in place of the element's
+    // own, before anything measured in `em` is resolved; an animation doesn't override `!important`.
+    if let Some(s) = samples.and_then(|s| s.iter().find(|s| &*s.name == "font-size"))
+        && (s.transition
+            || !resolved
+                .iter()
+                .any(|d| d.important && matches!(d.decl, Decl::FontSize(_) | Decl::Wide("font-size", _))))
+        && let Some(px) = s.value.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
+        && px.is_finite()
+    {
+        style.font_size_base = Some(style.font_size).filter(|&own| own != px.max(0.0));
+        style.font_size = px.max(0.0);
     }
     if environment.screen.grid {
         // All text is in cells here, half an em wide: what `ch` is with no font measured.
@@ -278,10 +254,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         && (style.measured.is_none()
             || style.font_weight != parent.font_weight
             || style.font_style != parent.font_style
-            || style.font_family != parent.font_family
-            // A font may be drawn for its size, and at another.
-            || style.font_size != parent.font_size
-            || style.font_control != parent.font_control)
+            || style.font_family != parent.font_family)
     {
         let units = measure(style);
         if style.measured.as_deref() != Some(&units) {
@@ -296,9 +269,6 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     }
     style.animation_origin = (style.animations.is_some() && !animation_origin.is_empty())
         .then(|| animation_origin.into_iter().map(|d| d.decl).collect());
-    if let Some(samples) = samples {
-        style.sample_shown(samples);
-    }
     // Registered values in relative lengths are the element's: its children inherit them in pixels.
     registered::finish(style, parent, late, root, viewport, &matched, work);
 }
@@ -309,20 +279,12 @@ pub(crate) fn resolve_var(
     name: &'static str,
     value: &str,
     style: &ComputedStyle,
-    around: Around<'_>,
+    against: Against<'_>,
     src: SourceId,
     d: &Declaration,
     ctx: &mut Ctx<'_>,
 ) -> Vec<Decl> {
-    let against = around.against;
-    ctx.siblings.start(name);
-    let mut failure = None;
-    let substituted = if crate::style::function::calls(value) {
-        calls::value(value, style, around, ctx, &mut failure)
-    } else {
-        substitute(value, style, 0)
-    };
-    let substituted = substituted.map(|text| ctx.siblings.replace(&text).unwrap_or(text));
+    let substituted = substitute(value, style, 0).map(|text| ctx.siblings.replace(&text).unwrap_or(text));
     if substituted.as_deref().is_some_and(functions::reads_environment) {
         ctx.reads_environment = true;
     }
@@ -354,10 +316,6 @@ pub(crate) fn resolve_var(
                     props::parse(name, &tokenize("unset")).expect("a recognized property")
                 }
             }
-        }
-        None if let Some(failure) = &failure => {
-            ctx.report(failure.diagnostic(name, around.functions, src, d.span));
-            props::parse(name, &tokenize("unset")).expect("a recognized property")
         }
         None => {
             ctx.report(

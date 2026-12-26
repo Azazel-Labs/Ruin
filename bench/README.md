@@ -41,9 +41,7 @@ Some scenes measure Ruin against itself and run only when asked for by key (`--s
 scales with hover, focus and breakpoint variants, nested components, custom properties, layers, `@media`,
 `@container`, `@supports` and `@keyframes`, and some browser-only parts Ruin reports). `parse-sheet` parses it
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
-updates 30 such panels, as an app that builds many documents does. `document` scrolls a document of 1,000 sections of
-text whose sections have `content-visibility: auto`, and `open-document` goes from nothing to its first frame;
-`document-whole` and `open-document-whole` do the same without it.
+updates 30 such panels, as an app that builds many documents does.
 
 ## Running it
 
@@ -120,6 +118,7 @@ The separate completed-frame suite runs actual renderers:
   With `window`, `Options::renderer = Renderer::Auto` tries GPU initialization and falls back to software.
   This benchmark measures offscreen pixel generation; it excludes that host's conversion and presentation.
 - `ruin-gpu`: Ruin's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
+- `ruin-gpu-each`: the same, on a device that binds one picture at a time, for the scenes of pictures below.
 - `egui-wgpu`: the official renderer, on the same hardware device for `--rendered`, or a required CPU adapter
   for `--software` (WARP/lavapipe). A software-adapter result is not a measurement of a native egui CPU painter.
 - `imgui-wgpu`: the maintained `dear-imgui-wgpu` renderer, using that same device and the same completion wait.
@@ -136,7 +135,21 @@ resize, and 100 Lottie spinners turning (`spinners`, the same `assets/spinner.js
 Dear ImGui stroke the same arcs). The libraries retain their own layout, text rasterization, AA and control implementations; this is a
 shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
 reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
-Editing/IME, selection, menus, trees, images, charts and startup-to-first-pixel need additional scenarios.
+Editing/IME, selection, menus, trees, charts and startup-to-first-pixel need additional scenarios.
+
+Three scenes of pictures compare Ruin with itself, as drawing pictures is nearly all graphics card and what's in question
+is how Ruin's shaders reach them. Each fills the window, and every frame draws it whole, as while something moves across:
+
+| Scene | What it draws |
+|---|---|
+| `photo` | One 2560x1440 photo across the whole window: no draws to save, only what each pixel costs. |
+| `thumbnails` | 80 photos of 480x360 at 120x90. |
+| `covers` | Pictures of 66x66 device pixels, about the smallest that have a texture each: 209 at 1x, 836 at 2x. |
+
+`ruin-gpu` draws them as Ruin's windows do, many textures bound at once and up to 128 pictures in a draw where the device can
+choose among them in a shader (bindless). `ruin-gpu-each` has the same adapter without that, so every picture is a draw of its
+own. The run checks the number of draws of each, and where the device can't, `ruin-gpu-each` is unavailable, as `ruin-gpu`
+does the same work. On a real graphics card, `photo` says what bindless costs a pixel, and `covers` what it saves.
 
 The idle scene simulates host suppression after the initial frame. It does not run a native window event loop
 or measure OS wakeups/power. Ruin's host exposes `Options::event_driven` (`--event-driven` in the CLI) in both
@@ -164,7 +177,7 @@ cargo run -- --rendered --smoke --out rendered-hardware
 
 `--software --library ruin-cpu` works without any graphics adapter. Other software runs fail if the selected
 adapter is not a CPU device, rather than silently timing hardware. `--rendered` requires actual hardware.
-`--scale 1`, `1.5` or `2`, `--scene idle|redraw|hover|numbers|scroll|resize`, and `--library` select the case.
+`--scale 1`, `1.5` or `2`, `--scene idle|redraw|hover|numbers|scroll|resize|spinners|photo|thumbnails|covers`, and `--library` select the case.
 The native CPU images are checked byte-for-byte against fresh renders; Ruin GPU images use the existing
 three-channel rounding/0.1% edge allowance. Every scene must produce nonblank opaque pixels.
 

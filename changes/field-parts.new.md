@@ -1,2 +1,0 @@
-- CSS can style the parts of form controls: `::placeholder`, `::checkmark` (a checkbox's or radio button's mark), `::picker(select)` and `::picker-icon`.
-- A text area is as tall as its `rows` (2 without one).

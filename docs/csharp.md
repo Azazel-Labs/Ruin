@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs` and `View3D.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself. They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 ## How they're made
@@ -51,33 +51,6 @@ model.Flush();
 ```
 
 [binding.md](binding.md) has what markup can say.
-
-## 3D views
-
-`View3D.cs` draws an element as a 3D view, over `ruin_view3d_*`, with the meshes, models and voxels it keeps:
-
-```csharp
-var view = new View3D(doc, doc.Element("map"), View3D.LookAt(new RuinVec3(0, 40, 60), default));
-using var hills = new Mesh3D(points, indices, colors, normals, matte: true);
-using var tile = view.Record(d => { d.Fill(0xffffffff); d.Mesh(hills); }); // once
-using var ground = new Voxels(96, 32, 96, 0.5f, new RuinVec3(-24, -8, -24), walls: true);
-ground.Write(ground.All, depths, colors);
-
-// Each frame:
-view.Draw(d =>
-{
-    d.Model(tile, RuinTransform3d.At(new RuinVec3(64, 0, 0)));
-    d.Voxels(ground, RuinTransform3d.At(default));
-});
-
-// A click digs where it lands:
-view.Ray(x, y, out var from, out var way);
-if (ground.Hit(from, way, out var hit)) ground.Dig(hit.at, 4);
-```
-
-Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. What `Drawing3D` doesn't
-wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
-models and voxels are for.
 
 ## The library
 

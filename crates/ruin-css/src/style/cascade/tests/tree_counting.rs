@@ -91,3 +91,11 @@ fn bad_uses_are_reported_as_they_are_parsed() {
     );
     assert_eq!(width(&d, "a"), Size::Auto);
 }
+
+#[test]
+fn random_is_planned() {
+    let d = doc(LIST, "li { width: calc(random(10px, 20px) + 1px) }");
+    assert_eq!(d.diags.len(), 1);
+    assert_eq!(d.diags[0].code, "planned-value");
+    assert_eq!(width(&d, "a"), Size::Auto);
+}

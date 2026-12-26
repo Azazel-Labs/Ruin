@@ -1076,7 +1076,6 @@ fn random_list(rng: &mut Rng) -> DisplayList {
                     widths: [rng.coord(4.0), rng.coord(4.0), rng.coord(4.0), rng.coord(4.0)],
                     colors: Rgba8::pack4([color; 4]),
                     dash: [Dash::Solid; 4],
-                    light: None,
                 }),
                 4 => {
                     cmds.push(Cmd::PushClip(shape));
