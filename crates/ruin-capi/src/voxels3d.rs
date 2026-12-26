@@ -124,8 +124,9 @@ pub unsafe extern "C" fn ruin_voxels_free(voxels: *mut RuinVoxels) {
 fn corners(v: &Voxels, b: RuinVoxelBox3d, count: usize) -> Result<[[f32; 3]; 2], Fail> {
     let cells = v.cells();
     let within = |k: usize| {
-        let end = b.first[k] as usize + b.size[k] as usize;
-        b.size[k] > 0 && end <= cells[k] + 1
+        // As u64, which holds the sum where a usize is 32 bits.
+        let end = u64::from(b.first[k]) + u64::from(b.size[k]);
+        b.size[k] > 0 && end <= cells[k] as u64 + 1
     };
     if !(0..3).all(within) {
         return Err(Fail::range(format!(

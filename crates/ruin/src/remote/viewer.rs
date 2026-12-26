@@ -231,11 +231,16 @@ impl Viewer {
         if let Err(e) = sent.and(read)
             && !self.closed
         {
-            let why = match (&self.device, e.kind()) {
-                (None, std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::ConnectionReset) => {
-                    "the device hung up before it answered: another viewer may be inspecting it".to_owned()
-                }
-                _ => format!("the link ended: {e}"),
+            use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
+            // Which of them a hang-up is depends on the system, and on whether it came before a read or a write.
+            let hung_up = matches!(
+                e.kind(),
+                UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe
+            );
+            let why = if self.device.is_none() && hung_up {
+                "the device hung up before it answered: another viewer may be inspecting it".to_owned()
+            } else {
+                format!("the link ended: {e}")
             };
             self.close(&mut events, why);
         }

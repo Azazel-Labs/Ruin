@@ -112,20 +112,20 @@ jobs:
         run: cargo test --manifest-path examples/rhai/Cargo.toml --no-default-features --locked
       # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
       - if: runner.os == 'Linux'
-        run: cargo test --workspace --all-features --locked -- --test-threads=1
+        run: cargo test --workspace --all-features --locked --no-fail-fast -- --test-threads=1
       # On Windows the tests draw nothing on the GPU: WARP takes many minutes to compile the paint shader at its first
       # draw, once per test process, and lavapipe on Linux runs every GPU comparison already. With only Vulkan asked
       # for there's no adapter on the runner, so the GPU tests skip as on a machine without a GPU.
       # Ruin's shaders compiled ahead are the exception: their test asks for Direct3D 12 itself and has WARP check them,
       # without drawing. The runners have the Windows SDK, so shaders that weren't compiled are a failure.
       - if: runner.os == 'Windows'
-        run: cargo test --workspace --all-features --locked
+        run: cargo test --workspace --all-features --locked --no-fail-fast
         env:
           WGPU_BACKEND: vulkan
           RUIN_NEEDS_DXC: 1
       # The Mac runners have Metal, so the GPU tests draw with it.
       - if: runner.os == 'macOS'
-        run: cargo test --workspace --all-features --locked
+        run: cargo test --workspace --all-features --locked --no-fail-fast
       # On a Mac only a program's main thread may run its event loop, and a test has a thread of its own.
       - name: Check repaint deadlines through the native event loop
         if: runner.os != 'macOS'
@@ -316,7 +316,7 @@ jobs:
       - name: Test Ruin without a GPU
         run: >-
           cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
-          --locked --lib
+          --locked --no-fail-fast --lib
       - name: Present the CPU's pixels in a native window
         run: >-
           xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
@@ -325,7 +325,7 @@ jobs:
         run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
       - name: Test the C API, and compile its header
         run: |
-          cargo test -p ruin-capi --locked
+          cargo test -p ruin-capi --locked --no-fail-fast
           echo '#include "ruin.h"' | arm-linux-gnueabihf-gcc -x c -std=c99 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             -Icrates/ruin-capi/include -
 
