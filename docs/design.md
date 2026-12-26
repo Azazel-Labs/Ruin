@@ -2952,6 +2952,9 @@ differences, not a claim of complete browser compatibility. The
   clips or scrolls what's in it, or in columns: the box is then drawn outside it, and fades with it, but its
   `clip-path`, mask, filter and `mix-blend-mode` don't reach it, where a browser's do. A float, or a flex or grid item, is drawn with the block it's in. In each case browsers draw the box over all
   that's in flow in the stacking context (a float, or an item, over the backgrounds alone); `position: relative; z-index: 0` does that here.
+  A positioned inline box in a line (an inline block, a button) is drawn among the positioned boxes of the block the
+  line is in. The text of an inline element with `position: relative` isn't: it's drawn with its line, in flow, so a
+  positioned box before it that overlaps it covers it, where browsers draw the text over that box.
 - **Logical properties:** a flow-relative declaration picks its physical side from the box's own `writing-mode`
   and `direction`, also for `inherit` (which copies the parent's value of that physical side). `revert-layer` and `revert` on a physical side don't reach a logical declaration of the same
   side in a lower layer or origin, or the other way round, and the inspector lists both as selected. An

@@ -131,3 +131,42 @@ fn a_line_too_long_for_its_box_starts_at_its_start() {
         ],
     );
 }
+
+/// What's drawn in `items`, in order: each box's id (or `box`), and `text` for a run of text.
+fn order<'a>(p: &'a Page, items: &[Item], out: &mut Vec<&'a str>) {
+    for item in items {
+        match *item {
+            Item::Text(_) => out.push("text"),
+            Item::Box(i) => {
+                out.push(p.ids(&[*item]).first().copied().unwrap_or("box"));
+                order(p, p.result.children(&p.result.boxes[i]), out);
+            }
+        }
+    }
+}
+
+/// A positioned inline box in a line is drawn among the positioned boxes of the block it's in, in tree order: over
+/// an absolutely positioned box before it, and under one after it.
+#[test]
+fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
+    let p = laid(
+        r#"<div id="a" class="w"><i id="a1"></i><b id="a2" class="r ib">B</b></div>
+<div id="b" class="w"><i id="b1"></i><b id="b2" class="r ib" style="transform: scale(1.1)">C</b></div>
+<div id="c" class="w"><i id="c1"></i>X <b id="c2" class="r ib">B</b><p id="c3">x</p></div>
+<div id="d" class="w">X <b id="d1" class="r ib">B</b><i id="d2"></i></div>
+<div id="e" class="w"><i id="e1"></i>X <b id="e2" class="ib">B</b></div>"#,
+        ".w { position: absolute; width: 240px; height: 40px } i { position: absolute; inset: 0 }
+         .r { position: relative } .ib { display: inline-block } p { margin: 0 }",
+    );
+    let drawn = |id| {
+        let mut out = Vec::new();
+        order(&p, p.result.children(p.by_id(id)), &mut out);
+        out
+    };
+    assert_eq!(drawn("a"), ["text", "a1", "a2", "text"]);
+    assert_eq!(drawn("b"), ["text", "b1", "b2", "text"]);
+    assert_eq!(drawn("c"), ["text", "c3", "text", "c1", "c2", "text"]);
+    assert_eq!(drawn("d"), ["text", "d1", "text", "d2"]);
+    // One that isn't positioned is drawn in flow, under them.
+    assert_eq!(drawn("e"), ["text", "e2", "text", "e1"]);
+}

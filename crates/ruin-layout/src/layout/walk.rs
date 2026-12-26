@@ -116,6 +116,9 @@ pub(crate) enum Holds {
     /// Positioned boxes up to the first with a `z-index` of 0, which goes up with those after it: a box in flow
     /// that's no stacking context.
     Nothing,
+    /// None: a run of text, whose positioned inline boxes are the block's that it's in, drawn among the block's
+    /// positioned boxes in tree order, over what's in flow there.
+    Through,
     /// Those with no `z-index`, or one of 0: a positioned box, which draws them as a stacking context would.
     Positioned,
     /// Every one: a stacking context, or what Ruin treats as one ([`keeps_lifted`]).
@@ -213,7 +216,7 @@ impl Walk<'_> {
         let vertical = boxes.vertical();
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
         let was_hoisted = self.hoisted;
-        if holds != Holds::Nothing {
+        if !matches!(holds, Holds::Nothing | Holds::Through) {
             self.hoisted[0] = false;
         }
         if matches!(holds, Holds::All | Holds::WithPage) {
@@ -270,9 +273,9 @@ impl Walk<'_> {
                     let index = self.text(i as usize, rect, false, None);
                     self.text_in_columns(index);
                     self.flow.push(Item::Text(index));
-                    // Its inline boxes, over it, are the block's it's in.
+                    // Its inline boxes, over it, are the block's it's in, and so are the positioned ones among them.
                     if !boxes.kids_of(child).is_empty() {
-                        let r = self.collect(child, (rect.x, rect.y), Holds::Nothing);
+                        let r = self.collect(child, (rect.x, rect.y), Holds::Through);
                         for k in r.clone() {
                             let item = self.out.items[k as usize];
                             self.flow.push(item);
@@ -429,8 +432,10 @@ impl Walk<'_> {
         // before them.
         if self.positioned.len() > positioned {
             let mut held = &self.positioned[positioned..];
-            if holds == Holds::Nothing {
-                held = &held[..held.iter().position(|l| l.z.is_some()).unwrap_or(held.len())];
+            match holds {
+                Holds::Nothing => held = &held[..held.iter().position(|l| l.z.is_some()).unwrap_or(held.len())],
+                Holds::Through => held = &[],
+                _ => {}
             }
             let count = held.len();
             let (flowing, out) = held.split_at(held.partition_point(|l| !l.hoisted));
