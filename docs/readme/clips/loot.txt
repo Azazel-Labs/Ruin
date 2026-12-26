@@ -1,0 +1,19 @@
+# The Ashen Vault's loot: names over two piles of it, none over another. Clicks on two names send the hero to fetch
+# them while the rest stay where they are, a pack falls and its loot's names find room among those already there, and
+# the camera zooms out and turns. Then the rules go off, which shows the heap they keep in order, and on again.
+wait 0.8
+move "Crown of the Drowned King" 0.7
+wait 0.5
+click
+wait 1.6
+click #fight 0.7
+move 480 440 0.5
+wait 3.2
+click #zoom-out 0.7
+wait 1.0
+click #turn-r 0.4
+wait 1.6
+click #m-2 0.8
+wait 1.4
+click #m-0 0.5
+wait 1.6

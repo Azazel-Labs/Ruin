@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<!-- The example on the web: see "On the web and phones" in README.md. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Ruin in macroquad</title>
+<style>
+html, body, canvas { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; position: absolute; background: #181e34; }
+canvas { outline: none; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<!-- macroquad's own loader, from its js folder: mq_js_bundle.js has to be beside this page. -->
+<script src="mq_js_bundle.js"></script>
+<script>load("hud.wasm");</script>
+</body>
+</html>

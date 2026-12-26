@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<title>Settings</title>
+<!-- One page, one style: it takes the look of the system it runs on. See another's with `ruin view native.html
+     --platform ios` (or android), and the dark one with `--color-scheme dark`. -->
+<link rel="stylesheet" href="ruin:native">
+<style>
+  .you { width: 44px; height: 44px; display: grid; place-items: center; flex: none; border-radius: 50%; color: white; font-weight: 600; background: linear-gradient(135deg, #c2410c, #be185d) }
+  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+</style>
+</head>
+<body>
+<header class="native-bar">
+  <button class="native-back" id="back" aria-label="Back"></button>
+  <h1>Settings</h1>
+  <div class="native-actions"><button id="more" aria-label="More"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button></div>
+</header>
+<main>
+  <section class="native-group">
+    <button class="native-row" id="account"><span class="you" aria-hidden="true">M</span><span class="native-label">Mara Lind<small>Listening since 2024</small></span></button>
+  </section>
+
+  <h2>Playback</h2>
+  <section class="native-group">
+    <label class="native-row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0118 0M6.5 13a8 8 0 0111 0M10 16.8a3 3 0 014 0M12 20h.01"/></svg><span class="native-label">Download on Wi-Fi only<small>Saves mobile data</small></span><input type="checkbox" role="switch" id="wifi" checked></label>
+    <label class="native-row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6l8 6-8 6zM18 6v12"/></svg><span class="native-label">Skip silence</span><input type="checkbox" role="switch" id="skip"></label>
+    <button class="native-row" id="speed"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17a9 9 0 1116 0M12 14l4-5"/></svg><span class="native-label">Speed</span><span class="native-value">1.2×</span></button>
+    <label class="native-row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 010 6"/></svg><span class="native-label">Volume</span><input type="range" id="volume" value="60"></label>
+  </section>
+  <p class="native-hint">Downloads wait for Wi-Fi, and stop if it drops.</p>
+
+  <h2>Appearance</h2>
+  <div class="native-choice" role="radiogroup" aria-label="Appearance">
+    <label><input type="radio" name="look" checked>Automatic</label>
+    <label><input type="radio" name="look">Light</label>
+    <label><input type="radio" name="look">Dark</label>
+  </div>
+  <button class="native-primary" id="plus">Get Wavelength Plus</button>
+</main>
+<nav class="native-tabs" aria-label="Sections">
+  <a href="#home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
+  <a href="#library"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 15"/></svg>Library</a>
+  <a href="#search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>Search</a>
+  <a href="#you" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/></svg>You</a>
+</nav>
+</body>
+</html>

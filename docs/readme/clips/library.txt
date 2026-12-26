@@ -1,0 +1,21 @@
+# A game library's cover flow, each cover turned in perspective by where it sits beside the picked one. Clicks
+# pick covers to the right and left, and every cover glides and turns to its new place; the picked one comes
+# forward, lifts under the pointer, and its details show below. The points are where Neon Drift, Sandsea, Starfold,
+# Emberfall and Hollow Pines are drawn when each is clicked: an id is its slot on the shelf, which is elsewhere.
+wait 1.0
+move 672 190 0.6
+wait 0.2
+click
+wait 1.3
+click 750 190 0.5
+wait 1.4
+click 112 195 0.8
+wait 1.6
+click 210 190 0.5
+wait 1.4
+click 800 190 0.8
+wait 1.0
+move "PLAY" 0.5
+wait 0.8
+leave
+wait 0.3

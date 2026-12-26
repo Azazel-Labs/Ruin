@@ -1,0 +1,196 @@
+<!doctype html>
+<html>
+<head>
+<title>Choose your hero</title>
+<style>
+  /* A hero select. Hovering a hero grows its panel with a flex-grow transition; each panel is a container, so
+     its name scales with cq units and its stats and lore appear with @container as it widens, frame by frame.
+     Picking one is a radio and :has(). No code. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(70% 0.03 250);
+    --ground: oklch(16% 0.03 260);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; flex-direction: column; color: var(--ink); font-family: sans-serif;
+    background: radial-gradient(ellipse at 50% 0%, oklch(28% 0.06 280), oklch(11% 0.02 260) 70%);
+  }
+  header {
+    display: flex; align-items: baseline; gap: 14px; padding: 18px 26px 10px;
+    h1 { margin: 0; font-size: 22px; letter-spacing: 6px }
+    p { margin: 0; color: var(--dim); font-size: 13px; letter-spacing: 1px }
+  }
+  .strip { flex: 1; display: flex; gap: 10px; padding: 8px 26px; min-height: 0 }
+
+  .hero {
+    --tint: oklch(70% 0.18 30);
+    position: relative; flex: 1 1 0; min-width: 0; overflow: hidden;
+    container-type: inline-size;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 1.5cqi;
+    padding: 18px; border-radius: 16px;
+    border: 1px solid oklch(from var(--tint) calc(l - 0.3) calc(c * 0.6) h);
+    background:
+      radial-gradient(circle at 50% 34%, oklch(from var(--tint) l c h / 0.55), transparent 58%),
+      linear-gradient(180deg, oklch(from var(--tint) calc(l - 0.45) calc(c * 0.6) h), var(--ground) 75%);
+    transition: flex-grow 480ms cubic-bezier(0.2, 0.9, 0.25, 1), border-color 200ms;
+    &.mage { --tint: oklch(68% 0.17 285) }
+    &.ranger { --tint: oklch(74% 0.17 145) }
+    &.rogue { --tint: oklch(76% 0.14 85) }
+    &.cleric { --tint: oklch(78% 0.1 220) }
+    &:hover { flex-grow: 3.2; border-color: var(--tint) }
+    &:has(input:checked) { flex-grow: 2.2; border-color: var(--tint); box-shadow: 0 0 24px oklch(from var(--tint) l c h / 0.45) }
+    input { position: absolute; top: 12px; right: 12px; margin: 0; opacity: 0 }
+  }
+  .sigil {
+    position: absolute; left: 50%; top: 30%; width: min(70cqi, 230px); aspect-ratio: 1; opacity: 0.55;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    border: 2px solid oklch(from var(--tint) l c h / 0.8);
+    background:
+      radial-gradient(circle, oklch(from var(--tint) calc(l + 0.15) c h) 0 18%, transparent 19%),
+      conic-gradient(from 45deg, oklch(from var(--tint) l c h / 0.75) 0 25%, transparent 0 50%,
+        oklch(from var(--tint) l c h / 0.75) 0 75%, transparent 0);
+    box-shadow: 0 0 30px oklch(from var(--tint) l c h / 0.5), inset 0 0 18px oklch(from var(--tint) l c h / 0.6);
+    animation: turn 14s linear infinite;
+  }
+  @keyframes turn { to { transform: translate(-50%, -50%) rotate(360deg) } }
+  /* Each hero is a vector silhouette: a dark fill with a rim in the hero's color, a shadow under it and a glow
+     around it. A narrow panel crops it; as the panel grows, more of the figure shows. */
+  .figure {
+    position: absolute; left: 50%; top: 4%; height: 72%; aspect-ratio: 200 / 240;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 14px 12px oklch(0% 0 0 / 0.75)) drop-shadow(0 0 10px oklch(from var(--tint) l c h / 0.4));
+    mask-image: linear-gradient(black 72%, transparent);
+    transition: transform 480ms cubic-bezier(0.2, 0.9, 0.25, 1);
+    .s { fill: oklch(from var(--tint) 15% 0.03 h); stroke: var(--tint); stroke-width: 2; stroke-linejoin: round }
+    .d { fill: none; stroke: var(--tint); stroke-width: 1.6; stroke-linecap: round; stroke-opacity: 0.65 }
+    .k { fill: oklch(6% 0.01 260) }
+    .g { fill: oklch(from var(--tint) calc(l + 0.18) c h) }
+  }
+  .hero:hover .figure { transform: translateX(-50%) scale(1.06) }
+  .name { position: relative; margin: 0; font-size: clamp(15px, 11cqi, 44px); font-weight: bold; letter-spacing: 1px }
+  .role {
+    position: relative; font-size: clamp(12px, 4.5cqi, 14px); letter-spacing: 2px; text-transform: uppercase;
+    color: var(--tint);
+  }
+  .stats, .lore { position: relative; display: none }
+  .stats { flex-direction: column; gap: 6px; font-size: 12px; color: var(--dim) }
+  .stat {
+    display: flex; align-items: center; gap: 8px;
+    span { width: 30px }
+    i { flex: 1; height: 6px; border-radius: 3px; background: oklch(100% 0 0 / 0.12) }
+    b { display: block; height: 6px; border-radius: 3px; background: var(--tint) }
+  }
+  .lore { margin: 0; font-size: 13px; line-height: 1.45; color: var(--dim) }
+  @container (width < 150px) {
+    .hero { padding: 12px }
+    .role { display: none }
+  }
+  @container (width >= 260px) { .stats { display: flex } }
+  @container (width >= 330px) { .lore { display: block } }
+  /* A phone: two heroes a row and the odd one the whole width, so each panel's container queries show as much as
+     its width has room for; a picked hero still grows in its row. */
+  @media (max-width: 600px) {
+    body { height: auto; min-height: 100vh }
+    header { flex-wrap: wrap; gap: 4px 12px; padding: 14px 14px 8px }
+    .strip { flex-wrap: wrap; padding: 6px 14px }
+    .hero { flex-basis: 100px; min-height: 230px }
+    footer { padding: 12px 14px 16px }
+    .lock { padding: 10px 18px; white-space: nowrap }
+  }
+
+  footer {
+    display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 14px 26px 20px;
+    color: var(--dim); font-size: 13px;
+  }
+  .lock {
+    padding: 10px 28px; border-radius: 10px; font-size: 15px; font-weight: bold; letter-spacing: 2px;
+    color: oklch(60% 0.02 250); background: oklch(24% 0.02 260); border: 1px solid oklch(32% 0.02 260);
+    transition: background-color 250ms, color 250ms;
+  }
+  body:has(.hero input:checked) .lock { color: oklch(20% 0.04 80); background: oklch(80% 0.14 80); border-color: oklch(86% 0.12 80) }
+  body:has(.hero input:checked) .hint { display: none }
+</style>
+</head>
+<body navkeys="dpad">
+<header><h1>CHOOSE YOUR HERO</h1><p>Act II · The Ember Road</p></header>
+<div class="strip">
+  <label class="hero" id="kael"><input type="radio" name="hero"><div class="sigil"></div>
+    <svg class="figure" viewBox="0 0 200 240">
+      <path class="s" d="M30 240 L36 150 Q38 118 62 108 L86 100 L86 92 L114 92 L114 100 L138 108 Q162 118 164 150 L170 240 Z"/>
+      <path class="s" d="M20 142 Q18 100 60 95 Q86 97 90 118 Q70 112 52 124 Q36 134 20 142 Z"/>
+      <path class="s" d="M180 142 Q182 100 140 95 Q114 97 110 118 Q130 112 148 124 Q164 134 180 142 Z"/>
+      <path class="s" d="M77 55 Q54 46 46 14 Q64 32 82 40 Z"/><path class="s" d="M123 55 Q146 46 154 14 Q136 32 118 40 Z"/>
+      <path class="s" d="M74 96 L72 64 Q72 34 100 32 Q128 34 128 64 L126 96 Q100 106 74 96 Z"/>
+      <path class="g" d="M80 63 L120 63 L120 69 L104 69 L104 88 L96 88 L96 69 L80 69 Z"/>
+      <path class="s" d="M22 150 L86 140 L90 232 Q58 252 26 234 Z"/>
+      <path class="d" d="M56 156 L58 222 M38 182 L76 178"/>
+    </svg>
+    <h2 class="name">Kael</h2><span class="role">Vanguard</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 90%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 45%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 30%"></b></i></div></div>
+    <p class="lore">Holds the line with a tower shield and a temper. Every blow he takes builds toward a shattering counter.</p></label>
+  <label class="hero mage" id="iselle"><input type="radio" name="hero"><div class="sigil"></div>
+    <svg class="figure" viewBox="0 0 200 240">
+      <path class="s" d="M151 240 L156 72 L163 72 L159 240 Z"/>
+      <path class="s" d="M34 240 Q44 160 64 122 Q76 106 92 102 L108 102 Q124 106 136 122 Q156 160 166 240 Z"/>
+      <path class="d" d="M70 112 Q56 140 62 178 M130 112 Q144 140 138 178 M100 112 L100 240"/>
+      <path class="s" d="M100 24 Q66 28 64 74 Q62 104 72 120 Q86 104 100 104 Q114 104 128 120 Q138 104 136 74 Q134 28 100 24 Z"/>
+      <path class="k" d="M100 52 Q84 54 84 76 Q86 96 100 98 Q114 96 116 76 Q116 54 100 52 Z"/>
+      <circle class="g" cx="93" cy="76" r="2.6"/><circle class="g" cx="107" cy="76" r="2.6"/>
+      <circle class="s" cx="157" cy="134" r="9"/>
+      <circle class="g" cx="159" cy="58" r="13"/>
+      <path class="d" d="M159 44 L150 30 L163 23 L153 4 M172 54 L186 46 L182 34"/>
+    </svg>
+    <h2 class="name">Iselle</h2><span class="role">Stormcaller</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 25%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 50%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 95%"></b></i></div></div>
+    <p class="lore">Pulls lightning out of a clear sky. Chains it between foes, and through her allies' shields as wards.</p></label>
+  <label class="hero ranger" id="wren"><input type="radio" name="hero"><div class="sigil"></div>
+    <svg class="figure" viewBox="0 0 200 240">
+      <path class="d" d="M44 44 L62 112 M54 36 L68 110 M66 32 L74 108"/>
+      <path class="g" d="M44 44 L38 30 L50 38 Z M54 36 L50 21 L61 30 Z M66 32 L65 17 L73 27 Z"/>
+      <path class="s" d="M142 22 Q198 128 142 236 L150 236 Q190 128 150 22 Z"/>
+      <path class="d" d="M144 24 L144 234"/>
+      <path class="s" d="M28 240 Q40 170 56 128 Q66 108 90 102 L110 102 Q134 108 144 128 Q160 170 172 240 Z"/>
+      <path class="d" d="M58 124 L142 200"/>
+      <path class="s" d="M108 18 Q82 30 72 58 Q64 84 72 110 Q86 100 100 100 Q114 100 128 110 Q136 84 130 60 Q124 40 108 18 Z"/>
+      <path class="k" d="M100 54 Q86 56 86 76 Q88 94 100 96 Q112 94 114 76 Q114 56 100 54 Z"/>
+      <circle class="g" cx="94" cy="76" r="2.4"/><circle class="g" cx="107" cy="76" r="2.4"/>
+      <path class="s" d="M82 96 Q100 108 118 96 L122 112 Q100 122 78 112 Z"/>
+    </svg>
+    <h2 class="name">Wren</h2><span class="role">Pathfinder</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 40%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 92%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 55%"></b></i></div></div>
+    <p class="lore">Reads the wind before she draws. Marked targets take double from the whole party until they fall.</p></label>
+  <label class="hero rogue" id="vex"><input type="radio" name="hero"><div class="sigil"></div>
+    <svg class="figure" viewBox="0 0 200 240">
+      <path class="s" d="M66 124 L32 36 L42 34 L74 120 Z"/><path class="s" d="M134 124 L168 36 L158 34 L126 120 Z"/>
+      <path class="d" d="M46 92 L70 82 M154 92 L130 82"/>
+      <path class="s" d="M40 240 Q46 170 60 130 Q70 110 92 104 L108 104 Q130 110 140 130 Q154 170 160 240 Z"/>
+      <path class="s" d="M116 100 Q152 112 178 92 Q162 122 124 118 Z"/>
+      <path class="d" d="M70 140 L100 200 L130 140"/>
+      <path class="s" d="M100 30 Q68 34 66 70 L64 106 L82 96 L100 110 L118 96 L136 106 L134 70 Q132 34 100 30 Z"/>
+      <path class="k" d="M82 60 Q100 53 118 60 L116 90 Q100 98 84 90 Z"/>
+      <path class="g" d="M85 70 L98 74 L86 76 Z M115 70 L102 74 L114 76 Z"/>
+    </svg>
+    <h2 class="name">Vex</h2><span class="role">Shadowblade</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 55%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 85%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 60%"></b></i></div></div>
+    <p class="lore">Never where you last saw him. Strikes from behind cost nothing and reset his vanish.</p></label>
+  <label class="hero cleric" id="oren"><input type="radio" name="hero"><div class="sigil"></div>
+    <svg class="figure" viewBox="0 0 200 240">
+      <circle class="d" cx="100" cy="64" r="42" stroke-width="3"/>
+      <path class="s" d="M41 240 L46 64 L53 64 L49 240 Z"/>
+      <circle class="g" cx="49" cy="50" r="11"/>
+      <path class="d" d="M49 30 L49 24 M49 70 L49 76 M29 50 L23 50 M69 50 L75 50 M35 36 L31 32 M63 36 L67 32"/>
+      <path class="s" d="M26 240 Q40 160 60 124 Q74 106 92 102 L108 102 Q126 106 140 124 Q160 160 174 240 Z"/>
+      <path class="d" d="M90 106 L84 240 M110 106 L116 240 M84 150 L116 150"/>
+      <circle class="s" cx="49" cy="132" r="9"/>
+      <circle class="s" cx="100" cy="68" r="23"/>
+      <path class="s" d="M78 72 Q82 110 100 120 Q118 110 122 72 Q112 88 100 88 Q88 88 78 72 Z"/>
+      <path class="g" d="M89 66 L96 66 L96 69 L89 69 Z M104 66 L111 66 L111 69 L104 69 Z"/>
+    </svg>
+    <h2 class="name">Oren</h2><span class="role">Lightwarden</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 35%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 40%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 80%"></b></i></div></div>
+    <p class="lore">Mends wounds with a word and turns overhealing into a shield that bursts outward when broken.</p></label>
+</div>
+<footer><span class="hint">Hover to inspect · click to pick</span><button class="lock" id="lock">LOCK IN</button></footer>
+</body>
+</html>

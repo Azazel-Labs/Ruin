@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: clipping and glass</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 24 seconds. Everything drawn names the clip it is in, and a pixel multiplies its coverage by the clip's. Frosted glass takes a copy
+     of what is under it and blurs that across, then down (across.jpg and glass.jpg are those two, made from platform.jpg). */
+  body { background: #cfe0ff; }
+  .a { position: absolute; inset: 0; animation: off .5s cubic-bezier(.6, 0, .8, .5) 12.1s forwards; }
+  @keyframes off { to { translate: -1300px 0; } }
+  .list { position: absolute; left: 180px; top: 190px; width: 320px; height: 340px; border-radius: 60px; animation: pop-in .45s var(--boing) .4s both; }
+  .list .back { position: absolute; inset: 0; border-radius: 60px; background: var(--paper); }
+  .list .rim { position: absolute; inset: 0; border-radius: 60px; box-sizing: border-box; border: 5px solid var(--ink); }
+  .win { position: absolute; inset: 0; border-radius: 60px; } .win.cut { overflow: hidden; animation: show .01s linear 3.6s both; } .win.free { animation: gone .01s linear 3.6s forwards; }
+  .rows { position: absolute; left: 0; right: 0; top: -84px; animation: roll 9s ease-in-out .9s both; }
+  @keyframes roll { 0% { translate: 0 84px; } 28% { translate: 0 40px; } 45% { translate: 0 -150px; } 70%, 100% { translate: 0 -84px; } }
+  .row { height: 84px; box-sizing: border-box; border-bottom: 3px solid var(--ink); display: flex; align-items: center; gap: 16px; padding-left: 40px; font-size: 32px; font-weight: 800; background: var(--paper); }
+  .row.red { background: var(--tomato); color: var(--paper); }
+  .row i { width: 44px; height: 44px; border-radius: 14px; border: 3px solid var(--ink); box-sizing: border-box; }
+  .sum { position: absolute; left: 590px; top: 240px; display: flex; gap: 14px; align-items: flex-start; font-size: 90px; font-weight: 900; letter-spacing: -.04em; }
+  .sum > div { width: 160px; text-align: center; animation: pop-in .4s var(--boing) var(--at) both; }
+  .sum > b { width: 44px; line-height: 140px; text-align: center; animation: pop-in .3s var(--boing) var(--at) both; }
+  .sum small { display: block; margin-top: 12px; font-size: 26px; letter-spacing: -.01em; font-weight: 800; line-height: 1.15; }
+  .sq { position: relative; width: 150px; height: 150px; margin: 0 auto; box-sizing: border-box; border: 5px solid var(--ink); overflow: hidden; background: #cfe0ff; }
+  .sq u { position: absolute; inset: 0; background: var(--tomato); } .sq u.half { clip-path: polygon(100% 0, 100% 100%, 0 100%); } .sq u.pale { opacity: .5; }
+  .at { position: absolute; left: 186px; top: 194px; width: 26px; height: 26px; }
+  .dot { position: absolute; left: 186px; top: 196px; width: 28px; height: 28px; box-sizing: border-box; border: 5px solid var(--ink); outline: 5px solid var(--mustard); animation: pop-in .35s var(--boing) 6s both; }
+
+  .c { position: absolute; inset: 0; animation: come .5s var(--out) 12.3s both; }
+  @keyframes come { from { translate: 1300px 0; } }
+  .view { position: absolute; left: 190px; top: 160px; width: 900px; height: 440px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 30px; box-shadow: 8px 8px 0 var(--ink); overflow: hidden; background: var(--ink); }
+  .view img { position: absolute; left: 0; top: -38px; width: 890px; height: 501px; }
+  .cut2 { position: absolute; left: 245px; top: 80px; width: 400px; height: 260px; border-radius: 40px; overflow: hidden; }
+  .ring { position: absolute; left: 239px; top: 74px; width: 412px; height: 272px; box-sizing: border-box; border: 6px solid var(--paper); border-radius: 46px; animation: pop-in .45s var(--boing) 13.2s both; }
+  .cut2 img { left: -245px; top: -118px; }
+  .cut2 .x { animation: wx .9s linear 15.5s both; } @keyframes wx { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  .cut2 .y { animation: wy .9s linear 17.2s both; } @keyframes wy { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  .pane { position: absolute; inset: 0; background: rgba(255, 250, 242, .45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 46px; font-weight: 900; letter-spacing: -.03em; animation: show .5s linear 19.7s both; }
+  .pane .play.body { position: static; padding: 8px 34px 12px; font-size: 32px; letter-spacing: 0; animation: pop-in .4s var(--boing) 20.2s both; }
+  @keyframes show { from { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="a"><div class="list"><div class="back"></div><div class="win free"><div class="rows"><div class="row"><i style="background: #ffc531"></i>Honey</div><div class="row"><i style="background: #ff4f2b"></i>Toast</div><div class="row red"><i style="background: #171a2e"></i>Cherry</div><div class="row"><i style="background: #1fc58e"></i>Mint</div><div class="row"><i style="background: #ffb39e"></i>Figs</div></div></div><div class="win cut"><div class="rows"><div class="row"><i style="background: #ffc531"></i>Honey</div><div class="row"><i style="background: #ff4f2b"></i>Toast</div><div class="row red"><i style="background: #171a2e"></i>Cherry</div><div class="row"><i style="background: #1fc58e"></i>Mint</div><div class="row"><i style="background: #ffb39e"></i>Figs</div><div class="row"><i style="background: #bcd0ff"></i>Rice</div><div class="row"><i style="background: #ff4f2b"></i>Beans</div><div class="row"><i style="background: #1fc58e"></i>Limes</div><div class="row"><i style="background: #d9d2c4"></i>Salt</div></div></div><div class="rim"></div><div class="dot" style="left: 10px; top: 10px"></div></div>
+      <div class="sum"><div style="--at: 6.4s"><div class="sq"><u></u></div><small>the row:<br>all of it</small></div><b style="--at: 9.1s">&times;</b><div style="--at: 7.6s"><div class="sq"><u class="half"></u></div><small>the window:<br>half</small></div><b style="--at: 9.8s">=</b><div style="--at: 10s"><div class="sq"><u class="pale"></u></div><small>half its color</small></div></div></div>
+    <div class="c"><div class="view"><img src="platform.jpg" alt=""><div class="cut2"><img src="platform.jpg" alt=""><img class="x" src="across.jpg" alt=""><img class="y" src="glass.jpg" alt=""><div class="pane">Next train: 9:04<div class="play body">Board</div></div></div><div class="ring"></div></div></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw</b><p>windows and frosted glass</p></div>
+    <div class="say" style="--at: .7s; --for: 2.5s"><span>This list is longer than its window.</span></div>
+    <div class="say" style="--at: 3.5s; --for: 2.1s"><span>So every row is told where its window is.</span></div>
+    <div class="say" style="--at: 6s; --for: 2.8s"><span>A pixel works out the row, then the window,</span></div>
+    <div class="say" style="--at: 9.1s; --for: 2.8s"><span>and multiplies the two.</span></div>
+    <div class="say" style="--at: 12.8s; --for: 2.3s"><span>Frosted glass takes a copy of what is behind,</span></div>
+    <div class="say" style="--at: 15.4s; --for: 3.2s"><span>blurs it across, and then down,</span></div>
+    <div class="say" style="--at: 19.4s; --for: 3.8s"><span>and lays the pane on top.</span></div>
+    <div class="wipe open" style="background: #cfe0ff"></div>
+    <div class="wipe shut" style="background: #ffb39e; --at: 23.65s"></div>
+  </div>
+</body>
+</html>

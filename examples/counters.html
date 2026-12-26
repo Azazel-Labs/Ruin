@@ -1,0 +1,19 @@
+<style>
+body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:16px }
+h1 {font-size:28px;margin:0 0 10px} p {margin:0 0 20px;color:#b8c6d8}
+main {width:520px;counter-reset:chapter}
+.chapter {counter-increment:chapter;counter-reset:section;background:#26384c;padding:16px 20px;margin-bottom:12px;border-radius:8px}
+.chapter:hover {background:#3d5875}
+h2 {font-size:19px;margin:0 0 12px;color:#91cfbd}
+main h2::before {content:counter(chapter,upper-roman) '. '}
+.row {counter-increment:section;margin:8px 0}
+.row::before {content:counter(chapter) '.' counter(section) '  ';color:#91cfbd}
+.countdown {counter-reset:reversed(step);padding-top:10px}
+.step {counter-increment:step -1;margin:8px 0}
+.step::before {content:counter(step,decimal-leading-zero) '  ';color:#e7c28c}
+</style><body>
+<h1>Project outline</h1><p>Sections keep their numbers as the outline changes.</p>
+<main><section class="chapter"><h2>Prepare</h2><div class="row">Choose a workspace</div><div class="row">Gather your materials</div></section>
+<section class="chapter"><h2>Build</h2><div class="row">Assemble the first version</div><div class="row">Review the result</div><div class="row">Refine the details</div></section></main>
+<div class="countdown"><h2>Ready to launch</h2><div class="step">Check everything</div><div class="step">Invite the team</div><div class="step">Go live</div></div>
+</body>

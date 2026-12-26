@@ -1,0 +1,347 @@
+use super::*;
+use crate::document::view3d::{Camera, Draw3d, Fit, Px, Stroke, World};
+use crate::layout::Rect;
+use crate::style::values::Color;
+
+const PAGE: &str = "<body style='margin:0;background:black'><div id='a' style='margin:20px;padding:10px;border:5px solid red;width:200px;height:100px'></div><p>after</p></body>";
+
+/// The shapes the page's 3D views draw, all told.
+fn shapes_in(doc: &Document) -> usize {
+    doc.current()
+        .unwrap()
+        .display_list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Image { image, .. } => view3d::Render3d::of(image).map(|r| r.pieces.list.len()),
+            _ => None,
+        })
+        .sum()
+}
+
+fn radar(d: &mut Draw3d<'_>, rings: u32) {
+    d.stroke(Stroke::px(1.5).color(Color::from_hex(0x3dd6c6)).dash(Px(4.0), Px(4.0)));
+    for i in 1..=rings {
+        d.ring([0.0; 3], World(i as f32 * 3.0));
+    }
+    d.no_stroke()
+        .pick(9)
+        .fill(Color::WHITE)
+        .disc([2.0, 1.0, 0.0], Px(5.0))
+        .facing_camera();
+}
+
+#[test]
+fn a_view_draws_and_redraws_as_a_fresh_frame_does() {
+    let mut doc = Document::from_html("views", PAGE);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    assert!(!doc.draw3d(a, |d| radar(d, 1)), "not a view before it has a camera");
+    step(&mut doc, |d| {
+        assert!(d.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 20.0)));
+    });
+    assert_eq!(shapes_in(&doc), 0);
+    step(&mut doc, |d| {
+        assert!(d.draw3d(a, |d| radar(d, 3)));
+    });
+    assert_eq!(shapes_in(&doc), 4);
+    // The same frame again changes nothing.
+    let before = doc.current().unwrap().display_list.clone();
+    step(&mut doc, |d| {
+        assert!(!d.draw3d(a, |d| radar(d, 3)));
+    });
+    assert_eq!(doc.current().unwrap().display_list, before);
+    step(&mut doc, |d| {
+        assert!(d.draw3d(a, |d| radar(d, 2)));
+    });
+    assert_eq!(shapes_in(&doc), 3);
+    step(&mut doc, |d| {
+        assert!(d.set_camera(a, Camera::orbit([0.0; 3], 80.0, 60.0, 25.0)));
+    });
+    assert_eq!(shapes_in(&doc), 3);
+    step(&mut doc, |d| {
+        assert!(d.remove_view3d(a));
+    });
+    assert_eq!(shapes_in(&doc), 0);
+}
+
+#[test]
+fn a_view_is_clipped_to_its_content_box() {
+    let mut doc = Document::from_html("views", PAGE);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.draw3d(a, |d| {
+            d.segment([-100.0, 0.0, 0.0], [100.0, 0.0, 0.0]);
+        });
+    });
+    let cmds = &doc.current().unwrap().display_list.cmds;
+    let at = cmds.iter().position(|c| matches!(c, Cmd::Image { .. })).unwrap();
+    // Inside the border (5) and the padding (10), in the coordinates the box's border is drawn in.
+    let Some(Cmd::Border { outer, .. }) = cmds[..at].iter().rev().find(|c| matches!(c, Cmd::Border { .. })) else {
+        panic!("no border")
+    };
+    let r = outer.rect;
+    assert_eq!(
+        cmds[at - 1],
+        Cmd::PushClip(RRect::new(Rect::new(r.x + 15.0, r.y + 15.0, 200.0, 100.0), [0.0; 4]))
+    );
+    assert_eq!(cmds[at + 1], Cmd::PopClip);
+}
+
+#[test]
+fn picking_follows_the_view_where_it_is_drawn() {
+    let mut doc = Document::from_html("views", PAGE);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.draw3d(a, |d| radar(d, 1));
+    });
+    let r = doc.element_rect(a).unwrap();
+    let content = Rect::new(r.x + 15.0, r.y + 15.0, 200.0, 100.0);
+    let p = doc.view3d(a).unwrap().project(content, [2.0, 1.0, 0.0]);
+    let [x, y] = p.unwrap();
+    assert_eq!(doc.pick3d(a, x, y), Some(9));
+    // In the box's own coordinates, the same point.
+    let (bx, by) = doc.project3d(a, [2.0, 1.0, 0.0]).unwrap();
+    let (px, py) = doc.point_in(a, x, y).unwrap();
+    assert!(
+        (bx - px).abs() < 1e-3 && (by - py).abs() < 1e-3,
+        "{bx},{by} vs {px},{py}"
+    );
+    assert_eq!(doc.pick3d(a, x + 20.0, y), None);
+    // Moved by a translate, the dot is picked where it's drawn now.
+    step(&mut doc, |d| {
+        d.set_translate(a, Some((30.0, 0.0)));
+    });
+    assert_eq!(doc.pick3d(a, x, y), None);
+    assert_eq!(doc.pick3d(a, x + 30.0, y), Some(9));
+}
+
+#[test]
+fn a_removed_view_is_forgotten() {
+    let mut doc = Document::from_html("views", PAGE);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.draw3d(a, |d| radar(d, 2));
+    });
+    step(&mut doc, |d| {
+        d.remove(a).unwrap();
+    });
+    assert!(doc.view3d(a).is_none());
+    assert_eq!(shapes_in(&doc), 0);
+}
+
+#[test]
+fn a_pinned_label_follows_its_point() {
+    let page = "<body style='margin:0'><div id='a' style='position:relative;overflow:clip;margin:20px;padding:10px;border:5px solid red;width:200px;height:100px'><span id='tag' style='position:absolute;left:40px;top:8px;width:30px;height:12px'>K1</span></div></body>";
+    let mut doc = Document::from_html("pins", page);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    let tag = doc.element_by_id("tag").unwrap();
+    let seen = |doc: &Document| {
+        let (x, y) = doc.project3d(a, [2.0, 1.0, 0.0]).unwrap();
+        let v = doc.drawn_rect(a).unwrap();
+        (v.x + x, v.y + y)
+    };
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.draw3d(a, |d| radar(d, 1));
+        assert!(d.pin3d(tag, a, [2.0, 1.0, 0.0], (0.5, 1.0)));
+    });
+    let close = |r: Rect, (x, y): (f32, f32)| (r.x + r.w / 2.0 - x).abs() < 1e-3 && (r.bottom() - y).abs() < 1e-3;
+    let r = doc.drawn_rect(tag).unwrap();
+    assert!(close(r, seen(&doc)), "{r:?} vs {:?}", seen(&doc));
+    // The camera turns: the label goes with the point, with nothing restyled or laid out.
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::orbit([0.0; 3], 40.0, 30.0, 12.0));
+    });
+    let r = doc.drawn_rect(tag).unwrap();
+    assert!(close(r, seen(&doc)), "{r:?} vs {:?}", seen(&doc));
+    // Behind the camera, just off the view's top left corner.
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, -10.0], [0.0, 0.0, -20.0]));
+    });
+    let (r, v) = (doc.drawn_rect(tag).unwrap(), doc.drawn_rect(a).unwrap());
+    assert!(
+        r.right() <= v.x - 1.0 + 1e-3 && r.bottom() <= v.y - 1.0 + 1e-3,
+        "{r:?} {v:?}"
+    );
+    // Unpinned, it's back where it's laid out.
+    step(&mut doc, |d| {
+        assert!(d.unpin3d(tag));
+    });
+    assert_eq!(doc.offset(tag), None);
+    step(&mut doc, |d| {
+        d.pin3d(tag, a, [2.0, 1.0, 0.0], (0.0, 0.0));
+    });
+    step(&mut doc, |d| {
+        d.remove(a).unwrap();
+    });
+    assert!(!doc.unpin3d(tag), "removed with its view");
+}
+
+/// The page with view `#a` `w` pixels wide.
+fn resize(d: &mut Document, a: NodeId, w: u32) {
+    let style = format!("margin:20px;padding:10px;border:5px solid red;width:{w}px;height:100px");
+    assert!(d.set_attr(a, "style", Some(&style)));
+}
+
+#[test]
+fn a_camera_keeps_what_is_drawn_in_view_as_it_the_box_and_the_camera_change() {
+    let mut doc = Document::from_html("fits", PAGE);
+    let a = doc.element_by_id("a").unwrap();
+    assert!(!doc.fit_camera(a, Fit::scene()), "not a view before it has a camera");
+    let ends = |x: f32| [[-x, 0.0, 0.0], [x, 0.0, 0.0]];
+    let draw = |doc: &mut Document, x: f32| {
+        doc.draw3d(a, |d| {
+            d.no_stroke().fill(Color::WHITE);
+            for e in ends(x) {
+                d.disc(e, Px(4.0)).facing_camera();
+            }
+        });
+    };
+    let aim = |yaw: f32| Camera::orbit([0.0; 3], yaw, 20.0, 1.0);
+    // Where the ends are seen across the content box, 15 pixels in from the border box's edge.
+    let seen = |doc: &Document, x: f32| ends(x).map(|e| doc.project3d(a, e).unwrap().0 - 15.0);
+    // From the first frame, before which nothing is laid out.
+    step(&mut doc, |d| {
+        d.set_camera(a, aim(0.0));
+        assert!(d.fit_camera(a, Fit::scene().margin(Px(6.0))));
+        assert!(!d.fit_camera(a, Fit::scene().margin(Px(6.0))), "it keeps that already");
+        draw(d, 3.0);
+    });
+    let edges = |s: [f32; 2], w: f32| {
+        assert!(
+            (s[0] - 10.0).abs() < 0.05 && (s[1] - (w - 10.0)).abs() < 0.05,
+            "{s:?} in {w}"
+        );
+    };
+    edges(seen(&doc, 3.0), 200.0);
+    step(&mut doc, |d| draw(d, 70.0));
+    edges(seen(&doc, 70.0), 200.0);
+    step(&mut doc, |d| resize(d, a, 90));
+    edges(seen(&doc, 70.0), 90.0);
+    // Turned, it's placed at once, so what's drawn next can go by where the camera is.
+    step(&mut doc, |d| {
+        assert!(d.set_camera(a, aim(40.0)));
+        let camera = d.view3d(a).unwrap().camera;
+        assert!(camera.eye[0] > 1.0, "{camera:?}");
+        assert!(!d.set_camera(a, aim(40.0)), "it looks that way already");
+        assert_eq!(d.view3d(a).unwrap().camera, camera);
+    });
+    edges(seen(&doc, 70.0), 90.0);
+    // Let go, it stays where it was.
+    let camera = doc.view3d(a).unwrap().camera;
+    step(&mut doc, |d| {
+        assert!(d.unfit_camera(a));
+        draw(d, 5.0);
+    });
+    assert_eq!(doc.view3d(a).unwrap().camera, camera);
+    step(&mut doc, |d| {
+        d.fit_camera(a, Fit::scene());
+        d.remove_view3d(a);
+    });
+    assert!(doc.camera_fit(a).is_none());
+}
+
+#[test]
+fn a_camera_follows_a_scene_node_and_a_label_pinned_to_it() {
+    use crate::document::view3d::scene::{Shape, Transform};
+    let page = "<body style='margin:0'><div id='a' style='position:relative;width:200px;height:100px'><span id='tag' style='position:absolute;left:0;top:0;width:30px;height:12px'>K1</span></div></body>";
+    let mut doc = Document::from_html("follows", page);
+    let a = doc.element_by_id("a").unwrap();
+    let tag = doc.element_by_id("tag").unwrap();
+    let mut nodes = None;
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::orbit([0.0; 3], 30.0, 20.0, 1.0));
+        let scene = d.scene3d_mut(a).unwrap();
+        scene.add(Shape::sphere([0.0; 3], World(30.0)));
+        let group = scene.add(Shape::group());
+        let ball = scene.add_to(group, Shape::sphere([0.0; 3], World(1.0))).unwrap();
+        nodes = Some((group, ball));
+        d.fit_camera(a, Fit::node(group));
+        d.pin3d_to(tag, a, ball, [0.0; 3], (0.5, 0.5));
+    });
+    let (group, ball) = nodes.unwrap();
+    let middle = |doc: &Document| {
+        let r = doc.drawn_rect(tag).unwrap();
+        assert!(
+            (r.x + r.w / 2.0 - 100.0).abs() < 0.1 && (r.y + r.h / 2.0 - 50.0).abs() < 0.1,
+            "{r:?}"
+        );
+    };
+    middle(&doc);
+    let distance = |doc: &Document| {
+        let c = doc.view3d(a).unwrap().camera;
+        (0..3).map(|k| (c.eye[k] - c.target[k]).powi(2)).sum::<f32>().sqrt()
+    };
+    let before = distance(&doc);
+    step(&mut doc, |d| {
+        let scene = d.scene3d_mut(a).unwrap();
+        scene.set_transform(group, Transform::translate([80.0, -20.0, 5.0]));
+    });
+    middle(&doc);
+    assert!((distance(&doc) - before).abs() < 1e-3 * before);
+    step(&mut doc, |d| {
+        let scene = d.scene3d_mut(a).unwrap();
+        scene.set_transform(ball, Transform::IDENTITY.scale(3.0));
+    });
+    assert!(distance(&doc) > before * 2.5, "backs off as it grows");
+}
+
+#[test]
+fn ranked_labels_make_room_for_each_other() {
+    let page = "<style>#a{position:relative;overflow:clip;width:400px;height:200px} span{position:absolute;left:0;top:0;width:40px;height:10px} span:state(crowded){opacity:0}</style><body style='margin:0'><div id='a'><span id='x'></span><span id='y'></span><span id='z'></span></div></body>";
+    let mut doc = Document::from_html("names", page);
+    step(&mut doc, |_| {});
+    let [a, x, y, z] = ["a", "x", "y", "z"].map(|s| doc.element_by_id(s).unwrap());
+    // Ten scene units from top to bottom: twenty pixels each.
+    let camera = Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0);
+    let pin = |d: &mut Document, n: NodeId, at: f32| d.pin3d(n, a, [at, 0.0, 0.0], (0.5, 0.5));
+    step(&mut doc, |d| {
+        d.set_camera(a, camera);
+        // 30 pixels apart, each 40 wide: `y` is over both.
+        for (n, at, rank) in [(x, -1.5, 5), (y, 0.0, 9), (z, 1.5, 5)] {
+            pin(d, n, at);
+            assert!(d.rank_pin(n, Some(rank), 0.0));
+            assert!(!d.rank_pin(n, Some(rank), 0.0), "it has that already");
+        }
+    });
+    let crowded = |doc: &Document| [x, y, z].map(|n| doc.has_custom_state(n, "crowded"));
+    assert_eq!(crowded(&doc), [true, false, true]);
+    // Ranked under them, it's the one that goes: they're 60 apart.
+    step(&mut doc, |d| {
+        d.rank_pin(y, Some(1), 0.0);
+    });
+    assert_eq!(crowded(&doc), [false, true, false]);
+    // Nearer, they're 120 apart, and all have room; with 25 pixels' room each, `y` hasn't.
+    let near = Camera::look_at([0.0, 0.0, 2.5], [0.0; 3]).fov_deg(90.0);
+    step(&mut doc, |d| {
+        d.set_camera(a, near);
+    });
+    assert_eq!(crowded(&doc), [false; 3]);
+    step(&mut doc, |d| {
+        d.rank_pin(y, Some(1), 25.0);
+    });
+    assert_eq!(crowded(&doc), [false, true, false]);
+    // One out of the view takes no room, and one with no rank takes no part.
+    step(&mut doc, |d| {
+        d.set_camera(a, camera);
+        d.rank_pin(y, Some(1), 0.0);
+        pin(d, x, 50.0);
+        pin(d, z, 50.0);
+    });
+    assert!(!doc.has_custom_state(y, "crowded"));
+    step(&mut doc, |d| {
+        for n in [x, y, z] {
+            pin(d, n, 0.0);
+        }
+        d.rank_pin(x, None, 0.0);
+    });
+    assert_eq!(crowded(&doc), [false, true, false]);
+}

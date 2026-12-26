@@ -1,0 +1,1 @@
+A page with buttons or fields between its blocks resizes about as fast as before they sat in text (0.217.0 had made it nearly twice as slow): resizing allocates nothing again, and a grid of cards with a button in each lays each card out once and widens it in place.

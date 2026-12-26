@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Ruin in Unreal: a page written in HTML and CSS over a game, drawn by Ruin on the GPU, with a selftest against Ruin's CPU renderer.",
+	"Modules": [
+		{
+			"Name": "RuinUnrealGame",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "RuinUnreal",
+			"Enabled": true
+		}
+	]
+}

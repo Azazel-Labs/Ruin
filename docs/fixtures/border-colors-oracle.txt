@@ -1,0 +1,89 @@
+# Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+mixed|event|initial|transitionrun|border-top-color|0.000000
+mixed|event|initial|transitionstart|border-top-color|0.000000
+mixed|event|initial|transitionrun|border-bottom-color|0.000000
+mixed|event|initial|transitionstart|border-bottom-color|0.000000
+mixed|event|initial|transitionrun|border-right-color|0.000000
+mixed|value|0|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(255, 255, 255)
+mixed|value|0.25|rgb(32, 32, 32)|rgb(0, 0, 0)|rgb(32, 32, 32)|rgb(255, 255, 255)
+mixed|event|0.5|transitionstart|border-right-color|0.000000
+mixed|value|0.5|rgb(64, 64, 64)|rgb(0, 0, 0)|rgb(64, 64, 64)|rgb(255, 255, 255)
+mixed|value|0.75|rgb(96, 96, 96)|rgb(64, 64, 64)|rgb(96, 96, 96)|rgb(255, 255, 255)
+mixed|value|1|rgb(128, 128, 128)|rgb(128, 128, 128)|rgb(128, 128, 128)|rgb(255, 255, 255)
+mixed|event|1.5|transitionend|border-right-color|1.000000
+mixed|value|1.5|rgb(191, 191, 191)|rgb(255, 255, 255)|rgb(191, 191, 191)|rgb(255, 255, 255)
+mixed|event|2|transitionend|border-bottom-color|2.000000
+mixed|event|2|transitionend|border-top-color|2.000000
+mixed|value|2|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+mixed|value|3|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|event|initial|transitionrun|border-top-color|0.000000
+one|event|initial|transitionstart|border-top-color|0.000000
+one|value|0|rgb(0, 0, 0)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|value|0.25|rgb(32, 32, 32)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|value|0.5|rgb(64, 64, 64)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|value|0.75|rgb(96, 96, 96)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|value|1|rgb(128, 128, 128)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|value|1.5|rgb(191, 191, 191)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|event|2|transitionend|border-top-color|2.000000
+one|value|2|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+one|value|3|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+override|event|initial|transitionrun|border-top-color|0.000000
+override|event|initial|transitionstart|border-top-color|0.000000
+override|event|initial|transitionrun|border-bottom-color|0.000000
+override|event|initial|transitionstart|border-bottom-color|0.000000
+override|event|initial|transitionrun|border-left-color|0.000000
+override|event|initial|transitionstart|border-left-color|0.000000
+override|event|initial|transitionrun|border-right-color|0.000000
+override|event|initial|transitionstart|border-right-color|0.000000
+override|value|0|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)
+override|value|0.25|rgb(32, 32, 32)|rgb(32, 32, 32)|rgb(32, 32, 32)|rgb(32, 32, 32)
+override|value|0.5|rgb(64, 64, 64)|rgb(64, 64, 64)|rgb(64, 64, 64)|rgb(64, 64, 64)
+override|value|0.75|rgb(96, 96, 96)|rgb(96, 96, 96)|rgb(96, 96, 96)|rgb(96, 96, 96)
+override|value|1|rgb(128, 128, 128)|rgb(128, 128, 128)|rgb(128, 128, 128)|rgb(128, 128, 128)
+override|value|1.5|rgb(191, 191, 191)|rgb(191, 191, 191)|rgb(191, 191, 191)|rgb(191, 191, 191)
+override|event|2|transitionend|border-bottom-color|2.000000
+override|event|2|transitionend|border-left-color|2.000000
+override|event|2|transitionend|border-right-color|2.000000
+override|event|2|transitionend|border-top-color|2.000000
+override|value|2|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+override|value|3|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+border|event|initial|transitionrun|border-top-color|0.000000
+border|event|initial|transitionstart|border-top-color|0.000000
+border|event|initial|transitionrun|border-bottom-color|0.000000
+border|event|initial|transitionstart|border-bottom-color|0.000000
+border|event|initial|transitionrun|border-left-color|0.000000
+border|event|initial|transitionstart|border-left-color|0.000000
+border|event|initial|transitionrun|border-right-color|0.000000
+border|event|initial|transitionstart|border-right-color|0.000000
+border|value|0|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)
+border|value|0.25|rgb(64, 64, 64)|rgb(32, 32, 32)|rgb(32, 32, 32)|rgb(32, 32, 32)
+border|value|0.5|rgb(128, 128, 128)|rgb(64, 64, 64)|rgb(64, 64, 64)|rgb(64, 64, 64)
+border|value|0.75|rgb(191, 191, 191)|rgb(96, 96, 96)|rgb(96, 96, 96)|rgb(96, 96, 96)
+border|event|1|transitionend|border-top-color|1.000000
+border|value|1|rgb(255, 255, 255)|rgb(128, 128, 128)|rgb(128, 128, 128)|rgb(128, 128, 128)
+border|value|1.5|rgb(255, 255, 255)|rgb(191, 191, 191)|rgb(191, 191, 191)|rgb(191, 191, 191)
+border|event|2|transitionend|border-bottom-color|2.000000
+border|event|2|transitionend|border-left-color|2.000000
+border|event|2|transitionend|border-right-color|2.000000
+border|value|2|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+border|value|3|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)
+cycle|event|initial|transitionrun|border-top-color|0.000000
+cycle|event|initial|transitionstart|border-top-color|0.000000
+cycle|event|initial|transitionrun|border-bottom-color|0.000000
+cycle|event|initial|transitionstart|border-bottom-color|0.000000
+cycle|event|initial|transitionrun|border-left-color|0.000000
+cycle|event|initial|transitionstart|border-left-color|0.000000
+cycle|event|initial|transitionrun|border-right-color|0.000000
+cycle|event|initial|transitionstart|border-right-color|0.000000
+cycle|value|0|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)
+cycle|value|0.25|rgb(21, 21, 21)|rgb(21, 21, 21)|rgb(64, 64, 64)|rgb(21, 21, 21)
+cycle|value|0.5|rgb(43, 43, 43)|rgb(43, 43, 43)|rgb(128, 128, 128)|rgb(43, 43, 43)
+cycle|value|0.75|rgb(64, 64, 64)|rgb(64, 64, 64)|rgb(191, 191, 191)|rgb(64, 64, 64)
+cycle|event|1|transitionend|border-bottom-color|1.000000
+cycle|value|1|rgb(85, 85, 85)|rgb(85, 85, 85)|rgb(255, 255, 255)|rgb(85, 85, 85)
+cycle|value|1.5|rgb(128, 128, 128)|rgb(128, 128, 128)|rgb(255, 255, 255)|rgb(128, 128, 128)
+cycle|value|2|rgb(170, 170, 170)|rgb(170, 170, 170)|rgb(255, 255, 255)|rgb(170, 170, 170)
+cycle|event|3|transitionend|border-left-color|3.000000
+cycle|event|3|transitionend|border-right-color|3.000000
+cycle|event|3|transitionend|border-top-color|3.000000
+cycle|value|3|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)|rgb(255, 255, 255)

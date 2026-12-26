@@ -1,0 +1,19 @@
+# For XcodeGen: an app that does nothing, which a UI test has to have, and the test.
+name: Film
+options: { bundleIdPrefix: labs.azazel.ruin.film, deploymentTarget: { iOS: "18.0" } }
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host.swift]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO }
+  Film:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Film.swift]
+    dependencies: [{ target: Host }]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, TEST_TARGET_NAME: Host }
+schemes:
+  Film:
+    build: { targets: { Host: all, Film: [test] } }
+    test: { targets: [Film] }

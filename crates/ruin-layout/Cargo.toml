@@ -1,0 +1,32 @@
+[package]
+name = "ruin-layout"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: its layout, its text and the shapes its effects draw. Depend on ruin, which brings it in."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Tests aren't built from crates.io, so they aren't published.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs"]
+keywords = ["ui", "gui", "layout", "text", "gamedev"]
+categories = ["gui", "game-development"]
+
+[features]
+# Big batches of work split across rayon's global thread pool: ruin's feature `threads`.
+threads = ["dep:rayon"]
+# MathML's layout and its font: ruin's feature `math`.
+math = []
+
+[dependencies]
+ruin-css.workspace = true
+profiling.workspace = true
+smallvec.workspace = true
+rayon = { workspace = true, optional = true }
+glyphux-gpu.workspace = true
+brotli-decompressor.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+// The sample host's drawing, independent of Ruin's paint and effect shaders.
+#include "/Engine/Public/Platform.ush"
+float2 RuinCanvasOrigin;
+uint RuinCanvasNode;
+
+float4 MainVS(uint VertexId : SV_VertexID) : SV_Position
+{
+    float2 P = float2((VertexId << 1) & 2, VertexId & 2);
+    return float4(P * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+
+float4 MainPS(float4 Position : SV_Position) : SV_Target0
+{
+    uint2 P = uint2(max(floor(Position.xy + RuinCanvasOrigin), 0.0));
+    return float4(float3((P.x * 7) & 255, (P.y * 5) & 255, (RuinCanvasNode * 40) & 255) / 255.0, 1.0);
+}

@@ -1,0 +1,16 @@
+[package]
+name = "noodles"
+description = "A sample of Ruin in a terminal: a noodle counter that takes orders over SSH"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as an app's would be.
+[workspace]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["terminal", "threads"] }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,8 @@
+[wrap-file]
+directory = thorvg-1.1.4
+source_url = https://github.com/thorvg/thorvg/archive/refs/tags/v1.1.4.tar.gz
+source_filename = thorvg-1.1.4.tar.gz
+source_hash = efd8162187992d2ab33851a6da1668f05e2b5e725b307b344d2c1bdff44d7b0d
+
+[provide]
+dependency_names = thorvg-1

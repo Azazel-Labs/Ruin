@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: the rectangles</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 22.1 seconds. The GPU: a small program run for many pixels at once, but only in a rectangle round each thing on the list, each a
+     record of its own (`Hot` in crates/ruin/src/render/records.rs: 32 bytes, and 4 of color). */
+  body { background: var(--cobalt); }
+  .field { position: absolute; inset: 0; background: linear-gradient(rgba(10, 20, 90, .45) 2px, transparent 2px) 0 0 / 26px 26px, linear-gradient(90deg, rgba(10, 20, 90, .45) 2px, transparent 2px) 0 0 / 26px 26px; }
+  .awake { position: absolute; inset: 0; background: radial-gradient(circle at 9px 11px, #141414 0 1.3px, #fff 1.7px 3.4px, transparent 3.8px), radial-gradient(circle at 17px 11px, #141414 0 1.3px, #fff 1.7px 3.4px, transparent 3.8px); background-size: 26px 26px; animation: gone .4s linear 8.42s forwards; }
+  .work { position: absolute; inset: 0; background: linear-gradient(rgba(10, 20, 90, .5) 2px, transparent 2px) 0 0 / 26px 26px, linear-gradient(90deg, rgba(10, 20, 90, .5) 2px, transparent 2px) 0 0 / 26px 26px, linear-gradient(120deg, var(--tomato), var(--mustard) 45%, var(--mint) 75%, #8fa4ff); opacity: 0; animation: work 2.6s steps(1) 5.16s both; }
+  @keyframes work { 0%, 18% { opacity: 0; } 20%, 34% { opacity: 1; } 36%, 48% { opacity: 0; } 50%, 64% { opacity: 1; } 66%, 78% { opacity: 0; } 80%, 96% { opacity: 1; } 100% { opacity: 0; } }
+  .count { left: 50%; top: 268px; translate: -50% 0; font-size: 110px; font-weight: 900; letter-spacing: -.05em; padding: 6px 40px 16px; border-width: 6px; border-radius: 30px; box-shadow: 10px 10px 0 var(--ink); }
+  .thing { position: absolute; left: 340px; top: 226px; width: 600px; height: 232px; }
+  .thing i { position: absolute; inset: 0; box-sizing: border-box; border-radius: 64px; font-style: normal; animation: show .01s linear calc(var(--at) + .5s) both; }
+  @keyframes show { from { opacity: 0; } }
+  .thing i.ghost { --at: 0s; border: 4px dashed rgba(255, 255, 255, .5); animation: show .3s linear 8.74s both !important; }
+  .q { position: absolute; box-sizing: border-box; border: 5px solid var(--mustard); animation: quad .45s var(--out) var(--at) both, dim .3s linear calc(var(--at) + .75s) forwards; }
+  @keyframes quad { from { transform: scale(1.5); opacity: 0; } }
+  @keyframes dim { to { border-color: rgba(255, 197, 49, .45); } }
+  .word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 100px; font-weight: 900; color: var(--paper); letter-spacing: -.02em; }
+  .word span { position: relative; display: block; line-height: 96px; }
+  .word b { font-weight: 900; animation: show .01s linear calc(var(--at) + .4s) both; }
+  .word .q { left: 2px; right: 2px; top: 2px; bottom: 0; border-width: 4px; }
+  .tag { position: absolute; left: 964px; padding: 6px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--cream); font-size: 24px; font-weight: 800; }
+  .rec { position: absolute; left: 220px; top: 512px; width: 840px; height: 82px; display: flex; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); overflow: hidden; }
+  .rec div { box-sizing: border-box; border-right: 3px solid var(--ink); text-align: center; font-size: 22px; font-weight: 800; padding-top: 9px; flex: 1 1 0; }
+  .rec div:first-child { flex-grow: 3.4; } .rec div:last-child { border: 0; background: var(--tomato); color: var(--paper); }
+  .rec small { display: block; font-size: 17px; font-weight: 600; color: var(--soft); } .rec div:last-child small { color: var(--paper); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="field"></div><div class="awake"></div><div class="work"></div>
+    <div class="chip count pop gone" style="--at: .6s; --end: 4.77s">2,073,600</div>
+    <div class="thing"><i class="ghost"></i><i style="--at: 11.44s; translate: 20px 20px; background: #141414"></i><i style="--at: 12.24s; background: #ff4f2b"></i><i style="--at: 13.04s; border: 12px solid #141414"></i>
+      <div class="q" style="--at: 11.44s; left: 17px; top: 17px; width: 606px; height: 238px"></div><div class="q" style="--at: 12.24s; inset: -3px"></div><div class="q" style="--at: 13.04s; inset: -3px"></div>
+      <div class="word"><span><b style="--at: 14.64s">P</b><div class="q" style="--at: 14.64s; top: 11px; bottom: 9px"></div></span><span><b style="--at: 14.94s">l</b><div class="q" style="--at: 14.94s; top: 11px; bottom: 9px"></div></span><span><b style="--at: 15.24s">a</b><div class="q" style="--at: 15.24s; top: 28px; bottom: 9px"></div></span><span><b style="--at: 15.54s">y</b><div class="q" style="--at: 15.54s; top: 28px; bottom: -14px"></div></span></div></div>
+    <div class="tag pop" style="--at: 11.54s; top: 236px">shadow</div><div class="tag pop" style="--at: 12.34s; top: 292px">box</div><div class="tag pop" style="--at: 13.14s; top: 348px">border</div><div class="tag pop" style="--at: 14.74s; top: 404px">4 letters</div>
+    <div class="rec pop" style="--at: 16.94s"><div>where, and how big<small>16 bytes</small></div><div>what<small>4 bytes</small></div><div>clip<small>4 bytes</small></div><div>moved<small>4 bytes</small></div><div>more<small>4 bytes</small></div><div>color<small>4 bytes</small></div></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw, on the GPU</b><p>a small program, run everywhere at once</p></div>
+    <div class="say" style="--at: .7s; --for: 4.18s"><span>A full HD screen has two million pixels.</span></div>
+    <div class="say" style="--at: 4.93s; --for: 3.56s"><span>A GPU works on thousands of them at once.</span></div>
+    <div class="say" style="--at: 8.54s; --for: 2.65s"><span>And only where there is something to draw.</span></div>
+    <div class="say" style="--at: 11.24s; --for: 2.9s"><span>So everything on the list gets a rectangle,</span></div>
+    <div class="say" style="--at: 14.44s; --for: 2.45s"><span>and every letter gets one, too.</span></div>
+    <div class="say" style="--at: 16.94s; --for: 2.17s"><span>Each one is a tiny record.</span></div>
+    <div class="say" style="--at: 19.16s; --for: 2.59s"><span>A letter takes just 36 bytes.</span></div>
+    <div class="wipe open" style="background: #2348ff"></div>
+    <div class="wipe shut" style="background: #ffb39e; --at: 21.75s"></div>
+  </div>
+</body>
+</html>

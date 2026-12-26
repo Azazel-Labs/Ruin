@@ -1,0 +1,1 @@
+- Laying out text that changes every frame, such as a page of live numbers, no longer takes up to 1.6 times as long by chance of how the program was compiled.

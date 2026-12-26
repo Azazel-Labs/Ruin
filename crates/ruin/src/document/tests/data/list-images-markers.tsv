@@ -1,0 +1,9 @@
+normal	31	3	12	18
+empty	31	33	12	18
+block	31	63	12	18
+inside	50	93	12	18
+gradient	35	163	8	8
+rtl	277	183	12	18
+tall	33	210	10	48
+missing	-10	272	60	20
+explicit	10	302	40	20

@@ -1,0 +1,3 @@
+- Gradients mix in the color space you ask for: `linear-gradient(in oklch, red, blue)`, `conic-gradient(in hsl longer hue, red, red)` and so on, for all three kinds. Colors written in newer forms, such as `oklch()` or `color()`, mix in Oklab when nothing is asked for, as in browsers. One color alone, `linear-gradient(red)`, is a gradient too.
+- `overflow: clip` can cut one way alone: `overflow-x: clip` hides what sticks out at the sides and shows what sticks out above and below.
+- `border-width`, `outline-width` and `column-rule-width` take `thin`, `medium` and `thick`, also in `border`, `outline` and `column-rule`.

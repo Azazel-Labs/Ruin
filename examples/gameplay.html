@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+<title>Gameplay in JavaScript</title>
+<style>
+  body { user-select: none; margin: 0; padding: 20px; font-family: sans-serif; font-size: 14px; color: #e6e9f0; background: #151822 }
+  h1 { margin: 0 0 4px; font-size: 22px }
+  .hint { margin: 0 0 16px; color: #8e95a8; max-width: 560px }
+  #arena { max-width: 560px; padding: 16px; border-radius: 12px; background: #1f2433; border: 1px solid #2f3648 }
+  #arena.paused { opacity: 0.6 }
+  .label { color: #8e95a8; font-size: 12px; text-transform: uppercase; letter-spacing: 1px }
+  #score { margin-bottom: 12px; font-size: 32px; font-weight: 700; color: #ffd166; transition: color 300ms ease-out }
+  #score.flash { color: #ff9f43 }
+  #health { height: 14px; border-radius: 7px; background: #0e1018; overflow: hidden; margin: 4px 0 2px }
+  #health-fill { height: 100%; width: 100%; background: #3ddc84; transition: width 250ms ease-out, background-color 250ms }
+  #health.low #health-fill { background: #ff5d5d }
+  #health-text { color: #8e95a8; font-size: 12px }
+  #log { list-style: none; margin: 4px 0 12px; padding: 0; min-height: 156px }
+  #log li { padding: 4px 8px; margin-bottom: 2px; border-radius: 6px; background: #262c3d }
+  .row { display: flex; gap: 8px }
+  button {
+    height: 34px; padding: 0 14px; font-size: 14px; border-radius: 8px; color: #e6e9f0;
+    background: #2f3648; border: 1px solid #454e66; transition: background-color 120ms;
+  }
+  button:hover { background: #3b4460 }
+  button:active { background: #4a557a }
+  button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 2px }
+</style>
+</head>
+<body>
+  <h1>Gameplay in JavaScript</h1>
+  <p class="hint">The game runs on the page's own thread, in the gameplay.js tab: it keeps the score and the
+    health and tells Ruin what changed with edits. Ruin lays the page out and draws it in its own worker (where the browser lets it), and
+    tells the game when a button is pressed.</p>
+  <div id="arena">
+    <div class="label">Score</div>
+    <div id="score">0</div>
+    <div class="label">Health</div>
+    <div id="health"><div id="health-fill"></div></div>
+    <div id="health-text">100 / 100</div>
+    <div class="label" style="margin-top: 12px">Combat log</div>
+    <ul id="log"></ul>
+    <div class="row">
+      <button id="pause">Pause</button>
+      <button id="heal">Heal</button>
+    </div>
+  </div>
+</body>
+</html>

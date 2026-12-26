@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<title>Driftway Supply</title>
+<link rel="stylesheet" href="store.css">
+</head>
+<!-- What the store has (Source/ColdBerth/BerthKiosk.cpp): `open`, `pad` (a gamepad is used), `scrip`, `said`, `tabs` and
+     `at`, `goods` and `picked`, and `pick` with its `stats`. -->
+<body data-class-open="open" data-class-pad="pad">
+<main>
+  <header>
+    <svg class="mark" viewBox="0 0 48 48"><path d="M4 30 24 6l20 24H32l-8-10-8 10z"/><path d="M4 42 14 34h20l10 8z" opacity=".55"/></svg>
+    <div class="brand"><h1>Driftway</h1><p>Supply and salvage, berth 14</p></div>
+    <div class="purse"><span>Scrip</span><b>{{scrip}}</b></div>
+  </header>
+
+  <!-- Each gamepad button is shown on what it works, as it's drawn on the gamepad in use. -->
+  <nav>
+    <img class="gamepad" src="pad:left-bumper" alt="Previous shelf">
+    <button data-for="tab in tabs" data-attr-id="'tab-' + tab.id" tabindex="-1" data-class-on="tab.id == at" data-on-activated="turn(tab.id)">{{tab.name}}</button>
+    <img class="gamepad" src="pad:right-bumper" alt="Next shelf">
+  </nav>
+
+  <section class="goods">
+    <button class="good" data-for="good in goods" data-attr-id="'good-' + good.id" data-class-on="good.id == picked"
+      data-class-dear="good.price > scrip && !good.sell" data-on-focused="look(good.id)" data-on-activated="choose(good.id)">
+      <img data-attr-src="'icons/' + good.icon + '.svg'" alt="">
+      <span class="name">{{good.name}}</span>
+      <span class="have" data-if="good.have">{{good.have}}</span>
+      <span class="price">{{good.price}}</span>
+    </button>
+    <p class="none" data-if="!goods">Nothing to sell</p>
+  </section>
+
+  <section class="detail" data-if="picked">
+    <!-- The kiosk puts a model here, in front of the panel. -->
+    <div id="model"><i></i><i></i><i></i><i></i></div>
+    <h2>{{pick.name}}</h2>
+    <p class="about">{{pick.about}}</p>
+    <div class="stats">
+      <div class="stat" data-for="stat in stats">
+        <span>{{stat.name}}</span>
+        <div class="bar"><i class="after" data-attr-style="'width:' + stat.after * 100 + '%'"></i><i class="now" data-attr-style="'width:' + stat.now * 100 + '%'"></i></div>
+        <b>{{stat.text}}</b>
+      </div>
+    </div>
+    <button id="deal" tabindex="-1" data-attr-disabled="!pick.can" data-on-activated="deal()">
+      <img class="gamepad" src="pad:south"><span>{{pick.deal}}</span><b>{{pick.price}}</b>
+    </button>
+  </section>
+
+  <footer>
+    <p class="said" data-if="said">{{said}}</p>
+    <!-- On the counter, as a lever and a button (BerthKiosk.cpp), with what they do printed beside them (counter.html). -->
+    <input id="dimmer" type="range" min="25" max="160" data-value="light" aria-label="Projector light">
+    <button id="pay" data-attr-disabled="!pick.can" data-class-done="said" data-on-activated="deal()">{{pick.deal}}</button>
+    <button id="leave" tabindex="-1" data-on-activated="leave()"><img src="pad:east?key=E">Step away</button>
+  </footer>
+</main>
+</body>
+</html>

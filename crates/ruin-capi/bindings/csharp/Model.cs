@@ -1,0 +1,496 @@
+// Model.cs: what a page's markup reads (`{{gold}}`, `data-for="item in shop"`) and calls (`{{money(gold)}}`,
+// `data-on-activated="buy(item.id)"`), given from C#. Over the C API's ruin_model_*, beside Ruin.cs. C# 9 and .NET Standard 2.1, so it compiles in Unity too.
+
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Ruin
+{
+    /// <summary>
+    /// A value of a <see cref="Model"/>: text, a number or a bool, each of which becomes one by itself.
+    /// </summary>
+    public readonly struct ModelValue : IEquatable<ModelValue>
+    {
+        readonly uint kind;
+        readonly double number;
+        readonly string text;
+
+        ModelValue(uint kind, double number, string text)
+        {
+            this.kind = kind;
+            this.number = number;
+            this.text = text;
+        }
+
+        public static implicit operator ModelValue(string text) =>
+            new ModelValue(RuinNative.RUIN_VALUE_STRING, 0, text ?? string.Empty);
+
+        public static implicit operator ModelValue(double number) =>
+            new ModelValue(RuinNative.RUIN_VALUE_NUMBER, number, null);
+
+        public static implicit operator ModelValue(bool on) => new ModelValue(RuinNative.RUIN_VALUE_BOOL, on ? 1 : 0, null);
+
+        /// <summary><c>RUIN_VALUE_BOOL</c>, <c>RUIN_VALUE_NUMBER</c> or <c>RUIN_VALUE_STRING</c>.</summary>
+        public uint Kind => kind;
+
+        /// <summary>It as a number: true is 1, and text isn't one.</summary>
+        public double Number => kind == RuinNative.RUIN_VALUE_STRING ? double.NaN : number;
+
+        public bool Boolean => kind == RuinNative.RUIN_VALUE_STRING ? !string.IsNullOrEmpty(text) : number != 0;
+
+        public override string ToString() => kind switch
+        {
+            RuinNative.RUIN_VALUE_STRING => text ?? string.Empty,
+            RuinNative.RUIN_VALUE_BOOL => number != 0 ? "true" : "false",
+            _ => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+
+        public bool Equals(ModelValue other) => kind == other.kind && number.Equals(other.number) && text == other.text;
+
+        public override bool Equals(object other) => other is ModelValue v && Equals(v);
+
+        public override int GetHashCode() => HashCode.Combine(kind, number, text);
+
+        internal string TextOrNull => kind == RuinNative.RUIN_VALUE_STRING ? text ?? string.Empty : null;
+
+        internal static ModelValue From(RuinModelValue v) => v.kind switch
+        {
+            RuinNative.RUIN_VALUE_STRING => v.text.ToString(),
+            RuinNative.RUIN_VALUE_BOOL => v.boolean != 0,
+            _ => v.number,
+        };
+    }
+
+    /// <summary>
+    /// The values a page's markup reads. Give it every name the page uses, <see cref="Bind"/> once, then set values
+    /// whenever they change and <see cref="Flush"/> once a frame, before the document's update. Setting what's already
+    /// there changes nothing.
+    /// <code>
+    /// var model = new Model(doc);
+    /// model.Set("gold", 40);
+    /// model.SetList("shop", items, ("name", i => i.Name), ("price", i => i.Price));
+    /// model.Function("money", 1, args => $"{args[0]} g");
+    /// model.Handler("buy", 1, args => Buy(args[0].ToString()));
+    /// model.Bind();
+    /// </code>
+    /// </summary>
+    public sealed unsafe class Model : IDisposable
+    {
+        readonly Document document;
+        readonly Pack pack = new Pack();
+        RuinModel* handle;
+        readonly List<GCHandle> functions = new List<GCHandle>();
+        readonly Dictionary<string, Action<ModelValue[]>> handlers = new Dictionary<string, Action<ModelValue[]>>();
+        // Kept as long as the program: Ruin has its address.
+        static readonly RuinFunction Callback = Answer;
+        static readonly IntPtr CallbackPointer = Marshal.GetFunctionPointerForDelegate(Callback);
+
+        public Model(Document document)
+        {
+            this.document = document;
+            handle = RuinNative.ruin_model_new(document.Raw);
+            GC.KeepAlive(document);
+            if (handle == null)
+            {
+                throw RuinException.Last("ruin_model_new");
+            }
+        }
+
+        ~Model() => Free();
+
+        /// <summary>Lets go of the page, which keeps what it shows. Do it before disposing of the document.</summary>
+        public void Dispose()
+        {
+            Free();
+            GC.SuppressFinalize(this);
+        }
+
+        void Free()
+        {
+            RuinNative.ruin_model_free(handle);
+            handle = null;
+            foreach (var f in functions)
+            {
+                f.Free();
+            }
+            functions.Clear();
+        }
+
+        /// <summary>The model for <c>RuinNative</c>'s functions, valid until this object is disposed.</summary>
+        public RuinModel* Raw => handle != null ? handle : throw new ObjectDisposedException(nameof(Model));
+
+        /// <summary>Whether <see cref="Bind"/> has read the page.</summary>
+        public bool IsBound { get; private set; }
+
+        /// <summary>Names a value, <c>{{name}}</c> in the page, or changes it.</summary>
+        public void Set(string name, ModelValue value)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            pack.Value(value);
+            fixed (byte* bytes = pack.Bytes)
+            fixed (RuinModelValue* values = pack.Values)
+            {
+                pack.Point(bytes, values, null);
+                Check(RuinNative.ruin_model_set(model, pack.View(bytes, at), values[0]), "ruin_model_set");
+            }
+        }
+
+        /// <summary>A value as it is now: what a user typed, for one a field is bound to.</summary>
+        public ModelValue Get(string name)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            RuinModelValue value;
+            fixed (byte* bytes = pack.Bytes)
+            {
+                Check(RuinNative.ruin_model_get(model, pack.View(bytes, at), &value), "ruin_model_get");
+            }
+            return ModelValue.From(value);
+        }
+
+        /// <summary>
+        /// Names a list of records, for <c>data-for="item in name"</c>, or replaces it. Each field has the name markup
+        /// reads it by (<c>{{item.price}}</c>) and how it's read from a row.
+        /// </summary>
+        public void SetList<T>(string name, IReadOnlyList<T> rows, params (string name, Func<T, ModelValue> read)[] fields)
+        {
+            if (fields.Length == 0)
+            {
+                throw new ArgumentException("a list of records needs its fields", nameof(fields));
+            }
+            pack.Clear();
+            int at = pack.Name(name);
+            foreach (var field in fields)
+            {
+                pack.Field(field.name);
+            }
+            for (int i = 0; i < rows.Count; i++)
+            {
+                foreach (var field in fields)
+                {
+                    pack.Value(field.read(rows[i]));
+                }
+            }
+            SetList(at, rows.Count);
+        }
+
+        /// <summary>Names a list of plain values, which markup reads as <c>{{item}}</c>, or replaces it.</summary>
+        public void SetList(string name, IReadOnlyList<ModelValue> values)
+        {
+            pack.Clear();
+            int at = pack.Name(name);
+            for (int i = 0; i < values.Count; i++)
+            {
+                pack.Value(values[i]);
+            }
+            SetList(at, values.Count);
+        }
+
+        void SetList(int name, int rows)
+        {
+            var model = Raw;
+            fixed (byte* bytes = pack.Bytes)
+            fixed (RuinModelValue* values = pack.Values)
+            fixed (RuinStr* fields = pack.Fields)
+            {
+                pack.Point(bytes, values, fields);
+                Check(
+                    RuinNative.ruin_model_set_list(
+                        model, pack.View(bytes, name), fields, (nuint)pack.FieldCount, values, (nuint)rows),
+                    "ruin_model_set_list");
+            }
+        }
+
+        /// <summary>
+        /// Sets one value of a list: a row's <paramref name="field"/>, or the row itself (null) in a list of plain values.
+        /// </summary>
+        public void SetListValue(string name, int row, string field, ModelValue value)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            int fieldAt = pack.Name(field ?? string.Empty);
+            pack.Value(value);
+            fixed (byte* bytes = pack.Bytes)
+            fixed (RuinModelValue* values = pack.Values)
+            {
+                pack.Point(bytes, values, null);
+                Check(
+                    RuinNative.ruin_model_set_list_value(
+                        model, pack.View(bytes, at), checked((nuint)row), pack.View(bytes, fieldAt), values[0]),
+                    "ruin_model_set_list_value");
+            }
+        }
+
+        /// <summary>Names a record, whose fields markup reads as <c>{{name.field}}</c>, or replaces it.</summary>
+        public void SetRecord(string name, params (string name, ModelValue value)[] fields)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            foreach (var field in fields)
+            {
+                pack.Field(field.name);
+                pack.Value(field.value);
+            }
+            fixed (byte* bytes = pack.Bytes)
+            fixed (RuinModelValue* values = pack.Values)
+            fixed (RuinStr* names = pack.Fields)
+            {
+                pack.Point(bytes, values, names);
+                Check(
+                    RuinNative.ruin_model_set_record(
+                        model, pack.View(bytes, at), names, values, (nuint)fields.Length),
+                    "ruin_model_set_record");
+            }
+        }
+
+        /// <summary>
+        /// Names a function for the page's expressions: <c>{{name(gold)}}</c> shows what it returns for its
+        /// <paramref name="arguments"/> arguments. It's called while the page is bound and flushed, and again only when an
+        /// argument is different, or after <see cref="FunctionChanged"/>. It changes nothing and doesn't use the model. An
+        /// exception shows nothing, and is in <see cref="TakeProblems"/>. Name it before <see cref="Bind"/>.
+        /// </summary>
+        public void Function(string name, int arguments, Func<ModelValue[], ModelValue> answer)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            var data = GCHandle.Alloc(answer ?? throw new ArgumentNullException(nameof(answer)));
+            functions.Add(data);
+            fixed (byte* bytes = pack.Bytes)
+            {
+                Check(
+                    RuinNative.ruin_model_function(
+                        model, pack.View(bytes, at), checked((nuint)arguments), CallbackPointer,
+                        (void*)GCHandle.ToIntPtr(data)),
+                    "ruin_model_function");
+            }
+        }
+
+        /// <summary>Asks a function again at the next flush: it goes by something that isn't an argument.</summary>
+        public void FunctionChanged(string name)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            fixed (byte* bytes = pack.Bytes)
+            {
+                Check(RuinNative.ruin_model_function_changed(model, pack.View(bytes, at)), "ruin_model_function_changed");
+            }
+        }
+
+        /// <summary>
+        /// Names a handler for the page's events: <c>data-on-activated="name(item.id)"</c> calls it, from
+        /// <see cref="TakeEvents"/>, with the values of its <paramref name="arguments"/> arguments. It can do anything, set
+        /// the model's values included. Name it before <see cref="Bind"/>.
+        /// </summary>
+        public void Handler(string name, int arguments, Action<ModelValue[]> handler)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            fixed (byte* bytes = pack.Bytes)
+            {
+                Check(
+                    RuinNative.ruin_model_handler(model, pack.View(bytes, at), checked((nuint)arguments)),
+                    "ruin_model_handler");
+            }
+            handlers[name] = handler ?? throw new ArgumentNullException(nameof(handler));
+        }
+
+        /// <summary>
+        /// What went wrong in the page's functions since this was last asked, a line for each with its place in the page.
+        /// Empty when nothing did.
+        /// </summary>
+        public string TakeProblems()
+        {
+            string problems = RuinNative.ruin_model_take_problems(Raw).ToString();
+            GC.KeepAlive(this);
+            return problems;
+        }
+
+        [MonoPInvokeCallback(typeof(RuinFunction))]
+        static void Answer(RuinCall* call, RuinAnswer* answer, void* data)
+        {
+            try
+            {
+                var function = (Func<ModelValue[], ModelValue>)GCHandle.FromIntPtr((IntPtr)data).Target;
+                var value = function(Arguments(call));
+                string text = value.TextOrNull;
+                if (text != null)
+                {
+                    fixed (byte* bytes = Utf8.Bytes(text))
+                    {
+                        RuinNative.ruin_answer_text(answer, bytes, RuinNative.RUIN_NUL);
+                    }
+                    return;
+                }
+                RuinNative.ruin_answer_set(answer, new RuinModelValue
+                {
+                    kind = value.Kind,
+                    boolean = value.Kind == RuinNative.RUIN_VALUE_BOOL && value.Boolean ? (byte)1 : (byte)0,
+                    number = value.Number,
+                });
+            }
+            catch (Exception e)
+            {
+                // It can't go through Ruin.
+                fixed (byte* bytes = Utf8.Bytes($"{e.GetType().Name}: {e.Message}"))
+                {
+                    RuinNative.ruin_answer_fail(answer, bytes, RuinNative.RUIN_NUL);
+                }
+            }
+        }
+
+        static ModelValue[] Arguments(RuinCall* call)
+        {
+            var args = new ModelValue[(int)call->arg_count];
+            for (int i = 0; i < args.Length; i++)
+            {
+                args[i] = ModelValue.From(call->args[i]);
+            }
+            return args;
+        }
+
+        /// <summary>
+        /// Reads what the page's markup binds, once every name has its value. Throws when some of it can't be bound, with
+        /// each problem and its place in the page: the rest is bound all the same.
+        /// </summary>
+        public void Bind()
+        {
+            var model = Raw;
+            IsBound = true;
+            Check(RuinNative.ruin_model_bind(model, document.Raw, 0), "ruin_model_bind");
+            GC.KeepAlive(document);
+        }
+
+        /// <summary>Writes what changed to the page: once a frame, before the document's update.</summary>
+        public void Flush()
+        {
+            Check(RuinNative.ruin_model_flush(Raw, document.Raw), "ruin_model_flush");
+            GC.KeepAlive(document);
+        }
+
+        /// <summary>
+        /// Takes what was typed and picked this frame into the values that fields are bound to, then calls the handlers
+        /// that the frame's events name (<see cref="Handler"/>): once a frame, after its input, before <see cref="Flush"/>.
+        /// </summary>
+        public void TakeEvents()
+        {
+            Check(RuinNative.ruin_model_take_events(Raw, document.Raw), "ruin_model_take_events");
+            GC.KeepAlive(document);
+            RuinCall call;
+            // A handler can dispose of this.
+            while (handle != null && RuinNative.ruin_model_next_call(handle, &call))
+            {
+                string name = call.name.ToString();
+                handlers[name](Arguments(&call));
+            }
+            GC.KeepAlive(this);
+        }
+
+        void Check(RuinStatus status, string call)
+        {
+            GC.KeepAlive(this);
+            RuinException.Check(status, call);
+        }
+
+        /// <summary>
+        /// A call's strings and values, packed into arrays that are kept for the next: handing over a list each frame makes
+        /// no garbage once they're big enough.
+        /// </summary>
+        sealed class Pack
+        {
+            /// <summary>Every string, one after another, each with a NUL byte after it: never empty.</summary>
+            public byte[] Bytes = new byte[256];
+            public RuinModelValue[] Values = new RuinModelValue[16];
+            public RuinStr[] Fields = new RuinStr[8];
+            public int FieldCount;
+            int used;
+            int valueCount;
+            /// <summary>Where each value's text starts, or -1.</summary>
+            int[] starts = new int[16];
+            int[] fieldStarts = new int[8];
+
+            public void Clear() => used = valueCount = FieldCount = 0;
+
+            /// <summary>Packs a string and returns where it is.</summary>
+            public int Name(string text)
+            {
+                int most = Encoding.UTF8.GetMaxByteCount(text.Length) + 1;
+                if (Bytes.Length - used < most)
+                {
+                    Array.Resize(ref Bytes, Math.Max(Bytes.Length * 2, used + most));
+                }
+                int start = used;
+                used += Encoding.UTF8.GetBytes(text, 0, text.Length, Bytes, used);
+                Bytes[used++] = 0;
+                return start;
+            }
+
+            public void Field(string name)
+            {
+                if (FieldCount == Fields.Length)
+                {
+                    Array.Resize(ref Fields, FieldCount * 2);
+                    Array.Resize(ref fieldStarts, FieldCount * 2);
+                }
+                int start = Name(name);
+                fieldStarts[FieldCount] = start;
+                Fields[FieldCount].len = (nuint)(used - 1 - start);
+                FieldCount++;
+            }
+
+            public void Value(ModelValue value)
+            {
+                if (valueCount == Values.Length)
+                {
+                    Array.Resize(ref Values, valueCount * 2);
+                    Array.Resize(ref starts, valueCount * 2);
+                }
+                string text = value.TextOrNull;
+                int start = text == null ? -1 : Name(text);
+                starts[valueCount] = start;
+                Values[valueCount++] = new RuinModelValue
+                {
+                    kind = value.Kind,
+                    boolean = value.Kind == RuinNative.RUIN_VALUE_BOOL && value.Boolean ? (byte)1 : (byte)0,
+                    number = value.Kind == RuinNative.RUIN_VALUE_NUMBER ? value.Number : 0,
+                    text = new RuinStr { len = text == null ? 0 : (nuint)(used - 1 - start) },
+                };
+            }
+
+            /// <summary>A string packed by <see cref="Name"/>, in the pinned bytes.</summary>
+            public RuinStr View(byte* bytes, int start) =>
+                new RuinStr { ptr = bytes + start, len = RuinNative.RUIN_NUL };
+
+            /// <summary>Points the packed values and field names at the pinned bytes, for the call.</summary>
+            public void Point(byte* bytes, RuinModelValue* values, RuinStr* fields)
+            {
+                for (int i = 0; i < valueCount; i++)
+                {
+                    values[i].text.ptr = starts[i] < 0 ? null : bytes + starts[i];
+                }
+                for (int i = 0; fields != null && i < FieldCount; i++)
+                {
+                    fields[i].ptr = bytes + fieldStarts[i];
+                }
+            }
+        }
+    }
+
+    /// <summary>What IL2CPP finds a callback by, whoever declares it: Unity's own is in UnityEngine's assembly.</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    sealed class MonoPInvokeCallbackAttribute : Attribute
+    {
+        public MonoPInvokeCallbackAttribute(Type type) => Type = type;
+
+        public Type Type { get; }
+    }
+}

@@ -1,0 +1,88 @@
+@font-face { font-family: "Kenney Space"; src: url(../../../fonts/kenney-space.ttf); }
+:root { --lit: #7be9ff; --line: #6fdff066; --glass: #06202a99; --warm: #ffc861; --bad: #ff6a4d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; }
+[hidden] { display: none !important; }
+body { font-family: "Inter", sans-serif; font-size: 24px; color: var(--lit); overflow: hidden; }
+
+/* It unfolds from a line of light, and folds back into one. */
+main { position: absolute; inset: 10px; display: grid; grid-template: 84px 52px 1fr 48px / 1fr 460px; gap: 14px 22px; padding: 22px 28px;
+  background: linear-gradient(#0a3340aa, #04141bb0); border: 2px solid var(--line);
+  clip-path: polygon(0 0, calc(100% - 46px) 0, 100% 46px, 100% 100%, 46px 100%, 0 calc(100% - 46px));
+  transform: scale(.55, .004); opacity: 0; transition: transform .22s ease-in, opacity .22s ease-in; }
+.open main { transform: none; opacity: 1; transition: transform .45s cubic-bezier(.2, 1.15, .35, 1), opacity .12s; }
+
+header { grid-column: 1 / 3; display: flex; align-items: center; gap: 18px; border-bottom: 2px solid var(--line); padding-bottom: 12px; }
+.mark { width: 60px; height: 60px; fill: var(--lit); }
+h1 { margin: 0; font: 400 30px/1 "Kenney Space", sans-serif; letter-spacing: 3px; text-transform: uppercase; }
+header p { margin: 6px 0 0; font-size: 20px; opacity: .7; }
+.purse { margin-left: auto; margin-right: 34px; display: flex; align-items: baseline; gap: 16px; color: var(--warm); }
+.purse span { font-size: 22px; opacity: .8; } .purse b { font-size: 48px; font-weight: 700; }
+
+nav { grid-column: 1 / 3; display: flex; align-items: stretch; gap: 10px; }
+nav img { height: 50px; align-self: center; margin: 0 4px; }
+body:not(.pad) .gamepad { display: none; }
+button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; }
+nav button { flex: 1; border: 2px solid var(--line); background: var(--glass); font-weight: 600; font-size: 25px; transition: background-color .12s; }
+nav button:hover { background: #8ff0ff33; }
+nav button.on { background: var(--lit); color: #03222b; border-color: var(--lit); }
+
+.goods { display: flex; flex-direction: column; gap: 9px; min-height: 0; }
+.good { display: flex; align-items: center; gap: 18px; height: 78px; padding: 0 22px 0 12px; text-align: left; background: var(--glass);
+  border: 2px solid var(--line); border-left-width: 6px; transition: background-color .12s, transform .12s; outline: none; }
+.good img { width: 54px; height: 54px; }
+.good .name { flex: 1; font-size: 29px; font-weight: 600; }
+.good .have { font-size: 21px; opacity: .7; }
+.good .price { font-size: 32px; font-weight: 700; color: var(--warm); min-width: 90px; text-align: right; }
+.good:hover { background: #8ff0ff26; }
+.good.on { background: #8ff0ff40; border-color: var(--lit); transform: translateX(8px); }
+.good.dear .price { color: var(--bad); }
+.pad .good:focus-visible { box-shadow: 0 0 0 3px var(--lit); }
+.none { font-size: 28px; opacity: .6; text-align: center; margin-top: 90px; }
+
+.detail { display: flex; flex-direction: column; min-height: 0; }
+#model { flex: 1; position: relative; min-height: 0; background: radial-gradient(closest-side, #8ff0ff26, transparent); }
+#model i { position: absolute; width: 26px; height: 26px; border: solid var(--lit); border-width: 3px 0 0 3px; }
+#model i:nth-child(1) { left: 0; top: 0; } #model i:nth-child(2) { right: 0; top: 0; transform: rotate(90deg); }
+#model i:nth-child(3) { right: 0; bottom: 0; transform: rotate(180deg); } #model i:nth-child(4) { left: 0; bottom: 0; transform: rotate(270deg); }
+h2 { margin: 12px 0 4px; font-size: 34px; line-height: 1.1; }
+.about { margin: 0 0 10px; font-size: 22px; line-height: 1.3; opacity: .85; min-height: 57px; }
+.stat { display: flex; align-items: center; gap: 14px; height: 32px; font-size: 21px; }
+.stat span { width: 84px; opacity: .8; } .stat b { width: 130px; text-align: right; font-weight: 600; }
+.bar { flex: 1; height: 14px; position: relative; background: #0a2a3399; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; transition: width .3s; }
+.bar .now { background: var(--lit); } .bar .after { background: var(--warm); }
+#deal { display: flex; align-items: center; gap: 14px; height: 66px; margin-top: 12px; padding: 0 24px 0 14px; background: var(--warm);
+  color: #2a1a00; font-size: 30px; font-weight: 700; transition: background-color .12s; }
+#deal img { height: 50px; } #deal b { margin-left: auto; }
+/* It's shown only while pressing it makes the deal: not with the lever in hand, nor when there's no deal to make. */
+#deal:disabled img, main:has(#dimmer:focus-visible, #pay:focus-visible) #deal img { visibility: hidden; }
+#deal:hover { background: #ffe0a0; } #deal:active { background: #fff; }
+#deal:disabled { background: #ff6a4d33; color: var(--bad); }
+
+footer { grid-column: 1 / 3; display: flex; align-items: center; border-top: 2px solid var(--line); padding-top: 10px; font-size: 22px; padding-left: 26px; }
+footer p { margin: 0; } .said { color: var(--warm); }
+#leave { display: flex; align-items: center; gap: 12px; height: 44px; margin-left: 30px; padding: 0 20px 0 10px; font-size: 24px; font-weight: 600;
+  border: 2px solid var(--line); background: var(--glass); transition: background-color .12s; }
+#leave img { height: 36px; } #leave:hover { background: #8ff0ff33; }
+
+/* What the counter's lever and button do: BerthKiosk.cpp has their shapes and gives these to their materials. */
+@property --glow { syntax: "<number>"; inherits: false; initial-value: 0; }
+/* With a gamepad, the ring around the one that has the focus lights up. */
+@property --ring { syntax: "<number>"; inherits: false; initial-value: 0; }
+#dimmer, #pay { --ring-hue: #0a9ce0; }
+#dimmer:focus-visible, #pay:focus-visible { --ring: 3; }
+@property --in { syntax: "<number>"; inherits: false; initial-value: 0; }
+#dimmer { appearance: host(lever); width: 200px; margin-left: auto; --glow: 2; transition: --glow .15s, --ring .12s; }
+#dimmer:hover, #dimmer:focus-visible { --glow: 6; }
+#dimmer:active { --glow: 12; }
+#pay { appearance: host(big-button); width: 90px; --hue: #ffa000; --glow: 2; --in: 0; transition: --glow .15s, --ring .12s, --in 70ms; }
+#pay:hover, #pay:focus-visible { --glow: 5; }
+#pay:active { --glow: 12; --in: 1; }
+#pay:disabled { --hue: #ff3018; --glow: 0.35; }
+#pay.done { --hue: #20ff50; --glow: 5; }
+/* A deal made on the panel pushes it in as well. */
+#pay.done:not(:hover, :focus-visible) { animation: deal .35s; }
+@keyframes deal { 0%, 45% { --in: 1; } }
+/* Right of the shelf is the counter: the lever, then the button. */
+.good { nav-right: #dimmer; } #dimmer { nav-right: #pay; } #pay { nav-left: #dimmer; }

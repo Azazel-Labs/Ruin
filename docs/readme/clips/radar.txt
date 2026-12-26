@@ -1,0 +1,24 @@
+# A tactical radar whose scope and axis gizmo are 3D views a small Rust app draws each frame: rings, the sweep,
+# contacts on their stalks and their headings, projected exactly at any angle, with each callsign pinned over its
+# contact as markup. The scope is dragged round, contacts are clicked in it and in the list, the gizmo's up axis
+# looks down from above, and LOW drops the camera to the horizon.
+wait 1.4
+move 420 420 0.6
+down
+drag 620 360 1.4
+up
+wait 0.6
+click #c2 0.7
+wait 1.2
+click #c4 0.6
+wait 1.2
+click #v-top 0.8
+wait 1.6
+click #v-low 0.6
+wait 1.8
+click #v-orbit 0.6
+wait 1.4
+click #c0 0.8
+wait 1.0
+leave
+wait 0.4

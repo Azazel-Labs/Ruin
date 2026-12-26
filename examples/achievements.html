@@ -1,0 +1,378 @@
+<!doctype html>
+<html>
+<head>
+<title>Achievements</title>
+<style>
+  /* An achievements screen whose badges are cut by clip-path shapes, worked out exactly for each pixel. Every
+     shape is one 12-point polygon() whose points sit at registered radii (--r0 to --r11) around a center --dy below
+     the box's (the triangle's, so it sits in the middle of its box as the others do), so the big emblem
+     morphs from one shape to the next by transitioning them. Locked badges open a circle() iris under the
+     pointer, the toast's art irises in, and the progress bar is an inset() with round corners. No code. */
+  @property --r0 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r1 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r2 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r3 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r4 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r5 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r6 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r7 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r8 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r9 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r10 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --r11 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --dy { syntax: '<percentage>'; inherits: true; initial-value: 0% }
+  @property --tint { syntax: '<color>'; inherits: true; initial-value: #e8a33c }
+  @property --iris { syntax: '<percentage>'; inherits: false; initial-value: 0% }
+  @property --peek { syntax: '<percentage>'; inherits: false; initial-value: 0% }
+  @property --done { syntax: '<percentage>'; inherits: false; initial-value: 0% }
+
+  :root {
+    --ink: oklch(96% 0.01 260);
+    --dim: oklch(70% 0.03 265);
+    --ground: oklch(17% 0.03 270);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; flex-direction: column; gap: 14px; padding: 20px 28px;
+    box-sizing: border-box; color: var(--ink); font-family: sans-serif;
+    background:
+      radial-gradient(ellipse at 78% 40%, oklch(30% 0.08 300 / 0.8), transparent 60%),
+      radial-gradient(ellipse at 10% 100%, oklch(24% 0.06 230 / 0.7), transparent 55%),
+      oklch(12% 0.02 270);
+  }
+
+  /* The twelve points of every shape, from the top, clockwise, 30 degrees apart. */
+  .shape {
+    clip-path: polygon(
+      50% calc(50% + var(--dy) - var(--r0)),
+      calc(50% + var(--r1) * 0.5) calc(50% + var(--dy) - var(--r1) * 0.866),
+      calc(50% + var(--r2) * 0.866) calc(50% + var(--dy) - var(--r2) * 0.5),
+      calc(50% + var(--r3)) calc(50% + var(--dy)),
+      calc(50% + var(--r4) * 0.866) calc(50% + var(--dy) + var(--r4) * 0.5),
+      calc(50% + var(--r5) * 0.5) calc(50% + var(--dy) + var(--r5) * 0.866),
+      50% calc(50% + var(--dy) + var(--r6)),
+      calc(50% - var(--r7) * 0.5) calc(50% + var(--dy) + var(--r7) * 0.866),
+      calc(50% - var(--r8) * 0.866) calc(50% + var(--dy) + var(--r8) * 0.5),
+      calc(50% - var(--r9)) calc(50% + var(--dy)),
+      calc(50% - var(--r10) * 0.866) calc(50% + var(--dy) - var(--r10) * 0.5),
+      calc(50% - var(--r11) * 0.5) calc(50% + var(--dy) - var(--r11) * 0.866));
+  }
+  .hex { --r0: 50%; --r1: 43.3%; --r2: 50%; --r3: 43.3%; --r4: 50%; --r5: 43.3%; --r6: 50%; --r7: 43.3%; --r8: 50%; --r9: 43.3%; --r10: 50%; --r11: 43.3% }
+  .star { --r0: 50%; --r1: 25%; --r2: 50%; --r3: 25%; --r4: 50%; --r5: 25%; --r6: 50%; --r7: 25%; --r8: 50%; --r9: 25%; --r10: 50%; --r11: 25% }
+  .diamond { --r0: 50%; --r1: 36.6%; --r2: 36.6%; --r3: 50%; --r4: 36.6%; --r5: 36.6%; --r6: 50%; --r7: 36.6%; --r8: 36.6%; --r9: 50%; --r10: 36.6%; --r11: 36.6% }
+  .tri { --dy: 14.25%; --r0: 57%; --r1: 32.9%; --r2: 28.5%; --r3: 32.9%; --r4: 57%; --r5: 32.9%; --r6: 28.5%; --r7: 32.9%; --r8: 57%; --r9: 32.9%; --r10: 28.5%; --r11: 32.9% }
+  .seal { --r0: 50%; --r1: 44%; --r2: 50%; --r3: 44%; --r4: 50%; --r5: 44%; --r6: 50%; --r7: 44%; --r8: 50%; --r9: 44%; --r10: 50%; --r11: 44% }
+
+  header {
+    display: flex; align-items: center; gap: 18px;
+    .title { flex: 1; display: flex; flex-direction: column; gap: 3px }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 6px }
+    .sub { color: var(--dim); font-size: 12px; letter-spacing: 1px }
+  }
+  .progress {
+    display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim);
+    b { display: inline-block; position: relative; color: var(--ink) }
+    .now { position: absolute; left: 0; top: 0; opacity: 0; animation: show 300ms 1.5s forwards }
+    .was { display: inline-block; animation: hide 300ms 1.5s forwards }
+  }
+  @keyframes show { to { opacity: 1 } }
+  @keyframes hide { to { opacity: 0 } }
+  /* The bar's fill is the whole gradient, cut back by inset() with round ends, so the gradient never squashes. */
+  .bar {
+    width: 180px; height: 8px; border-radius: 4px; background: oklch(100% 0 0 / 0.1);
+    i {
+      display: block; height: 100%; --done: 66.7%;
+      background: linear-gradient(90deg, oklch(70% 0.17 40), oklch(85% 0.15 85));
+      clip-path: inset(0 calc(100% - var(--done)) 0 0 round 4px);
+      animation: fill 900ms cubic-bezier(0.3, 0.8, 0.3, 1) 1.5s forwards;
+    }
+  }
+  @keyframes fill { to { --done: 75% } }
+
+  main { flex: 1; display: flex; gap: 26px; min-height: 0 }
+  .grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; align-content: center }
+
+  .tile {
+    --tint: oklch(72% 0.17 40);
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px;
+    input { position: absolute; opacity: 0; margin: 0 }
+    .name { font-size: 13px; font-weight: bold; letter-spacing: 0.5px; transition: color 200ms }
+    .note { font-size: 12px; color: var(--dim) }
+    &:hover .name { color: oklch(from var(--tint) calc(l + 0.1) c h) }
+    &:has(input:checked) .name { color: oklch(from var(--tint) calc(l + 0.12) c h) }
+  }
+  /* A badge: a gilt rim and a face inside it, both cut by the same shape, a sheen turning under the cut and a
+     glyph on top. */
+  .badge {
+    position: relative; width: 88px; height: 88px;
+    background: linear-gradient(160deg, oklch(92% 0.08 85), oklch(62% 0.12 60) 45%, oklch(84% 0.1 80) 70%, oklch(50% 0.1 50));
+    transition: scale 300ms cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .tile:has(input:checked) .badge {
+    scale: 1.08; filter: drop-shadow(0 0 10px oklch(from var(--tint) l c h / 0.7));
+  }
+  .tile .sheen { display: none }
+  .tile:has(input:checked) .sheen { display: block }
+  .face {
+    position: absolute; inset: 5px; overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 30%, oklch(from var(--tint) calc(l + 0.1) c h), transparent 70%),
+      linear-gradient(180deg, oklch(from var(--tint) calc(l - 0.25) c h), oklch(from var(--tint) calc(l - 0.5) calc(c * 0.6) h));
+  }
+  .sheen {
+    position: absolute; left: -30%; top: -30%; width: 160%; height: 160%;
+    background: conic-gradient(transparent 0 18%, oklch(100% 0 0 / 0.32) 24%, transparent 30% 68%, oklch(100% 0 0 / 0.2) 74%, transparent 80%);
+    animation: turn 7s linear infinite;
+  }
+  @keyframes turn { to { rotate: 360deg } }
+  .glyph {
+    position: absolute; left: 22%; top: 22%; width: 56%; height: 56%;
+    .g { fill: oklch(97% 0.03 85); stroke: oklch(from var(--tint) calc(l - 0.4) c h); stroke-width: 1.5; stroke-linejoin: round }
+    .k { fill: oklch(from var(--tint) calc(l - 0.45) c h) }
+  }
+  /* A triangle's face is its own, smaller and lower in the face's box, so the rim is as thick as the others' and
+     the two share a center; its art sits there, at the triangle's widest. */
+  .tile.tri .face { --dy: 16.08%; --r0: 53.3%; --r1: 30.75%; --r2: 26.65%; --r3: 30.75%; --r4: 53.3%; --r5: 30.75%; --r6: 26.65%; --r7: 30.75%; --r8: 53.3%; --r9: 30.75%; --r10: 26.65%; --r11: 30.75% }
+  .tri .glyph { left: 26%; top: 39%; width: 48%; height: 48% }
+
+  /* A locked badge is dark; the pointer opens a circle() iris on its art. */
+  .locked {
+    .badge { background: linear-gradient(160deg, oklch(45% 0.02 270), oklch(28% 0.02 270)) }
+    .face { background: oklch(20% 0.02 270) }
+    .name { color: var(--dim) }
+    .lock { position: absolute; left: 32%; top: 32%; width: 36%; height: 36%; fill: oklch(45% 0.02 270) }
+    .peek {
+      position: absolute; inset: 0; opacity: 0.85;
+      background: radial-gradient(circle at 50% 35%, oklch(from var(--tint) calc(l + 0.05) c h), oklch(from var(--tint) calc(l - 0.45) c h) 75%);
+      clip-path: circle(var(--peek) at 50% 50%);
+      transition: --peek 450ms cubic-bezier(0.3, 0.8, 0.3, 1);
+    }
+    &:hover .peek { --peek: 75% }
+  }
+
+  /* The big emblem takes the picked badge's shape and tint by transition, its points a little apart in time,
+     so it turns from one shape into the next. */
+  .detail {
+    width: 300px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 20px 22px; border-radius: 18px; box-sizing: border-box;
+    background: linear-gradient(180deg, oklch(22% 0.04 275 / 0.9), oklch(15% 0.03 270 / 0.9));
+    border: 1px solid oklch(40% 0.05 280 / 0.8);
+  }
+  .stage { position: relative; width: 210px; height: 210px; flex: none }
+  .halo {
+    position: absolute; inset: -30px;
+    background: radial-gradient(circle, oklch(85% 0.1 75 / 0.32), transparent 65%);
+  }
+  .emblem {
+    position: absolute; inset: 15px;
+    background: linear-gradient(160deg, oklch(94% 0.08 85), oklch(62% 0.12 60) 45%, oklch(86% 0.1 80) 70%, oklch(48% 0.1 50));
+    transition-property: --r0, --r1, --r2, --r3, --r4, --r5, --r6, --r7, --r8, --r9, --r10, --r11, --dy;
+    transition-duration: 700ms;
+    transition-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+    transition-delay: 0ms, 25ms, 50ms, 75ms, 100ms, 125ms, 150ms, 175ms, 200ms, 225ms, 250ms, 275ms, 0ms;
+    .face { inset: 8px }
+  }
+  /* Each badge's face and art wait in the emblem; the picked one irises open over the last. */
+  .emblem .sheen { z-index: 2 }
+  .art {
+    position: absolute; inset: 0; --iris: 0%;
+    background:
+      radial-gradient(circle at 50% 30%, oklch(from var(--tint) calc(l + 0.1) c h), transparent 70%),
+      linear-gradient(180deg, oklch(from var(--tint) calc(l - 0.25) c h), oklch(from var(--tint) calc(l - 0.5) calc(c * 0.6) h));
+    clip-path: circle(var(--iris) at 50% 50%);
+    transition: --iris 0s linear 800ms;
+    .glyph { left: 24%; top: 24%; width: 52%; height: 52% }
+  }
+  .info { display: none; text-align: center; animation: rise 450ms cubic-bezier(0.3, 0.8, 0.3, 1) }
+  @keyframes rise { from { opacity: 0; translate: 0 10px } }
+  .info h2 { margin: 6px 0 6px; font-size: 22px; letter-spacing: 1px }
+  .info p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--dim) }
+  .chips { display: flex; justify-content: center; gap: 8px }
+  .reward {
+    display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border-radius: 10px;
+    text-align: left; background: oklch(100% 0 0 / 0.05); border: 1px solid oklch(100% 0 0 / 0.08);
+    span { font-size: 12px; letter-spacing: 2px; color: var(--dim) }
+    b { font-size: 13px }
+  }
+  .chip {
+    padding: 4px 10px; font-size: 12px; letter-spacing: 1px; border-radius: 6px;
+    background: oklch(from var(--tint) calc(l - 0.35) calc(c * 0.6) h / 0.6); color: oklch(from var(--tint) calc(l + 0.15) c h);
+  }
+
+  body:has(#dragonfall input:checked) .detail { --tint: oklch(70% 0.19 35) }
+  body:has(#crowned input:checked) .detail { --tint: oklch(80% 0.15 85) }
+  body:has(#deathless input:checked) .detail { --tint: oklch(66% 0.2 305) }
+  body:has(#owl input:checked) .detail { --tint: oklch(68% 0.14 260) }
+  body:has(#hoarder input:checked) .detail { --tint: oklch(74% 0.17 155) }
+  body:has(#storm input:checked) .detail { --tint: oklch(78% 0.13 210) }
+  body:has(#first input:checked) .detail { --tint: oklch(62% 0.2 20) }
+  body:has(#bulwark input:checked) .detail { --tint: oklch(68% 0.1 240) }
+  body:has(#key input:checked) .detail { --tint: oklch(76% 0.14 75) }
+  body:has(.tile.hex input:checked) .emblem { --r0: 50%; --r1: 43.3%; --r2: 50%; --r3: 43.3%; --r4: 50%; --r5: 43.3%; --r6: 50%; --r7: 43.3%; --r8: 50%; --r9: 43.3%; --r10: 50%; --r11: 43.3% }
+  body:has(.tile.star input:checked) .emblem { --r0: 50%; --r1: 25%; --r2: 50%; --r3: 25%; --r4: 50%; --r5: 25%; --r6: 50%; --r7: 25%; --r8: 50%; --r9: 25%; --r10: 50%; --r11: 25% }
+  body:has(.tile.diamond input:checked) .emblem { --r0: 50%; --r1: 36.6%; --r2: 36.6%; --r3: 50%; --r4: 36.6%; --r5: 36.6%; --r6: 50%; --r7: 36.6%; --r8: 36.6%; --r9: 50%; --r10: 36.6%; --r11: 36.6% }
+  body:has(.tile.tri input:checked) .emblem { --dy: 14.25%; --r0: 57%; --r1: 32.9%; --r2: 28.5%; --r3: 32.9%; --r4: 57%; --r5: 32.9%; --r6: 28.5%; --r7: 32.9%; --r8: 57%; --r9: 32.9%; --r10: 28.5%; --r11: 32.9% }
+  body:has(.tile.seal input:checked) .emblem { --r0: 50%; --r1: 44%; --r2: 50%; --r3: 44%; --r4: 50%; --r5: 44%; --r6: 50%; --r7: 44%; --r8: 50%; --r9: 44%; --r10: 50%; --r11: 44% }
+  body:has(#dragonfall input:checked) .art.dragonfall,
+  body:has(#crowned input:checked) .art.crowned,
+  body:has(#deathless input:checked) .art.deathless,
+  body:has(#owl input:checked) .art.owl,
+  body:has(#hoarder input:checked) .art.hoarder,
+  body:has(#storm input:checked) .art.storm,
+  body:has(#first input:checked) .art.first,
+  body:has(#bulwark input:checked) .art.bulwark,
+  body:has(#key input:checked) .art.key {
+    --iris: 75%; z-index: 1; transition: --iris 750ms cubic-bezier(0.4, 0, 0.2, 1) 150ms;
+  }
+  body:has(#dragonfall input:checked) .info.dragonfall,
+  body:has(#crowned input:checked) .info.crowned,
+  body:has(#deathless input:checked) .info.deathless,
+  body:has(#owl input:checked) .info.owl,
+  body:has(#hoarder input:checked) .info.hoarder,
+  body:has(#storm input:checked) .info.storm,
+  body:has(#first input:checked) .info.first,
+  body:has(#bulwark input:checked) .info.bulwark,
+  body:has(#key input:checked) .info.key { display: block }
+
+  /* The toast slides in, its badge's art irising open; the bar above fills to match. */
+  .toast {
+    position: absolute; left: 50%; top: 14px; margin-left: -150px; width: 300px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 14px;
+    background: linear-gradient(90deg, oklch(30% 0.08 40 / 0.96), oklch(20% 0.04 280 / 0.96));
+    border: 1px solid oklch(70% 0.15 50 / 0.7);
+    box-shadow: 0 10px 30px oklch(0% 0 0 / 0.5), 0 0 24px oklch(70% 0.18 40 / 0.35);
+    translate: 0 -120px; animation: toast 4.4s cubic-bezier(0.3, 0.8, 0.3, 1) 0.4s forwards;
+    --tint: oklch(70% 0.19 35);
+    .badge { width: 52px; height: 52px; flex: none }
+    .face { inset: 3px }
+    .art { animation: open 800ms cubic-bezier(0.4, 0, 0.2, 1) 0.9s forwards }
+    small { display: block; font-size: 12px; letter-spacing: 2px; color: oklch(85% 0.12 70) }
+    b { font-size: 16px }
+  }
+  @keyframes toast {
+    0% { translate: 0 -120px }
+    12%, 82% { translate: 0 0 }
+    100% { translate: 0 -120px }
+  }
+  @keyframes open { to { --iris: 75% } }
+  /* A phone: the picked badge on top, smaller, then the badges three across, and the page scrolls. */
+  @media (max-width: 640px) {
+    body { height: auto; padding: 14px 12px }
+    header { gap: 10px; h1 { font-size: 18px; letter-spacing: 4px } }
+    .bar { width: 90px }
+    main { flex-direction: column; gap: 14px }
+    .detail { order: -1; width: auto; padding: 14px }
+    .stage { width: 150px; height: 150px }
+    .grid { grid-template-columns: repeat(3, 1fr); gap: 4px 6px }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sheen, .toast { animation: none }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><h1>ACHIEVEMENTS</h1><span class="sub">ASHEN CROWN · ACT II</span></div>
+  <div class="progress"><span><b><span class="was">8</span><span class="now">9</span></b> / 12</span><div class="bar"><i></i></div></div>
+</header>
+<main>
+  <div class="grid">
+    <label class="tile hex" style="--tint: oklch(70% 0.19 35)" id="dragonfall"><input type="radio" name="a" checked>
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 4 C31 14 38 19 36 31 C35 39 30 44 24 44 C18 44 12 40 12 31 C12 24 17 21 19 14 C22 20 24 23 26 21 C28 17 26 10 24 4 Z"/><path class="k" d="M24 26 C27 30 30 33 29 37 C28 40 26 41 24 41 C21 41 19 39 19 36 C19 32 22 30 24 26 Z"/></svg></div>
+      <span class="name">Dragonfall</span><span class="note">2.1% of players</span></label>
+    <label class="tile diamond" style="--tint: oklch(62% 0.2 20)" id="first"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 3 L28 9 L27 30 L21 30 L20 9 Z M13 30 L35 30 L35 34 L13 34 Z M22 34 L26 34 L26 41 L22 41 Z"/><circle class="g" cx="24" cy="43" r="3"/></svg></div>
+      <span class="name">First Blood</span><span class="note">88% of players</span></label>
+    <label class="tile star" style="--tint: oklch(80% 0.15 85)" id="crowned"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M7 34 L5 13 L16 22 L24 8 L32 22 L43 13 L41 34 Z M7 37 L41 37 L41 42 L7 42 Z"/><circle class="k" cx="24" cy="28" r="3"/></svg></div>
+      <span class="name">Crowned</span><span class="note">11% of players</span></label>
+    <label class="tile tri" style="--tint: oklch(66% 0.2 305)" id="deathless"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 6 C13 6 8 14 8 22 C8 29 12 32 15 33 L15 41 L33 41 L33 33 C36 32 40 29 40 22 C40 14 35 6 24 6 Z"/><circle class="k" cx="18" cy="23" r="4.5"/><circle class="k" cx="30" cy="23" r="4.5"/><path class="k" d="M24 28 L27 33 L21 33 Z"/></svg></div>
+      <span class="name">Deathless</span><span class="note">0.8% of players</span></label>
+    <label class="tile hex" style="--tint: oklch(68% 0.1 240)" id="bulwark"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 4 L40 10 L40 23 C40 33 32 40 24 44 C16 40 8 33 8 23 L8 10 Z"/><path class="k" d="M24 11 L33 14.5 L33 23 C33 29 29 33 24 36 Z"/></svg></div>
+      <span class="name">Bulwark</span><span class="note">34% of players</span></label>
+    <label class="tile star" style="--tint: oklch(78% 0.13 210)" id="storm"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M28 2 L11 27 L22 27 L18 46 L37 18 L26 18 Z"/></svg></div>
+      <span class="name">Stormborn</span><span class="note">19% of players</span></label>
+    <label class="tile seal" style="--tint: oklch(68% 0.14 260)" id="owl"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M29 5 A19 19 0 1 0 43 32 A15 15 0 1 1 29 5 Z"/><circle class="g" cx="34" cy="14" r="1.8"/><circle class="g" cx="40" cy="21" r="1.2"/></svg></div>
+      <span class="name">Night Owl</span><span class="note">27% of players</span></label>
+    <label class="tile diamond" style="--tint: oklch(74% 0.17 155)" id="hoarder"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M14 8 L34 8 L43 19 L24 43 L5 19 Z"/><path class="k" d="M5 19 L43 19 L24 43 Z" fill-opacity="0.35"/><path class="k" d="M18 19 L24 8 L30 19 Z" fill-opacity="0.35"/></svg></div>
+      <span class="name">Hoarder</span><span class="note">6% of players</span></label>
+    <label class="tile hex" style="--tint: oklch(76% 0.14 75)" id="key"><input type="radio" name="a">
+      <div class="badge shape"><div class="face shape"><div class="sheen"></div></div>
+        <svg class="glyph" viewBox="0 0 48 48"><circle class="g" cx="16" cy="16" r="10"/><circle class="k" cx="16" cy="16" r="4"/><path class="g" d="M22 21 L42 41 L38 45 L35 42 L32 45 L29 42 L32 39 L18 25 Z"/></svg></div>
+      <span class="name">Keymaster</span><span class="note">41% of players</span></label>
+    <label id="wishmaker" class="tile locked star" style="--tint: oklch(82% 0.13 95)">
+      <div class="badge shape"><div class="face shape"><svg class="lock" viewBox="0 0 24 24"><path d="M6 10 L6 7 A6 6 0 0 1 18 7 L18 10 L20 10 L20 22 L4 22 L4 10 Z M9 10 L15 10 L15 7 A3 3 0 0 0 9 7 Z"/></svg>
+          <div class="peek"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 5 L29 18 L43 19 L32 28 L36 42 L24 34 L12 42 L16 28 L5 19 L19 18 Z"/></svg></div></div></div>
+      <span class="name">Wishmaker</span><span class="note">Locked</span></label>
+    <label id="kindred" class="tile locked hex" style="--tint: oklch(70% 0.18 0)">
+      <div class="badge shape"><div class="face shape"><svg class="lock" viewBox="0 0 24 24"><path d="M6 10 L6 7 A6 6 0 0 1 18 7 L18 10 L20 10 L20 22 L4 22 L4 10 Z M9 10 L15 10 L15 7 A3 3 0 0 0 9 7 Z"/></svg>
+          <div class="peek"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 42 C14 34 5 27 5 17 C5 10 10 6 16 6 C20 6 22 8 24 11 C26 8 28 6 32 6 C38 6 43 10 43 17 C43 27 34 34 24 42 Z"/></svg></div></div></div>
+      <span class="name">Kindred</span><span class="note">Locked</span></label>
+    <label id="wayfinder" class="tile locked diamond" style="--tint: oklch(72% 0.12 185)">
+      <div class="badge shape"><div class="face shape"><svg class="lock" viewBox="0 0 24 24"><path d="M6 10 L6 7 A6 6 0 0 1 18 7 L18 10 L20 10 L20 22 L4 22 L4 10 Z M9 10 L15 10 L15 7 A3 3 0 0 0 9 7 Z"/></svg>
+          <div class="peek"><svg class="glyph" viewBox="0 0 48 48"><circle class="g" cx="24" cy="24" r="19"/><path class="k" d="M24 9 L29 24 L19 24 Z"/><path class="k" d="M19 24 L29 24 L24 39 Z" fill-opacity="0.4"/></svg></div></div></div>
+      <span class="name">Wayfinder</span><span class="note">Locked</span></label>
+  </div>
+
+  <section class="detail">
+    <div class="stage"><div class="halo"></div>
+      <div class="emblem shape"><div class="face shape"><div class="sheen"></div>
+        <div class="art dragonfall" style="--tint: oklch(70% 0.19 35)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 4 C31 14 38 19 36 31 C35 39 30 44 24 44 C18 44 12 40 12 31 C12 24 17 21 19 14 C22 20 24 23 26 21 C28 17 26 10 24 4 Z"/><path class="k" d="M24 26 C27 30 30 33 29 37 C28 40 26 41 24 41 C21 41 19 39 19 36 C19 32 22 30 24 26 Z"/></svg></div>
+        <div class="art crowned" style="--tint: oklch(80% 0.15 85)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M7 34 L5 13 L16 22 L24 8 L32 22 L43 13 L41 34 Z M7 37 L41 37 L41 42 L7 42 Z"/><circle class="k" cx="24" cy="28" r="3"/></svg></div>
+        <div class="art deathless" style="--tint: oklch(66% 0.2 305)"><svg class="glyph" viewBox="0 0 48 48" style="left: 28%; top: 41%; width: 44%; height: 44%"><path class="g" d="M24 6 C13 6 8 14 8 22 C8 29 12 32 15 33 L15 41 L33 41 L33 33 C36 32 40 29 40 22 C40 14 35 6 24 6 Z"/><circle class="k" cx="18" cy="23" r="4.5"/><circle class="k" cx="30" cy="23" r="4.5"/><path class="k" d="M24 28 L27 33 L21 33 Z"/></svg></div>
+        <div class="art owl" style="--tint: oklch(68% 0.14 260)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M29 5 A19 19 0 1 0 43 32 A15 15 0 1 1 29 5 Z"/><circle class="g" cx="34" cy="14" r="1.8"/><circle class="g" cx="40" cy="21" r="1.2"/></svg></div>
+        <div class="art hoarder" style="--tint: oklch(74% 0.17 155)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M14 8 L34 8 L43 19 L24 43 L5 19 Z"/><path class="k" d="M5 19 L43 19 L24 43 Z" fill-opacity="0.35"/><path class="k" d="M18 19 L24 8 L30 19 Z" fill-opacity="0.35"/></svg></div>
+        <div class="art first" style="--tint: oklch(62% 0.2 20)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 3 L28 9 L27 30 L21 30 L20 9 Z M13 30 L35 30 L35 34 L13 34 Z M22 34 L26 34 L26 41 L22 41 Z"/><circle class="g" cx="24" cy="43" r="3"/></svg></div>
+        <div class="art bulwark" style="--tint: oklch(68% 0.1 240)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 4 L40 10 L40 23 C40 33 32 40 24 44 C16 40 8 33 8 23 L8 10 Z"/><path class="k" d="M24 11 L33 14.5 L33 23 C33 29 29 33 24 36 Z"/></svg></div>
+        <div class="art key" style="--tint: oklch(76% 0.14 75)"><svg class="glyph" viewBox="0 0 48 48"><circle class="g" cx="16" cy="16" r="10"/><circle class="k" cx="16" cy="16" r="4"/><path class="g" d="M22 21 L42 41 L38 45 L35 42 L32 45 L29 42 L32 39 L18 25 Z"/></svg></div>
+        <div class="art storm" style="--tint: oklch(78% 0.13 210)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M28 2 L11 27 L22 27 L18 46 L37 18 L26 18 Z"/></svg></div>
+      </div></div>
+    </div>
+    <div class="info dragonfall"><h2>Dragonfall</h2><p>Bring down the Ashen Wyrm on Hard before its third flight.</p>
+      <div class="chips"><span class="chip">LEGENDARY</span><span class="chip">JUST NOW</span></div>
+      <div class="reward"><span>REWARD</span><b>Title · Wyrmsbane</b></div></div>
+    <div class="info crowned"><h2>Crowned</h2><p>Win the Tourney of Thorns without losing a bout.</p>
+      <div class="chips"><span class="chip">EPIC</span><span class="chip">NOV 28</span></div>
+      <div class="reward"><span>REWARD</span><b>Banner · Thorned Crown</b></div></div>
+    <div class="info deathless"><h2>Deathless</h2><p>Finish Act II without a single party member falling.</p>
+      <div class="chips"><span class="chip">LEGENDARY</span><span class="chip">DEC 02</span></div>
+      <div class="reward"><span>REWARD</span><b>Dye · Grave Violet</b></div></div>
+    <div class="info owl"><h2>Night Owl</h2><p>Explore every district of Vell between dusk and dawn.</p>
+      <div class="chips"><span class="chip">RARE</span><span class="chip">NOV 19</span></div>
+      <div class="reward"><span>REWARD</span><b>Mount · Duskwing Owl</b></div></div>
+    <div class="info hoarder"><h2>Hoarder</h2><p>Carry 99 gems at once, and spend none of them.</p>
+      <div class="chips"><span class="chip">EPIC</span><span class="chip">DEC 09</span></div>
+      <div class="reward"><span>REWARD</span><b>Pack · Bottomless Satchel</b></div></div>
+    <div class="info first"><h2>First Blood</h2><p>Win your first duel in the Ember Pits.</p>
+      <div class="chips"><span class="chip">COMMON</span><span class="chip">OCT 14</span></div>
+      <div class="reward"><span>REWARD</span><b>Emote · Salute</b></div></div>
+    <div class="info bulwark"><h2>Bulwark</h2><p>Block 500 blows with a raised shield.</p>
+      <div class="chips"><span class="chip">UNCOMMON</span><span class="chip">NOV 03</span></div>
+      <div class="reward"><span>REWARD</span><b>Shield · Oakheart</b></div></div>
+    <div class="info key"><h2>Keymaster</h2><p>Open every locked door in the Sunken Archive.</p>
+      <div class="chips"><span class="chip">UNCOMMON</span><span class="chip">NOV 11</span></div>
+      <div class="reward"><span>REWARD</span><b>Charm · Skeleton Key</b></div></div>
+    <div class="info storm"><h2>Stormborn</h2><p>Chain lightning through eight foes with one cast.</p>
+      <div class="chips"><span class="chip">RARE</span><span class="chip">NOV 22</span></div>
+      <div class="reward"><span>REWARD</span><b>Trail · Stormwake</b></div></div>
+  </section>
+</main>
+
+<div class="toast"><div class="badge shape hex"><div class="face shape"><div class="sheen"></div>
+    <div class="art"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 4 C31 14 38 19 36 31 C35 39 30 44 24 44 C18 44 12 40 12 31 C12 24 17 21 19 14 C22 20 24 23 26 21 C28 17 26 10 24 4 Z"/><path class="k" d="M24 26 C27 30 30 33 29 37 C28 40 26 41 24 41 C21 41 19 39 19 36 C19 32 22 30 24 26 Z"/></svg></div></div></div>
+  <div><small>ACHIEVEMENT UNLOCKED</small><b>Dragonfall</b></div></div>
+</body>
+</html>

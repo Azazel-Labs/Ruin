@@ -1,0 +1,24 @@
+[package]
+name = "ruin-rhai"
+description = "A sample of plugging a scripting language into Ruin's script blocks: a runtime for Rhai"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Rhai never becomes a dependency of Ruin's crates: Ruin runs no language itself.
+[workspace]
+
+[features]
+default = ["window"]
+# The sample page in a window (`cargo run`).
+window = ["ruin/window"]
+
+[dependencies]
+# Ruin's script blocks and the document, as a user takes them.
+ruin = { path = "../../crates/ruin", default-features = false, features = ["script"] }
+rhai = "1.27"
+
+[[bin]]
+name = "ruin-rhai"
+required-features = ["window"]

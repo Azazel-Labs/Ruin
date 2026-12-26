@@ -1,0 +1,205 @@
+/* The Windows look, after Windows 11's own controls and settings pages: a card for every row, a pane of sections down
+   the side, and the accent color picked in Settings. Colors and sizes are the ones Microsoft publishes with WinUI;
+   sizes in rem are its pixels over 16. */
+@layer ruin-native {
+  :root {
+    --native-accent: AccentColor;
+    --native-on-accent: contrast-color(var(--native-accent));
+    --native-accent-text: light-dark(color-mix(in srgb, var(--native-accent) 62%, black), color-mix(in srgb, var(--native-accent) 58%, white));
+    --native-page: light-dark(#f3f3f3, #202020);
+    --native-surface: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05));
+    --native-control: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06));
+    --native-hover: light-dark(rgb(249 249 249 / 0.5), rgb(255 255 255 / 0.084));
+    --native-pressed: light-dark(rgb(249 249 249 / 0.3), rgb(255 255 255 / 0.033));
+    --native-subtle: light-dark(rgb(0 0 0 / 0.037), rgb(255 255 255 / 0.06));
+    --native-subtle-pressed: light-dark(rgb(0 0 0 / 0.024), rgb(255 255 255 / 0.042));
+    --native-flyout: light-dark(#f9f9f9, #2c2c2c);
+    --native-text: light-dark(rgb(0 0 0 / 0.894), #ffffff);
+    --native-dim: light-dark(rgb(0 0 0 / 0.62), rgb(255 255 255 / 0.773));
+    --native-off: light-dark(rgb(0 0 0 / 0.36), rgb(255 255 255 / 0.365));
+    --native-line: light-dark(rgb(0 0 0 / 0.058), rgb(0 0 0 / 0.1));
+    --native-edge: light-dark(rgb(0 0 0 / 0.058), rgb(255 255 255 / 0.07));
+    --native-edge-top: light-dark(rgb(0 0 0 / 0.058), rgb(255 255 255 / 0.093));
+    --native-edge-bottom: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.07));
+    --native-strong: light-dark(rgb(0 0 0 / 0.446), rgb(255 255 255 / 0.545));
+    --native-well: light-dark(rgb(0 0 0 / 0.024), rgb(0 0 0 / 0.1));
+    --native-well-hover: light-dark(rgb(0 0 0 / 0.058), rgb(255 255 255 / 0.043));
+    --native-focus: light-dark(rgb(0 0 0 / 0.894), #ffffff);
+    --native-focus-gap: light-dark(rgb(255 255 255 / 0.7), rgb(0 0 0 / 0.7));
+    scrollbar-color: var(--native-strong) transparent;
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --native-dim: var(--native-text);
+      --native-line: var(--native-strong);
+      --native-edge: var(--native-strong);
+      --native-edge-top: var(--native-strong);
+      --native-edge-bottom: var(--native-strong);
+    }
+  }
+  body {
+    padding: calc(env(safe-area-inset-top) + 24px) 36px 36px; background: var(--native-page); color: var(--native-text);
+    accent-color: var(--native-accent); font-family: "Segoe UI Variable", system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem;
+  }
+  main { max-width: 1000px }
+  h1 { font-size: 1.75rem; line-height: 2.25rem; font-weight: 600 }
+  h2 { margin: 30px 0 6px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600 }
+  p, .native-hint { margin: 8px 0; color: var(--native-dim) }
+  .native-hint { font-size: 0.75rem; line-height: 1rem }
+  a { color: var(--native-accent-text); text-decoration: none }
+
+  /* The keyboard's place: a ring in two colors, clear of the control, that shows on any background. */
+  :is(a, button, select, summary, input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible,
+  .native-choice label:has(:focus-visible), label.native-row:has(> input[type="checkbox"]:focus-visible) {
+    outline: 2px solid var(--native-focus); outline-offset: 1px; box-shadow: 0 0 0 1px var(--native-focus-gap);
+  }
+  label.native-row > input[type="checkbox"]:focus-visible { outline: none; box-shadow: none }
+
+  .native-bar { gap: 8px; margin-bottom: 20px }
+  .native-back, .native-actions button { width: 40px; height: 36px; padding: 0; border: none; background: transparent }
+  :is(.native-back, .native-actions button):hover { background: var(--native-subtle) }
+  :is(.native-back, .native-actions button):active { background: var(--native-subtle-pressed) }
+  .native-back { margin-left: -12px }
+  .native-back::before { width: 8px; height: 8px; margin-left: -4px; border-width: 0 0 1px 1px }
+  .native-back::after { content: ""; position: absolute; left: 13px; top: calc(50% - 0.5px); width: 14px; height: 1px; background: currentColor }
+  .native-actions svg { width: 18px; height: 18px }
+
+  .native-group { display: flex; flex-direction: column; gap: 3px }
+  .native-row {
+    min-height: 68px; padding: 12px 16px; border: 1px solid var(--native-line); border-radius: 4px; background: var(--native-surface);
+    color: var(--native-text); font-size: 0.875rem; line-height: 1.25rem;
+  }
+  :is(a, button).native-row:hover { border-color: var(--native-edge); background: var(--native-hover) }
+  :is(a, button).native-row:active { background: var(--native-pressed); color: var(--native-dim) }
+  .native-row > :is(svg, img):first-child { width: 20px; height: 20px; margin: 0 20px 0 2px }
+  .native-label:not(:first-child, svg + *, img + *) { margin-left: 16px }
+  .native-label small { font-size: 0.75rem; line-height: 1rem; color: var(--native-dim) }
+  .native-value { margin-left: 16px; color: var(--native-dim) }
+  a.native-row::after, button.native-row::after {
+    content: ""; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0 4px 0 18px; border: solid currentColor;
+    border-width: 1px 1px 0 0; transform: rotate(45deg);
+  }
+  .native-row > input { margin-left: 16px }
+  .native-row > input[type="range"] { flex: none; width: 220px; margin-left: auto }
+
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin: 0; border: 1px solid var(--native-strong); background: var(--native-well) }
+  input[type="checkbox"] { border-radius: 4px }
+  input:is([type="checkbox"], [type="radio"]):hover { background: var(--native-well-hover) }
+  :is(input:is([type="checkbox"], [type="radio"]):checked, input[type="checkbox"]:indeterminate) { border-color: var(--native-accent); background: var(--native-accent) }
+  :is(input:is([type="checkbox"], [type="radio"]):checked, input[type="checkbox"]:indeterminate):hover { border-color: transparent; background: color-mix(in srgb, var(--native-accent) 90%, transparent) }
+  :is(input:is([type="checkbox"], [type="radio"]):checked, input[type="checkbox"]:indeterminate):active { background: color-mix(in srgb, var(--native-accent) 80%, transparent) }
+  input[type="checkbox"]:not([role="switch"]) > ruin-check { width: 5px; height: 10px; border-width: 0 1.25px 1.25px 0; border-color: var(--native-on-accent) }
+  input[type="checkbox"]:indeterminate > ruin-check { width: 8px; height: 0; border-width: 0 0 1px 0 }
+  input[type="radio"] > ruin-check { width: 10px; height: 10px; border-radius: 7px; background: var(--native-on-accent); transition: width 120ms, height 120ms }
+  input[type="radio"]:hover > ruin-check { width: 12px; height: 12px }
+  input[type="radio"]:active > ruin-check { width: 8px; height: 8px }
+  input:is([type="checkbox"], [type="radio"]):disabled { border-color: light-dark(rgb(0 0 0 / 0.217), rgb(255 255 255 / 0.158)); background: transparent }
+  input:is([type="checkbox"], [type="radio"]):disabled:checked { background: light-dark(rgb(0 0 0 / 0.217), rgb(255 255 255 / 0.158)) }
+
+  /* The knob grows under the mouse, and stretches while it's pressed. */
+  input[role="switch"] {
+    width: 40px; height: 20px; padding: 0; border: 1px solid var(--native-strong); border-radius: 10px; transition: background-color 167ms;
+    > ruin-check {
+      width: 12px; height: 12px; margin-left: 3px; border-radius: 7px; background: var(--native-dim);
+      transition: transform 167ms cubic-bezier(0, 0, 0, 1), width 167ms cubic-bezier(0, 0, 0, 1), height 167ms cubic-bezier(0, 0, 0, 1), margin-left 167ms cubic-bezier(0, 0, 0, 1);
+    }
+  }
+  :is(input[role="switch"]:hover, .native-row:hover > input[role="switch"]) > ruin-check { width: 14px; height: 14px; margin-left: 2px }
+  :is(input[role="switch"]:active, .native-row:active > input[role="switch"]) > ruin-check { width: 17px; height: 14px; margin-left: 2px }
+  input[role="switch"]:checked > ruin-check { background: var(--native-on-accent); transform: translateX(20px) }
+  :is(input[role="switch"]:checked:active, .native-row:active > input[role="switch"]:checked) > ruin-check { transform: translateX(17px) }
+  input[role="switch"]:disabled > ruin-check { background: var(--native-off) }
+
+  input[type="range"] { height: 32px; margin: 0; padding: 0 11px }
+  ruin-track { height: 4px; margin: 0 -11px; border-radius: 2px; background: var(--native-strong) }
+  ruin-fill { border-radius: 2px; background: var(--native-accent) }
+  ruin-thumb {
+    position: relative; width: 22px; height: 22px; margin: 0 -11px; border: 1px solid var(--native-edge); border-bottom-color: var(--native-edge-bottom);
+    border-radius: 11px; background: light-dark(#ffffff, #454545); box-shadow: none;
+  }
+  ruin-thumb::before {
+    content: ""; position: absolute; left: 4px; top: 4px; width: 12px; height: 12px; border-radius: 6px; background: var(--native-accent);
+    transform: scale(0.86); transition: transform 167ms cubic-bezier(0, 0, 0, 1);
+  }
+  input[type="range"]:hover ruin-thumb::before { transform: scale(1.167) }
+  input[type="range"]:active ruin-thumb::before { transform: scale(0.71) }
+
+  .native-choice { width: fit-content; min-height: 32px; border: 1px solid var(--native-line); border-radius: 4px; background: var(--native-well-hover) }
+  .native-choice label { position: relative; flex: 1 0 auto; min-width: 72px; margin: -1px; padding: 0 12px; border: 1px solid transparent; border-radius: 4px }
+  .native-choice label:not(:has(:checked)):hover { background: var(--native-subtle) }
+  .native-choice label:has(:checked) {
+    border-color: var(--native-edge-top) var(--native-edge) var(--native-edge-bottom); background: light-dark(#fbfbfb, rgb(255 255 255 / 0.06));
+  }
+  .native-choice label:has(:checked)::after { content: ""; position: absolute; left: calc(50% - 8px); bottom: 0; width: 16px; height: 3px; border-radius: 1.5px; background: var(--native-accent) }
+
+  button, select {
+    min-height: 32px; padding: 3px 11px 5px; border: 1px solid; border-color: var(--native-edge-top) var(--native-edge) var(--native-edge-bottom);
+    border-radius: 4px; background: var(--native-control); background-clip: padding-box; color: var(--native-text); font-size: 0.875rem; line-height: 1.25rem;
+  }
+  :is(button, select):hover { background: var(--native-hover) }
+  button:active { border-color: var(--native-edge); background: var(--native-pressed); color: var(--native-dim) }
+  :is(button, select):disabled { border-color: var(--native-edge); background: light-dark(rgb(249 249 249 / 0.3), rgb(255 255 255 / 0.043)); color: var(--native-off) }
+  .native-primary {
+    width: fit-content; margin: 24px 0 0; border: 1px solid; border-color: rgb(255 255 255 / 0.08) rgb(255 255 255 / 0.08) light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.14));
+    background: var(--native-accent); background-clip: border-box; color: var(--native-on-accent);
+  }
+  .native-primary:hover { background: color-mix(in srgb, var(--native-accent) 90%, transparent) }
+  .native-primary:active { border-color: transparent; background: color-mix(in srgb, var(--native-accent) 80%, transparent); color: color-mix(in srgb, var(--native-on-accent) 70%, transparent) }
+  .native-primary:disabled { border-color: transparent; background: light-dark(rgb(0 0 0 / 0.217), rgb(255 255 255 / 0.158)); color: light-dark(#ffffff, rgb(255 255 255 / 0.53)) }
+
+  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea {
+    box-sizing: border-box; min-height: 32px; padding: 4px 10px 6px; border: 1px solid var(--native-edge); border-bottom-color: var(--native-strong); border-radius: 4px;
+    background: var(--native-control); background-clip: padding-box; color: var(--native-text); font-size: 0.875rem; line-height: 1.25rem;
+  }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):hover { background: var(--native-hover) }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus {
+    padding-bottom: 5px; border-bottom: 2px solid var(--native-accent); outline: none; background: light-dark(#ffffff, rgb(30 30 30 / 0.7));
+  }
+  :is(input, textarea):disabled { color: var(--native-off) }
+  :is(input, textarea):placeholder-shown ruin-text { color: var(--native-dim) }
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    flex: none; width: 220px; margin-left: auto; border: 1px solid var(--native-edge); border-bottom-color: var(--native-strong); background: var(--native-control); text-align: left;
+  }
+
+  ruin-arrow { width: 5.5px; height: 5.5px; margin: -2px 4px 0 12px; border-width: 0 1px 1px 0 }
+  ruin-picker {
+    padding: 2px 0; border: 1px solid light-dark(rgb(0 0 0 / 0.058), rgb(0 0 0 / 0.2)); border-radius: 8px; background: var(--native-flyout); background-clip: padding-box;
+    color: var(--native-text); box-shadow: 0 8px 16px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.26));
+  }
+  ruin-option { position: relative; margin: 2px 5px; padding: 5px 11px 7px; border-radius: 3px }
+  :is(ruin-option:hover, ruin-option:checked, ruin-picker > ruin-option.active) { background: var(--native-subtle); color: inherit }
+  ruin-option:active { background: var(--native-subtle-pressed) }
+  ruin-option:checked::before { content: ""; position: absolute; left: 0; top: calc(50% - 8px); width: 3px; height: 16px; border-radius: 1.5px; background: var(--native-accent) }
+  ruin-option[disabled] { background: transparent; color: var(--native-off) }
+
+  /* What a finger selected, on a touch screen. */
+  ruin-edit-menu {
+    border: 1px solid light-dark(rgb(0 0 0 / 0.058), rgb(0 0 0 / 0.2)); background: var(--native-flyout); color: var(--native-text);
+    box-shadow: 0 8px 16px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.26)); font-family: inherit; font-size: 0.875rem; line-height: 1.25rem;
+  }
+  ruin-edit-item { border-radius: 4px }
+  ruin-edit-item:is(.active, :active) { background: var(--native-subtle) }
+  /* A field's shows only what does something, with its keys. */
+  ruin-edit-menu.context { padding: 2px 0 }
+  ruin-edit-menu.context > ruin-edit-item { display: flex; gap: 24px; margin: 2px 5px; padding: 5px 11px 7px }
+  ruin-edit-menu.context > ruin-edit-item[aria-disabled="true"], ruin-edit-menu.context > ruin-edit-item[hidden] { display: none }
+  ruin-edit-menu.context > ruin-edit-item::after { content: var(--ruin-edit-ctrl, "Ctrl") "+X"; margin-left: auto; color: var(--native-dim); font-size: 0.75rem }
+  ruin-edit-menu.context > [data-action="copy"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+C" }
+  ruin-edit-menu.context > [data-action="paste"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+V" }
+  ruin-edit-menu.context > [data-action="select-all"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+A" }
+
+  /* The pane of sections: with its names where there's room for them, and icons alone where there isn't. */
+  body:has(.native-tabs) { padding-left: 88px }
+  .native-tabs { top: 0; bottom: 0; left: 0; width: 48px; flex-direction: column; gap: 4px; padding: calc(env(safe-area-inset-top) + 24px) 4px 4px }
+  .native-tabs a { position: relative; justify-content: flex-start; min-height: 36px; padding: 0 12px; gap: 16px; overflow: hidden; border-radius: 4px; font-size: 0 }
+  .native-tabs svg { flex: none; width: 16px; height: 16px }
+  .native-tabs a:hover { background: var(--native-subtle) }
+  .native-tabs a:active { background: var(--native-subtle-pressed); color: var(--native-dim) }
+  .native-tabs a[aria-current="page"] { background: var(--native-subtle) }
+  .native-tabs a[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: calc(50% - 8px); width: 3px; height: 16px; border-radius: 1.5px; background: var(--native-accent) }
+  @media (min-width: 1008px) {
+    body:has(.native-tabs) { padding-left: 316px }
+    .native-tabs { width: 280px }
+    .native-tabs a { font-size: 0.875rem }
+  }
+}

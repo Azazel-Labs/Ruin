@@ -1,0 +1,282 @@
+name: Careful checks
+
+# The last checks before a release, on the commit the whole suite has passed on (RELEASING.md). They don't run its tests
+# again: each compares the commit with the last release as someone who upgrades would find it, or uses it as someone new
+# would. What each looks at, and what stops a release, is at the top of its script in scripts/careful/. The Gauntlet
+# workflow starts this on `release`. Run it by hand on a branch (Actions → Careful checks → Run workflow) before a change
+# that may trip it.
+on:
+  workflow_dispatch:
+    inputs:
+      compare:
+        description: Compare with this release's tag instead of the newest one's
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: careful-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  COMPARE_WITH: ${{ inputs.compare }}
+
+jobs:
+  # The `ruin` command of the last release and of this commit, for the jobs that use both. Together, so one machine and
+  # one compiler made them.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # For gamepads in a window on Linux.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - name: Build the last release's command and this one's
+        shell: bash
+        run: |
+          last="$(python3 -B scripts/careful/common.py)"
+          echo "Comparing with $last" | tee -a "$GITHUB_STEP_SUMMARY"
+          git worktree add "$RUNNER_TEMP/last" "$last"
+          cargo build --release --locked -p ruin --features cli,inspector --bin ruin
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/last" \
+            cargo build --release --locked --manifest-path "$RUNNER_TEMP/last/Cargo.toml" -p ruin --features cli,inspector --bin ruin
+          mkdir -p "$RUNNER_TEMP/both"
+          cp target/release/ruin "$RUNNER_TEMP/both/new"
+          cp target/last/release/ruin "$RUNNER_TEMP/both/old"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ruin-old-and-new-linux
+          path: ${{ runner.temp }}/both
+
+  # The last release's pages, drawn by both, on a computer's screen and a phone's (scripts/careful/pictures.py).
+  pictures:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: ruin-old-and-new-linux
+          path: ${{ runner.temp }}/both
+      - name: Install lavapipe, Pillow and numpy
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers python3-pil python3-numpy
+      - name: Draw them
+        run: |
+          chmod +x "$RUNNER_TEMP"/both/*
+          git worktree add "$RUNNER_TEMP/last" "$(python3 -B scripts/careful/common.py)"
+          /usr/bin/python3 -B scripts/careful/pictures.py --old "$RUNNER_TEMP/both/old" --new "$RUNNER_TEMP/both/new" \
+            --old-tree "$RUNNER_TEMP/last" --out "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+
+  # Pages with mistakes in them (scripts/careful/damage.py), and windows left open for a while (long_run.py).
+  damage:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: ruin-old-and-new-linux
+          path: ${{ runner.temp }}/both
+      - name: Give it pages with mistakes in them
+        run: |
+          chmod +x "$RUNNER_TEMP"/both/*
+          python3 -B scripts/careful/damage.py --old "$RUNNER_TEMP/both/old" --new "$RUNNER_TEMP/both/new" --out "$RUNNER_TEMP/damaged"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: damaged-pages
+          path: ${{ runner.temp }}/damaged
+          if-no-files-found: ignore
+
+  long-run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: ruin-old-and-new-linux
+          path: ${{ runner.temp }}/both
+      - name: Install lavapipe and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0 libudev-dev
+      - name: Leave windows open
+        run: |
+          chmod +x "$RUNNER_TEMP"/both/*
+          xvfb-run -a python3 -B scripts/careful/long_run.py --new "$RUNNER_TEMP/both/new"
+
+  # Code written for the last release, built with this one (scripts/careful/upgrade.py).
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install && rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Install what Bevy and macroquad build against
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libinput-dev libseat-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Build the last release's samples with it
+        run: |
+          git worktree add "$RUNNER_TEMP/last" "$(python3 -B scripts/careful/common.py)"
+          python3 -B scripts/careful/upgrade.py --old "$RUNNER_TEMP/last"
+
+  # What the README tells someone new to do, with the crates as crates.io will hand them out (first_use.py). The commands
+  # it installs are kept for the careful review.
+  first-use:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # And what the README says a build on Linux needs.
+      - name: Install Xvfb
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0 libudev-dev
+      - name: Follow the README
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a python3 -B scripts/careful/first_use.py
+          else
+            python -B scripts/careful/first_use.py
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ruin-as-installed-${{ runner.os }}
+          path: ${{ runner.temp }}/ruin-first-use/bin
+          if-no-files-found: ignore
+
+  # Sizes and dependencies (scripts/careful/costs.py).
+  sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      # For gamepads in a window on Linux.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      # The version Cargo.lock has: the tool and the crate must match. The last release's may be another.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-binstall
+      - name: Measure both
+        run: |
+          last="$(python3 -B scripts/careful/common.py)"
+          git worktree add "$RUNNER_TEMP/last" "$last"
+          for tree in "$RUNNER_TEMP/last" "$GITHUB_WORKSPACE"; do
+            cd "$tree"
+            bindgen="$(sed -n '/^name = "wasm-bindgen"$/,/^version/ s/^version = "\(.*\)"/\1/p' Cargo.lock)"
+            cargo binstall --no-confirm --force "wasm-bindgen-cli@$bindgen"
+            cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
+            wasm-bindgen --target web --no-typescript --out-dir target/web target/wasm32-unknown-unknown/release/ruin_web.wasm
+            # Without the samples, as an app has Ruin. Releases up to 0.219.0 can't leave them out.
+            if grep -q '^samples = ' crates/ruin-web/Cargo.toml; then
+              cargo build --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
+              wasm-bindgen --target web --no-typescript --out-dir target/web-app target/wasm32-unknown-unknown/release/ruin_web.wasm
+            fi
+            cargo build --release --locked -p ruin-capi
+            cargo build --release --locked -p ruin --features cli,inspector --bin ruin
+          done
+          python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" crate web library samples dependencies > "$RUNNER_TEMP/old.json"
+          python3 -B scripts/careful/costs.py measure . crate web library samples dependencies > "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+
+  # The bench's scenes in both, by turns on one machine (scripts/careful/speed.py), and the work and memory of each
+  # (costs.py). The Bench workflow keeps the history, but on whatever machine it gets each time.
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bench
+      - name: Install lavapipe
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libudev-dev
+      - name: Build the bench with the last release, by this commit's scenes, and with this commit
+        run: |
+          last="$(python3 -B scripts/careful/common.py)"
+          git worktree add "$RUNNER_TEMP/last" "$last"
+          bench/history/overlay.sh . "$RUNNER_TEMP/last" "$last"
+          (cd bench && cargo build --release --locked)
+          cd "$RUNNER_TEMP/last/bench"
+          # The lock file names this commit's version of Ruin.
+          cargo build --release \
+            || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo build --release; }
+      - name: Compare the work and memory of each scene
+        run: |
+          python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" work memory > "$RUNNER_TEMP/old.json"
+          python3 -B scripts/careful/costs.py measure . work memory > "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+      - name: Time them by turns
+        if: success() || failure()
+        run: >-
+          python3 -B scripts/careful/speed.py --old "$RUNNER_TEMP/last/bench/target/release/ruin-bench"
+          --new bench/target/release/ruin-bench
+
+  # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
+  # again, once every other job is done (scripts/gauntlet.py).
+  gauntlet:
+    needs: [build, pictures, damage, long-run, upgrade, first-use, sizes, speed]
+    if: always() && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            *) gh workflow run gauntlet.yml --ref main ;;
+          esac

@@ -1,0 +1,27 @@
+[package]
+name = "nice-plug-ruin"
+description = "An editor for nice-plug's audio plugins whose window is a Ruin page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ruin.workspace = true
+nice-plug-core = { version = "0.4.2", features = ["editor"] }
+baseview = "0.4.2"
+keyboard-types = "0.8.3"
+serde = { version = "1", features = ["derive"] }
+arboard = { version = "3", default-features = false }
+
+# Giving the keyboard back to the host after typing, which baseview has no call for.
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["user"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSWindow"] }
+
+[lints]
+workspace = true

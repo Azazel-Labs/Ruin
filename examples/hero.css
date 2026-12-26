@@ -1,0 +1,248 @@
+/* The README hero and social card (hero.html): a poster drawn by Ruin. */
+html, body { margin: 0; }
+body {
+  user-select: none;
+  width: 1280px; height: 640px; overflow: hidden; position: relative;
+  background: #f3ede2; color: #141414; font-family: Inter;
+}
+
+/* The poster's shapes, behind everything. */
+.sun { position: absolute; left: 860px; top: -190px; width: 620px; height: 620px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff7a52, #ff4f2b 60%, #e8381a); }
+.slab { position: absolute; left: 980px; top: 400px; width: 460px; height: 320px; border-radius: 44px;
+  background: #2348ff; transform: rotate(-14deg); }
+.wedge { position: absolute; left: 650px; top: 470px; width: 280px; height: 280px; border-radius: 140px 140px 0 0;
+  background: #ffc531; transform: rotate(18deg); }
+.pill { position: absolute; left: 1150px; top: 300px; width: 210px; height: 64px; border-radius: 32px;
+  background: #1fc58e; transform: rotate(32deg); }
+.dots { position: absolute; left: 662px; top: 400px; width: 120px; height: 120px;
+  background: radial-gradient(circle, #141414 2.5px, transparent 3px); background-size: 20px 20px; }
+
+/* The words. */
+.copy { position: absolute; left: 72px; top: 74px; width: 570px; }
+.kicker { display: inline-flex; gap: 8px; align-items: center; padding: 7px 14px 7px 10px; border-radius: 999px;
+  background: #141414; color: #f3ede2; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; }
+.kicker i { width: 10px; height: 10px; border-radius: 5px; background: #1fc58e; }
+h1 { margin: 16px 0 0 -8px; font-size: 172px; line-height: 0.9; font-weight: 900; letter-spacing: -0.055em; }
+h1 span { color: #ff4f2b; }
+.lede { margin: 20px 0 0; font-size: 22px; line-height: 1.35; font-weight: 500; letter-spacing: -0.01em; }
+.lede b { font-weight: 800; background: #ffc531; padding: 0 6px; border-radius: 6px; }
+.ways { display: flex; gap: 10px; margin-top: 20px; }
+.way { flex: 1; padding: 10px 12px 11px; border: 2px solid #141414; border-radius: 14px; background: #fffaf2;
+  border-top-width: 8px; }
+.way b { display: block; font-size: 14px; font-weight: 800; letter-spacing: -0.01em; }
+.way code { display: block; margin-top: 4px; font-family: monospace, sans-serif; font-size: 12px; font-weight: 600;
+  color: #6b6458; white-space: nowrap; }
+.way.page { border-top-color: #ff4f2b; }
+.way.im { border-top-color: #2348ff; }
+.way.decl { border-top-color: #1fc58e; }
+.facts { display: flex; gap: 8px; margin-top: 14px; }
+.facts span { padding: 5px 11px; border: 2px solid #141414; border-radius: 10px; font-size: 13px; font-weight: 700; }
+.made { position: absolute; left: 72px; bottom: 22px; margin: 0; font-size: 13px; font-weight: 600; color: #8a8273; }
+
+/* UI pieces, hard-edged, piled up. */
+.card { position: absolute; background: #fffaf2; border: 3px solid #141414; border-radius: 20px;
+  box-shadow: 8px 8px 0 #141414; }
+.card p { margin: 0; }
+.k { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #6b6458; }
+/* Out of focus, at the bottom of the pile. */
+.far { filter: blur(3px); }
+
+.chart { left: 686px; top: 30px; width: 230px; padding: 14px 16px; transform: rotate(-9deg); }
+.bars { display: flex; align-items: flex-end; gap: 7px; height: 60px; margin-top: 8px; }
+.bars i { flex: 1; border-radius: 5px 5px 0 0; background: #2348ff; }
+
+.swatches { left: 1150px; top: 120px; width: 120px; padding: 12px; display: flex; flex-wrap: wrap; gap: 8px;
+  transform: rotate(14deg); }
+.swatches i { width: 30px; height: 30px; border-radius: 9px; border: 2px solid #141414; }
+
+.map { left: 1066px; top: 22px; width: 132px; height: 132px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 60% 40%, #9fe3c2, #5cc79a 60%, #2f9e72); }
+.map .ring { position: absolute; left: 22px; top: 22px; width: 82px; height: 82px; border-radius: 50%;
+  border: 2px dashed #141414; }
+.map svg { position: absolute; left: 52px; top: 50px; width: 26px; height: 26px; transform: rotate(30deg); }
+
+.hud { left: 712px; top: 70px; width: 262px; padding: 16px 18px; transform: rotate(-4deg); }
+.who { display: flex; align-items: center; gap: 12px; }
+.face { width: 42px; height: 42px; border-radius: 12px; border: 3px solid #141414;
+  background: linear-gradient(135deg, #ffc531, #ff4f2b); }
+.name { font-size: 18px; font-weight: 800; }
+.lvl { font-size: 12px; font-weight: 700; color: #6b6458; letter-spacing: 0.06em; }
+.badge { margin-left: auto; padding: 4px 10px; border-radius: 8px; background: #2348ff; color: #fff;
+  font-size: 13px; font-weight: 800; }
+.bar { height: 14px; margin-top: 12px; border: 3px solid #141414; border-radius: 10px; background: #e9e1d2;
+  overflow: hidden; }
+.bar i { display: block; height: 100%; }
+.hp i { width: 78%; background: linear-gradient(90deg, #ff4f2b, #ff8a3d); }
+.mp i { width: 52%; background: linear-gradient(90deg, #2348ff, #6b8cff); }
+.row { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-weight: 700;
+  color: #6b6458; }
+
+.slot { position: relative; width: 42px; height: 42px; border-radius: 10px; background: #3d3832;
+  border: 2px solid #57504a; display: flex; align-items: center; justify-content: center; }
+.slot.sel { border-color: #ffc531; box-shadow: 0 0 0 2px #ffc531; }
+.slot small { position: absolute; right: 4px; bottom: 1px; font-size: 11px; font-weight: 800; color: #fff; }
+.gem { width: 24px; height: 24px; border-radius: 6px; transform: rotate(45deg); border: 2px solid #141414; }
+.g1 { background: linear-gradient(135deg, #ff9a7a, #ff4f2b); }
+.g2 { background: linear-gradient(135deg, #8fb0ff, #2348ff); }
+.g3 { background: linear-gradient(135deg, #8ff0c8, #1fc58e); }
+.g4 { background: linear-gradient(135deg, #ffe08a, #ffc531); border-radius: 50%; }
+.g5 { background: linear-gradient(135deg, #e0a8ff, #b14bff); }
+
+.stat { left: 1096px; top: 168px; width: 146px; padding: 14px 16px; transform: rotate(-5deg); background: #141414;
+  color: #f3ede2; box-shadow: 8px 8px 0 #1fc58e; }
+.stat .k { color: #a59d8e; }
+.stat .v { font-size: 40px; font-weight: 900; letter-spacing: -0.04em; line-height: 1.05; }
+.stat .v small { font-size: 16px; font-weight: 700; color: #1fc58e; }
+.stat svg { width: 112px; height: 26px; margin-top: 4px; }
+
+.chat { left: 918px; top: 14px; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px;
+  border-radius: 20px 20px 20px 4px; transform: rotate(-3deg); }
+.who2 { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #141414;
+  background: linear-gradient(135deg, #8fb0ff, #2348ff); }
+.chat p { font-size: 15px; font-weight: 800; }
+.chat small { display: block; font-size: 11px; font-weight: 700; color: #ff4f2b; }
+
+/* An editor window: the editor flavor's grays, one blue accent, small type, 20 px rows. */
+.ed { position: absolute; left: 690px; top: 226px; width: 350px; transform: rotate(-3deg); background: #242426;
+  border: 1px solid #46464c; border-radius: 6px; color: #d4d4d6; font-size: 11px; line-height: 20px;
+  box-shadow: 8px 8px 0 #141414; overflow: hidden; }
+.ed svg { width: 8px; height: 8px; margin-right: 5px; color: #9b9ba1; }
+.ed-title { display: flex; align-items: center; height: 22px; padding: 0 8px; background: #2f5ea8; color: #fff;
+  font-weight: 700; }
+.ed-title svg { color: #fff; }
+.ed-title span { margin-left: auto; color: #c9dcff; }
+.ed-tabs { display: flex; height: 22px; padding: 0 4px; background: #1b1b1c; border-bottom: 1px solid #141415; }
+.ed-tabs span { padding: 1px 10px 0; color: #9b9ba1; }
+.ed-tabs .on { background: #242426; color: #fff; border-top: 2px solid #2f7cf6; }
+.ed-body { display: flex; }
+.ed-tree { width: 104px; padding: 4px 0; background: #1f1f21; border-right: 1px solid #141415; }
+.ed-tree div { display: flex; align-items: center; height: 18px; padding-left: 6px; }
+.ed-tree .i1 { padding-left: 16px; }
+.ed-tree .i2 { padding-left: 28px; color: #b4b4b8; }
+.ed-tree .sel { background: rgba(47, 124, 246, 0.42); color: #fff; }
+.ed-props { flex: 1; padding: 5px 8px 8px; }
+.ed-row { display: flex; align-items: center; gap: 4px; height: 22px; }
+.ed-row label { width: 54px; color: #9b9ba1; }
+.ed-row .also { width: auto; margin-left: 12px; }
+.v3 { flex: 1; display: flex; gap: 3px; }
+.v3 span { flex: 1; display: flex; height: 18px; line-height: 18px; background: #19191b; border-radius: 3px;
+  overflow: hidden; }
+.v3 i { width: 13px; margin-right: 4px; text-align: center; font-style: normal; font-weight: 800; color: #fff; }
+.ax { background: #e0524a; }
+.ay { background: #6dbb3f; }
+.az { background: #3f88e3; }
+.drag { flex: 1; position: relative; height: 18px; background: #19191b; border-radius: 3px; overflow: hidden; }
+.drag i { position: absolute; left: 0; top: 0; bottom: 0; width: 64%; background: rgba(47, 124, 246, 0.3); }
+.drag b { position: absolute; left: 62%; top: 2px; bottom: 2px; width: 6px; border-radius: 2px; background: #2f7cf6; }
+.drag em { position: absolute; left: 0; right: 0; top: 0; line-height: 18px; text-align: center; font-style: normal;
+  color: #fff; }
+.tick { width: 16px; height: 16px; border-radius: 3px; background: #2f7cf6; color: #fff; font-size: 11px;
+  font-weight: 900; text-align: center; line-height: 16px; }
+.tick.off { background: #19191b; border: 1px solid #46464c; width: 14px; height: 14px; }
+.tint { flex: 1; display: flex; align-items: center; height: 18px; padding-right: 6px; background: #19191b;
+  border-radius: 3px; font-family: monospace, sans-serif; color: #d4d4d6; }
+.tint i { width: 26px; height: 14px; margin: 0 6px 0 2px; border-radius: 2px; background: #ff4f2b; }
+.combo { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 18px;
+  padding: 0 4px 0 7px; background: #333337; border-radius: 3px; }
+.combo svg { margin: 0; color: #d4d4d6; }
+.ed-buttons { display: flex; gap: 6px; margin-top: 6px; padding-left: 58px; }
+.ed-btn { padding: 0 12px; height: 20px; border-radius: 3px; background: #333337; color: #d4d4d6; }
+.ed-btn.on { background: #2f7cf6; color: #fff; }
+
+/* A game panel framed by one 96 px texture cut in nine, and a button by another, drawn at half size for the
+   picture's scale 2. */
+.quest { position: absolute; left: 1030px; top: 250px; width: 196px; padding: 0 2px 2px; transform: rotate(6deg);
+  border: 18px solid transparent; border-image: url("hero-frame.png") 36 fill / 18px round; color: #fff4dc;
+  filter: drop-shadow(6px 6px 0 #141414); }
+.quest p { margin: 0; }
+.qk { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #ffc531; }
+.qt { font-size: 21px; font-weight: 900; letter-spacing: -0.01em; }
+.qd { margin-top: 2px; font-size: 12px; font-weight: 600; color: #d9c6e0; }
+.reward { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.reward .slot { background: #2c1236; border-color: #8a5a9a; }
+.accept { margin-left: auto; padding: 6px 13px 10px; border: 10px solid transparent;
+  border-image: url("hero-button.png") 20 20 22 fill / 10px 10px 11px; font-size: 13px; font-weight: 900;
+  letter-spacing: 0.08em; color: #0d3b2b; }
+
+.menu { left: 770px; top: 468px; width: 248px; padding: 12px; transform: rotate(3deg); }
+.item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; font-size: 16px;
+  font-weight: 700; }
+.item:hover { color: #2348ff; }
+.item.on { background: #141414; color: #f3ede2; }
+.item kbd { margin-left: auto; padding: 2px 8px; border: 2px solid currentColor; border-radius: 6px;
+  font-size: 11px; font-weight: 800; }
+.item svg { width: 18px; height: 18px; }
+
+/* Frosted glass over the pile: it blurs what's under it. */
+.glass { position: absolute; left: 1090px; top: 378px; width: 170px; padding: 16px 0; border-radius: 22px;
+  text-align: center; transform: rotate(-11deg); background: rgba(255, 250, 242, 0.35);
+  backdrop-filter: blur(10px); border: 2px solid rgba(255, 255, 255, 0.9); font-size: 26px; font-weight: 900;
+  letter-spacing: 0.12em; box-shadow: 0 14px 30px rgba(20, 20, 20, 0.25); }
+.glass small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; color: #3d3832; }
+
+/* A MOBA's ability bar, from painted textures (moba-*.png): its frame drawn 22 px wide over a 10 px border, so the
+   content sits on the frame's dark inner rim. */
+.moba { position: absolute; left: 946px; top: 462px; width: 262px; padding: 6px 8px 8px 30px;
+  border: 10px solid transparent; border-image: url("moba-frame.png") 44 fill / 22px; transform: rotate(-3deg) scale(1.14);
+  filter: drop-shadow(6px 6px 0 #141414); color: #f2e6c8; }
+.portrait { position: absolute; left: -58px; top: 2px; width: 80px; height: 80px; }
+.portrait .face { position: absolute; left: 8px; top: 8px; width: 64px; height: 64px; border-radius: 50%;
+  background: url("moba-face.png"); background-size: 64px 64px; }
+.portrait .ring { position: absolute; left: 0; top: 0; width: 80px; height: 80px; background: url("moba-ring.png");
+  background-size: 80px 80px; }
+.portrait b { position: absolute; left: 28px; top: 66px; width: 24px; text-align: center; font-size: 10px;
+  font-weight: 900; color: #ffd98a; }
+.abilities { display: flex; gap: 5px; }
+/* Rounded under the cut corners of their frames, so the icons don't show past them. */
+.ab { position: relative; width: 44px; height: 44px; border-radius: 8px; background-size: 44px 44px; }
+.ab .fr, .sp .fr { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border: 10px solid transparent;
+  border-image: url("moba-slot.png") 20 / 10px; }
+.sp .fr { border-width: 6px; border-image-width: 6px; }
+.ab kbd { position: absolute; left: 3px; bottom: 3px; min-width: 9px; padding: 0 2px; border-radius: 2px;
+  background: #05080d; border: 1px solid #8a6a2a; font-size: 8px; font-weight: 900; line-height: 10px;
+  text-align: center; color: #f2e6c8; }
+.ab small { position: absolute; left: 0; right: 0; top: 46px; text-align: center; font-size: 9px; font-weight: 800;
+  color: #6fb4ff; }
+.ult { filter: drop-shadow(0 0 5px #ffb52e); }
+.sweep { position: absolute; left: 3px; top: 3px; right: 3px; bottom: 3px;
+  background: conic-gradient(transparent 0 38%, rgba(4, 6, 12, 0.78) 38% 100%); }
+.ab em { position: absolute; left: 0; right: 0; top: 12px; text-align: center; font-style: normal; font-size: 16px;
+  font-weight: 900; color: #fff; }
+.spells { display: flex; flex-direction: column; gap: 4px; margin-left: 4px; }
+.sp { position: relative; width: 20px; height: 20px; border-radius: 3px; background-size: 20px 20px; }
+.vital { position: relative; height: 11px; margin-top: 4px; border: 1px solid #7a5c24; background: #03050a;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.9); overflow: hidden; }
+.hpv { margin-top: 16px; }
+.vital i { position: absolute; left: 0; top: 0; bottom: 0; }
+.vital span { position: absolute; left: 0; right: 0; top: -1px; text-align: center; font-size: 9px; font-weight: 800;
+  color: #fff; line-height: 12px; }
+.hpv i { width: 83%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0 35%, transparent 35%),
+  repeating-linear-gradient(90deg, transparent 0 12px, rgba(3, 5, 10, 0.7) 12px 13px),
+  linear-gradient(180deg, #74f07c, #23a035 55%, #10601e); }
+.mpv i { width: 68%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0 35%, transparent 35%),
+  linear-gradient(180deg, #6fb4ff, #2a63d8 55%, #14357a); }
+
+.play { position: absolute; left: 664px; top: 552px; padding: 16px 34px; border-radius: 18px; background: #ff4f2b;
+  color: #fff; font-size: 26px; font-weight: 900; letter-spacing: 0.1em; border: 3px solid #141414;
+  box-shadow: 0 7px 0 #141414; transform: rotate(-4deg); }
+
+.toast { left: 700px; top: 18px; width: 168px; padding: 12px 14px; transform: rotate(-6deg); background: #ffc531;
+  font-size: 13px; font-weight: 800; line-height: 1.3; }
+.toast small { display: block; font-size: 11px; font-weight: 700; color: #5a4a10; }
+
+.tip { position: absolute; left: 700px; top: 448px; padding: 7px 12px; border-radius: 8px; background: #141414;
+  color: #f3ede2; font-size: 12px; font-weight: 700; transform: rotate(4deg); }
+
+/* A phone: the words take the screen's width and flow down it, and the pile of UI spills out under them, moved as
+   one by `translate` (each piece keeps its own `transform`), cut off at the screen's edges. The README's renders
+   are 1280 wide, so they never see this. */
+@media (max-width: 700px) {
+  body { width: auto; height: auto; min-height: 100vh; padding-bottom: 600px; box-sizing: border-box; }
+  .copy { position: relative; left: auto; top: auto; width: auto; padding: 28px 20px 0; z-index: 1; }
+  h1 { font-size: 104px; margin-left: -5px; }
+  .lede { font-size: 19px; }
+  .ways { flex-direction: column; gap: 8px; }
+  .made { left: 20px; bottom: 16px; z-index: 1; }
+  body > :not(.copy):not(.made) { translate: -650px 560px; }
+}

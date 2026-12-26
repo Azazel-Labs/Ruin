@@ -1,0 +1,281 @@
+//! Functions and handlers of the host's that markup calls by name.
+//!
+//! A function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.
+//! Name it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when
+//! an argument differs or `ruin_model_function_changed` says to.
+//!
+//! A handler is called by an event: `<button data-on-activated="buy(item.id)">`. Name it with `ruin_model_handler`,
+//! then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
+//! each says. No callback is running then, so anything can be called, `ruin_model_set` included.
+//!
+//! An argument is a boolean, a number or a string. A list is how many records it has, and a record is an empty string:
+//! give a function the record's fields.
+
+use std::ffi::{c_char, c_void};
+
+use crate::ffi::{
+    Fail, Handle, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status,
+};
+use crate::model::{RuinModel, RuinModelValue};
+use ruin::bind::{Data, Model, Record as _, Value};
+
+/// A call of a function or a handler: its name, and the values of its `arg_count` arguments, as many as it was named
+/// with. The strings end with a NUL byte.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RuinCall {
+    pub name: RuinStr,
+    pub args: *const RuinModelValue,
+    pub arg_count: usize,
+}
+
+/// Where a function puts its answer. It's valid only during its callback: never keep or free it.
+#[cfg_attr(abi, scoped)]
+pub struct RuinAnswer {
+    result: Result<Value, String>,
+    poisoned: bool,
+}
+
+impl Handle for RuinAnswer {
+    const NAME: &'static str = "answer";
+    fn poisoned(&mut self) -> &mut bool {
+        &mut self.poisoned
+    }
+}
+
+/// A function markup calls. It gives its answer with `ruin_answer_set`, `ruin_answer_text` or `ruin_answer_fail`; one
+/// that gives none has failed. `call` and what it points to are borrowed until the callback returns. It works an answer
+/// out and changes nothing: do not call the model or the document from it, throw, or longjmp out of it.
+#[cfg_attr(abi, called(later))]
+pub type RuinFunction = Option<unsafe extern "C" fn(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void)>;
+
+/// A call's name and arguments, held where a `RuinCall` points.
+#[derive(Default)]
+pub(crate) struct Held {
+    name: String,
+    texts: Vec<String>,
+    args: Vec<RuinModelValue>,
+}
+
+impl Held {
+    fn of(name: &str, args: &[Data]) -> Held {
+        let values: Vec<Value> = args.iter().map(|a| a.value()).collect();
+        let mut held = Held {
+            name: format!("{name}\0"),
+            ..Held::default()
+        };
+        for v in &values {
+            let mut text = RuinStr::EMPTY;
+            if let Value::Str(s) = v {
+                // A String's bytes stay where they are when the vector it's in grows.
+                held.texts.push(format!("{s}\0"));
+                text = held.texts.last().map_or(RuinStr::EMPTY, |s| RuinStr::of_terminated(s));
+            }
+            held.args.push(RuinModelValue::from_value(v, text));
+        }
+        held
+    }
+
+    fn call(&self) -> RuinCall {
+        RuinCall {
+            name: RuinStr::of_terminated(&self.name),
+            args: self.args.as_ptr(),
+            arg_count: self.args.len(),
+        }
+    }
+}
+
+/// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
+/// `round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be
+/// valid until the function is replaced or the model is freed.
+/// # Safety
+/// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The
+/// callback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_model_function(
+    model: *mut RuinModel,
+    name: RuinStr,
+    arg_count: usize,
+    function: RuinFunction,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller provides an exclusive handle and a readable name.
+    unsafe {
+        with_status(model, |m| {
+            let name = call_name(name)?;
+            let function = function.ok_or_else(|| Fail::null("function"))?;
+            let new = m.functions.insert(name.to_owned());
+            if new && m.bound {
+                m.functions.remove(name);
+                return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
+            }
+            let called = name.to_owned();
+            let error = m.translation_error.clone();
+            m.model.function_with(name, Some(arg_count), move |args| {
+                let held = Held::of(&called, args);
+                let call = held.call();
+                let mut answer = RuinAnswer {
+                    result: Err("it gave no answer".into()),
+                    poisoned: false,
+                };
+                // The call and the answer live on this stack for exactly this synchronous callback, which the caller of
+                // this function promises to be callable with `data` until it's replaced.
+                function(&call, &mut answer, data);
+                if answer.poisoned {
+                    *error.borrow_mut() = Some(Fail::new(RUIN_ERROR_PANIC, "an answer panicked"));
+                }
+                answer.result
+            });
+            Ok(())
+        })
+    }
+}
+
+/// Calls function `name` again wherever markup does, at the next flush: for one that goes by more than its arguments.
+/// # Safety
+/// `model` is null or live and exclusive on its owning thread, outside callbacks. `name` is readable for its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_model_function_changed(model: *mut RuinModel, name: RuinStr) -> RuinStatus {
+    // SAFETY: the caller provides an exclusive handle and a readable name.
+    unsafe {
+        with_status(model, |m| {
+            let name = call_name(name)?;
+            if !m.functions.contains(name) {
+                return Err(Fail::range(format!("the model has no function named `{name}`")));
+            }
+            m.model.function_changed(name);
+            Ok(())
+        })
+    }
+}
+
+/// Answers a call with a value: `ruin_answer_set(answer, ruin_value_number(3))`. A string is copied. The last answer
+/// given counts.
+/// # Safety
+/// `answer` is null or the running callback's. A string in `value` is readable for its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_answer_set(answer: *mut RuinAnswer, value: RuinModelValue) -> RuinStatus {
+    // SAFETY: the caller provides the running callback's answer and a readable value.
+    unsafe {
+        with_status(answer, |a| {
+            // A bad value is a failure of the function's, and not the answer before it.
+            let value = value.read().inspect_err(|e| a.result = Err(e.message.clone()))?;
+            a.result = Ok(value);
+            Ok(())
+        })
+    }
+}
+
+/// Answers a call with `len` bytes of UTF-8 text (or `RUIN_NUL`), copied.
+/// # Safety
+/// `answer` is null or the running callback's. `text` is readable for `len` bytes, or to its NUL byte.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_answer_text(answer: *mut RuinAnswer, text: *const c_char, len: usize) -> RuinStatus {
+    // SAFETY: the caller provides the running callback's answer and readable bytes.
+    unsafe {
+        with_status(answer, |a| {
+            let text = utf8(text, len, "answer").inspect_err(|e| a.result = Err(e.message.clone()))?;
+            a.result = Ok(text.into());
+            Ok(())
+        })
+    }
+}
+
+/// Says that a call can't be answered, and why: the page shows nothing for it, and the message is in
+/// `ruin_model_take_problems` with the call's place in the page.
+/// # Safety
+/// `answer` is null or the running callback's. `message` is readable for `len` bytes, or to its NUL byte.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_answer_fail(answer: *mut RuinAnswer, message: *const c_char, len: usize) -> RuinStatus {
+    // SAFETY: the caller provides the running callback's answer and readable bytes.
+    unsafe {
+        with_status(answer, |a| {
+            a.result = Err(utf8(message, len, "message")?.to_owned());
+            Ok(())
+        })
+    }
+}
+
+/// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. Its calls
+/// are read with `ruin_model_next_call`.
+/// # Safety
+/// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_model_handler(model: *mut RuinModel, name: RuinStr, arg_count: usize) -> RuinStatus {
+    // SAFETY: the caller provides an exclusive handle and a readable name.
+    unsafe {
+        with_status(model, |m| {
+            let name = call_name(name)?;
+            if m.bound {
+                return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
+            }
+            let (called, calls) = (name.to_owned(), m.calls.clone());
+            m.model.handler_with(name, Some(arg_count), move |args| {
+                calls.borrow_mut().push_back(Held::of(&called, args));
+                Ok(())
+            });
+            Ok(())
+        })
+    }
+}
+
+/// The next handler call that events made, oldest first, or false when there are no more. Ask after
+/// `ruin_model_take_events`, until it says false:
+///
+/// ```c
+/// RuinCall call;
+/// while (ruin_model_next_call(model, &call)) {
+///     if (ruin_str_is(call.name, "buy")) buy(game, (int)call.args[0].number);
+/// }
+/// ```
+///
+/// `call` and what it points to last until this is called again, or the model is freed.
+/// # Safety
+/// `model` is null or live and exclusive on its owning thread; `call` is null or writable.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, out(call))]
+pub unsafe extern "C" fn ruin_model_next_call(model: *mut RuinModel, call: *mut RuinCall) -> bool {
+    // SAFETY: the caller provides an exclusive handle and a writable output.
+    unsafe {
+        with(model, false, |m| {
+            let next = m.calls.borrow_mut().pop_front();
+            let Some(next) = next else { return Ok(false) };
+            m.call = next;
+            put(call, m.call.call());
+            Ok(true)
+        })
+    }
+}
+
+/// What went wrong while the page's bindings ran since this was last asked, a line for each: a function that failed, or a
+/// handler. Each line starts with the place in the page. Empty when nothing did, and valid until the next model call.
+/// What's wrong with the markup itself is in `ruin_model_problems`, from bind.
+/// # Safety
+/// `model` is null or live and exclusive on its owning thread, outside callbacks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_model_take_problems(model: *mut RuinModel) -> RuinStr {
+    // SAFETY: the caller provides an exclusive live handle.
+    unsafe {
+        with(model, RuinStr::EMPTY, |m| {
+            let problems: Vec<String> = m.model.take_problems().into_iter().map(|p| p.message).collect();
+            Ok(keep(&mut m.out, &problems.join("\n")))
+        })
+    }
+}
+
+/// A name a function or a handler can have.
+///
+/// # Safety
+///
+/// `name` is readable for its length, unchanged while the name is used.
+unsafe fn call_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
+    // SAFETY: passed on from the caller.
+    let name = unsafe { utf8(name.ptr, name.len, "function name") }?;
+    if Model::is_function_name(name) {
+        Ok(name)
+    } else {
+        Err(Fail::range(format!(
+            "`{name}` can't name a function: it's one of Ruin's own, or isn't a markup identifier"
+        )))
+    }
+}

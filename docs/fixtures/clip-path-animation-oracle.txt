@@ -1,0 +1,117 @@
+# Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+circles|0.25|circle(calc(12.5% + 7.5px) at calc(25% + 15px) calc(22.5% + 12.5px))
+circles|0.5|circle(calc(25% + 5px) at calc(50% + 10px) calc(15% + 25px))
+circles|0.75|circle(calc(37.5% + 2.5px) at calc(75% + 5px) calc(7.5% + 37.5px))
+circles|transition|1
+circle-centers|0.25|circle(17.5px at 37.5% 37.5%)
+circle-centers|0.5|circle(25px at 25% 25%)
+circle-centers|0.75|circle(32.5px at 12.5% 12.5%)
+circle-centers|transition|1
+circle-keywords|0.25|circle()
+circle-keywords|0.5|circle(at 0px 0px)
+circle-keywords|0.75|circle(at 0px 0px)
+circle-keywords|transition|0
+circle-keyword-length|0.25|circle()
+circle-keyword-length|0.5|circle(10px)
+circle-keyword-length|0.75|circle(10px)
+circle-keyword-length|transition|0
+circle-far|0.25|circle(farthest-side at 10px 10px)
+circle-far|0.5|circle(farthest-side at 50px 50px)
+circle-far|0.75|circle(farthest-side at 50px 50px)
+circle-far|transition|0
+ellipses|0.25|ellipse(calc(12.5% + 7.5px) calc(15% + 10px) at calc(37.5% + 2.5px) calc(37.5% + 5px))
+ellipses|0.5|ellipse(calc(25% + 5px) calc(10% + 20px) at calc(25% + 5px) calc(25% + 10px))
+ellipses|0.75|ellipse(calc(37.5% + 2.5px) calc(5% + 30px) at calc(12.5% + 7.5px) calc(12.5% + 15px))
+ellipses|transition|1
+ellipse-keywords|0.25|ellipse(closest-side 20px)
+ellipse-keywords|0.5|ellipse(closest-side 40px)
+ellipse-keywords|0.75|ellipse(closest-side 40px)
+ellipse-keywords|transition|0
+circle-ellipse|0.25|circle(20px)
+circle-ellipse|0.5|ellipse(20px 40px)
+circle-ellipse|0.75|ellipse(20px 40px)
+circle-ellipse|transition|0
+insets|0.25|inset(2.5px 5% 7.5px 1.25%)
+insets|0.5|inset(5px 10% 15px 2.5%)
+insets|0.75|inset(7.5px 15% 22.5px 3.75%)
+insets|transition|1
+inset-rounds|0.25|inset(12.5px round 8px 3px calc(12.5% + 3px))
+inset-rounds|0.5|inset(15px round 12px 2px calc(25% + 2px))
+inset-rounds|0.75|inset(17.5px round 16px 1px calc(37.5% + 1px))
+inset-rounds|transition|1
+inset-square-round|0.25|inset(12.5px round 5px)
+inset-square-round|0.5|inset(15px round 10px)
+inset-square-round|0.75|inset(17.5px round 15px)
+inset-square-round|transition|1
+inset-elliptical|0.25|inset(12.5px round 35px / 12.5px)
+inset-elliptical|0.5|inset(15px round 30px / 15px)
+inset-elliptical|0.75|inset(17.5px round 25px / 17.5px)
+inset-elliptical|transition|1
+polygons|0.25|polygon(12.5% 0px, calc(75% + 25px) 25%, 37.5% calc(75% + 20px))
+polygons|0.5|polygon(25% 0px, calc(50% + 50px) 50%, 25% calc(50% + 40px))
+polygons|0.75|polygon(37.5% 0px, calc(25% + 75px) 75%, 12.5% calc(25% + 60px))
+polygons|transition|1
+polygon-counts|0.25|polygon(0px 0px, 100% 0px, 50% 100%)
+polygon-counts|0.5|polygon(0px 0px, 100% 0px, 100% 100%, 0px 100%)
+polygon-counts|0.75|polygon(0px 0px, 100% 0px, 100% 100%, 0px 100%)
+polygon-counts|transition|0
+polygon-rules|0.25|polygon(evenodd, 0px 0px, 100% 0px, 50% 100%)
+polygon-rules|0.5|polygon(50% 0px, 100% 100%, 0px 100%)
+polygon-rules|0.75|polygon(50% 0px, 100% 100%, 0px 100%)
+polygon-rules|transition|0
+polygon-evenodd|0.25|polygon(evenodd, 12.5% 0px, 100% 25%, 37.5% 100%)
+polygon-evenodd|0.5|polygon(evenodd, 25% 0px, 100% 50%, 25% 100%)
+polygon-evenodd|0.75|polygon(evenodd, 37.5% 0px, 100% 75%, 12.5% 100%)
+polygon-evenodd|transition|1
+paths|0.25|path("M 12.5 0 L 100 12.5 L 37.5 95 Z")
+paths|0.5|path("M 25 0 L 100 25 L 25 90 Z")
+paths|0.75|path("M 37.5 0 L 100 37.5 L 12.5 85 Z")
+paths|transition|1
+path-relative|0.25|path("M 12.5 0 L 100 12.5 L 37.5 95 Z")
+path-relative|0.5|path("M 25 0 L 100 25 L 25 90 Z")
+path-relative|0.75|path("M 37.5 0 L 100 37.5 L 12.5 85 Z")
+path-relative|transition|1
+path-kinds|0.25|path("M 0 0 H 100 L 50 100 Z")
+path-kinds|0.5|path("M 50 0 L 100 50 L 0 80 Z")
+path-kinds|0.75|path("M 50 0 L 100 50 L 0 80 Z")
+path-kinds|transition|0
+path-counts|0.25|path("M 0 0 L 100 0 L 50 100 Z")
+path-counts|0.5|path("M 50 0 L 100 50 L 0 80 L 0 0 Z")
+path-counts|0.75|path("M 50 0 L 100 50 L 0 80 L 0 0 Z")
+path-counts|transition|0
+path-curves|0.25|path("M 5 0 C 5 50 60 75 100 90 Z")
+path-curves|0.5|path("M 10 0 C 10 50 70 50 100 80 Z")
+path-curves|0.75|path("M 15 0 C 15 50 80 25 100 70 Z")
+path-curves|transition|1
+path-arcs|0.25|path("M 0 2.5 A 52.5 47.5 7.5 0 1 100 5 Z")
+path-arcs|0.5|path("M 0 5 A 55 45 15 1 1 100 10 Z")
+path-arcs|0.75|path("M 0 7.5 A 57.5 42.5 22.5 1 0 100 15 Z")
+path-arcs|transition|1
+path-rules|0.25|path(evenodd, "M 0 0 L 100 0 L 50 100 Z")
+path-rules|0.5|path("M 50 0 L 100 50 L 0 80 Z")
+path-rules|0.75|path("M 50 0 L 100 50 L 0 80 Z")
+path-rules|transition|0
+path-polygon|0.25|path("M 0 0 L 100 0 L 50 100 Z")
+path-polygon|0.5|polygon(0px 0px, 100px 0px, 50px 100px)
+path-polygon|0.75|polygon(0px 0px, 100px 0px, 50px 100px)
+path-polygon|transition|0
+none|0.25|none
+none|0.5|circle(40px)
+none|0.75|circle(40px)
+none|transition|0
+kinds|0.25|inset(10px)
+kinds|0.5|circle(40px)
+kinds|0.75|circle(40px)
+kinds|transition|0
+calc|0.25|inset(calc(7.5% + 7.5px + (0.25 * min(20px, 50%))))
+calc|0.5|inset(calc(5% + 5px + (0.5 * min(20px, 50%))))
+calc|0.75|inset(calc(2.5% + 2.5px + (0.75 * min(20px, 50%))))
+calc|transition|1
+add|inset|inset(30px round 4px)
+add|circle|circle(30px at 25px 25px)
+add|polygon|polygon(10px 0px, 100px 0px, 50px 70px)
+add|mismatched|circle(20px)
+accumulate|inset|inset(30px round 4px)
+accumulate|circle|circle(30px at 25px 25px)
+accumulate|polygon|polygon(10px 0px, 100px 0px, 50px 70px)
+accumulate|mismatched|circle(20px)

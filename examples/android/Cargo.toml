@@ -1,0 +1,28 @@
+[package]
+name = "ruin-android"
+description = "A sample Android app: a page with the native style, in a NativeActivity"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as it builds for Android only.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Lets `ruin inspect` on the computer look into the page: `cargo xtask android --run --inspect`. For builds that aren't
+# shipped.
+inspect = ["ruin/remote"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "system-clipboard", "android-native-activity"] }
+# Its `exit` ends the process at once.
+signal-hook = { version = "0.4", default-features = false }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

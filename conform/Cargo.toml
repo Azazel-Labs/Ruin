@@ -1,0 +1,18 @@
+[package]
+name = "ruin-conform"
+description = "Runs the web standards' own CSS tests (web-platform-tests) in Ruin, and suites of its own for layout and Lottie"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# `inspect` tells which elements are positioned, for measuring each box from its offset parent.
+ruin = { workspace = true, features = ["threads", "inspect", "math"] }
+# Reads and writes the Lottie suite's reference images.
+png.workspace = true
+
+[lints]
+workspace = true

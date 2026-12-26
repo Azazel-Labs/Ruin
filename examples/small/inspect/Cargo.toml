@@ -1,0 +1,15 @@
+[package]
+name = "ruin-small-inspect"
+description = "Lets `ruin inspect` look into a page compiled ahead of time, on a small device"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[dependencies]
+ruin = { path = "../../../crates/ruin", default-features = false, features = ["remote"] }
+ruin-small-bake = { path = "../bake" }
+
+[lints]
+workspace = true

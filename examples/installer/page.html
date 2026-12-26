@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Install Harbor</title>
+<style>
+  * { box-sizing: border-box }
+  html { color-scheme: dark; font: 16px/1.5 Inter, sans-serif; color: #e6ebf2; background: #0d1420 }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 250px 1fr; background: linear-gradient(160deg, #14243a, #0d1420 60%) }
+  h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.2; font-weight: 650 }
+  p { margin: 0; color: #9fb0c6 }
+
+  aside { padding: 32px 24px; border-right: 1px solid #ffffff14; display: flex; flex-direction: column; gap: 28px }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 650 }
+  .brand svg { width: 34px; height: 34px; flex: none }
+  .rail { display: flex; flex-direction: column; gap: 4px }
+  .rail div { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; color: #7d8ea6 }
+  .rail b { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid #41536d; font-size: 12px }
+  .rail .now { color: white; background: #ffffff10 }
+  .rail .now b { border-color: #5cc8ff; color: #5cc8ff }
+  .rail .past { color: #b6c4d6 }
+  .rail .past b { border-color: #2f9e6e; background: #2f9e6e; color: white }
+  .note { margin-top: auto; font-size: 13px; color: #7d8ea6 }
+
+  main { min-width: 0; min-height: 0; display: grid }
+  .step { display: none; min-height: 0; padding: 40px 48px 32px; flex-direction: column; gap: 24px; animation: come 0.18s ease-out }
+  .step.open { display: flex }
+  @keyframes come { from { opacity: 0; transform: translateX(12px) } }
+  .body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; max-width: 620px; padding: 4px }
+  .actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: auto }
+
+  button { font: inherit; font-weight: 600; padding: 10px 22px; border-radius: 10px; border: 1px solid #ffffff24; background: #ffffff0f; color: inherit }
+  button:hover { background: #ffffff1c }
+  button.go { border-color: transparent; background: #2b8fd6; color: white }
+  button.go:hover { background: #3aa3ec }
+  button.erase { border-color: transparent; background: #c2413a; color: white }
+  button.erase:hover { background: #d9554d }
+  button:active { transform: scale(0.98) }
+  :focus-visible { outline: 2px solid #5cc8ff; outline-offset: 2px }
+
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+  .choice { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; border: 1px solid #ffffff1f; background: #ffffff0a }
+  .choice:hover { background: #ffffff14 }
+  .choice:has(:checked) { border-color: #5cc8ff; background: #5cc8ff1f }
+  .choice input { accent-color: #5cc8ff; margin: 0 }
+  .choice span { flex: 1 }
+  .choice small { display: block; color: #9fb0c6; font-size: 13px }
+  #disks { grid-template-columns: 1fr }
+
+  label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #b6c4d6 }
+  input[type="text"], input[type="password"] { font: inherit; font-size: 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid #ffffff2e; background: #0a111c; color: white }
+  .error { min-height: 24px; color: #ff9b92 }
+
+  dl { margin: 0; display: grid; grid-template-columns: 130px 1fr; gap: 10px 20px; padding: 18px 20px; border-radius: 12px; background: #ffffff0a }
+  dt { color: #9fb0c6 }
+  dd { margin: 0; font-weight: 600 }
+  .warning { padding: 14px 18px; border-radius: 12px; background: #c2413a2e; color: #ffc9c4 }
+
+  .bar { height: 12px; border-radius: 6px; overflow: hidden; background: #ffffff14 }
+  #fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #2b8fd6, #5cc8ff); transition: width 0.3s ease-out }
+  .doing { display: flex; justify-content: space-between; color: #b6c4d6 }
+  .done-mark { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: #2f9e6e }
+  .done-mark svg { width: 44px; height: 44px; fill: none; stroke: white; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr }
+    aside { display: none }
+    .step { padding: 24px }
+    .choices { grid-template-columns: 1fr }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="#2b8fd6"/><path d="M17 7v18M11 12h12M8 19c1 5 5 7 9 7s8-2 9-7" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/></svg>
+    Harbor
+  </div>
+  <div class="rail">
+    <div id="at-keyboard"><b>1</b>Keyboard</div>
+    <div id="at-disk"><b>2</b>Disk</div>
+    <div id="at-you"><b>3</b>You</div>
+    <div id="at-check"><b>4</b>Check</div>
+    <div id="at-install"><b>5</b>Install</div>
+  </div>
+  <p class="note" id="about">A sample. It installs nothing.</p>
+</aside>
+<main>
+  <section class="step" id="keyboard">
+    <div><h1>Which keyboard do you have?</h1><p>It types that way from here on. Try it below.</p></div>
+    <div class="body">
+      <div class="choices" role="radiogroup" aria-label="Keyboard">
+        <label class="choice"><input type="radio" name="layout" id="layout-us" checked><span>English<small>United States</small></span></label>
+        <label class="choice"><input type="radio" name="layout" id="layout-gb"><span>English<small>United Kingdom</small></span></label>
+        <label class="choice"><input type="radio" name="layout" id="layout-de"><span>Deutsch<small>Deutschland</small></span></label>
+        <label class="choice"><input type="radio" name="layout" id="layout-fr"><span>Français<small>France</small></span></label>
+        <label class="choice"><input type="radio" name="layout" id="layout-es"><span>Español<small>España</small></span></label>
+        <label class="choice"><input type="radio" name="layout" id="layout-se"><span>Svenska<small>Sverige</small></span></label>
+      </div>
+      <label class="field">Type something here<input type="text" id="try" placeholder="é ñ ß å ç"></label>
+      <p class="error" id="keyboard-error"></p>
+    </div>
+    <div class="actions"><button class="go" id="next-keyboard">Next</button></div>
+  </section>
+
+  <section class="step" id="disk">
+    <div><h1>Where should Harbor go?</h1><p>Everything on the disk you pick is erased.</p></div>
+    <div class="body"><div class="choices" id="disks" role="radiogroup" aria-label="Disk"></div><p class="error" id="disk-error"></p></div>
+    <div class="actions"><button id="back-disk">Back</button><button class="go" id="next-disk">Next</button></div>
+  </section>
+
+  <section class="step" id="you">
+    <div><h1>Who are you?</h1><p>You sign in with this name and password.</p></div>
+    <div class="body">
+      <label class="field">Your name<input type="text" id="name"></label>
+      <label class="field">User name<input type="text" id="user" placeholder="small letters and digits" autocapitalize="none" spellcheck="false"></label>
+      <label class="field">Password<input type="password" id="password"></label>
+      <p class="error" id="you-error"></p>
+    </div>
+    <div class="actions"><button id="back-you">Back</button><button class="go" id="next-you">Next</button></div>
+  </section>
+
+  <section class="step" id="check">
+    <div><h1>Ready to install</h1><p>Nothing has changed yet.</p></div>
+    <div class="body">
+      <dl>
+        <dt>Keyboard</dt><dd id="check-keyboard"></dd>
+        <dt>Disk</dt><dd id="check-disk"></dd>
+        <dt>Name</dt><dd id="check-name"></dd>
+        <dt>User name</dt><dd id="check-user"></dd>
+      </dl>
+      <p class="warning">Everything on this disk will be erased.</p>
+    </div>
+    <div class="actions"><button id="back-check">Back</button><button class="erase" id="next-check">Erase and install</button></div>
+  </section>
+
+  <section class="step" id="install">
+    <div><h1>Installing Harbor</h1><p>This takes a few seconds, as nothing is really installed.</p></div>
+    <div class="body">
+      <div class="bar" role="progressbar" aria-label="Installing"><div id="fill"></div></div>
+      <div class="doing"><span id="doing"></span><span id="percent"></span></div>
+      <p class="error" id="install-error"></p>
+    </div>
+  </section>
+
+  <section class="step" id="done">
+    <div class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 13l4.5 4.5L19 7"/></svg></div>
+    <div><h1>Harbor is installed</h1><p>Take the installer out, and restart.</p></div>
+    <div class="actions"><button class="go" id="next-done">Finish</button></div>
+  </section>
+</main>
+</body>
+</html>

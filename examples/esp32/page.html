@@ -1,0 +1,23 @@
+<style>
+  body { margin: 0; width: 320px; height: 240px; box-sizing: border-box; padding: 14px; display: flex;
+    flex-direction: column; gap: 10px; background: #0f1420; color: #e8ecf4; font: 14px/20px Inter;
+    font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center }
+  .room { font-weight: 600; font-size: 16px }
+  .chip { display: flex; background: #3a2416; border: 1px solid #a8561d; border-radius: 11px; padding: 0 10px;
+    color: #ffb27a }
+  .idle { background: #18202f; border-color: #35425c; color: #93a0b8 }
+  .card { flex-grow: 1; display: flex; align-items: center; justify-content: space-between; background: #18202f;
+    border-radius: 14px; padding: 0 16px }
+  .middle { display: flex; flex-direction: column; align-items: center }
+  .temp { display: flex; justify-content: center; width: 148px; height: 56px; flex-shrink: 0; font-size: 50px; font-weight: 600; line-height: 56px }
+  .now { display: flex; justify-content: center; width: 148px; height: 20px; flex-shrink: 0; color: #93a0b8 }
+  .btn { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px;
+    border-radius: 26px; background: #2a3650; font-size: 28px; line-height: 36px }
+  .pressed { background: #3d7bff }
+  .modes { display: flex; gap: 8px }
+  .mode { display: flex; flex-grow: 1; width: 0; align-items: center; justify-content: center; height: 38px;
+    border-radius: 10px; background: #18202f; color: #93a0b8; font-weight: 600 }
+  .on { background: #2456c4; color: #ffffff }
+</style>
+<body><div class="top"><div class="room">Living room</div><div class="chip" id="chip" data-alt="chip idle"><div id="state" data-also="Idle">Heating</div></div></div><div class="card"><div class="btn" id="minus" data-alt="btn pressed"><div>−</div></div><div class="middle"><div class="temp" id="temp" data-also="0123456789">21.5°</div><div class="now" id="now" data-also="0123456789">Now 20.8°</div></div><div class="btn" id="plus" data-alt="btn pressed"><div>+</div></div></div><div class="modes"><div class="mode" id="home" data-alt="mode on"><div>Home</div></div><div class="mode" id="away" data-alt="mode on"><div>Away</div></div><div class="mode" id="night" data-alt="mode on"><div>Night</div></div></div></body>

@@ -1,0 +1,33 @@
+<style>
+body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:18px }
+h1 { font-size:28px; margin:0 0 12px }
+p { margin:0 0 18px; max-width:600px }
+.row { display:flex; gap:16px; align-items:center; margin-bottom:14px }
+.label { width:220px; font-size:13px; color:#91cfbd }
+button { font:600 22px inter; padding:12px 20px; border:none; border-radius:8px; background:#3d74b8; color:#fff }
+button:hover { background:#5089d1 }
+.badge { display:flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:22px;
+         background:#f2c76e; color:#17202b; font:700 26px inter }
+.cap { text-box: trim-both cap alphabetic }
+.ink { text-box: ink }
+.card { width:260px; padding:16px; background:#26384c; border-radius:8px; text-box: trim-both cap alphabetic }
+.card h2 { margin:0 0 10px; font-size:22px }
+.card div { font-size:14px; color:#b8c4d2 }
+/* Narrow: each label over its row, which wraps. */
+@media (max-width:520px) {
+  body { padding:18px } h1 { font-size:24px }
+  .row { flex-wrap:wrap; gap:10px }
+  .label { width:100% }
+  .card { width:auto; flex:1 }
+}
+</style>
+<body lang="en">
+<h1>Trimming text to its glyphs</h1>
+<p>A line box is taller than its letters: the font's ascent and descent, then half-leading. Trimming it with
+<code>text-box</code> makes padding measure from the letters themselves, so labels sit centered without nudging.</p>
+<div class="row"><span class="label">Line box (no trim)</span><button>Play</button><span class="badge">7</span></div>
+<div class="row"><span class="label">text-box: trim-both cap alphabetic</span><button class="cap">Play</button><span class="badge cap">7</span></div>
+<div class="row"><span class="label">text-box: ink (the glyphs drawn)</span><button class="ink">Play</button><span class="badge ink">7</span><span class="badge ink">+</span><span class="badge ink">ox</span></div>
+<div class="row"><span class="label">A card's padding from its first capital to its last baseline</span>
+  <div class="card"><h2>Quest log</h2><div>Three tasks left before nightfall.</div></div></div>
+</body>

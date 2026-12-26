@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "author": "Azazel Labs",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-xiao-esp32-c3", "id": "esp", "top": 300, "left": -120, "attrs": { "serialInterface": "USB_SERIAL_JTAG" } },
+    { "type": "chip-uc8179", "id": "panel", "top": 0, "left": 0, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:3V3", "panel:VCC", "red", [] ],
+    [ "esp:GND", "panel:GND", "black", [] ],
+    [ "esp:D8", "panel:SCK", "orange", [] ],
+    [ "esp:D10", "panel:MOSI", "blue", [] ],
+    [ "esp:D1", "panel:CS", "green", [] ],
+    [ "esp:D3", "panel:DC", "purple", [] ],
+    [ "esp:D0", "panel:RST", "white", [] ],
+    [ "esp:D2", "panel:BUSY", "yellow", [] ]
+  ]
+}

@@ -1,0 +1,24 @@
+[package]
+name = "lantern-bay"
+description = "The menu as a Game Boy Advance cartridge"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+[[bin]]
+name = "lantern-bay"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+menu = { path = ".." }
+ruin-small = { path = "../../small/core", features = ["single-core"] }
+# How the program starts, its memory, and waiting for the screen; then the screen's registers and memory. Both without
+# `unsafe` here.
+agb = { version = "0.25", default-features = false }
+gba = { version = "0.15", default-features = false, features = ["on_gba"] }
+
+[lints]
+workspace = true

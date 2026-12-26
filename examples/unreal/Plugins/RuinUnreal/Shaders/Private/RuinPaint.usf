@@ -1,0 +1,115 @@
+// Ruin's paint shader in Unreal: the bindings. The math is Ruin's own: RuinPaintMath.ush is
+// crates/ruin-capi/shaders/ruin_paint.hlsl (naga's translation of the WGSL the wgpu renderer runs), copied here
+// by RuinRender.Build.cs. It reads records only through the ruin_* functions it declares; this file defines them
+// over Unreal's shader parameters (FRuinPaintParameters in RuinShaders.h).
+//
+// Every buffer is a ByteAddressBuffer and each record is loaded field by field, at the contract's strides
+// (records.rs in ruin-capi): Unreal's structured buffers want one stride per buffer, and the globals sit at a
+// 256-byte stride, one per pass. The draw's first instance comes as a parameter: SV_InstanceID counts from zero.
+
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/RuinUnreal/Private/RuinPaintMath.ush"
+
+ByteAddressBuffer RuinInstances; // RuinInstance: rect (float4), head (uint4); 32 bytes
+ByteAddressBuffer RuinColors;    // one uint per instance
+ByteAddressBuffer RuinColds;     // Cold (or a transition's Track): 64 bytes
+ByteAddressBuffer RuinClips;     // Clip: 64 bytes
+ByteAddressBuffer RuinStops;     // Stop: 8 bytes
+ByteAddressBuffer RuinXforms;    // Xform: 64 bytes
+ByteAddressBuffer RuinGlobals;   // Globals, one per pass, 256 bytes apart
+Texture2DArray RuinAtlas;        // R8 masks, 4096 of their rows to a layer (render::ATLAS_LAYER_ROWS)
+Texture2D RuinImages;            // RGBA8, small pictures
+Texture2D RuinPicture;           // a bigger picture's own texture, or one of the game's (a 1 by 1 one when none)
+Texture2D RuinLayer;             // the composited pass's texture (a 1 by 1 one when none)
+Texture2D RuinMaskLayer;         // the mask pass's texture (likewise)
+uint RuinPictureLevel;           // the mip level of it to read
+uint RuinFirstInstance;
+uint RuinGlobalsOffset;
+float4 RuinSurfaceTransform; // clip-space scale.xy and translation.zw
+float2 RuinSurfaceOrigin;    // page origin in the host target
+
+Globals ruin_globals()
+{
+	Globals G;
+	G.size = asfloat(RuinGlobals.Load2(RuinGlobalsOffset));
+	G.origin = asfloat(RuinGlobals.Load2(RuinGlobalsOffset + 8));
+	G.tracks = RuinGlobals.Load(RuinGlobalsOffset + 16);
+	G._end_pad_0 = 0;
+	return G;
+}
+
+Clip ruin_clip(uint i)
+{
+	const uint O = i * 64;
+	Clip C;
+	C.rect = asfloat(RuinClips.Load4(O));
+	C.radii = asfloat(RuinClips.Load4(O + 16));
+	C.bounds = asfloat(RuinClips.Load4(O + 32));
+	const uint4 Tail = RuinClips.Load4(O + 48);
+	C.parent = Tail.x;
+	C.xform = Tail.y;
+	C.alpha = Tail.z;
+	C.flags = Tail.w;
+	return C;
+}
+
+Stop ruin_stop(uint i)
+{
+	const uint2 Raw = RuinStops.Load2(i * 8);
+	Stop S;
+	S.offset = asfloat(Raw.x);
+	S.color = Raw.y;
+	return S;
+}
+
+Xform ruin_xform(uint i)
+{
+	const uint O = i * 64;
+	Xform X;
+	X.m = asfloat(RuinXforms.Load4(O));
+	X.t = asfloat(RuinXforms.Load4(O + 16));
+	X.im = asfloat(RuinXforms.Load4(O + 32));
+	X.it = asfloat(RuinXforms.Load4(O + 48));
+	return X;
+}
+
+Cold ruin_cold(uint i)
+{
+	const uint O = i * 64;
+	Cold C;
+	C.radii = asfloat(RuinColds.Load4(O));
+	C.aux0_ = asfloat(RuinColds.Load4(O + 16));
+	C.aux1_ = RuinColds.Load4(O + 32);
+	C.tail = RuinColds.Load4(O + 48);
+	return C;
+}
+
+float ruin_atlas(int2 p) { return RuinAtlas.Load(int4(p.x, p.y & 4095, p.y >> 12, 0)).r; }
+// source 0 is the texture small pictures share; any other is the one picture a draw binds.
+float4 ruin_image(int2 p, uint source)
+{
+	if (source != 0) { return RuinPicture.Load(int3(p, RuinPictureLevel)); }
+	return RuinImages.Load(int3(p, 0));
+}
+float4 ruin_layer(int2 p, uint source) { return RuinLayer.Load(int3(p, 0)); }
+float4 ruin_mask_layer(int2 p) { return RuinMaskLayer.Load(int3(p, 0)); }
+
+// Four vertices per instance, as a strip. Ruin's clip space has +y up, as Direct3D's.
+Varyings MainVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID)
+{
+	const uint I = RuinFirstInstance + InstanceId;
+	Instance Inst;
+	Inst.rect = asfloat(RuinInstances.Load4(I * 32));
+	Inst.head = RuinInstances.Load4(I * 32 + 16);
+	Inst.color = RuinColors.Load(I * 4);
+	Varyings V = ruin_vertex(VertexId, Inst);
+	V.position.xy = V.position.xy * RuinSurfaceTransform.xy + RuinSurfaceTransform.zw * V.position.w;
+	return V;
+}
+
+// Premultiplied, for blending One, InverseSourceAlpha into a target that isn't sRGB.
+float4 MainPS(Varyings V) : SV_Target0
+{
+	V.position.xy -= RuinSurfaceOrigin;
+	return ruin_fragment(V);
+}
