@@ -56,6 +56,7 @@ mod root_clear;
 mod round_boxes;
 mod seams;
 mod skipped_work;
+mod tables;
 mod text_fill;
 mod text_shadows;
 mod text_stroke;
