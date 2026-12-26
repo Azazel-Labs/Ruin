@@ -491,6 +491,8 @@ fn parse_any_sheet(
     if origin == Origin::UserAgent {
         user_agent_values(&mut rules);
     }
+    // Kept as long as the document.
+    rules.shrink_to_fit();
     StyleSheet {
         condition: None,
         origin,

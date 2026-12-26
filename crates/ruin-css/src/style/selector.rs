@@ -417,9 +417,20 @@ pub fn parse_list_reported(
     atoms: &mut Atoms,
     warnings: &mut Vec<SelectorError>,
 ) -> Result<Vec<Selector>, SelectorError> {
-    logical::items(toks)
-        .map(|part| parse_one(part, atoms, 0, warnings))
-        .collect()
+    let mut list = Vec::with_capacity(logical::items(toks).count());
+    for part in logical::items(toks) {
+        list.push(parse_one(part, atoms, 0, warnings)?);
+    }
+    Ok(list)
+}
+
+/// Adds to a list that's kept as long as its sheet and rarely has more than one or two: with no room to spare, where a
+/// `Vec` starts with room for four.
+fn push<T>(list: &mut Vec<T>, item: T) {
+    if list.len() < 4 {
+        list.reserve_exact(1);
+    }
+    list.push(item);
 }
 
 fn parse_one(
@@ -473,6 +484,10 @@ fn parse_one(
                 };
                 if !cur_empty {
                     let comb = pending.take().unwrap_or(Combinator::Descendant);
+                    // Another follows, or this is an error. A compound is big, so there's no room for more.
+                    if parts.len() < 8 {
+                        parts.reserve_exact(2);
+                    }
                     parts.push((std::mem::take(&mut cur), comb));
                     cur_empty = true;
                 }
@@ -518,7 +533,7 @@ fn parse_one(
             }
             Tok::Delim('.') => match toks.get(i + 1).map(|t| t.tok) {
                 Some(Tok::Ident(name)) => {
-                    cur.classes.push(atoms.intern(&crate::style::token::name_value(name)));
+                    push(&mut cur.classes, atoms.intern(&crate::style::token::name_value(name)));
                     classes += 1;
                     i += 1;
                 }
@@ -576,7 +591,7 @@ fn parse_one(
                             ids += specificity >> 20;
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
-                            cur.logical.push(logic);
+                            push(&mut cur.logical, logic);
                             i = close + 1;
                             cur_empty = false;
                             continue;
@@ -587,7 +602,7 @@ fn parse_one(
                             ids += specificity >> 20;
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
-                            cur.has.push(has);
+                            push(&mut cur.has, has);
                             i = close + 1;
                             cur_empty = false;
                             continue;
@@ -595,11 +610,14 @@ fn parse_one(
                         if n == "lang" || n == "dir" {
                             let close = logical::close(toks, i + 1)?;
                             let args = &toks[i + 2..close];
-                            cur.languages.push(if n == "lang" {
-                                language::parse(args, *span, atoms)?
-                            } else {
-                                language::parse_dir(args, *span, atoms)?
-                            });
+                            push(
+                                &mut cur.languages,
+                                if n == "lang" {
+                                    language::parse(args, *span, atoms)?
+                                } else {
+                                    language::parse_dir(args, *span, atoms)?
+                                },
+                            );
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -632,7 +650,7 @@ fn parse_one(
                                     Some("`:nav-blocked` alone matches a move blocked any way"),
                                 ));
                             };
-                            cur.pseudos.push(Pseudo::NavBlocked(side));
+                            push(&mut cur.pseudos, Pseudo::NavBlocked(side));
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -652,7 +670,7 @@ fn parse_one(
                                     ));
                                 }
                             };
-                            cur.pseudos.push(Pseudo::State(state));
+                            push(&mut cur.pseudos, Pseudo::State(state));
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -679,7 +697,7 @@ fn parse_one(
                                     ));
                                 }
                             };
-                            cur.pseudos.push(pseudo);
+                            push(&mut cur.pseudos, pseudo);
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -707,7 +725,7 @@ fn parse_one(
                                     ));
                                 }
                             };
-                            cur.pseudos.push(Pseudo::By(state, 1 << (user - 1)));
+                            push(&mut cur.pseudos, Pseudo::By(state, 1 << (user - 1)));
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -724,12 +742,12 @@ fn parse_one(
                             } = filtered::parse(n, args, *span, atoms, depth, warnings)?;
                             if let Some(of) = filter {
                                 debug_assert!(!of_type);
-                                cur.filtered_nth.push(FilteredNth { a, b, last, of });
+                                push(&mut cur.filtered_nth, FilteredNth { a, b, last, of });
                                 ids += specificity >> 20;
                                 classes += (specificity >> 10) & 1023;
                                 types += specificity & 1023;
                             } else {
-                                cur.pseudos.push(Pseudo::Nth { a, b, last, of_type });
+                                push(&mut cur.pseudos, Pseudo::Nth { a, b, last, of_type });
                             }
                             classes += 1;
                             i = close + 1;
@@ -747,7 +765,7 @@ fn parse_one(
                     _ => return Err(err(t.span, "`:` must be followed by a pseudo-class", None)),
                 };
                 match PSEUDOS.iter().find(|(n, _)| *n == name.as_str()) {
-                    Some(&(_, p)) => cur.pseudos.push(p),
+                    Some(&(_, p)) => push(&mut cur.pseudos, p),
                     None => {
                         let list = PSEUDOS
                             .iter()
@@ -774,7 +792,7 @@ fn parse_one(
                     .position(|t| t.tok == Tok::RBracket)
                     .map(|p| i + p)
                     .ok_or_else(|| err(t.span, "`[` is never closed", None))?;
-                cur.attrs.push(attribute(&toks[i + 1..close], t.span, atoms)?);
+                push(&mut cur.attrs, attribute(&toks[i + 1..close], t.span, atoms)?);
                 classes += 1;
                 i = close;
             }
@@ -786,6 +804,7 @@ fn parse_one(
     if cur_empty {
         return Err(err(first.span, "selector ends with a combinator", None));
     }
+    parts.reserve_exact(1);
     parts.push((cur, pending.unwrap_or(Combinator::Descendant)));
     // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
     parts.reverse();
@@ -1027,6 +1046,28 @@ mod tests {
 
     fn sel(s: &str, atoms: &mut Atoms) -> Result<Vec<Selector>, SelectorError> {
         parse_list(&tokenize(s), atoms)
+    }
+
+    /// Selectors are kept as long as their sheet, so they take no more memory than they fill.
+    #[test]
+    fn selectors_keep_no_room_to_spare() {
+        let mut a = Atoms::default();
+        for text in ["p", "p, .a", ".a.b:hover", "ul > li a", "a b c d[x]:not(.e, .f)"] {
+            let list = sel(text, &mut a).unwrap();
+            assert_eq!(list.capacity(), list.len(), "{text}");
+            for s in &list {
+                assert_eq!(s.parts.capacity(), s.parts.len(), "{text}");
+                for (c, _) in &s.parts {
+                    let room = [
+                        (c.classes.capacity(), c.classes.len()),
+                        (c.attrs.capacity(), c.attrs.len()),
+                        (c.pseudos.capacity(), c.pseudos.len()),
+                        (c.logical.capacity(), c.logical.len()),
+                    ];
+                    assert!(room.iter().all(|(room, len)| room == len), "{text}: {room:?}");
+                }
+            }
+        }
     }
 
     #[test]
