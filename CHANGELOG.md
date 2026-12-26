@@ -299,7 +299,7 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   `ruin_ui_prop_group_closed`.
 - A page can style itself for a round screen with `@media (shape: round)`, and for the dimmed screen a watch shows
   while nobody uses it with `@media (update: slow)`. A program that draws Ruin itself says which with `MediaScreen`.
-- **A 3D scene can be read from a file of markup.** `Document::load_scene3d(view, name, markup)` (`ruin_scene_load` in C) reads a scene written as elements: `<sphere name="planet" radius="1" fill="#7aa2ff"/>`, groups with `translate`, `rotate` and `scale`, materials, a camera and a light. What it can't use is a diagnostic with its line, as a page's is. `SceneFile` reads one without a page.
+- **A 3D scene can be read from a file of markup.** `Document::load_scene3d(view, name, markup)` (`ruin_scene_load` in C) reads a scene written as elements: `<sphere name="planet" center="0 0 0" radius="1" fill="#7aa2ff"/>`, groups with `translate`, `rotate` and `scale`, materials, a camera and a light. What it can't use is a diagnostic with its line, as a page's is. `SceneFile` reads one without a page.
 - `cargo xtask sdks`, in a checkout of Ruin, says which SDKs and tools the platform samples and engine integrations
   need, and which of them are on your machine. `cargo xtask sdks install` gets what's missing from the vendors, into a
   folder you choose, for everything or for one platform.
