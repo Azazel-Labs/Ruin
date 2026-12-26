@@ -32,11 +32,41 @@ def pad(name, vendor, product):
     return UInput({e.EV_KEY: BUTTONS, e.EV_ABS: AXES}, name=name, vendor=vendor, product=product, version=0x110)
 
 
-def cpu(pid):
-    """Seconds of CPU time `pid` has used, all threads."""
-    with open(f"/proc/{pid}/stat") as f:
-        fields = f.read().rsplit(")", 1)[1].split()
-    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+def cpu(stat):
+    """The name and the seconds of CPU time in a process's or a thread's `stat` file."""
+    with open(stat) as f:
+        name, fields = f.read().rsplit(")", 1)
+    fields = fields.split()
+    return name.split("(", 1)[1], (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def threads(pid):
+    """What each of `pid`'s threads has used: its name and seconds."""
+    used = {}
+    for thread in os.listdir(f"/proc/{pid}/task"):
+        try:
+            used[thread] = cpu(f"/proc/{pid}/task/{thread}/stat")
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+    return used
+
+
+def rest(pid, seconds):
+    """Watches `pid` for so long: the seconds of CPU time it used, and which threads used it when, a line for each second.
+
+    The nightly builds every feature, so Tracy is in it, whose threads look at the whole computer all the time: what they
+    use is shown, and not counted."""
+    before, first, lines = cpu(f"/proc/{pid}/stat")[1], threads(pid), []
+    last = first
+    for second in range(seconds):
+        time.sleep(1)
+        now = threads(pid)
+        did = [(used - last.get(thread, (name, 0))[1], name) for thread, (name, used) in now.items()]
+        did = [f"{name} {used * 1000:.0f} ms" for used, name in sorted(did, reverse=True) if used > 0]
+        lines.append(f"  second {second + 1}: {', '.join(did) or 'nothing'}")
+        last = now
+    tracy = sum(used - first.get(t, (name, 0))[1] for t, (name, used) in last.items() if name.startswith("Tracy"))
+    return cpu(f"/proc/{pid}/stat")[1] - before - tracy, lines
 
 
 class Window:
@@ -125,10 +155,8 @@ def main():
 
     # At rest with two plugged in, neither the page nor the thread that reads them does anything.
     time.sleep(3)
-    before = cpu(window.process.pid)
-    time.sleep(10)
-    used = cpu(window.process.pid) - before
-    print(f"at rest: {used * 1000:.0f} ms of CPU time in 10 s", flush=True)
+    used, lines = rest(window.process.pid, 10)
+    print(f"at rest: {used * 1000:.0f} ms of CPU time in 10 s", *lines, sep="\n", flush=True)
     if used > 0.2:
         sys.exit("FAILED: the window works while nothing happens")
     window.process.terminate()
