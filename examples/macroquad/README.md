@@ -58,6 +58,10 @@ dependency of Ruin's. It isn't on crates.io yet: depend on it by path or git.
 | `RuinPage::from_html(name, html)` | HTML the game has, with `include_str!` say. |
 | `RuinPage::from_document(doc)` | A `ruin::Document` made some other way. |
 
+Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
+adds 5 MB, to a web build's download too, and leaves with `default-features = false`. The font is under the SIL Open Font License: ship [its text](../../crates/ruin-emoji/OFL.txt) with your game. A `Document` you made yourself gets it from
+`ruin_emoji::add_to`.
+
 | Field | Meaning |
 |---|---|
 | `area` | The part of the screen it covers, in macroquad's logical pixels. `None` is all of it. |

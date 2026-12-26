@@ -42,6 +42,10 @@ Standard 2.1, which Unity has had since 2022.3, but it has only run in Unity 6.
 3. Press Play in any scene. The page draws over the top-left corner; click Play, type a name, scroll the log. In
    `Assets/PanelDemo/PanelDemo.unity` a page stands in the world instead.
 
+Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
+adds 5 MB, and `sync.py --no-emoji` leaves it out. The font is under the SIL Open Font License: ship [its text](../../crates/ruin-emoji/OFL.txt) with your game
+(`sync.py` puts it beside the library).
+
 With the Input System package installed and on (Project Settings > Player > Active Input Handling), as in this project,
 the component reads that. Otherwise it reads the old Input Manager and IMGUI's key events, which compiles in Unity 6 but
 hasn't been played: the tests need the Input System.

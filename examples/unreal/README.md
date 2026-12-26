@@ -54,6 +54,10 @@ To open the project in the editor, run `RuinUnreal.uproject`. To play it without
 "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\RuinUnreal.uproject -game -windowed -ResX=1280 -ResY=720
 ```
 
+Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
+adds 5 MB; take `emoji` out of the features in `RuinUnreal.Build.cs` for a game without it. The font is under the SIL Open Font
+License, whose text the build puts beside your game's program (`NotoColorEmoji-OFL.txt`).
+
 It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, the view will need to open the system's
 keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
 `Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
@@ -304,7 +308,7 @@ Closing releases the slot through render-thread retirement. Loading a new page c
 its selection. No overlay document or renderer exists before it is opened.
 
 The plugin's `Build.cs` enables the Rust `inspector` feature and native `RUIN_INSPECTOR=1` for non-Shipping
-configurations. Shipping passes `--no-default-features` and sets `RUIN_INSPECTOR=0`, excluding the adapter,
+configurations. Shipping passes `--no-default-features --features emoji` and sets `RUIN_INSPECTOR=0`, excluding the adapter,
 shortcut, reflector and inspector widgets. Standalone Cargo builds enable the feature by default; pass
 `--no-default-features` to omit it. Features are additive, so other dependencies must not re-enable the reflector.
 

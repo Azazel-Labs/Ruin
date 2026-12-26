@@ -397,6 +397,8 @@ pub fn open_document(path: &str) -> Result<Document, String> {
 /// slash).
 fn open_markup(name: &str, html: &str, dir: &str) -> Document {
     let mut doc = Document::from_html(name, html);
+    #[cfg(feature = "emoji")]
+    ruin_emoji::add_to(&mut doc);
     let near = |href: &str| {
         if href.contains("://") || href.starts_with('/') {
             href.to_owned()

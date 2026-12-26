@@ -108,8 +108,8 @@ jobs:
           done
       - name: Check the optional C inspector and shipping dependency graph
         run: |
-          cargo clippy -p ruin-capi --features inspector,browser --all-targets --locked -- -D warnings
-          cargo test -p ruin-capi --features inspector,browser --locked
+          cargo clippy -p ruin-capi --features inspector,browser,emoji --all-targets --locked -- -D warnings
+          cargo test -p ruin-capi --features inspector,browser,emoji --locked
           cargo tree -p ruin-capi --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-capi-shipping.txt"
           if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect|remote)"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
             echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'

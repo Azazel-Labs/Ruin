@@ -11,6 +11,9 @@ publish = false
 [workspace]
 
 [features]
+default = ["emoji"]
+# Google's Noto Color Emoji in every page: 5 MB, under the SIL Open Font License (crates/ruin-emoji/OFL.txt).
+emoji = ["dep:ruin-emoji"]
 # Ruin's inspector, over the page under the mouse on Ctrl+Shift+W (Alt+Shift+W on the web): for development, not for a
 # game you ship.
 inspector = ["ruin/reflector"]
@@ -18,6 +21,7 @@ inspector = ["ruin/reflector"]
 [dependencies]
 # No features: with none, Ruin needs nothing of the browser, so it goes beside macroquad's own JavaScript.
 ruin = { path = "../../crates/ruin", default-features = false }
+ruin-emoji = { path = "../../crates/ruin-emoji", optional = true }
 macroquad = "0.4.16"
 
 # A big drawing is split across threads, where there are any.

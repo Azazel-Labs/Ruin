@@ -3,7 +3,8 @@
 
 Run it from anywhere, before opening the project and after changing Ruin: `python examples/unity/sync.py`
 (`--debug` for a debug build). The library has Ruin's inspector in it, which RuinOverlay opens in the editor and in
-development builds: give it `--no-inspector` for the game you ship. It copies the library into Runtime/Plugins,
+development builds: give it `--no-inspector` for the game you ship. It has Google's emoji font too (5 MB), which
+`--no-emoji` leaves out. It copies the library into Runtime/Plugins,
 Ruin.g.cs, Ruin.cs, Model.cs and View3D.cs into Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from
 Ruin's sources, so git ignores them.
 Close Unity first: the editor keeps a native library it has loaded open until it quits.
@@ -21,8 +22,9 @@ runtime = root / "examples" / "unity" / "Packages" / "com.azazel-labs.ruin" / "R
 debug = "--debug" in sys.argv[1:]
 
 command = ["cargo", "build", "-p", "ruin-capi"] + ([] if debug else ["--release"])
-if "--no-inspector" not in sys.argv[1:]:
-    command += ["--features", "inspector"]
+features = [f for f in ("emoji", "inspector") if f"--no-{f}" not in sys.argv[1:]]
+if features:
+    command += ["--features", ",".join(features)]
 subprocess.run(command, cwd=root, check=True)
 
 target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")
@@ -35,6 +37,8 @@ shaders = runtime / "Shaders"
 for folder in (plugins, bindings, shaders):
     folder.mkdir(parents=True, exist_ok=True)
 shutil.copy2(built, plugins / library)
+if "emoji" in features:
+    shutil.copy2(root / "crates" / "ruin-emoji" / "OFL.txt", plugins / "NotoColorEmoji-OFL.txt")
 for name in ("Ruin.g.cs", "Ruin.cs", "Model.cs", "View3D.cs"):
     shutil.copy2(root / "crates" / "ruin-capi" / "bindings" / "csharp" / name, bindings / name)
 for name in ("ruin_paint.hlsl", "ruin_world.hlsl", "ruin_fx.hlsl"):

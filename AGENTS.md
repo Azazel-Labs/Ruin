@@ -85,7 +85,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `epaper`, `image` and `paint`. What another crate needs from one but users don't is
   `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
   of the crate it serves, and checks what it's given with `ruin-css`. `ruin-precompiled` holds the shaders compiled
-  ahead for Direct3D 12, apart so that nothing else has its `unsafe`. The C API, `ruin-app`, the web renderer, conformance and the
+  ahead for Direct3D 12, apart so that nothing else has its `unsafe`. `ruin-emoji`, unpublished, is Google's emoji font for the
+  engine integrations. The C API, `ruin-app`, the web renderer, conformance and the
   bench depend on `ruin` alone, as a user would.
 - **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
   builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the

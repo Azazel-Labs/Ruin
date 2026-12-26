@@ -11,11 +11,14 @@ description = "Ruin in Unreal: URuinView, a UCLASS written in Rust with Ferreal,
 crate-type = ["staticlib", "rlib"]
 
 [features]
-default = ["inspector"]
+default = ["emoji", "inspector"]
+# Google's Noto Color Emoji in every page: 5 MB, under the SIL Open Font License (crates/ruin-emoji/OFL.txt).
+emoji = ["dep:ruin-emoji"]
 inspector = ["ruin/reflector"]
 
 [dependencies]
 ruin = { path = "../../../../../crates/ruin", features = ["bind"] }
+ruin-emoji = { path = "../../../../../crates/ruin-emoji", optional = true }
 serde_json = "1"
 # Ferreal, checked out beside Ruin (D:/azazel_labs/Ferreal next to D:/azazel_labs/Ruin).
 ferreal = { path = "../../../../../../Ferreal/ferreal" }

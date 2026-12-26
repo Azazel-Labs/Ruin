@@ -328,8 +328,7 @@ pub unsafe extern "C" fn ruin_document_from_html(html: *const c_char, len: usize
     guard(std::ptr::null_mut(), || {
         // SAFETY: the caller promises `len` readable bytes at `html`.
         let html = unsafe { utf8(html, len, "html") }?;
-        let doc = Document::from_html("page.html", html);
-        Ok(Box::into_raw(Box::new(RuinDocument::new(doc))))
+        Ok(opened(Document::from_html("page.html", html)))
     })
 }
 
@@ -346,8 +345,16 @@ pub unsafe extern "C" fn ruin_document_open(path: *const c_char, len: usize) -> 
         // SAFETY: the caller promises `len` readable bytes at `path`.
         let path = unsafe { utf8(path, len, "path") }?;
         let doc = Document::open(path).map_err(|e| Fail::new(RUIN_ERROR_IO, format!("can't read {path}: {e}")))?;
-        Ok(Box::into_raw(Box::new(RuinDocument::new(doc))))
+        Ok(opened(doc))
     })
+}
+
+/// A page of the host's, with the emoji the library was built with.
+#[cfg_attr(not(feature = "emoji"), allow(unused_mut))]
+fn opened(mut doc: Document) -> *mut RuinDocument {
+    #[cfg(feature = "emoji")]
+    ruin_emoji::add_to(&mut doc);
+    Box::into_raw(Box::new(RuinDocument::new(doc)))
 }
 
 /// For live reload: carries what users did in `old`, an earlier version of the same page, over to `doc`, a new

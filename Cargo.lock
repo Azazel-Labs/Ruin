@@ -3069,6 +3069,7 @@ version = "0.220.0"
 dependencies = [
  "ruin",
  "ruin-capi-gen",
+ "ruin-emoji",
 ]
 
 [[package]]
@@ -3094,6 +3095,13 @@ name = "ruin-css"
 version = "0.220.0"
 dependencies = [
  "unicode-segmentation",
+]
+
+[[package]]
+name = "ruin-emoji"
+version = "0.220.0"
+dependencies = [
+ "ruin",
 ]
 
 [[package]]

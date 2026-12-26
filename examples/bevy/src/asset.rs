@@ -44,7 +44,7 @@ impl RuinHtml {
     pub fn document(&self) -> Document {
         let first = self.first.lock().ok().and_then(|mut d| d.take());
         first.unwrap_or_else(|| {
-            let mut doc = Document::from_html(&self.name, &self.html);
+            let mut doc = crate::page::document(&self.name, &self.html);
             doc.load_links_with(|href| found(&self.files.sheets, href));
             doc.load_animations_with(|src| found(&self.files.animations, src));
             doc.load_images_with(|src| found(&self.files.images, src));
@@ -74,7 +74,7 @@ impl AssetLoader for RuinHtmlLoader {
         let html = String::from_utf8(bytes)?;
         let name = context.path().to_string();
         let mut files = Files::default();
-        let mut doc = Document::from_html(&name, &html);
+        let mut doc = crate::page::document(&name, &html);
 
         for href in doc.wanted_stylesheets() {
             let sheet = read_text(context, &href).await.map(|css| (near(context, &href), css));

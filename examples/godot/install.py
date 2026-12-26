@@ -22,12 +22,14 @@ here = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("project", type=Path, help="the folder with your project.godot")
 parser.add_argument("--debug", action="store_true", help="a debug build, with the inspector")
+parser.add_argument("--no-emoji", action="store_true", help="without Google's emoji font, 5 MB less")
 args = parser.parse_args()
 if not (args.project / "project.godot").is_file():
     sys.exit(f"install.py: there's no project.godot in {args.project}")
 
 command = ["cargo", "build", "--locked"]
-command += ["--no-default-features", "--features", "inspector"] if args.debug else ["--no-default-features", "--release"]
+command += ["--no-default-features", "--features", ",".join((["inspector"] if args.debug else []) + ([] if args.no_emoji else ["emoji"]))]
+command += [] if args.debug else ["--release"]
 subprocess.run(command, cwd=here, check=True)
 
 system, library = {
@@ -46,6 +48,8 @@ name = f"{Path(library).stem}.{system}.{machine}{Path(library).suffix}"
 shutil.copy2(built, addon / "bin" / name)
 for source in (here / "project" / "addons" / "ruin").glob("*.cs"):
     shutil.copy2(source, addon / source.name)
+if not args.no_emoji:
+    shutil.copy2(here.parents[1] / "crates" / "ruin-emoji" / "OFL.txt", addon / "NotoColorEmoji-OFL.txt")
 
 # Every library that's there, so one folder serves each system it was run on.
 libraries = []

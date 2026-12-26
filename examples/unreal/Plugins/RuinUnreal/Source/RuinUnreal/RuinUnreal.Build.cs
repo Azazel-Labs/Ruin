@@ -18,6 +18,10 @@ public class RuinUnreal : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
 
 		BuildRust(Target, Path.Combine(ModuleDirectory, "..", "..", "Rust"), "ruin_unreal", "unreal");
+		// The license of the emoji font in it, beside the game's program.
+		RuntimeDependencies.Add("$(BinaryOutputDir)/NotoColorEmoji-OFL.txt",
+			Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", "..", "..", "..", "crates", "ruin-emoji", "OFL.txt")),
+			StagedFileType.NonUFS);
 	}
 
 	#region Rust
@@ -93,7 +97,7 @@ public class RuinUnreal : ModuleRules
 			string Arguments = string.Format(
 				"build --manifest-path \"{0}\" --lib --profile {1} --target {2} --target-dir \"{3}\"",
 				Path.Combine(CrateDir, "Cargo.toml"), Profile, Triple, TargetDir);
-			Arguments += " --no-default-features" + (bInspector ? " --features inspector" : "");
+			Arguments += " --no-default-features --features emoji" + (bInspector ? ",inspector" : "");
 			CargoResult Result = RunCargo(CrateDir, Arguments, Metadata);
 			bool bBuilt = Result == CargoResult.Built;
 			string Failed = ReportFailure(!bBuilt);

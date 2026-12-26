@@ -56,6 +56,10 @@ It builds the extension for your computer and puts it in the project's `addons/r
 to update, with Godot closed. For the other systems you ship on, run it there too: each adds its library to
 `addons/ruin/bin`. There's no NuGet package to add: Godot compiles the C# in `addons/ruin` with your own.
 
+Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
+adds 5 MB, and `install.py --no-emoji` leaves it out. The font is under the SIL Open Font License: ship [its text](../../crates/ruin-emoji/OFL.txt) with your game
+(`install.py` puts it in `addons/ruin`).
+
 On a build server, or wherever `.godot` starts out empty, name the extension before a first `godot --headless --import`:
 
 ```sh
@@ -349,7 +353,7 @@ The sample enables the `inspector` Cargo feature by default. Exclude the overlay
 inspector widgets from a shipping extension with:
 
 ```sh
-cargo build --release --no-default-features
+cargo build --release --no-default-features --features emoji
 ```
 
 That leaves out the self-test nodes too (the `selftest` feature). `install.py` builds it that way.

@@ -160,7 +160,7 @@ impl RuinPage {
 
     /// A page from HTML the game has. `name` is what its diagnostics call it.
     pub fn from_html(name: &str, html: &str) -> RuinPage {
-        let doc = Document::from_html(name, html);
+        let doc = document(name, html);
         report(&doc);
         RuinPage::from_document(doc)
     }
@@ -533,4 +533,13 @@ fn place(
         scale,
         standing: None,
     })
+}
+
+/// The document of `html`, with emoji to draw.
+#[cfg_attr(not(feature = "emoji"), allow(unused_mut))]
+pub(crate) fn document(name: &str, html: &str) -> Document {
+    let mut doc = Document::from_html(name, html);
+    #[cfg(feature = "emoji")]
+    ruin_emoji::add_to(&mut doc);
+    doc
 }

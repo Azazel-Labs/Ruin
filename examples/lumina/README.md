@@ -40,7 +40,9 @@ Handle = World->AddRenderCallback(ERenderStage::AfterTranslucency, [this](FRende
 
 `PanelPoint`, over `ruin_world_trace`, says which point of the page the mouse is over, however it bends.
 
-1. In Ruin, build the C library: `cargo build --release -p ruin-capi`.
+1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features emoji`. The feature is Google's Noto
+   Color Emoji, for the emoji of every page: 5 MB, under the SIL Open Font License, so ship
+   [its text](../../crates/ruin-emoji/OFL.txt) with your game.
 2. In a Lumina checkout that `Setup.bat` has set up, build the project and Lumina's player with it:
    `LuminaBuild.bat Build RuinWorld -Project=C:\path\to\Ruin\examples\lumina\World\RuinWorld.lproject -TargetType=Game -Configuration=Development`
 3. Run `Binaries\Windows64\Lumina-Development.exe --Project=C:\path\to\Ruin\examples\lumina\World\RuinWorld.lproject`.
@@ -136,7 +138,7 @@ enabled on the Vulkan device. Borrowed slots/textures and selector allocations m
 
 ### Building it
 
-1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector`.
+1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector,emoji`.
 2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
    if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
 3. Copy this folder, without `World`, to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set up.
@@ -144,10 +146,10 @@ enabled on the Vulkan device. Borrowed slots/textures and selector allocations m
 5. Run `LuminaBuild.bat Build RuinDemo -Configuration=Development`, then
    `Binaries\Windows64\RuinDemo-Editor-Development.exe [-selftest]`.
 
-For iteration with `cargo build -p ruin-capi --features inspector`, set `RUIN_PROFILE=debug` before building the demo. The default
+For iteration with `cargo build -p ruin-capi --features inspector,emoji`, set `RUIN_PROFILE=debug` before building the demo. The default
 is `release`. `Scene.slang`, `RuinPaint.slang` and `RuinFx.slang` are copied beside the executable by the build rules.
 
-For a shipping configuration, build the C library without `--features inspector` (its default) and set
+For a shipping configuration, build the C library with `--features emoji` alone and set
 `RUIN_INSPECTOR=0` before building RuinDemo. This compiles out the sample's inspector adapter and excludes the
 reflector/widgets from the C library. Its capability query remains available and returns false. Keep separate
 build artifacts if development and shipping variants are needed at once.

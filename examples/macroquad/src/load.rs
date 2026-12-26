@@ -54,11 +54,20 @@ fn at_once<T>(future: impl Future<Output = T>) -> Option<T> {
     }
 }
 
+/// The document of `html`, with emoji to draw.
+#[cfg_attr(not(feature = "emoji"), allow(unused_mut))]
+pub(crate) fn document(name: &str, html: &str) -> Document {
+    let mut doc = Document::from_html(name, html);
+    #[cfg(feature = "emoji")]
+    ruin_emoji::add_to(&mut doc);
+    doc
+}
+
 /// Reads the page at `path`, and the style sheets, animations, images and fonts it links to, from beside it. What's
 /// wrong with it is logged, as `ruin check` prints it; it's an error only when the page itself can't be read.
 pub(crate) async fn open(path: &str) -> Result<(Document, Watch), Error> {
     let html = load_string(path).await?;
-    let mut doc = Document::from_html(path, &html);
+    let mut doc = document(path, &html);
     let mut texts = vec![(path.to_owned(), html)];
 
     let mut sheets = Vec::new();

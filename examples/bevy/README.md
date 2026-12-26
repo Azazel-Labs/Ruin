@@ -84,6 +84,10 @@ A `RuinPage` is a component, on an entity of its own. Despawn the entity and the
 | `RuinPage::from_html(name, html)` | HTML the game has. |
 | `RuinPage::from_document(doc)` | A `ruin::Document` made some other way. |
 
+Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
+adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SIL Open Font License: ship [its text](../../crates/ruin-emoji/OFL.txt) with your game. A
+`Document` you made yourself gets it from `ruin_emoji::add_to`.
+
 | Field | Meaning |
 |---|---|
 | `camera` | The camera whose viewport it covers: split screen is a page per camera. `None` is the primary window's last camera. |

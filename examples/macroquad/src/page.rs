@@ -112,7 +112,7 @@ impl RuinPage {
 
     /// A page from HTML the game has, `include_str!`'s say. `name` is what its diagnostics call it.
     pub fn from_html(name: &str, html: &str) -> RuinPage {
-        let doc = Document::from_html(name, html);
+        let doc = load::document(name, html);
         load::report(&doc);
         RuinPage::from_document(doc)
     }

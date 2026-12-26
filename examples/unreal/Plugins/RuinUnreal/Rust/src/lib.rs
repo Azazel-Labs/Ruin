@@ -140,6 +140,8 @@ impl RuinView {
         match Document::open(path) {
             Ok(mut doc) => {
                 crate::effects::register(&mut doc);
+                #[cfg(feature = "emoji")]
+                ruin_emoji::add_to(&mut doc);
                 #[cfg(feature = "inspector")]
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
