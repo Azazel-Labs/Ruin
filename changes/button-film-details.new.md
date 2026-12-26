@@ -1,0 +1,1 @@
+[The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has five more scenes on the finer points: which rule wins when two disagree, how text finds its letters, what see-through color does, how a finished picture waits for the screen, and how the GPU fades a button on four bytes a frame. It's eighteen minutes now.

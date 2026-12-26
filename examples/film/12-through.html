@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: see-through color</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 30.4 seconds. See-through color: a pixel mixes the new color with the old one, so the order matters; and two things that
+     fade each on its own, beside two that are drawn together first (`isolation: isolate`). Everything here is really
+     see-through: Ruin does the mixing. */
+  body { background: #cfe0ff; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .08) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .wall { position: absolute; left: 190px; top: 170px; width: 900px; height: 180px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 28px; background: linear-gradient(90deg, var(--mustard) 0 33.33%, var(--cobalt) 33.33% 66.66%, var(--paper) 66.66%); box-shadow: 8px 8px 0 var(--ink); }
+  .glass { position: absolute; left: 230px; top: 206px; width: 230px; height: 108px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 24px; background: rgba(255, 79, 43, .5); text-align: center; font-size: 50px; line-height: 94px; font-weight: 900; letter-spacing: -.03em;
+    animation: roam 4.4s cubic-bezier(.45, 0, .55, 1) .9s both; }
+  @keyframes roam { 0% { translate: 0 0; } 45% { translate: 588px 0; } 60% { translate: 588px 0; } 100% { translate: 295px 0; } }
+  .glass .e { top: -20px; }
+  .loupe { position: absolute; left: 628px; top: 300px; width: 16px; height: 16px; margin: -11px 0 0 -11px; border: 4px solid var(--paper); outline: 3px solid var(--ink); animation: pop-in .4s var(--boing) 5.5s both; }
+  .sign { position: absolute; top: 436px; width: 60px; text-align: center; font-size: 66px; line-height: 80px; font-weight: 900; }
+  .cell { box-shadow: 0 0 0 5px var(--ink); }
+  .sum { animation: mixed .8s var(--boing) 9s both; } @keyframes mixed { from { transform: scale(0) rotate(-90deg); } }
+  .tab { z-index: 3; }
+  .card { position: absolute; top: 160px; width: 440px; height: 340px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 28px; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); }
+  .sq { position: absolute; width: 190px; height: 160px; border-radius: 24px; }
+  .lay { animation: lay .55s cubic-bezier(.3, .7, .4, 1) var(--at) both; } @keyframes lay { from { translate: 0 -330px; opacity: 0; } 30% { opacity: 1; } to { translate: 0 0; } }
+  .btn { position: absolute; width: 226px; height: 128px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 26px; text-align: center; font-size: 52px; line-height: 114px; font-weight: 900; letter-spacing: -.03em; }
+  .each .btn { animation: half .9s ease-in-out 17s both; } .as-one { position: absolute; inset: 0; isolation: isolate; animation: half .9s ease-in-out 24.6s both; } @keyframes half { to { opacity: .45; } }
+  .ring { position: absolute; left: 170px; top: 136px; width: 100px; height: 48px; border: 6px solid var(--ink); border-radius: 16px; animation: pop-in .4s var(--boing) 18.7s both; }
+  .sheet { position: absolute; left: 14px; top: 14px; right: 14px; bottom: 14px; border: 4px dashed #8a8273; border-radius: 18px; animation: fade-in .4s linear 21.6s both; }
+  .into { position: absolute; inset: 0; animation: into .6s var(--out) var(--at) both; } @keyframes into { from { translate: var(--fx) 0; opacity: 0; } 30% { opacity: 1; } to { translate: 0 0; } }
+  .slot { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+  .ask { position: absolute; left: 744px; top: 524px; padding: 10px 20px 12px; border: 4px solid var(--ink); border-radius: 14px; background: var(--mustard); box-shadow: 5px 5px 0 var(--ink); font-size: 30px; font-weight: 800; letter-spacing: -.02em; animation: pop-in .4s var(--boing) 27.9s both; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 10.4s"><div class="wall"></div>
+      <div class="glass">Play<i class="e" style="left: 82px; --ly: 5px; --blink: -.6s"></i><i class="e" style="left: 116px; --ly: 5px; --blink: -.6s"></i></div><div class="loupe"></div>
+      <div class="cell pop" style="left: 351px; top: 416px; font-size: 118px; --c: #ff4f2b; --at: 6.6s"></div><b class="sign pop" style="left: 495px; --at: 7.3s">+</b><div class="cell pop" style="left: 581px; top: 416px; font-size: 118px; --c: #2348ff; --at: 7.7s"></div><b class="sign pop" style="left: 725px; --at: 8.6s">=</b><div class="cell sum" style="left: 811px; top: 416px; font-size: 118px; --c: #914c95; --at: 9s"></div>
+      <span class="tab pop" style="left: 354px; top: 552px; --at: 6.8s">half new</span><span class="tab pop" style="left: 589px; top: 552px; --at: 7.9s">half old</span></div>
+    <div class="act" style="--in: 10.4s; --end: 16.2s">
+      <div class="card" style="left: 180px"><div class="sq lay" style="left: 58px; top: 44px; background: rgba(35, 72, 255, .7); --at: 10.9s"></div><div class="sq lay" style="left: 178px; top: 118px; background: rgba(255, 79, 43, .7); --at: 11.9s"></div></div><div class="card" style="left: 660px"><div class="sq lay" style="left: 58px; top: 44px; background: rgba(255, 79, 43, .7); --at: 13.2s"></div><div class="sq lay" style="left: 178px; top: 118px; background: rgba(35, 72, 255, .7); --at: 14.1s"></div></div>
+      <span class="tab pop" style="left: 314px; top: 524px; --at: 12.2s">red over blue</span><span class="tab pop" style="left: 794px; top: 524px; --at: 14.4s">blue over red</span></div>
+    <div class="act" style="--in: 16.2s; --end: 60s">
+      <div class="card each" style="left: 180px"><div class="btn" style="left: 36px; top: 50px; background: var(--tomato); color: var(--paper)">Play</div><div class="btn" style="left: 176px; top: 142px; background: var(--cobalt); color: var(--paper)">Quit</div><div class="ring"></div></div>
+      <span class="tab pop" style="left: 262px; top: 536px; --at: 17.6s">each fades by itself</span>
+      <div class="slot pop" style="--at: 20.9s; transform-origin: 880px 330px"><div class="card" style="left: 660px"><div class="sheet"></div><div class="as-one"><div class="into" style="--at: 22s; --fx: -190px"><div class="btn" style="left: 36px; top: 50px; background: var(--tomato); color: var(--paper)">Play</div></div><div class="into" style="--at: 22.7s; --fx: 190px"><div class="btn" style="left: 176px; top: 142px; background: var(--cobalt); color: var(--paper)">Quit</div></div></div></div></div>
+      <span class="tab pop gone" style="left: 768px; top: 536px; --at: 24.6s; --end: 27.6s">drawn, then faded</span>
+      <div class="ask">isolation: isolate</div></div>
+    <div class="note" style="--at: .5s"><b><i>6</i> Draw</b><p>see-through things</p></div>
+    <div class="say" style="--at: .7s; --for: 4.6s"><span>Some things are see-through. Then it matters what is behind them.</span></div>
+    <div class="say" style="--at: 5.6s; --for: 4.7s"><span>Each pixel mixes the two: some of the new color, and some of the old.</span></div>
+    <div class="say" style="--at: 10.6s; --for: 5.3s"><span>So the order matters, too. Red over blue is not the same as blue over red.</span></div>
+    <div class="say" style="--at: 16.4s; --for: 4.3s"><span>Fade two at once, and where they cross, one shows through the other.</span></div>
+    <div class="say" style="--at: 21s; --for: 5.2s"><span>If they should fade as one, Ruin draws them together first, and fades the result.</span></div>
+    <div class="say" style="--at: 26.6s; --for: 3.3s"><span>That takes a little more work, so you have to ask for it.</span></div>
+    <div class="wipe open" style="background: #cfe0ff"></div>
+    <div class="wipe shut" style="background: #bfe9d3; --at: 30.05s"></div>
+  </div>
+</body>
+</html>
