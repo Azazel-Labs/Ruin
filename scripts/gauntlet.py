@@ -35,6 +35,11 @@ MAIN, NEXT, CAREFUL = ["ci.yml"], ["ci.yml", "nightly.yml"], ["careful.yml"]
 VERDICT, ALARM, REVIEWED, LATE = "Careful review", "Careful review is late", True, datetime.timedelta(hours=4)
 # How long a review that was taken on may go without a verdict before another may take it over.
 CLAIM = datetime.timedelta(hours=3)
+# What is only read, or only moves releases, and what CI alone checks. A commit that differs from one before it in these
+# files alone needs nothing from the later stages that the one before had: CI runs again, the rest counts for both. The
+# README isn't one of them, as a careful check does what it says.
+WORDS = re.compile(r"changes/[^/]+\.md|CHANGELOG\.md|RELEASING\.md|docs/[^/]+\.md|scripts/(test_)?gauntlet\.py|scripts/retry\.py"
+                   r"|\.github/workflows/(gauntlet|nightly-retry)\.yml")
 # The last job of each of those workflows. GitHub starts nothing when a run ends that its own token started, as a stage's
 # are, so this job starts the Gauntlet again.
 BACK = "gauntlet"
@@ -52,6 +57,11 @@ def verdict_of(runs):
     if not runs:
         return MISSING
     return FAILED if runs[0]["status"] == "completed" else RUNNING
+
+
+def when(said):
+    """A time as GitHub says it."""
+    return datetime.datetime.fromisoformat(said.replace("Z", "+00:00"))
 
 
 def together(states):
@@ -113,6 +123,38 @@ class GitHub:
                 out[workflow] = RUNNING
         return out
 
+    def words_since(self, sha):
+        """The newest commits behind `sha` that differ from it in WORDS alone, the nearest first."""
+        for old in self.git("rev-list", "--first-parent", "--max-count=20", f"{sha}^").split():
+            if not all(WORDS.fullmatch(f) for f in self.git("diff", "--name-only", "--no-renames", old, sha).splitlines()):
+                return
+            yield old
+
+    def carried(self, workflow, sha):
+        """The commit before `sha` whose pass of `workflow` counts for `sha` too, or None."""
+        if workflow == MAIN[0]:
+            return None
+        released = int(self.git("for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(creatordate:unix)", "refs/tags/v*") or 0)
+        for old in self.words_since(sha):
+            # What a note allows, and that one says something breaks, decides what the careful checks let through.
+            notes = self.git("diff", "--no-renames", "--unified=0", old, sha, "--", "changes/")
+            if workflow in CAREFUL and re.search(r"(?m)^[-+].*(<!--|-->|\.breaking\.md$)", notes):
+                return None
+            runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={old}&status=success&per_page=30")["workflow_runs"]
+            # They compare with the last release, so one that came since makes them stale.
+            if any(r["event"] != "pull_request" and when(r["created_at"]).timestamp() > released for r in runs):
+                return old
+        return None
+
+    def reviewed(self, sha):
+        """The commit before `sha` that a review was done of and that differs from it in WORDS alone, with what the review
+        said, or None."""
+        for old in self.words_since(sha):
+            said = next((s for s in self.api(f"commits/{old}/status?per_page=100")["statuses"] if s["context"] == VERDICT), None)
+            if said and said["state"] != "pending" and self.claim_at(old)[0]:
+                return old, said["state"], said["description"]
+        return None
+
     def passed_since(self, old, new):
         """Whether CI has passed on a commit of main between `old` and `new`."""
         runs = self.api(f"actions/workflows/{MAIN[0]}/runs?branch={self.prefix}main&status=success&per_page=30")["workflow_runs"]
@@ -132,10 +174,11 @@ class GitHub:
         return run
 
     def waited(self, sha):
-        """How long ago the careful checks of `sha` passed."""
-        runs = self.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={sha}&status=success&per_page=30")["workflow_runs"]
-        ended = min(datetime.datetime.fromisoformat(r["updated_at"].replace("Z", "+00:00")) for r in runs)
-        return datetime.datetime.now(datetime.timezone.utc) - ended
+        """How long ago the careful checks of `sha` passed, or its CI when they had passed before (carried)."""
+        for workflow in (*CAREFUL, *MAIN):
+            runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={sha}&status=success&per_page=30")["workflow_runs"]
+            if ended := [when(r["updated_at"]) for r in runs if r["event"] != "pull_request"]:
+                return datetime.datetime.now(datetime.timezone.utc) - min(ended)
 
     def status(self, sha, context):
         """What the newest status `context` of `sha` says ("success", "failure", ...), or None."""
@@ -267,6 +310,10 @@ class Watcher:
 def run_stage(repo, say, name, branch, sha, workflows):
     """A stage's state, once whatever of it hadn't started has been."""
     states = repo.checks(workflows, sha)
+    for workflow, state in states.items():
+        if state in (MISSING, RUNNING) and (old := repo.carried(workflow, sha)):
+            say(f"{workflow} passed on {old[:8]}, and only words have changed since")
+            states[workflow] = PASSED
     if together(states.values()) == FAILED:
         say(f"{name} failed: {', '.join(w for w, s in states.items() if s == FAILED)}")
         return FAILED
@@ -370,7 +417,10 @@ def waits_for_review(repo, take):
     """Prints the release that waits for a careful review, with what docs/careful-review.md needs to start."""
     repo.fetch()
     sha = repo.tip("release")
-    if not sha or repo.tagged(repo.version(sha)) or repo.checks(CAREFUL, sha)[CAREFUL[0]] != PASSED or repo.review(sha) != MISSING:
+    state = sha and repo.checks(CAREFUL, sha)[CAREFUL[0]]
+    # The commit that the careful checks ran on.
+    checked = sha if state == PASSED else sha and state != FAILED and repo.carried(CAREFUL[0], sha)
+    if not checked or repo.tagged(repo.version(sha)) or repo.review(sha) != MISSING:
         print("Nothing waits for a careful review")
         return
     if take:
@@ -379,11 +429,18 @@ def waits_for_review(repo, take):
             print("Nothing waits for a careful review: another has just taken it on")
             return
         print(f"This review is yours for {CLAIM.total_seconds() / 3600:g} hours. End it with: verdict pass|fail \"why\" --claim {claim}\n")
-    run = repo.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={sha}&status=success&per_page=1")["workflow_runs"][0]
+    run = repo.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={checked}&status=success&per_page=1")["workflow_runs"][0]
     last = [t for t in changes.Repo(repo.root).tags() if changes.key(t) < changes.key(repo.version(sha))][-1]
     print(f"Ruin {repo.version(sha)} waits for its careful review (docs/careful-review.md)\n"
           f"commit: {sha}\nlast release: {last}\ncareful checks: {run['html_url']}\n"
-          f"its artifacts: gh run download {run['id']} --repo {REPO}\n\nCommits:\n"
+          f"its artifacts: gh run download {run['id']} --repo {REPO}\n")
+    if before := repo.reviewed(sha):
+        old, state, why = before
+        print(f"Only words have changed since {old}, which was reviewed: {state}, \"{why}\".\n"
+              "So this is a short review (docs/careful-review.md, When only words changed), of this:\n\n"
+              + repo.git("diff", old, sha))
+        return
+    print("Commits:\n"
           + repo.git("log", "--format=%h %s", f"{last}..{sha}") + "\n\nWhat its changelog says:\n")
     print(repo.git("diff", f"{last}..{sha}", "--", "CHANGELOG.md"))
 

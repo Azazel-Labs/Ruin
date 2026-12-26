@@ -19,6 +19,7 @@ class Pretend:
         self.log = []
         self.cuts = 0
         self.behind = {}
+        self.words = {}
         self.hours = 1
         self.alarms = 0
 
@@ -51,6 +52,11 @@ class Pretend:
 
     def checks(self, workflows, sha):
         return {w: self.runs.get((w, sha), MISSING) for w in workflows}
+
+    def carried(self, workflow, sha):
+        """`words` names, for a commit, the one it differs from in words alone."""
+        old = self.words.get(sha)
+        return old if workflow != "ci.yml" and self.runs.get((workflow, old)) == PASSED else None
 
     def passed_since(self, old, new):
         while new and new != old:
@@ -185,6 +191,30 @@ class Steps(unittest.TestCase):
         repo.land("fix")
         self.assertEqual(repo.steps()[0], "main=release2 next=release2")
 
+    def test_when_only_words_changed_ci_alone_runs_again(self):
+        repo = self.started()
+        repo.ends("release1", PASSED, "ci.yml", "nightly.yml")
+        repo.steps()
+        repo.ends("release1", PASSED, "careful.yml")
+        repo.reviews["release1"] = FAILED
+        repo.land("c")
+        repo.words["release2"] = "release1"
+        self.assertEqual(repo.steps(reviewed=True), ["main=release2 next=release2", "run ci.yml on next"])
+        self.assertEqual(repo.steps(reviewed=True), [])
+        repo.ends("release2", PASSED, "ci.yml")
+        self.assertEqual(repo.steps(reviewed=True), ["release=release2"])
+        self.assertEqual(repo.steps(reviewed=True), [])
+        repo.reviews["release2"] = PASSED
+        self.assertEqual(repo.steps(reviewed=True), ["publish 0.6.0 release2"])
+
+    def test_a_failure_of_its_own_counts_whatever_passed_before(self):
+        repo = self.started()
+        repo.runs["nightly.yml", "b"] = PASSED
+        repo.words["release1"] = "b"
+        repo.ends("release1", PASSED, "ci.yml")
+        repo.ends("release1", FAILED, "nightly.yml")
+        self.assertEqual(repo.steps(), [])
+
     def test_the_review(self):
         for said, published in ((MISSING, False), (RUNNING, False), (FAILED, False), (PASSED, True)):
             repo = self.started()
@@ -297,6 +327,62 @@ class Claims(unittest.TestCase):
         one, _ = self.reviewers
         self.said[gauntlet.VERDICT] = "success"
         self.assertIsNone(one.claim(self.sha))
+
+
+class Words(unittest.TestCase):
+    """A repository of its own, where runs passed on the commits in `passed`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = gauntlet.GitHub(folder.name, look=False)
+        self.passed, self.ran = set(), "2100-01-01T00:00:00Z"
+        self.repo.api = lambda path: {"workflow_runs": [
+            {"event": "workflow_dispatch", "created_at": self.ran}] * (re.search(r"head_sha=(\w+)", path)[1] in self.passed)}
+        self.repo.git("init", "--quiet")
+        self.write("crates/a.rs", "1")
+        self.first = self.write("README.md", "Hello")
+        self.passed.add(self.first)
+
+    def write(self, name, text):
+        path = os.path.join(self.repo.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text + "\n")
+        self.repo.git("add", "--all")
+        self.repo.git("-c", "user.name=a", "-c", "user.email=a@invalid", "commit", "--quiet", "-m", name)
+        return self.repo.git("rev-parse", "HEAD")
+
+    def test_a_pass_counts_while_only_words_change(self):
+        for name in ("changes/a.fix.md", "CHANGELOG.md", "docs/guide.md", "scripts/gauntlet.py", ".github/workflows/gauntlet.yml"):
+            sha = self.write(name, name)
+            self.assertEqual([self.repo.carried(w, sha) for w in ("ci.yml", "nightly.yml", "careful.yml")], [None, self.first, self.first], name)
+
+    def test_anything_else_ends_it(self):
+        for name in ("crates/a.rs", "README.md", "Cargo.toml", "docs/fixtures/a.md", "scripts/careful/costs.py", ".github/workflows/nightly.yml"):
+            sha = self.write(name, f"{name} 2")
+            self.assertIsNone(self.repo.carried("nightly.yml", sha), name)
+            self.passed.add(sha)
+            self.assertEqual(self.repo.carried("nightly.yml", self.write("CHANGELOG.md", name)), sha)
+
+    def test_code_that_changed_and_changed_back_ends_it_too(self):
+        self.write("crates/a.rs", "2")
+        self.assertIsNone(self.repo.carried("nightly.yml", self.write("CHANGELOG.md", "a")))
+
+    def test_a_note_that_allows_or_breaks_something_has_the_careful_checks_again(self):
+        for name, text in (("changes/a.fix.md", "Faster. <!-- allow: web -->"), ("changes/b.breaking.md", "- Breaking: `a` is gone.")):
+            sha = self.write(name, text)
+            self.assertEqual([self.repo.carried(w, sha) for w in ("nightly.yml", "careful.yml")], [self.first, None])
+            os.remove(os.path.join(self.repo.root, name))
+            self.passed.add(self.write("CHANGELOG.md", name))
+            self.first = self.repo.git("rev-parse", "HEAD")
+
+    def test_a_release_since_has_them_again(self):
+        sha = self.write("CHANGELOG.md", "a")
+        self.repo.git("-c", "user.name=a", "-c", "user.email=a@invalid", "tag", "-a", "v0.5.1", "-m", "0.5.1")
+        self.assertEqual(self.repo.carried("careful.yml", sha), self.first)
+        self.ran = "2001-01-01T00:00:00Z"
+        self.assertIsNone(self.repo.carried("careful.yml", sha))
 
 
 class Runs(unittest.TestCase):

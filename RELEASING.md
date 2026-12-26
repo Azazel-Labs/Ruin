@@ -76,6 +76,11 @@ CI passes there, a new "Release X.Y.Z" commit starts from the first stage, with 
 was never published. When the check itself was at fault, run its failed jobs again, and the release goes on from
 there.
 
+**When only words changed** since a commit that passed a stage, that pass counts for the new one as well. Words are the
+notes in `changes/`, the changelog, `docs/*.md` and what moves releases (`WORDS` in scripts/gauntlet.py). So after a fix
+to the changelog, CI runs again, as it's what checks those, and the review looks at the fix. The whole suite and the
+careful checks don't run again, unless a note changed what they allow or whether something breaks.
+
 **When the review doesn't come,** the release waits. It's never published without one. An agent does the review on a
 schedule, on a maintainer's computer, which may be off. After four hours the Gauntlet fails once, and the commit gets
 a red `Careful review is late`. Turn the computer on, do [the review](docs/careful-review.md), or let the release go

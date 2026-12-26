@@ -55,6 +55,22 @@ Also read the run's summary: its tables say what grew, slowed down or stopped bu
 
    On a computer someone uses, keep windows off their screen, and never take their mouse or keyboard.
 
+**Do all of it, even after something that stops the release.** What the next one has to have fixed is then all in one
+list, and when only words change until then, nobody has to look at the rest again.
+
+## When only words changed
+
+After a fix to the changelog alone, the code is the same as in a release that was reviewed. `gauntlet.py review` then
+says so, with what that review said and all that changed since. Look at three things:
+
+1. **What stopped the last one is gone**, tried the way it was found.
+2. **Each line that changed is true**, tried as in step 1 above. The same for others of its kind: when an example was
+   wrong, are the changelog's other examples right?
+3. **Nothing was left undone** by the review before: its findings say what it looked at. When it stopped early, or you
+   can't tell, do the whole review.
+
+It takes a few minutes.
+
 ## What stops a release
 
 Only something that can be shown again:
