@@ -98,10 +98,22 @@ make faster.
 
 ## Untested
 
-- **On a real graphics card.** On a software Vulkan driver (lavapipe) every GPU test passes, `tests/gpu/tables.rs` with
-  them, and 1,088 table pages of web-platform-tests come out as the CPU draws them. How long a card takes isn't measured.
-  See below.
+- **Tables' own frames on a graphics card.** The bench's completed frames have no table in them. See below for what was
+  checked on one.
 - Windows and macOS: CI only compiles for them. The whole suite there is the Nightly's.
+
+## On a graphics card
+
+Checked on December 26, 2026 on Windows with an Intel Arc integrated GPU (Vulkan), the branch at 03e8449 against main at
+cddb57b. On a software Vulkan driver (lavapipe) every GPU test passes too, and 1,088 table pages of web-platform-tests come
+out as the CPU draws them.
+
+- **Drawing:** `examples/tables.html` is what the CPU draws, at 1x and 2x. Of six runs of the GPU tests, five passed all
+  178. One failed `kept_examples_match_fresh_frames` by one pixel of `blend`, which has no table: [1, 60, 95] against [1,
+  58, 98] at (204, 336). It passed whenever it ran again, and main's six runs never failed it, so whose it is isn't known.
+  Main failed `timed_frames_draw_the_same_and_say_what_they_took` in two of its six, which reads the card's clock.
+- **Whole frames:** each scene's GPU time is within 1% of main's. Their medians are from 8.8% quicker to 1.6% slower, and
+  as much as that between rounds of the same build: nothing is slower by more than noise.
 
 ## What to run on a PC with a graphics card
 
@@ -122,8 +134,8 @@ cd bench; cargo build --release; cd ..\..\ruin-main\bench; cargo build --release
 foreach ($round in 1..3) {
   foreach ($side in "ruin-main", "ruin-tables") {
     Push-Location "$side\bench"
-    .\target\release\ruin-bench.exe --rendered --library ruin-gpu --frames 600 --out "..\..\gpu\$side-$round"
-    .\target\release\ruin-bench.exe --rendered --library ruin-gpu --stages --out "..\..\gpu\$side-$round-stages"
+    .\target\release\ruin-bench.exe --rendered --local --library ruin-gpu --frames 600 --out "..\..\gpu\$side-$round"
+    .\target\release\ruin-bench.exe --rendered --local --library ruin-gpu --stages --out "..\..\gpu\$side-$round-stages"
     Pop-Location
   }
 }
@@ -138,7 +150,7 @@ page. Afterwards: `git worktree remove ..\ruin-main` and `..\ruin-tables`.
 
 ## Next
 
-1. Nick has said that tables can land once 0.219.0 is out and the checks above have run on a real graphics card. They
+1. Nick has said that tables can land once 0.219.0 is out, and the checks on a graphics card have run. They
    break the Rust API (`changes/tables.breaking.md`, `changes/table-access.breaking.md`), not the C API.
 2. Draw shared borders under content. A way that fits how Ruin draws:
    - Each cell draws, after its background and before its content, the lines beside it that no later cell also touches,
