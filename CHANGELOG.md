@@ -51,6 +51,8 @@ shows it playing: a fighting game's HUD over [Unreal's Third Person template](ex
 [Godot's Third Person Shooter](examples/godot/README.md), and a score, a minimap and a cake that's going stale over
 [Bevy's Alien Cake Addict](examples/bevy/README.md).
 
+**3D views on an engine's own GPU.** A game engine that draws Ruin through its C API got each 3D view as pixels the CPU drew, all of them again whenever the camera moved. With `ruin_core_set_draws_3d` it gets what Ruin's own renderer draws from: buffers that change only where a shape did, a short list of draws and a shader, in WGSL and HLSL. A camera that moves sends a kilobyte or two. `examples/backend3d` is an engine's side of it, in 300 lines.
+
 **Pictures of the buttons in the player's hands.** `<img src="pad:south">` is A on an Xbox controller or a Steam Deck,
 Cross on a PlayStation's, B on a Switch's and Enter on a keyboard, and changes as the player picks up another. It works
 the same in Bevy, Godot, Unity, Unreal, the web and C
@@ -66,6 +68,8 @@ can open it from a debug menu: `RuinPage::show_inspector` in Bevy and macroquad,
 
 **Pages run on Linux without a desktop.** With the new feature `linux-console-kms`, `ruin::window::run` and `run_app` need no X11 or Wayland: the page goes straight on the screen, drawn by the CPU, and Ruin reads the keyboard, mouse, touchpad and touch screen itself, with every keyboard layout and its accents. It's for installers, kiosks and control panels. An ordinary user can run it, Ctrl+Alt+F2 still shows another console, and the same program opens a window where there's a desktop. `examples/installer` is a whole one, and the guide's "On Linux without a desktop" says how.
 
+**Models, meshes and voxel terrain from C.** A game engine can fill a 3D view as Rust does: `ruin_model3d_begin` records shapes once to draw anywhere from then on (`ruin_view3d_model`, `ruin_scene_add_model`), `ruin_mesh3d_new` takes triangles, and `ruin_voxels_new` makes ground to dig, build on and smooth. `examples/c/world.c` is a village with all three.
+
 **A 3D view can show a whole world.** `Model3d::record` keeps a drawing on the GPU, and `Draw3d::model` draws it again for almost nothing, moved (`.at`), turned (`.turn`), stretched (`.stretch`) or faded (`.fade`), in as many views as show it. A click picks a model whole, or the shapes in it by their own ids. `Draw3d::mesh` draws triangles with a color a point, for terrain.
 
 **Any texture of your game's is a picture on a page.** A camera's render target, a video or an icon from the game's content shows wherever the page names it, in an `<img>` or a `url()`: `SetImageTexture` in Unreal and Unity, `set_image_texture` in Godot, `RuinPage::set_image` in Bevy, `Renderer::set_texture` in Rust and `ruin_document_set_image_texture_as` from C. It's drawn from in place, never copied, so it moves as the game draws into it without the page being laid out again, with the page's corners, fits, masks and filters. sRGB, float and BC formats are read as they are, from the mip level that fits.
@@ -80,6 +84,15 @@ reordered and trimmed, a search finds a property by name, and a filter leaves on
 and follows them when they change, calls the functions you mark with `@page.function` and `@page.handler`, and opens in a
 window with `page.run()` or draws to an image. The package is built from the repository for now. The crate under it,
 `ruin-app`, is a small API for apps that Swift, Kotlin and Ruby can be given too.
+
+**A page on another device can be inspected from your computer.** With the feature `remote`, `ruin view --remote` and an
+app of your own (`window::Options::remote`, or a `ruin::remote::Device` beside pages you draw yourself) answer
+`ruin inspect ADDRESS`, a window with the inspector in it: any frame captured, to point at and take apart; the elements
+and what there is to say of the one picked, as they change, with styles and classes to try on it there;
+what happens in the page; and what each frame took and cost, recorded as it runs.
+`ruin capture --from ADDRESS` prints or saves one frame. It goes over TCP, or a link of your own such as a serial port.
+It's off by default, is heard on the device alone unless you say otherwise, and then takes a code the device shows. A page compiled ahead for a small device has a
+[module of its own](examples/small/README.md#looking-into-it).
 
 **Pages run in a terminal,** over SSH too. With the new feature `terminal`, `ruin::terminal::run` and `run_app` lay a page out on the terminal's grid and draw it in text, box-drawing borders and block characters, with the mouse, the keyboard, animations and scrolling as in a window. Terminals that show images, such as Kitty and Windows Terminal, can have it in real pixels instead. The terminal is put back as it was when the page closes, and when the program crashes. `examples/terminal` is a noodle counter that takes orders, and the guide's "In a terminal" says how it works.
 
@@ -197,6 +210,10 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
 - Many pictures are one draw on Vulkan, Direct3D 12 and Metal, where the GPU's shaders can choose among bound textures (bindless): a page of 3,000 pictures takes 24 draws, not 3,000, and up to 41% less time a frame on a software GPU. Browsers and OpenGL draw each picture by itself, as before. If you make the wgpu device yourself, ask for the limits `ruin::gpu::wanted_limits` gives as well as the features `wanted_features` gives.
 - Pictures are read once a pixel and blended by the GPU, where the shader read four texels and blended them itself. A photo that fills the page draws in about a third less time on a software GPU.
+- [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has nine more scenes: what crosses between the
+  page's thread and the one that draws, which thread a page lives on, what a big change does to a game, and then the
+  way back in: input, focus, events, data binding, and a game and a page on threads of their own. It's twelve and a
+  half minutes now.
 - Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to
   pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can
   play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player,
@@ -232,6 +249,9 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
 - In Unreal, `URuinView` changes a page by its elements' ids: `SetElementText`, `SetElementClass` and
   `SetElementAttribute`.
 - In C#, `Document` has `SetClass` and `SetAttribute`.
+- From Rust, `ruin::render::Passes3d` lists the same for a renderer of your own.
+- The Godot extension draws them this way too, and a page in Godot can now show a 3D scene: `set_element_scene` puts one in an element, `set_element_camera`, `set_scene_property` and `set_scene_transform` move and change it, and `scene_clicked` says what was clicked, from GDScript and C#. `scene3d.tscn` in `examples/godot` shows it.
+- The Unity and Unreal plugins still get each view as a picture.
 - `Document::is_valid` says whether a form, or one of its controls, is filled in as it asks, for an app to check
   before it sends what the form says; from C, `ruin_document_is_valid`, and so from C# and Lua.
 - Blank buttons to fill in: `pad:blank/button?label=P1`, in seven shapes, and `pad:mouse/4` for a mouse's extra buttons.
@@ -256,6 +276,9 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   [llms.txt](https://azazel-labs.github.io/Ruin/llms.txt): how to check a page, and links to the guide, the samples
   and each engine's integration. The `ruin` crate has a copy whose links are to its own version. What `ruin spec`
   prints is also [on the web](https://azazel-labs.github.io/Ruin/spec.json).
+- `ruin_view3d_ray` gives the ray under the pointer, `ruin_view3d_least_width` keeps far roads visible, `ruin_view3d_set_samples` smooths a view's edges and `ruin_view3d_rank_pin` has pinned labels make room for each other, as their Rust counterparts do.
+- `Added::placed` places a model by a `Transform`, with the quaternion an engine has.
+- The C# bindings have classes for them, in `View3D.cs`: `View3D`, `Mesh3D`, `Model3D` and `Voxels`.
 - DDS and KTX2 pictures in BC1 to BC5 and BC7 stay compressed on GPUs that read those formats, an eighth or a quarter of the memory.
 - Labels pinned in a 3D view can make room for each other: `Document::rank_pin` gives one a rank, and one that's over
   a higher one is `:state(crowded)`, for the page's CSS to fade out.
@@ -266,6 +289,7 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
   `ruin_ui_prop_group_closed`.
 - A page can style itself for a round screen with `@media (shape: round)`, and for the dimmed screen a watch shows
   while nobody uses it with `@media (update: slow)`. A program that draws Ruin itself says which with `MediaScreen`.
+- **A 3D scene can be read from a file of markup.** `Document::load_scene3d(view, name, markup)` (`ruin_scene_load` in C) reads a scene written as elements: `<sphere name="planet" radius="1" fill="#7aa2ff"/>`, groups with `translate`, `rotate` and `scale`, materials, a camera and a light. What it can't use is a diagnostic with its line, as a page's is. `SceneFile` reads one without a page.
 - `cargo xtask sdks`, in a checkout of Ruin, says which SDKs and tools the platform samples and engine integrations
   need, and which of them are on your machine. `cargo xtask sdks install` gets what's missing from the vendors, into a
   folder you choose, for everything or for one platform.
@@ -320,6 +344,8 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
 - An absolute or fixed box fades with a faded box it's in that clips or scrolls (`overflow: hidden`, say), or is in
   columns, and disappears with one at `opacity: 0`, as the CSS standard says. It was drawn at full strength when it
   was placed against a box further out.
+- A faded model in a 3D view shows what's behind it through its blocks, not the blocks' own far sides, on the GPU as
+  on the CPU.
 - An absolute or fixed box fades with a faded box it's in that isn't positioned, and disappears with one at `opacity:
   0`, as in browsers, where it was drawn at full strength. The same goes for a `clip-path`, a mask and
   `mix-blend-mode`.
