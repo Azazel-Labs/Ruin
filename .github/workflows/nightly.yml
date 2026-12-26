@@ -1053,9 +1053,22 @@ jobs:
           git -C ../Ferreal checkout --detach "$FERREAL"
         env:
           FERREAL: 16fee3cc28d2eb09e365b086b2463ba5d2045d92
+      # A test of Bevy's crashed here once and never again, with nothing said of where.
       - name: Build and test it
         working-directory: examples/${{ matrix.sample }}
-        run: ${{ matrix.run }}
+        run: |
+          echo "$RUNNER_TEMP/core.%p" | sudo tee /proc/sys/kernel/core_pattern
+          ulimit -c unlimited
+          ${{ matrix.run }}
+      - name: Say where it crashed, if it did
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for core in "$RUNNER_TEMP"/core.*; do
+            which gdb > /dev/null || sudo apt-get install -y gdb > /dev/null
+            program=$(file "$core" | sed -n "s/.*execfn: '\([^']*\)'.*/\1/p")
+            gdb -batch -ex 'thread apply all bt 30' "$program" "$core" 2>&1 | cut -c1-250 | head -600
+          done
 
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
