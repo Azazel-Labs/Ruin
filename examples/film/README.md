@@ -42,25 +42,25 @@ examples/film/1-hatch.html` plays one.
 | [`12-through.html`](12-through.html) | 11:21.0 to 11:51.4 | See-through color: a mix of new and old, in order, and two things that fade each alone or as one |
 | [`12-picture.html`](12-picture.html) | 11:51.4 to 12:48.8 | Tiny pictures share a sheet; a photo gets a texture at the one size it needs; BC7 art stays packed; a game's own texture is read in place |
 | [`13-letter.html`](13-letter.html) | 12:48.8 to 13:18.9 | A small letter is worked out once into a picture, and copied from there |
-| [`14-field.html`](14-field.html) | 13:18.9 to 13:47.1 | A big letter is kept as distances to its outline, so it's sharp at any size |
-| [`15-curves.html`](15-curves.html) | 13:47.1 to 14:08.9 | Icons and charts: a picture when small, their own curves when big, zoomed or changing |
-| [`15-tiles.html`](15-tiles.html) | 14:08.9 to 14:43.3 | In another: Vello covers every outline in tiles, and fills what is between them |
-| [`16-window.html`](16-window.html) | 14:43.3 to 15:07.3 | Clipping multiplies two answers; frosted glass blurs a copy across, then down |
-| [`17-bands.html`](17-bands.html) | 15:07.3 to 15:35.6 | The CPU: a band of the screen a thread, sums only at the edges, nothing for what's hidden |
-| [`18-match.html`](18-match.html) | 15:35.6 to 15:59.6 | Scrolling moves the pixels it has, and the GPU's and the CPU's pictures match |
-| [`18-wait.html`](18-wait.html) | 15:59.6 to 16:28.2 | The last hop: a finished picture waits for the screen's beat, in a line kept to two |
-| [`19-hush.html`](19-hush.html) | 16:28.2 to 16:43.9 | The next frame: a hover touches one button |
-| [`19-paint.html`](19-paint.html) | 16:43.9 to 17:15.9 | In the plainest: a program paints everything again in every frame, which suits many games |
-| [`19-fade.html`](19-fade.html) | 17:15.9 to 17:46.6 | A fade: one note for the GPU, then only the time, four bytes a frame |
-| [`19-back.html`](19-back.html) | 17:46.6 to 17:52.6 | The way back's card |
-| [`19-door.html`](19-door.html) | 17:52.6 to 18:20.0 | Input: a pointer is asked about from front to back, and what nobody takes is the game's |
-| [`19-focus.html`](19-focus.html) | 18:20.0 to 18:41.2 | Keys and gamepads go to the focus, which moves to the nearest that way; up to eight have one each |
-| [`19-event.html`](19-event.html) | 18:41.2 to 19:08.4 | What a click is, who is told of it, and the list the game reads |
-| [`19-names.html`](19-names.html) | 19:08.4 to 19:43.0 | Data binding: a value has a name, and only what reads it is worked out again |
-| [`19-post.html`](19-post.html) | 19:43.0 to 20:03.2 | A game and a page on threads of their own send copies |
-| [`20-again.html`](20-again.html) | 20:03.2 to 20:26.2 | All six steps once more |
-| [`20-why.html`](20-why.html) | 20:26.2 to 20:55.6 | Why Ruin does it its way, and its logo |
-| [`21-migrate.html`](21-migrate.html) | 20:55.6 to 21:19.8 | The same page on every screen, and what this film is |
+| [`14-field.html`](14-field.html) | 13:18.9 to 13:56.1 | Big letters, kept as multi-channel signed distance fields (MSDF): how far the outline is from every dot, and on which side, three times over |
+| [`15-curves.html`](15-curves.html) | 13:56.1 to 14:17.9 | Icons and charts: a picture when small, their own curves when big, zoomed or changing |
+| [`15-tiles.html`](15-tiles.html) | 14:17.9 to 14:52.3 | In another: Vello covers every outline in tiles, and fills what is between them |
+| [`16-window.html`](16-window.html) | 14:52.3 to 15:16.3 | Clipping multiplies two answers; frosted glass blurs a copy across, then down |
+| [`17-bands.html`](17-bands.html) | 15:16.3 to 15:44.6 | The CPU: a band of the screen a thread, sums only at the edges, nothing for what's hidden |
+| [`18-match.html`](18-match.html) | 15:44.6 to 16:08.6 | Scrolling moves the pixels it has, and the GPU's and the CPU's pictures match |
+| [`18-wait.html`](18-wait.html) | 16:08.6 to 16:37.2 | The last hop: a finished picture waits for the screen's beat, in a line kept to two |
+| [`19-hush.html`](19-hush.html) | 16:37.2 to 16:52.9 | The next frame: a hover touches one button |
+| [`19-paint.html`](19-paint.html) | 16:52.9 to 17:24.9 | In the plainest: a program paints everything again in every frame, which suits many games |
+| [`19-fade.html`](19-fade.html) | 17:24.9 to 17:55.6 | A fade: one note for the GPU, then only the time, four bytes a frame |
+| [`19-back.html`](19-back.html) | 17:55.6 to 18:01.6 | The way back's card |
+| [`19-door.html`](19-door.html) | 18:01.6 to 18:29.0 | Input: a pointer is asked about from front to back, and what nobody takes is the game's |
+| [`19-focus.html`](19-focus.html) | 18:29.0 to 18:50.2 | Keys and gamepads go to the focus, which moves to the nearest that way; up to eight have one each |
+| [`19-event.html`](19-event.html) | 18:50.2 to 19:17.4 | What a click is, who is told of it, and the list the game reads |
+| [`19-names.html`](19-names.html) | 19:17.4 to 19:52.0 | Data binding: a value has a name, and only what reads it is worked out again |
+| [`19-post.html`](19-post.html) | 19:52.0 to 20:12.2 | A game and a page on threads of their own send copies |
+| [`20-again.html`](20-again.html) | 20:12.2 to 20:35.2 | All six steps once more |
+| [`20-why.html`](20-why.html) | 20:35.2 to 21:04.6 | Why Ruin does it its way, and its logo |
+| [`21-migrate.html`](21-migrate.html) | 21:04.6 to 21:28.8 | The same page on every screen, and what this film is |
 
 [`scenes.txt`](scenes.txt) has their order and lengths, and [`film.css`](film.css) what they share: the colors, the
 buttons with eyes and legs, the subtitles, the notes in the corner, and the slanted sheets that carry one scene into
@@ -280,120 +280,121 @@ the subtitles'.
 | 13:15.5 | so there are up to four of each, a quarter apart. |
 | 13:19.6 | Now make that picture bigger. |
 | 13:22.2 | It turns soft. It only knows one size. |
-| 13:26.0 | So from 48 pixels up, a letter is kept another way. |
-| 13:30.2 | Every dot holds how far away the outline is, |
-| 13:33.9 | three times over, to keep the corners sharp. |
-| 13:37.0 | So any pixel can find the edge, |
-| 13:39.5 | and one little picture is sharp at any size, |
-| 13:42.7 | turned, tilted, or right up close. |
-| 13:47.8 | Icons and charts are curves, too. |
-| 13:51.1 | Small, an icon gets a picture, like a letter. |
-| 13:54.6 | Zoomed in, a picture would go soft again, |
-| 13:57.4 | so big, zoomed or changing shapes use their curves. |
-| 14:01.7 | Sorted into squares, so each pixel checks only a few. |
-| 14:05.8 | You can zoom in all the way. |
-| 14:09.6 | One more universe. Here, everything can be a curve. |
-| 14:14.7 | This is Vello. It is made for shapes of every kind: a button, a map, a tiger. |
-| 14:22.1 | It covers each outline in tiles, four pixels by four. |
-| 14:26.6 | Only the tiles along an edge need careful sums. Between them, it simply fills. |
-| 14:32.4 | For a grand drawing that never stops changing, that is a fine place to live. |
-| 14:37.5 | But most of a page is boxes and words. So Ruin keeps a short way for each. |
-| 14:44.0 | This list is longer than its window. |
-| 14:46.8 | So every row is told where its window is. |
-| 14:49.3 | A pixel works out the row, then the window, |
-| 14:52.4 | and multiplies the two. |
-| 14:56.1 | Frosted glass takes a copy of what is behind, |
-| 14:58.7 | blurs it across, and then down, |
-| 15:02.7 | and lays the pane on top. |
-| 15:08.0 | No GPU? The processor can draw it all. |
-| 15:11.9 | It has a few workers, not thousands, |
-| 15:14.8 | so each one takes a band of the screen, |
-| 15:17.7 | small enough to fit its quick, nearby memory. |
-| 15:21.3 | They do the sums only where there is an edge, |
-| 15:25.3 | and fill the rest of the row in one go. |
-| 15:29.2 | And what a solid box covers up |
-| 15:31.9 | is never drawn at all. The GPU skips it, too. |
-| 15:36.3 | And when a page scrolls? |
-| 15:38.7 | It slides over the pixels it already has, |
-| 15:42.2 | and draws only the new strip. |
-| 15:45.3 | Two ways to draw a button, |
-| 15:48.6 | but one list, and the same sums. |
-| 15:52.3 | So the two pictures match, |
-| 15:55.3 | on a gaming PC, or a tiny board with no GPU. |
-| 16:00.3 | The picture is finished. But it is not on the screen yet. |
-| 16:04.6 | Most screens change on a beat of their own: sixty times a second, or more. |
-| 16:09.4 | So a finished picture waits for the next beat. |
-| 16:12.5 | And if another is ready early, it waits in line behind it. |
-| 16:16.2 | All that waiting is part of the time between a click, and seeing it. |
-| 16:20.5 | So Ruin's window asks for a short line: two pictures, at most. |
-| 16:25.1 | In a game, the engine keeps the beat. |
-| 16:28.9 | That was one frame. Now, the next. |
-| 16:32.8 | Nothing has changed, so there is almost nothing to do. |
-| 16:36.6 | Touch one button… |
-| 16:38.7 | and Ruin works out that one again. |
-| 16:44.6 | In the plainest universe of all, a program just paints. |
-| 16:49.6 | The background, then the box, then the letters. |
-| 16:53.5 | And for the next frame, it wipes the screen, and paints it all again. |
-| 16:58.3 | It is simple. Nothing is remembered, so nothing can be out of date. |
-| 17:03.5 | Many games live here. Their world moves in every frame anyway. |
-| 17:08.4 | But when a page holds still, that is a lot of paint to change nothing. So Ruin remembers. |
-| 17:16.6 | Point at a button, and it can fade to a new color. Who works out all the shades in between? |
-| 17:23.0 | Not the page. It writes one note: from this color, to that one, |
-| 17:28.1 | starting now, for this long, along this curve. |
-| 17:31.7 | The GPU keeps the note. After that, each frame tells it only the time. |
-| 17:37.5 | That is four bytes. The rest, it works out by itself. |
-| 17:41.8 | Move away halfway, and it turns around, from the shade it has reached. |
-| 17:47.1 | That was the way out. Now, the way back. |
-| 17:53.3 | A mouse, a finger, a key, a gamepad. They all come in by the same door. |
-| 17:58.6 | A pointer is just a spot: so far across, so far down. |
-| 18:02.8 | Ruin goes from the front to the back, and asks: is it on you? |
-| 18:07.8 | The first to say yes has it. |
-| 18:11.0 | A finger is wide, so a near miss still finds the button. |
-| 18:15.4 | And if nobody says yes, the game can have it. |
-| 18:20.7 | A key has no spot, so it goes to whoever has the focus. |
-| 18:25.5 | Press an arrow, or push a stick, and the focus hops to the nearest that way. |
-| 18:31.3 | Go back the other way, and it returns to where it came from. |
-| 18:35.6 | And up to eight can play at one screen, each with a focus of their own. |
-| 18:41.9 | Down on Play, and up on Play: that is a click. |
-| 18:45.8 | Slide off before letting go, and it is not. |
-| 18:49.3 | By mouse, by key, or by gamepad, the news is the same: activated. |
-| 18:55.0 | The button is told first, then its parent, and on up the family. |
-| 19:00.0 | Anyone on the way can be listening. |
-| 19:02.8 | And it waits on a list, until the game is ready to read it. |
-| 19:09.1 | The game knows how much gold you have. The page only knows its name. |
-| 19:14.0 | Once, at the start, Ruin notes who reads which name. |
-| 19:18.1 | Buy a lamp, and the gold goes down. |
-| 19:20.9 | Only the ones that read it get a visit. |
-| 19:24.2 | If the answer is the same as before, nothing on the page changes. |
-| 19:28.4 | Change it ten times in one frame, and it is still one visit. |
-| 19:32.3 | It works backwards, too. Type a name, and the game has it. |
-| 19:36.8 | And off go the changes, through all six steps again. |
-| 19:43.7 | But what if the game and the page are on different threads? |
-| 19:48.1 | The game does not reach across. It sends a copy of its numbers. |
-| 19:52.9 | The page keeps that copy, and follows it. |
-| 19:55.9 | And the clicks come back the same way. |
-| 19:58.9 | So neither has to stop and wait. |
-| 20:03.9 | So, the whole way, once more. |
-| 20:06.0 | The document says what there is. |
-| 20:08.6 | Style says how it looks. |
-| 20:11.1 | Layout says where it goes. |
-| 20:13.7 | Paint says what to draw, and in what order. |
-| 20:16.2 | The mirror takes only what changed. |
-| 20:18.8 | And every pixel does its own small sum. |
-| 20:22.1 | And there it is: a button. |
-| 20:26.9 | So why does our button live the way it does? |
-| 20:30.7 | Because pages are mostly boxes and words, and mostly, they hold still. |
-| 20:36.6 | Because it should look the same with a GPU, or without one. |
-| 20:41.0 | And because so many people can already write one. It is only HTML and CSS. |
-| 20:47.6 | In other universes, other choices are the right ones. |
-| 20:51.6 | But this universe is called Ruin. |
-| 20:56.1 | And the same page goes almost anywhere: |
-| 20:58.7 | to desktops, browsers, phones, game engines… |
-| 21:02.3 | even a Game Boy Advance. |
-| 21:06.4 | Hold on. |
-| 21:07.7 | This film… there is no video! |
-| 21:10.7 | Ruin is drawing it, right now, as you watch! |
-| 21:16.9 | Extraordinary. |
+| 13:26.0 | So from 48 pixels up, Ruin keeps a letter another way. |
+| 13:30.4 | It is called a multi-channel signed distance field. MSDF, for short. |
+| 13:35.9 | Every dot holds how far away the outline is, and on which side. |
+| 13:40.4 | And it holds that three times, in red, green and blue, to keep the corners sharp. |
+| 13:46.0 | So any pixel can find the edge, |
+| 13:48.5 | and one little picture is sharp at any size, |
+| 13:51.7 | turned, tilted, or right up close. |
+| 13:56.8 | Icons and charts are curves, too. |
+| 14:00.1 | Small, an icon gets a picture, like a letter. |
+| 14:03.6 | Zoomed in, a picture would go soft again, |
+| 14:06.4 | so big, zoomed or changing shapes use their curves. |
+| 14:10.7 | Sorted into squares, so each pixel checks only a few. |
+| 14:14.8 | You can zoom in all the way. |
+| 14:18.6 | One more universe. Here, everything can be a curve. |
+| 14:23.7 | This is Vello. It is made for shapes of every kind: a button, a map, a tiger. |
+| 14:31.1 | It covers each outline in tiles, four pixels by four. |
+| 14:35.6 | Only the tiles along an edge need careful sums. Between them, it simply fills. |
+| 14:41.4 | For a grand drawing that never stops changing, that is a fine place to live. |
+| 14:46.5 | But most of a page is boxes and words. So Ruin keeps a short way for each. |
+| 14:53.0 | This list is longer than its window. |
+| 14:55.8 | So every row is told where its window is. |
+| 14:58.3 | A pixel works out the row, then the window, |
+| 15:01.4 | and multiplies the two. |
+| 15:05.1 | Frosted glass takes a copy of what is behind, |
+| 15:07.7 | blurs it across, and then down, |
+| 15:11.7 | and lays the pane on top. |
+| 15:17.0 | No GPU? The processor can draw it all. |
+| 15:20.9 | It has a few workers, not thousands, |
+| 15:23.8 | so each one takes a band of the screen, |
+| 15:26.7 | small enough to fit its quick, nearby memory. |
+| 15:30.3 | They do the sums only where there is an edge, |
+| 15:34.3 | and fill the rest of the row in one go. |
+| 15:38.2 | And what a solid box covers up |
+| 15:40.9 | is never drawn at all. The GPU skips it, too. |
+| 15:45.3 | And when a page scrolls? |
+| 15:47.7 | It slides over the pixels it already has, |
+| 15:51.2 | and draws only the new strip. |
+| 15:54.3 | Two ways to draw a button, |
+| 15:57.6 | but one list, and the same sums. |
+| 16:01.3 | So the two pictures match, |
+| 16:04.3 | on a gaming PC, or a tiny board with no GPU. |
+| 16:09.3 | The picture is finished. But it is not on the screen yet. |
+| 16:13.6 | Most screens change on a beat of their own: sixty times a second, or more. |
+| 16:18.4 | So a finished picture waits for the next beat. |
+| 16:21.5 | And if another is ready early, it waits in line behind it. |
+| 16:25.2 | All that waiting is part of the time between a click, and seeing it. |
+| 16:29.5 | So Ruin's window asks for a short line: two pictures, at most. |
+| 16:34.1 | In a game, the engine keeps the beat. |
+| 16:37.9 | That was one frame. Now, the next. |
+| 16:41.8 | Nothing has changed, so there is almost nothing to do. |
+| 16:45.6 | Touch one button… |
+| 16:47.7 | and Ruin works out that one again. |
+| 16:53.6 | In the plainest universe of all, a program just paints. |
+| 16:58.6 | The background, then the box, then the letters. |
+| 17:02.5 | And for the next frame, it wipes the screen, and paints it all again. |
+| 17:07.3 | It is simple. Nothing is remembered, so nothing can be out of date. |
+| 17:12.5 | Many games live here. Their world moves in every frame anyway. |
+| 17:17.4 | But when a page holds still, that is a lot of paint to change nothing. So Ruin remembers. |
+| 17:25.6 | Point at a button, and it can fade to a new color. Who works out all the shades in between? |
+| 17:32.0 | Not the page. It writes one note: from this color, to that one, |
+| 17:37.1 | starting now, for this long, along this curve. |
+| 17:40.7 | The GPU keeps the note. After that, each frame tells it only the time. |
+| 17:46.5 | That is four bytes. The rest, it works out by itself. |
+| 17:50.8 | Move away halfway, and it turns around, from the shade it has reached. |
+| 17:56.1 | That was the way out. Now, the way back. |
+| 18:02.3 | A mouse, a finger, a key, a gamepad. They all come in by the same door. |
+| 18:07.6 | A pointer is just a spot: so far across, so far down. |
+| 18:11.8 | Ruin goes from the front to the back, and asks: is it on you? |
+| 18:16.8 | The first to say yes has it. |
+| 18:20.0 | A finger is wide, so a near miss still finds the button. |
+| 18:24.4 | And if nobody says yes, the game can have it. |
+| 18:29.7 | A key has no spot, so it goes to whoever has the focus. |
+| 18:34.5 | Press an arrow, or push a stick, and the focus hops to the nearest that way. |
+| 18:40.3 | Go back the other way, and it returns to where it came from. |
+| 18:44.6 | And up to eight can play at one screen, each with a focus of their own. |
+| 18:50.9 | Down on Play, and up on Play: that is a click. |
+| 18:54.8 | Slide off before letting go, and it is not. |
+| 18:58.3 | By mouse, by key, or by gamepad, the news is the same: activated. |
+| 19:04.0 | The button is told first, then its parent, and on up the family. |
+| 19:09.0 | Anyone on the way can be listening. |
+| 19:11.8 | And it waits on a list, until the game is ready to read it. |
+| 19:18.1 | The game knows how much gold you have. The page only knows its name. |
+| 19:23.0 | Once, at the start, Ruin notes who reads which name. |
+| 19:27.1 | Buy a lamp, and the gold goes down. |
+| 19:29.9 | Only the ones that read it get a visit. |
+| 19:33.2 | If the answer is the same as before, nothing on the page changes. |
+| 19:37.4 | Change it ten times in one frame, and it is still one visit. |
+| 19:41.3 | It works backwards, too. Type a name, and the game has it. |
+| 19:45.8 | And off go the changes, through all six steps again. |
+| 19:52.7 | But what if the game and the page are on different threads? |
+| 19:57.1 | The game does not reach across. It sends a copy of its numbers. |
+| 20:01.9 | The page keeps that copy, and follows it. |
+| 20:04.9 | And the clicks come back the same way. |
+| 20:07.9 | So neither has to stop and wait. |
+| 20:12.9 | So, the whole way, once more. |
+| 20:15.0 | The document says what there is. |
+| 20:17.6 | Style says how it looks. |
+| 20:20.1 | Layout says where it goes. |
+| 20:22.7 | Paint says what to draw, and in what order. |
+| 20:25.2 | The mirror takes only what changed. |
+| 20:27.8 | And every pixel does its own small sum. |
+| 20:31.1 | And there it is: a button. |
+| 20:35.9 | So why does our button live the way it does? |
+| 20:39.7 | Because pages are mostly boxes and words, and mostly, they hold still. |
+| 20:45.6 | Because it should look the same with a GPU, or without one. |
+| 20:50.0 | And because so many people can already write one. It is only HTML and CSS. |
+| 20:56.6 | In other universes, other choices are the right ones. |
+| 21:00.6 | But this universe is called Ruin. |
+| 21:05.1 | And the same page goes almost anywhere: |
+| 21:07.7 | to desktops, browsers, phones, game engines… |
+| 21:11.3 | even a Game Boy Advance. |
+| 21:15.4 | Hold on. |
+| 21:16.7 | This film… there is no video! |
+| 21:19.7 | Ruin is drawing it, right now, as you watch! |
+| 21:25.9 | Extraordinary. |
 
 ## Recording it
 
