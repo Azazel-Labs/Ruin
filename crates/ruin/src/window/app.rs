@@ -185,6 +185,9 @@ pub(crate) struct AppState {
     /// What answers a viewer of the page, once it listens.
     #[cfg(feature = "remote")]
     pub(crate) remote: Option<crate::remote::Device>,
+    /// What shows the page to browsers, once it listens.
+    #[cfg(feature = "cast")]
+    pub(crate) cast: Option<crate::cast::Host>,
 }
 
 #[cfg(feature = "window")]
@@ -387,6 +390,13 @@ impl AppFrame<'_> {
     #[cfg(feature = "remote")]
     pub fn remote(&mut self) -> Option<&mut crate::remote::Device> {
         self.state.remote.as_mut()
+    }
+
+    /// What shows the page to browsers, where [`crate::window::Options::cast`] says to listen: for its address, how
+    /// often it sends, and whether viewers may use the page. `None` before the first frame.
+    #[cfg(feature = "cast")]
+    pub fn cast(&mut self) -> Option<&mut crate::cast::Host> {
+        self.state.cast.as_mut()
     }
 
     /// What the window had since the last frame, in order.

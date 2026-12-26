@@ -45,6 +45,8 @@ impl Page {
         self.poll_scripts();
         #[cfg(feature = "remote")]
         self.poll_remote();
+        #[cfg(feature = "cast")]
+        self.poll_cast();
         if self.watched.is_empty() {
             return;
         }

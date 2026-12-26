@@ -284,6 +284,7 @@ impl Document {
     pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
         if self.current.is_none() {
             let to = (offset.0.max(0.0), offset.1.max(0.0));
+            self.tree.touch(node, crate::dom::Touch::Changed);
             return self.tree.element(node).is_some() && self.media.scroll.insert(node, to) != Some(to);
         }
         self.scroll_snapped(node, offset, SnapIntent::Nearest)
@@ -303,6 +304,7 @@ impl Document {
         } else {
             self.media.scroll.insert(node, to);
         }
+        self.tree.touch(node, crate::dom::Touch::Changed);
         if !self.scrolled.contains(&node) {
             self.scrolled.push(node);
         }
@@ -333,6 +335,7 @@ impl Document {
         if was.is_some() != offset.is_some() && self.page_scroll != (0.0, 0.0) {
             self.follow_page();
         }
+        self.tree.touch(node, crate::dom::Touch::Changed);
         // Each node once: the list is sorted and deduplicated as the update takes it.
         self.translated.push(node);
         true

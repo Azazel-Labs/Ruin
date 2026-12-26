@@ -11,7 +11,7 @@ usage:
   ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
-               [--remote | --remote-network] [--port N]
+               [--cast | --cast-network CODE] [--remote | --remote-network] [--port N]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
@@ -116,11 +116,15 @@ spec     prints the supported HTML and CSS subset as JSON
 --remote  view lets `ruin inspect` and `ruin capture --from` on this computer look into the page
 --remote-network  view lets other computers do so too, with a code it prints. What's sent isn't encrypted: use it
          on a network you trust
+--cast   view shows the page in browsers on this computer as well, as it runs: add the address it prints to OBS as a
+         browser source, and `?delay=4` to it to show the page four seconds late
+--cast-network  the same for other computers, whose address ends in this code: eight characters or more, that nobody
+         guesses. What's sent isn't encrypted
 --from   the device to capture a frame from: an address, and its port when that isn't 7878
 --code   the code the device shows, when it shows one
 --page   which of the device's pages, by its name (default: the first)
 --port   the playground's port on 127.0.0.1 (default 8642), or the one view listens at for --remote (default
-         7878); 0 picks a free one
+         7878) or --cast (default 7979); 0 picks a free one
 --no-open  don't open the playground in a browser
 --export   write the playground as a static site to DIR instead, drawing in the browser with ruin-web
 ";

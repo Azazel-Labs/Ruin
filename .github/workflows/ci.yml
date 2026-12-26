@@ -82,7 +82,7 @@ jobs:
         run: |
           cargo check -p ruin --no-default-features --locked
           for feature in threads wgpu wgpu-30 wgpu-30,precompiled window window-software gamepads system-clipboard math screen im bind components browser web \
-            widgets event-trace inspect remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
+            widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
           done

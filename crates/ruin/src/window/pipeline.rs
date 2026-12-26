@@ -623,6 +623,8 @@ pub(crate) fn page_thread(
             page.record_remote(damage != Damage::None);
             frame.watched = page.remote_watches();
         }
+        #[cfg(feature = "cast")]
+        page.record_cast();
         page.record_perf(&mut frame.perf);
         frame.page_frame = page.doc.frame_history().last().map(|r| r.frame);
         #[cfg(feature = "inspector")]

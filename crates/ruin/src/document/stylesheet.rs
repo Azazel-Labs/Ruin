@@ -50,6 +50,8 @@ impl Document {
                 at,
                 SheetInfo {
                     name: name.into(),
+                    #[cfg(feature = "cast")]
+                    within: None,
                     owner: Some(owner),
                     diagnostics,
                     media_diagnostics,
@@ -75,6 +77,8 @@ impl Document {
                 self.sheets.push(sheet);
                 self.sheet_info.push(SheetInfo {
                     name: name.into(),
+                    #[cfg(feature = "cast")]
+                    within: None,
                     owner: None,
                     diagnostics,
                     media_diagnostics: Vec::new(),
@@ -107,6 +111,8 @@ impl Document {
             1,
             SheetInfo {
                 name: NAME.into(),
+                #[cfg(feature = "cast")]
+                within: None,
                 owner: None,
                 diagnostics,
                 media_diagnostics: Vec::new(),

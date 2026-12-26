@@ -31,6 +31,8 @@ impl Document {
         let mut sheets = vec![ua];
         let mut sheet_info = vec![SheetInfo {
             name: "<user-agent>".into(),
+            #[cfg(feature = "cast")]
+            within: None,
             owner: None,
             diagnostics: Vec::new(),
             media_diagnostics: Vec::new(),
@@ -51,6 +53,8 @@ impl Document {
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
                 name: format!("{name}#style{i}"),
+                #[cfg(feature = "cast")]
+                within: Some(block.offset as usize..block.offset as usize + block.text.len()),
                 owner: Some(block.node),
                 diagnostics,
                 media_diagnostics,

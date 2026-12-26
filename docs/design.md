@@ -3401,6 +3401,13 @@ differences, not a claim of complete browser compatibility. The
   renderer's own. Tests replay what's written on an emulated terminal and compare it with a fresh screen. Letters
   in transforms that turn or scale them, right-to-left text on terminals that reorder it themselves, an accessibility
   tree (the terminal's text is what a screen reader gets) and emoji that terminals disagree on the width of remain open.
+- **A page shown somewhere else:** the feature `cast` ([guide](cast.md)). It's one stream with different players at its
+  end: a browser's (`player.js`, for OBS and Twitch) and Ruin's own (`cast::Player`). The tree keeps a list of the nodes
+  touched since the last look (`ruin-css`'s `dom::touched`, off until something watches), and `cast::Source` compares
+  those with what it sent, so a step costs what changed and a node listed for nothing costs a comparison. Steps are
+  numbered and in order; a list that grew too long, or another document, compares everything. Tests make random changes
+  and compare the player's page and pixels with the source's after each, for someone who came late too. Canvases, 3D
+  views and app-drawn controls don't go. A binary form of a step, the C API and the engines remain open.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. `ruin::window::pads` reads gamepads with gilrs on a

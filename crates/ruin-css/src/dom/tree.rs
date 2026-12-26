@@ -9,6 +9,7 @@ use std::num::NonZeroU32;
 use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{SourceId, Span};
 use crate::dom::site::{CodeSite, SiteId, Sites};
+use crate::dom::touched::{Place, Touch, Touched};
 use crate::hash::{FastMap, Few, Packed, SmallString};
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger. Ids order by
@@ -404,6 +405,8 @@ pub struct Tree {
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
     upgraded: FastMap<NodeId, ()>,
+    /// The nodes that changed, once something watches ([`Tree::watch`]).
+    touched: Touched,
 }
 
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
@@ -440,6 +443,7 @@ impl Tree {
             defined: Vec::new(),
             upgraded: FastMap::default(),
             sites: Sites::default(),
+            touched: Touched::default(),
         };
         t.root = t.create(NodeKind::Document, Span::default());
         t
@@ -521,11 +525,35 @@ impl Tree {
 
     #[inline]
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.touch(id, Touch::Changed);
         let slot = self.slots.get_mut(id.index as usize)?;
         if slot.generation != id.generation {
             return None;
         }
         slot.node.as_mut()
+    }
+
+    /// Starts to remember which nodes change, and says how far that has come: [`Tree::touched_since`] has what
+    /// happens from here on.
+    #[doc(hidden)]
+    pub fn watch(&mut self) -> Place {
+        self.touched.watch()
+    }
+
+    /// The nodes that may have changed since `place`, some of them more than once, and some gone since. `None` when
+    /// that's no longer known, or `place` is another tree's: any may have.
+    #[doc(hidden)]
+    pub fn touched_since(&self, place: Place) -> Option<&[(NodeId, Touch)]> {
+        self.touched.since(place)
+    }
+
+    /// Remembers that something of `id` changed that the tree doesn't hold: how far it's scrolled, say.
+    #[doc(hidden)]
+    #[inline]
+    pub fn touch(&mut self, id: NodeId, what: Touch) {
+        if self.touched.on() {
+            self.touched.push(id, what, self.slots.len());
+        }
     }
 
     /// The node; panics if `id` is stale. For ids the caller just got from this tree.

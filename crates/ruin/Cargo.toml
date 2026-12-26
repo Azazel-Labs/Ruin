@@ -108,6 +108,9 @@ inspector = ["reflector"]
 # or a link of your own (`ruin::remote`). It listens only once the app says so. Whoever is on the link can read the page:
 # leave it out of what ships.
 remote = ["inspect", "event-trace"]
+# A page shown somewhere else as it runs: in OBS, a Twitch extension or a second screen's browser, or by another Ruin
+# over a network (`ruin::cast`). What goes over is the page and its changes. Nothing listens until the app says so.
+cast = []
 # Tracy, the profiler, shows Ruin's work: its stages on the CPU, its passes on the GPU (where they're timed: see
 # `ruin::gpu::Renderer::set_gpu_timing`) and the window's frames. Compiles Tracy's client (C++), so leave it out of
 # what ships. The program listens for a viewer on this machine alone (127.0.0.1). Other profilers need no feature
@@ -118,7 +121,7 @@ tracy = ["tracy-lan", "tracy-client?/only-localhost"]
 tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
-cli = ["threads", "wgpu", "window", "system-clipboard", "math", "im", "widgets", "web", "dep:katex-rs"]
+cli = ["threads", "cast", "wgpu", "window", "system-clipboard", "math", "im", "widgets", "web", "dep:katex-rs"]
 
 [dependencies]
 ruin-css.workspace = true
@@ -234,6 +237,11 @@ required-features = ["wgpu"]
 [[test]]
 name = "document_threads"
 path = "tests/document/threads.rs"
+
+[[example]]
+name = "cast_overlay"
+path = "examples/cast/overlay.rs"
+required-features = ["cast"]
 
 [[example]]
 name = "window_game"

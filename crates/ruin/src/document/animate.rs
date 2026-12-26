@@ -21,6 +21,8 @@ use overlap::{Overlap, Wanted};
 use timeline::Timeline;
 
 use crate::document::AnimationEvent;
+#[cfg(feature = "cast")]
+mod copied;
 mod reporter;
 pub(crate) use reporter::Reporter;
 mod overlap;
@@ -41,6 +43,9 @@ pub(crate) struct Animating {
     overlaps: Vec<Overlap>,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
+    /// When animations that a copied page is yet to start had begun, on this document's clock.
+    #[cfg(feature = "cast")]
+    pub begun: Vec<super::copied::Begun>,
     reporter: Reporter,
     #[cfg(feature = "event-trace")]
     pub observers: Vec<crate::document::event_trace::Observer>,
@@ -250,6 +255,8 @@ impl Animating {
         #[cfg(feature = "event-trace")]
         self.trace_retain(media.time, tree, trace.0, trace.1);
         self.timelines.retain(|t| tree.get(t.node).is_some());
+        #[cfg(feature = "cast")]
+        self.begun.retain(|b| tree.get(b.age.node).is_some());
         self.custom.retain(|t| tree.get(t.node).is_some());
         self.overlaps.retain(|o| tree.get(o.node).is_some());
     }
@@ -418,6 +425,8 @@ impl Animating {
                     Timeline::updated(old, node, name.clone(), timing, time)
                 };
                 let timeline = Timeline { nth, ..timeline };
+                #[cfg(feature = "cast")]
+                let timeline = self.started_before(cx.tree, old.is_none(), timeline, time);
                 #[cfg(feature = "inspect")]
                 let timeline = Timeline {
                     source: cx.index.keyframes(cx.sheets, name).map(|k| k.source.clone()),

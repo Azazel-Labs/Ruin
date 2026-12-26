@@ -104,6 +104,8 @@ mod characters;
 mod classes;
 mod clock;
 mod containers;
+#[cfg(feature = "cast")]
+pub(crate) mod copied;
 mod controls;
 mod cues;
 mod define;
@@ -196,6 +198,9 @@ use extent::Extent;
 /// A style sheet's name and the diagnostics parsing it produced.
 struct SheetInfo {
     name: String,
+    /// Where its text is in its source, when that's a page with a `<style>` in it: the whole source otherwise.
+    #[cfg(feature = "cast")]
+    within: Option<Range<usize>>,
     owner: Option<NodeId>,
     diagnostics: Vec<Diagnostic>,
     media_diagnostics: Vec<Diagnostic>,

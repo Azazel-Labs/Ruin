@@ -204,6 +204,10 @@ pub struct Options {
     /// a device whose output nobody sees.
     #[cfg(feature = "remote")]
     pub remote: Option<crate::remote::Listen>,
+    /// Shows the page in browsers as it runs, as a browser source in OBS has it (feature `cast`): where to listen for
+    /// them. `None` (the default) doesn't listen. The address to open is printed, and [`AppFrame::cast`] has it.
+    #[cfg(feature = "cast")]
+    pub cast: Option<crate::cast::Listen>,
     /// The window's title. `None` (the default) is the page's file name and Ruin's for [`run`], and the name
     /// [`run_app`] is given.
     pub title: Option<String>,
@@ -276,6 +280,8 @@ impl Default for Options {
             scripts: None,
             #[cfg(feature = "remote")]
             remote: None,
+            #[cfg(feature = "cast")]
+            cast: None,
             title: None,
             icon: None,
             fullscreen: false,
@@ -478,6 +484,10 @@ impl Page {
         if self.app.remote.as_ref().is_some_and(crate::remote::Device::is_sending) {
             return Duration::from_millis(10);
         }
+        #[cfg(feature = "cast")]
+        if self.app.cast.is_some() {
+            return Duration::from_millis(30);
+        }
         POLL
     }
 
@@ -487,6 +497,8 @@ impl Page {
         let poll = poll || self.scripts.watching();
         #[cfg(feature = "remote")]
         let poll = poll || self.app.remote.is_some();
+        #[cfg(feature = "cast")]
+        let poll = poll || self.app.cast.is_some();
         poll
     }
 
@@ -999,6 +1011,8 @@ impl App {
         }
         #[cfg(feature = "remote")]
         page.record_remote(damage != Damage::None);
+        #[cfg(feature = "cast")]
+        page.record_cast();
         page.record_perf(&mut self.perf_frame);
         g.prepare_perf(&self.perf_frame)?;
         #[cfg(feature = "inspector")]
@@ -1287,6 +1301,8 @@ mod pipeline;
 mod recover;
 #[cfg(feature = "remote")]
 mod remote;
+#[cfg(feature = "cast")]
+mod cast;
 mod repaint;
 #[cfg(feature = "script")]
 mod scripts;

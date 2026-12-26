@@ -103,6 +103,7 @@ impl Document {
         if self.tree.element(node).is_none() {
             return false;
         }
+        self.tree.touch(node, crate::dom::Touch::Restarted);
         if !self.animating.restart.contains(&node) {
             self.animating.restart.push(node);
         }

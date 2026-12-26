@@ -69,6 +69,8 @@ struct Args {
     port: Option<u16>,
     /// Who may look into what `view` shows, with `ruin inspect`, and the device `capture` captures from.
     remote: Option<inspect::Who>,
+    cast: bool,
+    cast_code: Option<String>,
     from: Option<String>,
     code: Option<String>,
     page_name: Option<String>,
@@ -194,6 +196,8 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         time: 0.0,
         port: None,
         remote: None,
+        cast: false,
+        cast_code: None,
         from: None,
         code: None,
         page_name: None,
@@ -353,6 +357,8 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--remote" => args.remote = Some(inspect::Who::Here),
             "--remote-network" => args.remote = Some(inspect::Who::Network),
+            "--cast" => args.cast = true,
+            "--cast-network" => args.cast_code = Some(it.next().ok_or("--cast-network needs a code")?),
             "--from" => args.from = Some(it.next().ok_or("--from needs a device's address")?),
             "--code" => args.code = Some(it.next().ok_or("--code needs the code the device shows")?),
             "--page" => args.page_name = Some(it.next().ok_or("--page needs a page's name")?),
@@ -523,6 +529,13 @@ fn run(args: Args) -> Result<ExitCode, String> {
             if let Some(who) = args.remote {
                 inspect::listen(&mut options, who, args.port)?;
             }
+            options.cast = match &args.cast_code {
+                Some(code) => Some(ruin::cast::Listen::Network {
+                    port: args.port.unwrap_or(ruin::cast::PORT),
+                    code: code.clone(),
+                }),
+                None => args.cast.then(|| ruin::cast::Listen::Here(args.port.unwrap_or(ruin::cast::PORT))),
+            };
             // A viewer's window: Escape closes it, and what the page's controls do is printed.
             options.escape_closes = true;
             options.log_events = true;

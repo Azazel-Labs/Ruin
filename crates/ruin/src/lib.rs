@@ -117,6 +117,9 @@ pub mod im;
 #[cfg(feature = "bind")]
 pub mod bind;
 
+#[cfg(feature = "cast")]
+pub mod cast;
+
 #[cfg(feature = "script")]
 pub mod script;
 
