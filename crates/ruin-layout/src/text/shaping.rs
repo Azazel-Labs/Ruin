@@ -842,9 +842,11 @@ impl TextEngine {
         // Preserved spaces count toward intrinsic width. Ask the same line breaker at zero width,
         // without emergency word breaks: every legal segment overflows intact. This also handles
         // mixed spans and RTL without replacing characters or losing preserved space advances.
-        // So do the hyphens lines broken at soft hyphens end with.
+        // So do the hyphens lines broken at soft hyphens end with, and lines broken beside inline boxes, which aren't
+        // spaces.
         let hyphens = text.contains('\u{ad}') && runs.iter().any(|r| r.spacing.hyphen.is_some());
-        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap) {
+        let objects = runs.iter().any(|r| r.inline_box.is_some());
+        if hyphens || objects || runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap) {
             let params = ParagraphParams {
                 width: Some(0.0),
                 wrap: true,

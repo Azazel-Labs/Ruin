@@ -401,7 +401,8 @@ impl<M: Measure> View<'_, M> {
         match room {
             AvailableSpace::MinContent => text.max(floats.result()),
             AvailableSpace::MaxContent => text + floats.result(),
-            AvailableSpace::Definite(room) => (text + floats.result()).min(room.max(floats.result())),
+            // Never narrower than its text at that width, which may overflow it: with no float beside it, the text's.
+            AvailableSpace::Definite(room) => (text + floats.result()).min(room.max(floats.result()).max(text)),
         }
     }
 

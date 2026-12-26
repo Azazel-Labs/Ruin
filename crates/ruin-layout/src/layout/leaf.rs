@@ -651,7 +651,11 @@ impl Leaf {
                 (None, AvailableSpace::MaxContent) => None,
             }
         };
-        let (w, h) = self.measured(engine, limit);
+        let (mut w, h) = self.measured(engine, limit);
+        // Shrunk to fit room narrower than its longest word, it's as wide as that word, which overflows the room.
+        if known.width.is_none() && self.wrap && limit.is_some_and(|l| w >= l) {
+            w = w.max(self.min_content(engine));
+        }
         crate::flow::Size {
             width: known.width.unwrap_or(w),
             height: known.height.unwrap_or(h),
@@ -696,8 +700,8 @@ impl Leaf {
             .runs
             .iter()
             .all(|r| r.spaces == crate::text::SpaceHandling::Hang && !r.spacing.nowrap)
-            // A line broken at a soft hyphen is as wide as its hyphen makes it.
-            && !self.content.text.contains('\u{ad}')
+            // A line broken at a soft hyphen is as wide as its hyphen makes it, and one may break beside an inline box.
+            && !self.content.text.contains(['\u{ad}', '\u{fffc}'])
             && self.fitting(engine, None).is_some()
             && let Some(Some((_, p))) = &self.unwrapped
         {

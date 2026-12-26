@@ -241,3 +241,41 @@ fn a_canvas_is_as_big_as_its_attributes() {
         ],
     );
 }
+
+/// An absolutely positioned box in a line leaves the width its block shrinks to, as CSS sizes it, that of its text: even
+/// where that's wider than the room it has.
+#[test]
+fn an_absolutely_positioned_box_in_a_line_leaves_its_block_as_wide_as_its_text() {
+    let p = laid(
+        r#"<div style="position:relative">
+<div style="position:absolute"><div id="a" style="position:absolute;white-space:nowrap">XX XX<i class="p" style="position:absolute;top:0"></i></div></div>
+<div style="position:absolute;top:40px;width:50px"><div id="b" style="position:absolute">XX XXX<i class="p" style="position:absolute;top:0"></i></div></div>
+</div>"#,
+        "",
+    );
+    check(&p, &[("a", [0.0, 0.0, 100.0, 20.0]), ("b", [0.0, 40.0, 60.0, 40.0])]);
+}
+
+/// Shrunk to fit, a box is as narrow as its widest word, which may be wider than its room; a line breaks between two
+/// inline boxes, so each is a word of its own.
+#[test]
+fn a_box_shrinks_to_its_widest_word() {
+    let p = laid(
+        r#"<div style="position:relative;width:50px">
+<div id="a" style="position:absolute">XX XXX</div>
+<div id="b" style="position:absolute;top:60px;line-height:0"><i class="p" style="width:40px"></i><i class="p" style="width:30px"></i></div>
+<div id="c" style="position:absolute;top:100px;line-height:0">
+  <i class="p" style="width:40px"></i><i class="p" style="width:30px"></i>
+</div>
+</div>"#,
+        "",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 60.0, 40.0]),
+            ("b", [0.0, 60.0, 40.0, 20.0]),
+            ("c", [0.0, 100.0, 40.0, 20.0]),
+        ],
+    );
+}
