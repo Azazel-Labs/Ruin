@@ -31,6 +31,9 @@ body { overflow: visible; }
 @keyframes gr { 0%, 75% { translate: 590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: -180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: -277px 0 } }
 @keyframes down { 0% { translate: 1360px 0; animation-timing-function: cubic-bezier(.3, 0, .5, 1); } 18%, 84% { translate: 0 0; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { translate: 0 -720px; } }
 
+/* == 4-box == The neighbor waits further out. */
+@keyframes nb { 0% { translate: 1650px 0; scale: 1.2 1.2; rotate: 0deg } 42.5% { translate: 892px 0; scale: 1.2 1.2; rotate: 0deg } 45% { translate: 886px 0; scale: 1.02 1.3; rotate: -6deg; animation-timing-function: ease-out } 53.75% { translate: 940px 0; scale: 1.24 1.14; rotate: 4deg } 61.25%, 100% { translate: 930px 0; scale: 1.2 1.2; rotate: 0deg } }
+
 /* == 5-queue == The wall and the floor go on. */
 .wall { left: -384px; width: 2048px; }
 .floor { left: -384px; width: 2048px; }

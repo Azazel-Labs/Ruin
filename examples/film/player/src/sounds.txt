@@ -219,3 +219,73 @@
 19-post @home-low whoosh 0.35
 19-post @back pop 0.5
 19-post @push click 0.8
+
+# 4-box: four boxes grow round a word, one inside the next. A neighbor walks into the margin, and two margins overlap.
+4-box @grow boing 0.45
+4-box 13.1 boing 0.6
+4-box 15.31 pop 0.5
+4-box @closer slide 0.5
+4-box 20.8 thud 0.6
+
+# 4-ask: widths are told on the way down, and heights come back up.
+4-ask @across slide 0.45
+4-ask @draw slide 0.4
+4-ask @taller boing 0.4
+4-ask @beat tick 0.7
+
+# 4-words: words fill a line, and one too long for it goes to the next. Then big ones land on theirs.
+4-words @drop pop 0.4
+4-words @hop none
+4-words 5.2 pop 0.4
+4-words 5.95 whoosh 0.35
+4-words 6.6 thud 0.35
+4-words @fall slide 0.3
+4-words 8.58 thud 0.8
+4-words 8.83 thud 0.35
+4-words 9.08 thud 0.5
+4-words 9.33 thud 0.7
+4-words @along slide 0.35
+4-words 18.8 slide 0.45
+4-words 20.8 slide 0.45
+
+# 4-flex: a row is pulled wide and pushed narrow, and then one wraps.
+4-flex 3.6 slide 0.45
+4-flex 9.2 slide 0.45
+4-flex 12.4 slide 0.45
+4-flex @shiver tick 0.3
+4-flex 18.0 slide 0.45
+4-flex 18.5 thud 0.4
+4-flex 22.0 slide 0.45
+4-flex 22.6 thud 0.4
+
+# 4-grid: so is a grid. One in it swells over four squares, and a menu takes its phone's plan.
+4-grid 6.2 slide 0.45
+4-grid 7.5 slide 0.45
+4-grid 9.4 pop 0.5
+4-grid @swell boing 0.6
+4-grid 14.61 pop 0.5
+4-grid @narrow slide 0.5
+4-grid 19.8 thud 0.5
+
+# 4-pin: a badge jumps out of line and onto a corner, a page scrolls, and a tooltip goes where its button does.
+4-pin 2.35 boing 0.5
+4-pin @close slide 0.35
+4-pin 5.6 slide 0.35
+4-pin 6.05 thud 0.6
+4-pin 8.4 pop 0.5
+4-pin 9.1 slide 0.3
+4-pin 10.6 slide 0.3
+4-pin 12.7 pop 0.5
+4-pin 14.1 slide 0.35
+4-pin 15.4 slide 0.35
+4-pin 17.5 slide 0.35
+4-pin 17.9 boing 0.5
+4-pin @nod boing 0.2
+
+# 4-keep: the answers are stuck on, one falls off, and who's asked again gets a ring.
+4-keep @stick tick 0.9
+4-keep @grow boing 0.45
+4-keep @ring ding 0.35
+4-keep @swap pop 0.6
+4-keep @away whoosh 0.5
+4-keep @beat tick 0.6
