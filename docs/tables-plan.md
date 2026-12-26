@@ -60,7 +60,41 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 
 ## How fast it is
 
-GitHUBNUMBERS
+Measured on GitHub's Linux runners on December 25, 2026, the branch against the commit of main it had (cddb57b), by turns
+on one machine, in microseconds a frame. The runs: [every
+scene](https://github.com/Azazel-Labs/Ruin/actions/runs/51881886499), [page starts and
+lists](https://github.com/Azazel-Labs/Ruin/actions/runs/51885726194), [tables
+alone](https://github.com/Azazel-Labs/Ruin/actions/runs/51878644923), and [Linux and Windows, in its
+summary](https://github.com/Azazel-Labs/Ruin/actions/runs/51878642792), which these numbers don't include.
+
+Pages without tables, the medians of seven rounds each, and of twenty for the last three:
+
+| Scene | Main | Branch |
+|---|--:|--:|
+| Hover | 34.2 | 34.9 |
+| Live numbers | 424.3 | 426.9 |
+| Restyle | 1,664.5 | 1,669.9 |
+| Resize | 3,429.1 | 3,442.7 |
+| Spinners | 54.5 | 53.9 |
+| Scrolling | 24.6 | 24.3 |
+| Startup | 27,153.4 | 27,295.9 |
+| Long list | 30.2 | 30.4 |
+| Feed | 29.9 | 30.4 |
+
+The bytes sent to the GPU are the same in each, and so are the allocations but for a start's, 23,850 against 23,784. A
+start also runs 1.3% more instructions, counted with callgrind.
+
+A table of 200 rows of 8 numbers that share their lines, against the same cells in a grid with automatic columns, the
+medians of three rounds:
+
+| | Table | Grid |
+|---|--:|--:|
+| Opening the page | 8,852 | 9,744 |
+| Changing one cell | 1,148 | 2,841 |
+
+Changing a cell measures its whole table again: about a third of that time asks each cell for its least and most width,
+and about a fifth works out the shared lines. Keeping both for the cells that didn't change would be the next thing to
+make faster.
 
 ## Untested
 
