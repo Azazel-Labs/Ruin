@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: who asks whom</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 25.2 seconds. Widths go down from parent to child, and heights come back up. The boxes here really are laid out: only
+     the buttons' heights are set, and what holds them grows by itself. */
+  body { background: #cfe0ff; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .page { position: absolute; left: 190px; top: 160px; width: 900px; box-sizing: border-box; padding: 30px 0; border: 5px solid var(--cobalt); border-radius: 22px; background: var(--paper); animation: across .5s var(--boing) .5s both; }
+  .menu { position: relative; width: 560px; margin: 0 auto; box-sizing: border-box; padding: 24px 22px; border: 5px solid var(--ink); border-radius: 18px; background: #e6dcc9; animation: across .5s var(--boing) 5.6s both; }
+  @keyframes across { from { transform: scale(0, 1); } }
+  .bt { position: relative; margin-top: 14px; animation: across .5s var(--boing) 9.6s both; }
+  .bt:first-of-type { margin-top: 0; }
+  .in { height: 14px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 14px; overflow: hidden; text-align: center; font-size: 30px; line-height: 56px; font-weight: 900; animation: taller .5s cubic-bezier(.3, 1.5, .5, 1) var(--g) forwards; }
+  @keyframes taller { to { height: 66px; } }
+  .tab { background: var(--cobalt); color: #fff; } .ans { background: var(--tomato); }
+  .pe { width: 40px; height: 40px; top: -36px; } .pe::after { left: 9px; top: 9px; width: 15px; height: 15px; }
+  /* The two ways, at the sides. */
+  .way { position: absolute; top: 150px; width: 100px; height: 400px; }
+  .way path { fill: none; stroke-width: 16px; stroke-linecap: round; stroke-linejoin: round; }
+  .way .line { stroke-dasharray: 340; animation: draw var(--for) linear var(--at) both; } @keyframes draw { from { stroke-dashoffset: 340; } to { stroke-dashoffset: 0; } }
+  .way .tip { animation: fade-in .2s linear var(--tip) both; } @keyframes fade-in { from { opacity: 0; } }
+  .name { position: absolute; top: 500px; width: 180px; text-align: center; font-size: 34px; font-weight: 900; letter-spacing: -.03em; }
+  .beat { animation: beat .5s ease-in-out var(--b) 2; transform-origin: 50% 50%; } @keyframes beat { 50% { transform: scale(1.12); } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="beat" style="--b: 21.2s; position: absolute; left: 64px; top: 0; width: 100px; height: 720px"><svg class="way" viewBox="0 0 100 400"><path class="line" stroke="#2348ff" d="M50 20 V320" style="--at: 5.2s; --for: 5.6s"/><path class="tip" stroke="#2348ff" d="M18 290 L50 324 L82 290" style="--tip: 10.8s"/></svg></div>
+    <div class="beat" style="--b: 22.6s; position: absolute; left: 1116px; top: 0; width: 100px; height: 720px"><svg class="way" viewBox="0 0 100 400"><path class="line" stroke="#ff4f2b" d="M50 324 V24" style="--at: 13.6s; --for: 5.4s"/><path class="tip" stroke="#ff4f2b" d="M18 54 L50 20 L82 54" style="--tip: 19.0s"/></svg></div>
+    <b class="name pop" style="left: 24px; color: var(--cobalt); --at: 21.1s">widths</b><b class="name pop" style="left: 1076px; color: var(--tomato); --at: 22.5s">heights</b>
+    <div class="page"><i class="e pe" style="left: 400px; --ly: 4px"></i><i class="e pe" style="left: 446px; --ly: 4px"></i>
+      <span class="tab pop" style="left: 26px; top: -22px; --at: 1.6s">the page: 900 wide</span>
+      <div class="menu"><i class="e" style="left: 246px; top: -26px; --blink: -1s; --ly: 3px"></i><i class="e" style="left: 280px; top: -26px; --blink: -1s; --ly: 3px"></i>
+        <span class="tab pop" style="left: 18px; top: -22px; --at: 6.3s">the menu: 560 wide</span>
+        <div class="bt" style="--g: 13.6s"><div class="pop" style="position: absolute; left: 0; top: 0; --at: 13.80s; transform-origin: 420px 0"><i class="e" style="left: 390px; top: -20px; --lx: -4px; --ly: -2px; --blink: -.4s"></i><i class="e" style="left: 424px; top: -20px; --lx: -4px; --ly: -2px; --blink: -.4s"></i></div><div class="in" style="background: var(--tomato); color: var(--paper)">Play</div>
+        <span class="tab pop" style="right: 528px; top: 50%; margin-top: -18px; --at: 13.50s; transform-origin: 100% 50%">506 wide</span><span class="tab ans pop" style="left: 528px; top: 14px; --at: 14.05s; transform-origin: 0 50%">66 tall</span></div>
+        <div class="bt" style="--g: 14.7s"><div class="pop" style="position: absolute; left: 0; top: 0; --at: 14.90s; transform-origin: 420px 0"><i class="e" style="left: 390px; top: -20px; --lx: -4px; --ly: -2px; --blink: -1.7s"></i><i class="e" style="left: 424px; top: -20px; --lx: -4px; --ly: -2px; --blink: -1.7s"></i></div><div class="in" style="background: var(--paper); color: var(--ink)">Settings</div>
+        <span class="tab pop" style="right: 528px; top: 50%; margin-top: -18px; --at: 10.40s; transform-origin: 100% 50%">506 wide</span><span class="tab ans pop" style="left: 528px; top: 14px; --at: 15.15s; transform-origin: 0 50%">66 tall</span></div>
+        <div class="bt" style="--g: 15.8s"><div class="pop" style="position: absolute; left: 0; top: 0; --at: 16.00s; transform-origin: 420px 0"><i class="e" style="left: 390px; top: -20px; --lx: -4px; --ly: -2px; --blink: -2.6s"></i><i class="e" style="left: 424px; top: -20px; --lx: -4px; --ly: -2px; --blink: -2.6s"></i></div><div class="in" style="background: var(--cobalt); color: var(--paper)">Quit</div>
+        <span class="tab pop" style="right: 528px; top: 50%; margin-top: -18px; --at: 15.70s; transform-origin: 100% 50%">506 wide</span><span class="tab ans pop" style="left: 528px; top: 14px; --at: 16.25s; transform-origin: 0 50%">66 tall</span></div>
+        <span class="tab ans pop" style="right: 18px; bottom: -22px; --at: 17.8s">284 tall</span></div>
+      <span class="tab ans pop" style="right: 26px; bottom: -22px; --at: 18.9s">354 tall</span></div>
+    <div class="note" style="--at: .5s"><b><i>3</i> The questions</b><p>from parent to child, and back</p></div>
+    <div class="say" style="--at: .7s; --for: 3.9s"><span>Nobody can be placed until everybody has a size. So they talk.</span></div>
+    <div class="say" style="--at: 5.1s; --for: 3.3s"><span>The page tells its menu how wide to be.</span></div>
+    <div class="say" style="--at: 8.9s; --for: 3.7s"><span>The menu tells its buttons, and so on, down to the words.</span></div>
+    <div class="say" style="--at: 13.1s; --for: 3.9s"><span>Then the answers come back: if I am that wide, I am this tall.</span></div>
+    <div class="say" style="--at: 17.5s; --for: 2.9s"><span>And each parent grows, to hold its children.</span></div>
+    <div class="say" style="--at: 20.9s; --for: 3.7s"><span>Mostly, widths go down, and heights come back up.</span></div>
+    <div class="wipe open" style="background: #cfe0ff"></div>
+    <div class="wipe shut" style="background: #f3ede2; --at: 24.85s"></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: the memory</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 25.8 seconds. Layout keeps its answers: after a change, only what the change reaches is asked again. Play's row is laid
+     out live as its label grows. */
+  body { background: #d9ccff; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .page { position: absolute; left: 200px; top: 130px; width: 880px; height: 450px; box-sizing: border-box; padding: 44px 34px 0; border: 5px solid var(--ink); border-radius: 24px; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); }
+  .row { position: relative; display: flex; gap: 14px; height: 156px; box-sizing: border-box; margin-bottom: 34px; padding: 34px 18px 0; border: 4px solid #b9aee0; border-radius: 18px; background: #f1ecff; }
+  .bt { position: relative; width: 200px; height: 78px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; text-align: center; font-size: 34px; line-height: 66px; font-weight: 900; letter-spacing: -.03em; white-space: nowrap; }
+  /* The answers, on slips of paper. */
+  .slip { position: absolute; left: 50%; margin-left: -56px; top: 60px; width: 112px; height: 34px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); text-align: center; font-size: 19px; line-height: 27px; font-weight: 800; letter-spacing: -.01em; animation: stick .4s var(--boing) var(--at) both; }
+  @keyframes stick { from { transform: translateY(-26px) scale(1.5) rotate(-14deg); opacity: 0; } 40% { opacity: 1; } to { transform: translateY(0) scale(1) rotate(-2deg); opacity: 1; } }
+  .side { left: auto; right: 22px; margin: 0; top: -19px; width: 150px; }
+  .old { animation: stick .4s var(--boing) var(--at) both, off .6s ease-in var(--off) forwards; }
+  @keyframes off { to { translate: 60px 190px; rotate: 50deg; opacity: 0; } }
+  /* Who gets asked again. */
+  .ask { position: absolute; inset: -11px; border: 7px solid var(--tomato); border-radius: 28px; animation: ring 1s linear var(--at) both; }
+  @keyframes ring { 0% { opacity: 0; transform: scale(1.08); } 20% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+  .play { animation: grow .6s cubic-bezier(.3, 1.3, .5, 1) 6.6s forwards; } @keyframes grow { to { width: 268px; } }
+  .more { display: inline-block; vertical-align: top; width: 0; overflow: hidden; text-align: left; animation: more .6s var(--out) 6.6s forwards; } @keyframes more { to { width: 104px; } }
+  .calm { animation: calm .7s ease-in-out var(--at) 2; } @keyframes calm { 50% { translate: 0 -6px; } }
+  .w1 { animation: gone .1s linear 17.1s forwards; } .w2 { position: absolute; left: 0; right: 0; top: 0; animation: swap .4s var(--boing) 17.1s both; } @keyframes swap { from { opacity: 0; transform: scale(.4); } 30% { opacity: 1; } }
+  .fits { position: absolute; left: 50%; margin-left: -98px; top: -92px; color: var(--ink); font-size: 26px; z-index: 4; animation: pop-in .4s var(--boing) 18s both; line-height: 1.2; }
+  /* A page of thousands. */
+  .many { position: absolute; left: 144px; top: 128px; width: 992px; height: 456px; border: 5px solid var(--ink); border-radius: 18px; overflow: hidden; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); }
+  .cells { position: absolute; inset: 0; background: linear-gradient(var(--paper) 4px, transparent 4px) 0 0 / 16px 12px, linear-gradient(90deg, var(--paper) 4px, #b9a6f2 4px) 0 0 / 16px 12px; transform-origin: 610px 214px; animation: away 1.7s cubic-bezier(.3, 0, .2, 1) 21s both; }
+  @keyframes away { from { transform: scale(13); } to { transform: scale(1); } }
+  .lit { position: absolute; left: 612px; top: 220px; width: 12px; height: 8px; background: var(--tomato); }
+  .here { position: absolute; left: 588px; top: 194px; width: 60px; height: 60px; box-sizing: border-box; border: 7px solid var(--tomato); border-radius: 50%; animation: pop-in .45s var(--boing) 22.8s both, beat .6s ease-in-out 23.4s 2; } @keyframes beat { 50% { scale: 1.2; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 20.8s"><div class="page"><span class="slip side" style="--at: 3.3s">880 x 450</span><b class="ask" style="--at: 9.8s"></b>
+      <div class="row"><span class="slip side" style="--at: 2.9s">802 x 156</span><b class="ask" style="--at: 8.8s"></b>
+        <div class="bt play" style="background: var(--tomato); color: var(--paper)"><i class="e" style="left: 24px; top: -22px; --blink: -.4s"></i><i class="e" style="left: 58px; top: -22px; --blink: -.4s"></i>Play<span class="more">&nbsp;again</span><b class="ask" style="--at: 7.7s"></b><span class="slip" style="--at: 8.2s">268 x 78</span><span class="slip old" style="--at: 1.4s; --off: 7.6s">200 x 78</span></div>
+        <div class="bt calm" style="--at: 11.4s; background: var(--paper); color: var(--ink)"><i class="e" style="left: 24px; top: -22px; --blink: -1.3s"></i><i class="e" style="left: 58px; top: -22px; --blink: -1.3s"></i>Settings<span class="slip" style="--at: 1.65s">200 x 78</span></div>
+        <div class="bt " style="background: var(--cobalt); color: var(--paper)"><i class="e" style="left: 24px; top: -22px; --blink: -2.2s"></i><i class="e" style="left: 58px; top: -22px; --blink: -2.2s"></i><span class="w1">Quit</span><span class="w2">Exit</span><b class="ask" style="--at: 17.1s"></b><span class="word fits">It fits!</span><span class="slip" style="--at: 1.9s">200 x 78</span></div></div>
+      <div class="row"><span class="slip side" style="--at: 3.1s">802 x 156</span>
+        <div class="bt calm" style="--at: 11.6s; background: var(--mustard); color: var(--ink)"><i class="e" style="left: 24px; top: -22px; --blink: -.8s"></i><i class="e" style="left: 58px; top: -22px; --blink: -.8s"></i>Load<span class="slip" style="--at: 2.15s">200 x 78</span></div>
+        <div class="bt calm" style="--at: 11.8s; background: #1fc58e; color: var(--ink)"><i class="e" style="left: 24px; top: -22px; --blink: -1.8s"></i><i class="e" style="left: 58px; top: -22px; --blink: -1.8s"></i>Sound<span class="slip" style="--at: 2.4s">200 x 78</span></div>
+        <div class="bt calm" style="--at: 12s; background: #ff8ac2; color: var(--ink)"><i class="e" style="left: 24px; top: -22px; --blink: -2.7s"></i><i class="e" style="left: 58px; top: -22px; --blink: -2.7s"></i>Shop<span class="slip" style="--at: 2.65s">200 x 78</span></div></div></div></div>
+    <div class="act" style="--in: 20.8s; --end: 60s"><div class="many"><div class="cells"><i class="lit"></i></div><i class="here"></i></div></div>
+    <div class="note" style="--at: .5s"><b><i>3</i> The memory</b><p>answers, written down</p></div>
+    <div class="say" style="--at: .7s; --for: 4.5s"><span>That is a lot of questions. So Ruin writes down the answers.</span></div>
+    <div class="say" style="--at: 5.8s; --for: 1.6s"><span>Now one label changes.</span></div>
+    <div class="say" style="--at: 7.8s; --for: 2.9s"><span>Its button is asked again. Then the row, and the page.</span></div>
+    <div class="say" style="--at: 11.2s; --for: 4.2s"><span>Everyone else already has an answer, and nobody bothers them.</span></div>
+    <div class="say" style="--at: 16s; --for: 4.3s"><span>And if the new word fits where the old one was, not even the row is asked.</span></div>
+    <div class="say" style="--at: 20.9s; --for: 4.1s"><span>So on a page of thousands, a small change stays small.</span></div>
+    <div class="wipe open" style="background: #d9ccff"></div>
+    <div class="wipe shut" style="background: #bcd0ff; --at: 25.45s"></div>
+  </div>
+</body>
+</html>

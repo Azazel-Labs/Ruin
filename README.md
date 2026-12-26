@@ -118,7 +118,7 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
 
 <a href="https://azazel-labs.github.io/Ruin/film/"><img src="docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): twelve minutes on how a button gets from markup to pixels, and a click back to the page.
+[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): fifteen minutes on how a button gets from markup to pixels, and a click back to the page.
 It isn’t a video. Ruin draws every frame as you watch, and the film, its narrator, its sounds and the player are
 [one HTML file](examples/film/player) that needs no other.
 
