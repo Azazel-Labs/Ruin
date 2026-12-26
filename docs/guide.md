@@ -1274,8 +1274,9 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
   one event loop in a process, so end the process when `run_app` returns, as the sample does, or the app won't open
   again.
 - `android:configChanges` in the manifest names every change, as the sample's does. Android restarts the activity for
-  one that's missing, and the window can't follow it to another. `android:launchMode="singleTask"` keeps a link or
-  another app from opening a second one.
+  one that's missing, and the window can't follow it to another: the app stops answering, and Android closes it.
+  `assetsPaths` is easy to miss: it's the system taking other colors, as from a new wallpaper, and needs the SDK of
+  Android 16 to build. `android:launchMode="singleTask"` keeps a link or another app from opening a second one.
 
 Not there yet: typing with a keyboard that composes words, as the window hears only plain key presses
 (`Options::on_screen_keyboard` is Ruin's own keyboard). Screen readers (`access`) need `android-game-activity`.

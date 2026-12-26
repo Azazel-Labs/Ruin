@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the world clock on the Wear OS emulator that's connected, and checks what a watch does to it: it opens, the crown
 and a finger scroll it, a tap pins a city, a still page isn't drawn, and the dimmed screen gets its dark look, keeps
-time, and wakes again. The pictures go in a folder, to look at.
+time, and wakes again, and other system colors don't stop it. The pictures go in a folder, to look at.
 
     python3 examples/wear/emulator/check.py path/to/app.apk pictures
 """
@@ -15,6 +15,8 @@ import time
 
 PACKAGE = "labs.azazel.ruin.wear"
 ACTIVITY = f"{PACKAGE}/android.app.NativeActivity"
+# The colors that the watch makes of its face, laid over the system's own.
+COLORS = "com.google.android.apps.wearable.systemui:accent"
 ADB = [os.environ.get("ADB", "adb")]
 
 
@@ -161,6 +163,19 @@ def main():
     time.sleep(3)
     woken = Screen("9-woken", folder)
     expect("it lights up again", woken.lit() > dim.lit(), f"{woken.lit():.1%} lit")
+
+    # As when another watch face or wallpaper brings the system other colors. An app whose manifest doesn't list
+    # `assetsPaths` is started over for them, which one of Ruin's can't be: it hangs, and the system closes it.
+    was = shell(f"pidof {PACKAGE}", check=False)
+    for change in ("disable", "enable"):
+        shell(f"cmd overlay {change} --user current {COLORS}")
+        time.sleep(4)
+    before = Screen("10-other-colors", folder)
+    crown(1)
+    answered = Screen("11-a-step-after-them", folder)
+    now = shell(f"pidof {PACKAGE}", check=False)
+    changed = f"{answered.differs(before):.1%} changed, process {was} is {now or 'gone'}"
+    expect("it goes on when the system's colors change", now == was and answered.differs(before) > 0.05, changed)
 
     shell("input keyevent KEYCODE_BACK")
     time.sleep(3)
