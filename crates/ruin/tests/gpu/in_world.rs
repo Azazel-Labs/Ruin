@@ -2,7 +2,7 @@
 //! the page drawn flat, layers off it and all, and turned it's the page with a CSS transform that turns it so. What's in front
 //! hides it, and what it reads of the scene is what's behind it.
 
-use ruin::document::{Document, Image, Viewport};
+use ruin::document::{Document, FallbackFont, Image, Viewport};
 use ruin::gpu::{WorldPipelines, WorldScene, wgpu};
 use ruin::render::{SceneDepth, WorldPointer, WorldView};
 
@@ -38,8 +38,13 @@ fn turned(degrees: f32) -> WorldView {
 
 /// The same from `far` away, where the panel is as much smaller.
 fn away(degrees: f32, far: f32) -> WorldView {
+    zoomed(degrees, far, 1.0)
+}
+
+/// The same through a lens that shows the middle of it `times` as big.
+fn zoomed(degrees: f32, far: f32, times: f32) -> WorldView {
     let (sin, cos) = degrees.to_radians().sin_cos();
-    let (sx, sy) = (2.0 * FAR / SIZE[0], 2.0 * FAR / SIZE[1]);
+    let (sx, sy) = (2.0 * FAR * times / SIZE[0], 2.0 * FAR * times / SIZE[1]);
     // rotateY takes x to (cos x, -sin x) in x and z, and z to (sin z, cos z).
     let columns = [
         [sx * cos, 0.0, 0.0, sin],
@@ -134,8 +139,11 @@ fn plain(color: [u8; 3]) -> Image {
 
 /// `html` in the scene, where `view` has it.
 fn drawn(gpu: &mut Gpu, html: &str, scene: &Scene, view: &WorldView) -> Image {
+    drawn_of(gpu, Document::from_html("in-world.html", html), scene, view)
+}
+
+fn drawn_of(gpu: &mut Gpu, mut doc: Document, scene: &Scene, view: &WorldView) -> Image {
     let pipelines = pipelines(gpu);
-    let mut doc = Document::from_html("in-world.html", html);
     doc.set_in_world(true);
     let list = doc.frame(VIEW).display_list;
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
@@ -184,8 +192,11 @@ fn read(gpu: &Gpu, mut encoder: wgpu::CommandEncoder, texture: &wgpu::Texture) -
 /// `html` drawn as a page over `under`, blended in linear light, or in sRGB for what blurs what's under it: a page in a
 /// scene does that in its own colors.
 fn flat(html: &str, under: &Image, linear: bool) -> Option<Image> {
+    flat_of(Document::from_html("flat.html", html), under, linear)
+}
+
+fn flat_of(mut doc: Document, under: &Image, linear: bool) -> Option<Image> {
     let mut gpu = if linear { gpu_linear() } else { gpu() }?;
-    let mut doc = Document::from_html("flat.html", html);
     let list = doc.frame(VIEW).display_list;
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("flat"),
@@ -276,6 +287,93 @@ fn turned_it_is_the_page_turned_with_css() {
     let found = drawn(&mut gpu, &PAGE.replace("TRANSFORM", ""), &there, &turned(35.0));
     let expected = flat(&PAGE.replace("TRANSFORM", "transform: rotateY(35deg);"), &under, true).unwrap();
     check_linear_within("in-world-turned", &expected, &found, 1.0, 0.03, Some(1.0));
+}
+
+/// Emoji 16 px tall in the middle of a page, `times` as big as that.
+fn emoji_page(times: f32) -> Document {
+    let (size, high) = (16.0 * times, 20.0 * times);
+    let html = format!(
+        r##"<html><head><style>
+        body {{ margin: 0; width: 480px; height: 360px; background: #1d3557 }}
+        p {{ position: absolute; margin: 0; left: {}px; top: {}px; white-space: nowrap; font-size: {size}px; line-height: {high}px }}
+        </style></head><body><p>😀❤️⚫</p></body></html>"##,
+        240.0 - 24.0 * times,
+        180.0 - high / 2.0,
+    );
+    let mut doc = Document::from_html("emoji.html", &html);
+    let font = include_bytes!("../../fonts/emoji/Emoji.ttf");
+    assert!(doc.add_fallback_font(&FallbackFont::new(font.to_vec())));
+    doc
+}
+
+/// Seen from nearer, an emoji is what one of that size is on a flat page, and not a small one's picture made bigger.
+#[test]
+fn an_emoji_is_sharp_up_close() {
+    let Some(mut gpu) = gpu() else { return };
+    let under = plain([29, 53, 87]);
+    for times in [1.0f32, 2.0, 4.0, 8.0] {
+        let there = scene(&gpu, &under, 0.0, 1);
+        let found = drawn_of(&mut gpu, emoji_page(1.0), &there, &away(0.0, FAR / times));
+        let expected = flat_of(emoji_page(times), &under, true).unwrap();
+        check_linear_within(
+            &format!("in-world-emoji-{times}"),
+            &expected,
+            &found,
+            1.0,
+            0.02,
+            Some(0.5),
+        );
+    }
+}
+
+/// Far away and from the side, each pixel has all it covers of the emoji there: one that has only a point of it shimmers as
+/// the camera moves. What it covers is seen in a view so much closer that it has [`IN_ONE`] pixels a side there.
+#[test]
+fn an_emoji_far_away_or_from_the_side_is_all_in_its_pixels() {
+    const IN_ONE: u32 = 6;
+    let Some(mut gpu) = gpu() else { return };
+    let light = |v: u8| ((f32::from(v) / 255.0 + 0.055) / 1.055).powf(2.4);
+    let html = format!(
+        "<html><head><style>body {{ margin: 0; background: #1d3557; font-size: 20px; line-height: 24px }}
+        p {{ margin: 0; white-space: nowrap }}</style></head><body>{}</body></html>",
+        format!("<p>{}</p>", "😀❤️⚫👍🏽".repeat(5)).repeat(15)
+    );
+    let under = plain([0; 3]);
+    let mut seen = |view: &WorldView| {
+        let mut doc = Document::from_html("emoji.html", &html);
+        let font = include_bytes!("../../fonts/emoji/Emoji.ttf");
+        assert!(doc.add_fallback_font(&FallbackFont::new(font.to_vec())));
+        let there = scene(&gpu, &under, 0.0, 1);
+        drawn_of(&mut gpu, doc, &there, view)
+    };
+    let views = [
+        (0.0, 3.0, 0.02),
+        (0.0, 6.0, 0.03),
+        (0.0, 12.0, 0.013),
+        (60.0, 1.0, 0.01),
+        (75.0, 1.0, 0.012),
+        (60.0, 3.0, 0.0115),
+    ];
+    for (degrees, far, most) in views {
+        let (found, closer) = (
+            seen(&away(degrees, FAR * far)),
+            seen(&zoomed(degrees, FAR * far, IN_ONE as f32)),
+        );
+        let (wide, high) = (WIDTH / IN_ONE, HEIGHT / IN_ONE);
+        let mut off = 0.0;
+        for (x, y) in (0..high).flat_map(|y| (0..wide).map(move |x| (x, y))) {
+            let there = found.pixel((WIDTH - wide) / 2 + x, (HEIGHT - high) / 2 + y);
+            for k in 0..3 {
+                let all = (0..IN_ONE * IN_ONE).map(|i| {
+                    let at = closer.pixel(x * IN_ONE + i % IN_ONE, y * IN_ONE + i / IN_ONE);
+                    light(at[k])
+                });
+                off += (light(there[k]) - all.sum::<f32>() / (IN_ONE * IN_ONE) as f32).powi(2);
+            }
+        }
+        let off = (off / (wide * high * 3) as f32).sqrt();
+        assert!(off < most, "{degrees} degrees, {far} times as far: {off} off");
+    }
 }
 
 /// Dashes with flat ends, shorter than the stroke is wide, as a dial's marks are.

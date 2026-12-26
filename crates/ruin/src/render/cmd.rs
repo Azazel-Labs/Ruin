@@ -699,7 +699,15 @@ impl Build {
         // It isn't found again by its key, as a run of plain glyphs is.
         self.run_key = 0;
         let smooth = self.xf().draws_from_fields(size, 0.0);
+        // As `RenderCore::in_world` has it: a patch doesn't set `in_world`.
+        let world = self.xf_info[0].xf.persp.is_some();
         for g in glyphs {
+            if world && let Some(emoji) = atlas.emojis.in_world(engine, font, g.glyph, skew, color) {
+                if stroke <= 0.0 {
+                    self.world_emoji(&emoji, size, [origin[0] + g.x, origin[1] + g.y], color.0, atlas);
+                }
+                continue;
+            }
             if let Some(emoji) = atlas.emojis.glyph(engine, font, g.glyph, size, skew, color) {
                 if stroke > 0.0 {
                     continue;
@@ -725,6 +733,35 @@ impl Build {
                 Err(()) => self.full = true,
             }
         }
+    }
+
+    /// A color glyph on a page in a 3D scene, its origin at `at`, with all its levels ([`Emojis::in_world`]): each pixel says
+    /// which of them it reads (`world_glyph` in paint.wgsl), as the camera moves with nothing built again.
+    fn world_emoji(&mut self, emoji: &Emoji, size: f32, at: [f32; 2], color: u32, atlas: &mut Atlas) {
+        let image = &emoji.image;
+        atlas.textures.want(image, 0);
+        // Short of memory, its image is halved as any picture's is, which halves each of its levels.
+        let limit = atlas.textures.side();
+        let fits = |level: u32| image.width() >> level <= limit && image.height() >> level <= limit;
+        let level = (0..WORLD_LEVELS).find(|&l| fits(l)).unwrap_or(WORLD_LEVELS - 1);
+        let texture = atlas.textures.of(image, level);
+        let (w, h) = image.level_size(level);
+        let r = emoji.rect;
+        let r = [at[0] + r.x * size, at[1] + r.y * size, r.w * size, r.h * size];
+        let texels = WORLD_EM / size / (1 << level) as f32;
+        self.push(
+            Instance {
+                kind: IMAGE,
+                tracks: texture,
+                rect: r,
+                aux0: [r[0], r[1], texels, texels],
+                // The biggest level's size: the others are beside it, half as wide.
+                aux1: [0, (w / 3 * 2) | h << 16, IMAGE_GLYPH | IMAGE_LEVELS, u32::MAX],
+                color,
+                ..Instance::default()
+            },
+            [r[0], r[1], r[0] + r[2], r[1] + r[3]],
+        );
     }
 
     /// An icon's corner in the image atlas, letting the pages this build hasn't drawn from go while it finds no

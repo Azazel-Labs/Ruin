@@ -213,6 +213,14 @@ impl Image {
         Image::new(width, height, Source::Drawn(by)).with_texture(key)
     }
 
+    /// One whose pixels `by` draws whenever they're asked for and not kept, for a GPU renderer to upload as any picture's: it
+    /// holds no more than `by` does once they're there.
+    #[doc(hidden)]
+    pub fn drawn_when_asked(width: u32, height: u32, by: Arc<dyn Drawn>) -> Result<Image, Error> {
+        check(width, height)?;
+        Ok(Image::new(width, height, Source::Drawn(by)))
+    }
+
     /// What draws its pixels, for one made by [`Image::drawn`].
     pub fn drawer(&self) -> Option<&Arc<dyn Drawn>> {
         match &self.source {

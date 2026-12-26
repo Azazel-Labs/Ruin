@@ -33,7 +33,7 @@ const PAGE: &str = r##"<html><head><style>
     #cut.on { clip-path: polygon(0 0, 80% 20%, 60% 100%) }
 </style></head><body>
     <div id="under">Under</div><div id="over"></div>
-    <div id="lifted"><p id="p">Lifted off</p></div>
+    <div id="lifted"><p id="p">Lifted 😀 off</p></div>
     <div id="scene"><div id="deep">Deep</div></div>
     <div id="soft">Soft</div><div id="group"><i></i>In it</div><div id="masked">Masked</div><div id="glass"></div>
     <div id="cut">Cut</div>
@@ -42,6 +42,8 @@ const PAGE: &str = r##"<html><head><style>
 
 fn open(in_world: bool) -> Document {
     let mut doc = Document::from_html("in-world.html", PAGE);
+    let font = include_bytes!("../../../fonts/emoji/Emoji.ttf");
+    assert!(doc.add_fallback_font(&crate::document::FallbackFont::new(font.to_vec())));
     doc.set_in_world(in_world);
     doc.update(VIEW);
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
@@ -107,6 +109,41 @@ fn everything_is_drawn_to_be_seen_from_anywhere() {
     assert!((0..flat.passes().len()).any(|p| !flat.hidden(p).is_empty()));
 }
 
+/// An emoji has every size it may be seen at, and is halved whole when pictures run out of memory.
+#[test]
+fn an_emoji_has_all_its_levels() {
+    let emoji = |core: &RenderCore| {
+        let all = core.cpu_hot.iter().filter(|h| h.kind & KIND == IMAGE);
+        let colds: Vec<Cold> = all.map(|h| core.cpu_colds[h.more as usize]).collect();
+        let [cold] = colds[..] else { panic!("one emoji") };
+        cold
+    };
+    let mut doc = open(true);
+    let list = doc.current().unwrap().display_list.clone();
+    let mut core = prepared(&mut doc);
+    let whole = emoji(&core);
+    assert_eq!(whole.aux1[2], IMAGE_GLYPH | IMAGE_LEVELS);
+    let texels = |c: &Cold| [c.aux1[1] & 0xffff, c.aux1[1] >> 16];
+    assert!(texels(&whole).iter().all(|n| n % 64 == 0), "{:?}", texels(&whole));
+    assert_eq!(whole.aux0[2], WORLD_EM / 14.0);
+    core.set_image_budget(1 << 18);
+    core.prepare(&list, doc.engine_mut());
+    let halved = emoji(&core);
+    let times = texels(&whole)[0] / texels(&halved)[0];
+    assert!(times > 1 && times.is_power_of_two(), "{times}");
+    assert_eq!(texels(&halved), texels(&whole).map(|n| n / times));
+    assert_eq!(halved.aux0[2], whole.aux0[2] / times as f32);
+    // Its pixels aren't kept once they're asked for, and are the same again.
+    let again = prepared(&mut doc);
+    let write = again.texture_writes().next().unwrap();
+    let first = write.bytes().into_owned();
+    assert!(first.iter().any(|&b| b != 0) && !write.image.has_level(0));
+    assert!(first == *write.bytes(), "drawn again as it was");
+    // On a page alone it's a picture of the size it's drawn at.
+    let flat = emoji(&prepared(&mut open(false)));
+    assert_eq!(flat.aux1[2] & IMAGE_LEVELS, 0);
+}
+
 #[test]
 fn patches_draw_what_a_fresh_core_does() {
     let mut doc = open(true);
@@ -122,7 +159,7 @@ fn patches_draw_what_a_fresh_core_does() {
     let steps: Vec<Step> = vec![
         ("recolored", Box::new(move |d| _ = d.set_class(over, "on", true))),
         ("lifted", Box::new(move |d| _ = d.set_class(lifted, "up", true))),
-        ("other text", Box::new(move |d| _ = d.set_text(text, "Up"))),
+        ("other text", Box::new(move |d| _ = d.set_text(text, "Up 😀⚫"))),
         ("in a filter", Box::new(move |d| _ = d.set_class(soft, "on", true))),
         ("a group's fade", Box::new(move |d| _ = d.set_class(group, "on", true))),
         ("a group lifted", Box::new(move |d| _ = d.set_class(group, "up", true))),

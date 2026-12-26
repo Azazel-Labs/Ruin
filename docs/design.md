@@ -1425,7 +1425,9 @@ found where each pixel's ray meets the layer. So the records are a flat page's, 
 uniform, and a curved panel needs no mesh. A page that's in a scene (`Document::set_in_world`) keeps the depth of every
 projection, all seen by one eye 10,000 CSS pixels away, from which the shader gets each layer's distance back. What a
 layer needs, a filter or a mask or a faded group, is drawn flat (`sheet.rs`) and stands in the scene through its
-element's transform. See [world.md](world.md).
+element's transform. An emoji's texture holds it at 256 pixels to the em and halved six times (`Emojis::in_world`), and the
+shader chooses among them by the pixel (`world_glyph`): distance fields take seconds to make for an emoji and can't
+hold two in five of Windows' own. See [world.md](world.md).
 
 **3D transforms in perspective draw directly.** A `Cmd::PushProjection` is a transform record like a
 `PushTransform`'s: it holds the projective inverse whole (`t.w` = 2), composed with the transforms around it (and

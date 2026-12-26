@@ -136,8 +136,9 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::paint::cpu::{
-    Emojis, GlyphMask, MaskScratch, Xf, blur_mask, clip_key, clip_mask_with, glyph_mask, host_shape, image_sampling,
-    level_sampling, path_mask_with, round_px, snap_glyph, snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
+    Emoji, Emojis, GlyphMask, MaskScratch, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key, clip_mask_with, glyph_mask,
+    host_shape, image_sampling, level_sampling, path_mask_with, round_px, snap_glyph, snap_glyph_at, snap_glyph_x,
+    snap_glyph_y, snap_path,
 };
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
@@ -324,6 +325,8 @@ const IMAGE_STRAIGHT: u32 = 2048;
 const IMAGE_LINEAR: u32 = 4096;
 const IMAGE_OPAQUE: u32 = 8192;
 const IMAGE_GRAY: u32 = 16384;
+/// A color glyph on a page in a 3D scene, its levels side by side in its texture ([`Emojis::in_world`]).
+const IMAGE_LEVELS: u32 = 32768;
 /// Side of the glyph atlas texture to start with, one layer of it: it grows a layer at a time, up to its budget (see
 /// [`RenderCore::set_atlas_budget`]), and to a bigger side for a mask that needs one.
 const ATLAS_SIZE: u32 = 2048;

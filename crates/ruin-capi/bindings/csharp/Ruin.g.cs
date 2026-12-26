@@ -4026,6 +4026,14 @@ namespace Ruin
         public const uint RUIN_IMAGE_GRAY = 16384;
 
         /// <summary>
+        /// An image's flag in `aux1[2]`, beside `RUIN_IMAGE_GLYPH` on a page in a 3D scene: its texture holds the glyph 7 times.
+        /// The biggest, whose size `aux1[1]` packs, is at the left; each other is half as big as the one before, down the
+        /// right of it: with that size `(w, h)`, copy `k` is `(w &gt;&gt; k, h &gt;&gt; k)` from `(w, h - (h &gt;&gt; (k - 1)))`. Each pixel reads the
+        /// two copies nearest to how big it sees the glyph (`world_glyph` in the paint shader).
+        /// </summary>
+        public const uint RUIN_IMAGE_LEVELS = 32768;
+
+        /// <summary>
         /// What a picture's texture is made of (`RuinTextureWrite`): RGBA8 unorm.
         /// </summary>
         public const uint RUIN_TEXEL_RGBA8 = 0;

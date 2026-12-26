@@ -30,7 +30,7 @@ mod splice;
 mod viewport;
 
 pub use coverage::*;
-pub use emoji::{Emoji, Emojis, emoji_at};
+pub use emoji::{Emoji, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};
 pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;

@@ -118,10 +118,10 @@ WorldSight world_sight_at(float2 pixel, float z)
         return worldsight;
     }
     float3 d_6 = ((ray + (ray_x * pixel.x)) + (ray_y * pixel.y));
-    float2 c_34 = float2(e_10.x, (e_10.z - r_16));
+    float2 c_35 = float2(e_10.x, (e_10.z - r_16));
     float a_18 = dot(d_6.xz, d_6.xz);
-    float b_37 = dot(c_34, d_6.xz);
-    float under = ((b_37 * b_37) - (a_18 * (dot(c_34, c_34) - ((r_16 - z) * (r_16 - z)))));
+    float b_37 = dot(c_35, d_6.xz);
+    float under = ((b_37 * b_37) - (a_18 * (dot(c_35, c_35) - ((r_16 - z) * (r_16 - z)))));
     if (under < 0.0) {
         WorldSight _e74 = s;
         const WorldSight worldsight_1 = _e74;
@@ -200,14 +200,14 @@ Xform world_xform(uint i_2)
     const Xform _e1 = world_record(i_2);
     world_xform_depth = 0.0;
     float2 _e5 = pixel_center;
-    float3 c_35 = float3(_e5, 1.0);
+    float3 c_36 = float3(_e5, 1.0);
     if (_e1.t.w == PROJECTIVE) {
         const World _e14 = ruin_world();
         if (_e14.eye.w != 0.0) {
             if ((abs(_e1.im.x) + abs(_e1.im.y)) > 0.0) {
                 const WorldSight _e32 = world_sight(0.0);
-                float on_2 = (-(_e32.eye.z) / dot(_e32.z, c_35));
-                q = float2((_e32.eye.x + (dot(_e32.x, c_35) * on_2)), (_e32.eye.y + (dot(_e32.y, c_35) * on_2)));
+                float on_2 = (-(_e32.eye.z) / dot(_e32.z, c_36));
+                q = float2((_e32.eye.x + (dot(_e32.x, c_36) * on_2)), (_e32.eye.y + (dot(_e32.y, c_36) * on_2)));
             }
             float2 _e52 = q;
             const float3 _e53 = world_lifted(_e1, _e52);
@@ -253,21 +253,21 @@ Xform world_xform(uint i_2)
         w = _e218;
     }
     float _e219 = k;
-    float way = float(sign(_e219));
+    float way_1 = float(sign(_e219));
     float _e221 = k;
     float3 _e222 = toward;
-    float depth_1 = (_e221 / dot(_e222, c_35));
+    float depth_1 = (_e221 / dot(_e222, c_36));
     if (min(min(depth_1, _e56.shown), _e1.t.z) <= 0.0) {
         const Xform xform_5 = ConstructXform((0.0).xxxx, float4(0.0, 0.0, 0.0, 2.0), (0.0).xxxx, (0.0).xxxx);
         return xform_5;
     }
     world_xform_depth = depth_1;
     float3 _e245 = a;
-    a = (_e245 * way);
+    a = (_e245 * way_1);
     float3 _e247 = b;
-    b = (_e247 * way);
+    b = (_e247 * way_1);
     float3 _e249 = w;
-    w = (_e249 * way);
+    w = (_e249 * way_1);
     float _e252 = a.x;
     float _e254 = b.x;
     float _e256 = a.y;
@@ -322,12 +322,12 @@ float4 world_place(float2 page, float z_3)
     float4 p_41 = (float4)0;
 
     const World _e2 = ruin_world();
-    float2 at_12 = (page - (_e2.page.xy * 0.5));
-    float r_26 = _e2.eye.w;
-    p_41 = float4(at_12, z_3, 1.0);
-    if (r_26 != 0.0) {
-        float angle_1 = (at_12.x / r_26);
-        p_41 = float4(((r_26 - z_3) * sin(angle_1)), at_12.y, (r_26 - ((r_26 - z_3) * cos(angle_1))), 1.0);
+    float2 at_13 = (page - (_e2.page.xy * 0.5));
+    float r_27 = _e2.eye.w;
+    p_41 = float4(at_13, z_3, 1.0);
+    if (r_27 != 0.0) {
+        float angle_1 = (at_13.x / r_27);
+        p_41 = float4(((r_27 - z_3) * sin(angle_1)), at_13.y, (r_27 - ((r_27 - z_3) * cos(angle_1))), 1.0);
     }
     float4 _e28 = p_41;
     float w_15 = dot(_e2.clip_w, _e28);
@@ -377,7 +377,7 @@ float4 world_page_bounds(uint x_27, float4 b_30)
     Xform f_12 = (Xform)0;
     float2 lo_9 = (1000000000.0).xx;
     float2 hi_9 = (-1000000000.0).xx;
-    uint i_35 = 0u;
+    uint i_36 = 0u;
 
     const Xform _e3 = world_record(WORLD_PAGE);
     f_12 = _e3;
@@ -392,24 +392,24 @@ float4 world_page_bounds(uint x_27, float4 b_30)
     }
     Xform _e14 = f_12;
     const Rows _e15 = forward(_e14);
-    uint2 loop_bound_29 = uint2(4294967295u, 4294967295u);
-    bool loop_init_23 = true;
+    uint2 loop_bound_30 = uint2(4294967295u, 4294967295u);
+    bool loop_init_24 = true;
     while(true) {
-        if (all(loop_bound_29 == uint2(0u, 0u))) { break; }
-        loop_bound_29 -= uint2(loop_bound_29.y == 0u, 1u);
-        if (!loop_init_23) {
-            uint _e67 = i_35;
-            i_35 = (_e67 + 1u);
+        if (all(loop_bound_30 == uint2(0u, 0u))) { break; }
+        loop_bound_30 -= uint2(loop_bound_30.y == 0u, 1u);
+        if (!loop_init_24) {
+            uint _e67 = i_36;
+            i_36 = (_e67 + 1u);
         }
-        loop_init_23 = false;
-        uint _e24 = i_35;
+        loop_init_24 = false;
+        uint _e24 = i_36;
         if (_e24 < 4u) {
         } else {
             break;
         }
         {
-            uint _e29 = i_35;
-            uint _e37 = i_35;
+            uint _e29 = i_36;
+            uint _e37 = i_36;
             float3 l_9 = float3((((_e29 & 1u) != 0u) ? b_30.z : b_30.x), ((_e37 > 1u) ? b_30.w : b_30.y), 1.0);
             float w_16 = dot(_e15.r2_, l_9);
             if (w_16 <= 1e-6) {
@@ -417,11 +417,11 @@ float4 world_page_bounds(uint x_27, float4 b_30)
             }
             Xform _e52 = f_12;
             const float3 _e60 = world_lifted(_e52, (float2(dot(_e15.r0_, l_9), dot(_e15.r1_, l_9)) / (w_16).xx));
-            float2 p_53 = _e60.xy;
+            float2 p_54 = _e60.xy;
             float2 _e62 = lo_9;
-            lo_9 = min(_e62, p_53);
+            lo_9 = min(_e62, p_54);
             float2 _e64 = hi_9;
-            hi_9 = max(_e64, p_53);
+            hi_9 = max(_e64, p_54);
         }
     }
     float2 _e69 = lo_9;
@@ -432,54 +432,54 @@ float4 world_page_bounds(uint x_27, float4 b_30)
 float4 world_clip(float2 p_43)
 {
     const World _e1 = ruin_world();
-    float2 at_13 = (p_43 / _e1.page.zw);
-    return float4(((at_13.x * 2.0) - 1.0), (1.0 - (at_13.y * 2.0)), 0.5, 1.0);
+    float2 at_14 = (p_43 / _e1.page.zw);
+    return float4(((at_14.x * 2.0) - 1.0), (1.0 - (at_14.y * 2.0)), 0.5, 1.0);
 }
 
-float world_pick(float4 v_49, uint i_36)
+float world_pick(float4 v_50, uint i_37)
 {
-    return dot(v_49, float4(float((i_36 == 0u)), float((i_36 == 1u)), float((i_36 == 2u)), float((i_36 == 3u))));
+    return dot(v_50, float4(float((i_37 == 0u)), float((i_37 == 1u)), float((i_37 == 2u)), float((i_37 == 3u))));
 }
 
-float2 world_box_corner(float4 b_31, uint i_37)
+float2 world_box_corner(float4 b_31, uint i_38)
 {
     bool local_241 = (bool)0;
 
-    uint k_37 = (i_37 & 3u);
-    if (!((k_37 == 1u))) {
-        local_241 = (k_37 == 2u);
+    uint k_39 = (i_38 & 3u);
+    if (!((k_39 == 1u))) {
+        local_241 = (k_39 == 2u);
     } else {
         local_241 = true;
     }
     bool _e14 = local_241;
-    return float2((_e14 ? b_31.z : b_31.x), ((k_37 >= 2u) ? b_31.w : b_31.y));
+    return float2((_e14 ? b_31.z : b_31.x), ((k_39 >= 2u) ? b_31.w : b_31.y));
 }
 
-float2 world_side_pixel(WorldBox o_4, float4 b_32, uint i_38, float t_17)
+float2 world_side_pixel(WorldBox o_4, float4 b_32, uint i_39, float t_17)
 {
-    const float2 _e4 = world_box_corner(b_32, i_38);
-    const float2 _e7 = world_box_corner(b_32, (i_38 + 1u));
+    const float2 _e4 = world_box_corner(b_32, i_39);
+    const float2 _e7 = world_box_corner(b_32, (i_39 + 1u));
     const float4 _e9 = world_box_place(o_4, lerp(_e4, _e7, t_17));
     const float2 _e10 = world_view_pixel(_e9);
     return _e10;
 }
 
-float3 world_meet(WorldSides s_13, uint i_39)
+float3 world_meet(WorldSides s_13, uint i_40)
 {
-    uint h_12 = ((i_39 + 3u) & 3u);
+    uint h_12 = ((i_40 + 3u) & 3u);
     const float _e7 = world_pick(s_13.nx, h_12);
     const float _e9 = world_pick(s_13.ny, h_12);
     const float _e11 = world_pick(s_13.k, h_12);
-    float3 a_38 = float3(_e7, _e9, _e11);
-    const float _e14 = world_pick(s_13.nx, i_39);
-    const float _e16 = world_pick(s_13.ny, i_39);
-    const float _e18 = world_pick(s_13.k, i_39);
-    float3 b_47 = float3(_e14, _e16, _e18);
-    float det_4 = ((a_38.x * b_47.y) - (a_38.y * b_47.x));
+    float3 a_39 = float3(_e7, _e9, _e11);
+    const float _e14 = world_pick(s_13.nx, i_40);
+    const float _e16 = world_pick(s_13.ny, i_40);
+    const float _e18 = world_pick(s_13.k, i_40);
+    float3 b_48 = float3(_e14, _e16, _e18);
+    float det_4 = ((a_39.x * b_48.y) - (a_39.y * b_48.x));
     if (abs(det_4) < 0.05) {
         return (0.0).xxx;
     }
-    return float3((((a_38.z * b_47.y) - (b_47.z * a_38.y)) / det_4), (((a_38.x * b_47.z) - (b_47.x * a_38.z)) / det_4), 1.0);
+    return float3((((a_39.z * b_48.y) - (b_48.z * a_39.y)) / det_4), (((a_39.x * b_48.z) - (b_48.x * a_39.z)) / det_4), 1.0);
 }
 
 WorldCorners ConstructWorldCorners(float4 arg0, float4 arg1) {
@@ -499,34 +499,34 @@ WorldCorners world_corners(float4 p0_1, float4 p1_1, float4 p2_, float4 p3_)
     return worldcorners;
 }
 
-WorldSides world_sides(WorldBox o_5, float4 b_33, WorldCorners c_32, uint steps, float grow)
+WorldSides world_sides(WorldBox o_5, float4 b_33, WorldCorners c_33, uint steps, float grow)
 {
     WorldSides s_14 = (WorldSides)0;
-    uint i_40 = 0u;
+    uint i_41 = 0u;
     bool local_242 = (bool)0;
     uint j_5 = (uint)0;
 
-    float4 dx_3 = (c_32.x.yzwx - c_32.x);
-    float4 dy_3 = (c_32.y.yzwx - c_32.y);
+    float4 dx_3 = (c_33.x.yzwx - c_33.x);
+    float4 dy_3 = (c_33.y.yzwx - c_33.y);
     float4 long_ = max(sqrt(((dx_3 * dx_3) + (dy_3 * dy_3))), (1e-6).xxxx);
-    float turn_2 = (((c_32.x.z - c_32.x.x) * (c_32.y.w - c_32.y.y)) - ((c_32.y.z - c_32.y.x) * (c_32.x.w - c_32.x.y)));
-    float way_1 = ((turn_2 >= 0.0) ? 1.0 : -1.0);
-    s_14.nx = ((way_1 * dy_3) / long_);
-    s_14.ny = ((-(way_1) * dx_3) / long_);
+    float turn_2 = (((c_33.x.z - c_33.x.x) * (c_33.y.w - c_33.y.y)) - ((c_33.y.z - c_33.y.x) * (c_33.x.w - c_33.x.y)));
+    float way_2 = ((turn_2 >= 0.0) ? 1.0 : -1.0);
+    s_14.nx = ((way_2 * dy_3) / long_);
+    s_14.ny = ((-(way_2) * dx_3) / long_);
     float4 _e58 = s_14.nx;
     float4 _e62 = s_14.ny;
-    s_14.k = ((_e58 * c_32.x) + (_e62 * c_32.y));
-    uint2 loop_bound_30 = uint2(4294967295u, 4294967295u);
-    bool loop_init_24 = true;
+    s_14.k = ((_e58 * c_33.x) + (_e62 * c_33.y));
+    uint2 loop_bound_31 = uint2(4294967295u, 4294967295u);
+    bool loop_init_25 = true;
     while(true) {
-        if (all(loop_bound_30 == uint2(0u, 0u))) { break; }
-        loop_bound_30 -= uint2(loop_bound_30.y == 0u, 1u);
-        if (!loop_init_24) {
-            uint _e130 = i_40;
-            i_40 = (_e130 + 1u);
+        if (all(loop_bound_31 == uint2(0u, 0u))) { break; }
+        loop_bound_31 -= uint2(loop_bound_31.y == 0u, 1u);
+        if (!loop_init_25) {
+            uint _e130 = i_41;
+            i_41 = (_e130 + 1u);
         }
-        loop_init_24 = false;
-        uint _e68 = i_40;
+        loop_init_25 = false;
+        uint _e68 = i_41;
         if (_e68 < 4u) {
             local_242 = (steps > 1u);
         } else {
@@ -538,41 +538,41 @@ WorldSides world_sides(WorldBox o_5, float4 b_33, WorldCorners c_32, uint steps,
             break;
         }
         {
-            uint _e77 = i_40;
-            uint _e81 = i_40;
-            uint _e85 = i_40;
-            uint _e89 = i_40;
+            uint _e77 = i_41;
+            uint _e81 = i_41;
+            uint _e85 = i_41;
+            uint _e89 = i_41;
             float4 mine_1 = float4(float((_e77 == 0u)), float((_e81 == 1u)), float((_e85 == 2u)), float((_e89 == 3u)));
             j_5 = 1u;
-            uint2 loop_bound_31 = uint2(4294967295u, 4294967295u);
-            bool loop_init_25 = true;
+            uint2 loop_bound_32 = uint2(4294967295u, 4294967295u);
+            bool loop_init_26 = true;
             while(true) {
-                if (all(loop_bound_31 == uint2(0u, 0u))) { break; }
-                loop_bound_31 -= uint2(loop_bound_31.y == 0u, 1u);
-                if (!loop_init_25) {
+                if (all(loop_bound_32 == uint2(0u, 0u))) { break; }
+                loop_bound_32 -= uint2(loop_bound_32.y == 0u, 1u);
+                if (!loop_init_26) {
                     uint _e127 = j_5;
                     j_5 = (_e127 + 1u);
                 }
-                loop_init_25 = false;
+                loop_init_26 = false;
                 uint _e96 = j_5;
                 if (_e96 < steps) {
                 } else {
                     break;
                 }
                 {
-                    uint _e98 = i_40;
+                    uint _e98 = i_41;
                     uint _e99 = j_5;
                     const float2 _e103 = world_side_pixel(o_5, b_33, _e98, (float(_e99) / float(steps)));
                     float4 _e105 = s_14.nx;
                     float4 _e109 = s_14.ny;
-                    float4 at_14 = ((_e105 * _e103.x) + (_e109 * _e103.y));
+                    float4 at_15 = ((_e105 * _e103.x) + (_e109 * _e103.y));
                     if (grow > 0.0) {
                         float4 _e117 = s_14.k;
-                        s_14.k = max(_e117, at_14);
+                        s_14.k = max(_e117, at_15);
                     } else {
                         float4 _e121 = s_14.k;
                         float4 _e123 = s_14.k;
-                        s_14.k = min(_e121, lerp(_e123, at_14, mine_1));
+                        s_14.k = min(_e121, lerp(_e123, at_15, mine_1));
                     }
                 }
             }
@@ -600,24 +600,24 @@ bool world_leaves(float4 b_34)
     return _e22;
 }
 
-float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
+float4 world_corner(uint vi_4, Varyings v_51, WorldBox o_6, float4 b_35)
 {
     uint quad_2 = (uint)0;
     uint steps_1 = 1u;
     float slack = 0.0;
     bool good = true;
-    uint i_41 = 0u;
+    uint i_42 = 0u;
     bool local_244 = (bool)0;
     bool local_245 = (bool)0;
     bool local_246 = (bool)0;
     bool open = true;
-    uint i_42 = 0u;
+    uint i_43 = 0u;
     bool local_247 = (bool)0;
     bool local_248 = (bool)0;
     float3 p_44 = (float3)0;
     float2 lo_10 = (1000000000.0).xx;
     float2 hi_10 = (-1000000000.0).xx;
-    uint i_43 = 0u;
+    uint i_44 = 0u;
     uint j_6 = (uint)0;
 
     const World _e4 = ruin_world();
@@ -636,9 +636,9 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
         return _e39;
     }
     const WorldCorners _e40 = world_corners(_e14, _e16, _e20, _e18);
-    float2 size_18 = (b_35.zw - b_35.xy);
+    float2 size_20 = (b_35.zw - b_35.xy);
     if (_e4.eye.w != 0.0) {
-        float turn_3 = ((max(size_18.x, size_18.y) * o_6.f.t.z) / abs(_e4.eye.w));
+        float turn_3 = ((max(size_20.x, size_20.y) * o_6.f.t.z) / abs(_e4.eye.w));
         if (turn_3 > 0.02) {
             steps_1 = 8u;
             float across_6 = (length(float2((_e40.x.z - _e40.x.x), (_e40.y.z - _e40.y.x))) + length(float2((_e40.x.w - _e40.x.y), (_e40.y.w - _e40.y.y))));
@@ -648,17 +648,17 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
     uint _e96 = steps_1;
     float _e97 = slack;
     const WorldSides _e100 = world_sides(o_6, b_35, _e40, _e96, (2.0 + _e97));
-    uint2 loop_bound_32 = uint2(4294967295u, 4294967295u);
-    bool loop_init_26 = true;
+    uint2 loop_bound_33 = uint2(4294967295u, 4294967295u);
+    bool loop_init_27 = true;
     while(true) {
-        if (all(loop_bound_32 == uint2(0u, 0u))) { break; }
-        loop_bound_32 -= uint2(loop_bound_32.y == 0u, 1u);
-        if (!loop_init_26) {
-            uint _e119 = i_41;
-            i_41 = (_e119 + 1u);
+        if (all(loop_bound_33 == uint2(0u, 0u))) { break; }
+        loop_bound_33 -= uint2(loop_bound_33.y == 0u, 1u);
+        if (!loop_init_27) {
+            uint _e119 = i_42;
+            i_42 = (_e119 + 1u);
         }
-        loop_init_26 = false;
-        uint _e105 = i_41;
+        loop_init_27 = false;
+        uint _e105 = i_42;
         if (_e105 < 4u) {
         } else {
             break;
@@ -666,7 +666,7 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
         {
             bool _e108 = good;
             if (_e108) {
-                uint _e111 = i_41;
+                uint _e111 = i_42;
                 const float3 _e112 = world_meet(_e100, _e111);
                 local_244 = (_e112.z > 0.0);
             } else {
@@ -676,7 +676,7 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
             good = _e117;
         }
     }
-    const float4 _e123 = hollow(v_50.head.y, v_50);
+    const float4 _e123 = hollow(v_51.head.y, v_51);
     bool _e124 = good;
     if (_e124) {
         local_245 = (_e123.z > _e123.x);
@@ -699,23 +699,23 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
         uint _e148 = steps_1;
         float _e149 = slack;
         const WorldSides _e152 = world_sides(o_6, _e123, _e147, _e148, (-2.0 - _e149));
-        uint2 loop_bound_33 = uint2(4294967295u, 4294967295u);
-        bool loop_init_27 = true;
+        uint2 loop_bound_34 = uint2(4294967295u, 4294967295u);
+        bool loop_init_28 = true;
         while(true) {
-            if (all(loop_bound_33 == uint2(0u, 0u))) { break; }
-            loop_bound_33 -= uint2(loop_bound_33.y == 0u, 1u);
-            if (!loop_init_27) {
-                uint _e193 = i_42;
-                i_42 = (_e193 + 1u);
+            if (all(loop_bound_34 == uint2(0u, 0u))) { break; }
+            loop_bound_34 -= uint2(loop_bound_34.y == 0u, 1u);
+            if (!loop_init_28) {
+                uint _e193 = i_43;
+                i_43 = (_e193 + 1u);
             }
-            loop_init_27 = false;
-            uint _e157 = i_42;
+            loop_init_28 = false;
+            uint _e157 = i_43;
             if (_e157 < 4u) {
             } else {
                 break;
             }
             {
-                uint _e160 = i_42;
+                uint _e160 = i_43;
                 const float3 _e161 = world_meet(_e152, _e160);
                 float4 past = (((_e152.nx * _e161.x) + (_e152.ny * _e161.y)) - _e152.k);
                 bool _e171 = open;
@@ -755,33 +755,33 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
         const float4 _e214 = world_clip(_e212.xy);
         return _e214;
     }
-    uint2 loop_bound_34 = uint2(4294967295u, 4294967295u);
-    bool loop_init_28 = true;
+    uint2 loop_bound_35 = uint2(4294967295u, 4294967295u);
+    bool loop_init_29 = true;
     while(true) {
-        if (all(loop_bound_34 == uint2(0u, 0u))) { break; }
-        loop_bound_34 -= uint2(loop_bound_34.y == 0u, 1u);
-        if (!loop_init_28) {
-            uint _e246 = i_43;
-            i_43 = (_e246 + 1u);
+        if (all(loop_bound_35 == uint2(0u, 0u))) { break; }
+        loop_bound_35 -= uint2(loop_bound_35.y == 0u, 1u);
+        if (!loop_init_29) {
+            uint _e246 = i_44;
+            i_44 = (_e246 + 1u);
         }
-        loop_init_28 = false;
-        uint _e223 = i_43;
+        loop_init_29 = false;
+        uint _e223 = i_44;
         if (_e223 < 4u) {
         } else {
             break;
         }
         {
             j_6 = 0u;
-            uint2 loop_bound_35 = uint2(4294967295u, 4294967295u);
-            bool loop_init_29 = true;
+            uint2 loop_bound_36 = uint2(4294967295u, 4294967295u);
+            bool loop_init_30 = true;
             while(true) {
-                if (all(loop_bound_35 == uint2(0u, 0u))) { break; }
-                loop_bound_35 -= uint2(loop_bound_35.y == 0u, 1u);
-                if (!loop_init_29) {
+                if (all(loop_bound_36 == uint2(0u, 0u))) { break; }
+                loop_bound_36 -= uint2(loop_bound_36.y == 0u, 1u);
+                if (!loop_init_30) {
                     uint _e243 = j_6;
                     j_6 = (_e243 + 1u);
                 }
-                loop_init_29 = false;
+                loop_init_30 = false;
                 uint _e228 = j_6;
                 uint _e229 = steps_1;
                 if (_e228 < _e229) {
@@ -789,7 +789,7 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
                     break;
                 }
                 {
-                    uint _e231 = i_43;
+                    uint _e231 = i_44;
                     uint _e232 = j_6;
                     uint _e234 = steps_1;
                     const float2 _e237 = world_side_pixel(o_6, b_35, _e231, (float(_e232) / float(_e234)));
@@ -802,18 +802,18 @@ float4 world_corner(uint vi_4, Varyings v_50, WorldBox o_6, float4 b_35)
         }
     }
     float _e248 = slack;
-    float reach_7 = (2.0 + _e248);
+    float reach_8 = (2.0 + _e248);
     float2 _e251 = lo_10;
     float2 _e254 = hi_10;
     uint _e258 = quad_2;
-    const float2 _e259 = world_box_corner(float4((_e251 - (reach_7).xx), (_e254 + (reach_7).xx)), _e258);
+    const float2 _e259 = world_box_corner(float4((_e251 - (reach_8).xx), (_e254 + (reach_8).xx)), _e258);
     const float4 _e260 = world_clip(_e259);
     return _e260;
 }
 
 Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
 {
-    Varyings v_51 = (Varyings)0;
+    Varyings v_52 = (Varyings)0;
     float4 b_36 = (float4)0;
     bool local_249 = (bool)0;
     bool local_250 = (bool)0;
@@ -823,14 +823,14 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
 
     world_pixel = false;
     const Varyings _e5 = ruin_vertex(0u, inst_2);
-    v_51 = _e5;
-    uint kind_11 = v_51.head.y;
-    float4 _e11 = v_51.rect;
-    float4 _e14 = v_51.rect;
-    float4 _e17 = v_51.rect;
+    v_52 = _e5;
+    uint kind_11 = v_52.head.y;
+    float4 _e11 = v_52.rect;
+    float4 _e14 = v_52.rect;
+    float4 _e17 = v_52.rect;
     b_36 = float4(_e11.xy, (_e14.xy + _e17.zw));
     if (kind_11 == SHADOW) {
-        uint _e26 = v_51.tail.x;
+        uint _e26 = v_52.tail.x;
         float pad_1 = ((3.0 * asfloat(_e26)) + 1.0);
         float4 _e32 = b_36;
         b_36 = (_e32 + float4(-(pad_1), -(pad_1), pad_1, pad_1));
@@ -842,7 +842,7 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
         }
         bool _e45 = local_249;
         if (_e45) {
-            Varyings _e46 = v_51;
+            Varyings _e46 = v_52;
             float4 _e47 = b_36;
             const float4 _e48 = gradient_reach(_e46, kind_11, _e47);
             b_36 = _e48;
@@ -855,7 +855,7 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
     }
     float4 _e60 = b_36;
     const float4 _e61 = world_page_bounds(inst_2.head.z, _e60);
-    v_51.head.z = inst_2.head.y;
+    v_52.head.z = inst_2.head.y;
     if (kind_11 != HOST) {
         const bool _e72 = clips_hold(inst_2.head.y, _e61);
         local_250 = _e72;
@@ -864,22 +864,22 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
     }
     bool _e74 = local_250;
     if (_e74) {
-        v_51.head.z = 0u;
+        v_52.head.z = 0u;
     }
-    uint _e80 = v_51.head.w;
+    uint _e80 = v_52.head.w;
     if (_e80 == 0u) {
-        v_51.head.w = WORLD_PAGE;
+        v_52.head.w = WORLD_PAGE;
     }
     if (kind_11 == FILL) {
-        uint _e91 = v_51.head.x;
+        uint _e91 = v_52.head.x;
         const float4 _e92 = premul(_e91);
         const float4 _e93 = ink(_e92);
-        float _e95 = v_51.alpha;
-        v_51.aux0_ = (_e93 * _e95);
+        float _e95 = v_52.alpha;
+        v_52.aux0_ = (_e93 * _e95);
     }
-    uint _e99 = v_51.head.w;
+    uint _e99 = v_52.head.w;
     const WorldBox _e100 = world_box(_e99);
-    float _e102 = v_51.alpha;
+    float _e102 = v_52.alpha;
     if (!((_e102 <= 0.0))) {
         local_251 = (_e100.f.t.z <= 0.0);
     } else {
@@ -903,38 +903,38 @@ Varyings ruin_world_vertex(uint vi_5, Instance inst_2)
     }
     bool _e134 = local_253;
     if (_e134) {
-        v_51.position = float4(0.0, 0.0, 0.0, 1.0);
-        Varyings _e141 = v_51;
+        v_52.position = float4(0.0, 0.0, 0.0, 1.0);
+        Varyings _e141 = v_52;
         const Varyings varyings_2 = _e141;
         return varyings_2;
     }
-    Varyings _e143 = v_51;
+    Varyings _e143 = v_52;
     float4 _e144 = b_36;
     const float4 _e145 = world_corner(vi_5, _e143, _e100, _e144);
-    v_51.position = _e145;
+    v_52.position = _e145;
     const bool _e146 = world_leaves(_e61);
     if (_e146) {
-        float _e149 = v_51.position.z;
-        v_51.position.z = (_e149 * 0.5);
+        float _e149 = v_52.position.z;
+        v_52.position.z = (_e149 * 0.5);
     }
-    Varyings _e152 = v_51;
+    Varyings _e152 = v_52;
     const Varyings varyings_3 = _e152;
     return varyings_3;
 }
 
-Varyings world_start(Varyings v_52)
+Varyings world_start(Varyings v_53)
 {
     Varyings o_7 = (Varyings)0;
 
-    o_7 = v_52;
+    o_7 = v_53;
     const World _e4 = ruin_world();
-    float2 at_15 = floor((v_52.position.xy - _e4.view.xy));
-    pixel_center = (at_15 + (0.5).xx);
+    float2 at_16 = floor((v_53.position.xy - _e4.view.xy));
+    pixel_center = (at_16 + (0.5).xx);
     const Globals _e17 = ruin_globals();
-    o_7.position = float4(((at_15 + (0.5).xx) - _e17.origin), v_52.position.zw);
+    o_7.position = float4(((at_16 + (0.5).xx) - _e17.origin), v_53.position.zw);
     world_pixel = true;
-    world_xform_at = v_52.head.w;
-    const Xform _e31 = world_xform(v_52.head.w);
+    world_xform_at = v_53.head.w;
+    const Xform _e31 = world_xform(v_53.head.w);
     world_xform_now = _e31;
     WorldSight _e34 = world_sight_now;
     world_item = _e34;
@@ -948,53 +948,53 @@ Varyings world_start(Varyings v_52)
 float world_seen(float2 pixel_1, float depth)
 {
     const World _e2 = ruin_world();
-    float2 q_26 = (((pixel_1 * _e2.depth_map.xy) + _e2.depth_map.zw) - (0.5).xx);
-    float2 i_56 = floor(q_26);
-    float2 f_25 = (q_26 - i_56);
-    const float4 _e15 = ruin_world_depths(naga_f2i32(i_56));
+    float2 q_27 = (((pixel_1 * _e2.depth_map.xy) + _e2.depth_map.zw) - (0.5).xx);
+    float2 i_57 = floor(q_27);
+    float2 f_26 = (q_27 - i_57);
+    const float4 _e15 = ruin_world_depths(naga_f2i32(i_57));
     float4 shows = clamp(((_e15 - (depth).xxxx) / (_e2.glow.w).xxxx), (0.0).xxxx, (1.0).xxxx);
-    return lerp(lerp(shows.x, shows.y, f_25.x), lerp(shows.z, shows.w, f_25.x), f_25.y);
+    return lerp(lerp(shows.x, shows.y, f_26.x), lerp(shows.z, shows.w, f_26.x), f_26.y);
 }
 
 float4 world_slide(WorldSight s_15, float far)
 {
     float2 _e3 = pixel_center;
-    float3 at_16 = float3(_e3, 1.0);
-    float2 across_7 = (float2(dot(s_15.x, at_16), dot(s_15.y, at_16)) / (dot(s_15.z, at_16)).xx);
+    float3 at_17 = float3(_e3, 1.0);
+    float2 across_7 = (float2(dot(s_15.x, at_17), dot(s_15.y, at_17)) / (dot(s_15.z, at_17)).xx);
     return (float4((float2(s_15.x.x, s_15.y.x) - (across_7 * s_15.z.x)), (float2(s_15.x.y, s_15.y.y) - (across_7 * s_15.z.y))) * far);
 }
 
 float world_page_holds()
 {
     float2 _e1 = pixel_center;
-    float3 at_17 = float3(_e1, 1.0);
+    float3 at_18 = float3(_e1, 1.0);
     float3 _e6 = world_item.eye;
     float3 _e10 = world_item.x;
     float3 _e14 = world_item.y;
     float _e18 = world_item_depth;
-    float2 q_27 = (_e6.xy + (float2(dot(_e10, at_17), dot(_e14, at_17)) * _e18));
+    float2 q_28 = (_e6.xy + (float2(dot(_e10, at_18), dot(_e14, at_18)) * _e18));
     WorldSight _e22 = world_item;
     float _e24 = world_item_depth;
     const float4 _e25 = world_slide(_e22, _e24);
-    float2 wide = max(float2(length(_e25.xz), length(_e25.yw)), (1e-6).xx);
+    float2 wide_1 = max(float2(length(_e25.xz), length(_e25.yw)), (1e-6).xx);
     const World _e34 = ruin_world();
-    float2 inside_2 = clamp(((min(q_27, (_e34.page.xy - q_27)) / wide) + (0.5).xx), (0.0).xx, (1.0).xx);
+    float2 inside_2 = clamp(((min(q_28, (_e34.page.xy - q_28)) / wide_1) + (0.5).xx), (0.0).xx, (1.0).xx);
     return (inside_2.x * inside_2.y);
 }
 
-float4 world_light(Varyings v_53, float4 c_33)
+float4 world_light(Varyings v_54, float4 c_34)
 {
     float least = 0.0;
     bool local_254 = (bool)0;
     float shown = (float)0;
     float light = (float)0;
 
-    if (c_33.w <= 0.0) {
+    if (c_34.w <= 0.0) {
         return (0.0).xxxx;
     }
     const World _e7 = ruin_world();
-    if (!((v_53.head.y == GLYPH))) {
-        local_254 = (v_53.head.y == FIELD);
+    if (!((v_54.head.y == GLYPH))) {
+        local_254 = (v_54.head.y == FIELD);
     } else {
         local_254 = true;
     }
@@ -1008,7 +1008,7 @@ float4 world_light(Varyings v_53, float4 c_33)
     float _e35 = world_item_depth;
     const float _e36 = world_seen(_e33, _e35);
     shown = ((_e7.glow.y * _e29) * lerp(_e31, 1.0, _e36));
-    if (v_53.position.z < 0.375) {
+    if (v_54.position.z < 0.375) {
         float _e45 = shown;
         const float _e46 = world_page_holds();
         shown = (_e45 * _e46);
@@ -1016,10 +1016,10 @@ float4 world_light(Varyings v_53, float4 c_33)
     light = (_e7.glow.x * _e7.wear.y);
     if (_e7.wear.x > 0.0) {
         float2 _e59 = pixel_center;
-        float3 at_18 = float3(_e59, 1.0);
+        float3 at_19 = float3(_e59, 1.0);
         float far_2 = world_item_depth;
         float3 _e66 = world_item.y;
-        float down_4 = dot(_e66, at_18);
+        float down_4 = dot(_e66, at_19);
         float _e71 = world_item.eye.y;
         float y_7 = (_e71 + (down_4 * far_2));
         WorldSight _e75 = world_item;
@@ -1032,32 +1032,32 @@ float4 world_light(Varyings v_53, float4 c_33)
         light = (_e122 * (1.0 + ((0.5 * _e7.wear.x) * exp((-(band_1) * band_1)))));
     }
     float _e135 = light;
-    float3 lit_ = (c_33.xyz * _e135);
-    float bright = max(((max(lit_.x, max(lit_.y, lit_.z)) / max(c_33.w, 0.0001)) - 1.0), 0.0);
+    float3 lit_ = (c_34.xyz * _e135);
+    float bright = max(((max(lit_.x, max(lit_.y, lit_.z)) / max(c_34.w, 0.0001)) - 1.0), 0.0);
     float _e160 = shown;
-    return (float4((lit_ / ((1.0 + (bright * (1.0 - c_33.w)))).xxx), c_33.w) * _e160);
+    return (float4((lit_ / ((1.0 + (bright * (1.0 - c_34.w)))).xxx), c_34.w) * _e160);
 }
 
-float4 world_mask_texel(float2 i_44, float2 size_7, float2 corner_4)
+float4 world_mask_texel(float2 i_45, float2 size_8, float2 corner_5)
 {
     bool local_255 = (bool)0;
     bool local_256 = (bool)0;
     bool local_257 = (bool)0;
 
-    if (!((i_44.x < 0.0))) {
-        local_255 = (i_44.y < 0.0);
+    if (!((i_45.x < 0.0))) {
+        local_255 = (i_45.y < 0.0);
     } else {
         local_255 = true;
     }
     bool _e13 = local_255;
     if (!(_e13)) {
-        local_256 = (i_44.x >= size_7.x);
+        local_256 = (i_45.x >= size_8.x);
     } else {
         local_256 = true;
     }
     bool _e21 = local_256;
     if (!(_e21)) {
-        local_257 = (i_44.y >= size_7.y);
+        local_257 = (i_45.y >= size_8.y);
     } else {
         local_257 = true;
     }
@@ -1065,100 +1065,100 @@ float4 world_mask_texel(float2 i_44, float2 size_7, float2 corner_4)
     if (_e29) {
         return (0.0).xxxx;
     }
-    const float4 _e34 = ruin_mask_layer(naga_f2i32((i_44 + corner_4)));
+    const float4 _e34 = ruin_mask_layer(naga_f2i32((i_45 + corner_5)));
     return _e34;
 }
 
-float4 world_layer(float2 q_8, float2 size_8, float2 corner_5, uint source_6, bool mask_1)
+float4 world_layer(float2 q_8, float2 size_9, float2 corner_6, uint source_7, bool mask_1)
 {
-    float2 i_57 = floor((q_8 - (0.5).xx));
-    float2 f_26 = ((q_8 - (0.5).xx) - i_57);
+    float2 i_58 = floor((q_8 - (0.5).xx));
+    float2 f_27 = ((q_8 - (0.5).xx) - i_58);
     float2 right_5 = float2(1.0, 0.0);
     float2 down_5 = float2(0.0, 1.0);
     if (mask_1) {
-        const float4 _e19 = world_mask_texel(i_57, size_8, corner_5);
-        const float4 _e21 = world_mask_texel((i_57 + right_5), size_8, corner_5);
-        const float4 _e25 = world_mask_texel((i_57 + down_5), size_8, corner_5);
-        const float4 _e29 = world_mask_texel((i_57 + (1.0).xx), size_8, corner_5);
-        return lerp(lerp(_e19, _e21, f_26.x), lerp(_e25, _e29, f_26.x), f_26.y);
+        const float4 _e19 = world_mask_texel(i_58, size_9, corner_6);
+        const float4 _e21 = world_mask_texel((i_58 + right_5), size_9, corner_6);
+        const float4 _e25 = world_mask_texel((i_58 + down_5), size_9, corner_6);
+        const float4 _e29 = world_mask_texel((i_58 + (1.0).xx), size_9, corner_6);
+        return lerp(lerp(_e19, _e21, f_27.x), lerp(_e25, _e29, f_27.x), f_27.y);
     }
-    const float4 _e34 = layer_texel(i_57, size_8, corner_5, source_6);
-    const float4 _e36 = layer_texel((i_57 + right_5), size_8, corner_5, source_6);
-    const float4 _e40 = layer_texel((i_57 + down_5), size_8, corner_5, source_6);
-    const float4 _e44 = layer_texel((i_57 + (1.0).xx), size_8, corner_5, source_6);
-    return lerp(lerp(_e34, _e36, f_26.x), lerp(_e40, _e44, f_26.x), f_26.y);
+    const float4 _e34 = layer_texel(i_58, size_9, corner_6, source_7);
+    const float4 _e36 = layer_texel((i_58 + right_5), size_9, corner_6, source_7);
+    const float4 _e40 = layer_texel((i_58 + down_5), size_9, corner_6, source_7);
+    const float4 _e44 = layer_texel((i_58 + (1.0).xx), size_9, corner_6, source_7);
+    return lerp(lerp(_e34, _e36, f_27.x), lerp(_e40, _e44, f_27.x), f_27.y);
 }
 
-float4 world_shade_layer(Varyings v_54)
+float4 world_shade_layer(Varyings v_55)
 {
     float cov_4 = (float)0;
     float4 src_5 = (0.0).xxxx;
     float m_7 = (float)0;
 
-    const Xform _e3 = ruin_xform(v_54.head.w);
+    const Xform _e3 = ruin_xform(v_55.head.w);
     float2 _e5 = pixel_center;
     const PixelFrame _e6 = frame(_e3, _e5);
     if (_e6.w <= 0.0) {
         return (0.0).xxxx;
     }
-    float2 q_28 = _e6.l;
+    float2 q_29 = _e6.l;
     float2 _e14 = pixel_center;
-    float2 p_54 = (_e14 - (0.5).xx);
-    cov_4 = asfloat(v_54.tail.x);
-    if (v_54.head.y == HOST) {
-        const float _e33 = coverage_x(v_54.rect, v_54.radii, v_54.head.w, p_54);
+    float2 p_55 = (_e14 - (0.5).xx);
+    cov_4 = asfloat(v_55.tail.x);
+    if (v_55.head.y == HOST) {
+        const float _e33 = coverage_x(v_55.rect, v_55.radii, v_55.head.w, p_55);
         cov_4 = _e33;
-        const float4 _e50 = world_layer((q_28 - v_54.aux0_.xy), ((v_54.rect.xy + v_54.rect.zw) - v_54.aux0_.xy), (0.0).xx, v_54.tail.z, false);
+        const float4 _e50 = world_layer((q_29 - v_55.aux0_.xy), ((v_55.rect.xy + v_55.rect.zw) - v_55.aux0_.xy), (0.0).xx, v_55.tail.z, false);
         src_5 = _e50;
     } else {
-        if (v_54.head.y == LAYER) {
-            if ((v_54.tail.w & LAYER_PROJECT) != 0u) {
-                const float4 _e67 = projected_layer(q_28, v_54.radii.xy, v_54.tail.y, v_54.tail.z);
+        if (v_55.head.y == LAYER) {
+            if ((v_55.tail.w & LAYER_PROJECT) != 0u) {
+                const float4 _e67 = projected_layer(q_29, v_55.radii.xy, v_55.tail.y, v_55.tail.z);
                 src_5 = _e67;
             } else {
-                if ((v_54.tail.w & LAYER_GROW) != 0u) {
-                    const float4 _e77 = grown_layer(v_54, (q_28 - (0.5).xx));
+                if ((v_55.tail.w & LAYER_GROW) != 0u) {
+                    const float4 _e77 = grown_layer(v_55, (q_29 - (0.5).xx));
                     src_5 = _e77;
                 } else {
-                    const float4 _e88 = world_layer((q_28 - v_54.rect.xy), v_54.rect.zw, v_54.radii.xy, v_54.tail.z, false);
+                    const float4 _e88 = world_layer((q_29 - v_55.rect.xy), v_55.rect.zw, v_55.radii.xy, v_55.tail.z, false);
                     src_5 = _e88;
                 }
             }
-            if ((v_54.tail.w & LAYER_TINT) != 0u) {
-                const float4 _e97 = premul(v_54.head.x);
+            if ((v_55.tail.w & LAYER_TINT) != 0u) {
+                const float4 _e97 = premul(v_55.head.x);
                 float _e99 = src_5.w;
                 src_5 = (_e97 * _e99);
             } else {
-                if ((v_54.tail.w & LAYER_MATRIX) != 0u) {
-                    const Cold _e109 = ruin_cold(v_54.tail.y);
+                if ((v_55.tail.w & LAYER_MATRIX) != 0u) {
+                    const Cold _e109 = ruin_cold(v_55.tail.y);
                     float4 _e110 = src_5;
                     const float4 _e111 = color_matrix(_e109, _e110);
                     src_5 = _e111;
                 }
             }
-            if ((v_54.tail.w & LAYER_TRITONE) != 0u) {
-                const Cold _e130 = ruin_cold((v_54.tail.y + (((v_54.tail.w & LAYER_MATRIX) != 0u) ? 1u : 0u)));
+            if ((v_55.tail.w & LAYER_TRITONE) != 0u) {
+                const Cold _e130 = ruin_cold((v_55.tail.y + (((v_55.tail.w & LAYER_MATRIX) != 0u) ? 1u : 0u)));
                 float4 _e131 = src_5;
                 const float4 _e132 = tritone(_e130, _e131);
                 src_5 = _e132;
             }
         } else {
-            const float4 _e143 = world_layer((q_28 - v_54.rect.xy), v_54.rect.zw, v_54.radii.xy, v_54.tail.z, false);
+            const float4 _e143 = world_layer((q_29 - v_55.rect.xy), v_55.rect.zw, v_55.radii.xy, v_55.tail.z, false);
             src_5 = _e143;
-            if ((v_54.tail.w & MASKED_BLEND) != 0u) {
-                const float4 _e159 = world_layer((q_28 - v_54.rect.xy), v_54.rect.zw, v_54.radii.zw, 0u, true);
+            if ((v_55.tail.w & MASKED_BLEND) != 0u) {
+                const float4 _e159 = world_layer((q_29 - v_55.rect.xy), v_55.rect.zw, v_55.radii.zw, 0u, true);
                 float4 _e164 = src_5;
-                const float4 _e165 = blend_mixed((v_54.tail.w >> MASKED_BLEND_SHIFT), _e159, _e164);
+                const float4 _e165 = blend_mixed((v_55.tail.w >> MASKED_BLEND_SHIFT), _e159, _e164);
                 src_5 = _e165;
             } else {
-                const float4 _e175 = world_layer((q_28 - v_54.aux0_.xy), v_54.aux0_.zw, v_54.radii.zw, 0u, true);
+                const float4 _e175 = world_layer((q_29 - v_55.aux0_.xy), v_55.aux0_.zw, v_55.radii.zw, 0u, true);
                 m_7 = _e175.w;
-                if ((v_54.tail.w & 1u) != 0u) {
+                if ((v_55.tail.w & 1u) != 0u) {
                     m_7 = (((0.2125 * _e175.x) + (0.7154 * _e175.y)) + (0.0721 * _e175.z));
                 }
                 float _e195 = m_7;
                 m_7 = clamp(_e195, 0.0, 1.0);
-                if ((v_54.tail.w & 2u) != 0u) {
+                if ((v_55.tail.w & 2u) != 0u) {
                     float _e205 = m_7;
                     m_7 = (1.0 - _e205);
                 }
@@ -1171,8 +1171,8 @@ float4 world_shade_layer(Varyings v_54)
     float4 _e211 = src_5;
     const float4 _e212 = ink(_e211);
     float _e213 = cov_4;
-    const float _e219 = clip_coverage(v_54.head.z, p_54, true);
-    return (_e212 * ((max(_e213, 0.0) * _e219) * v_54.alpha));
+    const float _e219 = clip_coverage(v_55.head.z, p_55, true);
+    return (_e212 * ((max(_e213, 0.0) * _e219) * v_55.alpha));
 }
 
 float3 ruin_world_backdrop_pixel(uint x_28, float2 q_9)
@@ -1199,29 +1199,29 @@ float4 ruin_world_mark_vertex(uint vi_6)
     float2 lo_11 = (1000000000.0).xx;
     float2 hi_11 = (-1000000000.0).xx;
     float near_3 = 1000000000.0;
-    uint i_45 = 0u;
+    uint i_46 = 0u;
     bool local_258 = (bool)0;
 
     const World _e1 = ruin_world();
-    float reach_8 = (_e1.mark.z + (2.0 / _e1.ray_y.w));
-    uint2 loop_bound_36 = uint2(4294967295u, 4294967295u);
-    bool loop_init_30 = true;
+    float reach_9 = (_e1.mark.z + (2.0 / _e1.ray_y.w));
+    uint2 loop_bound_37 = uint2(4294967295u, 4294967295u);
+    bool loop_init_31 = true;
     while(true) {
-        if (all(loop_bound_36 == uint2(0u, 0u))) { break; }
-        loop_bound_36 -= uint2(loop_bound_36.y == 0u, 1u);
-        if (!loop_init_30) {
-            uint _e41 = i_45;
-            i_45 = (_e41 + 1u);
+        if (all(loop_bound_37 == uint2(0u, 0u))) { break; }
+        loop_bound_37 -= uint2(loop_bound_37.y == 0u, 1u);
+        if (!loop_init_31) {
+            uint _e41 = i_46;
+            i_46 = (_e41 + 1u);
         }
-        loop_init_30 = false;
-        uint _e19 = i_45;
+        loop_init_31 = false;
+        uint _e19 = i_46;
         if (_e19 < 4u) {
         } else {
             break;
         }
         {
-            uint _e27 = i_45;
-            const float2 _e28 = world_box_corner(float4(-(reach_8), -(reach_8), reach_8, reach_8), _e27);
+            uint _e27 = i_46;
+            const float2 _e28 = world_box_corner(float4(-(reach_9), -(reach_9), reach_9, reach_9), _e27);
             const float4 _e31 = world_place((_e1.mark.xy + _e28), 0.0);
             const float2 _e32 = world_view_pixel(_e31);
             float2 _e33 = lo_11;
@@ -1251,38 +1251,38 @@ float4 ruin_world_mark_vertex(uint vi_6)
 
 float4 ruin_world_mark_fragment(float4 position_1)
 {
-    Varyings v_55 = (Varyings)0;
+    Varyings v_56 = (Varyings)0;
 
     const World _e1 = ruin_world();
-    v_55.position = position_1;
-    v_55.head = uint4(0u, 0u, 0u, 4294967295u);
-    Varyings _e10 = v_55;
+    v_56.position = position_1;
+    v_56.head = uint4(0u, 0u, 0u, 4294967295u);
+    Varyings _e10 = v_56;
     const Varyings _e11 = world_start(_e10);
     float2 _e13 = pixel_center;
-    float3 at_19 = float3(_e13, 1.0);
+    float3 at_20 = float3(_e13, 1.0);
     float3 _e18 = world_item.eye;
     float3 _e22 = world_item.x;
     float3 _e26 = world_item.y;
     float _e30 = world_item_depth;
-    float2 q_29 = (_e18.xy + (float2(dot(_e22, at_19), dot(_e26, at_19)) * _e30));
+    float2 q_30 = (_e18.xy + (float2(dot(_e22, at_20), dot(_e26, at_20)) * _e30));
     WorldSight _e34 = world_item;
     float _e36 = world_item_depth;
     const float4 _e37 = world_slide(_e34, _e36);
     float px = (1.0 / _e1.ray_y.w);
     float soft = max(max(length(_e37.xy), length(_e37.zw)), 1e-6);
-    float d_34 = length((q_29 - _e1.mark.xy));
+    float d_34 = length((q_30 - _e1.mark.xy));
     float ring_1 = clamp((((px - abs((d_34 - _e1.mark.z))) / soft) + 0.5), 0.0, 1.0);
     float dot_in = clamp(((((2.5 * px) - d_34) / soft) + 0.5), 0.0, 1.0);
     const float4 _e76 = world_light(_e11, (_e1.mark_color * max(ring_1, dot_in)));
     return _e76;
 }
 
-float4 ruin_world_fragment(Varyings v_56)
+float4 ruin_world_fragment(Varyings v_57)
 {
     bool local_259 = (bool)0;
     bool local_260 = (bool)0;
 
-    const Varyings _e1 = world_start(v_56);
+    const Varyings _e1 = world_start(v_57);
     if (!((_e1.head.y == LAYER))) {
         local_259 = (_e1.head.y == MASKED);
     } else {
@@ -1317,13 +1317,13 @@ float world_box_coverage(float4 rect_12, float4 radii_9, PixelFrame fr)
     return _e25;
 }
 
-float4 ruin_world_plain_fragment(Varyings v_57)
+float4 ruin_world_plain_fragment(Varyings v_58)
 {
     float cov_5 = 0.0;
     float4 rect_13 = (float4)0;
     float side_2 = 1.0;
 
-    const Varyings _e1 = world_start(v_57);
+    const Varyings _e1 = world_start(v_58);
     Xform _e3 = world_xform_now;
     float2 _e5 = pixel_center;
     const PixelFrame _e6 = frame(_e3, _e5);
@@ -1374,12 +1374,12 @@ float4 ruin_world_plain_fragment(Varyings v_57)
     return _e109;
 }
 
-float4 ruin_world_plain_gradients_fragment(Varyings v_58)
+float4 ruin_world_plain_gradients_fragment(Varyings v_59)
 {
     float4 rect_14 = (float4)0;
     float side_3 = 1.0;
 
-    const Varyings _e1 = world_start(v_58);
+    const Varyings _e1 = world_start(v_59);
     Xform _e3 = world_xform_now;
     float2 _e5 = pixel_center;
     const PixelFrame _e6 = frame(_e3, _e5);
@@ -1410,27 +1410,27 @@ float4 ruin_world_plain_gradients_fragment(Varyings v_58)
     return _e60;
 }
 
-float4 ruin_world_boxes_fragment(Varyings v_59)
+float4 ruin_world_boxes_fragment(Varyings v_60)
 {
-    const Varyings _e1 = world_start(v_59);
+    const Varyings _e1 = world_start(v_60);
     const float4 _e2 = ruin_boxes_fragment(_e1);
     const float4 _e3 = world_light(_e1, _e2);
     return _e3;
 }
 
-float4 ruin_world_gradients_fragment(Varyings v_60)
+float4 ruin_world_gradients_fragment(Varyings v_61)
 {
-    const Varyings _e1 = world_start(v_60);
+    const Varyings _e1 = world_start(v_61);
     const float4 _e2 = ruin_gradients_fragment(_e1);
     const float4 _e3 = world_light(_e1, _e2);
     return _e3;
 }
 
-float4 ruin_world_pictures_fragment(Varyings v_61)
+float4 ruin_world_pictures_fragment(Varyings v_62)
 {
     bool local_261 = (bool)0;
 
-    const Varyings _e1 = world_start(v_61);
+    const Varyings _e1 = world_start(v_62);
     if (!((_e1.head.y == LAYER))) {
         local_261 = (_e1.head.y == MASKED);
     } else {
@@ -1447,9 +1447,9 @@ float4 ruin_world_pictures_fragment(Varyings v_61)
     return _e18;
 }
 
-float4 ruin_world_path_fragment(Varyings v_62)
+float4 ruin_world_path_fragment(Varyings v_63)
 {
-    const Varyings _e1 = world_start(v_62);
+    const Varyings _e1 = world_start(v_63);
     const float4 _e2 = ruin_path_fragment(_e1);
     const float4 _e3 = world_light(_e1, _e2);
     return _e3;

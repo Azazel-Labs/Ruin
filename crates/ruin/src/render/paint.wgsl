@@ -116,6 +116,9 @@ const IMAGE_LINEAR: u32 = 4096u;
 const IMAGE_OPAQUE: u32 = 8192u;
 const IMAGE_GRAY: u32 = 16384u;
 const IMAGE_READ: u32 = 30720u;
+// A color glyph on a page in a 3D scene, its levels side by side in its texture (lib.rs `IMAGE_LEVELS`), and the last of them.
+const IMAGE_LEVELS: u32 = 32768u;
+const WORLD_GLYPH_LAST: u32 = 6u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
@@ -2330,6 +2333,61 @@ fn image_color(v: Varyings, point: vec2<f32>) -> vec4<f32> {
     return mix(top, bottom, f.y);
 }
 
+// Level k of a color glyph's levels at u, in the biggest's texels, `size` being its size: at the left of its texture, and each
+// other half as big as the one before, down its right.
+fn world_glyph_level(u: vec2<f32>, size: vec2<u32>, k: u32, source: u32) -> vec4<f32> {
+    let small = vec2<f32>(size >> vec2(k));
+    var corner = vec2(0.0);
+    if k > 0u {
+        corner = vec2(f32(size.x), f32(size.y - (size.y >> (k - 1u))));
+    }
+    return ruin_picture(corner + clamp(u / f32(1u << k), vec2(0.5), small - 0.5), source);
+}
+
+// A color glyph's color at local point lc, from the levels as big as the pixel sees it: a few points along the way the pixel
+// reaches farthest over it, each as wide as the pixel is the other way, so that one seen from the side is neither blurred nor
+// left to shimmer.
+fn world_glyph(v: Varyings, lc: vec2<f32>) -> vec4<f32> {
+    let size = vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u);
+    let u = (lc - v.aux0.xy) * v.aux0.zw;
+    let j = frame(ruin_xform(v.head.w), pixel_center).j;
+    let a = j.xy * v.aux0.zw;
+    let b = j.zw * v.aux0.zw;
+    // The ellipse a pixel's circle is in texels.
+    let p = a.x * a.x + b.x * b.x;
+    let q = a.y * a.y + b.y * b.y;
+    let r = a.x * a.y + b.x * b.y;
+    let lean = 0.5 * (p - q);
+    let apart = sqrt(lean * lean + r * r);
+    let wide = sqrt(max(0.5 * (p + q) + apart, 1e-8));
+    let thin = sqrt(max(0.5 * (p + q) - apart, 1e-8));
+    var way = vec2(lean + apart, r);
+    if lean < 0.0 {
+        way = vec2(r, apart - lean);
+    }
+    let reach = length(way);
+    if reach > 1e-12 {
+        way /= reach;
+    } else {
+        way = vec2(1.0, 0.0);
+    }
+    let points = clamp(ceil(wide / max(thin, 1.0) - 0.05), 1.0, 8.0);
+    // Most of a level bigger: blending texels softens them already.
+    let level = clamp(log2(max(max(thin, wide / points), 1.0)) - 0.75, 0.0, f32(WORLD_GLYPH_LAST));
+    let k = u32(level);
+    let f = level - f32(k);
+    var sum = vec4(0.0);
+    for (var i = 0.0; i < points; i += 1.0) {
+        let at = u + way * (wide * ((i + 0.5) / points - 0.5));
+        var c = world_glyph_level(at, size, k, v.tail.z);
+        if f > 0.0 {
+            c = mix(c, world_glyph_level(at, size, min(k + 1u, WORLD_GLYPH_LAST), v.tail.z), f);
+        }
+        sum += c;
+    }
+    return sum / points;
+}
+
 // Where to blend from on an axis at u texels along it, for texels that are squares k drawn pixels wide (cpu.rs
 // `pixelated`): the texel's center, or in the last pixel of its square, as far toward the next as u is past it.
 fn pixelated(u: f32, k: u32) -> f32 {
@@ -3273,7 +3331,11 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
             cov *= tile_gaps(v.aux0.xy, tile_size, v.tile_gap, v.rect, x, lc);
             var t = vec4<f32>(vec4(v.aux1.w & 0xffu, (v.aux1.w >> 8u) & 0xffu, (v.aux1.w >> 16u) & 0xffu, v.aux1.w >> 24u)) / 255.0;
             if (v.aux1.z & IMAGE_GLYPH) != 0u { t.a = f32(v.head.x >> 24u) / 255.0; }
-            src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
+            if (v.aux1.z & IMAGE_LEVELS) != 0u {
+                src = world_glyph(v, lc) * t.a;
+            } else {
+                src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
+            }
         }
         case HOST: {
             if part != WHOLE && part != BOXES { break; }

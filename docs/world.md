@@ -97,6 +97,10 @@ cylinder that the layer lies on, and the page is drawn there as on the flat plan
 worked out for the screen's own pixels, on a curve as off it. When the camera moves, one small uniform changes, and none
 of the page is sent again.
 
+An emoji is a picture, drawn once at 256 pixels to the em and kept with each smaller size of it. A pixel reads the sizes
+nearest to how big it sees the emoji, several times across for one seen from the side. So it's sharp until it's seen bigger
+than that, and doesn't shimmer far away. Other pictures are made for the page's own resolution.
+
 Blurs, filters, masks and faded groups are drawn flat into textures first, as on any page, and those stand in the world.
 They're as sharp as the page's own resolution, not the screen's.
 

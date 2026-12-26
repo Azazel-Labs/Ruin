@@ -634,6 +634,12 @@ typedef uint32_t RuinBuffer;
 // An image's flag in `aux1[2]`: its texels are gray, as red says.
 #define RUIN_IMAGE_GRAY 16384u
 
+// An image's flag in `aux1[2]`, beside `RUIN_IMAGE_GLYPH` on a page in a 3D scene: its texture holds the glyph 7 times.
+// The biggest, whose size `aux1[1]` packs, is at the left; each other is half as big as the one before, down the
+// right of it: with that size `(w, h)`, copy `k` is `(w >> k, h >> k)` from `(w, h - (h >> (k - 1)))`. Each pixel reads the
+// two copies nearest to how big it sees the glyph (`world_glyph` in the paint shader).
+#define RUIN_IMAGE_LEVELS 32768u
+
 // What a picture's texture is made of (`RuinTextureWrite`): RGBA8 unorm.
 #define RUIN_TEXEL_RGBA8 0u
 

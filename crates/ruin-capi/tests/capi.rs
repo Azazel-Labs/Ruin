@@ -411,6 +411,7 @@ fn the_contract_matches_the_shaders() {
         ("IMAGE_LINEAR", RUIN_IMAGE_LINEAR),
         ("IMAGE_OPAQUE", RUIN_IMAGE_OPAQUE),
         ("IMAGE_GRAY", RUIN_IMAGE_GRAY),
+        ("IMAGE_LEVELS", RUIN_IMAGE_LEVELS),
         ("FADES", RUIN_CLIP_FADES),
         ("ANIMATION", RUIN_TRACK_ANIMATION),
     ] {

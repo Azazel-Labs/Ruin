@@ -419,6 +419,11 @@ pub const RUIN_IMAGE_LINEAR: u32 = 4096;
 pub const RUIN_IMAGE_OPAQUE: u32 = 8192;
 /// An image's flag in `aux1[2]`: its texels are gray, as red says.
 pub const RUIN_IMAGE_GRAY: u32 = 16384;
+/// An image's flag in `aux1[2]`, beside [`RUIN_IMAGE_GLYPH`] on a page in a 3D scene: its texture holds the glyph 7 times.
+/// The biggest, whose size `aux1[1]` packs, is at the left; each other is half as big as the one before, down the
+/// right of it: with that size `(w, h)`, copy `k` is `(w >> k, h >> k)` from `(w, h - (h >> (k - 1)))`. Each pixel reads the
+/// two copies nearest to how big it sees the glyph (`world_glyph` in the paint shader).
+pub const RUIN_IMAGE_LEVELS: u32 = 32768;
 
 /// What a picture's texture is made of ([`RuinTextureWrite`](crate::render::RuinTextureWrite)): RGBA8 unorm.
 pub const RUIN_TEXEL_RGBA8: u32 = 0;

@@ -6,8 +6,10 @@
 //! enlarges it.
 
 use super::*;
-use crate::image::Image;
+use crate::image::{Drawn, Image};
 use crate::paint::{Rect, Tile};
+use crate::text::ColorArt;
+use std::sync::Mutex;
 
 /// How many times bigger than it's drawn an image is made, at most, to look sharp enlarged; how many for a drawing
 /// shown at any size ([`Emoji::in_drawing`]).
@@ -129,6 +131,96 @@ fn make(
     (emoji, art.uses_foreground())
 }
 
+/// The pixels to an em of the biggest level of a glyph in a 3D scene ([`Emojis::in_world`]), and how many levels it has,
+/// each half as big as the one before.
+pub const WORLD_EM: f32 = 256.0;
+pub const WORLD_LEVELS: u32 = 7;
+
+/// What draws all the levels of a glyph in a 3D scene: side by side in one image, the biggest at the left and the others down
+/// its right, so that each pixel reads the ones it sees (`world_glyph` in paint.wgsl).
+#[derive(Debug)]
+struct Levels {
+    art: ColorArt,
+    skew: f32,
+    /// Its pixels as they were drawn to know their size, for the first to ask: a page may have hundreds of emoji, and the GPU
+    /// has them from then on.
+    first: Mutex<Option<Vec<u8>>>,
+}
+
+impl Drawn for Levels {
+    fn draw(&self, _: u32, _: u32) -> Vec<u8> {
+        let first = self.first.lock().unwrap_or_else(|e| e.into_inner()).take();
+        first
+            .or_else(|| Some(levels(&self.art, self.skew)?.0))
+            .unwrap_or_default()
+    }
+}
+
+/// The pixels of [`Levels`], the biggest's rectangle on a grid of [`WORLD_EM`] to the em from the glyph's origin.
+fn levels(art: &ColorArt, skew: f32) -> Option<(Vec<u8>, [i32; 2], [u32; 2])> {
+    let drawn = art.render(f64::from(WORLD_EM), f64::from(skew))?;
+    // Grown to whole texels of the smallest level, and clear all around, for its edges to blend into nothing.
+    let step = 1u32 << (WORLD_LEVELS - 1);
+    let (w, h) = (
+        (drawn.width + 2).next_multiple_of(step),
+        (drawn.height + 2).next_multiple_of(step),
+    );
+    let (left, top) = ((w - drawn.width) / 2, (h - drawn.height) / 2);
+    let mut biggest = vec![0; w as usize * h as usize * 4];
+    for (y, row) in drawn.rgba.chunks_exact(drawn.width as usize * 4).enumerate() {
+        let at = ((top as usize + y) * w as usize + left as usize) * 4;
+        biggest[at..at + row.len()].copy_from_slice(row);
+    }
+    let whole = Image::from_premultiplied_rgba8(w, h, biggest).ok()?;
+    let wide = w as usize + w as usize / 2;
+    let mut pixels = vec![0; wide * h as usize * 4];
+    for k in 0..WORLD_LEVELS {
+        let (x, y) = match k {
+            0 => (0, 0),
+            _ => (w, h - (h >> (k - 1))),
+        };
+        let row = whole.level_size(k).0 as usize * 4;
+        for (i, texels) in whole.rgba(k).chunks_exact(row).enumerate() {
+            let at = ((y as usize + i) * wide + x as usize) * 4;
+            pixels[at..at + row].copy_from_slice(texels);
+        }
+    }
+    Some((pixels, [drawn.x - left as i32, drawn.y - top as i32], [w, h]))
+}
+
+/// [`Emojis::in_world`]'s glyph, whether it draws in the text's color anywhere, and about how many bytes it holds.
+fn in_world(
+    engine: &mut dyn GlyphSource,
+    font: FontId,
+    glyph: u32,
+    skew: f32,
+    color: Rgba8,
+) -> (Option<Emoji>, bool, usize) {
+    let Some(art) = engine.color_art(font, glyph, opaque(color).to_le_bytes()) else {
+        return (None, false, 0);
+    };
+    let colored = art.uses_foreground();
+    let Some((pixels, [x, y], [w, h])) = levels(&art, skew) else {
+        return (None, colored, 0);
+    };
+    let bytes = match &art {
+        ColorArt::Picture(p) => p.png.len(),
+        // A shape has some tens of edges.
+        ColorArt::Shapes(s) => s.steps.len() * 2048,
+    };
+    let first = Mutex::new(Some(pixels));
+    let by = Arc::new(Levels { art, skew, first });
+    let em = |v: f32| v / WORLD_EM;
+    let emoji = Image::drawn_when_asked(w + w / 2, h, by).ok().map(|image| Emoji {
+        image: Arc::new(image),
+        rect: Rect::new(em(x as f32), em(y as f32), em(w as f32), em(h as f32)),
+    });
+    (emoji, colored, bytes)
+}
+
+/// The size in the [`Key`] of a glyph drawn by [`in_world`], the bits of no size.
+const ANY_SIZE: u32 = u32::MAX;
+
 /// A font, glyph, size, skew, and the text's color where the glyph draws in it (else 0).
 type Key = (FontId, u32, u32, u32, u32);
 
@@ -165,12 +257,16 @@ impl Emojis {
 
     /// [`Emoji::new`]'s glyph, if it was drawn before.
     pub fn knows(&self, font: FontId, glyph: u32, size: f32, skew: f32, color: Rgba8) -> Option<Option<Emoji>> {
-        let key = |own| (font, glyph, size.to_bits(), skew.to_bits(), own);
-        let (emoji, colored) = self.glyphs.get(&key(0))?;
+        self.kept((font, glyph, size.to_bits(), skew.to_bits()), color)
+    }
+
+    fn kept(&self, (font, glyph, size, skew): (FontId, u32, u32, u32), color: Rgba8) -> Option<Option<Emoji>> {
+        let (emoji, colored) = self.glyphs.get(&(font, glyph, size, skew, 0))?;
         if !colored {
             return Some(emoji.clone());
         }
-        Some(self.glyphs.get(&key(opaque(color)))?.0.clone())
+        let own = (font, glyph, size, skew, opaque(color));
+        Some(self.glyphs.get(&own)?.0.clone())
     }
 
     /// [`Emoji::new`]'s glyph, drawn the first time.
@@ -183,17 +279,47 @@ impl Emojis {
         skew: f32,
         color: Rgba8,
     ) -> Option<Emoji> {
-        if let Some(known) = self.knows(font, glyph, size, skew, color) {
+        self.keep((font, glyph, size.to_bits(), skew.to_bits()), color, || {
+            let (emoji, colored) = make(engine, font, glyph, size, skew, color, TIMES);
+            // With its mip levels, a third more.
+            let bytes = emoji.as_ref().map_or(0, |e| e.image.rgba(0).len() / 3 * 4);
+            (emoji, colored, bytes)
+        })
+    }
+
+    /// `glyph` for a page that a camera sees from anywhere, drawn the first time: its image is [`WORLD_LEVELS`] of them, from
+    /// [`WORLD_EM`] pixels to the em, and its rectangle is in ems. `None` as [`Emoji::new`] has it.
+    pub fn in_world(
+        &mut self,
+        engine: &mut dyn GlyphSource,
+        font: FontId,
+        glyph: u32,
+        skew: f32,
+        color: Rgba8,
+    ) -> Option<Emoji> {
+        self.keep((font, glyph, ANY_SIZE, skew.to_bits()), color, || {
+            in_world(engine, font, glyph, skew, color)
+        })
+    }
+
+    /// The glyph kept under this key, or the one `draw` gives, with whether it draws in the text's color and its bytes, kept from
+    /// now on.
+    fn keep(
+        &mut self,
+        key: (FontId, u32, u32, u32),
+        color: Rgba8,
+        draw: impl FnOnce() -> (Option<Emoji>, bool, usize),
+    ) -> Option<Emoji> {
+        if let Some(known) = self.kept(key, color) {
             return known;
         }
         if self.bytes > KEPT {
             self.glyphs.clear();
             self.bytes = 0;
         }
-        let (emoji, colored) = make(engine, font, glyph, size, skew, color, TIMES);
-        // With its mip levels, a third more.
-        self.bytes += 64 + emoji.as_ref().map_or(0, |e| e.image.rgba(0).len() / 3 * 4);
-        let key = |own| (font, glyph, size.to_bits(), skew.to_bits(), own);
+        let (emoji, colored, bytes) = draw();
+        self.bytes += 64 + bytes;
+        let key = |own| (key.0, key.1, key.2, key.3, own);
         if colored {
             self.glyphs.insert(key(opaque(color)), (emoji.clone(), true));
             self.glyphs.insert(key(0), (None, true));
