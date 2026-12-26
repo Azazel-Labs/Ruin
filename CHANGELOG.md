@@ -335,6 +335,9 @@ fades on the GPU as it does on the CPU: it kept the opacity it began with.
 - `AccentColor` and `AccentColorText` are the accent color the user picked. Ruin's window follows it, the text size and the animation setting on Windows, while the app is open. Other hosts set it with `Document::set_system_accent`, or `ruin_document_set_system_accent` in C.
 - Scrollbars on a page with the native style come and go as the system's do, on Windows, iOS and Android.
 - A window whose page scrolls now has a scrollbar. Hosts that scroll their own view ask for one with `Document::set_page_scrollbar`.
+- The Android, watch and car samples go on when the system changes its colors, as for a new wallpaper or watch face.
+  They stopped answering, and Android closed them. An app of your own that took its manifest from a sample needs the
+  same line: add `assetsPaths` and `grammaticalGender` to `android:configChanges`.
 - One `@keyframes` name listed twice in `animation` (`press .4s 1s, press .4s 3s`) is two animations, as in CSS. Only
   the first played, and with the event log on each frame reported a start.
 - An animation that ended without a fill plays again when the clock is set back to before its end (`set_time`), as a
