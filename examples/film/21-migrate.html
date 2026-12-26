@@ -42,14 +42,14 @@
   .end { position: absolute; inset: 0; background: var(--cream); z-index: 85; clip-path: circle(var(--iris) at 640px 560px); animation: iris .6s cubic-bezier(.5, 0, .3, 1) 10.1s both; }
   @keyframes iris { from { --iris: 0px; } to { --iris: 960px; } }
   @property --iris { syntax: "<length>"; inherits: false; initial-value: 0px; }
-  .end h2 { position: absolute; left: 330px; top: 176px; margin: 0; font-size: 250px; line-height: .9; font-weight: 900; letter-spacing: -.055em; animation: name .5s var(--boing) 10.47s both; transform-origin: 40% 100%; }
+  .end .name { position: absolute; left: 326px; top: 190px; width: 628px; height: 213.23px; animation: name .5s var(--boing) 10.47s both; transform-origin: 40% 100%; }
   @keyframes name { from { transform: scale(1, 0); } }
-  .dot { position: absolute; left: 860px; top: 322px; width: 82px; height: 82px; border-radius: 50%; background: var(--tomato); transform-origin: 50% 100%; animation: dot 1s linear 10.95s both; }
+  .dot { position: absolute; left: 882.3px; top: 329.7px; width: 71.7px; height: 71.7px; border-radius: 50%; background: var(--tomato); transform-origin: 50% 100%; animation: dot 1s linear 10.95s both; }
   @keyframes dot { 0% { transform: translateY(-460px); animation-timing-function: cubic-bezier(.5, 0, 1, .6); } 34% { transform: translateY(0) scale(1, 1); } 42% { transform: scale(1.35, .6); animation-timing-function: ease-out; } 60% { transform: translateY(-74px) scale(.92, 1.1); animation-timing-function: ease-in; } 78% { transform: scale(1.16, .82); } 90% { transform: scale(.96, 1.05); } 100% { transform: scale(1); } }
-  .dot i { position: absolute; left: 14px; top: 20px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #fff; animation: wink .85s linear 12.85s both; }
-  .dot i + i { left: 42px; animation: wide .15s ease-out 12.85s both; }
+  .dot i { position: absolute; left: 11px; top: 17px; width: 24px; height: 24px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #fff; animation: wink .85s linear 12.85s both; }
+  .dot i + i { left: 37px; animation: wide .15s ease-out 12.85s both; }
   @keyframes wide { from { scale: 1 0; } to { scale: 1 1; } } @keyframes wink { 0% { scale: 1 0; } 17%, 76% { scale: 1 1; } 86%, 92% { scale: 1 .1; } 100% { scale: 1 1; } }
-  .dot i::after { content: ""; position: absolute; left: 6px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+  .dot i::after { content: ""; position: absolute; left: 5px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
   .end p { position: absolute; left: 0; right: 0; top: 446px; margin: 0; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: -.01em; animation: rise .4s var(--out) 12.09s both; }
   @keyframes rise { from { opacity: 0; translate: 0 24px; } }
   .end small { position: absolute; left: 0; right: 0; bottom: 118px; text-align: center; font-size: 21px; font-weight: 600; color: var(--soft); animation: rise .4s var(--out) 12.66s both; }
@@ -96,7 +96,7 @@
       <span class="tag">ESP32</span></div>
     </div>
     <div class="note" style="--at: .7s"><b>Same page, <i>any screen</i></b><p>the smallest get theirs compiled ahead</p></div>
-    <div class="end"><h2>Ruin</h2><div class="dot"><i></i><i></i></div><p>UI for games, apps and gadgets.</p><small>Every frame of this film is a page drawn by Ruin.</small></div>
+    <div class="end"><svg class="name" viewBox="0 0 928.41 315.23"><path d="M0 312.5V21.48H125.39Q157.81 21.48 182.13 33.3Q206.45 45.12 220.02 67.29Q233.59 89.45 233.59 120.31Q233.59 151.56 219.73 173.05Q205.86 194.53 180.86 205.47Q155.86 216.41 122.66 216.41H47.66V155.08H106.64Q120.7 155.08 130.66 151.56Q140.62 148.05 145.9 140.43Q151.17 132.81 151.17 120.31Q151.17 107.81 145.9 100Q140.62 92.19 130.66 88.48Q120.7 84.77 106.64 84.77H78.91V312.5ZM157.42 312.5 86.33 178.91H170.31L243.36 312.5ZM322.53 315.23Q299.48 315.23 282.3 304.69Q265.11 294.14 255.73 275.59Q246.36 257.03 246.36 233.2V94.14H324.88V216.8Q324.88 233.01 333.08 242.29Q341.28 251.56 356.12 251.56Q365.89 251.56 372.92 247.36Q379.95 243.16 383.86 235.35Q387.77 227.54 387.77 216.8V94.14H466.28V312.5H392.65L391.09 256.64H393.43Q386.01 281.45 369.31 298.34Q352.61 315.23 322.53 315.23ZM484.12 312.5V94.14H562.64V312.5ZM523.19 71.88Q507.17 71.88 495.84 61.32Q484.52 50.76 484.52 35.98Q484.52 20.9 495.84 10.45Q507.17 0 523.19 0Q539.15 0 550.5 10.43Q561.86 20.86 561.86 35.97Q561.86 50.78 550.5 61.33Q539.15 71.88 523.19 71.88ZM659 189.84V312.5H580.48V94.14H654.12L655.68 150H653.34Q660.76 125.2 677.46 108.3Q694.16 91.41 724.23 91.41Q747.48 91.41 764.57 101.95Q781.66 112.5 791.03 131.05Q800.41 149.61 800.41 173.44V312.5H721.89V189.84Q721.89 173.63 713.69 164.36Q705.48 155.08 690.64 155.08Q681.07 155.08 673.94 159.28Q666.81 163.48 662.91 171.19Q659 178.91 659 189.84Z" fill="#141414"/></svg><div class="dot"><i></i><i></i></div><p>UI for games, apps and gadgets.</p><small>Every frame of this film is a page drawn by Ruin.</small></div>
     <div class="say" style="--at: .5s; --for: 2.3s"><span>And the same page goes almost anywhere:</span></div>
     <div class="say" style="--at: 3.1s; --for: 3.1s"><span>to desktops, browsers, phones, game engines…</span></div>
     <div class="say" style="--at: 6.7s; --for: 2.1s"><span>even a Game Boy Advance.</span></div>
