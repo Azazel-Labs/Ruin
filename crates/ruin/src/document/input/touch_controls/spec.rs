@@ -1,7 +1,11 @@
 //! What an element's `touch-control` attribute and those beside it say it does, and what's wrong with them.
 
 use crate::document::{Document, NodeId, PadAxis, PadButton};
-use crate::dom::diag::{Diagnostic, suggest};
+use crate::dom::tree::Element;
+use crate::dom::{
+    Atom,
+    diag::{Diagnostic, suggest},
+};
 
 /// The attribute that makes an element a control.
 pub(crate) const ATTRIBUTE: &str = "touch-control";
@@ -27,6 +31,15 @@ const BUTTONS: [(&str, PadButton); 17] = [
     ("dpad-down", PadButton::Down),
     ("dpad-left", PadButton::Left),
     ("dpad-right", PadButton::Right),
+];
+/// The attributes with something to get wrong ([`Document::check_touch_controls`]).
+const CHECKED: [&str; 6] = [
+    ATTRIBUTE,
+    "touch-origin",
+    "touch-axis",
+    "touch-ways",
+    "touch-dead-zone",
+    "touch-curve",
 ];
 /// What isn't a gamepad's button.
 const OTHERS: [&str; 6] = ["left-stick", "right-stick", "dpad", "look", "gestures", "button"];
@@ -153,13 +166,17 @@ impl Document {
 
     /// Reports what's wrong with the touch controls in `root`'s subtree, as the page is read.
     pub(crate) fn check_touch_controls(&mut self, root: NodeId) {
-        // Nothing to look for on a page that never names them.
-        if self.atoms.get(ATTRIBUTE).is_none() {
+        // Nothing to look for on a page that never names them: their names are looked up once, not on each element.
+        let names: Vec<Atom> = CHECKED.iter().filter_map(|name| self.atoms.get(name)).collect();
+        if names.is_empty() {
             return;
         }
         let mut found = Vec::new();
         for n in self.tree.descendants(root) {
-            self.touch_problems(n, &mut found);
+            let has = |e: &Element| e.attrs.iter().any(|a| names.contains(&a.name));
+            if self.tree.element(n).is_some_and(has) {
+                self.touch_problems(n, &mut found);
+            }
         }
         self.parse_diagnostics.extend(found);
     }
