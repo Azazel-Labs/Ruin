@@ -676,6 +676,48 @@ jobs:
           name: voyages-vita
           path: examples/vita/out/voyages.vpk
 
+  # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml). The
+  # compiler for the console's chip can crash on code that's fine, so a failed build is only a warning here.
+  psp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/psp
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/psp
+            examples/psp/game
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Get cargo-psp
+        working-directory: .
+        run: |
+          cargo xtask sdks install cargo-psp --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: |
+          cargo fmt --check
+          rustfmt --check --edition 2024 game/src/main.rs
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the console
+        id: build
+        continue-on-error: true
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.build.outcome == 'failure'
+        run: echo "::warning::The PSP example didn't build for the console, which may be its compiler's fault (examples/psp/game/Cargo.toml)"
+      - uses: actions/upload-artifact@v7
+        if: steps.build.outcome == 'success'
+        with:
+          name: market-psp
+          path: examples/psp/out/EBOOT.PBP
+
   # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
   # its C header, and the Rust half for the watch's chip.
   pebble:
@@ -1057,7 +1099,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web, playdate,
-      gba, n3ds, vita, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
+      gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

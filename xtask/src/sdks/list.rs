@@ -172,6 +172,8 @@ const fn platform(
     }
 }
 
+const PPSSPP: &str = if cfg!(windows) { "PPSSPPWindows64" } else { "PPSSPPSDL" };
+
 pub(crate) const PLATFORMS: &[Platform] = &[
     platform(
         "web",
@@ -247,6 +249,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["rust-for-vita", "vitasdk", "cargo-vita"]],
         &["vita3k"],
     ),
+    platform("psp", "Sony PSP", &[&["rust-for-psp", "cargo-psp"]], &["ppsspp"]),
     platform(
         "esp32",
         "ESP32-C3",
@@ -347,6 +350,14 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "rust-for-vita",
         title: "The Rust that the PS Vita's sample builds with",
         version: Version::In("examples/vita/game/rust-toolchain.toml", "\nchannel = \""),
+        how: How::Rust(RustPart::Toolchain),
+        disk: 1000,
+        ..TOOL
+    },
+    Tool {
+        name: "rust-for-psp",
+        title: "The Rust that the PSP's standard library is written against",
+        version: Version::In("examples/psp/game/rust-toolchain.toml", "\nchannel = \""),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
         ..TOOL
@@ -901,6 +912,94 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 100,
         found_by: FoundBy::Program("VITA3K"),
         newest: Newest::LeadsTo("https://github.com/Vita3K/Vita3K-builds/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "cargo-psp",
+        title: "cargo-psp, which packs a program for the PSP",
+        // The same release as the library in examples/psp/game/Cargo.toml.
+        version: Version::Is("1.1.2"),
+        how: How::Archive {
+            from: "https://github.com/AndrewAltimit/rust-psp/releases/download/v{v}/rust-psp-tools-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    1_916_058,
+                    "windows-x86_64.zip",
+                    "64fb3bf8e783d85773d28b064c2aa39f540d7810f415c3e2a494c6420564f84d",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    2_224_368,
+                    "macos-aarch64.tar.gz",
+                    "f658fc89613fc140dd16f17a9e2c596e7bdd3c397f31a63934daebc72f381694",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    2_305_901,
+                    "macos-x86_64.tar.gz",
+                    "f2b82dc8cc21e8ed1f30a1afb68902dc3290ff1551fa35a90271051a024b0e1d",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    2_723_451,
+                    "linux-x86_64.tar.gz",
+                    "eca5fe5f7c0a26e6d23c6a55296ab5aaaed20a27fe661aa36bcdfbdbaa0fd805",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    2_641_844,
+                    "linux-aarch64.tar.gz",
+                    "ce870316f466d4b1a8cb39999ba3f83d8a8c891f880e6a797829742c9a199ef7",
+                ),
+            ],
+            program: "cargo-psp",
+        },
+        disk: 10,
+        found_by: FoundBy::Path,
+        newest: Newest::LeadsTo("https://github.com/AndrewAltimit/rust-psp/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "ppsspp",
+        title: "PPSSPP, the PSP emulator",
+        version: Version::Is("2.0.2"),
+        how: How::Archive {
+            from: "https://github.com/hrydgard/ppsspp/releases/download/v{v}/PPSSPP-v{v}-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    20_742_586,
+                    "Windows-x64.zip",
+                    "2daea2ef643667d199978168d4a45d15dea50a37d0136a6f5283a68855250b0c",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    61_331_557,
+                    "anylinux-x86_64.AppImage",
+                    "39c8fbfa9f36794d92f674213e02c5c5ba3a3accab1cb72c6c7c1eb4f2887298",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    61_043_070,
+                    "anylinux-aarch64.AppImage",
+                    "c16bf0c39663395a30b84847a1e0dd001c0ca4241f436afb96fcd2828ab47202",
+                ),
+            ],
+            program: PPSSPP,
+        },
+        by_hand: &[(MAC, "Get it from https://www.ppsspp.org/download")],
+        disk: 80,
+        found_by: FoundBy::Program("PPSSPP"),
+        newest: Newest::LeadsTo("https://github.com/hrydgard/ppsspp/releases/latest"),
         ..TOOL
     },
     Tool {
