@@ -96,6 +96,13 @@ impl Boxes {
         &self.changed
     }
 
+    /// Adds box `n` to those laid out differently, while they're kept.
+    pub(crate) fn note_change(&mut self, n: NodeId) {
+        if self.track {
+            self.changed.push(n);
+        }
+    }
+
     /// Size a detached formatting root without consuming the principal tree's relayout queue.
     pub(crate) fn compute_detached<M: Measure>(&mut self, root: NodeId, width: AvailableSpace, measure: M) {
         let mut view = View { boxes: self, measure };
@@ -232,6 +239,9 @@ pub(crate) trait Measure {
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);
 
+    /// Whether floats narrow the lines of what was laid out since this was last asked elsewhere than they did.
+    fn rebanded(&mut self) -> bool;
+
     /// The first and last baselines of leaf `kind`'s text laid out `width` wide, from its content box's top; `None`
     /// for a leaf with no lines.
     fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[crate::text::Band]>) -> Option<(f32, f32)>;
@@ -330,6 +340,7 @@ where
             let kind = self.boxes.nodes[index(n)].kind;
             if inputs.run_mode == RunMode::PerformLayout && self.measure.floats(kind).is_none() {
                 self.measure.clear_bands(kind);
+                self.note_bands(n);
             }
             return crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
                 tree.inline_layout(n, inputs, &mut Vec::new(), None)
@@ -447,6 +458,7 @@ where
                 self.boxes.record(index(n), inputs, &output);
                 if inputs.run_mode == RunMode::PerformLayout {
                     self.boxes.nodes[index(n)].stretch_from = from;
+                    self.note_bands(n);
                 }
                 output
             }

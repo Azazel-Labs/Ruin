@@ -280,3 +280,38 @@ fn boxes_in_lines_in_each_other_take_time_by_how_many_they_are() {
         );
     }
 }
+
+
+/// The lines beside a float move as what's in the float gets longer or shorter, in a block of its own beside it too,
+/// which stays where it is and as big.
+#[test]
+fn lines_beside_a_float_move_as_its_text_changes() {
+    for float in [
+        r#"<div class="fl" id="x">last</div>"#,
+        r#"<div class="fl"><p>para</p><div id="x">last</div></div>"#,
+        r#"<div class="fl" style="display:flex"><p>para</p><div id="x">last</div></div>"#,
+        r#"<div class="fl" style="display:grid"><p>para <em style="position:relative;top:4px">em</em></p><div id="x">last</div></div>"#,
+        r#"<div class="fr" id="x">last</div>"#,
+    ] {
+        for beside in [
+            "before",
+            "<div>before</div>",
+            r#"<div style="border:1px solid;margin:3px">before</div>"#,
+            r#"<div>before <b style="display:inline-block;width:9px;height:9px;background:red"></b> on</div>"#,
+            r#"<div style="text-align:right">before<div>a block</div> after</div>"#,
+            r#"<div style="text-align:center">before<br>and after<br>and further down</div>"#,
+        ] {
+            stays(
+                ".fl { float: left } .fr { float: right }",
+                &format!("{float}{beside}"),
+                &[
+                    ("x", "12345"),
+                    ("x", "two words"),
+                    ("x", ".wide"),
+                    ("x", "a longer text than those"),
+                    ("x", "I"),
+                ],
+            );
+        }
+    }
+}

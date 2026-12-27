@@ -127,6 +127,7 @@ impl<M: Measure> View<'_, M> {
             } = &mut objects;
             let mut positioned = positioned.drain(..).peekable();
             self.measure.places(kind, boxes, width, bands, places);
+            self.note_bands(n);
             let (left, top) = (padding.left + border.left, padding.top + border.top);
             for (i, (b, &(size, margin))) in boxes.iter().zip(laid.iter()).enumerate() {
                 let Some(&k) = self.boxes.kids_of(n).get(i) else {
@@ -220,6 +221,14 @@ impl<M: Measure> View<'_, M> {
         }
         self.boxes.objects = objects;
         output
+    }
+
+    /// Keeps leaf `n` among the boxes laid out differently if the floats beside its lines are elsewhere than they were:
+    /// its box may be where it was, and as big.
+    pub(super) fn note_bands(&mut self, n: NodeId) {
+        if self.measure.rebanded() {
+            self.boxes.note_change(n);
+        }
     }
 
     /// Has leaf `n` and the boxes holding it laid out again when they next are, rather than answered from the layouts

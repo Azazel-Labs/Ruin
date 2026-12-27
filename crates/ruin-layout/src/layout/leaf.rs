@@ -413,6 +413,15 @@ impl Leaf {
         }
     }
 
+    /// Takes where floats narrow its lines (see [`Leaf::bands`]), and says whether that's elsewhere than before.
+    pub(crate) fn set_bands(&mut self, bands: &[Band]) -> bool {
+        if self.bands.as_deref().unwrap_or_default() == bands {
+            return false;
+        }
+        self.bands = (!bands.is_empty()).then(|| bands.into());
+        true
+    }
+
     /// Takes the sizes of the inline boxes in its text, in the text's order, dropping what was measured if they
     /// changed.
     pub(crate) fn set_boxes(&mut self, boxes: &[crate::text::InlineBox]) {
