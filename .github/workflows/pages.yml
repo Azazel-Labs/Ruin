@@ -5,8 +5,8 @@ name: Pages
 # the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
 # index.html) beside the browser's own drawing of the same markup, the web standards report at conform/,
 # the film about how Ruin works at film/ (one file that needs no other), the performance history at history/ (a static
-# page that reads the bench-data branch as it loads), and llms.txt, the index a coding agent reads, with `ruin spec` as
-# spec.json.
+# page that reads the bench-data branch as it loads), the press kit at press/ (the logo and credit lines, with a zip of
+# it all), and llms.txt, the index a coding agent reads, with `ruin spec` as spec.json.
 
 on:
   push:
@@ -95,6 +95,8 @@ jobs:
           EOF
       - name: Add the performance history page
         run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
+      - name: Add the press kit
+        run: python3 scripts/press.py site/press
       # What a coding agent using Ruin reads: the index, and the supported subset it links to.
       - name: Add llms.txt and what Ruin supports
         run: |

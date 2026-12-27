@@ -509,7 +509,10 @@ it.
 
 ## License
 
-[MIT-0](LICENSE): use it for anything, no attribution required. The built-in Inter font is under the SIL Open
+[MIT-0](LICENSE): use it for anything, no attribution required. If you'd like to mention Ruin in your game's credits
+anyway, the [press kit](https://azazel-labs.github.io/Ruin/press/) has the logo and lines to paste.
+
+The built-in Inter font is under the SIL Open
 Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.txt)), as is STIX Two Math, which
 formulas are set in ([`crates/ruin/fonts/STIXTwoMath-OFL.txt`](crates/ruin/fonts/STIXTwoMath-OFL.txt)). The
 layout test pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
