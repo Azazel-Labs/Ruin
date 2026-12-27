@@ -40,10 +40,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: bench
-          key: compare
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       - name: Build both

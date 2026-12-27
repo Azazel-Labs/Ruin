@@ -37,7 +37,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       # For gamepads in a window on Linux.
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - name: Build the last release's command and this one's
@@ -141,7 +140,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install && rustup target add aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
       - name: Install what Bevy and macroquad build against
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libinput-dev libseat-dev libudev-dev libwayland-dev libxkbcommon-dev
       - name: Build the last release's samples with it
@@ -166,7 +164,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       # And what the README says a build on Linux needs.
       - name: Install Xvfb
         if: runner.os == 'Linux'
@@ -196,7 +193,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
       # For gamepads in a window on Linux.
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev
       # The version Cargo.lock has: the tool and the crate must match. The last release's may be another.
@@ -236,9 +232,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: bench
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libudev-dev
       - name: Build the bench with the last release, by this commit's scenes, and with this commit

@@ -214,6 +214,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ruin/bench
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # No GPU on the runners: lavapipe (Linux) and WARP (Windows) stand in, so every library's frames include
       # their upload and the completed-frame suite has a CPU adapter for egui's and Dear ImGui's renderers.
       # A self-hosted runner brings its own: lavapipe for the software suite, and the libraries RmlUi builds against.
@@ -498,6 +499,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ruin/bench
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install lavapipe and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers ffmpeg
       - name: Record every scene's first frames in Ruin, untimed

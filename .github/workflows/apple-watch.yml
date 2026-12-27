@@ -27,7 +27,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add aarch64-apple-watchos aarch64-apple-watchos-sim
-      - uses: Swatinem/rust-cache@v2
       - name: Take the newest Xcode 26
         run: |
           xcode="$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)"

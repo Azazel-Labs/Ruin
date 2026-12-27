@@ -86,7 +86,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       # The runners have no GPU: lavapipe (Linux) and WARP (Windows, built in) rasterize in software, so the
       # GPU renderer's comparison against the CPU reference runs too. The window checks run under Xvfb, where
       # winit loads the X11 keyboard library; the window reads gamepads with libudev.
@@ -202,7 +201,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - run: cargo build -p ruin --features cli,inspector --locked
       - name: Open windows
         shell: bash
@@ -235,7 +233,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - name: Install Xvfb
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb xauth libxkbcommon-x11-0
@@ -273,9 +270,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup component add rust-src llvm-tools
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/playdate
       - name: Install what the simulator needs, and a screen for it
         run: |
           sudo apt-get update
@@ -324,7 +318,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
-      - uses: Swatinem/rust-cache@v2
       # winit loads the X11 libraries as it opens a window.
       - name: Install the 32-bit linker and libraries, and Xvfb
         run: |
@@ -383,7 +376,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
-      - uses: Swatinem/rust-cache@v2
       - name: Install musl's C compiler
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Test Ruin without a GPU
@@ -422,7 +414,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
-      - uses: Swatinem/rust-cache@v2
       # The runner has Xcode and Android's NDK. API 26 is Android 8.
       - name: Use the platform's C compiler and linker
         run: |
@@ -464,9 +455,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/installer
       - name: Install the screen and input libraries, and what runs the machine
         run: |
           sudo apt-get update
@@ -499,9 +487,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/terminal
       - name: Install the terminals, and what uses them
         run: |
           sudo apt-get update
@@ -548,6 +533,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/gba
+          save-if: false
       - id: mgba
         uses: actions/cache@v5
         with:
@@ -586,9 +572,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup component add llvm-tools && rustup target add riscv32imc-unknown-none-elf
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/esp32
       - run: cargo fmt --all --check
       - run: cargo clippy --lib --test run --locked -- -D warnings
       - run: cargo test --locked
@@ -644,9 +627,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup component add llvm-tools && rustup target add riscv32imc-unknown-none-elf
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/epaper
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
       - run: cargo test --locked
@@ -706,9 +686,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup component add llvm-tools
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/papers3
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
       - run: cargo test --locked
@@ -766,6 +743,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/pebble
+          save-if: false
       # Kept between runs, so Pebble's servers aren't asked for it every night.
       - uses: actions/cache@v5
         with:
@@ -806,7 +784,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - name: Get the tests
         run: |
           git init --quiet "$RUNNER_TEMP/wpt"
@@ -856,11 +833,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            examples/ios
-            .
       - run: python3 -u examples/ios/check.py
       - uses: actions/upload-artifact@v7
         if: always()
@@ -884,11 +856,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add x86_64-linux-android armv7-linux-androideabi
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            .
-            examples/wear
       - run: cargo xtask android examples/wear --abi armeabi-v7a
       - run: cargo xtask android examples/wear --abi x86_64
       - name: Run its page's tests
@@ -935,11 +902,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add x86_64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            .
-            examples/car
       - name: Test the game and its page
         working-directory: examples/car
         run: |
@@ -992,9 +954,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/godot
       - name: Install lavapipe and Xvfb
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
       - name: Download Godot
@@ -1056,9 +1015,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add aarch64-linux-android wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: examples/${{ matrix.sample }}
       - name: Install what they build against, and lavapipe
         run: |
           sudo apt-get update

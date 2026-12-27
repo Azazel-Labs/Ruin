@@ -52,10 +52,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: bench
-          key: profile
       - name: Install lavapipe and perf
         run: |
           sudo apt-get update
