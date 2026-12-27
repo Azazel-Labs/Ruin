@@ -2325,7 +2325,7 @@ canvas (the root's or body's) changes at once. Instances can name up to
 **What can animate.** `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
 `border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`, `border-radius`, `offset-distance`,
-`offset-rotate`, `clip-path` and `-ruin-curve`; an svg shape's `stroke-dashoffset`, `cx`, `cy`, `r`, `rx`, `ry`, `x` and
+`offset-rotate`, `clip-path` and `-ruin-bend`; an svg shape's `stroke-dashoffset`, `cx`, `cy`, `r`, `rx`, `ry`, `x` and
 `y`; `-webkit-text-stroke-width` and the `nav-*` properties, which switch halfway; and custom properties.
 Gradient/image interpolation remains planned as described above.
 Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
