@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use ruin_css::grapheme;
+use ruin_css::grapheme::{self, Bounds};
 
 use crate::text::{Line, Paragraph};
 
@@ -38,8 +38,18 @@ impl Letter {
 pub(crate) fn letters(p: &Paragraph, line: &Line, text: &str) -> Vec<Letter> {
     let glyphs = &p.glyphs[line.glyphs.clone()];
     let mut out: Vec<Letter> = Vec::with_capacity(glyphs.len());
+    // A line starts with a whole character. All of its characters are found at once, not each from its glyph.
+    let (from, to) = glyphs.iter().fold((line.range.start, line.range.end), |(a, b), g| {
+        (a.min(g.cluster as usize), b.max(g.cluster as usize))
+    });
+    let from = if from == line.range.start && text.is_char_boundary(from) {
+        from
+    } else {
+        grapheme::floor(text, from)
+    };
+    let bounds = Bounds::new(text, from, to);
     for g in glyphs {
-        let start = grapheme::floor(text, g.cluster as usize);
+        let start = bounds.floor(g.cluster as usize);
         let (left, right) = (g.x, g.x + g.advance);
         match out.last_mut() {
             Some(l) if l.range.start == start => (l.left, l.right) = (l.left.min(left), l.right.max(right)),
@@ -67,7 +77,7 @@ pub(crate) fn letters(p: &Paragraph, line: &Line, text: &str) -> Vec<Letter> {
             starts.get(starts.partition_point(|&s| s <= start)).copied()
         };
         let end = next.unwrap_or(line.range.end).clamp(start, text.len());
-        let own = grapheme::next(text, start);
+        let own = bounds.next(start);
         // What isn't drawn at all, such as the line break that ends a line, has no share of the glyph before it.
         shared |= own < end && text[own..end].chars().any(drawn);
         out[i].range.end = end.max(own);
@@ -98,17 +108,17 @@ pub(crate) fn letters(p: &Paragraph, line: &Line, text: &str) -> Vec<Letter> {
             })
             .unwrap_or(line.rtl);
     }
-    if shared { share(out, text) } else { out }
+    if shared { share(out, text, &bounds) } else { out }
 }
 
 /// `letters` with each of several characters parted into them.
-fn share(letters: Vec<Letter>, text: &str) -> Vec<Letter> {
+fn share(letters: Vec<Letter>, text: &str, bounds: &Bounds) -> Vec<Letter> {
     let mut out = Vec::with_capacity(letters.len() + 1);
     for l in letters {
         let mut parts: Vec<Range<usize>> = Vec::new();
         let mut at = l.range.start;
         while at < l.range.end {
-            let next = grapheme::next(text, at).min(l.range.end);
+            let next = bounds.next(at).min(l.range.end);
             match parts.last_mut() {
                 Some(p) if !text[at..next].chars().any(drawn) => p.end = next,
                 _ => parts.push(at..next),

@@ -670,3 +670,26 @@ fn carets_move_by_whole_characters() {
         }
     }
 }
+
+/// A field's characters are found in one pass over its text, whatever they are.
+#[test]
+fn long_text_is_edited_in_time_that_grows_with_it() {
+    for text in ["🇦".repeat(40_000), format!("e{}", "\u{301}".repeat(10_000))] {
+        let mut doc = Document::from_html("long.html", "<input id='f'>");
+        doc.update(viewport());
+        let f = id(&doc, "f");
+        let began = std::time::Instant::now();
+        doc.set_value(f, &text);
+        doc.focus(User::FIRST, Some(f), FocusFrom::Keyboard);
+        doc.update(viewport());
+        for key in [Key::Left, Key::WordLeft, Key::WordRight, Key::Backspace] {
+            doc.key_down(User::FIRST, key, false);
+            doc.insert_text(User::FIRST, "x");
+            doc.update(viewport());
+        }
+        doc.select(User::FIRST, 0, text.len());
+        doc.update(viewport());
+        let took = began.elapsed();
+        assert!(took.as_secs() < 20, "{took:?}");
+    }
+}

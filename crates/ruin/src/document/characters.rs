@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use ruin_css::grapheme::{self, next, prev};
+use ruin_css::grapheme::{self, prev};
 
 /// Where Backspace at byte `at` of `s` deletes from, as browsers do: a whole emoji, however many code points it's
 /// made of, but of a letter with marks on it the last mark alone, so that a mistyped accent or vowel sign doesn't
@@ -36,24 +36,17 @@ fn wordy(c: &str) -> bool {
 
 /// Back from byte `at` of `s` while characters are part of words, or aren't.
 fn back_over(s: &str, mut at: usize, word: bool) -> usize {
-    while at > 0 {
-        let to = prev(s, at);
-        if wordy(&s[to..at]) != word {
-            break;
-        }
-        at = to;
+    // One pass: `prev` for each would look back over all flags in a row each time.
+    for c in grapheme::all(&s[..at]).rev().take_while(|c| wordy(c) == word) {
+        at -= c.len();
     }
     at
 }
 
 /// On from byte `at` of `s` while characters are part of words, or aren't.
 fn on_over(s: &str, mut at: usize, word: bool) -> usize {
-    while at < s.len() {
-        let to = next(s, at);
-        if wordy(&s[at..to]) != word {
-            break;
-        }
-        at = to;
+    for c in grapheme::all(&s[at..]).take_while(|c| wordy(c) == word) {
+        at += c.len();
     }
     at
 }

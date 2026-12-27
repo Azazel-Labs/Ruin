@@ -55,6 +55,41 @@ pub fn floor(s: &str, at: usize) -> usize {
     if is_boundary(s, at) { at } else { prev(s, at) }
 }
 
+/// Where the characters of part of a text start and end, found in one pass: asking [`floor`] or [`next`] at each of
+/// many places looks back over the text each time, for a flag to the first of all flags in a row.
+#[derive(Debug)]
+pub struct Bounds {
+    /// Each character's start, in order, and the last one's end.
+    at: Vec<usize>,
+}
+
+impl Bounds {
+    /// Of the characters of `s` from the one at byte `start`, the start of a character, to the one at byte `end`.
+    pub fn new(s: &str, start: usize, end: usize) -> Self {
+        let mut at = Vec::with_capacity(end.saturating_sub(start) + 2);
+        at.push(start);
+        let mut to = start;
+        for c in all(&s[start..]) {
+            to += c.len();
+            at.push(to);
+            if to > end {
+                break;
+            }
+        }
+        Bounds { at }
+    }
+
+    /// The start of the character byte `at` is in.
+    pub fn floor(&self, at: usize) -> usize {
+        self.at[self.at.partition_point(|&b| b <= at).saturating_sub(1)]
+    }
+
+    /// The end of the character byte `at` is in, or the end of the last.
+    pub fn next(&self, at: usize) -> usize {
+        self.at[self.at.partition_point(|&b| b <= at).min(self.at.len() - 1)]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,6 +118,16 @@ mod tests {
             }
         }
         assert_eq!((prev("ab", 0), next("ab", 2), floor("ab", 9)), (0, 2, 2));
+        let s = "x🇫🇷🇯🇵🇫e\u{301}\u{323}👍🏽 नि\r\ny";
+        for start in (0..=s.len()).filter(|&at| is_boundary(s, at)) {
+            for end in start..=s.len() {
+                let b = Bounds::new(s, start, end);
+                for at in (start..=end).filter(|&at| s.is_char_boundary(at)) {
+                    let both = (floor(s, at), next(s, at));
+                    assert_eq!((b.floor(at), b.next(at)), both, "{at} in {start}..{end}");
+                }
+            }
+        }
         // Two flags side by side are two.
         assert_eq!(all("🇫🇷🇯🇵").collect::<Vec<_>>(), ["🇫🇷", "🇯🇵"]);
     }
