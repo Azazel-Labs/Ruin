@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => E se nessuno dice sì, può pre
 Map => Mappa
 Skills => Abilità
 Enter => Invio
+the focus => il focus
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => per <i style="font-style: normal; color: var(--tomato)">tasti</i> e <i style="font-style: normal; color: var(--tomato)">gamepad</i>
 Items => Oggetti
 Back to the game => Torna al gioco

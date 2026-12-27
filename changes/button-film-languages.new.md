@@ -1,0 +1,1 @@
+[The film about Ruin](https://azazel-labs.github.io/Ruin/film/) speaks 16 more languages in its subtitles and labels, from Arabic to Vietnamese. It starts in your browser's, and the player has a menu to change it. The voice is still English.

@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => Dan kalau tak ada yang bilang y
 Map => Peta
 Skills => Keahlian
 Enter => Enter
+the focus => fokus
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => untuk <i style="font-style: normal; color: var(--tomato)">papan ketik</i> dan <i style="font-style: normal; color: var(--tomato)">gamepad</i>
 Items => Barang
 Back to the game => Kembali ke game

@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => Và nếu không ai nói có, t
 Map => Bản đồ
 Skills => Kỹ năng
 Enter => Enter
+the focus => tiêu điểm
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => cho <i style="font-style: normal; color: var(--tomato)">phím</i> và <i style="font-style: normal; color: var(--tomato)">tay cầm</i>
 Items => Vật phẩm
 Back to the game => Trở lại trò chơi

@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => Et si personne ne dit oui, le j
 Map => Carte
 Skills => Talents
 Enter => Entrée
+the focus => le focus
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => pour les <i style="font-style: normal; color: var(--tomato)">touches</i> et les <i style="font-style: normal; color: var(--tomato)">manettes</i>
 Items => Objets
 Back to the game => Retour au jeu

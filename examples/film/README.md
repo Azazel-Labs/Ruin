@@ -74,6 +74,18 @@ colors. `face.png` is an emoji as Ruin paints it at 160 pixels, from `emoji.ttf`
 under the SIL Open Font License in [`emoji-LICENSE.txt`](emoji-LICENSE.txt). The `world-*.webp` pictures are of [the Cold Berth sample](../unreal/ColdBerth) in
 Unreal Engine; Manny and the rifle in them are Epic Games', under the [Unreal Engine EULA](https://www.unrealengine.com/eula). The dragon, the two people and the two places are from [the visual novel](../novel).
 
+## Other languages
+
+The film can be watched with its subtitles, its labels and the player's own words in 16 other languages; the voice stays English.
+[`words`](words) has a file for each, such as [`words/fr.txt`](words/fr.txt), with what each scene says on the left and its
+translation on the right. Code stays as it is, and so does the button's own *Play*. [`words/words.css`](words/words.css) is added
+to a scene in another language: its font, and what makes longer words fit. The player swaps the words as it opens a scene
+([`player/src/words.rs`](player/src/words.rs)), so the pages here are only the English ones. When a line changes, its
+translations need the new English on their left: a test says which are missing.
+
+The fonts there hold only the letters these words use. They're parts of [Inter](https://github.com/rsms/inter) and
+[Noto Sans](https://github.com/notofonts), under the SIL Open Font License in [`words/OFL.txt`](words/OFL.txt).
+
 ## Narration
 
 The narrator is Frederick Surrey, a voice made with [ElevenLabs](https://elevenlabs.io). [`voice`](voice) has an MP3 for

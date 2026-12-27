@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => Kimse evet demezse oyun alabili
 Map => Harita
 Skills => Beceriler
 Enter => Enter
+the focus => odak
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">tuşlar</i> ve <i style="font-style: normal; color: var(--tomato)">oyun kolları</i> için
 Items => Eşyalar
 Back to the game => Oyuna dön

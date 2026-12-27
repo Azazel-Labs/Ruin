@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => और अगर कोई ह�
 Map => नक़्शा
 Skills => हुनर
 Enter => Enter
+the focus => फ़ोकस
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">कुंजियों</i> और <i style="font-style: normal; color: var(--tomato)">गेमपैड</i> के लिए
 Items => चीज़ें
 Back to the game => खेल में वापस

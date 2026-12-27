@@ -328,7 +328,7 @@ Quit => 終了
 Load => ロード
 Shop => ショップ
 Sound => サウンド
-&nbsp;again => &nbsp；再開
+&nbsp;again => &nbsp;再開
 Exit => 退出
 It fits! => 入った！
 The memory => 記憶
@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => 誰も「はい」と言わな�
 Map => 地図
 Skills => スキル
 Enter => Enter
+the focus => フォーカス
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">キー</i>と<i style="font-style: normal; color: var(--tomato)">ゲームパッド</i>のために
 Items => アイテム
 Back to the game => ゲームに戻る

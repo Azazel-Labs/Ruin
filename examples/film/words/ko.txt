@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => 아무도 ‘네’라고 하�
 Map => 지도
 Skills => 기술
 Enter => Enter
+the focus => 포커스
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">키</i>와 <i style="font-style: normal; color: var(--tomato)">게임패드</i>를 위해
 Items => 아이템
 Back to the game => 게임으로 돌아가기

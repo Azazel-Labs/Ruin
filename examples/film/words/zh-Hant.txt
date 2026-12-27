@@ -328,7 +328,7 @@ Quit => 離開
 Load => 讀取
 Shop => 商店
 Sound => 聲音
-&nbsp;again => &nbsp；繼續
+&nbsp;again => &nbsp;繼續
 Exit => 離場
 It fits! => 放得下！
 The memory => 記憶
@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => 要是沒有誰說「是」，�
 Map => 地圖
 Skills => 技能
 Enter => Enter
+the focus => 焦點
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => 給<i style="font-style: normal; color: var(--tomato)">按鍵</i>和<i style="font-style: normal; color: var(--tomato)">手把</i>
 Items => 物品
 Back to the game => 回到遊戲

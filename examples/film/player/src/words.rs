@@ -59,8 +59,8 @@ pub fn css(part: &str, lang: usize) -> String {
     for section in css.split("/* == ").skip(1) {
         let (what, rules) = section.split_once(" == */").expect("each part says what it's for");
         let ours = match what.split_once(' ') {
-            None => what == code || what == "scenes" && part != "player",
-            Some((l, p)) => (l == "*" || l == code) && p == part,
+            None => what.split(',').any(|l| l == code) || what == "scenes" && part != "player",
+            Some((l, p)) => (l == "*" || l.split(',').any(|l| l == code)) && p == part,
         };
         if ours {
             out += rules;

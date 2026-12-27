@@ -328,7 +328,7 @@ Quit => ⁧خروج⁩
 Load => ⁧تحميل⁩
 Shop => ⁧المتجر⁩
 Sound => ⁧الصوت⁩
-&nbsp;again => ⁧&nbsp;ثانية⁩
+&nbsp;again => &nbsp;⁧ثانية⁩
 Exit => ⁧وداعًا⁩
 It fits! => ⁧تتسع!⁩
 The memory => ⁧الذاكرة⁩
@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => ⁧وإن لم يقل أحد ن
 Map => ⁧خريطة⁩
 Skills => ⁧المهارات⁩
 Enter => Enter
+the focus => ⁧التركيز⁩
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => ⁧لأجل <i style="font-style: normal; color: var(--tomato)">المفاتيح</i> و<i style="font-style: normal; color: var(--tomato)">أيدي التحكم</i>⁩
 Items => ⁧الأغراض⁩
 Back to the game => ⁧العودة إلى اللعبة⁩

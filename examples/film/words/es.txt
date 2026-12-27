@@ -1018,6 +1018,7 @@ And if nobody says yes, the game can have it. => Y si nadie dice que sí, se lo 
 Map => Mapa
 Skills => Talentos
 Enter => Enter
+the focus => el foco
 for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => para <i style="font-style: normal; color: var(--tomato)">teclas</i> y <i style="font-style: normal; color: var(--tomato)">controles</i>
 Items => Objetos
 Back to the game => Volver al juego
