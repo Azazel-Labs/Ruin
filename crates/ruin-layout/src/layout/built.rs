@@ -595,6 +595,10 @@ impl Built {
         if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() {
             return false;
         }
+        // Its line may sit on another baseline of a box in a line with a height of its own, which its size doesn't tell.
+        if boxes.height_hides_lines(node) && boxes.in_line(node) {
+            return false;
+        }
         // Text within what its records answer, as they did for the text before, answers them alike: they're
         // left as they are, rather than asked again one by one.
         if let Some(e) = boxes.envelope(node) {

@@ -127,7 +127,10 @@ impl<M: Measure> View<'_, M> {
             } = &mut objects;
             let mut positioned = positioned.drain(..).peekable();
             self.measure.places(kind, boxes, width, bands, places);
-            self.note_bands(n);
+            // Its text may sit elsewhere beside boxes that are where they were, on another baseline of theirs.
+            if self.measure.rebanded() || !boxes.is_empty() {
+                self.boxes.note_change(n);
+            }
             let (left, top) = (padding.left + border.left, padding.top + border.top);
             for (i, (b, &(size, margin))) in boxes.iter().zip(laid.iter()).enumerate() {
                 let Some(&k) = self.boxes.kids_of(n).get(i) else {

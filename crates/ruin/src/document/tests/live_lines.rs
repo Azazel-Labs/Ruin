@@ -281,7 +281,6 @@ fn boxes_in_lines_in_each_other_take_time_by_how_many_they_are() {
     }
 }
 
-
 /// The lines beside a float move as what's in the float gets longer or shorter, in a block of its own beside it too,
 /// which stays where it is and as big.
 #[test]
@@ -313,5 +312,42 @@ fn lines_beside_a_float_move_as_its_text_changes() {
                 ],
             );
         }
+    }
+}
+
+/// A box in a line that's as tall as its style says sits on its last line of text, so new text that wraps moves it,
+/// though the box is as big as it was.
+#[test]
+fn a_box_with_a_height_moves_in_its_line_as_its_text_wraps() {
+    for size in ["height:60px", "min-height:60px", "height:60px;display:inline-flex"] {
+        let html = format!(
+            "<p>before <b id=b style='display:inline-block;width:60px;background:#fc8;{size}'>in</b> after</p><p>below</p>"
+        );
+        let mut doc = Document::from_html("height.html", &html);
+        doc.update(viewport());
+        let b = doc.element_by_id("b").unwrap();
+        for text in ["two words", "in", "three words now", "two words"] {
+            doc.set_text(b, text);
+            doc.update(viewport());
+            let live = doc.current().unwrap().clone();
+            assert_eq!(live.display_list, doc.frame(viewport()).display_list, "{size}, {text}");
+        }
+    }
+}
+
+/// Text beside such a box, some boxes further out: every box stays where it was, and the text sits on another baseline.
+#[test]
+fn text_moves_beside_a_box_whose_last_line_does() {
+    let html = "<div style='display:flex;height:60px'><div>one <b style='display:inline-block;height:100%;width:60px'>
+        <span style='display:flex'><span>two <i style='display:inline-block;height:100%'>three <u id=u>in</u></i> on</span>
+        </span></b> end</div></div>";
+    let mut doc = Document::from_html("beside.html", html);
+    doc.update(viewport());
+    let u = doc.element_by_id("u").unwrap();
+    for text in ["two words", "in", "two words"] {
+        doc.set_text(u, text);
+        doc.update(viewport());
+        let live = doc.current().unwrap().clone();
+        assert_eq!(live.display_list, doc.frame(viewport()).display_list, "{text}");
     }
 }
