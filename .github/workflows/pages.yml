@@ -65,6 +65,12 @@ jobs:
           node examples/film/player/check.mjs site/film/index.html --cpu
           node examples/film/player/check.mjs site/film/index.html --cpu --phone
           node examples/film/player/check.mjs site/film/index.html --cpu --tall
+      # The film as a video, to share where the player can't run: film/the-secret-life-of-a-button.mp4. It's 50 MB, so it's
+      # kept in a reference of its own, one commit that a new video replaces, which a clone doesn't download.
+      - name: Add the film's video
+        run: |
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/film
+          git show FETCH_HEAD:the-secret-life-of-a-button.mp4 > site/film/the-secret-life-of-a-button.mp4
       # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
       - name: Get the web standards' tests
         run: |
