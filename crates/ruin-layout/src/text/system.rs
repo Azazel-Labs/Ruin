@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use crate::text::FaceInfo;
 
@@ -70,6 +70,25 @@ impl Fonts {
     }
 }
 
+/// The font file at `path`, whole. Everyone who has it open shares one copy, as a program has a text engine for each of
+/// its pages and overlays, and a font is megabytes. The last to let go of it frees it.
+pub(crate) fn read(path: &Path) -> Option<Arc<Vec<u8>>> {
+    static OPEN: Mutex<Vec<(PathBuf, Weak<Vec<u8>>)>> = Mutex::new(Vec::new());
+    // Reading holds the lock, so two that want a file at once read it once.
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.retain(|(_, file)| file.strong_count() > 0);
+    if let Some(file) = open
+        .iter()
+        .find(|(p, _)| p == path)
+        .and_then(|(_, file)| file.upgrade())
+    {
+        return Some(file);
+    }
+    let file = Arc::new(std::fs::read(path).ok()?);
+    open.push((path.to_owned(), Arc::downgrade(&file)));
+    Some(file)
+}
+
 /// Where this platform keeps fonts, the system's and the user's.
 fn font_dirs() -> Vec<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -110,12 +129,17 @@ fn font_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Adds the font files under `dir` to `files`.
+/// Adds the font files under `dir` to `files`. A link is followed to its file: Android has Roboto under three names,
+/// which would be read and kept as three fonts.
 fn collect(dir: &Path, depth: usize, files: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
-        let path = entry.path();
+        let mut path = entry.path();
         let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_symlink() {
+            let Ok(file) = path.canonicalize() else { continue };
+            path = file;
+        }
         if kind.is_dir() || (kind.is_symlink() && path.is_dir()) {
             if depth < MOST_DEPTH {
                 collect(&path, depth + 1, files);
@@ -356,6 +380,40 @@ mod tests {
         assert!(describe(&mut &[0u8, 1, 0, 0, 0, 200][..]).is_empty());
         // A table directory that runs past the end.
         assert!(describe(&mut &crate::text::INTER[..40]).is_empty());
+    }
+
+    #[test]
+    fn a_font_file_in_use_is_read_once() {
+        let path = std::env::temp_dir().join(format!("ruin-font-once-{}.ttf", std::process::id()));
+        std::fs::write(&path, "as it was").unwrap();
+        let first = read(&path).unwrap();
+        assert!(Arc::ptr_eq(&first, &read(&path).unwrap()));
+        // Nobody has it open any more, so it's read afresh.
+        drop(first);
+        std::fs::write(&path, "as it is").unwrap();
+        assert_eq!(*read(&path).unwrap(), b"as it is");
+        std::fs::remove_file(&path).unwrap();
+        assert!(read(&path).is_none());
+    }
+
+    /// Android's DroidSans.ttf and DroidSans-Bold.ttf are links to its Roboto.
+    #[cfg(unix)]
+    #[test]
+    fn a_font_file_with_several_names_is_one_font() {
+        let dir = std::env::temp_dir().join(format!("ruin-font-links-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        std::fs::write(dir.join("real/Inter.ttf"), crate::text::INTER).unwrap();
+        for link in ["Old.ttf", "Old-Bold.ttf"] {
+            std::os::unix::fs::symlink("real/Inter.ttf", dir.join(link)).unwrap();
+        }
+        // A link to nothing, and a folder under a second name.
+        std::os::unix::fs::symlink("gone.ttf", dir.join("Gone.ttf")).unwrap();
+        std::os::unix::fs::symlink("real", dir.join("again")).unwrap();
+        // The system may keep its temporary files behind a link too.
+        let fonts = Fonts::scan(&[dir.canonicalize().unwrap()]);
+        let (_, names, _) = &describe(&mut &crate::text::INTER[..])[0];
+        assert_eq!(fonts.faces(&names[0]).len(), 1, "{:?}", fonts.faces(&names[0]));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

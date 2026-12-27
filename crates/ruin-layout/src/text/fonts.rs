@@ -403,8 +403,7 @@ impl TextEngine {
             let data = match files.iter().find(|(p, _)| *p == face.path) {
                 Some((_, data)) => data.clone(),
                 None => {
-                    let Ok(bytes) = std::fs::read(&face.path) else { continue };
-                    let data = Arc::new(bytes);
+                    let Some(data) = system::read(&face.path) else { continue };
                     files.push((&face.path, data.clone()));
                     data
                 }
