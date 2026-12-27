@@ -51,7 +51,7 @@ impl Shaders {
         }
         let whole = self.whole.get_or_init(|| {
             self.wgsl.store(true, Ordering::Relaxed);
-            let paint = matches!(self.shader, Shader::Paint { .. });
+            let paint = matches!(self.shader, Shader::Paint(_));
             if paint && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
                 eprintln!(
                     "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \

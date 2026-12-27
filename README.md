@@ -98,7 +98,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 |---|---|
 | 🖥️ **Computers** | Windows, macOS and Linux, and [Linux with no desktop at all](examples/installer/README.md), for kiosks and installers |
 | 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, [HarmonyOS](examples/harmony/README.md), with all but the clipboard so far, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
-| 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
+| 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
@@ -394,7 +394,7 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **HarmonyOS:** an app of the system's own kind, with no Android in it: the page takes touch, the phone's keyboard, its
   font and emoji and its dark mode. It runs in an emulator of OpenHarmony, the open-source system under HarmonyOS, and
   hasn't run on a Huawei phone yet ([example](examples/harmony/README.md)).
-- **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
+- **The web:** the same renderer as WebAssembly, on WebGPU or WebGL 2, or the CPU without them
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
 [`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and

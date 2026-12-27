@@ -34,8 +34,10 @@ mod modules;
 mod parsed;
 mod pictures;
 mod pipelines;
+mod records;
 mod release;
 mod retained;
+mod scissor;
 mod view3d;
 pub use pictures::wanted_limits;
 pub use view3d::{samples3d_supported, wanted_features};
@@ -51,6 +53,7 @@ use crate::text::GlyphSource;
 
 use fx::FX_GLOBALS_SIZE;
 use pipelines::Pipelines;
+use scissor::{keep_to, meet};
 use std::sync::Arc;
 use uploads::{GpuBuffer, Uploads};
 
@@ -246,6 +249,8 @@ pub struct Renderer {
     format: wgpu::TextureFormat,
     /// The core's buffers, by [`Buffer`].
     buffers: [GpuBuffer; 9],
+    /// The records of four of them, in textures instead, where shaders read no storage buffers.
+    records: Option<records::Records>,
     /// The device, kept to grow the effects' buffer when only the time changes.
     device: wgpu::Device,
     /// What the device draws with, kept as asking for it makes a few strings.
@@ -455,14 +460,20 @@ impl Renderer {
             core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
         }
         core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
-        let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
+        const STORAGE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
+        let records = records::Records::where_needed(device, &core);
+        let buffer = |b, label, usage| match &records {
+            // Nothing is in it.
+            Some(_) if records::RECORDS.contains(&b) => GpuBuffer::new(device, label, usage - STORAGE, 4),
+            _ => GpuBuffer::new(device, label, usage, core.capacity(b)),
+        };
         let buffers = [
             buffer(Buffer::Instances, "ruin instances", wgpu::BufferUsages::VERTEX),
             buffer(Buffer::Colors, "ruin colors", wgpu::BufferUsages::VERTEX),
-            buffer(Buffer::Colds, "ruin cold records", wgpu::BufferUsages::STORAGE),
-            buffer(Buffer::Clips, "ruin clips", wgpu::BufferUsages::STORAGE),
-            buffer(Buffer::Stops, "ruin stops", wgpu::BufferUsages::STORAGE),
-            buffer(Buffer::Xforms, "ruin transforms", wgpu::BufferUsages::STORAGE),
+            buffer(Buffer::Colds, "ruin cold records", STORAGE),
+            buffer(Buffer::Clips, "ruin clips", STORAGE),
+            buffer(Buffer::Stops, "ruin stops", STORAGE),
+            buffer(Buffer::Xforms, "ruin transforms", STORAGE),
             buffer(Buffer::Globals, "ruin globals", wgpu::BufferUsages::UNIFORM),
             buffer(Buffer::Effects, "ruin effects", wgpu::BufferUsages::VERTEX),
             buffer(
@@ -486,6 +497,7 @@ impl Renderer {
             core,
             format,
             buffers,
+            records,
             device: device.clone(),
             fx_bind: None,
             uploads: Uploads::new(device),
@@ -680,7 +692,13 @@ impl Renderer {
             );
         }
         rebind |= self.sync_image_atlas(device, queue);
+        if let Some(records) = &mut self.records {
+            rebind |= records.fit(device, &self.core, &mut self.retired);
+        }
         for (b, gpu) in Buffer::ALL.into_iter().zip(&mut self.buffers) {
+            if self.records.is_some() && records::RECORDS.contains(&b) {
+                continue;
+            }
             // The instances' and colors' buffers are bound per draw, not in the bind group.
             rebind |= gpu.fit(device, self.core.capacity(b), &mut self.retired)
                 && !matches!(b, Buffer::Instances | Buffer::Colors | Buffer::Effects);
@@ -697,7 +715,10 @@ impl Renderer {
 
     /// Stages the core's buffer writes, which fit the buffers as they are.
     fn flush(&mut self) {
-        self.uploads.write_all(&self.core);
+        if let Some(records) = &mut self.records {
+            records.write(&self.core, &mut self.uploads);
+        }
+        self.uploads.write_all(&self.core, self.records.is_some());
         self.core.clear_writes();
     }
 
@@ -817,7 +838,10 @@ impl Renderer {
 
     /// The group 0 binding of the paint buffers, the atlas and `images`, the image atlas.
     fn paint_bind(&self, device: &wgpu::Device, images: &wgpu::TextureView) -> wgpu::BindGroup {
-        let buffer = |b: Buffer| self.buffers[b as usize].buffer.as_entire_binding();
+        let buffer = |b: Buffer| match &self.records {
+            Some(records) => wgpu::BindingResource::TextureView(records.view(b)),
+            None => self.buffers[b as usize].buffer.as_entire_binding(),
+        };
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ruin paint"),
             layout: &self.shared.layout0,
@@ -1432,7 +1456,7 @@ impl Renderer {
             encoder.push_debug_group("kept frame to target");
             let span =
                 (self.timer.as_ref()).and_then(|tm| tm.begin_span(encoder, GpuPass::KeptCopy, "kept frame to target"));
-            encoder.copy_texture_to_texture(r.texture.as_image_copy(), target.texture().as_image_copy(), root_size);
+            r.show(&self.device, encoder, target, self.format);
             if let Some(tm) = &self.timer {
                 tm.end_span(encoder, span);
             }
@@ -1462,22 +1486,4 @@ fn clear_color(blend: Blend, c: [f64; 4]) -> wgpu::Color {
         Blend::Linear => blend.ink(c.map(|v| v as f32)).map(f64::from),
     };
     wgpu::Color { r, g, b, a }
-}
-
-/// Where scissor rectangles `a` and `b` (x, y, width, height) meet, if they do.
-fn meet(a: (u32, u32, u32, u32), b: (u32, u32, u32, u32)) -> Option<(u32, u32, u32, u32)> {
-    let (x0, y0) = (a.0.max(b.0), a.1.max(b.1));
-    let (x1, y1) = ((a.0 + a.2).min(b.0 + b.2), (a.1 + a.3).min(b.1 + b.3));
-    (x1 > x0 && y1 > y0).then(|| (x0, y0, x1 - x0, y1 - y0))
-}
-
-/// `scissor` kept inside the root target when it's for the root (`target` 0): the root's frame is the list's
-/// bounds when no view was set, and they can run past a target smaller than the page. `None` when nothing is left.
-fn keep_to(scissor: [u32; 4], target: usize, root: wgpu::Extent3d) -> Option<[u32; 4]> {
-    let [x, y, mut w, mut h] = scissor;
-    if target == 0 {
-        w = w.min(root.width.saturating_sub(x));
-        h = h.min(root.height.saturating_sub(y));
-    }
-    (w > 0 && h > 0).then_some([x, y, w, h])
 }

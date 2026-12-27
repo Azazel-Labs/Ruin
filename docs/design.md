@@ -267,8 +267,9 @@ The web playground uses the dedicated-UI-thread arrangement, with a browser work
 calls `transferControlToOffscreen` on its canvases and hands them to a dedicated module worker
 (`ruin_host.js`). The worker loads `ruin-web`, owns the `Document`, gets WebGPU from its own `navigator.gpu`
 and creates the surface from the `OffscreenCanvas`; style, layout, paint, upload and submission all run there,
-in the worker's own `requestAnimationFrame` loop (a timer where a browser has none). Without WebGPU, the CPU
-renderer's pixels go into the other offscreen canvas's 2D context, also in the worker. The page's thread keeps
+in the worker's own `requestAnimationFrame` loop (a timer where a browser has none). Without WebGPU, WebGL 2 draws
+into the same canvas ([below](#webgl-2)), and without that the CPU renderer's pixels go into the other offscreen
+canvas's 2D context, also in the worker. The page's thread keeps
 what only it can do: the DOM events, the hidden `<input>` an input method composes in, gamepad polling (workers
 have no `navigator.getGamepads`), the clipboard, the cursor and scrolling the pane. It sends Ruin
 `ruin_web::protocol::Message`s: the page, the pane's size and scale, input, settings, and `Edit`s from
@@ -298,6 +299,33 @@ process, and once that process has ended Chrome makes another for WebGL only, so
 never shows; and Safari, before a fix of November 2026, gave a worker whose GPU process ended no WebGPU again. The page
 swaps the new canvas in, with the keyboard's focus, at the first frame drawn into it.
 
+##### WebGL 2
+
+It's the same renderer (`ruin::gpu`) over wgpu's WebGL backend, in a WebAssembly file of its own (`ruin_webgl`, the
+feature `webgl`), which only browsers without WebGPU download. What differs:
+
+- **Records.** WebGL 2's shaders read no storage buffers, so the clips, stops, transforms and cold records are in
+  `Rgba32Uint` textures there, the same bytes, 16 to a texel (`gpu/records.rs`). The shaders' accessors are the only
+  part that changes, by substitution, so WebGPU's shaders stay as they are. This follows the device's limits, not the
+  platform: a phone whose driver has too few storage buffers for its vertex shaders draws the same way.
+- **The kept frame.** A WebGL canvas can't be copied into, so the kept frame is drawn over it.
+- **Compiling.** wgpu asks whether each program linked as soon as it's started, and that waits for the compiler. `ahead_gl.rs`
+  answers for the browser until `KHR_parallel_shader_compile` says they're done, so the CPU draws meanwhile as it does
+  with WebGPU. A browser without that extension waits.
+- **Falling behind.** WebGPU holds a page back when its GPU is behind, and WebGL may not: past three unfinished frames
+  Ruin waits.
+
+The host script chooses. `navigator.gpu` may be there and give no canvas a context, so it tries one, and asks for an
+adapter while Ruin downloads. It takes WebGL 2 where the browser says it isn't slow and names a graphics card. A
+renderer done in software loses to Ruin's own drawing on the CPU. One through Direct3D 11, as on Windows, compiles with
+Microsoft's old compiler, which took 71 seconds for the least of the paint shader's programs and nearly six minutes for
+the largest.
+
+A page in a 3D scene (`WorldPipelines`) isn't drawn with WebGL 2: wgpu can't write a shader that looks up the scene's
+depth there.
+
+##### In the page
+
 Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, `transferControlToOffscreen` or module
 workers), the same host script runs in the page, and `?main-thread` forces that for comparison. Both modes give
 the same messages to the same `ruin_web::Session`, so only the transport differs. Answers from a worker arrive
@@ -315,7 +343,7 @@ the next frame, and the CPU path would composite a page-tall image each frame. T
 pane's size and stays put; the page sends `Scroll` with the pane's offset, which `InspectorInput::set_page_offset`
 and the highlight use, and pointer positions on the page are moved to the overlay's for routing. With WebGPU the
 overlay is a second surface on the same device, drawn by a sibling renderer (the page's pipelines) cleared to
-transparent; on the CPU it's a CPU renderer of its own whose straight-alpha pixels the host puts in the overlay's
+transparent; on the CPU, and with WebGL 2, whose context draws into its own canvas alone, it's a CPU renderer of its own whose straight-alpha pixels the host puts in the overlay's
 2D canvas. The drawing's JSON says the overlay's size, whether it changed, and code sites the panel asked to open,
 which the page shows in its editor or a Rust tab, as a browser opens no editor. Reloading the markup keeps it open,
 re-observes the new document and picks the element at the same place in the tree when it has the same tag. The
@@ -2724,8 +2752,8 @@ and the C API don't expose the tree yet.
 - `ruin playground`: a local page with an editor beside Ruin's drawing, for trying the subset by hand (its completions and hovers come from `ruin spec`, so it offers only what Ruin
   supports), with the browser's drawing of the same markup beside it to compare. The same page
   is published on GitHub Pages, drawing with `ruin-web` (built for `wasm32-unknown-unknown` with wasm-bindgen:
-  one page kept between frames, drawn by the GPU renderer with WebGPU, or on the CPU where the browser has
-  none; there `cpu::Renderer` keeps the last frame, its glyph and path masks and its layers, and draws again
+  one page kept between frames, drawn by the GPU renderer with WebGPU or [WebGL 2](#webgl-2), or on the CPU where
+  the browser has neither; there `cpu::Renderer` keeps the last frame, its glyph and path masks and its layers, and draws again
   only where the commands an update changed were or now are), along with the conformance report. It runs in a
   dedicated worker that owns the canvas where the browser allows (see [Threads](#threads)).
 

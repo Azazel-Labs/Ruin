@@ -1,7 +1,8 @@
 //! The playground's renderer for the web, built with wasm-bindgen for `wasm32-unknown-unknown`. It keeps one
 //! page between frames and brings it up to date with what changed, as a game or an app keeps its UI: a frame of
 //! a playing animation moves the clock, and only what that repaints is uploaded and drawn. Ruin's GPU renderer
-//! draws it into the page's canvas with WebGPU where the browser has it; elsewhere it's drawn on the CPU.
+//! draws it into the page's canvas with WebGPU where the browser has it; elsewhere it's drawn on the CPU, or with
+//! WebGL 2 by a build with the feature `webgl`, which the page loads instead where a graphics card is behind that.
 //!
 //! The page takes the browser's input as a game or an app would hand it its own: pointer events (mouse, touch,
 //! pen, with pressure and tilt), the wheel and trackpad pinches, keys as the browser names them, text and
@@ -26,8 +27,10 @@ use ruin::{
 #[allow(dead_code)]
 mod samples;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(feature = "webgl")))]
 mod ahead;
+#[cfg(all(target_arch = "wasm32", feature = "webgl"))]
+mod ahead_gl;
 mod files;
 pub mod inspector;
 pub mod protocol;

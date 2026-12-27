@@ -13,7 +13,8 @@
 // whose GPU process ended shows nothing more, however well Ruin draws into it, so --crash also fails when the page
 // still has the canvas it had. Run it on a machine with a GPU, without --software, after changing how Ruin restarts.
 //
-// Options: --site DIR, --software (WebGPU on SwiftShader, for a machine with no GPU), --crash (then ends the
+// Options: --site DIR, --webgl (checks what a browser without WebGPU gets: WebGL 2, from ruin_webgl.js),
+// --software (WebGPU, or WebGL 2, on SwiftShader, for a machine with no GPU), --crash (then ends the
 // browser's GPU process under the first sample, which must draw again by itself), --out target/web-draws (where the
 // screenshots go), --secs 180 (how long a sample may take to draw: software compiles shaders slowly). Needs Chrome
 // (CHROME names it, if it's not in the usual place), and to build, wasm-bindgen at the version pages.yml uses.
@@ -35,6 +36,7 @@ const secs = Number(option("--secs", "180"));
 const exported = option("--site", null);
 const site = path.resolve(exported ?? path.join(out, "site"));
 const software = args.includes("--software");
+const webgl = args.includes("--webgl");
 const crash = args.includes("--crash");
 const named = args.filter((a) => !a.startsWith("--"));
 // An immediate-mode page, a page of markup, one with a canvas of the host's own, and one with an animation to fetch.
@@ -54,8 +56,14 @@ fs.mkdirSync(out, { recursive: true });
 if (!exported) {
   run("cargo", ["build", "--release", "--locked", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
   run("cargo", ["run", "--locked", "-p", "ruin", "--features", "cli,inspector", "--", "playground", "--export", site]);
-  run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
+  const wrap = (name) => run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", name, "--out-dir", site,
     path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
+  wrap("ruin_web");
+  if (webgl) {
+    run("cargo", ["build", "--release", "--locked", "-p", "ruin-web", "--features", "webgl",
+      "--target", "wasm32-unknown-unknown"]);
+    wrap("ruin_webgl");
+  }
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
@@ -295,8 +303,8 @@ async function drawn(page, name, renderers, after = "") {
       continue;
     }
     // Ruin draws only what changes: this frame is drawn once more, to be read.
-    if (software) setTimeout(() => page.evaluate(`ruin.send({ type: "redraw" }); void 0`).catch(() => {}), 200);
-    const data = software
+    if (software && !webgl) setTimeout(() => page.evaluate(`ruin.send({ type: "redraw" }); void 0`).catch(() => {}), 200);
+    const data = software && !webgl
       ? page.workers.length && await page.evaluate(`(${readCanvas})(${JSON.stringify(BEHIND)})`, page.workers.at(-1))
         .catch((e) => (e.message.includes("the worker ended") ? null : Promise.reject(e)))
       : (await page.call("Page.captureScreenshot", { format: "png", clip: now.clip })).data;
@@ -332,18 +340,20 @@ try {
     const page = await devtools(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
     await page.call("Runtime.enable");
     await page.call("Page.enable");
-    if (software) {
+    if (software && !webgl) {
       await page.call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     }
-    await page.call("Page.navigate", { url: `${origin}/#${name}` });
-    let why = await drawn(page, name, ["WebGPU"]).catch((e) => e.message);
+    // Asked for, as a browser this new has WebGPU, and where it draws with WebGL in software Ruin's CPU would.
+    await page.call("Page.navigate", { url: `${origin}/${webgl ? "?renderer=webgl2" : ""}#${name}` });
+    const wanted = webgl ? "WebGL 2" : "WebGPU";
+    let why = await drawn(page, name, [wanted]).catch((e) => e.message);
     if (!why && page.errors.length) why = `it logged errors:\n    ${page.errors.join("\n    ")}`;
     if (why) failures.push(`${name}: ${why}`);
     if (!why && crash && i === 0) {
       await whole.call("Browser.crashGpuProcess").catch(() => {});
       await sleep(3000);
       // On a new device, or on the CPU where the browser gives no other.
-      const lost = await drawn(page, name, ["WebGPU", "WebAssembly"], "-after-a-crash").catch((e) => e.message);
+      const lost = await drawn(page, name, [wanted, "WebAssembly"], "-after-a-crash").catch((e) => e.message);
       if (lost) failures.push(`${name}, once the browser's GPU process ended: ${lost}`);
     }
     await whole.call("Target.closeTarget", { targetId }).catch(() => {});

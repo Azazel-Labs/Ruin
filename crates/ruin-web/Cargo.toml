@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 default = ["samples"]
 # The pages the playground offers, and the Rust that some come with. Without them it's Ruin as an app's web build has it.
 samples = ["dep:katex-rs"]
+# Draws with WebGL 2, for a browser that has no WebGPU: a build of its own, which the page loads only there.
+webgl = ["ruin/webgl"]
 
 [dependencies]
 ruin = { workspace = true, features = ["wgpu", "math", "im", "widgets", "reflector"] }

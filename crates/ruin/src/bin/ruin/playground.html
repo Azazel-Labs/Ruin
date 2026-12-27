@@ -624,7 +624,10 @@ function workerCanDraw() {
 }
 
 const DRAWING = "The page as Ruin draws it";
-// The canvases Ruin draws into: one for WebGPU, one for the CPU's pixels (a canvas has one kind of context).
+// What Ruin draws with, when the address asks for it (?renderer=webgpu, webgl2 or cpu): else the best there is here.
+const FORCED = [new URLSearchParams(location.search).get("renderer")].find((r) => ["webgpu", "webgl2", "cpu"].includes(r));
+
+// The canvases Ruin draws into: one for the GPU, one for the CPU's pixels (a canvas has one kind of context).
 function newCanvases() {
   [gpuCanvas, cpuCanvas] = [document.createElement("canvas"), document.createElement("canvas")];
   for (const c of [gpuCanvas, cpuCanvas]) {
@@ -758,8 +761,8 @@ function startWorker() {
   const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
   const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
   const canvases = { gpu, cpu, overlay, overlayPixels };
-  const { wasm, code } = kept, noGpu = gpuLosses >= LOSSES;
-  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu },
+  const { wasm, code } = kept, draws = kept.draws ?? FORCED, noGpu = gpuLosses >= LOSSES;
+  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, draws, noGpu },
     Object.values(canvases));
   ruin = {
     mode: "worker",
@@ -781,8 +784,8 @@ function startWorker() {
 }
 
 // Keeps what a worker downloaded, and its own script.
-async function keep({ wasm, code }) {
-  Object.assign(kept, { wasm, code });
+async function keep({ wasm, code, draws }) {
+  Object.assign(kept, { wasm, code, draws });
   try {
     const response = await fetch("ruin_host.js");
     if (response.ok) kept.host = new Blob([await response.text()], { type: "text/javascript" });
@@ -807,7 +810,7 @@ async function startInPage() {
   greet();
   try {
     const { Host } = await import("./ruin_host.js");
-    host = new Host(fromRuin);
+    host = new Host(fromRuin, { draws: FORCED });
     for (const message of queue.splice(0)) host.receive(message);
     await host.start(gpuCanvas, cpuCanvas, overlayGpu, overlayCpu);
   } catch (e) {
@@ -917,8 +920,8 @@ function drew(frames) {
   });
   const r = frames.at(-1).r;
   // Once the GPU has the page, what the CPU drew last stays until the GPU's first frame is there.
-  if (r.renderer === "webgpu" && !gpuShows) return;
-  const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
+  if (r.renderer !== "wasm" && !gpuShows) return;
+  const canvas = r.renderer !== "wasm" ? gpuCanvas : cpuCanvas;
   fit(canvas, r, request());
   if (canvas.parentNode !== view) showCanvas(canvas);
   // The page past the canvas, for the pane to scroll over: none when it's within a pixel, as `fit` has it.
@@ -1011,6 +1014,7 @@ function drewInspector(frames, r) {
     perfShown = !!shown?.perf;
     perfButton.setAttribute("aria-pressed", String(perfShown));
   }
+  // With WebGL 2 the CPU draws it, over what the GPU drew.
   const canvas = r.renderer === "webgpu" ? overlayGpu : overlayCpu;
   if (!shown) {
     if (inspectorLayer.firstChild) inspectorLayer.replaceChildren();
@@ -1706,7 +1710,8 @@ function show(r, label, took, interval = 0, last = true) {
   const event = (r.animations || []).at(-1);
   if (event) animationStatus = `animation${event.kind} ${event.target} (${event.name}, ${event.elapsed.toFixed(2)} s)`;
   // Which renderer drew, and in the browser, on which thread: Ruin's own worker, or the page's.
-  const renderer = (r.renderer === "wasm" ? "WebAssembly (CPU)" : r.renderer === "webgpu" ? "WebGPU" : r.renderer.toUpperCase()) +
+  const names = { wasm: "WebAssembly (CPU)", webgpu: "WebGPU", webgl2: "WebGL 2" };
+  const renderer = (names[r.renderer] ?? r.renderer.toUpperCase()) +
     (ruin ? ` · ${ruin.mode}` : "");
   filters.layout.add(r.layout_ms);
   filters.draw.add(r.draw_ms);

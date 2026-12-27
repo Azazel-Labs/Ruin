@@ -31,6 +31,10 @@ math = ["ruin-layout/math", "ruin-paint/math"]
 threads = ["ruin-layout/threads", "ruin-paint/threads"]
 # The GPU renderer, on wgpu: `ruin::gpu`.
 wgpu = ["dep:wgpu", "ruin-precompiled?/wgpu"]
+# The renderer draws in browsers with WebGL 2 too, for those without WebGPU. It brings wgpu's own OpenGL side, which a
+# WebGPU page doesn't need, so make a second build with it, and have the page load the one its browser can use. It does
+# nothing outside a browser: OpenGL is there without it.
+webgl = ["wgpu", "wgpu?/webgl"]
 # The same renderer on wgpu 30, for an app whose engine makes its devices with it, as Bevy 0.20 does. `ruin::gpu` takes
 # one version's devices: with `wgpu` on too, by this crate or another, it's the newer one's.
 wgpu-30 = ["dep:wgpu-30", "ruin-precompiled?/wgpu-30"]

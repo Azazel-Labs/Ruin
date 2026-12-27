@@ -12,7 +12,7 @@ use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 use crate::gpu::fx::{fx_layout, fx_pipeline};
 use crate::gpu::modules::Shaders;
 use crate::gpu::parsed::Shader;
-use crate::gpu::pictures;
+use crate::gpu::{pictures, records};
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
 /// compiled once and shared by a renderer's siblings ([`crate::gpu::Renderer::sibling`]), since compiling the paint
@@ -170,15 +170,19 @@ impl Pipelines {
 
     /// The layouts, with no pipelines yet.
     fn uncompiled(device: &wgpu::Device, blend: Blend) -> Pipelines {
-        let storage = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
+        let in_textures = records::needed(device);
+        let storage = |binding| match in_textures {
+            true => records::layout(binding),
+            false => wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
             },
-            count: None,
         };
         let texture_as = |binding, view_dimension| wgpu::BindGroupLayoutEntry {
             binding,
@@ -269,9 +273,7 @@ impl Pipelines {
             bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1), Some(&self.pictures.layout)],
             immediate_size: 0,
         });
-        let shader = Shader::Paint {
-            bindless: self.pictures.many,
-        };
+        let shader = Shader::Paint(self.pictures.reads());
         Paint {
             #[cfg(not(target_arch = "wasm32"))]
             threads: on_threads(device),

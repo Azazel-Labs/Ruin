@@ -186,6 +186,8 @@ impl WorldPipelines {
     /// The pipelines that draw what `renderer` and its siblings prepare into scenes of `format`, which holds linear light: a
     /// float format, or an sRGB one. This compiles shaders, which takes a driver seconds the first time it sees them: make them
     /// as the game loads, or on another thread.
+    ///
+    /// Not with wgpu's OpenGL backend, WebGL 2 among it: wgpu can't write a shader that looks the scene's depth up there.
     pub fn new(renderer: &Renderer, format: wgpu::TextureFormat) -> WorldPipelines {
         profiling::scope!("ruin create world pipelines");
         assert!(
@@ -240,9 +242,7 @@ impl WorldPipelines {
             ],
             immediate_size: 0,
         });
-        let shader = Shader::World {
-            bindless: shared.pictures.many,
-        };
+        let shader = Shader::World(shared.pictures.reads());
         let maker = Arc::new(Maker {
             device: device.clone(),
             shaders: Shaders::new(device, shader, Blend::Linear, &Arc::default()),

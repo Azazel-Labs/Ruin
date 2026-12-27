@@ -1,9 +1,10 @@
 name: Pages
 
 # Publishes the playground on GitHub Pages: the samples to edit, drawn by Ruin in the browser (ruin-web built
-# for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
-# the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
-# index.html) beside the browser's own drawing of the same markup, the web standards report at conform/,
+# for wasm32-unknown-unknown and wrapped by wasm-bindgen, once for WebGPU and the CPU and once for WebGL 2, of which a
+# visitor downloads one: one page kept between frames, drawn with the best the browser has, in a worker that owns the
+# canvas: the export writes ruin_host.js, which runs it, beside index.html) beside the browser's own drawing of the same
+# markup, the web standards report at conform/,
 # the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
 # the illustrated notes of the bigger releases at notes/,
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
@@ -54,9 +55,16 @@ jobs:
         run: |
           cargo run --locked -p ruin --features cli,inspector -- playground --export site
           wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
+      # For browsers without WebGPU. It takes the other's place in target, so that one is wrapped before.
+      - name: Build it for WebGL 2
+        run: |
+          cargo build --release --locked -p ruin-web --features webgl --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-name ruin_webgl --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
       # A site that shows nothing isn't published (CI checks more samples).
       - name: Check that the playground draws
-        run: node scripts/web-draws.mjs --software --site site --out "$RUNNER_TEMP/web-draws" im.rs
+        run: |
+          node scripts/web-draws.mjs --software --site site --out "$RUNNER_TEMP/web-draws" im.rs
+          node scripts/web-draws.mjs --webgl --software --site site --out "$RUNNER_TEMP/web-draws-webgl" im.rs
       # Nor one whose taps, swipes, clicks or typing don't work.
       - name: Check that the playground takes input
         run: node scripts/web-input.mjs --site site

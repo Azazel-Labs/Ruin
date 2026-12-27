@@ -24,13 +24,24 @@ const MANY: &str = include_str!("../render/picture_many.wgsl");
 const IN_SRGB: &str = include_str!("../render/blend_srgb.wgsl");
 const IN_LINEAR: &str = include_str!("../render/blend_linear.wgsl");
 
-/// A shader the renderer compiles. With `bindless`, it chooses among many pictures' textures.
+/// What a shader that draws pages reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reads {
+    /// Its records from storage buffers, and the one picture bound.
+    Buffers,
+    /// The same, choosing among many pictures' textures (bindless).
+    Pictures,
+    /// Its records from textures ([`crate::gpu::records`]), and the one picture bound.
+    Textures,
+}
+
+/// A shader the renderer compiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shader {
     /// Draws pages ([`crate::render::SHADER`]).
-    Paint { bindless: bool },
+    Paint(Reads),
     /// Draws a page straight into a 3D scene ([`crate::render::WORLD_SHADER`]), which is linear light.
-    World { bindless: bool },
+    World(Reads),
     /// Draws effects ([`crate::fx::SHADER`]).
     Fx,
 }
@@ -39,10 +50,12 @@ impl Shader {
     /// What [`crate::render::shaders`] calls it.
     pub fn name(self) -> &'static str {
         match self {
-            Shader::Paint { bindless: false } => "paint",
-            Shader::Paint { bindless: true } => "paint_bindless",
-            Shader::World { bindless: false } => "world",
-            Shader::World { bindless: true } => "world_bindless",
+            Shader::Paint(Reads::Buffers) => "paint",
+            Shader::Paint(Reads::Pictures) => "paint_bindless",
+            Shader::Paint(Reads::Textures) => "paint_in_textures",
+            Shader::World(Reads::Buffers) => "world",
+            Shader::World(Reads::Pictures) => "world_bindless",
+            Shader::World(Reads::Textures) => "world_in_textures",
             Shader::Fx => "fx",
         }
     }
@@ -55,15 +68,21 @@ impl Shader {
         static PAINT_MANY_LINEAR: Parsed = Parsed::new(&[ENABLE, PAINT, PATHS, PAINT_WGPU, MANY, IN_LINEAR]);
         static WORLD_ONE: Parsed = Parsed::new(&[PAINT, PATHS, WORLD, WORLD_WGPU, ONE, IN_LINEAR]);
         static WORLD_MANY: Parsed = Parsed::new(&[ENABLE, PAINT, PATHS, WORLD, WORLD_WGPU, MANY, IN_LINEAR]);
+        static PAINT_TEXTURES: Parsed = Parsed::in_textures(&[PAINT, PATHS, PAINT_WGPU, ONE, IN_SRGB]);
+        static PAINT_TEXTURES_LINEAR: Parsed = Parsed::in_textures(&[PAINT, PATHS, PAINT_WGPU, ONE, IN_LINEAR]);
+        static WORLD_TEXTURES: Parsed = Parsed::in_textures(&[PAINT, PATHS, WORLD, WORLD_WGPU, ONE, IN_LINEAR]);
         static FX: Parsed = Parsed::new(&[crate::fx::SHADER]);
         static FX_LINEAR: Parsed = Parsed::new(&[crate::fx::SHADER_LINEAR]);
         match (self, blend) {
-            (Shader::Paint { bindless: false }, Blend::Srgb) => &PAINT_ONE,
-            (Shader::Paint { bindless: false }, Blend::Linear) => &PAINT_ONE_LINEAR,
-            (Shader::Paint { bindless: true }, Blend::Srgb) => &PAINT_MANY,
-            (Shader::Paint { bindless: true }, Blend::Linear) => &PAINT_MANY_LINEAR,
-            (Shader::World { bindless: false }, _) => &WORLD_ONE,
-            (Shader::World { bindless: true }, _) => &WORLD_MANY,
+            (Shader::Paint(Reads::Buffers), Blend::Srgb) => &PAINT_ONE,
+            (Shader::Paint(Reads::Buffers), Blend::Linear) => &PAINT_ONE_LINEAR,
+            (Shader::Paint(Reads::Pictures), Blend::Srgb) => &PAINT_MANY,
+            (Shader::Paint(Reads::Pictures), Blend::Linear) => &PAINT_MANY_LINEAR,
+            (Shader::Paint(Reads::Textures), Blend::Srgb) => &PAINT_TEXTURES,
+            (Shader::Paint(Reads::Textures), Blend::Linear) => &PAINT_TEXTURES_LINEAR,
+            (Shader::World(Reads::Buffers), _) => &WORLD_ONE,
+            (Shader::World(Reads::Pictures), _) => &WORLD_MANY,
+            (Shader::World(Reads::Textures), _) => &WORLD_TEXTURES,
             (Shader::Fx, Blend::Srgb) => &FX,
             (Shader::Fx, Blend::Linear) => &FX_LINEAR,
         }
@@ -76,6 +95,8 @@ pub(crate) struct Parsed {
     /// Whether it's been asked for.
     #[cfg(not(target_arch = "wasm32"))]
     asked: AtomicBool,
+    /// Whether it reads its records from textures, which the parts read from buffers.
+    in_textures: bool,
     /// The module, or `None` when the text doesn't parse.
     #[cfg(not(target_arch = "wasm32"))]
     module: OnceLock<Option<wgpu::naga::Module>>,
@@ -85,6 +106,7 @@ impl Parsed {
     const fn new(parts: &'static [&'static str]) -> Parsed {
         Parsed {
             parts,
+            in_textures: false,
             #[cfg(not(target_arch = "wasm32"))]
             asked: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]
@@ -92,9 +114,19 @@ impl Parsed {
         }
     }
 
+    const fn in_textures(parts: &'static [&'static str]) -> Parsed {
+        let mut parsed = Parsed::new(parts);
+        parsed.in_textures = true;
+        parsed
+    }
+
     /// Its WGSL, whole.
     pub(crate) fn wgsl(&self) -> String {
-        self.parts.concat()
+        let wgsl = self.parts.concat();
+        match self.in_textures {
+            true => crate::gpu::records::in_textures(&wgsl),
+            false => wgsl,
+        }
     }
 
     /// The shader as a module's source: the module parsed, kept from the second time on, or the text when it doesn't
@@ -130,8 +162,8 @@ mod tests {
     /// Each is the shader of its name in the list, part by part.
     #[test]
     fn the_parts_make_the_listed_shaders() {
-        let paint = [false, true].map(|bindless| Shader::Paint { bindless });
-        let world = [false, true].map(|bindless| Shader::World { bindless });
+        let paint = [Reads::Buffers, Reads::Pictures].map(Shader::Paint);
+        let world = [Reads::Buffers, Reads::Pictures].map(Shader::World);
         for shader in paint.into_iter().chain(world).chain([Shader::Fx]) {
             let set = SHADERS.iter().find(|set| set.name == shader.name()).unwrap();
             for blend in [Blend::Srgb, Blend::Linear] {
@@ -187,5 +219,66 @@ mod tests {
             _ => panic!("not the module kept"),
         };
         assert_eq!(kept(ONE.source()), kept(ONE.source()));
+    }
+
+    /// Every shader a page is drawn with on a device without storage buffers is one that wgpu can write for WebGL 2, and
+    /// that it takes there: a uniform block fills a multiple of 16 bytes. (Not a page in a 3D scene: OpenGL's shaders
+    /// can't look its depth up, as wgpu writes them.)
+    #[cfg(not(target_vendor = "apple"))]
+    #[test]
+    fn webgl_2_can_have_every_shader() {
+        use naga::back::glsl;
+        let blends = [Blend::Srgb, Blend::Linear];
+        let mut shaders = Vec::new();
+        for (listed, shader) in [("paint", Shader::Paint(Reads::Textures)), ("fx", Shader::Fx)] {
+            let set = SHADERS.iter().find(|set| set.name == listed).unwrap();
+            shaders.extend(blends.map(|blend| (shader.name(), shader.parsed(blend).wgsl(), set.entries)));
+        }
+        let of_views = crate::render::shaders::VIEW3D;
+        shaders.push((of_views.name, crate::gpu::view3d::for_opengl(), of_views.entries));
+        let options = glsl::Options {
+            version: glsl::Version::Embedded {
+                version: 300,
+                is_webgl: true,
+            },
+            ..Default::default()
+        };
+        let mut wrong = Vec::new();
+        for (name, wgsl, entries) in shaders {
+            let module =
+                naga::front::wgsl::parse_str(&wgsl).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&wgsl)));
+            let mut layouter = naga::proc::Layouter::default();
+            layouter.update(module.to_ctx()).unwrap();
+            for (_, var) in module.global_variables.iter() {
+                let size = layouter[var.ty].size;
+                if var.space == naga::AddressSpace::Uniform && size % 16 != 0 {
+                    wrong.push(format!("{name}: {:?} has {size} bytes", var.name));
+                }
+            }
+            let info =
+                naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
+                    .validate(&module)
+                    .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&wgsl)));
+            for entry in entries {
+                let pipeline = glsl::PipelineOptions {
+                    shader_stage: match entry.stage {
+                        Stage::Vertex => naga::ShaderStage::Vertex,
+                        Stage::Fragment => naga::ShaderStage::Fragment,
+                    },
+                    entry_point: entry.name.into(),
+                    multiview: None,
+                };
+                let mut out = String::new();
+                let written = glsl::Writer::new(&mut out, &module, &info, &options, &pipeline, Default::default())
+                    .and_then(|mut writer| writer.write());
+                if let Err(e) = written {
+                    wrong.push(format!("{name} {}: {e}", entry.name));
+                }
+                if let Ok(dir) = std::env::var("RUIN_GLSL_DIR") {
+                    std::fs::write(format!("{dir}/{name}-{}.glsl", entry.name), &out).unwrap();
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

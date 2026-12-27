@@ -170,7 +170,8 @@ fn page_html() -> String {
 /// (which runs Ruin, in a worker where the browser can), the font, and the files pages name, which that script fetches
 /// when a page does; and `vr.html`, which shows a sample (from `samples.json`) in a headset. It needs `ruin_web.js` and
 /// `ruin_web_bg.wasm` beside them: `ruin-web` built for `wasm32-unknown-unknown`, then wrapped by
-/// `wasm-bindgen --target web`.
+/// `wasm-bindgen --target web`. With `ruin_webgl.js` and `ruin_webgl_bg.wasm` there too, the same with its feature
+/// `webgl`, a graphics card draws where the browser has no WebGPU.
 pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let page = page_html();
     let backend = "/*BACKEND*/\"server\"";
@@ -839,7 +840,7 @@ Host: 127.0.0.1:8642
         assert!(!index.contains("/*SAMPLES*/"));
         assert!(index.contains("new Worker(copy ?? \"ruin_host.js\", { type: \"module\" })"));
         let host = std::fs::read_to_string(dir.join("ruin_host.js")).unwrap();
-        assert!(host.contains("\"./ruin_web.js\""));
+        assert!(host.contains("webgpu: \"ruin_web\", webgl2: \"ruin_webgl\""));
         for name in [
             "ruin_host.js",
             "vr.html",

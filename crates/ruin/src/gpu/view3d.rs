@@ -14,6 +14,30 @@ use crate::render::{
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+/// How a line's distances reach its pixels, straight across the image, and how they do on OpenGL ES, WebGL among it,
+/// which interpolates in perspective alone: multiplied by the depth that divides them there.
+const STRAIGHT: [(&str, &str); 3] = [
+    ("@interpolate(linear) seg: vec4f", "seg: vec4f"),
+    (
+        "out.seg = vec4f(dot(corner - first, way), len, hw, side);",
+        "out.seg = vec4f(dot(corner - first, way), len, hw, side) * qp.z;",
+    ),
+    (
+        "fn fs_flat(in: Flat) -> @location(0) vec4f {",
+        "fn fs_flat(given: Flat) -> @location(0) vec4f {\n    var in = given;\n    in.seg *= given.position.w;",
+    ),
+];
+
+/// The 3D shader as OpenGL takes it.
+pub(crate) fn for_opengl() -> String {
+    let mut wgsl = crate::render::shaders::VIEW3D.wgsl.to_owned();
+    for (straight, divided) in STRAIGHT {
+        debug_assert_eq!(wgsl.matches(straight).count(), 1, "{straight}");
+        wgsl = wgsl.replacen(straight, divided, 1);
+    }
+    wgsl
+}
+
 /// What every renderer on a device shares for 3D: the shader, the uniforms' layout and the pipelines, a set a sample
 /// count. Made the first time a page has a 3D view.
 pub(crate) struct Shared3d {
@@ -54,7 +78,10 @@ impl Shared3d {
     pub(crate) fn new(device: &wgpu::Device) -> Shared3d {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ruin 3D"),
-            source: wgpu::ShaderSource::Wgsl(crate::render::shaders::VIEW3D.wgsl.into()),
+            source: wgpu::ShaderSource::Wgsl(match device.adapter_info().backend {
+                wgpu::Backend::Gl => for_opengl().into(),
+                _ => crate::render::shaders::VIEW3D.wgsl.into(),
+            }),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ruin 3D"),

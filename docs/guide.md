@@ -173,7 +173,9 @@ With `ruin playground`, tick **System fonts** to have both draw with the fonts i
 `ruin playground --export DIR` writes the same page as a static site that draws in the browser instead: put
 `ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html`, built with
 `cargo build --release -p ruin-web --target wasm32-unknown-unknown` and then
-`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. That's the
+`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. For browsers without
+WebGPU, put a second build beside it that draws with WebGL 2: the same two commands with `--features webgl` and
+`--out-name ruin_webgl`. A visitor downloads one of the two, and without the second those browsers draw on the CPU. That's the
 [published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside
@@ -191,10 +193,12 @@ wrong, such as a canvas it can't copy or a font it lacks (name samples to check 
 molecule, then the HUD again) and counts the WebGPU textures and buffers the page made and hasn't destroyed: a
 browser frees one that's only dropped when its garbage collector runs, so a sample that holds more the second time
 fails (`--labels` lists what's held). `node scripts/web-draws.mjs` opens a few samples there and fails when one's
-canvas shows nothing or a file it names doesn't load: CI runs it on every push, and Pages before it publishes the playground. The playground
+canvas shows nothing or a file it names doesn't load, with `--webgl` drawing with WebGL 2: CI runs it both ways on every push, and Pages before it publishes the playground. The playground
 runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
-drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
-canvas (see below). Until its first frame the pane shows the WebAssembly's download, with its size. The CPU draws
+drawn by the GPU renderer with WebGPU where the browser has it, else with WebGL 2, else on the CPU, in a worker that
+owns the canvas (see below). It takes WebGL 2 only where that's the quicker one: with a graphics card behind it, and not
+on Windows, where browsers put it through Direct3D 11, whose compiler takes minutes over Ruin's shaders. Add
+`?renderer=webgpu`, `webgl2` or `cpu` to the address to choose one yourself. Until its first frame the pane shows the WebAssembly's download, with its size. The CPU draws
 from then on while the browser compiles the shaders in the background, which takes seconds to half a minute the
 first time, and the status line says so. The GPU takes over once they're all there, in a canvas of its own, between
 presses: the page, its focus and what's being typed stay as they are. The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
@@ -227,7 +231,7 @@ The web playground has Ruin's inspector too, the one `ruin view` and `ruin recor
 press **Inspector** in the toolbar, or **Alt+Shift+W**, the web's key for it, anywhere on the page. Browsers on
 Windows and Linux keep Ctrl+Shift+W to close the window, so the page never sees it there; it works where the browser
 passes it on (macOS, and Full screen, where the playground asks for the W key with the Keyboard Lock API). Ruin
-draws the panel itself, in a canvas over the drawing, in the worker or in the page and with WebGPU or the CPU: the
+draws the panel itself, in a canvas over the drawing, in the worker or in the page and with WebGPU or, without it, the CPU: the
 outline, each element's box, attributes and computed style, the cascade, motion, events, frame captures and the
 page's problems. It opens picking: point at the page to select what's there, click to keep it, Escape stops
 picking and a second Escape closes it. Edit the markup with it open and it stays on the element you picked. A
@@ -259,8 +263,8 @@ doesn't is a warning, which says what to use instead where there's something.
 
 In the web playground Ruin runs in a dedicated worker: style, layout, paint and the GPU's submissions all happen
 off the browser's main thread, so gameplay or page script there only forwards input and submits edits. The page
-hands the worker its canvas (`transferControlToOffscreen`); the worker gets WebGPU from its own `navigator.gpu`,
-or draws the CPU renderer's pixels into the canvas's 2D context, and draws every display frame. The playground's
+hands the worker its canvas (`transferControlToOffscreen`); the worker gets WebGPU from its own `navigator.gpu`, or
+WebGL 2 from the canvas, or draws the CPU renderer's pixels into the canvas's 2D context, and draws every display frame. The playground's
 Rust samples (the HUD, the immediate-mode and widgets apps) run inside the worker with their page, as their
 gameplay compiled into Ruin. Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, module workers
 or `transferControlToOffscreen`), the same code runs in the page.
