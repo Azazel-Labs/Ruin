@@ -617,6 +617,51 @@ jobs:
           path: examples/gba/out
           if-no-files-found: ignore
 
+  # The Nintendo 3DS example, played in the Azahar emulator on a screen of no one's: after each step, by button and by
+  # touch, both of the console's screens must show what Ruin draws.
+  n3ds:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/3ds
+    env:
+      # The console's standard library is built here, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/3ds
+            examples/3ds/game
+          save-if: false
+      - name: Get devkitPro's tools
+        working-directory: .
+        run: docker run --rm devkitpro/devkitarm:20260610 tar -cC /opt devkitpro | sudo tar -xC /opt
+      - name: Get the emulator
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg libegl1 libopengl0 libxcb-cursor0 python3-pil
+          cargo xtask sdks install azahar --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: ./build.sh
+      - name: Play it
+        run: ./play.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: n3ds
+          path: examples/3ds/out
+          if-no-files-found: ignore
+
   # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
   # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
   # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
@@ -1104,7 +1149,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, terminal, gba, esp32,
+    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, terminal, gba, n3ds, esp32,
       epaper, papers3, pebble, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest

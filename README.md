@@ -104,7 +104,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
-| 👾 **Handheld consoles** | [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
+| 👾 **Handheld consoles** | [Nintendo 3DS](examples/3ds/README.md), with a page on each screen and real depth in the top one, and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Pebble](examples/pebble/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
@@ -355,6 +355,9 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Stream Deck:** one page behind all fifteen keys, with what's between them hidden, sent over USB only where it changed. It
   runs with a virtual one that Linux believes is plugged in, and hasn't run on a real one yet
   ([example](examples/streamdeck/README.md)).
+- **Nintendo 3DS:** the whole of Ruin, drawn on the CPU and put on both screens by the console's graphics chip, the top one
+  with depth. An emulator plays it every night, and it hasn't run on the console itself yet
+  ([example](examples/3ds/README.md)).
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
   and Ruin's flexbox layout and a small painter show it in 66 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).
@@ -449,6 +452,11 @@ The small ones, the phones, the watches, a car and a headset, each recorded in i
 <b>Linux retro handheld</b></td>
 <td width="27%"><a href="examples/epaper/README.md"><img src="examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>Electronic paper</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="examples/3ds/README.md"><img src="examples/3ds/satchel.webp" width="400" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>Nintendo 3DS</b></td>
 </tr>
 </table>
 <table>
@@ -600,9 +608,10 @@ places? Click it and say how it went:
 </tr>
 <tr>
 <td rowspan="1"><b>👾 Handheld consoles</b></td>
+<td nowrap>Nintendo 3DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
 <td nowrap>Linux retro handheld<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 <tr>

@@ -576,6 +576,46 @@ jobs:
           name: lantern-bay
           path: examples/gba/out/lantern-bay.gba
 
+  # The Nintendo 3DS example: its pages checked and played, and the program built with devkitPro's tools. An emulator plays
+  # that each night (nightly.yml).
+  n3ds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/3ds
+    env:
+      # The console's standard library is built here, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/3ds
+            examples/3ds/game
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Get devkitPro's tools
+        working-directory: .
+        run: docker run --rm devkitpro/devkitarm:20260610 tar -cC /opt devkitpro | sudo tar -xC /opt
+      - run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path game/Cargo.toml
+      - run: |
+          cargo clippy --all-targets --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build it for the console
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: satchel-3ds
+          path: examples/3ds/out/satchel.3dsx
+
   # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
   # its C header, and the Rust half for the watch's chip.
   pebble:
@@ -915,7 +955,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, pebble, pico, streamdeck, c-api, c-api-lean, python, hlsl, bench, msrv]
+      playdate, gba, n3ds, pebble, pico, streamdeck, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

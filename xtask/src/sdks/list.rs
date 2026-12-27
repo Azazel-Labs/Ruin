@@ -222,6 +222,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
     platform("csharp", "The C# bindings", &[&["dotnet"]], NONE),
     platform("playdate", "Playdate", &[SMALL_CHIPS, &["playdate-sdk"]], NONE),
     platform("gba", "Game Boy Advance", &[SMALL_CHIPS, &["rust-for-gba"]], &["mgba"]),
+    platform("3ds", "Nintendo 3DS", &[&["rust-for-gba", "devkitarm"]], &["azahar"]),
     platform(
         "esp32",
         "ESP32-C3",
@@ -304,7 +305,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "rust-for-gba",
-        title: "The Rust that agb, the Game Boy Advance library, builds with",
+        title: "The Rust that the libraries for the Game Boy Advance and the Nintendo 3DS build with",
         version: Version::Is("1.100.0"),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
@@ -729,6 +730,47 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 120,
         found_by: FoundBy::Folder("MGBA"),
         newest: Newest::LeadsTo("https://github.com/mgba-emu/mgba/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "devkitarm",
+        title: "devkitPro's tools and libraries for the Nintendo 3DS",
+        by_hand: &[(
+            "",
+            "Install its group 3ds-dev as its page says (https://devkitpro.org/wiki/Getting_Started), and clang",
+        )],
+        found_by: FoundBy::Folder("DEVKITPRO"),
+        ..TOOL
+    },
+    Tool {
+        name: "azahar",
+        title: "Azahar, the Nintendo 3DS emulator",
+        version: Version::Is("2127.1.1"),
+        how: How::Archive {
+            from: "https://github.com/azahar-emu/azahar/releases/download/{v}/azahar",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    53_744_422,
+                    "-windows-msvc-{v}.zip",
+                    "8112649fa70d582d3df3659991b369b50278c37782cd2881d52cc462fbad22d1",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    135_600_632,
+                    ".AppImage",
+                    "0338235f2391744ec4ce11b624e5d4b1ff59b344175f91d5e7d7c2c65fd59641",
+                ),
+            ],
+            program: "azahar",
+        },
+        by_hand: &[(MAC, "Get it from https://azahar-emu.org")],
+        elsewhere: "Azahar has no build for ARM computers with Linux",
+        disk: 180,
+        found_by: FoundBy::Program("AZAHAR"),
+        newest: Newest::LeadsTo("https://github.com/azahar-emu/azahar/releases/latest"),
         ..TOOL
     },
     Tool {
