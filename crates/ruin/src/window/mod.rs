@@ -215,8 +215,8 @@ pub struct Options {
     pub icon: Option<Icon>,
     /// Open filling the screen, without a border.
     pub fullscreen: bool,
-    /// The system's border and title bar (the default); without them the page can draw its own (see
-    /// [`AppFrame::drag_window`]).
+    /// The system's border and title bar (the default); without them the page can draw its own, which the window is
+    /// dragged by where its CSS says `window-drag: move`.
     pub decorations: bool,
     /// Let the window be resized (the default).
     pub resizable: bool,
@@ -361,7 +361,6 @@ fn run_page(page: Box<Page>) -> Result<(), String> {
         app.error.map_or(Ok(()), Err)
     } else {
         let mut app = App {
-            #[cfg(any(feature = "access", target_os = "ios"))]
             proxy: event_loop.create_proxy(),
             #[cfg(feature = "access")]
             access: None,
@@ -370,6 +369,7 @@ fn run_page(page: Box<Page>) -> Result<(), String> {
             gfx: None,
             suspended: false,
             heard: system::Heard::from(&event_loop.create_proxy()),
+            pressed: false,
             list: ScaledList::new(),
             next_poll: Instant::now(),
             error: None,
@@ -425,6 +425,8 @@ struct Page {
     scroll_next: Option<f32>,
     /// The cursor the window shows.
     shown_cursor: String,
+    /// The title bar the page draws, if it does: what it was pressed for.
+    title_bar: title_bar::TitleBar,
     /// An input method is composing: the keys it takes type nothing of their own.
     composing: bool,
     /// While fingers are down, how far the page was scrolled when the first came down.
@@ -540,6 +542,7 @@ impl Page {
             typed_in: None,
             scroll_next: None,
             shown_cursor: "default".to_owned(),
+            title_bar: Default::default(),
             composing: false,
             touch_scroll: None,
             clipboard,
@@ -793,6 +796,7 @@ impl Page {
                 }
                 if let Some(at) = at {
                     self.last_cursor = at;
+                    self.title_bar_moved(at);
                     // The first move after a drop says where it was.
                     self.tell_file_drag(true);
                     if self.files.told {
@@ -826,6 +830,9 @@ impl Page {
                 }
             }
             Input::Button { button, down } => {
+                if self.title_bar_button(button, down) {
+                    return;
+                }
                 let Some(pointer) = self.mouse() else { return };
                 let (target, ui) = self.ui_at(pointer.x, pointer.y);
                 self.app.button(button, down, (pointer.x, pointer.y), target, ui);
@@ -860,6 +867,7 @@ impl Page {
             Input::Blur => {
                 self.blur_pads();
                 self.app.blur();
+                self.title_bar.blur();
                 self.composing = false;
                 let r = self.doc.input(User::FIRST, PageInput::Blur);
                 self.respond(r);
@@ -982,6 +990,8 @@ struct App {
     /// The system took the window's surface back and hasn't given another.
     suspended: bool,
     heard: system::Heard,
+    /// The mouse's first button is down.
+    pressed: bool,
     /// The display list on the GPU, in device pixels, and the scale it was made at.
     list: ScaledList,
     next_poll: Instant,
@@ -997,7 +1007,6 @@ struct App {
     /// Screen readers: the window's AccessKit adapter, and how its handlers reach the event loop.
     #[cfg(feature = "access")]
     access: Option<access::Adapter>,
-    #[cfg(any(feature = "access", target_os = "ios"))]
     proxy: winit::event_loop::EventLoopProxy<HostEvent>,
 }
 
@@ -1144,6 +1153,11 @@ impl ApplicationHandler<HostEvent> for App {
                 self.page.input(input);
                 self.settle(event_loop);
             }
+            HostEvent::TitleBar(asked) => {
+                if let Some(g) = &self.gfx {
+                    title_bar::act(&g.window, asked, self.pressed);
+                }
+            }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}
             #[cfg(target_os = "ios")]
@@ -1194,6 +1208,7 @@ impl ApplicationHandler<HostEvent> for App {
                     self.access = access::Adapter::open(event_loop, &g.window, &self.proxy);
                 }
                 self.page.window = Some(g.window.clone());
+                self.page.title_bar.send_to(&self.proxy);
                 #[cfg(target_os = "ios")]
                 self.page.hover.send_to(&self.proxy);
                 #[cfg(feature = "window")]
@@ -1260,11 +1275,19 @@ impl ApplicationHandler<HostEvent> for App {
         if let Some(access) = &mut self.access {
             access.event(&g.window, &event);
         }
+        if let Some(down) = title_bar::primary(&event) {
+            self.pressed = down;
+        }
         match Input::of(&event, &g.window) {
             Some(Input::Redraw) => {
                 if let Err(error) = self.draw() {
                     self.error = Some(error);
                     system::exit(event_loop, self.error.as_deref());
+                }
+                // Windows tells of a size the app gave the window while it's giving it, in the middle of this frame.
+                // winit keeps that until the event after a redraw, which may be the user's next click.
+                if cfg!(windows) && self.app.is_some() {
+                    _ = self.proxy.send_event(HostEvent::News);
                 }
             }
             Some(input) => self.page.input(input),
@@ -1326,6 +1349,7 @@ mod software;
 #[cfg(feature = "window")]
 mod start;
 mod system;
+mod title_bar;
 #[cfg(target_os = "ios")]
 mod uikit;
 

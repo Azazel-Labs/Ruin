@@ -8049,6 +8049,17 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_window_drag_at",
+     "docs": "Whether a mouse pressed at a position of the last updated frame, in target pixels, moves the window the page is in, as\non a title bar: the topmost element there has `window-drag: move`. A host with a window of its own asks this before\nit gives the page a press, and drags the window instead when it's so.\n\n# Safety\n`doc` is null or a live document exclusively used during this call.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "x", "type": "f32"},
+      {"name": "y", "type": "f32"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_hit_test",
      "docs": "Hit tests the last updated frame at a position in target pixels; zero means no element.\n\n# Safety\n`doc` is null or a live document exclusively used during this call.",
      "params": [

@@ -23,6 +23,7 @@ mod text_box;
 mod text_spacing;
 mod transforms;
 mod user_select;
+mod window_drag;
 mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
@@ -59,6 +60,7 @@ pub use transforms::{
     TransformBox,
 };
 pub use user_select::UserSelect;
+pub use window_drag::WindowDrag;
 pub use writing::{TextCombine, TextOrientation, WritingMode};
 
 use crate::style::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
@@ -916,6 +918,8 @@ pub struct ComputedStyle {
     /// Explicit inherit for the otherwise non-inherited directional routes, up/right/down/left.
     pub navigation_inherit: u8,
     pub user_select: UserSelect,
+    /// `window-drag` (inherited).
+    pub window_drag: WindowDrag,
     /// `ruby-position`, `ruby-align` and `ruby-merge` (inherited).
     pub ruby: Ruby,
     /// The table properties, once one is set: [`ComputedStyle::table`] has them.
@@ -1225,6 +1229,7 @@ impl ComputedStyle {
             navigation: None,
             navigation_inherit: 0,
             user_select: UserSelect::Text,
+            window_drag: WindowDrag::None,
             ruby: Ruby::default(),
             table_style: None,
             math: Math::default(),
@@ -1293,6 +1298,7 @@ impl ComputedStyle {
             cursor: parent.cursor.clone(),
             pointer_events: parent.pointer_events,
             user_select: parent.user_select,
+            window_drag: parent.window_drag,
             ruby: parent.ruby,
             table_style: table::inherited(&parent.table_style),
             math: parent.math.inherited(),

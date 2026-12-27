@@ -518,28 +518,35 @@ impl AppFrame<'_> {
         self.window.is_some_and(|w| w.fullscreen().is_some())
     }
 
-    /// Shows the system's border and title bar, or leaves them off for the page to draw its own (see
-    /// [`AppFrame::drag_window`]).
+    /// Shows the system's border and title bar, or leaves them off for the page to draw its own: `window-drag: move`
+    /// in its CSS is what the window is dragged by.
     pub fn set_decorations(&mut self, on: bool) {
         if let Some(w) = self.window {
             w.set_decorations(on);
         }
     }
 
-    /// Moves the window with the mouse while its button's held: call it on a press on a title bar the page
-    /// draws.
+    /// Moves the window with the mouse while its button's held: call it on a press. A title bar the page draws needs
+    /// no call, only `window-drag: move` in its CSS.
     pub fn drag_window(&mut self) {
         if let Some(w) = self.window {
             _ = w.drag_window();
         }
     }
 
+    /// Fills the screen but for the system's bars, or goes back to the size before: what a maximize button does.
     pub fn set_maximized(&mut self, on: bool) {
         if let Some(w) = self.window {
             w.set_maximized(on);
         }
     }
 
+    /// Whether the window is maximized, which the user may do too: a maximize button shows it.
+    pub fn is_maximized(&self) -> bool {
+        self.window.is_some_and(|w| w.is_maximized())
+    }
+
+    /// Puts the window away, in the taskbar or the Dock, or brings it back.
     pub fn set_minimized(&mut self, on: bool) {
         if let Some(w) = self.window {
             w.set_minimized(on);

@@ -218,6 +218,7 @@ impl Decl {
             Self::PointerEvents(..) => "pointer-events",
             Self::Navigation(side, _) => ["nav-up", "nav-right", "nav-down", "nav-left"][*side],
             Self::UserSelect(..) => "user-select",
+            Self::WindowDrag(..) => "window-drag",
             Self::RubyPosition(..) => "ruby-position",
             Self::RubyAlign(..) => "ruby-align",
             Self::RubyMerge(..) => "ruby-merge",

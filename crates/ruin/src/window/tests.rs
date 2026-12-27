@@ -1297,3 +1297,82 @@ fn touch_controls_come_as_a_gamepads_news() {
     page.update(&mut app);
     assert_eq!(*now.lock().unwrap(), (vec![axis(0.0)], false, 0.0));
 }
+
+/// A page's own title bar: what it's pressed for goes to the window, and neither the page nor its app hears of it.
+#[test]
+fn a_title_bar_the_page_draws_moves_the_window() {
+    use title_bar::Asked;
+    let html = "<style>html, body { margin: 0 } #bar { height: 40px; window-drag: move }
+        button { width: 40px; height: 40px; window-drag: none }</style>
+        <div id='bar'><button id='close'>X</button></div><button id='under'>Under</button>";
+    let mut page = Page::new(
+        PathBuf::from("bar.html"),
+        Options::default(),
+        Document::from_html("bar.html", html),
+    );
+    page.watched.clear();
+    page.doc.set_event_log(true);
+    page.app.on = true;
+    (page.size, page.scale) = (SIZE, SCALE);
+    page.update(&mut None);
+    let button = |page: &mut Page, button, down| page.input(Input::Button { button, down });
+    let at = |page: &mut Page, x: f32, y: f32| page.input(Input::Cursor(Some((x * SCALE, y * SCALE))));
+    let heard = |page: &mut Page| {
+        let presses = |i: &AppInput| matches!(i, AppInput::Button { .. });
+        let n = page.app.input.iter().filter(|i| presses(i)).count();
+        page.app.input.clear();
+        n
+    };
+    let asked = |page: &mut Page| std::mem::take(&mut page.title_bar.asked);
+    let click = |page: &mut Page| {
+        button(page, Button::Primary, true);
+        button(page, Button::Primary, false);
+    };
+    // Pressed, it drags the window once the mouse has moved off the place, once a press.
+    at(&mut page, 200.0, 20.0);
+    button(&mut page, Button::Primary, true);
+    at(&mut page, 202.0, 21.0);
+    assert_eq!(asked(&mut page), []);
+    at(&mut page, 210.0, 21.0);
+    at(&mut page, 230.0, 21.0);
+    button(&mut page, Button::Primary, false);
+    at(&mut page, 250.0, 21.0);
+    assert_eq!(asked(&mut page), [Asked::Drag]);
+    // A click right after that isn't a double click with it, and does nothing. Two are, and a third starts over.
+    at(&mut page, 200.0, 20.0);
+    click(&mut page);
+    assert_eq!(asked(&mut page), []);
+    click(&mut page);
+    click(&mut page);
+    assert_eq!(asked(&mut page), [Asked::Maximize]);
+    // Elsewhere on it, or later, it isn't one.
+    at(&mut page, 260.0, 20.0);
+    click(&mut page);
+    page.started -= Duration::from_secs(2);
+    click(&mut page);
+    assert_eq!(asked(&mut page), []);
+    // The menu opens as the right button's let go.
+    button(&mut page, Button::Secondary, true);
+    assert_eq!(asked(&mut page), []);
+    button(&mut page, Button::Secondary, false);
+    assert_eq!(asked(&mut page), [Asked::Menu(260.0 * SCALE, 20.0 * SCALE)]);
+    assert_eq!(heard(&mut page), 0);
+    // A drag whose release never came leaves the next click elsewhere whole.
+    page.started -= Duration::from_secs(2);
+    button(&mut page, Button::Primary, true);
+    at(&mut page, 200.0, 20.0);
+    assert_eq!(asked(&mut page), [Asked::Drag]);
+    // Its button is the page's, and so is a press that began on the page and is let go on the bar.
+    at(&mut page, 20.0, 20.0);
+    button(&mut page, Button::Primary, true);
+    button(&mut page, Button::Primary, false);
+    let close = page.doc.element_by_id("close").unwrap();
+    let clicked =
+        |e: &crate::document::Event| e.node == close && matches!(e.kind, crate::document::EventKind::Activated);
+    assert!(page.doc.events().iter().any(clicked));
+    at(&mut page, 20.0, 60.0);
+    button(&mut page, Button::Primary, true);
+    at(&mut page, 200.0, 20.0);
+    button(&mut page, Button::Primary, false);
+    assert_eq!((asked(&mut page), heard(&mut page)), (vec![], 4));
+}

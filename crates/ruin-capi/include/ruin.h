@@ -4601,6 +4601,14 @@ bool ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y)
 // `doc` is null or live and exclusively used; output pointers are null or writable floats.
 RuinStatus ruin_document_scroll_offset(RuinDocument *doc, RuinNode node, float *x, float *y);
 
+// Whether a mouse pressed at a position of the last updated frame, in target pixels, moves the window the page is in, as
+// on a title bar: the topmost element there has `window-drag: move`. A host with a window of its own asks this before
+// it gives the page a press, and drags the window instead when it's so.
+//
+// Safety:
+// `doc` is null or a live document exclusively used during this call.
+bool ruin_document_window_drag_at(RuinDocument *doc, float x, float y);
+
 // Hit tests the last updated frame at a position in target pixels; zero means no element.
 //
 // Safety:

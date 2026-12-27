@@ -444,6 +444,13 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         fail("#dot: hit testing outside the circle found it".into());
     }
 
+    // A title bar the page draws moves its window, and the button on it doesn't.
+    let bar = doc.element_rect(id(doc, "title-bar")).expect("the bar is laid out");
+    let (x, y) = center(doc, id(doc, "window-button"));
+    if !doc.window_drag_at(bar.x + 12.0, bar.y + 12.0) || doc.window_drag_at(x, y) {
+        fail("#title-bar: `window-drag` doesn't move the window by the bar alone".into());
+    }
+
     // A wheel over a snapping scroller settles on the next item.
     let scroller = id(doc, "scroller");
     let (x, y) = center(doc, scroller);

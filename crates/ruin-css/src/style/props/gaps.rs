@@ -106,7 +106,6 @@ pub const NOT_YET: &[&str] = &[
     "view-transition-name",
     "view-transition-scope",
     "will-change",
-    "window-drag",
     "zoom",
 ];
 

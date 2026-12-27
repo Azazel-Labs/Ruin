@@ -278,6 +278,7 @@ pub enum Decl {
     Navigation(usize, Option<crate::style::navigation::NavigationTarget>),
     /// `None` for `auto`: the parent's.
     UserSelect(Option<UserSelect>),
+    WindowDrag(WindowDrag),
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),

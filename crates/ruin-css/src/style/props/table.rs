@@ -886,6 +886,9 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("pointer-events", "interaction", "auto | none"),
     inh("user-select", "interaction", "auto | none | text"),
+    inh("window-drag", "interaction", "none | move"),
+    inh("app-region", "interaction", "none | drag | no-drag"),
+    inh("-webkit-app-region", "interaction", "none | drag | no-drag"),
     inh("caret-color", "interaction", "auto | <color>"),
     p(
         "touch-action",

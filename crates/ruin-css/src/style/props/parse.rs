@@ -1433,6 +1433,16 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::UserSelect(kw!("auto" => None, "none" => Some(UserSelect::None), "text" => Some(UserSelect::Text))),
         ),
+        "window-drag" => push(
+            out,
+            Decl::WindowDrag(kw!("none" => WindowDrag::None, "move" => WindowDrag::Move)),
+        ),
+        "app-region" | "-webkit-app-region" => push(
+            out,
+            Decl::WindowDrag(
+                kw!("none" => WindowDrag::None, "no-drag" => WindowDrag::None, "drag" => WindowDrag::Move),
+            ),
+        ),
         "touch-action" => push(out, Decl::TouchAction(touch_action(i)?)),
         "scrollbar-width" => push(
             out,

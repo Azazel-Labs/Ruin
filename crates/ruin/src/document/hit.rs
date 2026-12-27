@@ -23,6 +23,14 @@ impl Document {
         self.hit_test_without(x, y, None)
     }
 
+    /// Whether a mouse pressed at a point of the live frame, in page pixels, moves the window the page is in, as on a
+    /// title bar: the topmost element there has `window-drag: move`. Ruin's own window asks this. A host with a window
+    /// of its own asks it before it gives a press to [`Document::input`], and drags the window instead when it's so.
+    pub fn window_drag_at(&self, x: f32, y: f32) -> bool {
+        let style = self.hit_test(x, y).and_then(|n| self.current()?.styles.get(n));
+        style.is_some_and(|s| s.window_drag == WindowDrag::Move)
+    }
+
     /// [`Document::hit_test`] as if `skip`, and everything in it, weren't there: what's under an element being
     /// dragged.
     pub(crate) fn hit_test_without(&self, x: f32, y: f32, skip: Option<NodeId>) -> Option<NodeId> {

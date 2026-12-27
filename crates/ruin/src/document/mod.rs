@@ -193,7 +193,7 @@ use crate::dom::{Atom, Atoms, Attr, NodeKind, StyleLink, Tree, diag, json};
 use crate::hash::FastMap;
 use crate::paint::lottie::Animation;
 use crate::paint::{Media, PaintIndex, ParamRamp, Playing};
-use crate::style::computed::{PointerEvents, Visibility};
+use crate::style::computed::{PointerEvents, Visibility, WindowDrag};
 use crate::style::props::Decl;
 use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track, transform_pair};
 use crate::style::values::BgImage;

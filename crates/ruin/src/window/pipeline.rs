@@ -28,6 +28,8 @@ pub(crate) enum HostEvent {
     /// Input another thread than the window's heard of: a gamepad's.
     #[allow(dead_code, reason = "a build that reads no gamepads makes none")]
     Input(Input),
+    /// A press on a title bar the page draws, for the window.
+    TitleBar(crate::window::title_bar::Asked),
     /// The system has news of the window that [`Heard`](crate::window::system::Heard) has yet to pass on.
     News,
     /// Where the page's controls are now, for UIKit, which only the window's thread may ask.
@@ -156,6 +158,8 @@ pub(crate) struct Piped {
     pub(crate) error: Option<String>,
     /// An app runs, which hears how the mouse itself moves.
     pub(crate) motion: bool,
+    /// The mouse's first button is down.
+    pub(crate) pressed: bool,
     /// The inspector's own window while it's open, what makes surfaces for it, and the page's name for its title.
     #[cfg(feature = "inspector")]
     pub(crate) own_window: Option<crate::window::inspector::window::Opened>,
@@ -179,6 +183,7 @@ impl Piped {
             proxy,
             repaint,
             motion: page.as_ref().is_some_and(|p| p.app.on),
+            pressed: false,
             page,
             window: None,
             inbox: None,
@@ -251,6 +256,7 @@ impl Piped {
         self.threads.push(render);
         let close = CloseOnDrop(self.proxy.clone());
         let wishes = self.proxy.clone();
+        let title_bar = self.proxy.clone();
         #[cfg(feature = "access")]
         let access = self.proxy.clone();
         #[cfg(target_os = "ios")]
@@ -272,6 +278,7 @@ impl Piped {
                     page.app.gpu = gpu;
                 }
                 page.window = Some(window);
+                page.title_bar.send_to(&title_bar);
                 #[cfg(feature = "access")]
                 page.access.send_to(access);
                 #[cfg(target_os = "ios")]
@@ -423,6 +430,11 @@ impl ApplicationHandler<HostEvent> for Piped {
                     _ = inbox.send(ToPage::Input(input));
                 }
             }
+            HostEvent::TitleBar(asked) => {
+                if let Some(window) = &self.window {
+                    crate::window::title_bar::act(window, asked, self.pressed);
+                }
+            }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}
             #[cfg(feature = "window")]
@@ -498,6 +510,9 @@ impl ApplicationHandler<HostEvent> for Piped {
         #[cfg(feature = "access")]
         if let Some(access) = &mut self.access {
             access.event(window, &event);
+        }
+        if let Some(down) = crate::window::title_bar::primary(&event) {
+            self.pressed = down;
         }
         // A close request goes to the page's thread too: it ends the pipeline, unless the app's asked first.
         if let Some(input) = Input::of(&event, window)

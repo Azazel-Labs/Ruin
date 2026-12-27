@@ -438,6 +438,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
                 s.user_select = v.under(parent.user_select);
             }
         }
+        Decl::WindowDrag(v) => s.window_drag = *v,
         Decl::TouchAction(v) => s.touch_action = *v,
         Decl::ScrollbarWidth(v) => s.scrollbar_width = *v,
         Decl::Overscroll(axis, v) => s.overscroll[*axis] = *v,

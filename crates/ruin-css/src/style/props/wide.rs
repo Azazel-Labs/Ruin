@@ -119,6 +119,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         return;
     }
     let names: &[&'static str] = match name {
+        "app-region" | "-webkit-app-region" => &["window-drag"],
         "-webkit-text-stroke" => &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
         "list-style" => &["list-style-type", "list-style-position", "list-style-image"],
         "white-space" => &["white-space-collapse", "text-wrap-mode"],
@@ -622,6 +623,7 @@ pub(super) fn apply(
             crate::style::navigation::set(&mut s.navigation, side, value);
         }
         "user-select" => copy!(user_select),
+        "window-drag" => copy!(window_drag),
         "ruby-position" => s.ruby.position = p.ruby.position,
         "ruby-align" => s.ruby.align = p.ruby.align,
         "ruby-merge" => s.ruby.merge = p.ruby.merge,

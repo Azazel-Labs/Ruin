@@ -803,6 +803,7 @@ RuinStr ruin_document_attr(RuinDocument *doc, RuinNode node, const char *name, s
 RuinStr ruin_document_text_content(RuinDocument *doc, RuinNode node);
 bool ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y);
 RuinStatus ruin_document_scroll_offset(RuinDocument *doc, RuinNode node, float *x, float *y);
+bool ruin_document_window_drag_at(RuinDocument *doc, float x, float y);
 RuinNode ruin_document_hit_test(RuinDocument *doc, float x, float y);
 
 RuinStatus ruin_document_set_theme(RuinDocument *doc, const char *name, size_t len);

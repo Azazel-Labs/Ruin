@@ -1248,9 +1248,25 @@ showing an `Image::external` texture (`Document::is_app_view`). An element with 
 container say, lets the pointer through to the game, as in a browser. A press's release, and moves while it's held,
 belong to whoever took the press. `AppInput::MouseMotion` keeps coming with the cursor locked or at the screen's
 edge. `frame.set_cursor_grab` locks or confines the cursor where the system can (Windows and X11 confine it
-when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations` with `drag_window`
-for a title bar the page draws, `set_maximized`, `set_minimized` and `close` command the window, and
-`frame.window()` is winit's window for the rest (`ruin::window::winit` is the version Ruin uses).
+when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations`, `set_maximized`,
+`set_minimized` and `close` command the window, and `frame.window()` is winit's window for the rest
+(`ruin::window::winit` is the version Ruin uses).
+
+A page can draw the title bar itself. Open the window with `decorations: false`, and say in CSS what it's dragged by:
+
+```css
+.title-bar        { window-drag: move }
+.title-bar button { window-drag: none }
+```
+
+The mouse drags the window by the bar as by the system's own, a double click maximizes it or puts it back, and on
+Windows and Wayland a right click opens the system's menu. The page and the app don't hear those presses, and everything
+in the bar inherits this, so give its buttons `none` or they can't be clicked. Minimize, maximize and close are buttons
+like any other: the app calls `set_minimized`, `set_maximized` and `close` when they're activated, and `is_maximized`
+says which icon to show. [`title_bar.rs`](../crates/ruin/examples/window/title_bar.rs) is a whole one:
+`cargo run -p ruin --features window --example window_title_bar`. `app-region: drag` and `no-drag`, the older names in
+Chrome and Electron, work too. A host with a window of its own asks `Document::window_drag_at`, or
+`ruin_document_window_drag_at` in C, before it gives the page a press.
 
 To resize a view, give the page an image of the new size and its texture in the same frame; a texture whose size
 doesn't match its image isn't bound. A renderer of the app's own on the thread that draws can instead implement

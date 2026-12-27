@@ -150,6 +150,7 @@ mod viewport_height;
 mod views3d;
 mod web_fonts;
 mod wide;
+mod window_drag;
 mod writing_modes;
 
 fn viewport() -> Viewport {

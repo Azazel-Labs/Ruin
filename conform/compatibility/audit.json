@@ -1714,7 +1714,8 @@
     "background-position": "Physical one/two-value positions and three/four-value edge offsets, including relative units and calc/min/max/clamp. Logical position keywords are not supported.",
     "object-position": "Standard physical one/two/four-value positions with edge offsets. Three-value positions belong only to background-position; logical keywords are not supported.",
     "appearance": "auto and the compat-auto keywords that mean it, and Ruin's own host(<name>), a look the app draws. none, base-select and the compat-special keywords are not supported.",
-    "accent-color": "Tints checked checkboxes and radio buttons and range sliders' fill and thumb, with check marks in black or white, whichever stands out on it. auto is Ruin's blue."
+    "accent-color": "Tints checked checkboxes and radio buttons and range sliders' fill and thumb, with check marks in black or white, whichever stands out on it. auto is Ruin's blue.",
+    "window-drag": "What the window is dragged by, in Ruin's own window and in a host that asks window_drag_at. The mouse moves it, not a finger or a pen."
   },
   "additions": [
     {
@@ -1722,6 +1723,18 @@
       "name": "-ruin-bend",
       "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or y and an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it.",
       "evidence": "crates/ruin/src/document/tests/curve.rs"
+    },
+    {
+      "kind": "property",
+      "name": "-webkit-app-region",
+      "note": "The oldest name of app-region, which Electron apps use.",
+      "evidence": "crates/ruin/src/document/tests/window_drag.rs"
+    },
+    {
+      "kind": "property",
+      "name": "app-region",
+      "note": "Chromium's older name for window-drag, which it keeps: drag is move, no-drag and none are none. The same property, so the last declaration of either wins.",
+      "evidence": "crates/ruin/src/document/tests/window_drag.rs"
     },
     {
       "kind": "property",

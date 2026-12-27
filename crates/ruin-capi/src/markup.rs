@@ -133,6 +133,25 @@ pub unsafe extern "C" fn ruin_document_scroll_offset(
     }
 }
 
+/// Whether a mouse pressed at a position of the last updated frame, in target pixels, moves the window the page is in, as
+/// on a title bar: the topmost element there has `window-drag: move`. A host with a window of its own asks this before
+/// it gives the page a press, and drags the window instead when it's so.
+///
+/// # Safety
+/// `doc` is null or a live document exclusively used during this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_window_drag_at(doc: *mut RuinDocument, x: f32, y: f32) -> bool {
+    // SAFETY: the caller provides a live, exclusively used document.
+    unsafe {
+        with(doc, false, |d| {
+            finite(x)?;
+            finite(y)?;
+            let (x, y) = d.css(x, y);
+            Ok(d.doc.window_drag_at(x, y))
+        })
+    }
+}
+
 /// Hit tests the last updated frame at a position in target pixels; zero means no element.
 ///
 /// # Safety

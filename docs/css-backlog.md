@@ -74,7 +74,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **Position:** `overlay`
-- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
+- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
@@ -453,7 +453,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `mask-border-width`: property
 - `mask-border-mode`: property
 
-### UI (9, 0 everywhere, 1 most, 6 half)
+### UI (8, 0 everywhere, 1 most, 5 half)
 
 - `resize`: property, **most** (in all four, not yet Baseline)
 - `caret-shape`: property, **half** (Chrome and Edge)
@@ -461,7 +461,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `interest-delay`: property, **half** (Chrome and Edge)
 - `interest-delay-end`: property, **half** (Chrome and Edge)
 - `interest-delay-start`: property, **half** (Chrome and Edge)
-- `window-drag`: property, **half** (Chrome and Edge)
 - `caret`: property
 - `caret-animation`: property
 

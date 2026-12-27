@@ -178,6 +178,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #scroller i { height: 48px; scroll-snap-align: start; }
 #passthrough .over { position: absolute; inset: 0; pointer-events: none; background: #0000ff40; }
 #passthrough button { margin: 30px 20px; }
+#title-bar { window-drag: move; }
+#title-bar b { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; background: #00aa00; app-region: no-drag; }
 </style>
 </head>
 <body>
@@ -348,6 +350,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 </div>
 <div class="t" id="osk"><input id="pad-field" style="width: 100px"><i data-color="c #00aa00"></i></div>
 <div class="t" id="passthrough"><button id="under" data-hit>Under</button><i class="over"></i></div>
+<div class="t" id="title-bar"><b id="window-button"></b></div>
 
 <!-- css-text-spacing: start -->
 <style>
