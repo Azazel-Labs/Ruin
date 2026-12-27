@@ -1,0 +1,50 @@
+/* What the scenes look like in another language. The part named "scenes" goes to each of them, then the language's own, then
+   those of the scene: "* 4-words" in every language, "ar 4-words" in one. The player's own page takes the language's.
+
+   LANG.ttf has the letters LANG.txt uses, latin.ttf Inter's for the fonts that have none, and names.ttf those of the
+   languages' own names, for a menu of them. They're parts of Inter and Noto Sans (OFL.txt).
+
+   Arabic is in isolates, U+2067 to U+2069, which run it from right to left in a page that doesn't. */
+
+/* == scenes == */
+/* Two lines, where the English takes one. */
+.say span { box-sizing: border-box; max-width: 820px; font-size: 26px; line-height: 32px; text-align: center; text-wrap: balance; }
+
+/* == zh-Hans == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/zh-Hans.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == zh-Hant == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/zh-Hant.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == ja == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ja.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == ko == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ko.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == hi == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/hi.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == ru == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ru.ttf); }
+body, code { font-family: Words, Inter; }
+
+/* == vi == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/vi.ttf); }
+body, code { font-family: Words, Inter; }
+
+/* == ar == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ar.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+h1, .fill p, .live p { direction: rtl; }

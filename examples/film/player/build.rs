@@ -36,9 +36,48 @@ fn main() {
             writeln!(out, "    ({name:?}, include_bytes!({file:?})),").unwrap();
         }
     }
+    // The languages, English first, which has no words of its own. A film for English alone packs none of the others.
+    let words = film.join("words");
+    println!("cargo::rerun-if-changed={}", words.display());
+    println!("cargo::rerun-if-env-changed=FILM_ENGLISH");
+    let (mut langs, mut texts, mut fonts) = (
+        String::new(),
+        String::new(),
+        vec!["words.css".into(), "latin.ttf".into(), "names.ttf".into()],
+    );
+    for line in fs::read_to_string(words.join("languages.txt")).unwrap().lines() {
+        let (code, name) = line.split_once(' ').expect("a language's code, then its own name");
+        let text = words.join(format!("{code}.txt"));
+        let english = code == "en";
+        if !english && env::var_os("FILM_ENGLISH").is_some() {
+            continue;
+        }
+        writeln!(langs, "    ({code:?}, {name:?}),").unwrap();
+        if english {
+            texts.push_str("    \"\",\n");
+        } else {
+            println!("cargo::rerun-if-changed={}", text.display());
+            writeln!(texts, "    include_str!({text:?}),").unwrap();
+        }
+        fonts.push(format!("{code}.ttf"));
+    }
+    if langs.lines().count() > 1 {
+        for name in fonts {
+            let file = words.join(&name);
+            if file.exists() {
+                println!("cargo::rerun-if-changed={}", file.display());
+                writeln!(out, "    ({:?}, include_bytes!({file:?})),", format!("words/{name}")).unwrap();
+            }
+        }
+    }
     out.push_str("];\n");
     let into = env::var("OUT_DIR").unwrap();
     fs::write(Path::new(&into).join("film.rs"), out).unwrap();
+    let langs = format!(
+        "/// Each language's code and its own name for itself, English first.\npub const LANGS: &[(&str, &str)] = &[\n{langs}];\n"
+    );
+    let texts = format!("static WORDS: &[&str] = &[\n{texts}];\n");
+    fs::write(Path::new(&into).join("words.rs"), langs + &texts).unwrap();
 
     let voice = film.join("voice");
     println!("cargo::rerun-if-changed={}", voice.display());

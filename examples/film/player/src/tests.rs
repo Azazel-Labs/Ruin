@@ -6,7 +6,7 @@ use crate::{controls::Controls, sound, voice};
 #[test]
 fn every_scene_opens_cleanly() {
     for (i, (name, ..)) in SCENES.iter().enumerate() {
-        let doc = film::open(i);
+        let doc = film::open(i, 0);
         let mut wrong = doc.diagnostics();
         wrong.extend(doc.current().unwrap().diagnostics.iter().cloned());
         assert!(wrong.is_empty(), "{name}:\n{}", doc.render_diagnostics(&wrong));

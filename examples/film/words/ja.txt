@@ -1,0 +1,1170 @@
+# player
+The secret life of a button => ボタンの知られざる生態
+{} minutes, drawn as you watch => {}分、見ている間に描かれます
+Play => Play
+Again => もう一度
+The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen. => ボタンの知られざる生態、映画。スペースで再生と一時停止、矢印キーで前後に移動、Mは音、Cは字幕、Lは言語、Fは全画面です。
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+The way back => 帰り道
+the opening => オープニング
+hatching => 誕生
+the family tree => 家系図
+style => スタイル
+rules that disagree => 食い違うルール
+layout => レイアウト
+the box => ボックス
+who asks whom => 誰が誰に聞くのか
+from text to letters => 文章から文字へ
+words => 言葉
+a row => 横並び
+a grid => グリッド
+out of line => 列の外
+the memory => 記憶
+the queue => 行列
+the press => プレス
+the mirror => ミラー
+what’s in the box => 箱の中身
+where a page lives => ページの住みか
+something big => 大きなこと
+the pixels => ピクセル
+the distance to the edge => 縁までの距離
+in another universe, Impeller => 別の宇宙、Impeller
+the rectangles => 長方形
+what the GPU keeps => GPUが覚えていること
+borders and shadows => 枠線と影
+gradients => グラデーション
+see-through color => 透ける色
+pictures => 画像
+small text => 小さな文字
+big text => 大きな文字
+letters that join => つながる文字
+emoji => 絵文字
+icons => アイコン
+in another universe, Vello => 別の宇宙、Vello
+clipping and glass => 切り抜きとガラス
+a page inside a world => 世界の中のページ
+drawing without a GPU => GPUなしで描く
+the same picture => 同じ絵
+the last hop to the screen => 画面への最後のひと跳び
+only what changed => 変わったところだけ
+in another universe, painting it all again => 別の宇宙、全部塗り直す
+a fade => フェード
+the way back => 帰り道
+input => 入力
+the focus => フォーカス
+events => イベント
+data binding => データバインディング
+by post => 郵便で
+the whole way => すべての道のり
+why this way => なぜこうなのか
+everywhere => どこへでも
+
+# 0-button
+NATURE FILM => ネイチャーフィルム
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+This is a button. => これはボタンです。
+To reach your screen, it takes six steps. => 画面に届くまでに、六つの段階を通ります。
+Let’s take them one at a time. => ひとつずつ見ていきましょう。
+<small>A <svg => <small><svg
+<h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>ボタンの</span><br><span>知られざる</span><span>生態<i>.</i></span></h1>
+
+# step-1
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+what is on the page => ページに何があるか
+
+# 1-hatch
+One <i>document</i> => ひとつの<i>文書</i>
+from HTML, immediate mode or widgets => HTML、即時モード、ウィジェットから
+Every button starts as a line of code. => どのボタンも、一行のコードから始まります。
+Some hatch from HTML. => HTMLから生まれるものもいれば、
+Others, from Rust. => Rustから生まれるものもいます。
+Either way, out comes the same button. => どちらにしても、出てくるのは同じボタンです。
+
+# 2-family
+Paused => 一時停止
+a heading => 見出し
+a button => ボタン
+Settings => 設定
+Quit => 終了
+no idea where I stand, though => でも、自分の居場所はわからない
+SCENE GRAPH? => シーングラフ？
+A document => 文書
+says what each thing is => それぞれが何かを示す
+A scene graph => シーングラフ
+says where each thing goes => それぞれの位置を示す
+It joins a family: the rest of the page. => ボタンは家族に加わります。ページの残りの部分です。
+Together, they make a tree. => みんなで一本の木になります。
+It looks a lot like a scene graph. => シーングラフにとてもよく似ています。
+But a scene graph says where each thing goes. => でも、シーングラフが示すのは、それぞれの位置です。
+A document says only what each thing is. => 文書が示すのは、それぞれが何であるかだけです。
+Where they go comes later. That is layout. => 位置が決まるのは、もっとあと。それがレイアウトです。
+
+# step-2
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+how each thing looks => それぞれがどう見えるか
+
+# 3-dress
+Style => スタイル
+Paused => 一時停止
+Settings => 設定
+Quit => 終了
+no match! => 合わない！
+each rule finds its match => ルールが相手を見つける
+They all arrive plain and gray. => みんな、飾り気のない灰色の姿でやってきます。
+A style sheet is a list of rules. => スタイルシートは、ルールの一覧です。
+This one fits every button. => これは、どのボタンにも合います。
+This one, only Play. => これは、Playだけ。
+This one keeps trying, until it finds Quit. => これは「終了」が見つかるまで、試し続けます。
+And the heading has a rule of its own. => 見出しにも、専用のルールがあります。
+
+# 3-rules
+Settings => 設定
+Quit => 終了
+by name => 名前で
+by class => クラスで
+by kind => 種類で
+any button => どのボタンでも
+only this kind of button => この種類のボタンだけ
+line 12 => 12行目
+line 40 => 40行目
+font: heavy => 書体：極太
+Style, really => 本当のスタイル
+each button finds its rules => ボタンがルールを見つける
+In truth, the rules do not go looking for buttons. => 実は、ルールがボタンを探しに行くのではありません。
+Each button looks up its own. => ボタンのほうが、自分のルールを調べるのです。
+They are filed by name, by class and by kind, => ルールは、名前、クラス、種類ごとにしまってあるので、
+so it opens only a few drawers. => 開ける引き出しは、ほんの少しで済みます。
+Sometimes two of them disagree. One says gray. One says red. => ときには、ふたつが食い違います。片方は灰色、片方は赤。
+The more exact one wins: a rule for Play beats a rule for every button. => より具体的なほうの勝ちです。Play用のルールは、全ボタン用のルールに勝ちます。
+And if it is a tie, the later one wins. => 引き分けなら、あとに書かれたほうの勝ちです。
+Some things nobody has to say. => 誰も言わなくていいこともあります。
+The font can come down from the parent. => フォントは、親から受け継ぐことができます。
+
+# step-3
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+where each thing goes => それぞれがどこに行くか
+
+# 4-territory
+Layout => レイアウト
+Paused => 一時停止
+Settings => 設定
+Quit => 終了
+180 to spare => 余り 180
+FWEEP! => ピュルル！
+Where the standard puts them => 標準が決めた位置
+BY THE RULES => 規則どおり
+of the web’s own standard => ウェブ標準そのものの
+flex, grid, floats, text => フレックス、グリッド、フロート、文字
+a scene graph that lays itself out => 自分で並ぶシーングラフ
+All dressed up, and nowhere to stand. => おめかしは済んだのに、立つ場所がありません。
+First, each one is measured. => まず、ひとりずつ大きさを測ります。
+That leaves some space over, => すると、場所が少し余ります。
+which is shared out evenly. => それを均等に分け合います。
+And that is just where the web’s own standard puts them. => そこはまさに、ウェブ標準が決めた位置です。
+If the window gets narrower, => ウィンドウが狭くなれば、
+it all happens again. => すべてもう一度やり直します。
+
+# 4-box
+Settings => 設定
+content: 236 by 92 => 内容：236×92
+padding: 30 and 44 => パディング：30と44
+border: 14 => 枠線：14
+margin: 56 => マージン：56
+sorry! => ごめんね！
+not 120 => 120じゃない
+Play’s margin => Playのマージン
+Settings’ margin => 設定のマージン
+The box => ボックス
+four of them, one round the other => 四つが順に包み合う
+How big is a button? Start with the word inside it. => ボタンの大きさは？中の言葉から始めましょう。
+Around the word goes padding. That is room to breathe. => 言葉のまわりにはパディング。息をつくための余白です。
+Around that, a border. => そのまわりに枠線。
+And outside it all, a margin, to keep the neighbors back. => いちばん外側にマージン。お隣さんとの距離を保ちます。
+But stack two, and their margins do not add up. => でも、ふたつ重ねても、マージンは足し算になりません。
+They overlap, and the bigger one wins. => 重なり合って、大きいほうが勝ちます。
+
+# 4-ask
+Settings => 設定
+Quit => 終了
+widths => 幅
+heights => 高さ
+the page: 900 wide => ページ：幅900
+the menu: 560 wide => メニュー：幅560
+506 wide => 幅506
+66 tall => 高さ66
+284 tall => 高さ284
+354 tall => 高さ354
+The questions => 質問
+from parent to child, and back => 親から子へ、そして戻る
+Nobody can be placed until everybody has a size. So they talk. => 全員の大きさが決まるまで、誰も置けません。だから話し合います。
+The page tells its menu how wide to be. => ページはメニューに、幅を伝えます。
+The menu tells its buttons, and so on, down to the words. => メニューはボタンに伝え、さらに下へ、言葉にまで届きます。
+Then the answers come back: if I am that wide, I am this tall. => すると答えが返ってきます。その幅なら、高さはこれだけ。
+And each parent grows, to hold its children. => そして親はみな、子どもが収まるように大きくなります。
+Mostly, widths go down, and heights come back up. => たいてい、幅は下へ伝わり、高さは上へ返ります。
+
+# 4-letters
+Paused => 一時停止
+Settings => 設定
+Quit => 終了
+A b c 1 => A b c 1
+another font => 別のフォント
+a little closer => もう少し近くに
+the order it is typed in => 入力された順
+Start => スタート
+Map => 地図
+From text to letters => 文章から文字へ
+before a word is measured => 言葉を測る前に
+But before a word can be measured, its letters need a font. => でも言葉を測る前に、その文字にはフォントが必要です。
+If that font lacks one, another font lends it. => 足りない文字があれば、別のフォントが貸してくれます。
+Some pairs look too far apart, so they move a little closer. => 離れて見える組み合わせは、少しだけ近寄ります。
+Arabic runs from right to left. => アラビア語は、右から左へ進みます。
+Ruin puts it in order, even in the middle of an English line. => 英語の行の途中でも、Ruinは正しい順に並べます。
+That is a lot of work for a word, so it is done once, and kept. => ひとつの言葉には大仕事です。だから一度だけやって、とっておきます。
+The next time the word is needed, it is ready. => 次に必要になったときには、もう用意ができています。
+
+# 4-words
+no room! => 入らない！
+Big => 大きく
+or => ても
+small => 小さくても
+the baseline => ベースライン
+Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts. => どのボタンにも伝えたい言葉があり、どの言葉にも立つ場所が必要です。言葉は左から入ってきて、ひとつ、またひとつと行を埋めていきます。行がいっぱいになると、次の行が始まります。
+Words => 言葉
+lines, a baseline, and floats => 行、ベースライン、フロート
+Words fill a line, one by one, until the next will not fit. => 言葉はひとつずつ行を埋め、やがて次が入らなくなります。
+Then they start another. => そうしたら、次の行を始めます。
+Big or small, they all stand on the same line: the baseline. => 大きくても小さくても、みんな同じ線の上に立ちます。ベースラインです。
+Put a picture at the side, and the words go around it. => 横に絵を置けば、言葉はそれをよけて流れます。
+Make the box narrower, and the lines break again. => ボックスを狭くすれば、行はまた折り返します。
+The paragraph gets taller, and pushes down whatever comes after. => 段落は縦に伸び、あとに続くものを下へ押しやります。
+<p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p> => <p><span class="wd" style="--at: 1.00s">画面に</span><span class="wd" style="--at: 2.14s">向かう</span><span class="wd" style="--at: 3.28s">ボタンは</span><span class="wd hop">途中で</span><span class="wd" style="--at: 6.70s">止まって</span><span class="wd" style="--at: 7.08s">自分の</span><span class="wd" style="--at: 7.46s">場所を</span><span class="wd" style="--at: 7.84s">見つけます</span></p>
+
+# 4-flex
+Settings => 設定
+Quit => 終了
+2 shares => 2人分
+1 share => 1人分
+no narrower! => これ以上は無理！
+no, thank you => いえ、結構です
+Load => ロード
+A row => 横並び
+flex: give and take => フレックス：譲り合い
+In a row, there is give and take. => 横並びでは、譲り合いが大切です。
+If there is room to spare, some ask for more: => 場所が余っていれば、もっと欲しがるものもいます。
+two shares, or one, or none. => 二人分、一人分、あるいはなし。
+If it is tight, they all give a little. => 狭ければ、みんなが少しずつ譲ります。
+But nobody gets narrower than their longest word. => でも、自分のいちばん長い言葉より狭くはなりません。
+Or a row may wrap. Then nobody has to squeeze. => 折り返してもかまいません。それなら誰も縮まずに済みます。
+Whoever does not fit starts a new line, just as words do. => 入らないものは次の行へ。言葉とまったく同じです。
+
+# 4-grid
+Settings => 設定
+Quit => 終了
+2 shares => 2人分
+1 share => 1人分
+map => 地図
+bag => かばん
+bar => バー
+A grid => グリッド
+rows and columns at once => 行と列を同時に
+A row goes one way. A grid goes both ways at once. => 横並びは一方向。グリッドは、縦と横を同時に進みます。
+Some columns have a set size. The rest share what is left. => 大きさの決まった列もあります。残りの列は、余りを分け合います。
+One thing can take several squares, and the others fill in around it. => ひとつで何マスも使えます。ほかのものは、そのまわりを埋めます。
+Or give each piece a name, and draw a little plan. => それぞれに名前をつけて、小さな見取り図を描くこともできます。
+If the box gets narrow, use another plan. => ボックスが狭くなったら、別の見取り図を使います。
+The same pieces, now arranged for a phone. => 同じ部品が、今度はスマホ向けに並びました。
+
+# 4-pin
+Settings => 設定
+Quit => 終了
+New! => 新着！
+Maps => 地図
+Friends => フレンド
+Skills => スキル
+Quests => クエスト
+Letters => 手紙
+Shop => ショップ
+Sound => サウンド
+Credits => クレジット
+New game! => 新しいゲーム！
+Out of line => 列の外
+pinned, or tied to another => 留める、または結びつける
+Not everyone stands in line. Some step out, and the rest close up. => みんなが列に並ぶわけではありません。抜けるものがいれば、残りが詰めます。
+A badge is pinned to a corner of its button. => バッジは、ボタンの角に留めてあります。
+A health bar is pinned to the window, and the page scrolls under it. => 体力バーはウィンドウに留めてあり、ページはその下を流れます。
+And a tooltip is tied to its button. Where one goes, the other follows. => ツールチップはボタンに結びつけてあります。片方が動けば、もう片方もついていきます。
+No room above? Then it tries below. => 上に場所がない？それなら下を試します。
+And nobody in line has to move for any of them. => そのために列の誰かが動く必要はありません。
+
+# 4-keep
+Settings => 設定
+Quit => 終了
+Load => ロード
+Shop => ショップ
+Sound => サウンド
+&nbsp;again => &nbsp；再開
+Exit => 退出
+It fits! => 入った！
+The memory => 記憶
+answers, written down => 答えを書きとめる
+That is a lot of questions. So Ruin writes down the answers. => 質問がずいぶん多いので、Ruinは答えを書きとめます。
+Now one label changes. => さて、ラベルがひとつ変わりました。
+Its button is asked again. Then the row, and the page. => そのボタンにもう一度聞きます。それから横並びに、ページに。
+Everyone else already has an answer, and nobody bothers them. => ほかのみんなは、もう答えを持っています。誰も邪魔しません。
+And if the new word fits where the old one was, => そして、新しい言葉が前の言葉の場所に収まるなら、
+not even the row is asked. => 横並びにさえ聞きません。
+So on a page of thousands, a small change stays small. => だから何千もの部品があるページでも、小さな変化は小さいままです。
+
+# step-4
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+what to draw, and in what order => 何を、どの順に描くか
+
+# 5-queue
+Paused => 一時停止
+Settings => 設定
+Quit => 終了
+New game! => 新しいゲーム！
+PAINT => ペイント
+Paint, in order => 順番にペイント
+not always the order of the tree => いつも木の順とは限らない
+Paint works from back to front. => ペイントは、奥から手前へ進みます。
+Whoever is drawn last ends up on top. => 最後に描かれたものが、いちばん上になります。
+In this order, the tooltip gets covered. => この順番だと、ツールチップが隠れてしまいます。
+So it asks to go last. => そこで、最後にしてほしいと頼みます。
+And now nothing covers it. => これでもう、何にも隠されません。
+
+# 6-press
+Paint => ペイント
+PAINT => ペイント
+SPLAT! => ベチャッ！
+DISPLAY LIST => 表示リスト
+shadow => 影
+5 right, 5 down => 右に5、下に5
+rectangle => 長方形
+corners of 16 => 角は16
+border => 枠線
+3 wide => 幅3
+4 glyphs => グリフ4個
+shaped and placed => 形も位置も決定ずみ
+4 commands => 命令4個
+Ruin draws from the list, not the tree => Ruinは木ではなくリストから描く
+Up close, a button is not one thing. => 近くで見ると、ボタンはひとつのものではありません。
+It is four simple shapes. => 四つの単純な形です。
+A shadow. => 影。
+A rectangle. => 長方形。
+A border. => 枠線。
+And a word. => そして言葉。
+That list is all Ruin draws from. => Ruinが描くのに使うのは、このリストだけです。
+
+# step-5
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+a copy, kept up by its changes => 変化だけで更新される写し
+
+# 7-mirror
+Mirror => ミラー
+DISPLAY LIST => 表示リスト
+shadow => 影
+rectangle => 長方形
+border => 枠線
+a copy, kept up by its changes => 変化だけで更新される写し
+PAGE THREAD => ページのスレッド
+RENDER THREAD => 描画スレッド
+glyphs => グリフ
+1 change => 変化1件
+The page works on one thread. => ページは、ひとつのスレッドで働きます。
+Drawing has its own copy of the list, on another. => 描画は別のスレッドで、リストの写しを持っています。
+When something changes, => 何かが変わると、
+only the change makes the trip. => 変化だけが旅に出ます。
+And they match again. => すると、また同じになります。
+
+# 7-parcel
+PAGE THREAD => ページのスレッド
+RENDER THREAD => 描画スレッド
+What’s in the <i>box</i> => <i>箱</i>の中身
+no box, no frame => 箱がなければフレームもなし
+me first? => お先にいい？
+1, then 2 => 1の次に2
+tomato => トマト色
+a shadow => 影
+boxes opened => 開けた箱
+times drawn => 描いた回数
+ITEM 2: RECTANGLE => 項目2：長方形
+ITEM 4: LETTERS => 項目4：文字
+THE TIME => 時刻
+as Ruin’s own window sends it => Ruin自身のウィンドウの送り方
+So what is in that little parcel? => では、あの小さな荷物の中身は何でしょう？
+Which items on the list changed, and what they are now. => リストのどの項目が変わり、今はどうなっているかです。
+If only the clock moved, the box is almost empty. => 動いたのが時計だけなら、箱はほとんど空っぽです。
+Each one builds on the last, so they go in order, and none may be lost. => どの箱も前の箱の続きです。だから順番に進み、ひとつもなくせません。
+If drawing falls behind, it opens what is waiting, and draws once. => 描画が遅れたら、待っている箱を全部開けて、一度だけ描きます。
+There are only two boxes. Empty ones go back, to be filled again. => 箱はふたつだけ。空になったら戻って、また詰められます。
+So the page can never get too far ahead. => だからページが先に行きすぎることはありません。
+content: "changes" => content: "変化"
+
+# 7-homes
+Where a page <i>lives</i> => ページの<i>住みか</i>
+your turn => どうぞ
+listens => 聞く
+keeps the page => ページを預かる
+draws => 描く
+one key, so one thread at a time => 鍵はひとつ、だから一度に1スレッド
+on the game’s thread, or its own => ゲームのスレッドか、自分のスレッド
+A page needs a thread to live on. Which one is up to the game. => ページには、住むためのスレッドが必要です。どれにするかはゲーム次第。
+It can share the game’s own. That is simple, but they take turns. => ゲームのスレッドに同居もできます。簡単ですが、交代で働きます。
+Or it can have a thread to itself, and then both work at once. => 自分だけのスレッドを持てば、両方が同時に働けます。
+Ruin’s own window has three: => Ruin自身のウィンドウには三つあります。
+one listens, one keeps the page, one draws. => 聞く係、ページを預かる係、描く係です。
+A page can even move house. => ページは引っ越しだってできます。
+But only one thread may touch it at a time. => でも、一度に触れるのは、ひとつのスレッドだけです。
+
+# 7-big
+Something <i>big</i> => <i>大きな</i>こと
+a look => 見た目
+a size => 大きさ
+a place => 居場所
+one thread => スレッド1本
+page: the inventory => ページ：持ち物
+hello? => もしもし？
+game thread => ゲームのスレッド
+page thread => ページのスレッド
+game => ゲーム
+done => 完了
+the inventory => 持ち物
+the health bar => 体力バー
+its list => 自分のリスト
+its copy => 自分の写し
+on threads of their own => それぞれのスレッドで
+nearly there… => もう少し…
+the inventory opens => 持ち物が開く
+Now for something big. Somebody opens the inventory. => さて、大きなことの番です。誰かが持ち物を開きました。
+Hundreds of new things need a look, a size, and a place. => 何百もの新しいものに、見た目と、大きさと、居場所が必要です。
+That can take longer than one frame. => 1フレームでは終わらないかもしれません。
+If the page shares the game’s thread, the game has to wait. => ページがゲームのスレッドに同居していると、ゲームは待たされます。
+On its own thread, the game plays on, and draws the copy it has. => 別のスレッドなら、ゲームはそのまま続き、手元の写しを描きます。
+Then the whole change lands at once. Never half a page. => そして変化は、丸ごと一度に届きます。半分だけのページは決して出ません。
+And pages can be kept apart, each with its own list, and its own copy. => ページを分けておくこともできます。それぞれに、リストと写しがあります。
+So while the big one is busy, the health bar keeps up. => だから大きなページが忙しくても、体力バーは遅れません。
+
+# step-6
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+the color of every pixel => すべてのピクセルの色
+
+# 8-pixels
+Draw => 描画
+all => 全部
+none => ゼロ
+half => 半分
+each pixel works out its own edge => ピクセルが自分の縁を計算する
+A screen is a grid of tiny squares. => 画面は、小さな四角の集まりです。
+Each one asks: how much of me does the button cover? => それぞれが考えます。ボタンは自分をどれだけ覆っている？
+All of me? Then its color. => 全部？それならボタンの色に。
+None of me? Then I stay as I am. => まったく？それならこのままで。
+Half of me? Then half its color. => 半分？それなら色も半分だけ。
+And from far away, the edge is smooth. => 遠くから見れば、縁はなめらかです。
+
+# 9-ruler
+Draw => 描画
+<b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => 半径<b>6</b> &minus; 4.6 = <i>内側へ1.4ピクセル</i>
+3.5 pixels => 3.5ピクセル
+4.6 pixels to the middle => 中心まで4.6ピクセル
+the same sums for every box => どのボックスも同じ計算
+How does it know? It measures. => どうしてわかるのでしょう？測るのです。
+By a side, that is the distance to the side. => 辺の近くなら、それは辺までの距離です。
+In a corner, it measures to the middle of the curve, => 角では、カーブの中心までを測って、
+and takes that from the radius. => それを半径から引きます。
+There is no picture of a button in there. => そこにボタンの絵はありません。
+Only sums, so it is sharp at any size. => 計算だけです。だから、どんな大きさでもくっきりします。
+
+# 9-cut
+<i>Meanwhile,</i> elsewhere => <i>そのころ</i>別の場所では
+34 triangles => 三角形34個
+4 of 4 => 4点中4点
+2 of 4 => 4点中2点
+0 of 4 => 4点中0点
+boxes => ボックス
+blurs => ぼかし
+letters => 文字
+pictures => 画像
+the app => アプリ
+Impeller, on a desktop => パソコンのImpeller
+the same button, another way => 同じボタン、別の描き方
+This is not the only universe with a button in it. => ボタンがいる宇宙は、ここだけではありません。
+In another, it belongs to Impeller, => 別の宇宙では、ボタンはImpellerのもの。
+which draws the apps made with Flutter. => Flutterで作ったアプリを描くエンジンです。
+On a phone, Impeller cuts a shape into triangles. => スマホでは、Impellerは形を三角形に切り分けます。
+GPUs were built for triangles. => GPUは、三角形のために作られました。
+Then every pixel is tested in four places, to smooth the edge. => それから、縁をなめらかにするため、ピクセルごとに4か所を調べます。
+And its programs for the GPU are all made before the app ships, => GPU用のプログラムは、アプリの公開前にすべて作っておきます。
+so none is still being made as you scroll. => だから、スクロール中にまだ作っている、ということがありません。
+On a desktop, it measures distances too. => パソコンでは、Impellerも距離を測ります。
+Some ideas turn up in every universe. => どの宇宙にも現れるアイデアが、あるものです。
+
+# 10-quads
+shadow => 影
+border => 枠線
+box => ボックス
+4 letters => 4文字
+where, and how big => 位置と大きさ
+16 bytes => 16バイト
+what => 種類
+4 bytes => 4バイト
+clip => 切り抜き
+moved => 移動
+more => ほか
+color => 色
+Draw, on the GPU => GPUで描画
+a small program, run everywhere at once => 小さなプログラムをいっせいに
+A full HD screen has two million pixels. => フルHDの画面には、200万のピクセルがあります。
+A GPU works on thousands of them at once. => GPUは、何千ものピクセルを同時に処理します。
+And only where there is something to draw. => それも、描くものがある場所だけです。
+So everything on the list gets a rectangle, => だからリストの項目には、それぞれ長方形がつきます。
+and every letter gets one, too. => 文字にも、一つずつ。
+Each one is a tiny record. => どれも、とても小さな記録です。
+A letter takes just 36 bytes. => 1文字は、わずか36バイト。
+
+# 10-tables
+shadow => 影
+border => 枠線
+box => ボックス
+what => 種類
+4 bytes => 4バイト
+clip => 切り抜き
+color => 色
+Draw, on the GPU => GPUで描画
+processor => プロセッサ
+the GPU’s memory => GPUのメモリ
+where => 位置
+move => 移動
+letter P => 文字P
+… and a hundred more => …ほかに100個
+row => 行
+shine => 光沢
+clips => 切り抜き
+the window => ウィンドウ
+the list => リスト
+moves => 移動
+stays put => 動かない
+0 px up => 0 px 上へ
+24 px up => 24 px 上へ
+48 px up => 48 px 上へ
+72 px up => 72 px 上へ
+96 px up => 96 px 上へ
+120 px up => 120 px 上へ
+144 px up => 144 px 上へ
+168 px up => 168 px 上へ
+drawn in order: => 描く順：
+the processor’s copy => プロセッサの写し
+1 color => 1色
+1 move => 移動1件
+0 bytes => 0バイト
+the page, kept as tables => 表として保管されたページ
+You might think the GPU is sent the whole page again for every frame. => 毎フレーム、ページ全体がGPUに送り直されると思うかもしれません。
+It is not. => そうではありません。
+It keeps the page, in a few long tables. => GPUは、いくつかの長い表にしてページを持っています。
+This is the scene, as the GPU knows it. => これが、GPUから見たシーンです。
+No tree, this time. Just rows. => 今度は木はありません。行だけです。
+One table says what there is, and where. => 何がどこにあるかを示す表。
+One holds the colors. Others hold the clips, and the moves. => 色の表。切り抜きの表と、移動の表。
+Each thing just gives the numbers of the rows it needs. => それぞれのものは、必要な行の番号を伝えるだけです。
+So scroll a list, and one row says how far. => リストをスクロールすれば、どれだけ動いたかは1行が示します。
+A hundred things move with it. => 100個のものが、いっしょに動きます。
+Change a color, and four bytes go over. => 色を変えれば、送るのは4バイト。
+Something new goes at the end, and is still drawn in its place. => 新しいものは末尾に入りますが、描くのは本来の順番です。
+The processor keeps a copy of every table, => プロセッサは、すべての表の写しを持っています。
+so it knows which rows to send. => だから、どの行を送ればいいかがわかります。
+And if nothing has changed, it sends nothing at all. => 何も変わっていなければ、何も送りません。
+
+# 11-shadow
+Draw => 描画
+borders and shadows => 枠線と影
+With that ruler, the rest comes easily. => あの物差しがあれば、残りは簡単です。
+A border is a big box, minus a smaller one, => 枠線は、大きなボックスから小さなボックスを引いたもの。
+and nobody visits the empty middle. => 空っぽの真ん中には、誰も立ち寄りません。
+A box’s soft shadow is that box, out of focus. => ボックスのやわらかな影は、ピントの外れたそのボックスです。
+To blur a picture, every pixel reads hundreds of others. => 画像をぼかすには、ピクセルごとに何百ものピクセルを読みます。
+But a box is simple, so there is a formula. => でもボックスは単純なので、公式があります。
+Four samples are enough for each pixel, => ピクセルごとに、4回調べれば十分。
+and the shadow comes out finished. => 影は、もう仕上がった姿で出てきます。
+
+# 12-color
+Draw => 描画
+gradients => グラデーション
+A gradient is a strip of colors. => グラデーションは、色の帯です。
+Each pixel asks: how far along am I? => ピクセルが考えます。自分は帯のどのあたり？
+Across, out from the middle, or around. One strip does for all. => 横へ、中心から外へ、ぐるりと一周。どれも帯は1本で足ります。
+
+# 12-through
+Draw => 描画
+Quit => 終了
+half new => 新しい色を半分
+half old => 前の色を半分
+red over blue => 青の上に赤
+blue over red => 赤の上に青
+each fades by itself => それぞれが薄くなる
+drawn, then faded => 描いてから薄くする
+see-through things => 透けるもの
+Some things are see-through. Then it matters what is behind them. => 透けるものもあります。すると、後ろにあるものが大事になります。
+Each pixel mixes the two: some of the new color, and some of the old. => ピクセルはふたつを混ぜます。新しい色を少し、前の色を少し。
+So the order matters, too. => だから、順番も大事です。
+Red over blue is not the same as blue over red. => 青の上の赤は、赤の上の青と同じではありません。
+Fade two at once, and where they cross, one shows through the other. => ふたつを同時に薄くすると、重なったところで片方が透けて見えます。
+If they should fade as one, => ひとつのものとして薄くしたいなら、
+Ruin draws them together first, and fades the result. => Ruinはまずいっしょに描いてから、その結果を薄くします。
+That takes a little more work, so you have to ask for it. => 少しだけ手間が増えるので、頼まれたときだけ行います。
+
+# 12-picture
+Draw => 描画
+16 bytes => 16バイト
+the GPU’s memory => GPUのメモリ
+icons => アイコン
+photos => 写真
+packed => 圧縮
+a game => ゲーム
+plain => 普通
+16 pixels => 16ピクセル
+A GPU that can’t read BC7 gets it unpacked. => BC7を読めないGPUには、展開して渡す。
+the game’s own texture => ゲーム自身のテクスチャ
+light, from the game => ゲームからの光
+color, for the page => ページのための色
+pictures, kind by kind => 種類ごとの画像
+Pictures come in kinds, and each is kept its own way. => 画像にはいろいろな種類があり、しまい方もそれぞれです。
+Tiny plain ones share one sheet. => 小さくて普通の画像は、1枚のシートに同居します。
+A photo gets a place of its own. => 写真には、専用の場所があります。
+Ruin halves it, and halves it again, => Ruinは画像を半分に、さらに半分に縮めて、
+and sends only the size it needs. => 必要な大きさだけを送ります。
+Game art often comes packed, => ゲームの絵は、よく圧縮されて届きます。
+with its smaller copies already made. => 小さい写しも、もう用意されています。
+It goes over still packed, in a quarter of the room. => 圧縮したまま送るので、場所は4分の1で済みます。
+The GPU unpacks each square as it is read. => GPUは、読むときに四角ごとに展開します。
+A game’s live picture is never copied. => ゲームが今描いている映像は、決してコピーしません。
+Pixels read it in place, new every frame, => ピクセルがその場で読みます。毎フレーム、最新のものを。
+from the smaller copy that fits, if it has them. => 小さい写しがあれば、ちょうどいいものから読みます。
+And if it holds light, each pixel turns that into color. => 中身が光なら、ピクセルごとに色に変えます。
+Whatever the kind, a pixel mixes the four nearest colors. => どの種類でも、ピクセルはいちばん近い四つの色を混ぜます。
+Once nothing draws a picture, its room is given back. => 誰も描かなくなった画像は、場所を返します。
+A few wait a while, in case they return. => いくつかは、戻ってくるかもしれないので、しばらく待ちます。
+
+# 13-letter
+Draw => 描画
+small letters, from pictures => 小さな文字は絵から
+A letter is harder. It is all curves. => 文字はもっと大変です。曲線だらけですから。
+Working those out in every pixel, every time, is slow. => 毎回、すべてのピクセルで計算していては、遅くなります。
+So Ruin does it once, for the size it needs, => だからRuinは、必要な大きさで一度だけ計算し、
+and keeps the little picture on a sheet. => その小さな絵を、シートにしまっておきます。
+To write a word, each letter copies its picture, => 言葉を書くときは、文字ごとに自分の絵を写します。
+in whatever color the word is. => 言葉の色が、何色であっても。
+A letter can also fall between two pixels, => 文字は、ピクセルとピクセルの間に来ることもあります。
+so there are up to four of each, a quarter apart. => だから、4分の1ずつずらした絵が、最大4枚あります。
+
+# 14-field
+Draw => 描画
+1.4 outside => 外側1.4
+1.5 inside => 内側1.5
+3.5 inside => 内側3.5
+2.1 outside => 外側2.1
+red => 赤
+green => 緑
+blue => 青
+big letters, from distances => 大きな文字は距離から
+Now make that picture bigger. => では、その絵を大きくしてみましょう。
+It turns soft. It only knows one size. => ぼやけます。知っている大きさは、ひとつだけなのです。
+So from 48 pixels up, Ruin keeps a letter another way. => そこで48ピクセルからは、Ruinは文字を別の方法で持ちます。
+It is called a multi-channel signed distance field. => マルチチャンネル符号付き距離フィールドといいます。
+MSDF, for short. => 略して、MSDF。
+Every dot holds how far away the outline is, and on which side. => どの点も、輪郭までの距離と、どちら側かを覚えています。
+And it holds that three times, in red, green and blue, => それを赤、緑、青で3回覚えて、
+to keep the corners sharp. => 角をくっきり保ちます。
+So any pixel can find the edge, => だから、どのピクセルも縁を見つけられます。
+and one little picture is sharp at any size, => 小さな絵が1枚あれば、どんな大きさでもくっきりです。
+turned, tilted, or right up close. => 回しても、傾けても、すぐ近くで見ても。
+
+# 14-join
+Draw => 描画
+4 letters => 4文字
+alone => 単独
+first => 最初
+in the middle => 中間
+last => 最後
+its shapes => 文字の形
+its rules => 文字のルール
+nobody beside it => 隣に誰もいない
+one after it => 後ろに一つ
+one on each side => 両側に一つずつ
+one before it => 前に一つ
+peace => 平和
+3 pictures => 絵は3枚
+letters that join => つながる文字
+So far, each letter has had one shape. => これまでは、どの文字にも形はひとつでした。
+In Arabic, a letter has up to four: => アラビア語では、ひとつの文字に最大四つあります。
+alone, first, in the middle, and last. => 単独、最初、中間、最後。
+That is so they can join, like handwriting. => 手書きのように、つながるためです。
+The font holds every shape, and the rules for where each one goes. => フォントには、すべての形と、どこでどれを使うかのルールが入っています。
+Here are four letters, as they are typed. => ここに、入力したままの四つの文字があります。
+Each one looks at its neighbors, and takes the shape that fits. => それぞれが隣を見て、合う形になります。
+And these two, side by side, become one. => そしてこのふたつは、並ぶとひとつになります。
+Salaam. It means peace. => サラーム。平和という意味です。
+So what Ruin keeps is a picture of each shape, not of each letter. => だからRuinがとっておくのは、文字ごとではなく、形ごとの絵です。
+
+# 14-emoji
+Draw => 描画
+the word’s font => 言葉のフォント
+a font made for color => カラー用のフォント
+a finished picture => 完成した絵
+a recipe => レシピ
+painted at 160 => 160の大きさで描く
+text at 40 pixels, up close => 40ピクセルの文字を拡大
+emoji, from color fonts => カラーフォントの絵文字
+And then, there are emoji. => それから、絵文字がいます。
+The word can change its color. The face stays yellow. => 言葉は色を変えられます。顔は黄色のまま。
+The word’s font has no faces in it, => 言葉のフォントには、顔が入っていません。
+so this one comes from another font, made for color. => だからこの顔は、カラー用に作られた別のフォントから来ています。
+Some of those hold a finished picture. This one holds a recipe: => 完成した絵が入ったものもあります。これに入っているのはレシピです。
+ten shapes, one on top of another, each with its own paint. => 十の形を重ね、それぞれに自分の色があります。
+Ruin paints the face once, => Ruinは顔を一度だけ描きます。
+up to four times bigger than it needs to be, => 必要な大きさの、最大4倍で。
+and shrinks that to fit. => それを、ぴったりに縮めます。
+So there is room to grow, and next time, it is ready. => だから大きくなる余裕があり、次のときも、もう用意ができています。
+
+# 15-curves
+Draw => 描画
+icons, charts and maps => アイコン、グラフ、地図
+Icons and charts are curves, too. => アイコンもグラフも、やはり曲線です。
+Small, an icon gets a picture, like a letter. => 小さなアイコンは、文字と同じく絵にします。
+Zoomed in, a picture would go soft again, => 拡大すると、絵はまたぼやけてしまいます。
+so big, zoomed or changing shapes use their curves. => だから、大きい形、拡大した形、変化する形には、曲線を使います。
+Sorted into squares, so each pixel checks only a few. => 四角ごとに分けてあるので、ピクセルが調べるのはほんの数本です。
+You can zoom in all the way. => どこまでも拡大できます。
+
+# 15-tiles
+a button => ボタン
+Settings => 設定
+Sound => サウンド
+<i>Meanwhile,</i> elsewhere => <i>そのころ</i>別の場所では
+the same button, another way => 同じボタン、別の描き方
+a map => 地図
+a tiger => トラ
+one tile, 4 pixels by 4 => タイル1枚、4×4ピクセル
+nothing to work out in here => この中は計算いらず
+Change how the game looks, sounds and plays. => ゲームの画面、音、操作を変えます。
+Graphics => グラフィック
+Back => 戻る
+a box => ボックス
+measure the distance => 距離を測る
+a word => 言葉
+copy letters off a sheet => シートから文字を写す
+a curve => 曲線
+only then, use the curves => そこで初めて曲線を使う
+One more universe. Here, everything can be a curve. => もうひとつ、別の宇宙へ。ここでは、すべてが曲線になれます。
+This is Vello. It is made for shapes of every kind: => これはVello。あらゆる形のために作られました。
+a button, a map, a tiger. => ボタンも、地図も、トラも。
+It covers each outline in tiles, four pixels by four. => 輪郭を、縦横4ピクセルのタイルで覆います。
+Only the tiles along an edge need careful sums. => 丁寧な計算が必要なのは、縁に沿ったタイルだけ。
+Between them, it simply fills. => その間は、ただ塗りつぶします。
+For a grand drawing that never stops changing, => 絶えず変わり続ける壮大な絵にとって、
+that is a fine place to live. => ここはとても住みよい場所です。
+But most of a page is boxes and words. => でもページの大部分は、ボックスと言葉です。
+So Ruin keeps a short way for each. => だからRuinは、それぞれに近道を用意しています。
+
+# 16-window
+Draw => 描画
+the row:<br>all of it => 行：<br>すべて
+the window:<br>half => 窓：<br>半分
+Honey => はちみつ
+Toast => トースト
+Cherry => さくらんぼ
+Mint => ミント
+Figs => いちじく
+Rice => お米
+Beans => 豆
+Limes => ライム
+Salt => 塩
+half its color => 色は半分
+Next train: 9:04 => 次の電車 9:04
+Board => 乗る
+windows and frosted glass => 窓とすりガラス
+This list is longer than its window. => このリストは、窓よりも長くなっています。
+So every row is told where its window is. => そこで、どの行にも窓の位置を知らせます。
+A pixel works out the row, then the window, => ピクセルは行を計算し、次に窓を計算して、
+and multiplies the two. => そのふたつを掛け合わせます。
+Frosted glass takes a copy of what is behind, => すりガラスは、後ろにあるものの写しを取り、
+blurs it across, and then down, => 横にぼかし、それから縦にぼかして、
+and lays the pane on top. => 上にガラスを載せます。
+
+# 16-world
+Draw => 描画
+Mint => ミント
+Tea shop => お茶の店
+Ginger => しょうが
+Buy => 買う
+the camera => カメラ
+your screen => あなたの画面
+the page, from the side => 横から見たページ
+inside => 内側
+outside => 外側
+a picture of it => ページの絵
+drawn for your pixels => あなたのピクセル用に描く
+what you see => 見えるもの
+how far away it is => そこまでの距離
+its boxes => ボックス
+kept => 保管中
+its letters => 文字
+its pictures => 画像
+where the camera is => カメラの位置
+sent => 送信
+inside a game's world => ゲームの世界の中
+In a game, a page can stand inside the world. => ゲームでは、ページが世界の中に立つこともできます。
+This shop is HTML and CSS, in a room made by Unreal Engine. => この店はHTMLとCSS。部屋はUnreal Engineで作られています。
+The usual way is to take a picture of the page, => 普通は、ページの絵を撮って、
+and hang that in the room. => それを部屋に掛けます。
+But a picture has only so many dots. => でも、絵の点の数には限りがあります。
+Walk up to it, and there they all are. => 近づくと、ほら、全部見えてしまいます。
+So Ruin takes no picture. => だからRuinは、絵を撮りません。
+It draws the page straight into the room. => ページを、部屋の中に直接描きます。
+From the camera, a line goes out through every pixel of your screen. => カメラから、画面のすべてのピクセルを通って線が伸びます。
+Where it meets the page, Ruin asks what it always asks: => 線がページに当たったところで、Ruinはいつもの質問をします。
+inside the shape, or outside? => 形の内側？それとも外側？
+So walk as close as you like. => だから、好きなだけ近づいてください。
+The edges are worked out again, for the pixels you have. => 縁は、今あるピクセルに合わせて計算し直されます。
+Each pixel also knows how far away the room is. => ピクセルは、部屋までの距離も知っています。
+If something stands in front, the page stays hidden behind it. => 手前に何かが立っていれば、ページはちゃんとその後ろに隠れます。
+And here, a page can have depth of its own. => そしてここでは、ページが自分の奥行きを持てます。
+One line of CSS lifts a button off it, => CSSを1行書けば、ボタンが浮き上がり、
+and another bends the whole page around you. => もう1行で、ページ全体があなたを囲むように曲がります。
+When you look around, nothing on the page is sent again. => あたりを見回しても、ページの何ひとつ送り直されません。
+All that changes is one small record: where the camera is. => 変わるのは、小さな記録ひとつだけ。カメラの位置です。
+So that is not a picture of a button, on a wall. => だからあれは、壁に掛かったボタンの絵ではありません。
+That is the button. => あれが、ボタンそのものなのです。
+
+# 17-bands
+Breakfast => 朝ごはん
+Toast? => トースト？
+Yes => はい
+Draw, on the CPU => CPUで描画
+a few workers, and shortcuts => 少しの働き手と近道
+No GPU? The processor can draw it all. => GPUがない？プロセッサが全部描けます。
+It has a few workers, not thousands, => 働き手は何千人もいません。ほんの数人です。
+so each one takes a band of the screen, => だから、ひとりが画面の帯をひとつ受け持ちます。
+small enough to fit its quick, nearby memory. => すぐそばの速いメモリに収まる大きさです。
+They do the sums only where there is an edge, => 計算するのは、縁があるところだけ。
+and fill the rest of the row in one go. => 行の残りは、一気に塗りつぶします。
+And what a solid box covers up => そして、不透明なボックスに隠れるものは、
+is never drawn at all. The GPU skips it, too. => まったく描きません。GPUも飛ばします。
+
+# 18-match
+moved => 移動
+Draw, on the CPU => CPUで描画
+new => 新しい
+the same list => 同じリスト
+the same edges => 同じ縁
+the same shadows => 同じ影
+the same letters => 同じ文字
+the same picture, either way => どちらでも同じ絵
+And when a page scrolls? => では、ページがスクロールしたら？
+It slides over the pixels it already has, => すでにあるピクセルをずらして、
+and draws only the new strip. => 新しい帯だけを描きます。
+Two ways to draw a button, => ボタンの描き方は、ふたつ。
+but one list, and the same sums. => でもリストはひとつ、計算も同じ。
+So the two pictures match, => だから、ふたつの絵は一致します。
+on a gaming PC, or a tiny board with no GPU. => ゲーム用のパソコンでも、GPUのない小さな基板でも。
+
+# 18-wait
+slowed down here => ここではスローで
+finished, but not seen yet => 完成、でもまだ見えない
+a click => クリック
+work it out => 計算する
+draw => 描く
+wait => 待つ
+you see it => 見える
+the engine => エンジン
+The last hop => 最後のひと跳び
+from a picture to the screen => 絵から画面へ
+The picture is finished. But it is not on the screen yet. => 絵は完成しました。でも、まだ画面には出ていません。
+Most screens change on a beat of their own: => たいていの画面は、自分の拍子で切り替わります。
+sixty times a second, or more. => 1秒に60回か、それ以上。
+So a finished picture waits for the next beat. => だから完成した絵は、次の拍を待ちます。
+And if another is ready early, it waits in line behind it. => もう1枚が早くできたら、その後ろに並んで待ちます。
+All that waiting is part of the time between a click, and seeing it. => この待ち時間も、クリックしてから見えるまでの時間のうちです。
+So Ruin's window asks for a short line: two pictures, at most. => だからRuinのウィンドウは、列を短くします。多くても2枚まで。
+In a game, the engine keeps the beat. => ゲームでは、エンジンが拍子を取ります。
+
+# 19-hush
+Settings => 設定
+Quit => 終了
+Only what <i>changed</i> => <i>変わった</i>ところだけ
+Inventory => 持ち物
+Player one => プレイヤー1
+THIS FRAME => このフレーム
+styled => スタイル
+laid out => レイアウト
+painted => ペイント
+an idle frame does next to nothing => 静かなフレームはほぼ何もしない
+That was one frame. Now, the next. => これで1フレーム。さあ、次のフレームです。
+Nothing has changed, so there is almost nothing to do. => 何も変わっていないので、することはほとんどありません。
+Touch one button… => ボタンをひとつ触ると…
+and Ruin works out that one again. => Ruinは、そのひとつだけを計算し直します。
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>そのころ</i>別の場所では
+the same button, another way => 同じボタン、別の描き方
+<b>nothing</b>remembered => <b>記憶</b>なし
+frame => フレーム
+Ruin: already painted => Ruin：もう塗ってある
+In the plainest universe of all, a program just paints. => いちばん素朴な宇宙では、プログラムはただ塗ります。
+The background, then the box, then the letters. => 背景、それからボックス、それから文字。
+And for the next frame, it wipes the screen, and paints it all again. => 次のフレームでは、画面を消して、また全部塗ります。
+It is simple. Nothing is remembered, so nothing can be out of date. => 単純です。何も覚えていないので、古くなるものもありません。
+Many games live here. Their world moves in every frame anyway. => 多くのゲームがここに住んでいます。どうせ毎フレーム、世界は動きますから。
+But when a page holds still, that is a lot of paint to change nothing. => でもページが止まっているなら、何も変えないために、ずいぶん絵の具を使うことになります。
+So Ruin remembers. => だからRuinは、覚えておくのです。
+
+# 19-fade
+one note => 1枚のメモ
+from => この色
+to => あの色
+starting => 開始
+now => 今
+for => 長さ
+along => 曲線
+four bytes => 4バイト
+works out the shade => 途中の色を計算
+A fade => フェード
+all the shades in between => 途中の色すべて
+Point at a button, and it can fade to a new color. => ボタンを指すと、ゆっくり新しい色に変わることがあります。
+Who works out all the shades in between? => 途中の色は、誰が計算するのでしょう？
+Not the page. It writes one note: from this color, to that one, => ページではありません。ページはメモを1枚書きます。この色から、あの色へ。
+starting now, for this long, along this curve. => 今から、これだけの時間、この曲線に沿って。
+The GPU keeps the note. After that, each frame tells it only the time. => GPUはそのメモを持っておきます。あとは毎フレーム、時刻を伝えるだけ。
+That is four bytes. The rest, it works out by itself. => たった4バイトです。残りはGPUが自分で計算します。
+Move away halfway, and it turns around, from the shade it has reached. => 途中で離れると、たどり着いた色から引き返します。
+
+# 19-back
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+The way back => 帰り道
+what you do, and what the page does about it => あなたの操作と、ページの反応
+
+# 19-door
+Settings => 設定
+Quit => 終了
+Enter => Enter
+INPUT => 入力
+400 across => 横に400
+210 down => 下に210
+Press Enter => Enterを押す
+the tooltip => ツールチップ
+the button => ボタン
+the menu => メニュー
+the page => ページ
+not on me => ここじゃない
+yes, me! => はい、わたし！
+about 4 mm around => まわり約4 mm
+mine, then => では、わたしが
+Input => 入力
+all of it by one door => すべてひとつの扉から
+A mouse, a finger, a key, a gamepad. => マウス、指、キー、ゲームパッド。
+They all come in by the same door. => みんな、同じ扉から入ってきます。
+A pointer is just a spot: so far across, so far down. => ポインターは、ただの点です。横にこれだけ、下にこれだけ。
+Ruin goes from the front to the back, and asks: is it on you? => Ruinは手前から奥へ進み、聞いていきます。あなたの上にいる？
+The first to say yes has it. => 最初に「はい」と言ったものが受け取ります。
+A finger is wide, so a near miss still finds the button. => 指は太いので、少し外れても、ちゃんとボタンが見つかります。
+And if nobody says yes, the game can have it. => 誰も「はい」と言わなければ、ゲームが受け取れます。
+
+# 19-focus
+Map => 地図
+Skills => スキル
+Enter => Enter
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">キー</i>と<i style="font-style: normal; color: var(--tomato)">ゲームパッド</i>のために
+Items => アイテム
+Back to the game => ゲームに戻る
+back where it was => 元の場所に戻った
+where to? => どこへ？
+Focus => フォーカス
+A key has no spot, so it goes to whoever has the focus. => キーには位置がありません。だから、フォーカスを持つものに届きます。
+Press an arrow, or push a stick, => 矢印を押すか、スティックを倒すと、
+and the focus hops to the nearest that way. => フォーカスは、その方向でいちばん近いものへ跳びます。
+Go back the other way, and it returns to where it came from. => 逆に進めば、来たところへ戻ります。
+And up to eight can play at one screen, each with a focus of their own. => ひとつの画面で8人まで遊べて、フォーカスはひとりにひとつずつ。
+
+# 19-event
+Settings => 設定
+Quit => 終了
+the menu => メニュー
+the page => ページ
+down… => 押して…
+…and up => …離す
+a click! => クリック！
+…up here => …ここで離す
+not a click => クリックではない
+activated => 作動
+I heard that => 聞こえたよ
+Volume => 音量
+edited => 編集
+Name => 名前
+submitted => 送信
+thank you! => ありがとう！
+Events => イベント
+what happened, and to whom => 何が、誰に起きたか
+Down on Play, and up on Play: that is a click. => Playの上で押して、Playの上で離す。それがクリックです。
+Slide off before letting go, and it is not. => 離す前に外へすべり出たら、クリックではありません。
+By mouse, by key, or by gamepad, the news is the same: activated. => マウスでも、キーでも、ゲームパッドでも、知らせは同じ。「作動」です。
+The button is told first, then its parent, and on up the family. => まずボタンに知らせ、次にその親へ、そして家族の上のほうへ。
+Anyone on the way can be listening. => 途中の誰でも、耳をすましていられます。
+And it waits on a list, until the game is ready to read it. => 知らせはリストで待っています。ゲームが読む準備をするまで。
+
+# 19-names
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+Name => 名前
+10 changes, <b>1 visit</b> => 変化10回、<b>訪問1回</b>
+Gold <b>23</b>, for Ada => ゴールド<b>23</b>、Adaさん
+<i>Data</i> binding => <i>データ</i>バインディング
+THE GAME => ゲーム
+gold => ゴールド
+name => 名前
+The shop => お店
+Gold => ゴールド
+Lamp, 12 => ランプ、12
+you can => 買える
+Map, 40 => 地図、40
+too dear => 高すぎる
+noted, once => 一度だけ記録
+same => 同じ
+a value, and who reads it => 値と、それを読むもの
+The game knows how much gold you have. => あなたのゴールドがいくらあるか、ゲームは知っています。
+The page only knows its name. => ページが知っているのは、その名前だけです。
+Once, at the start, Ruin notes who reads which name. => 最初に一度だけ、Ruinは誰がどの名前を読むかを記録します。
+Buy a lamp, and the gold goes down. => ランプを買うと、ゴールドが減ります。
+Only the ones that read it get a visit. => 訪ねるのは、それを読むものだけ。
+If the answer is the same as before, nothing on the page changes. => 答えが前と同じなら、ページは何も変わりません。
+Change it ten times in one frame, and it is still one visit. => 1フレームに10回変えても、訪問は1回です。
+It works backwards, too. Type a name, and the game has it. => 逆向きにも働きます。名前を入力すれば、ゲームに届きます。
+And off go the changes, through all six steps again. => そして変化は出発します。また六つの段階を通って。
+
+# 19-post
+PAGE THREAD => ページのスレッド
+Buy => 買う
+THE GAME => ゲーム
+gold => ゴールド
+By <i>post</i> => <i>郵便</i>で
+GAME THREAD => ゲームのスレッド
+MY COPY => 自分の写し
+gold 23 => ゴールド 23
+gold 30 => ゴールド 30
+gold 18 => ゴールド 18
+gold 25 => ゴールド 25
+Buy: activated => 買う：作動
+Map: activated => 地図：作動
+how does the gold get there? => ゴールドはどうやって届くの？
+sold! => 売れました！
+a thread each, and copies between => スレッドは別々、間を写しが行き来
+But what if the game and the page are on different threads? => でも、ゲームとページが別々のスレッドにいたら？
+The game does not reach across. It sends a copy of its numbers. => ゲームは手を伸ばしません。数字の写しを送ります。
+The page keeps that copy, and follows it. => ページはその写しを持ち、それに従います。
+And the clicks come back the same way. => クリックも、同じように返ってきます。
+So neither has to stop and wait. => だから、どちらも立ち止まって待つ必要がありません。
+
+# 20-again
+Document => 文書
+Style => スタイル
+Layout => レイアウト
+Paint => ペイント
+Mirror => ミラー
+Draw => 描画
+shadow => 影
+border => 枠線
+box => ボックス
+the word Play => Playの言葉
+So, the whole way, once more. => では、すべての道のりを、もう一度。
+The document says what there is. => 文書は、何があるかを示します。
+Style says how it looks. => スタイルは、どう見えるかを示します。
+Layout says where it goes. => レイアウトは、どこに行くかを示します。
+Paint says what to draw, and in what order. => ペイントは、何をどの順に描くかを示します。
+The mirror takes only what changed. => ミラーは、変わったところだけを受け取ります。
+And every pixel does its own small sum. => そして、すべてのピクセルが自分の小さな計算をします。
+And there it is: a button. => ほら、できました。ボタンです。
+
+# 20-why
+Settings => 設定
+Sound => サウンド
+boxes => ボックス
+Change how the game looks, sounds and plays. => ゲームの画面、音、操作を変えます。
+Graphics => グラフィック
+Back => 戻る
+words => 言葉
+nothing has moved => 何も動いていない
+with a GPU => GPUあり
+without one => GPUなし
+Why this way? => なぜこうなのか
+every universe has its reasons => どの宇宙にも理由がある
+So why does our button live the way it does? => では、わたしたちのボタンは、なぜこんなふうに暮らしているのでしょう？
+Because pages are mostly boxes and words, and mostly, they hold still. => ページの大部分はボックスと言葉で、たいていはじっとしているからです。
+Because it should look the same with a GPU, or without one. => GPUがあってもなくても、同じに見えてほしいからです。
+And because so many people can already write one. => そして、もう書き方を知っている人が、こんなに大勢いるからです。
+It is only HTML and CSS. => ただのHTMLとCSSですから。
+In other universes, other choices are the right ones. => ほかの宇宙では、ほかの選択が正解です。
+But this universe is called Ruin. => でも、この宇宙の名前は、Ruin。
+
+# 21-migrate
+Same page, <i>any screen</i> => 同じページを<i>どの画面にも</i>
+desktop => パソコン
+browser => ブラウザ
+phone => スマホ
+the smallest get theirs compiled ahead => 最小の機器には、先にコンパイルして
+UI for games, apps and gadgets. => ゲーム、アプリ、小さな機器のためのUI。
+Every frame of this film is a page drawn by Ruin. => この映画のどのフレームも、Ruinが描いたページです。
+And the same page goes almost anywhere: => そして同じページが、ほとんどどこへでも行きます。
+to desktops, browsers, phones, game engines… => パソコン、ブラウザ、スマホ、ゲームエンジン…
+even a Game Boy Advance. => ゲームボーイアドバンスにだって。
+Hold on. => 待ってください。
+This film… there is no video! => この映画…動画ではありません！
+Ruin is drawing it, right now, as you watch! => Ruinが描いているんです。今、あなたが見ている、この瞬間に！
+Extraordinary. => 驚くべきことです。

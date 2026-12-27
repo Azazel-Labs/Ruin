@@ -6,6 +6,7 @@ use ruin::style::values::Color;
 use ruin::{AnimationEventKind, Damage, Document, Viewport};
 
 use crate::Picture;
+use crate::words::page;
 
 include!(concat!(env!("OUT_DIR"), "/film.rs"));
 
@@ -45,6 +46,8 @@ pub struct Film {
     picture: Picture,
     captions: Option<u32>,
     corner: (u32, u32),
+    /// The language the scenes are in: where it is in [`crate::words::LANGS`].
+    lang: usize,
     /// How much shows on each side of the stage, in the scenes' pixels.
     room: f32,
     time: f64,
@@ -139,10 +142,9 @@ fn file(name: &str) -> Result<&'static [u8], String> {
         .ok_or_else(|| format!("{name} isn't packed with the film"))
 }
 
-/// Opens scene `scene` at its first frame.
-pub fn open(scene: usize) -> Document {
-    let (name, _, html) = SCENES[scene];
-    let mut doc = Document::from_html(&format!("{name}.html"), html);
+/// Opens scene `scene` in language `lang` ([`crate::words`]) at its first frame.
+pub fn open(scene: usize, lang: usize) -> Document {
+    let mut doc = Document::from_html(&format!("{}.html", SCENES[scene].0), &page(scene, lang));
     doc.load_links_with(|href| {
         let css = String::from_utf8(file(href)?.to_vec()).map_err(|e| e.to_string())?;
         Ok((href.to_string(), css))
@@ -181,6 +183,7 @@ impl Film {
             picture: Picture::new(Some(Color::WHITE)),
             captions: Some(LOW),
             corner: (0, 0),
+            lang: 0,
             room: 0.0,
             time: 0.0,
             playing: false,
@@ -241,7 +244,7 @@ impl Film {
     }
 
     fn open(&self, scene: usize) -> Open {
-        let mut doc = self::open(scene);
+        let mut doc = self::open(scene, self.lang);
         caption(&mut doc, self.captions);
         let mut open = Open { scene, doc };
         make_room(&mut open, self.room);

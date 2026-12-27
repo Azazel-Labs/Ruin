@@ -17,6 +17,7 @@ pub mod sound;
 pub mod voice;
 #[cfg(target_arch = "wasm32")]
 mod web;
+pub mod words;
 
 use ruin::paint::cpu::Renderer;
 use ruin::style::values::Color;
