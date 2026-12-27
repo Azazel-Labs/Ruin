@@ -87,7 +87,19 @@ drawing it on the CPU are always there. These add functions:
 | `inspector` | The inspector, for development |
 | `tracy`, `tracy-lan` | Marks for the profiler: [profiling.md](profiling.md) |
 
-{sizes}
+How big the library is on Windows, 64-bit, with each alone, built in December 2026:
+
+| `features` | Size | Functions |
+|---|---|---|
+| `[]` | 13.2 MB | 231 |
+| `["bind"]` | 13.5 MB | 255 |
+| `["views3d"]` | 13.6 MB | 299 |
+| `["im"]` | 13.9 MB | 313 |
+| `["gpu"]` | 14.3 MB | 306 |
+| left out, for the default ones | 16.3 MB | 480 |
+
+So most of the library is the page itself, and leaving everything else out makes it a fifth smaller. The bigger gain is an
+API with only what the app uses.
 
 ## Extras
 
