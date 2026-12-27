@@ -1,0 +1,101 @@
+//! A page's names, found before it's bound, and the records its handlers are given.
+
+use super::tests::{content, number, text, view};
+use super::*;
+use crate::model_calls::*;
+use crate::model_lists::*;
+use crate::model_uses::*;
+use ruin::document::{Input, Key, User};
+use ruin::{Document, Viewport};
+use std::ffi::{CStr, c_void};
+
+fn said(s: RuinStr) -> String {
+    // SAFETY: the strings read here end with a NUL byte, and are read at once.
+    unsafe { CStr::from_ptr(s.ptr) }.to_str().unwrap().to_owned()
+}
+
+/// `{{of(record)}}`: which record it's given.
+unsafe extern "C" fn of(call: *const RuinCall, answer: *mut RuinAnswer, _: *mut c_void) {
+    // SAFETY: Ruin gives a call with an argument, and an answer that lives as long as the callback.
+    unsafe {
+        let arg = *(*call).args;
+        assert_eq!(arg.kind, RUIN_VALUE_RECORD);
+        let which = format!("{} {}", said(arg.text), arg.number);
+        ruin_answer_text(answer, which.as_ptr().cast(), which.len());
+    }
+}
+
+#[test]
+fn a_pages_names_are_found_and_its_records_say_which_they_are() {
+    // SAFETY: all handles and views stay live on this thread, and each pointer is used exclusively.
+    unsafe {
+        let mut d = RuinDocument::new(Document::from_html(
+            "shop.html",
+            "<p id=gold>{{gold}} {{hero.name}} {{of(hero)}}</p><ul id=shop><li data-for='item in shop'>\
+             <button data-on-activated='buy(item, 2)'>{{item.name}}, {{of(item)}};</button></li></ul>",
+        ));
+        let d = &raw mut d;
+        let m = ruin_model_new(d);
+        let mut count = 0;
+        assert_eq!(ruin_model_find_uses(m, d, 0, &mut count), RUIN_OK);
+        let mut found = Vec::new();
+        let mut u = std::mem::zeroed::<RuinUse>();
+        while ruin_model_use_at(m, found.len(), &mut u) {
+            found.push((u.kind, said(u.name), said(u.field), u.arg_count));
+            assert!(said(u.place).starts_with("shop.html:1:"), "{}", said(u.place));
+        }
+        assert_eq!(found.len(), count);
+        let has = |kind, name: &str, field: &str, args| {
+            let at = found.iter().position(|f| *f == (kind, name.into(), field.into(), args));
+            assert!(at.is_some(), "{kind} {name} {field} {args} isn't in {found:?}");
+        };
+        has(RUIN_USE_VALUE, "gold", "", 0);
+        has(RUIN_USE_FIELD, "hero", "name", 0);
+        has(RUIN_USE_FUNCTION, "of", "", 1);
+        has(RUIN_USE_LIST, "shop", "", 0);
+        has(RUIN_USE_ITEM, "shop", "", 0);
+        has(RUIN_USE_ITEM_FIELD, "shop", "name", 0);
+        has(RUIN_USE_HANDLER, "buy", "", 2);
+
+        let name = [view("name")];
+        ruin_model_set(m, view("gold"), number(40.0));
+        ruin_model_set_record(m, view("hero"), name.as_ptr(), [text("Ada")].as_ptr(), 1);
+        let rows = [text("Lamp"), text("Rope")];
+        ruin_model_set_list(m, view("shop"), name.as_ptr(), 1, rows.as_ptr(), 2);
+        assert_eq!(
+            ruin_model_function(m, view("of"), 1, Some(of), std::ptr::null_mut()),
+            RUIN_OK
+        );
+        assert_eq!(ruin_model_handler(m, view("buy"), 2), RUIN_OK);
+        assert_eq!(ruin_model_bind(m, d, 0), RUIN_OK, "{}", said(ruin_model_problems(m)));
+        assert_eq!(content(&*d, "gold"), "40 Ada hero 0");
+        assert_eq!(content(&*d, "shop"), "Lamp, shop 0;Rope, shop 1;");
+
+        // One value of a row leaves the row what it was.
+        ruin_model_set_list_value(m, view("shop"), 1, view("name"), text("Map"));
+        assert_eq!(ruin_model_flush(m, d), RUIN_OK);
+        assert_eq!(content(&*d, "shop"), "Lamp, shop 0;Map, shop 1;");
+
+        (*d).doc.update(Viewport {
+            width: 400.0,
+            height: 300.0,
+            auto_height: false,
+        });
+        for key in [Key::Tab, Key::Tab, Key::Enter] {
+            for down in [true, false] {
+                let shift = false;
+                (*d).doc.input(User::FIRST, Input::Nav { key, down, shift });
+            }
+        }
+        assert_eq!(ruin_model_take_events(m, d), RUIN_OK);
+        let mut call = std::mem::zeroed::<RuinCall>();
+        assert!(ruin_model_next_call(m, &mut call));
+        let item = *call.args;
+        assert_eq!(
+            (item.kind, said(item.text), item.number),
+            (RUIN_VALUE_RECORD, "shop".into(), 1.0)
+        );
+        assert_eq!((*call.args.add(1)).number, 2.0);
+        ruin_model_free(m);
+    }
+}

@@ -38,6 +38,10 @@ static unsafe class Program
         Run("a page follows a view model", FollowTests.PageFollows);
         Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
         Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
+        Run("an object is its page's values and handlers", ByNameTests.IsItsPage);
+        Run("what's typed is set on the object", ByNameTests.Typed);
+        Run("a page that names what an object hasn't got says what to write", ByNameTests.Says);
+        Run("a value that doesn't change isn't given again", ByNameTests.Quiet);
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);
         Run("the render core prepares passes", Core);

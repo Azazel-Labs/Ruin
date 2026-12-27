@@ -70,10 +70,18 @@ local function write(out, v)
     return true
 end
 
-local function arguments(call)
+local function arguments(call, state)
     local args = {}
     for i = 1, tonumber(call.arg_count) do
-        args[i] = read(call.args[i - 1])
+        local arg = call.args[i - 1]
+        if arg.kind == K.RUIN_VALUE_RECORD then
+            -- The game's own table: the record of that name, or a row of the list.
+            local of = state and state[text(arg.text)]
+            local row = of and of[tonumber(arg.number) + 1]
+            args[i] = type(row) == "table" and row or of
+        else
+            args[i] = read(arg)
+        end
     end
     return args
 end
@@ -92,13 +100,16 @@ end
 -- LuaJIT has room for few C callbacks, and never gives one back by itself: this one answers for every page, by the
 -- number each function was given.
 local answers, next_answer = {}, 1
+-- The state of the page each of them is for, which only the page keeps.
+local states = setmetatable({}, { __mode = "v" })
 
 local answer_value = ffi.new "RuinModelValue"
 
 local answer_callback = ffi.cast("RuinFunction", function(call, answer, data)
     -- An error can't go through Ruin.
     local ok, result = pcall(function()
-        return answers[tonumber(ffi.cast("intptr_t", data))](unpack(arguments(call)))
+        local id = tonumber(ffi.cast("intptr_t", data))
+        return answers[id](unpack(arguments(call, states[id])))
     end)
     if not ok then
         result = tostring(result)
@@ -324,7 +335,8 @@ end
 --- there by now, an empty table for an empty list.
 ---
 --- `functions` work out what a page shows, `{{money(gold)}}`, and change nothing. `handlers` are called for the page's
---- events, `data-on-activated="buy(i)"`, during `update`, and may do anything. Both name their parameters.
+--- events, `data-on-activated="buy(i)"`, during `update`, and may do anything. Both name their parameters. A whole record,
+--- `buy(item)`, is given as your own table.
 ---@param with { state?: table, functions?: table<string, function>, handlers?: table<string, function> }
 ---@return ruin.Page
 function Page:bind(with)
@@ -342,7 +354,7 @@ function Page:bind(with)
     for name, f in pairs(with.functions or {}) do
         local id, count = next_answer, arity(name, f)
         next_answer = id + 1
-        answers[id] = f
+        answers[id], states[id] = f, self.state
         self.held.functions[#self.held.functions + 1] = id
         local data = ffi.cast("void *", ffi.cast("intptr_t", id))
         if C.ruin_model_function(self.model, view(name), count, answer_callback, data) ~= K.RUIN_OK then
@@ -391,7 +403,7 @@ function Page:update(width, height, scale)
         end
         local call = ffi.new "RuinCall"
         while self.model and C.ruin_model_next_call(self.model, call) do
-            self.handlers[text(call.name)](unpack(arguments(call)))
+            self.handlers[text(call.name)](unpack(arguments(call, self.state)))
         end
         if not self.model then
             return false -- a handler freed the page

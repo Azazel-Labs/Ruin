@@ -3,6 +3,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -32,19 +34,33 @@ namespace Ruin
 
         public static implicit operator ModelValue(bool on) => new ModelValue(RuinNative.RUIN_VALUE_BOOL, on ? 1 : 0, null);
 
-        /// <summary><c>RUIN_VALUE_BOOL</c>, <c>RUIN_VALUE_NUMBER</c> or <c>RUIN_VALUE_STRING</c>.</summary>
+        /// <summary>
+        /// <c>RUIN_VALUE_BOOL</c>, <c>RUIN_VALUE_NUMBER</c> or <c>RUIN_VALUE_STRING</c>. In what a handler or a function is given,
+        /// <c>RUIN_VALUE_RECORD</c> is a whole record: see <see cref="IsRecord"/>.
+        /// </summary>
         public uint Kind => kind;
 
-        /// <summary>It as a number: true is 1, and text isn't one.</summary>
-        public double Number => kind == RuinNative.RUIN_VALUE_STRING ? double.NaN : number;
+        /// <summary>It as a number: true is 1, and neither text nor a record is one.</summary>
+        public double Number => kind == RuinNative.RUIN_VALUE_STRING || IsRecord ? double.NaN : number;
 
-        public bool Boolean => kind == RuinNative.RUIN_VALUE_STRING ? !string.IsNullOrEmpty(text) : number != 0;
+        public bool Boolean => IsRecord || (kind == RuinNative.RUIN_VALUE_STRING ? !string.IsNullOrEmpty(text) : number != 0);
+
+        /// <summary>
+        /// Whether a handler was given a whole record, <c>buy(item)</c>: row <see cref="Row"/> of the list called
+        /// <see cref="List"/>, as the page has them, or the record of that name.
+        /// </summary>
+        public bool IsRecord => kind == RuinNative.RUIN_VALUE_RECORD;
+
+        public string List => IsRecord ? text : null;
+
+        public int Row => IsRecord ? (int)number : -1;
 
         public override string ToString() => kind switch
         {
             RuinNative.RUIN_VALUE_STRING => text ?? string.Empty,
             RuinNative.RUIN_VALUE_BOOL => number != 0 ? "true" : "false",
-            _ => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            RuinNative.RUIN_VALUE_RECORD => string.Empty,
+            _ => number.ToString(CultureInfo.InvariantCulture),
         };
 
         public bool Equals(ModelValue other) => kind == other.kind && number.Equals(other.number) && text == other.text;
@@ -59,6 +75,7 @@ namespace Ruin
         {
             RuinNative.RUIN_VALUE_STRING => v.text.ToString(),
             RuinNative.RUIN_VALUE_BOOL => v.boolean != 0,
+            RuinNative.RUIN_VALUE_RECORD => new ModelValue(v.kind, v.number, v.text.ToString()),
             _ => v.number,
         };
     }
@@ -103,17 +120,26 @@ namespace Ruin
         /// <summary>Lets go of the page, which keeps what it shows. Do it before disposing of the document.</summary>
         public void Dispose()
         {
-            Unfollow();
+            source?.Stop();
             Free();
             GC.SuppressFinalize(this);
         }
 
-        // What Follow.cs does at each step, where it's compiled too: stops, takes what was typed, and gives what changed.
-        partial void Unfollow();
+        /// <summary>What gives the model its values by itself (Follow.cs, ByName.cs), or null.</summary>
+        abstract class Source
+        {
+            /// <summary>Gives what changed, before the page shows it.</summary>
+            public abstract void Show();
 
-        partial void Typed();
+            /// <summary>Takes what was typed and picked.</summary>
+            public abstract void TakeTyped();
 
-        partial void Show();
+            public abstract void Stop();
+        }
+
+        Source source;
+        /// <summary>Every name the model was given.</summary>
+        readonly HashSet<string> given = new HashSet<string>();
 
         void Free()
         {
@@ -137,7 +163,7 @@ namespace Ruin
         {
             var model = Raw;
             pack.Clear();
-            int at = pack.Name(name);
+            int at = NameIt(name);
             pack.Value(value);
             fixed (byte* bytes = pack.Bytes)
             fixed (RuinModelValue* values = pack.Values)
@@ -172,7 +198,7 @@ namespace Ruin
                 throw new ArgumentException("a list of records needs its fields", nameof(fields));
             }
             pack.Clear();
-            int at = pack.Name(name);
+            int at = NameIt(name);
             foreach (var field in fields)
             {
                 pack.Field(field.name);
@@ -191,12 +217,22 @@ namespace Ruin
         public void SetList(string name, IReadOnlyList<ModelValue> values)
         {
             pack.Clear();
-            int at = pack.Name(name);
+            int at = NameIt(name);
             for (int i = 0; i < values.Count; i++)
             {
                 pack.Value(values[i]);
             }
             SetList(at, values.Count);
+        }
+
+        /// <summary>Packs a name that's the model's from now on.</summary>
+        int NameIt(string name)
+        {
+            if (!IsBound)
+            {
+                given.Add(name);
+            }
+            return pack.Name(name);
         }
 
         void SetList(int name, int rows)
@@ -240,7 +276,7 @@ namespace Ruin
         {
             var model = Raw;
             pack.Clear();
-            int at = pack.Name(name);
+            int at = NameIt(name);
             foreach (var field in fields)
             {
                 pack.Field(field.name);
@@ -268,7 +304,7 @@ namespace Ruin
         {
             var model = Raw;
             pack.Clear();
-            int at = pack.Name(name);
+            int at = NameIt(name);
             var data = GCHandle.Alloc(answer ?? throw new ArgumentNullException(nameof(answer)));
             functions.Add(data);
             fixed (byte* bytes = pack.Bytes)
@@ -302,7 +338,7 @@ namespace Ruin
         {
             var model = Raw;
             pack.Clear();
-            int at = pack.Name(name);
+            int at = NameIt(name);
             fixed (byte* bytes = pack.Bytes)
             {
                 Check(
@@ -381,7 +417,7 @@ namespace Ruin
         /// <summary>Writes what changed to the page: once a frame, before the document's update.</summary>
         public void Flush()
         {
-            Show();
+            source?.Show();
             Check(RuinNative.ruin_model_flush(Raw, document.Raw), "ruin_model_flush");
             GC.KeepAlive(document);
         }
@@ -394,7 +430,7 @@ namespace Ruin
         {
             Check(RuinNative.ruin_model_take_events(Raw, document.Raw), "ruin_model_take_events");
             GC.KeepAlive(document);
-            Typed();
+            source?.TakeTyped();
             RuinCall call;
             // A handler can dispose of this.
             while (handle != null && RuinNative.ruin_model_next_call(handle, &call))
@@ -405,10 +441,133 @@ namespace Ruin
             GC.KeepAlive(this);
         }
 
+        /// <summary>Whether a value is <paramref name="known"/>, without making a string of it.</summary>
+        bool Is(string name, ModelValue known, out ModelValue now)
+        {
+            var model = Raw;
+            pack.Clear();
+            int at = pack.Name(name);
+            string text = known.TextOrNull;
+            int start = pack.Name(text ?? string.Empty);
+            RuinModelValue value;
+            bool same;
+            fixed (byte* bytes = pack.Bytes)
+            {
+                Check(RuinNative.ruin_model_get(model, pack.View(bytes, at), &value), "ruin_model_get");
+                same = value.kind == known.Kind && (text == null
+                    ? ModelValue.From(value).Equals(known)
+                    : new ReadOnlySpan<byte>(value.text.ptr, checked((int)value.text.len))
+                        .SequenceEqual(new ReadOnlySpan<byte>(bytes + start, pack.Length(start))));
+            }
+            now = same ? known : ModelValue.From(value);
+            return same;
+        }
+
         void Check(RuinStatus status, string call)
         {
             GC.KeepAlive(this);
             RuinException.Check(status, call);
+        }
+
+        /// <summary>What's a value in markup, and what markup's values are in C#.</summary>
+        static class Scalar
+        {
+            public static bool Is(Type type)
+            {
+                type = Nullable.GetUnderlyingType(type) ?? type;
+                return type.IsEnum || Type.GetTypeCode(type) switch
+                {
+                    TypeCode.Object => false,
+                    TypeCode.DateTime => false,
+                    TypeCode.DBNull => false,
+                    _ => true,
+                };
+            }
+
+            /// <summary>A property of <paramref name="source"/>, which may be null.</summary>
+            public static ModelValue Of(PropertyInfo property, object source) =>
+                Of(source == null ? null : property.GetValue(source), property.PropertyType);
+
+            /// <summary>Null is what its <paramref name="type"/> has for nothing: 0, false or no text.</summary>
+            public static ModelValue Of(object value, Type type)
+            {
+                switch (value)
+                {
+                    case string text:
+                        return text;
+                    case bool on:
+                        return on;
+                    case char c:
+                        return c.ToString();
+                    case Enum e:
+                        return e.ToString();
+                    case float f:
+                        return Shortest(f);
+                    case IConvertible number:
+                        return number.ToDouble(CultureInfo.InvariantCulture);
+                }
+                if (type == null || !type.IsValueType || Nullable.GetUnderlyingType(type) != null)
+                {
+                    return string.Empty;
+                }
+                return Of(Activator.CreateInstance(type), null);
+            }
+
+            /// <summary>Any value as a page shows it: what isn't text, a number or a bool is what it says it is.</summary>
+            public static ModelValue Text(object value) =>
+                value == null ? string.Empty : Is(value.GetType()) ? Of(value, null) : value.ToString();
+
+            /// <summary>As it's written, 0.1, and not the double nearest to the float, 0.10000000149011612.</summary>
+            public static double Shortest(float f) =>
+                f == (int)f ? f : double.Parse(f.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+            /// <summary>A value as a <paramref name="type"/>, or false where the type doesn't have it.</summary>
+            public static bool Read(ModelValue value, Type type, out object read)
+            {
+                string text = value.TextOrNull;
+                if (Nullable.GetUnderlyingType(type) is Type inner)
+                {
+                    read = null;
+                    return text == string.Empty || Read(value, inner, out read);
+                }
+                read = null;
+                if (type == typeof(string) || type == typeof(object))
+                {
+                    read = value.ToString();
+                    return true;
+                }
+                if (type.IsEnum)
+                {
+                    return Enum.TryParse(type, value.ToString(), out read) && Enum.IsDefined(type, read);
+                }
+                if (type == typeof(bool))
+                {
+                    read = value.Boolean;
+                    return true;
+                }
+                if (type == typeof(char))
+                {
+                    read = text?.Length == 1 ? text[0] : (object)null;
+                    return read != null;
+                }
+                double number = value.Number;
+                if (text != null
+                    && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+                {
+                    return false;
+                }
+                try
+                {
+                    read = Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
+                }
+                catch (Exception e) when (e is OverflowException || e is InvalidCastException)
+                {
+                    return false;
+                }
+                // A whole number's type has no 1.5: it isn't made 2 while someone is typing.
+                return type == typeof(float) || type == typeof(double) || type == typeof(decimal)
+                    || Convert.ToDouble(read, CultureInfo.InvariantCulture) == number;
+            }
         }
 
         /// <summary>

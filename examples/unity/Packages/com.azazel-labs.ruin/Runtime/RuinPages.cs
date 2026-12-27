@@ -44,7 +44,7 @@ namespace Ruin.Unity
             }
         }
 
-        static void Opened(Document doc, string page, Action<Document> opened)
+        public static void Opened(Document doc, string page, Action<Document> opened)
         {
             string diagnostics = doc.Diagnostics;
             if (diagnostics.Length > 0)
@@ -53,6 +53,24 @@ namespace Ruin.Unity
             }
             doc.SetEventLog(true);
             opened(doc);
+        }
+
+        /// <summary>Takes what the frame's input did into the model, and calls the page's handlers.</summary>
+        public static void TakeEvents(Model model, MonoBehaviour owner)
+        {
+            if (model == null || !model.IsBound)
+            {
+                return;
+            }
+            try
+            {
+                model.TakeEvents();
+            }
+            catch (Exception e)
+            {
+                // A handler's. The page goes on, as the rest of the game does.
+                Debug.LogException(e, owner);
+            }
         }
 
         /// <summary>Writes the model's changes to the page, binding it to the page the first time.</summary>

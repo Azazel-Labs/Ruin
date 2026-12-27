@@ -11,6 +11,7 @@ use crate::ffi::{
     last_failure, utf8, with, with_status,
 };
 use crate::model_calls::Held;
+use crate::model_uses::HeldUse;
 use ruin::bind::{Bindings, Data, Model, Value, Var};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,6 +32,9 @@ pub struct RuinModelValue {
 pub const RUIN_VALUE_BOOL: u32 = 0;
 pub const RUIN_VALUE_NUMBER: u32 = 1;
 pub const RUIN_VALUE_STRING: u32 = 2;
+/// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
+/// or the record's own name and 0.
+pub const RUIN_VALUE_RECORD: u32 = 3;
 
 impl RuinModelValue {
     pub(crate) unsafe fn read(self) -> Result<Value, Fail> {
@@ -78,6 +82,10 @@ pub struct RuinModel {
     pub(crate) values: HashMap<String, Var<Value>>,
     pub(crate) data: HashMap<String, Var<Data>>,
     pub(crate) functions: HashSet<String>,
+    /// The names of the lists and records, for the records themselves to say which they're of: see `model_lists::TAG`.
+    pub(crate) lists: Rc<RefCell<Vec<String>>>,
+    /// What `ruin_model_find_uses` found last.
+    pub(crate) uses: Vec<HeldUse>,
     /// The handler calls events made and the host hasn't read, and the one it read last.
     pub(crate) calls: Rc<RefCell<VecDeque<Held>>>,
     pub(crate) call: Held,
@@ -112,6 +120,8 @@ pub unsafe extern "C" fn ruin_model_new(doc: *mut RuinDocument) -> *mut RuinMode
                 values: HashMap::new(),
                 data: HashMap::new(),
                 functions: HashSet::new(),
+                lists: Rc::default(),
+                uses: Vec::new(),
                 calls: Rc::default(),
                 call: Held::default(),
                 document: d.id,
@@ -289,7 +299,10 @@ pub(crate) unsafe fn model_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
     }
 }
 
-unsafe fn on_document(
+/// # Safety
+///
+/// Both handles are null or live and exclusive, on their owning thread.
+pub(crate) unsafe fn on_document(
     model: *mut RuinModel,
     doc: *mut RuinDocument,
     f: impl FnOnce(&mut RuinModel, &mut RuinDocument) -> Result<(), Fail>,
@@ -328,3 +341,5 @@ mod calls_tests;
 mod lists_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod uses_tests;

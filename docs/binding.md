@@ -276,6 +276,7 @@ The operators, from those that take hold first to those that do last:
 
 **What's true:** `true`, any number but 0, and any text but the empty one. The text `'0'` and the text `'false'` are
 both true. A list's name is how many records it has, so `data-if="shop"` shows an element while the shop has something.
+A record is true, and nothing is false: `data-if="enemy"` shows an element while there is an enemy.
 
 **Equal** means the same kind too: `1 == '1'` is false.
 

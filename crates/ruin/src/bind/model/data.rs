@@ -55,15 +55,17 @@ impl Data {
         true
     }
 
-    /// What an expression sees: a list is how many records it has, as a list's name is, and a record or nothing is
+    /// What an expression sees: a list is how many records it has, as a list's name is, a record is true, and nothing is
     /// no text.
-    pub(super) fn shown(&self) -> Value {
+    pub(in crate::bind) fn shown(&self) -> Value {
         match self {
             Data::Bool(b) => Value::Bool(*b),
             Data::Num(n) => Value::Num(*n),
             Data::Str(s) => Value::from(s.as_str()),
             Data::List(l) => Value::Num(l.len() as f64),
-            Data::Null | Data::Map(_) => Value::from(""),
+            Data::Null => Value::from(""),
+            // So that `data-if="enemy"` is whether there is one.
+            Data::Map(_) => Value::Bool(true),
         }
     }
 

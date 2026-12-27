@@ -16,8 +16,6 @@ namespace Ruin
 {
     public sealed unsafe partial class Model
     {
-        Follower follower;
-
         /// <summary>
         /// A model bound to <paramref name="page"/> that follows <paramref name="viewModel"/>. Markup reads its public
         /// properties by their names with a small first letter: <c>Gold</c> is <c>{{gold}}</c>.
@@ -52,9 +50,10 @@ namespace Ruin
             var model = new Model(page);
             try
             {
-                model.follower = new Follower(model, viewModel);
+                var follower = new Follower(model, viewModel);
+                model.source = follower;
                 more?.Invoke(model);
-                model.follower.Start();
+                follower.Start();
                 model.Bind();
                 return model;
             }
@@ -65,36 +64,8 @@ namespace Ruin
             }
         }
 
-        partial void Unfollow() => follower?.Stop();
-
-        partial void Typed() => follower?.TakeTyped();
-
-        partial void Show() => follower?.Show();
-
-        /// <summary>Whether a value is <paramref name="known"/>, without making a string of it.</summary>
-        bool Is(string name, ModelValue known, out ModelValue now)
-        {
-            var model = Raw;
-            pack.Clear();
-            int at = pack.Name(name);
-            string text = known.TextOrNull;
-            int start = pack.Name(text ?? string.Empty);
-            RuinModelValue value;
-            bool same;
-            fixed (byte* bytes = pack.Bytes)
-            {
-                Check(RuinNative.ruin_model_get(model, pack.View(bytes, at), &value), "ruin_model_get");
-                same = value.kind == known.Kind && (text == null
-                    ? ModelValue.From(value).Equals(known)
-                    : new ReadOnlySpan<byte>(value.text.ptr, checked((int)value.text.len))
-                        .SequenceEqual(new ReadOnlySpan<byte>(bytes + start, pack.Length(start))));
-            }
-            now = same ? known : ModelValue.From(value);
-            return same;
-        }
-
         /// <summary>What a view model has, by its names in markup, and which of it changed.</summary>
-        sealed class Follower
+        sealed class Follower : Source
         {
             readonly Model model;
             readonly object source;
@@ -144,7 +115,7 @@ namespace Ruin
                 Show();
             }
 
-            public void Stop()
+            public override void Stop()
             {
                 if (source is INotifyPropertyChanged notifies)
                 {
@@ -157,7 +128,7 @@ namespace Ruin
                 named.Clear();
             }
 
-            public void Show()
+            public override void Show()
             {
                 foreach (var n in named)
                 {
@@ -171,7 +142,7 @@ namespace Ruin
                 }
             }
 
-            public void TakeTyped()
+            public override void TakeTyped()
             {
                 foreach (var n in named)
                 {
@@ -540,97 +511,6 @@ namespace Ruin
                 bool IEqualityComparer<object>.Equals(object a, object b) => ReferenceEquals(a, b);
 
                 int IEqualityComparer<object>.GetHashCode(object o) => RuntimeHelpers.GetHashCode(o);
-            }
-
-            /// <summary>What's a value in markup, and what markup's values are in C#.</summary>
-            static class Scalar
-            {
-                public static bool Is(Type type)
-                {
-                    type = Nullable.GetUnderlyingType(type) ?? type;
-                    return type.IsEnum || Type.GetTypeCode(type) switch
-                    {
-                        TypeCode.Object => false,
-                        TypeCode.DateTime => false,
-                        TypeCode.DBNull => false,
-                        _ => true,
-                    };
-                }
-
-                /// <summary>A property of <paramref name="source"/>, which may be null.</summary>
-                public static ModelValue Of(PropertyInfo property, object source) =>
-                    Of(source == null ? null : property.GetValue(source), property.PropertyType);
-
-                /// <summary>Null is what its <paramref name="type"/> has for nothing: 0, false or no text.</summary>
-                public static ModelValue Of(object value, Type type)
-                {
-                    switch (value)
-                    {
-                        case string text:
-                            return text;
-                        case bool on:
-                            return on;
-                        case char c:
-                            return c.ToString();
-                        case Enum e:
-                            return e.ToString();
-                        case IConvertible number:
-                            return number.ToDouble(CultureInfo.InvariantCulture);
-                    }
-                    if (type == null || !type.IsValueType || Nullable.GetUnderlyingType(type) != null)
-                    {
-                        return string.Empty;
-                    }
-                    return Of(Activator.CreateInstance(type), null);
-                }
-
-                /// <summary>A value as a <paramref name="type"/>, or false where the type doesn't have it.</summary>
-                public static bool Read(ModelValue value, Type type, out object read)
-                {
-                    string text = value.TextOrNull;
-                    if (Nullable.GetUnderlyingType(type) is Type inner)
-                    {
-                        read = null;
-                        return text == string.Empty || Read(value, inner, out read);
-                    }
-                    read = null;
-                    if (type == typeof(string) || type == typeof(object))
-                    {
-                        read = value.ToString();
-                        return true;
-                    }
-                    if (type.IsEnum)
-                    {
-                        return Enum.TryParse(type, value.ToString(), out read) && Enum.IsDefined(type, read);
-                    }
-                    if (type == typeof(bool))
-                    {
-                        read = value.Boolean;
-                        return true;
-                    }
-                    if (type == typeof(char))
-                    {
-                        read = text?.Length == 1 ? text[0] : (object)null;
-                        return read != null;
-                    }
-                    double number = value.Number;
-                    if (text != null
-                        && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
-                    {
-                        return false;
-                    }
-                    try
-                    {
-                        read = Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
-                    }
-                    catch (Exception e) when (e is OverflowException || e is InvalidCastException)
-                    {
-                        return false;
-                    }
-                    // A whole number's type has no 1.5: it isn't made 2 while someone is typing.
-                    return type == typeof(float) || type == typeof(double) || type == typeof(decimal)
-                        || Convert.ToDouble(read, CultureInfo.InvariantCulture) == number;
-                }
             }
         }
     }

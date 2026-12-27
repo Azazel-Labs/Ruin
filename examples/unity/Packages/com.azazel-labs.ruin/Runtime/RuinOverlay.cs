@@ -16,7 +16,7 @@ namespace Ruin.Unity
     [DefaultExecutionOrder(-100)]
     public sealed partial class RuinOverlay : MonoBehaviour
     {
-        [Tooltip("The page: a path under StreamingAssets.")]
+        [Tooltip("The page: a path under StreamingAssets. Not read beside a RuinPage, which has a page of its own.")]
         public string page = "Ruin/hud.html";
 
         [Tooltip("Pixels per CSS pixel. 0 takes it from the screen: Screen.dpi / 96, or 1 when Unity doesn't know.")]
@@ -50,7 +50,7 @@ namespace Ruin.Unity
         {
             get
             {
-                if (model == null && Document != null)
+                if (model == null && Document != null && own == null)
                 {
                     model = new Model(Document);
                 }
@@ -86,6 +86,8 @@ namespace Ruin.Unity
         public bool DrawnOnGpu => picture.OnGpu;
 
         Model model;
+        /// <summary>The object's own class that is the page, if it has one: then <see cref="page"/> isn't read.</summary>
+        OwnPage own;
         readonly RuinPicture picture = new RuinPicture();
         readonly RuinTextures textures = new RuinTextures();
         uint drawnWidth, drawnHeight;
@@ -111,12 +113,32 @@ namespace Ruin.Unity
             Document.CheckVersion();
             // OnGUI lays nothing out, so Unity needn't call it twice.
             useGUILayout = false;
+            own = OwnPage.Of(this);
+            if (own != null && GetComponent<RuinPanel>() != null)
+            {
+                // It's the object's panel that shows the page.
+                enabled = false;
+                return;
+            }
             StartInput();
-            RuinPages.Open(this, page, doc => Document = doc);
+            Open();
+        }
+
+        void Open()
+        {
+            if (own != null)
+            {
+                own.Open(doc => Document = doc);
+            }
+            else
+            {
+                RuinPages.Open(this, page, doc => Document = doc);
+            }
         }
 
         void OnDestroy()
         {
+            own?.Close();
             StopInput();
             CloseKeyboard();
             model?.Dispose();
@@ -145,6 +167,16 @@ namespace Ruin.Unity
 
         unsafe void Update()
         {
+            if (own != null)
+            {
+                var before = Document;
+                Document = own.Frame(before, ref model);
+                if (Document != before)
+                {
+                    textures.Forget();
+                    inspectorEnabled = false;
+                }
+            }
             var doc = Document;
             if (doc == null)
             {
@@ -168,13 +200,11 @@ namespace Ruin.Unity
 
             // What the input did, before the update, which empties the log: what the game changes in answer is in this
             // frame.
-            if (model != null && model.IsBound)
-            {
-                model.TakeEvents();
-            }
+            RuinPages.TakeEvents(model, this);
             foreach (var e in doc.Events())
             {
                 PageEvent?.Invoke(e);
+                own?.Page.Raise(e);
             }
             RuinPages.Flush(model, page);
             textures.Update(doc);

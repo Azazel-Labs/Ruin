@@ -20,7 +20,7 @@ namespace Ruin.Unity
     [DefaultExecutionOrder(-100)]
     public sealed class RuinPanel : MonoBehaviour
     {
-        [Tooltip("The page: a path under StreamingAssets.")]
+        [Tooltip("The page: a path under StreamingAssets. Not read beside a RuinPage, which has a page of its own.")]
         public string page = "Ruin/hud.html";
 
         [Tooltip("The size the page is laid out at, in CSS pixels.")]
@@ -80,7 +80,7 @@ namespace Ruin.Unity
         {
             get
             {
-                if (model == null && Document != null)
+                if (model == null && Document != null && own == null)
                 {
                     model = new Model(Document);
                 }
@@ -112,6 +112,7 @@ namespace Ruin.Unity
 
         readonly RuinTextures textures = new RuinTextures();
         Model model;
+        OwnPage own;
         float? pageCurve;
         uint drawnWidth, drawnHeight;
         double clock, lastUpdate;
@@ -130,7 +131,15 @@ namespace Ruin.Unity
         void Start()
         {
             Document.CheckVersion();
-            RuinPages.Open(this, page, Opened);
+            own = OwnPage.Of(this);
+            if (own != null)
+            {
+                own.Open(Opened);
+            }
+            else
+            {
+                RuinPages.Open(this, page, Opened);
+            }
         }
 
         unsafe void Opened(Document doc)
@@ -149,6 +158,7 @@ namespace Ruin.Unity
 
         void OnDestroy()
         {
+            own?.Close();
             model?.Dispose();
             model = null;
             Document?.Dispose();
@@ -163,6 +173,15 @@ namespace Ruin.Unity
 
         void Update()
         {
+            if (own != null)
+            {
+                var before = Document;
+                Document = own.Frame(before, ref model, Opened);
+                if (Document != before)
+                {
+                    textures.Forget();
+                }
+            }
             var doc = Document;
             if (doc == null)
             {
@@ -173,13 +192,11 @@ namespace Ruin.Unity
             clock += Time.captureDeltaTime > 0 ? Time.captureDeltaTime : now - lastUpdate;
             lastUpdate = now;
             doc.SetTime(clock);
-            if (model != null && model.IsBound)
-            {
-                model.TakeEvents();
-            }
+            RuinPages.TakeEvents(model, this);
             foreach (var e in doc.Events())
             {
                 PageEvent?.Invoke(e);
+                own?.Page.Raise(e);
             }
             RuinPages.Flush(model, page);
             textures.Update(doc);

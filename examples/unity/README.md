@@ -78,7 +78,66 @@ To use it in a game of your own, download `ruin-unity-X.Y.Z.zip` from [the newes
 release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, close Unity, and run its `setup.bat` (`setup.sh` on
 a Mac or Linux) with your project's folder. It installs Rust if you say so, builds Ruin's library with [Ruin from
 crates.io](https://crates.io/crates/ruin), and puts the package in the project's `Packages`. From a checkout of Ruin, copy
-`Packages/com.azazel-labs.ruin` there yourself, after `sync.py`. Then add a `RuinOverlay` to a GameObject, set its page (a path under `StreamingAssets`), and handle `PageEvent`:
+`Packages/com.azazel-labs.ruin` there yourself, after `sync.py`.
+
+### Your class is the page
+
+Inherit `RuinPage`, and the page beside your script shows its fields and calls its methods, by their names:
+
+<!-- examples/unity/Assets/Shop/Shop.cs -->
+```csharp
+public class Shop : RuinPage
+{
+    public int gold = 25;
+    public List<Item> items = new List<Item>
+    {
+        new Item { name = "Lamp", price = 12 },
+        new Item { name = "Rope", price = 3 },
+        new Item { name = "Map", price = 40 },
+    };
+
+    void Buy(Item item)
+    {
+        gold -= item.price;
+        items.Remove(item);
+    }
+}
+```
+
+<!-- examples/unity/Assets/Shop/shop.html -->
+```html
+<h1>{{gold}} gold</h1>
+<div class="item" data-for="item in items">
+  <span>{{item.name}}, {{item.price}} gold</span>
+  <button data-on-activated="buy(item)" data-attr-disabled="item.price > gold">Buy</button>
+</div>
+<p data-if="!items">Sold out</p>
+```
+
+Add the script to a GameObject and press Play. That's all of it.
+
+- **The page is found by the class's name.** `PauseMenu.cs` shows `PauseMenu.html`, `pause_menu.html` or `pause-menu.html` in the
+  same folder. It needn't be in `StreamingAssets`: a build takes it along, with the style sheets, pictures and fonts it names.
+- **Saving the page shows at once,** while the game plays.
+- **An ordinary field is enough,** or a property, private ones too. `{{max_health}}` and `{{maxHealth}}` are both `MaxHealth`.
+  Each frame, Ruin reads the ones the page uses and compares them with what it shows, so there's nothing to call when one
+  changes, and `bool Low => health < 20` works. Set in the inspector, a value shows while the game plays.
+- **`Start`, `Update` and the rest are yours,** with no `base` to call.
+- **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{{item.name}}` is the object's `name`.
+- **`buy(item)` gives your method the object itself,** out of your list. Numbers, texts and bools go as they are.
+- **`{{percent(health, max)}}`** shows what your `Percent` returns.
+- **`data-value="volume"`** goes both ways: a slider moves, and `volume` is set.
+- **A wrong name is an error** in the console, with its line: ``hud.html:3:4: `helth`: Hud has no Helth. Did you mean Health?``
+- **In the world,** add a [`RuinPanel`](#pages-in-the-world) to the object, and the page stands there instead of over the screen.
+- **Stripping** keeps what your pages' classes have, and their items', as the build writes a `link.xml` for them.
+  Tried in a Windows game with Mono and the highest stripping. IL2CPP, which phones and consoles use, hasn't been tried yet.
+
+Reading a list of a thousand rows every frame takes time and makes garbage, so page through one that long.
+[docs/binding.md](../../docs/binding.md) has everything markup can say.
+
+### A page without a class
+
+A `RuinOverlay` on a GameObject shows the page you set, a path under `StreamingAssets`, and `PageEvent` says what happened on it:
 
 ```csharp
 overlay.PageEvent += e =>
@@ -87,23 +146,16 @@ overlay.PageEvent += e =>
 };
 ```
 
-A page can say what it shows, and the game give it the values, lists included
-([docs/binding.md](../../docs/binding.md)):
+Its `Model` takes values one by one. Give every value, function and handler the page names in the frame you first ask for
+it (it's null until the page is open), and after that whenever they may have changed:
 
-```html
-<p>{{gold}} gold</p>
-<li data-for="item in shop">{{item.name}}: {{item.price}}
-  <button data-on-activated="buy(item.name)">Buy</button></li>
-```
 ```csharp
 overlay.Model.Set("gold", player.Gold);
 overlay.Model.SetList("shop", shop.Items, ("name", i => i.Name), ("price", i => i.Price));
 overlay.Model.Handler("buy", 1, args => shop.Buy(args[0].ToString()));
 ```
 
-Give every value, function and handler the page names in the frame you first ask for `Model` (it's null until the page is
-open): the page is bound to them at the next update. After that, set the values whenever they may have changed: the same
-value again costs next to nothing.
+### Pictures, shapes and the rest
 
 A texture of the game's can be a picture on the page, a camera's `RenderTexture` among them:
 

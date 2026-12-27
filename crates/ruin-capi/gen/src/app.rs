@@ -53,6 +53,7 @@ const LANGUAGES: [Language; 2] = [
         parts: &[
             part("Ruin.cs", None),
             part("Model.cs", Some("bind")),
+            part("ByName.cs", Some("bind")),
             part("View3D.cs", Some("views3d")),
             part("Drawing.cs", Some("gpu")),
             Part {

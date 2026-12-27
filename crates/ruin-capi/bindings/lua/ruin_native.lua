@@ -77,6 +77,7 @@ typedef struct RuinModelValue RuinModelValue;
 typedef struct RuinModel RuinModel;
 typedef struct RuinCall RuinCall;
 typedef struct RuinAnswer RuinAnswer;
+typedef struct RuinUse RuinUse;
 typedef struct RuinTranslationArg RuinTranslationArg;
 typedef struct RuinTranslation RuinTranslation;
 typedef struct RuinTranslationOutput RuinTranslationOutput;
@@ -853,6 +854,17 @@ RuinStatus ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row,
 RuinStatus ruin_model_get_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue *out);
 size_t ruin_model_list_len(RuinModel *model, RuinStr name);
 RuinStatus ruin_model_set_record(RuinModel *model, RuinStr name, const RuinStr *fields, const RuinModelValue *values, size_t field_count);
+
+struct RuinUse {
+    uint32_t kind;
+    RuinStr name;
+    RuinStr field;
+    RuinStr place;
+    RuinNode node;
+    size_t arg_count;
+};
+RuinStatus ruin_model_find_uses(RuinModel *model, RuinDocument *doc, RuinNode root, size_t *count);
+bool ruin_model_use_at(RuinModel *model, size_t index, RuinUse *use_);
 
 struct RuinTranslationArg {
     RuinStr name;
@@ -1850,6 +1862,15 @@ return {
     RUIN_VALUE_BOOL = 0,
     RUIN_VALUE_NUMBER = 1,
     RUIN_VALUE_STRING = 2,
+    RUIN_VALUE_RECORD = 3,
+    RUIN_USE_VALUE = 0,
+    RUIN_USE_FIELD = 1,
+    RUIN_USE_EDITED = 2,
+    RUIN_USE_LIST = 3,
+    RUIN_USE_ITEM = 4,
+    RUIN_USE_ITEM_FIELD = 5,
+    RUIN_USE_FUNCTION = 6,
+    RUIN_USE_HANDLER = 7,
     RUIN_FX_CAP_ROUND = 0,
     RUIN_FX_CAP_BUTT = 1,
     RUIN_FX_CAP_SQUARE = 2,
@@ -1989,6 +2010,7 @@ return {
         RuinSite = { 24, 16 },
         RuinModelValue = { 32, 24 },
         RuinCall = { 32, 16 },
+        RuinUse = { 72, 48 },
         RuinTranslationArg = { 48, 32 },
         RuinTranslation = { 48, 24 },
         RuinFxPoint = { 8, 8 },

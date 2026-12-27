@@ -2005,6 +2005,41 @@ namespace Ruin
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public unsafe delegate void RuinFunction(RuinCall* call, RuinAnswer* answer, void* data);
 
+    // model_uses --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A name the page's markup uses, once for each place it's used in. The strings end with a NUL byte.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinUse
+    {
+        /// <summary>
+        /// What markup uses the name as.
+        /// </summary>
+        public uint kind;
+        public RuinStr name;
+
+        /// <summary>
+        /// The field, for `RUIN_USE_FIELD` and `RUIN_USE_ITEM_FIELD`, and empty for the others.
+        /// </summary>
+        public RuinStr field;
+
+        /// <summary>
+        /// Where it is: `hud.html:12:5`, or empty for markup made as the program runs.
+        /// </summary>
+        public RuinStr place;
+
+        /// <summary>
+        /// The element or the text it's in.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// How many arguments a function or a handler is called with.
+        /// </summary>
+        public nuint arg_count;
+    }
+
     // translation -------------------------------------------------------------------------------------------------
 
     [StructLayout(LayoutKind.Sequential)]
@@ -9032,6 +9067,12 @@ namespace Ruin
         public const uint RUIN_VALUE_STRING = 2;
 
         /// <summary>
+        /// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
+        /// or the record's own name and 0.
+        /// </summary>
+        public const uint RUIN_VALUE_RECORD = 3;
+
+        /// <summary>
         /// Creates a model for a document. No markup is changed until bind. Null on failure.
         /// Safety:
         /// `doc` is null or live and exclusively used. Keep all model calls on this thread.
@@ -9120,8 +9161,8 @@ namespace Ruin
         // then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
         // each says. No callback is running then, so anything can be called, `ruin_model_set` included.
         //
-        // An argument is a boolean, a number or a string. A list is how many records it has, and a record is an empty string:
-        // give a function the record's fields.
+        // An argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is
+        // `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.
 
         /// <summary>
         /// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
@@ -9251,12 +9292,84 @@ namespace Ruin
 
         /// <summary>
         /// Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads
-        /// as `{{hero.name}}`. Everything is copied.
+        /// as `{{hero.name}}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
+        /// nothing, and `data-if="enemy"` is false.
         /// Safety:
         /// As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_model_set_record(RuinModel* model, RuinStr name, RuinStr* fields, RuinModelValue* values, nuint field_count);
+
+        // model_uses ----------------------------------------------------------------------------------------------
+        //
+        // The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose
+        // `Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.
+        //
+        //     size_t count = 0;
+        //     ruin_model_find_uses(model, doc, 0, &count);
+        //     RuinUse use;
+        //     for (size_t i = 0; ruin_model_use_at(model, i, &use); i++) offer(game, use);
+        //     ruin_model_bind(model, doc, 0);
+
+        /// <summary>
+        /// `{{gold}}`
+        /// </summary>
+        public const uint RUIN_USE_VALUE = 0;
+
+        /// <summary>
+        /// `{{hero.name}}`: a field of it.
+        /// </summary>
+        public const uint RUIN_USE_FIELD = 1;
+
+        /// <summary>
+        /// `data-value="gold"` or `data-checked="on"`: a control that writes it too.
+        /// </summary>
+        public const uint RUIN_USE_EDITED = 2;
+
+        /// <summary>
+        /// `data-for="item in shop"`
+        /// </summary>
+        public const uint RUIN_USE_LIST = 3;
+
+        /// <summary>
+        /// `{{item}}` or `buy(item)` in such a list: a record of it, whole. The name is the list's.
+        /// </summary>
+        public const uint RUIN_USE_ITEM = 4;
+
+        /// <summary>
+        /// `{{item.price}}` in such a list: a field of its records. The name is the list's.
+        /// </summary>
+        public const uint RUIN_USE_ITEM_FIELD = 5;
+
+        /// <summary>
+        /// `{{money(gold)}}`: a function.
+        /// </summary>
+        public const uint RUIN_USE_FUNCTION = 6;
+
+        /// <summary>
+        /// `data-on-activated="buy(item)"`: a handler.
+        /// </summary>
+        public const uint RUIN_USE_HANDLER = 7;
+
+        /// <summary>
+        /// Finds every name the markup of `root` (0: the whole document) and what's in it uses, in the page's order, known to
+        /// the model or not, and writes how many there are to `count`: `ruin_model_use_at` gives each. Ask before
+        /// `ruin_model_bind`, which wants each name's value. Markup that can't be read is left to bind to tell of.
+        /// Safety:
+        /// Both handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_model_find_uses(RuinModel* model, RuinDocument* doc, ulong root, nuint* count);
+
+        /// <summary>
+        /// Name `index` of those `ruin_model_find_uses` found, or false past the last. What `use_` points to lasts until the next
+        /// `ruin_model_find_uses`, or the model is freed.
+        /// Safety:
+        /// `model` is null or live and exclusive on its owning thread; `use_` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_model_use_at(RuinModel* model, nuint index, RuinUse* use_);
 
         // translation ---------------------------------------------------------------------------------------------
         //

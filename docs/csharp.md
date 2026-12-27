@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `Follow.cs`, `View3D.cs` and `Drawing.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs` and `Drawing.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -54,6 +54,26 @@ model.Flush();
 ```
 
 [binding.md](binding.md) has what markup can say.
+
+### By name
+
+`ByName.cs` finds all that in an object of yours. The page says which names it uses, and each is a field, a property or a
+method, public or private:
+
+```csharp
+class Shop
+{
+    public int Gold = 25;
+    public List<Item> Items = new();
+    void Buy(Item item) { Gold -= item.Price; Items.Remove(item); }
+}
+
+using var model = Model.Of(doc, shop); // {{gold}}, data-for="item in items", data-on-activated="buy(item)"
+```
+
+Then `TakeEvents` and `Flush` each frame, as above: `Flush` compares what the page uses with what it shows, so there's
+nothing to call when a value changes. `buy(item)` gives your method the object itself. When `shop` doesn't have a name of
+the page's, `Of` throws, with its line and what to write, or tells `problem:` if you give it that. Unity's and Godot's `RuinPage` do this for you.
 
 ### A view model
 

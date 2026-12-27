@@ -107,7 +107,8 @@ An extra is something a language does well that the others don't have. It's a fi
 
 ### `mvvm`, for C#
 
-It needs `bind`. A C# app often has its state in **view models**: classes that say when a property changes, through
+It needs `bind`. `Model.Of(page, shop)`, which needs no extra, [finds what the page names in any object](csharp.md#by-name). A
+C# app often has its state in **view models**: classes that say when a property changes, through
 `INotifyPropertyChanged`. With this a page follows one:
 
 ```csharp

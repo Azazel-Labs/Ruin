@@ -5055,6 +5055,10 @@ typedef struct RuinModelValue {
 
 #define RUIN_VALUE_STRING 2u
 
+// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
+// or the record's own name and 0.
+#define RUIN_VALUE_RECORD 3u
+
 // A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its
 // document. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,
 // class, visibility and field bindings; lists (`ruin_model_set_list`) are what `data-for` copies its element for; and
@@ -5123,8 +5127,8 @@ RuinStr ruin_model_problems(RuinModel *model);
 // then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
 // each says. No callback is running then, so anything can be called, `ruin_model_set` included.
 //
-// An argument is a boolean, a number or a string. A list is how many records it has, and a record is an empty string:
-// give a function the record's fields.
+// An argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is
+// `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.
 
 // A call of a function or a handler: its name, and the values of its `arg_count` arguments, as many as it was named
 // with. The strings end with a NUL byte.
@@ -5238,7 +5242,8 @@ RuinStatus ruin_model_get_list_value(RuinModel *model, RuinStr name, size_t row,
 size_t ruin_model_list_len(RuinModel *model, RuinStr name);
 
 // Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads
-// as `{{hero.name}}`. Everything is copied.
+// as `{{hero.name}}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
+// nothing, and `data-if="enemy"` is false.
 // Safety:
 // As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
 RuinStatus ruin_model_set_record(
@@ -5247,6 +5252,69 @@ RuinStatus ruin_model_set_record(
     const RuinStr *fields,
     const RuinModelValue *values,
     size_t field_count);
+
+// model_uses ----------------------------------------------------------------------------------------------------------
+//
+// The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose
+// `Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.
+//
+//     size_t count = 0;
+//     ruin_model_find_uses(model, doc, 0, &count);
+//     RuinUse use;
+//     for (size_t i = 0; ruin_model_use_at(model, i, &use); i++) offer(game, use);
+//     ruin_model_bind(model, doc, 0);
+
+// A name the page's markup uses, once for each place it's used in. The strings end with a NUL byte.
+typedef struct RuinUse {
+    // What markup uses the name as.
+    uint32_t kind;
+    RuinStr name;
+    // The field, for `RUIN_USE_FIELD` and `RUIN_USE_ITEM_FIELD`, and empty for the others.
+    RuinStr field;
+    // Where it is: `hud.html:12:5`, or empty for markup made as the program runs.
+    RuinStr place;
+    // The element or the text it's in.
+    RuinNode node;
+    // How many arguments a function or a handler is called with.
+    size_t arg_count;
+} RuinUse;
+
+// `{{gold}}`
+#define RUIN_USE_VALUE 0u
+
+// `{{hero.name}}`: a field of it.
+#define RUIN_USE_FIELD 1u
+
+// `data-value="gold"` or `data-checked="on"`: a control that writes it too.
+#define RUIN_USE_EDITED 2u
+
+// `data-for="item in shop"`
+#define RUIN_USE_LIST 3u
+
+// `{{item}}` or `buy(item)` in such a list: a record of it, whole. The name is the list's.
+#define RUIN_USE_ITEM 4u
+
+// `{{item.price}}` in such a list: a field of its records. The name is the list's.
+#define RUIN_USE_ITEM_FIELD 5u
+
+// `{{money(gold)}}`: a function.
+#define RUIN_USE_FUNCTION 6u
+
+// `data-on-activated="buy(item)"`: a handler.
+#define RUIN_USE_HANDLER 7u
+
+// Finds every name the markup of `root` (0: the whole document) and what's in it uses, in the page's order, known to
+// the model or not, and writes how many there are to `count`: `ruin_model_use_at` gives each. Ask before
+// `ruin_model_bind`, which wants each name's value. Markup that can't be read is left to bind to tell of.
+// Safety:
+// Both handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.
+RuinStatus ruin_model_find_uses(RuinModel *model, RuinDocument *doc, RuinNode root, size_t *count);
+
+// Name `index` of those `ruin_model_find_uses` found, or false past the last. What `use_` points to lasts until the next
+// `ruin_model_find_uses`, or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; `use_` is null or writable.
+bool ruin_model_use_at(RuinModel *model, size_t index, RuinUse *use_);
 
 // translation ---------------------------------------------------------------------------------------------------------
 //

@@ -139,6 +139,31 @@ test("markup calls Lua functions and handlers", function()
     equal(page:text "p", "6!")
 end)
 
+test("a record is given as the game's own table", function()
+    local lamp, rope = { name = "Lamp", price = 12 }, { name = "Rope", price = 3 }
+    local state, got = { shop = { lamp, rope }, hero = { name = "Ada" } }, {}
+    local page = ruin.page [[<b id="hero">{{hello(hero)}}</b><p id="p"><i data-for="item in shop">{{tag(item)}},</i></p>
+        <button id="greet" data-on-activated="buy(hero)">Go</button>
+        <div data-for="item in shop"><button data-attr-id="item.name" data-on-activated="buy(item)">Buy</button></div>]]
+    page:bind {
+        state = state,
+        functions = {
+            hello = function(hero) return "Hello " .. hero.name end,
+            tag = function(item) return item.name .. " " .. item.price end,
+        },
+        handlers = { buy = function(it) got[#got + 1] = it end },
+    }
+    page:update(300, 200)
+    equal(page:problems(), "")
+    equal(page:text "hero", "Hello Ada")
+    equal(page:text "p", "Lamp 12,Rope 3,")
+    assert(page:click "Rope")
+    page:update(300, 200)
+    assert(page:click "greet")
+    page:update(300, 200)
+    assert(got[1] == rope and got[2] == state.hero, "the tables themselves")
+end)
+
 test("typing writes the state", function()
     local state = { name = "Ada" }
     local page = ruin.page [[<input id="i" data-value="name"><p id="p">{{name}}</p>]]

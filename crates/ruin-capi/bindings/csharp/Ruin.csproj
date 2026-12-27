@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Ruin's C# bindings: the generated Ruin.g.cs and the hand-written Ruin.cs, Model.cs, Follow.cs, View3D.cs and Drawing.cs. C# 9 and .NET Standard 2.1, as
+  <!-- Ruin's C# bindings: the generated Ruin.g.cs and the hand-written Ruin.cs, Model.cs, Follow.cs, ByName.cs, View3D.cs and Drawing.cs. C# 9 and .NET Standard 2.1, as
        Unity compiles them, and .NET 8. The native library, ruin_capi, is built by `cargo build -p ruin-capi`. -->
   <PropertyGroup>
     <TargetFrameworks>netstandard2.1;net8.0</TargetFrameworks>
@@ -16,6 +16,7 @@
     <Compile Include="Ruin.cs" />
     <Compile Include="Model.cs" />
     <Compile Include="Follow.cs" />
+    <Compile Include="ByName.cs" />
     <Compile Include="View3D.cs" />
     <Compile Include="Drawing.cs" />
   </ItemGroup>

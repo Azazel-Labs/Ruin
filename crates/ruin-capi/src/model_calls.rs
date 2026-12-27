@@ -8,15 +8,16 @@
 //! then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
 //! each says. No callback is running then, so anything can be called, `ruin_model_set` included.
 //!
-//! An argument is a boolean, a number or a string. A list is how many records it has, and a record is an empty string:
-//! give a function the record's fields.
+//! An argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is
+//! `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.
 
 use std::ffi::{c_char, c_void};
 
 use crate::ffi::{
     Fail, Handle, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status,
 };
-use crate::model::{RuinModel, RuinModelValue};
+use crate::model::{RUIN_VALUE_RECORD, RuinModel, RuinModelValue};
+use crate::model_lists::tagged;
 use ruin::bind::{Data, Model, Record as _, Value};
 
 /// A call of a function or a handler: its name, and the values of its `arg_count` arguments, as many as it was named
@@ -58,13 +59,24 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    fn of(name: &str, args: &[Data]) -> Held {
-        let values: Vec<Value> = args.iter().map(|a| a.value()).collect();
+    /// `lists` are the names records are of.
+    fn of(name: &str, args: &[Data], lists: &[String]) -> Held {
         let mut held = Held {
             name: format!("{name}\0"),
             ..Held::default()
         };
-        for v in &values {
+        for a in args {
+            if let Some((list, row)) = tagged(a, lists) {
+                held.texts.push(format!("{list}\0"));
+                held.args.push(RuinModelValue {
+                    kind: RUIN_VALUE_RECORD,
+                    boolean: false,
+                    number: row,
+                    text: held.texts.last().map_or(RuinStr::EMPTY, |s| RuinStr::of_terminated(s)),
+                });
+                continue;
+            }
+            let v = &a.value();
             let mut text = RuinStr::EMPTY;
             if let Value::Str(s) = v {
                 // A String's bytes stay where they are when the vector it's in grows.
@@ -110,9 +122,9 @@ pub unsafe extern "C" fn ruin_model_function(
                 return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
             }
             let called = name.to_owned();
-            let error = m.translation_error.clone();
+            let (error, lists) = (m.translation_error.clone(), m.lists.clone());
             m.model.function_with(name, Some(arg_count), move |args| {
-                let held = Held::of(&called, args);
+                let held = Held::of(&called, args, &lists.borrow());
                 let call = held.call();
                 let mut answer = RuinAnswer {
                     result: Err("it gave no answer".into()),
@@ -209,9 +221,9 @@ pub unsafe extern "C" fn ruin_model_handler(model: *mut RuinModel, name: RuinStr
             if m.bound {
                 return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
             }
-            let (called, calls) = (name.to_owned(), m.calls.clone());
+            let (called, calls, lists) = (name.to_owned(), m.calls.clone(), m.lists.clone());
             m.model.handler_with(name, Some(arg_count), move |args| {
-                calls.borrow_mut().push_back(Held::of(&called, args));
+                calls.borrow_mut().push_back(Held::of(&called, args, &lists.borrow()));
                 Ok(())
             });
             Ok(())
