@@ -240,12 +240,15 @@ jobs:
             cd "$tree"
             bindgen="$(sed -n '/^name = "wasm-bindgen"$/,/^version/ s/^version = "\(.*\)"/\1/p' Cargo.lock)"
             cargo binstall --no-confirm --force "wasm-bindgen-cli@$bindgen"
-            cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
-            wasm-bindgen --target web --no-typescript --out-dir target/web target/wasm32-unknown-unknown/release/ruin_web.wasm
+            # As each is published: up to 0.220.0 the web build had no profile of its own.
+            profile=release
+            if grep -q '^\[profile\.web\]' Cargo.toml; then profile=web; fi
+            cargo build --profile "$profile" --locked -p ruin-web --target wasm32-unknown-unknown
+            wasm-bindgen --target web --no-typescript --out-dir target/web "target/wasm32-unknown-unknown/$profile/ruin_web.wasm"
             # Without the samples, as an app has Ruin. Releases up to 0.219.0 can't leave them out.
             if grep -q '^samples = ' crates/ruin-web/Cargo.toml; then
-              cargo build --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
-              wasm-bindgen --target web --no-typescript --out-dir target/web-app target/wasm32-unknown-unknown/release/ruin_web.wasm
+              cargo build --profile "$profile" --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
+              wasm-bindgen --target web --no-typescript --out-dir target/web-app "target/wasm32-unknown-unknown/$profile/ruin_web.wasm"
             fi
             cargo build --release --locked -p ruin-capi
             cargo build --release --locked -p ruin --features cli,inspector --bin ruin

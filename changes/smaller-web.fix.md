@@ -1,0 +1,1 @@
+The web playground is 9% less to download, and draws as quickly. An app of your own can have the same: `[profile.web]` in Ruin's `Cargo.toml` makes all of it small but what lays a page out and draws it.

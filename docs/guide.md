@@ -172,8 +172,8 @@ With `ruin playground`, tick **System fonts** to have both draw with the fonts i
 
 `ruin playground --export DIR` writes the same page as a static site that draws in the browser instead: put
 `ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html`, built with
-`cargo build --release -p ruin-web --target wasm32-unknown-unknown` and then
-`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. That's the
+`cargo build --profile web -p ruin-web --target wasm32-unknown-unknown` and then
+`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/web/ruin_web.wasm`. That's the
 [published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside

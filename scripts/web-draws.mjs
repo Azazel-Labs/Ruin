@@ -52,10 +52,10 @@ const run = (command, list) => {
 };
 fs.mkdirSync(out, { recursive: true });
 if (!exported) {
-  run("cargo", ["build", "--release", "--locked", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
+  run("cargo", ["build", "--profile", "web", "--locked", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
   run("cargo", ["run", "--locked", "-p", "ruin", "--features", "cli,inspector", "--", "playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
-    path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
+    path.join(root, "target", "wasm32-unknown-unknown", "web", "ruin_web.wasm")]);
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",

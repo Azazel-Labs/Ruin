@@ -167,6 +167,18 @@ lto = "thin"
 inherits = "release"
 debug = "line-tables-only"
 
+# The web build, which people wait for: made small, but for what lays a page out and draws it. That's 9% less to download,
+# and a page draws as quickly. All of it made small is 5% less again, and draws 15 to 47% slower on the CPU.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+
+[profile.web.package]
+glyphux.opt-level = 3
+glyphux-gpu.opt-level = 3
+ruin-layout.opt-level = 3
+ruin-paint.opt-level = 3
+
 [workspace.lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_code = "forbid"
