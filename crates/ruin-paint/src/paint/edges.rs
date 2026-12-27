@@ -618,6 +618,12 @@ pub fn from_edges(xf: &Xf) -> bool {
 /// covered from its edges instead, which needs no room at any size.
 pub const MOST_MASK_TEXELS: f32 = 1024.0 * 1024.0;
 
+/// The longest a path's bounds may be for a mask, which is cut off past [`MAX_PATH_MASK`] texels: that, less room for
+/// the width of its stroke, which the bounds leave out.
+///
+/// [`MAX_PATH_MASK`]: crate::paint::cpu::MAX_PATH_MASK
+const LONGEST_MASK: f32 = crate::paint::cpu::MAX_PATH_MASK as f32 - 128.0;
+
 /// Whether `path`, drawn inside `xf`, is covered from its edges: where [`path_from_edges`] says so, or where it's
 /// [`Path::live`], made again for every frame, whose mask would be rasterized for one frame alone. A big thin stroke
 /// is too ([`sparse`]).
@@ -680,10 +686,11 @@ pub fn sparse(path: &Path, t: &Transform, style: &PathStyle, bounds: [f32; 4]) -
 }
 
 /// Whether a path drawn inside `xf` is covered from its edges: where [`from_edges`] says so, or where its mask
-/// would be bigger than [`MOST_MASK_TEXELS`]. `bounds` is where it is in the command's coordinates, as
-/// [`bounds_through`] has it, which a mask's texels are.
+/// would be bigger than [`MOST_MASK_TEXELS`], or longer than a mask can be. `bounds` is where it is in the command's
+/// coordinates, as [`bounds_through`] has it, which a mask's texels are.
 pub fn path_from_edges(xf: &Xf, bounds: [f32; 4]) -> bool {
-    from_edges(xf) || (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) > MOST_MASK_TEXELS
+    let (w, h) = (bounds[2] - bounds[0], bounds[3] - bounds[1]);
+    from_edges(xf) || w * h > MOST_MASK_TEXELS || w.max(h) > LONGEST_MASK
 }
 
 /// How much `t` scales lengths at most (its largest singular value).

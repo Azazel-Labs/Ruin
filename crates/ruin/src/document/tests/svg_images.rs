@@ -162,3 +162,23 @@ fn an_svg_file_without_a_size_fits_a_background_and_a_list_marker() {
     assert!(scales.iter().any(|&s| (s - 40.0 / 150.0).abs() < 1e-4), "{scales:?}");
     assert!(scales.iter().any(|&s| (s - 20.0 / 150.0).abs() < 1e-4), "{scales:?}");
 }
+
+#[test]
+fn a_shape_longer_than_a_mask_is_drawn_whole() {
+    // 3000 by 270 pixels: few enough for a mask, which may be no more than 2048 long.
+    for (view, d, end) in [
+        ((3000, 300), "M0 30Q750 0 1500 30T3000 30V300H0Z", (2990, 200)),
+        ((300, 3000), "M30 0Q0 750 30 1500T30 3000H300V0Z", (200, 2990)),
+    ] {
+        let (w, h) = view;
+        let html =
+            format!("<style>body{{margin:0}}</style><svg width={w} height={h}><path d='{d}' fill='#00f'/></svg>");
+        let mut doc = Document::from_html("long.html", &html);
+        let frame = doc.frame(Viewport {
+            width: w as f32,
+            height: h as f32,
+            auto_height: false,
+        });
+        assert_eq!(doc.render(&frame, 1.0).pixel(end.0, end.1), [0, 0, 255, 255], "{w}x{h}");
+    }
+}
