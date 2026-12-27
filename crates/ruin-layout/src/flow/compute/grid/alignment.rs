@@ -119,7 +119,7 @@ pub(super) fn align_and_position_item(
     baseline_shim: f32,
     direction: Direction,
     bubbled_candidates: &mut OofCandidates,
-) -> (Rect<f32>, f32, f32, Option<f32>) {
+) -> (f32, f32, Option<f32>) {
     let grid_area_size = Size {
         width: grid_area.right - grid_area.left,
         height: grid_area.bottom - grid_area.top,
@@ -505,10 +505,8 @@ pub(super) fn align_and_position_item(
         },
     );
 
-    let contribution = Rect::ZERO;
-
     let baseline = child_first_baseline(layout_output.baselines.first, height, overflow.y);
-    (contribution, y_without_relative_offset, height, baseline)
+    (y_without_relative_offset, height, baseline)
 }
 
 /// Align and size a grid item along a single axis

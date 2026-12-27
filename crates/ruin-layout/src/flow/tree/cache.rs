@@ -76,13 +76,6 @@ fn available_space_cache_key(input: AvailableSpace) -> u32 {
     }
 }
 
-/// Pack `Size<AvailableSpace>` into `u64`
-#[inline(always)]
-#[allow(dead_code)]
-fn size_available_space_cache_key(input: Size<AvailableSpace>) -> u64 {
-    (available_space_cache_key(input.width) as u64) << 32 | available_space_cache_key(input.height) as u64
-}
-
 /// Encodes combination of a `known_dimension` (`Option<f32>`) and `AvailableSpace` in
 /// a single dimension into a cache key in a single dimension.
 #[inline(always)]
@@ -113,13 +106,6 @@ struct CacheKey {
 }
 
 impl CacheKey {
-    #[inline(always)]
-    #[allow(dead_code)]
-    /// Return the parent size with the extra bits that encode the requested axis masked out
-    fn parent_size(&self) -> u64 {
-        self.parent_size & NON_SIGN_BITS_MASK
-    }
-
     /// Return the parent size with the extra bits that encode the requested axis masked out
     /// And the y-axis value masked out
     fn x_axis_parent_size(&self) -> u64 {

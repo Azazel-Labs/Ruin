@@ -177,10 +177,6 @@ pub fn compute_root_layout(
             // The root is the initial containing block and claims all remaining candidates
             ContainingBlockClaims::ALL,
             overflow,
-            Point {
-                x: direction.is_rtl(),
-                y: false,
-            },
             &mut hoisted,
             &mut unclaimed,
         );

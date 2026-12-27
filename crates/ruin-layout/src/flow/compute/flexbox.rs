@@ -600,7 +600,7 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
 
     // Do a final layout pass and gather the resulting layouts
     debug_log!("final_layout_pass");
-    let inflow_overflow_rect = final_layout_pass(tree, &mut flex_lines, &constants);
+    final_layout_pass(tree, &mut flex_lines, &constants);
 
     // Collect out-of-flow candidates in document order (direct out-of-flow children interleaved
     // with candidates bubbled from in-flow children's subtrees). These are laid out by the
@@ -662,12 +662,6 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
 
     let mut output = LayoutOutput::from_sizes_and_baselines(
         constants.container_size,
-        {
-            {
-                let _ = inflow_overflow_rect;
-                crate::flow::tree::ScrollableOverflow::ZERO
-            }
-        },
         Baselines::from_first(first_vertical_baseline),
     );
     output.oof_candidates = candidates;

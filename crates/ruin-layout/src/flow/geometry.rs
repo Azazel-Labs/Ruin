@@ -47,17 +47,6 @@ impl<T> Size<T> {
     }
 }
 
-impl<T: Add> Rect<T> {
-    #[inline(always)]
-    /// Get either the width or height depending on the AbsoluteAxis passed in
-    pub fn grid_axis_sum(self, axis: AbsoluteAxis) -> <T as Add>::Output {
-        match axis {
-            AbsoluteAxis::Horizontal => self.left + self.right,
-            AbsoluteAxis::Vertical => self.top + self.bottom,
-        }
-    }
-}
-
 /// The CSS abstract axis
 /// <https://www.w3.org/TR/css-writing-modes-3/#abstract-axes>
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -237,7 +226,6 @@ where
     ///
     /// **NOTE:** this is *not* the width/height of the rectangle.
     #[inline(always)]
-    #[allow(dead_code)] // Fixes spurious clippy warning: this function is used!
     pub fn sum_axes(&self) -> Size<U> {
         Size {
             width: self.horizontal_axis_sum(),
@@ -464,9 +452,6 @@ impl<U, T: Sub<U>> Sub<Size<U>> for Size<T> {
     }
 }
 
-// Note: we allow dead_code here as we want to provide a complete API of helpers that is symmetrical in all axes,
-// but sometimes we only currently have a use for the helper in a single axis
-#[allow(dead_code)]
 impl<T> Size<T> {
     /// Applies the function `f` to both the width and height
     ///
@@ -563,32 +548,6 @@ impl<T> Size<T> {
         new
     }
 
-    /// Creates a new value of type Self with the main axis modified by the callback provided
-    ///
-    /// Whether this is the width or height depends on the `direction` provided
-    pub(crate) fn map_main(self, direction: FlexDirection, mapper: impl FnOnce(T) -> T) -> Self {
-        let mut new = self;
-        if direction.is_row() {
-            new.width = mapper(new.width);
-        } else {
-            new.height = mapper(new.height);
-        }
-        new
-    }
-
-    /// Creates a new value of type Self with the cross axis modified by the callback provided
-    ///
-    /// Whether this is the width or height depends on the `direction` provided
-    pub(crate) fn map_cross(self, direction: FlexDirection, mapper: impl FnOnce(T) -> T) -> Self {
-        let mut new = self;
-        if direction.is_row() {
-            new.height = mapper(new.height);
-        } else {
-            new.width = mapper(new.width);
-        }
-        new
-    }
-
     /// Gets the extent of the main layout axis
     ///
     /// Whether this is the width or height depends on the `direction` provided
@@ -655,12 +614,6 @@ impl Size<f32> {
             width: f32_min(self.width, rhs.width),
             height: f32_min(self.height, rhs.height),
         }
-    }
-
-    /// Return true if both width and height are greater than 0 else false
-    #[inline(always)]
-    pub fn has_non_zero_area(self) -> bool {
-        self.width > 0.0 && self.height > 0.0
     }
 }
 
@@ -729,12 +682,6 @@ impl<T> Size<Option<T>> {
             width: self.width.or(alt.width),
             height: self.height.or(alt.height),
         }
-    }
-
-    /// Return true if both components are Some, else false.
-    #[inline(always)]
-    pub fn both_axis_defined(&self) -> bool {
-        self.width.is_some() && self.height.is_some()
     }
 }
 

@@ -101,18 +101,6 @@ impl AvailableSpace {
             AvailableSpace::Definite(available_space) => available_space - used_space,
         }
     }
-
-    /// Compare equality with another AvailableSpace, treating definite values
-    /// that are within f32::EPSILON of each other as equal
-    pub fn is_roughly_equal(self, other: AvailableSpace) -> bool {
-        use AvailableSpace::*;
-        match (self, other) {
-            (Definite(a), Definite(b)) => (a - b).abs() < f32::EPSILON,
-            (MinContent, MinContent) => true,
-            (MaxContent, MaxContent) => true,
-            _ => false,
-        }
-    }
 }
 
 impl From<f32> for AvailableSpace {

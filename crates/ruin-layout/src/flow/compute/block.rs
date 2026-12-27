@@ -762,29 +762,23 @@ fn compute_inner(
     let resolved_border =
         raw_border.resolve_or_zero(Some(percentage_resolution_width), |val, basis| tree.calc(val, basis));
     let resolved_content_box_inset = resolved_padding + resolved_border + scrollbar_gutter;
-    #[allow(unused_mut)]
-    let (
-        _inflow_overflow_rect,
-        mut intrinsic_outer_height,
-        first_child_top_margin_set,
-        last_child_bottom_margin_set,
-        mut first_baseline,
-    ) = perform_final_layout_on_in_flow_children(
-        tree,
-        run_mode,
-        &mut items,
-        container_outer_width,
-        container_percentage_resolution_height,
-        content_box_inset,
-        resolved_content_box_inset,
-        resolved_border,
-        text_align,
-        justify_items,
-        direction,
-        own_margins_collapse_with_children,
-        children_margins_adjoin_own_edges,
-        block_ctx,
-    );
+    let (mut intrinsic_outer_height, first_child_top_margin_set, last_child_bottom_margin_set, mut first_baseline) =
+        perform_final_layout_on_in_flow_children(
+            tree,
+            run_mode,
+            &mut items,
+            container_outer_width,
+            container_percentage_resolution_height,
+            content_box_inset,
+            resolved_content_box_inset,
+            resolved_border,
+            text_align,
+            justify_items,
+            direction,
+            own_margins_collapse_with_children,
+            children_margins_adjoin_own_edges,
+            block_ctx,
+        );
 
     // Root BFCs contain floats: the content height extends to the bottom margin edge of any
     // floated descendant, and the container's bottom padding and border sit below that
@@ -834,8 +828,6 @@ fn compute_inner(
                 item.static_position.y += group_offset;
             }
         }
-        let any_in_flow = items.iter().any(|item| item.final_layout.is_some());
-        if any_in_flow {}
     }
 
     // Determine whether this node can be collapsed through

@@ -268,7 +268,6 @@ impl<M: Measure> View<'_, M> {
         let baseline = (heights_needed && bases().next().is_some()).then_some(top + over + ascent);
         LayoutOutput::from_sizes_and_baselines(
             size,
-            crate::flow::ScrollableOverflow::ZERO,
             Baselines {
                 first: baseline,
                 last: baseline,

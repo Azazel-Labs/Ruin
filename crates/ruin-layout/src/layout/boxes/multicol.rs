@@ -563,7 +563,6 @@ impl<M: Measure> View<'_, M> {
         }
         let mut output = LayoutOutput::from_sizes_and_baselines(
             size,
-            crate::flow::ScrollableOverflow::ZERO,
             Baselines {
                 first: flow.baselines.first,
                 last: None,

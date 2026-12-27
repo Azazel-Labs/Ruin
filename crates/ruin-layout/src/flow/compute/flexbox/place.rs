@@ -172,15 +172,12 @@ pub(crate) fn final_layout_pass(
     tree: &mut impl LayoutFlexboxContainer,
     flex_lines: &mut [FlexLine<'_>],
     constants: &AlgoConstants,
-) -> Rect<f32> {
+) {
     let mut total_offset_cross = if constants.is_column && constants.layout_direction.is_rtl() {
         constants.container_size.width - constants.content_box_inset.cross_end(constants.dir)
     } else {
         constants.content_box_inset.cross_start(constants.dir)
     };
-
-    #[allow(unused_mut)]
-    let mut overflow_rect = Rect::ZERO;
 
     if constants.is_wrap_reverse {
         for line in flex_lines.iter_mut().rev() {
@@ -191,8 +188,6 @@ pub(crate) fn final_layout_pass(
             calculate_layout_line(tree, line, &mut total_offset_cross, constants);
         }
     }
-
-    overflow_rect
 }
 
 /// Collect out-of-flow candidates in document order: direct out-of-flow children (computing their

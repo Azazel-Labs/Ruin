@@ -20,7 +20,6 @@ pub(in super::super) enum GridTrackKind {
 /// are also represented by this struct
 #[derive(Debug, Clone)]
 pub(in super::super) struct GridTrack {
-    #[allow(dead_code)] // Used in tests + may be useful in future
     /// Whether the track is a full track, a gutter, or a placeholder that has not yet been initialised
     pub kind: GridTrackKind,
 

@@ -316,8 +316,7 @@ impl<M: Measure> View<'_, M> {
                 }
             }
         }
-        let mut output =
-            LayoutOutput::from_sizes_and_baselines(size, crate::flow::ScrollableOverflow::ZERO, Baselines::NONE);
+        let mut output = LayoutOutput::from_sizes_and_baselines(size, Baselines::NONE);
         if perform {
             output.oof_candidates = candidates;
             output.oof_positioning_area = Some(crate::flow::OofPositioningArea {

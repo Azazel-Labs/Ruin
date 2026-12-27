@@ -419,8 +419,6 @@ impl OofAxis {
 /// `output`: lay out the out-of-flow candidates in `output.oof_candidates` for which the node is
 /// the containing block, record them as the node's hoisted children, and replace
 /// `output.oof_candidates` with the unclaimed remainder (which bubble further up the tree).
-/// The scrollable overflow contributed by the claimed boxes is merged into
-/// `output.scrollable_overflow_rect`.
 ///
 /// This should be called once per `RunMode::PerformLayout` container layout, after the layout
 /// algorithm (block/flexbox/grid) has run, and *inside* any layout caching wrapper (such as
@@ -445,16 +443,7 @@ pub fn compute_oof_layout(tree: &mut impl LayoutContainingBlock, node_id: NodeId
     drop(style);
 
     let candidates = output.oof_candidates.take();
-    let reversed = Point { x: false, y: false };
-    let result = compute_oof_layout_for_area_with_origin(
-        tree,
-        node_id,
-        candidates.as_slice(),
-        area,
-        direction,
-        claims,
-        reversed,
-    );
+    let result = compute_oof_layout_for_area(tree, node_id, candidates.as_slice(), area, direction, claims);
     // Always record the hoisted child list (even when empty) so that lists recorded by previous
     // layout runs do not persist
     tree.clear_hoisted_children(node_id);
@@ -468,15 +457,12 @@ pub struct OofLayoutResult {
     pub hoisted: Vec<NodeId>,
     /// Candidates not claimed by this pass, which must continue bubbling.
     pub unclaimed: OofCandidates,
-    /// Scrollable overflow contributed by the claimed candidates, relative to the positioning
-    /// area's inner top-left edge, in physical coordinates (RTL is not mirrored).
-    pub scrollable_overflow_rect: Rect<f32>,
 }
 
 /// Lay out out-of-flow candidates against an explicit positioning area.
 ///
 /// Unlike [`compute_oof_layout`], this function does not update the geometry owner's hoisted
-/// children or merge overflow into a [`LayoutOutput`]. This is useful when the CSS containing
+/// children. This is useful when the CSS containing
 /// block does not have its own layout node and another node owns the resulting geometry.
 ///
 /// `geometry_owner` supplies the layout tree operations, detailed layout information, and
@@ -490,36 +476,11 @@ pub fn compute_oof_layout_for_area(
     direction: Direction,
     claims: ContainingBlockClaims,
 ) -> OofLayoutResult {
-    compute_oof_layout_for_area_with_origin(
-        tree,
-        geometry_owner,
-        candidates,
-        area,
-        direction,
-        claims,
-        Point {
-            x: direction.is_rtl(),
-            y: false,
-        },
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-/// Run the positioning pass using the containing block's algorithm-specific physical origins.
-fn compute_oof_layout_for_area_with_origin(
-    tree: &mut impl LayoutContainingBlock,
-    geometry_owner: NodeId,
-    candidates: &[OofCandidate],
-    area: OofPositioningArea,
-    direction: Direction,
-    claims: ContainingBlockClaims,
-    reversed: Point<bool>,
-) -> OofLayoutResult {
     let overflow = tree.get_core_container_style(geometry_owner).overflow();
 
     let mut hoisted = Vec::new();
     let mut unclaimed = OofCandidates::new();
-    let scrollable_overflow_rect = perform_oof_layout(
+    perform_oof_layout(
         tree,
         geometry_owner,
         candidates,
@@ -528,16 +489,11 @@ fn compute_oof_layout_for_area_with_origin(
         direction,
         claims,
         overflow,
-        reversed,
         &mut hoisted,
         &mut unclaimed,
     );
 
-    OofLayoutResult {
-        hoisted,
-        unclaimed,
-        scrollable_overflow_rect,
-    }
+    OofLayoutResult { hoisted, unclaimed }
 }
 
 /// The result of laying out a single out-of-flow box with [`layout_oof_box`].
@@ -1096,8 +1052,7 @@ fn finish_oof_box<Tree: LayoutContainingBlock>(
 /// `position: fixed` descendant of a `position: absolute` box). These are re-swept: claimed ones
 /// are appended to the work list, unclaimed ones are added to `unclaimed`.
 ///
-/// The ids of claimed boxes are appended to `hoisted` in order. Returns the scrollable overflow
-/// contribution of the claimed boxes.
+/// The ids of claimed boxes are appended to `hoisted` in order.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn perform_oof_layout(
     tree: &mut impl LayoutContainingBlock,
@@ -1108,17 +1063,9 @@ pub(crate) fn perform_oof_layout(
     direction: Direction,
     claims: ContainingBlockClaims,
     container_overflow: Point<Overflow>,
-    #[allow(unused_variables)] reversed: Point<bool>,
     hoisted: &mut Vec<NodeId>,
     unclaimed: &mut OofCandidates,
-) -> Rect<f32> {
-    #[allow(unused_mut)]
-    let mut absolute_overflow_rect = Rect::ZERO;
-
-    if candidates.is_empty() {
-        return absolute_overflow_rect;
-    }
-
+) {
     // Split the candidate list into an initial work list of claimed candidates and the unclaimed
     // remainder. Further claimed candidates surfaced while laying out a claimed box are appended
     // to the work list (Blink-style re-sweep).
@@ -1148,7 +1095,6 @@ pub(crate) fn perform_oof_layout(
             |_, _| {},
         );
         let location = layout.location;
-        let _final_size = layout.size;
 
         // Re-sweep any candidates surfaced from within the box's subtree, translating their
         // anchors so they are relative to this node's border box
@@ -1164,8 +1110,6 @@ pub(crate) fn perform_oof_layout(
             }
         }
     }
-
-    absolute_overflow_rect
 }
 
 #[cfg(test)]

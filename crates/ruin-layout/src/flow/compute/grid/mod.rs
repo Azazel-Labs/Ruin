@@ -782,9 +782,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
 
     // 9. Size, Align, and Position Grid Items
 
-    #[allow(unused_mut)]
-    let _item_overflow_rect = Rect::ZERO;
-
     // Out-of-flow candidates in document order: direct out-of-flow children of the grid
     // interleaved with candidates bubbled from in-flow children's subtrees. These are laid out
     // by the out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
@@ -822,8 +819,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
                 columns[item.column_indexes.end as usize].offset
             },
         };
-        #[allow(unused_variables)]
-        let (overflow_contribution, y_position, height, baseline) = align_and_position_item(
+        let (y_position, height, baseline) = align_and_position_item(
             tree,
             item.node,
             index as u32,
@@ -980,7 +976,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         offset: absolute_position_offset,
     });
 
-    // If there are no in-flow items then return the container size and the overflow (no baseline)
+    // If there are no in-flow items then return the container size (no baseline)
     if items.is_empty() {
         let mut output = LayoutOutput::from_outer_size(container_border_box);
         output.oof_candidates = oof_candidates;
@@ -1011,16 +1007,8 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         Some(item.y_position + item.baseline.unwrap_or(item.height))
     };
 
-    // A scroll container's own padding at the end of the content is part of its scrollable
-    // overflow region, so it is included in the in-flow overflow rect. Boxes that are not
-    // scroll containers do not extend their overflow region by their own padding.
-    let scrollable_overflow_rect = crate::flow::tree::ScrollableOverflow::ZERO;
-
-    let mut output = LayoutOutput::from_sizes_and_baselines(
-        container_border_box,
-        scrollable_overflow_rect,
-        Baselines::from_first(grid_container_baseline),
-    );
+    let mut output =
+        LayoutOutput::from_sizes_and_baselines(container_border_box, Baselines::from_first(grid_container_baseline));
     output.oof_candidates = oof_candidates;
     output.oof_positioning_area = oof_positioning_area;
     output

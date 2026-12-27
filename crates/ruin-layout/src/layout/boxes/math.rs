@@ -354,7 +354,6 @@ impl<M: Measure> View<'_, M> {
         let baseline = Some(out.baseline);
         let mut output = LayoutOutput::from_sizes_and_baselines(
             out.size,
-            crate::flow::ScrollableOverflow::ZERO,
             Baselines {
                 first: baseline,
                 last: baseline,
