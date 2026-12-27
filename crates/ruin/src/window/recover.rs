@@ -123,6 +123,7 @@ fn usable(takes_cpu: bool) -> Option<wgpu::Instance> {
     if adapter.get_info().device_type == wgpu::DeviceType::Cpu && !takes_cpu {
         return None;
     }
+    crate::gpu::draws_with(&adapter).ok()?;
     block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         required_limits: wgpu::Limits::downlevel_defaults(),
         ..Default::default()

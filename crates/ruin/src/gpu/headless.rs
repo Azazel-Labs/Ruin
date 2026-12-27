@@ -62,6 +62,28 @@ pub(crate) fn instance() -> wgpu::Instance {
     wgpu::Instance::new(desc)
 }
 
+/// Whether Ruin can draw with `adapter`, or what it lacks. A device can be made of one that lacks it, and only making the
+/// pipelines would fail then, which stops the program.
+pub(crate) fn draws_with(adapter: &wgpu::Adapter) -> Result<(), String> {
+    match missing(adapter.get_downlevel_capabilities().flags) {
+        None => Ok(()),
+        Some(what) => Err(format!("the GPU's driver, {}, has no {what}", adapter.get_info().name)),
+    }
+}
+
+/// What Ruin's shaders need that a driver with `flags` lacks. OpenGL ES lets a driver leave them out, and those of many
+/// phones without Vulkan have none for vertices.
+fn missing(flags: wgpu::DownlevelFlags) -> Option<&'static str> {
+    use wgpu::DownlevelFlags as Has;
+    [
+        (Has::VERTEX_STORAGE, "storage buffers in vertex shaders"),
+        (Has::FRAGMENT_STORAGE, "storage buffers in fragment shaders"),
+    ]
+    .into_iter()
+    .find(|(needed, _)| !flags.contains(*needed))
+    .map(|(_, what)| what)
+}
+
 fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
     let instance = instance();
     let adapter = match std::env::var("WGPU_ADAPTER_NAME") {
@@ -78,6 +100,7 @@ fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
         }
         Err(_) => block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?,
     };
+    draws_with(&adapter).ok()?;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("ruin"),
         required_features: crate::gpu::wanted_features(&adapter),
@@ -108,5 +131,22 @@ pub fn block_on<F: Future>(f: F) -> F::Output {
             Poll::Ready(v) => return v,
             Poll::Pending => std::thread::park(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_driver_without_storage_buffers_is_turned_down() {
+        use wgpu::DownlevelFlags as Has;
+        assert_eq!(missing(Has::all()), None);
+        assert_eq!(missing(Has::VERTEX_STORAGE | Has::FRAGMENT_STORAGE), None);
+        // An OpenGL ES driver that has them for fragments alone.
+        let without = missing(Has::all() - Has::VERTEX_STORAGE).unwrap();
+        assert!(without.contains("vertex"), "{without}");
+        let without = missing(Has::all() - Has::FRAGMENT_STORAGE).unwrap();
+        assert!(without.contains("fragment"), "{without}");
     }
 }

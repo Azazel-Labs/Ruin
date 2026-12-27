@@ -156,6 +156,7 @@ impl Gpu {
                 info.name
             ));
         }
+        crate::gpu::draws_with(&adapter)?;
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("ruin"),
             // Timestamps where the GPU has them, to time frames when asked to, and the adapter's own format
