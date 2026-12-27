@@ -2,7 +2,7 @@
 //!
 //! ### Layout functions
 //!
-//! The layout functions all take an [`&mut impl LayoutPartialTree`](crate::flow::LayoutPartialTree) parameter, which represents a single container node and its direct children.
+//! Most take the tree, through the trait [each requires](crate::flow::tree::traits), and lay out a single container node and its direct children.
 //!
 //! | Function                          | Purpose                                                                                                                                                                                            |
 //! | ---                               | ---                                                                                                                                                                                                |

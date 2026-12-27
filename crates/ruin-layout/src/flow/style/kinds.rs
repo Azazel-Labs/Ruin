@@ -4,7 +4,7 @@ use super::*;
 
 /// Sets the layout used for the children of this node
 ///
-/// The default values depends on on which feature flags are enabled. The order of precedence is: Flex, Grid, Block, None.
+/// The default is [`Display::Flex`].
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Display {
     /// The children will follow the block layout algorithm
@@ -92,7 +92,7 @@ pub enum Position {
     /// unless an ancestor overrides containing-block behavior (e.g. via transforms in a full CSS implementation).
     Fixed,
     /// The item is laid out in normal flow exactly like a statically positioned item: `inset` is *not* applied
-    /// as an offset (in CSS, sticky insets are scroll thresholds, which Taffy has no knowledge of; applying the
+    /// as an offset (in CSS, sticky insets are scroll thresholds, which this layout has no knowledge of; applying the
     /// sticky offset is the responsibility of the caller once it knows the scroll position).
     /// Like `Relative`, a sticky item acts as a containing block for absolutely positioned descendants.
     Sticky,
@@ -178,7 +178,7 @@ pub enum BoxSizing {
 ///   - The automatic minimum size Flexbox/CSS Grid items with non-`Visible` overflow is `0` rather than being content based
 ///   - `Overflow::Scroll` nodes have space in the layout reserved for a scrollbar (width controlled by the `scrollbar_width` property)
 ///
-/// In Taffy, we only implement the layout related secondary effects as we are not concerned with drawing/painting. The amount of space reserved for
+/// Here are only the layout related secondary effects, not drawing. The amount of space reserved for
 /// a scrollbar is controlled by the `scrollbar_width` property. If this is `0` then `Scroll` behaves identically to `Hidden`.
 ///
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/overflow>
@@ -225,13 +225,13 @@ impl Overflow {
 /// The layout-affecting parts of the CSS `contain` property.
 ///
 /// Containment limits the ways in which a box's contents can affect layout outside of the box
-/// (and vice versa). Taffy implements the layout-relevant containment types:
+/// (and vice versa). These are the layout-relevant containment types:
 ///
 ///   - [`Contain::LAYOUT`]: the box establishes an independent formatting context, and is treated
 ///     as having no baseline for baseline-alignment purposes (layout containment).
 ///   - [`Contain::PAINT`]: the box establishes an independent formatting context. Paint
 ///     containment's other effects (clipping, containing absolutely-positioned descendants,
-///     stacking context) are outside of Taffy's scope.
+///     stacking context) are the caller's.
 ///
 ///   - [`Contain::INLINE_SIZE`] and [`Contain::BLOCK_SIZE`]: size containment, in the horizontal
 ///     and vertical axes. See [`crate::flow::compute::size_contained`].

@@ -45,7 +45,7 @@ unless `set_rate` says another number; its animations and transitions run at the
   address. What's sent isn't encrypted, so keep it to a network you trust.
 - **OBS open before the app.** The source finds nothing then. Tick **Refresh browser when scene becomes active** in it, or
   press **Refresh cache of current page** once the app runs. After that it comes back by itself when the app does.
-- **A delay.** `?delay=4` at the end of the address shows the page four seconds late, to go with a video that is.
+- **A delay.** `?delay=4` at the end of the address (`&delay=4` where it has a code) shows the page four seconds late, to go with a video that is.
 - **The game under it.** Capture the game without its HUD and put the HUD over it as a source: it can then be moved,
   scaled and hidden by itself.
 

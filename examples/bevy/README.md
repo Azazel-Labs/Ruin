@@ -163,8 +163,8 @@ if let Some((point, _)) = page.trace(&panel, &transform, ray) {
 ```
 
 Panels are lit by nothing: they glow as a screen does. They're drawn in the `DrawPanels` set, after temporal anti-aliasing
-and before motion blur, bloom and tonemapping, from the farthest. Fog and anything see-through that's in front of them don't
-cover them. A camera needs a perspective, and `Hdr` or an sRGB target, which it has unless you chose otherwise.
+and before motion blur, bloom and tonemapping, by their page's `order` and then from the farthest. Fog and
+anything see-through that's in front of them don't cover them. A camera needs a perspective, and `Hdr` or an sRGB target, which it has unless you chose otherwise.
 
 ## Events
 
@@ -287,7 +287,7 @@ cargo run --example hud --features inspector
 ```
 
 `page.show_inspector(true)` opens it from a debug menu. A line it names opens in your editor (`RUIN_EDITOR`, or VS Code).
-Leave the feature out of the game you ship.
+It doesn't open over a page in the world. Leave the feature out of the game you ship.
 
 ## Tests
 

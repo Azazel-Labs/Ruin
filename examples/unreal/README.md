@@ -15,8 +15,8 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
   - `Source/RuinRender` is plain C++ and loads at `PostConfigInit`, before the engine compiles its global
     shaders. It holds two things:
     - Ruin's paint and effect shaders as global shaders. `Shaders/Private/RuinPaint.usf` and `RuinFx.usf`
-      bind the shared records as byte-address buffers. `RuinPaintMath.ush` and `RuinFxMath.ush` come from
-      `crates/ruin-capi/shaders`, copied at build time by `RuinRender.Build.cs`; both are generated from the
+      bind the shared records as byte-address buffers. `RuinPaintMath.ush`, `RuinWorldMath.ush` and `RuinFxMath.ush`
+      come from `crates/ruin-capi/shaders`, copied at build time by `RuinRender.Build.cs`; all are generated from the
       WGSL the wgpu renderer runs. CI compiles both Unreal wrappers against that generated math.
     - `FRuinRenderer`, a render-graph backend for `ruin::render::RenderCore`. It follows the contract in
       `crates/ruin-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
@@ -26,8 +26,10 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
   - `Source/RuinUnreal` holds `URuinViewBase`, the C++ parent of the Rust class, plus `SRuinView`, its Slate
     widget. The widget ticks the view at its size in pixels and can draw directly into Slate's surface. It also forwards the
     pointer, wheel, keys, gamepads, text and focus. Whatever the page doesn't take passes on to the game.
-    `URuinPanelComponent` puts a page in the world, and `URuinPointerComponent` points at it.
-  - `Content/M_RuinHologram` is what a panel is drawn with, made by `Scripts/make_hologram_material.py`.
+    `URuinPanelComponent` puts a page in the world, `URuinPointerComponent` points at it, and `URuinControlComponent` is
+    a control of its that the game draws.
+  - `Content/M_RuinHologram` is the material of a panel drawn [through a texture](#pages-in-the-world), made by
+    `Scripts/make_hologram_material.py`.
   - `Rust/`: the `ruin-unreal` crate.
     - `src/lib.rs` defines `URuinView`. It owns a `Document`, turns Unreal's input into `ruin::Input`, and runs
       the demo's button.
@@ -35,7 +37,9 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
     - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
+    - `src/controls.rs` has the elements the game draws itself, and `src/textures.rs` the game's textures.
     - `src/keys.rs` maps `FKey` names to UI Events names.
+    - `src/inspector.rs` has the development inspector over the page.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
 - `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
@@ -344,8 +348,9 @@ Do not read live UObjects or game/document state in the renderer. Snapshot that 
 copy any placement data captured by deferred graph lambdas. Each submitted frame retains its renderer through
 graph execution, so replacing or removing it cannot invalidate earlier frames. The latest uploaded frame also
 retains its provider for Slate replays until replaced or released. `ReleaseSlot` removes the
-slot's provider; page reload requires resolving IDs again. Return `false` for an unhandled canvas (logged as
-a warning), or `true` when handled, including deliberately drawing nothing.
+slot's provider; page reload requires resolving IDs again. Return `false` for an unhandled canvas, or `true`
+when handled, including deliberately drawing nothing. A canvas that's unhandled, or has no renderer, is logged as
+a warning, and the rest of the page still draws.
 
 This draws engine content inside a Ruin page, with either direct Slate or texture presentation. What the game has in a
 texture already needs none of it: see [the game's textures on the page](#the-games-textures-on-the-page).
@@ -415,7 +420,7 @@ the game requests a failing exit status.
 It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
 works a lever, a button and a gauge that the game draws.
 
-The 41 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
+All but the inspector's comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the
 origin, and require every pixel outside the clip to remain unchanged. This checks placement, channel conversion,
 loading and backdrop captures as well as the independent CPU/GPU comparisons.
@@ -425,5 +430,3 @@ screenshot of the viewport, page and scene together, after 30 frames; without `-
 
 `cargo test` in `Plugins/RuinUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
 encoding, key names, the demo page and inspector input/resource ownership.
-
-Unregistered or declined canvas items log a warning; the rest of the page continues drawing.

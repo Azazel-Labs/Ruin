@@ -24,8 +24,7 @@ impl FromPercent for LengthPercentage {
 }
 
 impl LengthPercentage {
-    /// An absolute length in some abstract units. Users of Taffy may define what they correspond
-    /// to in their application (pixels, logical pixels, mm, etc) as they see fit.
+    /// An absolute length, in whatever units the caller lays out in (pixels, logical pixels, mm, etc).
     #[inline(always)]
     pub const fn length(val: f32) -> Self {
         Self(CompactLength::length(val))
@@ -40,7 +39,7 @@ impl LengthPercentage {
     }
 
     /// A `calc()` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation and may be a pointer, index, etc.
+    /// the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline(always)]
@@ -57,7 +56,7 @@ impl LengthPercentage {
     ///
     /// This is useful when integrating with other libraries (e.g. for style inspection or
     /// serialization) as it allows the value to be pattern-matched without having to work
-    /// with the raw [`CompactLength`] tagged-pointer representation directly.
+    /// with the raw [`CompactLength`] representation directly.
     pub fn expand(self) -> ExpandedLengthPercentage {
         match self.0.tag() {
             CompactLength::LENGTH_TAG => ExpandedLengthPercentage::Length(self.0.value()),
@@ -78,7 +77,7 @@ pub enum ExpandedLengthPercentage {
     Length(f32),
     /// A percentage length (see [`LengthPercentage::percent`])
     Percent(f32),
-    /// A `calc()` value (see [`LengthPercentage::calc`]). The pointer is an opaque handle to the
+    /// A `calc()` value (see [`LengthPercentage::calc`]). It's an opaque handle to the
     /// calc representation, exactly as passed to the constructor.
     Calc(CalcHandle),
 }
@@ -127,8 +126,7 @@ impl From<LengthPercentage> for LengthPercentageAuto {
 }
 
 impl LengthPercentageAuto {
-    /// An absolute length in some abstract units. Users of Taffy may define what they correspond
-    /// to in their application (pixels, logical pixels, mm, etc) as they see fit.
+    /// An absolute length, in whatever units the caller lays out in (pixels, logical pixels, mm, etc).
     #[inline(always)]
     pub const fn length(val: f32) -> Self {
         Self(CompactLength::length(val))
@@ -150,7 +148,7 @@ impl LengthPercentageAuto {
     }
 
     /// A `calc()` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation and may be a pointer, index, etc.
+    /// the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -188,7 +186,7 @@ impl LengthPercentageAuto {
     ///
     /// This is useful when integrating with other libraries (e.g. for style inspection or
     /// serialization) as it allows the value to be pattern-matched without having to work
-    /// with the raw [`CompactLength`] tagged-pointer representation directly.
+    /// with the raw [`CompactLength`] representation directly.
     pub fn expand(self) -> ExpandedLengthPercentageAuto {
         match self.0.tag() {
             CompactLength::LENGTH_TAG => ExpandedLengthPercentageAuto::Length(self.0.value()),
@@ -212,7 +210,7 @@ pub enum ExpandedLengthPercentageAuto {
     Percent(f32),
     /// The automatic keyword (see [`LengthPercentageAuto::auto`])
     Auto,
-    /// A `calc()` value (see [`LengthPercentageAuto::calc`]). The pointer is an opaque handle to
+    /// A `calc()` value (see [`LengthPercentageAuto::calc`]). It's an opaque handle to
     /// the calc representation, exactly as passed to the constructor.
     Calc(CalcHandle),
 }
@@ -267,8 +265,7 @@ impl From<LengthPercentageAuto> for Dimension {
 }
 
 impl Dimension {
-    /// An absolute length in some abstract units. Users of Taffy may define what they correspond
-    /// to in their application (pixels, logical pixels, mm, etc) as they see fit.
+    /// An absolute length, in whatever units the caller lays out in (pixels, logical pixels, mm, etc).
     #[inline(always)]
     pub const fn length(val: f32) -> Self {
         Self(CompactLength::length(val))
@@ -345,7 +342,7 @@ impl Dimension {
     }
 
     /// A `calc()` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation and may be a pointer, index, etc.
+    /// the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -354,7 +351,7 @@ impl Dimension {
     }
 
     /// A `fit-content()` value whose limit is a `calc()` value. The value passed here is treated as an opaque
-    /// handle to the actual calc representation and may be a pointer, index, etc.
+    /// handle to the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -424,7 +421,7 @@ impl Dimension {
     ///
     /// This is useful when integrating with other libraries (e.g. for style inspection or
     /// serialization) as it allows the value to be pattern-matched without having to work
-    /// with the raw [`CompactLength`] tagged-pointer representation directly.
+    /// with the raw [`CompactLength`] representation directly.
     pub fn expand(self) -> ExpandedDimension {
         match self.0.tag() {
             CompactLength::LENGTH_TAG => ExpandedDimension::Length(self.0.value()),
@@ -472,7 +469,7 @@ pub enum ExpandedDimension {
     Stretch,
     /// The `content` keyword (see [`Dimension::content`])
     Content,
-    /// A `calc()` value (see [`Dimension::calc`]). The pointer is an opaque handle to the calc
+    /// A `calc()` value (see [`Dimension::calc`]). It's an opaque handle to the calc
     /// representation, exactly as passed to the constructor.
     Calc(CalcHandle),
 }

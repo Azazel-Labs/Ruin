@@ -10,7 +10,7 @@ of what every scene draws, so each number can be tied to the picture that cost i
 When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/bench.yml) runs on that tag:
 
 1. **measure** (Linux and Windows): three rounds of the preparation suite and a memory run (Linux), the
-   completed-frame suite on the software adapter at 1x and 2x, and RmlUi (Linux). [record.py](record.py) turns
+   completed-frame suite on the software adapter at 1x and 2x, and RmlUi and ThorVG (Linux). [record.py](record.py) turns
    each runner's results into one record.
 2. **video** (Linux): `--video`, untimed: every scene's first frames in Ruin, one after another, each under a
    caption naming it. Skipped when a later release is stored already, as only the newest release's video is kept.

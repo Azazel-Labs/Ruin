@@ -9,7 +9,7 @@ pub(crate) use self::std::*;
 mod std {
     /// A string
     pub(crate) type String = std::string::String;
-    /// The default type for representing strings in Taffy styles
+    /// The default type for representing strings in styles
     pub(crate) type DefaultCheapStr = String;
     /// A map
     pub(crate) type Map<K, V> = std::collections::HashMap<K, V, std::collections::hash_map::RandomState>;

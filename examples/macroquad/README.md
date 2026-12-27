@@ -2,8 +2,8 @@
 
 HTML and CSS pages as a [macroquad](https://macroquad.rs) game's UI. `macroquad_ruin` gives you a `RuinPage`: update it,
 draw your game, and draw the page over it. It's made for every platform macroquad runs on, the web and phones too, and
-has no shaders to compile. So far it has been played in Chrome, at a computer's size and a phone's. On Windows it
-builds and passes its tests, which open no window; Android, iOS, macOS and Linux haven't been tried.
+has no shaders to compile. So far it has been played in Chrome, at a computer's size and a phone's. On Windows and
+Linux it builds and passes its tests, which open no window; Android, iOS and macOS haven't been tried.
 
 ```rust
 use macroquad::prelude::*;

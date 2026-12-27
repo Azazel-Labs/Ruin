@@ -1,5 +1,4 @@
-//! A tagged-pointer abstraction that allows size styles in Taffy to be represented
-//! in just 64 bits. Wrapped by types in the `super::dimension` and `super::grid` modules.
+//! A tagged value that holds any size style in just 64 bits. Wrapped by types in the `super::dimension` and `super::grid` modules.
 use super::LengthPercentage;
 use crate::flow::style_helpers::{
     FromFr, FromLength, FromPercent, TaffyAuto, TaffyFitContent, TaffyMaxContent, TaffyMinContent, TaffyZero,
@@ -97,25 +96,25 @@ pub struct CompactLength(CompactLengthInner);
 
 /// Tag layout
 ///
-/// Tags are 8 bits. The low 3 bits are shared with pointer variants (such as `calc()`), which require
-/// an 8-byte aligned pointer and so always have those bits clear. They are assigned as follows:
+/// Tags are 8 bits. The low 3 bits are shared with the `calc()` variants, whose handles always have those bits
+/// clear. They are assigned as follows:
 ///
-///   - Bit 0 (`NON_POINTER_BIT`): set for every variant that is *not* a pointer. Pointer variants
-///     (`calc()`) have this bit clear, so `is_plain_calc()` is a single bit test.
+///   - Bit 0 (`NON_POINTER_BIT`): set for every variant that does *not* hold a `calc()` handle, so `has_calc()`
+///     is a single bit test.
 ///   - Bit 1 (`KEYWORD_BIT`): set for every variant that is *not* a plain length, percentage or calc()
 ///     value (i.e. everything that cannot be resolved to a length given only a percentage basis).
 ///   - Bit 2 (`PERCENTAGE_BIT`): set for every variant whose resolved value depends on a percentage basis,
 ///     including all `calc()` variants. `uses_percentage()` is a single bit test.
 ///
-/// Pointer variants are distinguished by bit 1: `calc()` is `0b100` and `fit-content(calc())` is `0b110`.
-/// Any pointer variant's `tag()` includes address bits 3..7, so pointer variants must be tested with low-bit
+/// The `calc()` variants are distinguished by bit 1: `calc()` is `0b100` and `fit-content(calc())` is `0b110`.
+/// Their `tag()` includes bits 3..7 of the handle, so they must be tested with low-bit
 /// masks (`is_plain_calc()`, `is_fit_content_calc()`, `has_calc()`) rather than as `match` arms.
 ///
 /// Within the keyword class, bit 3 (`SIZING_KEYWORD_BIT`) is set for the CSS sizing keywords
 /// (`min-content`, `max-content`, `fit-content`, `fit-content()`, `stretch`) and clear for `auto`,
 /// `fr` and `content`. The remaining high bits distinguish variants within a class.
 impl CompactLength {
-    /// Bit set for all non-pointer (i.e. not `calc()`) tags
+    /// Bit set for all tags without a `calc()` handle
     pub const NON_POINTER_BIT: usize = 0b0001;
     /// Bit set for all tags that are not a plain length, percentage or calc() value
     pub const KEYWORD_BIT: usize = 0b0010;
@@ -153,8 +152,7 @@ impl CompactLength {
 }
 
 impl CompactLength {
-    /// An absolute length in some abstract units. Users of Taffy may define what they correspond
-    /// to in their application (pixels, logical pixels, mm, etc) as they see fit.
+    /// An absolute length, in whatever units the caller lays out in (pixels, logical pixels, mm, etc).
     #[inline(always)]
     pub const fn length(val: f32) -> Self {
         Self(CompactLengthInner::from_val(val, Self::LENGTH_TAG))
@@ -169,7 +167,7 @@ impl CompactLength {
     }
 
     /// A `calc()` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation and may be a pointer, index, etc.
+    /// the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -180,7 +178,7 @@ impl CompactLength {
     }
 
     /// A `fit-content(calc())` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation of the limit and may be a pointer, index, etc.
+    /// the actual calc representation of the limit, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -306,7 +304,7 @@ impl CompactLength {
         self.tag() & (Self::NON_POINTER_BIT | Self::KEYWORD_BIT) == Self::KEYWORD_BIT
     }
 
-    /// Returns true if the value holds a calc() pointer: either a plain calc() value or a
+    /// Returns true if the value holds a calc() handle: either a plain calc() value or a
     /// fit-content() value with a calc() limit. `calc_value()` is valid for exactly these values.
     #[inline(always)]
     pub fn has_calc(self) -> bool {

@@ -192,9 +192,8 @@ std::thread_local! {
 ///
 /// This is expected when the layout algorithm of a node's parent has changed since the node was
 /// last laid out. It must not happen while laying out a tree whose caches started out empty: that
-/// would mean that Taffy lays a node out with more than one mode in a single pass, with each
-/// change of mode throwing away the node's cache. Taffy's test suite uses this function to check
-/// that. Only available in debug builds.
+/// would mean that a node is laid out with more than one mode in a single pass, with each
+/// change of mode throwing away the node's cache. Only available in debug builds.
 #[doc(hidden)]
 #[cfg(debug_assertions)]
 pub fn cache_mode_change_evictions() -> usize {

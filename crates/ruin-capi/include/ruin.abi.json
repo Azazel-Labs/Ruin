@@ -5022,7 +5022,7 @@
        "count": "property_len",
        "null": "empty",
        "offset": {"64": 16, "32": 16},
-       "docs": "UTF-8 property name followed by NUL; valid until the next call on this document.\nBorder colors/radii currently report their shared track name, border-color/border-radius."
+       "docs": "UTF-8 property name followed by NUL; valid until the next call on this document."
       },
       {"name": "property_len", "type": "usize", "is": "count", "of": ["property"], "offset": {"64": 24, "32": 20}},
       {

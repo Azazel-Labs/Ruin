@@ -46,9 +46,7 @@ rules. After changing the active resources or locale, call `model.locale_changed
 attribute translations rerun; bindings without translation dependencies do not. Installing a replacement
 translator also invalidates translations. Values used by arguments trigger their dependent messages when changed.
 
-**API change:** the previous key/output-buffer callback and positional `t(key, value)` substitution are removed.
-Use `t(key, name: value)` and do all message formatting in the callback. Do not run a second formatter over
-Fluent output to emulate the old behavior.
+Do all message formatting in the callback, and don't run a second formatter over Fluent's output.
 
 ## Connecting Fluent
 
@@ -121,18 +119,16 @@ checkboxes write booleans. Recreate the model and bind fresh markup on document 
 syntax, so rebinding already-bound text is not a reload strategy. Direct `ruin_document_set_text` and
 `ruin_document_set_attr` work without a model.
 
-## Text direction and remaining work
+## Text direction
 
 CSS `direction` and inherited `dir="ltr"` / `dir="rtl"` set the containing block's paragraph base. HTML `dir`
 values are ASCII-insensitive. Mixed-direction strings retain Unicode bidi behavior, while `text-align:
 left/right` stays physical and `start/end` follows the block direction. Direction changes invalidate shaping
 and layout. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.
 
-Remaining work includes `unicode-bidi`, `dir="auto"`, inline bidi markup, direction-aware ellipsis/editing
-and locale-aware casing. Font coverage still matters; the app can
-supply fonts or opt into system-font fallback. An optional Fluent adapter with resource reload and end-to-end
-Fluent tests could build on the callback; no Fluent resource loader is included today. Translating labels does
-not by itself provide complete internationalization.
+Ruin doesn't have `unicode-bidi`, `dir="auto"`, inline bidi markup, direction-aware ellipsis/editing or
+locale-aware casing, and it includes no Fluent resource loader. Font coverage matters too: the app can supply fonts
+or opt into system-font fallback.
 
 ## Language-dependent styles
 
@@ -160,8 +156,8 @@ The range list is strict; quote or escape `*`. Matching ignores ASCII case and u
 styles on the next document update. The C API and both Rust front ends share this behavior.
 
 Ruin reads `lang`, including on its SVG elements, without guessing from HTTP headers, metadata or the machine's
-locale. XML namespaced language attributes are not implemented. Set `dir` separately when required; `lang` does
-not currently change shaping language, casing or editing behavior. This is not a replacement for Fluent's locale
+locale. XML namespaced language attributes are not implemented. Set `dir` separately when required; `lang` also
+decides where Chinese and Japanese lines may break, but not shaping language, casing or editing behavior. This is not a replacement for Fluent's locale
 negotiation or message fallback. The checked Chrome build implements older identifier/prefix matching; Ruin's
 Level 4 range syntax and BCP 47 normalization go further.
 

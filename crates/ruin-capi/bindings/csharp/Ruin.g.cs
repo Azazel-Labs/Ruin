@@ -1305,7 +1305,6 @@ namespace Ruin
 
         /// <summary>
         /// UTF-8 property name followed by NUL; valid until the next call on this document.
-        /// Border colors/radii currently report their shared track name, border-color/border-radius.
         /// </summary>
         public byte* property;
         public nuint property_len;

@@ -239,7 +239,6 @@ pub struct RuinTransitionEvent {
     /// Active seconds, excluding delay.
     pub elapsed: f32,
     /// UTF-8 property name followed by NUL; valid until the next call on this document.
-    /// Border colors/radii currently report their shared track name, border-color/border-radius.
     pub property: *const c_char,
     pub property_len: usize,
     /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.

@@ -2,7 +2,7 @@
 
 A home dashboard for a 7.5 inch e-paper panel, written in HTML and CSS ([`page.html`](page.html)): the weather, the day's
 plans, and what's going on at home. The panel keeps its picture without power, so the chip behind it, an ESP32-C3, wakes
-every 5 minutes, moves only the ink that has to change, and goes back to sleep.
+every 5 minutes, and every hour at night, moves only the ink that has to change, and goes back to sleep.
 
 It hasn't run on a real panel yet. The animation is a simulated one, a day in twelve refreshes. What the panel does and how
 long it takes are from its maker's documents, but how strong its ghosts are is a guess:

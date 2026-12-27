@@ -374,7 +374,7 @@ pub fn spec_json() -> String {
         out += &format!("    {{\"name\":{},\"meaning\":{}}}", json::string(n), json::string(m));
     }
     out += ",\n    {\"name\":\"data-*\",\"meaning\":\"Your own data, for scripts and attribute selectors\"}";
-    out += ",\n    {\"name\":\"on*\",\"meaning\":\"Names a script handler for an event (M2)\"}";
+    out += ",\n    {\"name\":\"on*\",\"meaning\":\"Kept on the element, but runs nothing; `data-on-EVENT` calls a handler of your app's\"}";
     out += "\n  ],\n  \"roles\": [";
     for (i, r) in crate::dom::markup::ARIA_ROLES.iter().enumerate() {
         out += if i == 0 { "" } else { ", " };
@@ -423,7 +423,7 @@ pub fn spec_json() -> String {
         out += &json::string(unit);
     }
     out += "],\n";
-    out += "  \"colors\": [\"#rgb\", \"#rgba\", \"#rrggbb\", \"#rrggbbaa\", \"rgb()\", \"rgba()\", \"hsl()\", \"hsla()\", \"hwb()\", \"lab()\", \"lch()\", \"oklab()\", \"oklch()\", \"color()\", \"color-mix()\", \"relative colors (rgb(from c r g b))\", \"named colors\", \"transparent\", \"currentColor\"],\n";
+    out += "  \"colors\": [\"#rgb\", \"#rgba\", \"#rrggbb\", \"#rrggbbaa\", \"rgb()\", \"rgba()\", \"hsl()\", \"hsla()\", \"hwb()\", \"lab()\", \"lch()\", \"oklab()\", \"oklch()\", \"color()\", \"color-mix()\", \"light-dark()\", \"contrast-color()\", \"alpha()\", \"relative colors (rgb(from c r g b))\", \"named colors\", \"transparent\", \"currentColor\"],\n";
     out += "  \"custom_properties\": \"--name: value; read with var(--name, fallback)\",\n";
     out += &format!(
         "  \"registered_properties\": {},\n",

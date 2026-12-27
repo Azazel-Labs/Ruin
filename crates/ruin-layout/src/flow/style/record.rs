@@ -18,13 +18,11 @@ use super::*;
 /// If the behavior does not match the flexbox layout algorithm on the web, please file a bug!
 #[derive(Clone, PartialEq, Debug)]
 pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
-    /// This is a dummy field which is necessary to make Taffy compile with the `grid` feature disabled
-    /// It should always be set to `core::marker::PhantomData`.
+    /// Always `core::marker::PhantomData`.
     pub dummy: core::marker::PhantomData<S>,
     /// What layout strategy should be used?
     pub display: Display,
     /// Whether a child is display:table or not. This affects children of block layouts.
-    /// This should really be part of `Display`, but it is currently seperate because table layout isn't implemented
     pub item_is_table: bool,
     /// Is it a replaced element like an image or video? Implies `is_compressible_replaced`.
     /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>

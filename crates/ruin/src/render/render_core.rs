@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// The draw data of a display list, kept from frame to frame and updated in place (see the crate docs for what
+/// The draw data of a display list, kept from frame to frame and updated in place ([`ruin::render`] says what
 /// a backend does with it).
 pub struct RenderCore {
     /// The bytes each buffer must have room for.

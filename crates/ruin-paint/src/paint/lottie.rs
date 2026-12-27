@@ -12,8 +12,8 @@
 //! property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time expressions, the blur,
 //! drop shadow, fill, tint, tritone and stroke effects, and text layers (aligned, tracked, wrapped in a box,
 //! stroked) set in the glyphs the file carries or, through [`Animation::set_fonts`], in a text engine's fonts.
-//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: other effects, text animators
-//! and text on a path, other expressions, 3D, blend modes, layer styles, strokes of merged paths (they follow each
+//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: other effects, text animators'
+//! skews, text on a path, other expressions, 3D, blend modes, layer styles, strokes of merged paths (they follow each
 //! shape's outline) and twist.
 mod animators;
 mod effects;

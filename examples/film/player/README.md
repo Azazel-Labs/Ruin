@@ -2,9 +2,9 @@
 
 [The secret life of a button](..) in a file you can send to someone, as Flash films once were: Ruin, the film's pages,
 its narrator, its sounds and a player with a seek bar, compiled to WebAssembly and packed into one HTML page of about
-16 MB. Open it from a disk or a web page. It asks for nothing else.
+17 MB. Open it from a disk or a web page. It asks for nothing else.
 
-[**Play it**](https://azazel-labs.github.io/Ruin/film/) · [from the middle](https://azazel-labs.github.io/Ruin/film/#3:50)
+[**Play it**](https://azazel-labs.github.io/Ruin/film/) · [from the middle](https://azazel-labs.github.io/Ruin/film/#12:00)
 
 Nothing in it is a video. Ruin lays out and draws each scene as you watch, so it's sharp at any size. The CPU draws at
 first, so it starts at once, and WebGPU takes over when its shaders are compiled. Without WebGPU the CPU goes on, in any
@@ -48,7 +48,7 @@ with its picture when a scene's timing changes.
 
 ```sh
 cd examples/film/player
-cargo run --release --example soundtrack -- film.wav   # the whole film's sound, for a recorded cut
+cargo run --release --example soundtrack -- film.wav   # those of the whole film, without the narrator
 cargo run --release --example soundtrack -- --list     # each scene's animations as they start
 ```
 

@@ -16,7 +16,8 @@ the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
 
 There are two samples. [`World`](#a-page-in-a-world), above, is a Lumina project with a page standing in its world. `RuinDemo`
 is a program with a page over its window, which checks itself against Ruin's CPU renderer. Both draw with
-[`Source/RuinBackend.h`](Source/RuinBackend.h), the one file a Lumina game needs to show pages, with `RuinPaint.slang`.
+[`Source/RuinBackend.h`](Source/RuinBackend.h), which is what a Lumina game needs to show pages, with the two headers beside
+it that it includes and `RuinPaint.slang` (and `RuinFx.slang` for effects).
 
 ## A page in a world
 
@@ -91,8 +92,7 @@ effect draws restore the paint pipeline and scissor before later UI items.
 The self-test also compares the engine image against an independent CPU scene reference and requires an
 external texture draw. A picture bigger than an icon has a texture of its own, which `FRuinBackend::Pictures` keeps by
 Ruin's id until Ruin says it's no longer drawn. `FRuinBackend::TextureSources` maps keys to borrowed bindless slots; the host keeps
-the texture alive and finishes rendering it before Ruin samples it. Rebuild against the new 32-byte
-`RuinPassItem` ABI when updating this example.
+the texture alive and finishes rendering it before Ruin samples it.
 
 `DrawRoots.h` reuses a paint or effect root when its complete address/texture tuple repeats within one
 `FRuinBackend::Draw` invocation. It preserves every draw, scissor, pipeline switch and pass boundary. The CPU
@@ -111,9 +111,7 @@ adapter resolves `ruin_core_texture_sources` picture ids and layer pass targets 
 heap-slot buffer and uses Slang's `NonUniformResourceIndex`. LAYER, BLUR and HOST kinds select their layer;
 MASKED keeps per-draw layer/mask bindings, and distance-field glyphs keep the atlas. Host callbacks, effects,
 masks, backdrop copies and pass boundaries remain ordered. Late backdrop passes still run at the copy site.
-ABI 8 adds the source argument to `ruin_layer`; ABI 9 adds independent border-color selectors in existing
-track-header bits. The current ABI 10 adds corner-track references in existing radius bindings.
-Rebuild the C library, generated header, shared math and shader wrappers together.
+When `RUIN_ABI_VERSION` changes, rebuild the C library, generated header, shared math and shader wrappers together.
 The 88-byte paint root includes the selector buffer address and the slot of the draw's picture; the portable GPU records are unchanged.
 `ImageSelectors.h` retains the complete
 resolved table in a persistent, immutable allocation. Identical tables reuse its address across draws and

@@ -1,6 +1,6 @@
 # Ruin from another language
 
-Ruin has a C API, and almost every language can call C. What a language needs is the declarations: over 400
+Ruin has a C API, and almost every language can call C. What a language needs is the declarations: about 500
 functions, with their structs and constants, in its own words. Don't type them out, and don't parse the header. They're all in one JSON
 file, [`ruin.abi.json`](../crates/ruin-capi/include/ruin.abi.json), made for a program to read.
 
@@ -31,7 +31,7 @@ The rest of this page is about the whole C API.
 A wrapper that's good to use has two layers.
 
 1. **The declarations, generated.** Every function, struct and constant under its C name. Write a small generator that
-   loops over the JSON: Ruin's for Lua is [about 200 lines](../crates/ruin-capi/gen/src/lua.rs). Generate it again for each
+   loops over the JSON: Ruin's for Lua is [about 250 lines](../crates/ruin-capi/gen/src/lua.rs). Generate it again for each
    release, and never edit what it writes.
 2. **A small layer by hand**, in the language's own style. It turns a failure into an exception, frees handles when the
    language is done with them, and takes the language's own strings, lists and functions.
@@ -61,7 +61,7 @@ has the size and offsets the JSON gives.
 ```json
 {
  "format": 1,
- "abi_version": 22,
+ "abi_version": 25,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [{"name": "document", "docs": "...", "items": [...]}, ...]

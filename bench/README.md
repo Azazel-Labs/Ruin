@@ -166,10 +166,8 @@ presentation, compositor copies and v-sync are excluded for every backend. Threa
 worker threads may use more cores than native Ruin; record the adapter and measure total process CPU separately before drawing power
 or CPU-budget conclusions. Native allocations inside drivers are not counted by the Rust allocator.
 
-Local functional checks never sample a clock:
-
-Every completed-frame runner rejects timing runs without the `CI` environment. Do not set it locally to
-bypass the cloud-only timing policy. Allocation-only `--smoke`/`--memory` checks remain available locally.
+Every completed-frame runner rejects timing runs without the `CI` environment or `--local`, which `local.py` passes. Do
+not set `CI` locally to bypass that. Local functional checks never sample a clock:
 
 ```sh
 cargo run -- --software --library ruin-cpu --smoke --out rendered-cpu

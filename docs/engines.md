@@ -20,8 +20,7 @@ Lumina's backend, [`RuinBackend.h`](../examples/lumina/Source/RuinBackend.h), up
 replays paint, effect and host-canvas draws. The `RuinDemo` program around it has the demo's scene, input, the density
 query and a self-test against Ruin's CPU renderer. [`World`](../examples/lumina/README.md#a-page-in-a-world) uses the same
 backend for a page that stands in a 3D scene ([world.md](world.md)).
-Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that bind it. Until 0.71 it was
-a 900-line hand port of the WGSL.
+Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that bind it.
 
 ### From C# and Unity
 
@@ -123,42 +122,28 @@ uses the image atlas. Annotate the layer accessor's non-uniform access too. Only
 ranges merge; masks, host callbacks, effects, backdrop copies and pass boundaries preserve their positions.
 Preparing a late pass's selector does not permit drawing that pass early.
 All three pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
-ABI 8 changes the layer accessor to take `source`; rebuild headers, shared shader math and backend wrappers
-together. Uniform backends ignore the new argument. GPU records, the paint root and sampling math are unchanged.
-ABI 9 additionally encodes independent border-color sides in existing track-header bits. Rebuild
-with the matching generated header and shared shader; record strides and the paint root remain unchanged.
-ABI 10 also uses radius-binding reserved words for independent corner-track references. Follow
-linked binding indices; skipped slots are not additional draws. Rebuild the C library and shader together.
-ABI 11 adds transform records seen in perspective (`t[3]` is 2, see `RuinXform`): they hold a
-projective inverse, the vertex stage outputs homogeneous positions for their instances (`w` may be other than 1;
-keep the hardware's near clipping, and don't cull back faces), and the fragment stage takes each pixel back
-through the inverse. Strides are unchanged. A backend that ports part of the shader must port this too, or
-draw the pages it shows without 3D transforms in perspective.
-The current ABI 12 bakes fill gradients' colors into ramps after their stops (`RUIN_GRADIENT_RAMP` in
-`aux1[0]`). Upload the stops buffer as the core writes it; buffer sizes and bindings are unchanged.
-ABI 16 adds `RUIN_LAYER_TRITONE`, a layer composite through a tritone (Lottie's tritone effect) whose cold
-record follows its matrix's; port it with the rest of the composite, as the C example does.
-ABI 17 replaces `RuinTextInput`'s `kind` (and the `RUIN_FIELD_*` numbers) with `hints`, a `RuinInputHints`:
-the field's keyboard mode, Enter key, capitalizing and correcting. The render contract is unchanged.
-ABI 19 adds `RUIN_EVENT_SCENE`, a pointer event on a node of a 3D view's scene, with `scene_node` and
-`scene_event` at the end of `RuinEvent` (now 88 bytes), and gives `ruin_scene_set_property` a `layer` in place of
-its `overrides` flag. The render contract is unchanged.
-ABI 20 adds `RUIN_OUTCOME_BLOCKED` and `RUIN_EVENT_NAV_BLOCKED` for an arrow with nowhere to go, the UI cues
-(`ruin_document_set_cues`, `ruin_document_take_cue`) and `ruin_document_restart_animations`; and
-`RUIN_EVENT_CUSTOM`, an event a host or page raises with `ruin_document_emit`, with `name` and `name_len` at the end
-of `RuinEvent` (now 104 bytes) and its detail in `text`, and `ruin_document_define_element`, which defines an
-element from a template and a style sheet. The render contract is unchanged.
-ABI 22 makes the mask atlas a texture array that grows a layer at a time, so a page is never short of room for its
-shapes and text: `ruin_core_atlas_layers`, `RuinAtlasWrite.layer`, `RuinAtlasStats.layers` and `max_layers`, and
-`ruin_atlas(p)` reads layer `p.y >> 12` (`RUIN_ATLAS_LAYER_ROWS` is 4096). A backend that kept a plain texture must bind
-an array, even while it has one layer.
-ABI 24 gives every picture bigger than an icon a texture of its own, freed when nothing draws it. A backend makes and frees them
-(`ruin_core_texture_writes`, `ruin_core_texture_drops`), and binds `RuinPassItem.texture`, now a `uint32_t` id rather than the
-engine's key, beside the image atlas (`RUIN_GROUP_PICTURE`) for a `RUIN_ITEM_IMAGE`; `ruin_image` reads it when `source` isn't 0. `RuinImageSource` and
-`RuinTextureSource` have the id too. `ruin_core_set_image_budget` replaces `ruin_core_set_image_atlas_budget`.
-ABI 25 adds `RUIN_BINDING_PICTURE_SAMPLER` beside the picture, a linear, clamping sampler that the shader of `ruin_shader_wgsl`
-reads it with, and `ruin_picture(p, source)`, which WGSL bindings of your own define. With `ruin_paint_bindings.hlsl`, define
-`RUIN_PICTURE` and bind the sampler at `s1, space2` for the same, or do neither and nothing changes.
+
+A shader or a backend of your own has these to follow, too. `ruin.h` has each in full:
+
+- **Bindings are linked.** Track headers carry the four border-color sides apart, and radius bindings lead to the tracks of
+  single corners. Follow the linked indices: a skipped slot isn't another draw.
+- **Transforms seen in perspective** (`t[3]` is 2, see `RuinXform`) hold a projective inverse. The vertex stage outputs
+  homogeneous positions for their instances (`w` may be other than 1: keep the hardware's near clipping, and don't cull back
+  faces), and the fragment stage takes each pixel back through the inverse. A backend that ports part of the shader must
+  port this too, or draw the pages it shows without 3D transforms in perspective.
+- **Fill gradients' colors** are baked into ramps after their stops (`RUIN_GRADIENT_RAMP` in `aux1[0]`). Upload the stops
+  buffer as the core writes it.
+- **`RUIN_LAYER_TRITONE`** is a layer composite through a tritone (a Lottie effect), whose cold record follows its matrix's.
+- **The mask atlas is a texture array,** even while it has one layer: `ruin_atlas(p)` reads layer `p.y >> 12`
+  (`RUIN_ATLAS_LAYER_ROWS` is 4096).
+- **A picture bigger than an icon has a texture of its own.** `RuinPassItem.texture` is its id, to bind beside the image atlas
+  (`RUIN_GROUP_PICTURE`) for a `RUIN_ITEM_IMAGE`; `ruin_image` reads it when `source` isn't 0. `RUIN_BINDING_PICTURE_SAMPLER`
+  beside it is a linear, clamping sampler, which the shader of `ruin_shader_wgsl` reads it with. With
+  `ruin_paint_bindings.hlsl`, define `RUIN_PICTURE` and bind the sampler at `s1, space2` for the same, or do neither.
+
+When `RUIN_ABI_VERSION` changes, rebuild the header, the shaders, the C library and your backend together: the changelog's
+`Breaking:` lines say what changed.
+
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.
@@ -341,8 +326,8 @@ their pixels with the CPU renderer. CSS filters use the paint pipeline; they are
 [Unreal's Rust adapter](../examples/unreal/README.md#custom-effects) also draws registered effects through the
 shared generated shader. Its sample registers an `Effect` implementation for each page, with typed CSS/host
 inputs. Draw records and placements are copied into the render-thread frame; the render graph keeps effects in
-painter order with paint, layer composition and backdrop capture. Host canvas callbacks and engine image
-registration are still separate unfinished paths.
+painter order with paint, layer composition and backdrop capture. The game draws `<canvas>` elements there too
+([Native canvas drawing](../examples/unreal/README.md#native-canvas-drawing)).
 
 ### Custom layouts
 
@@ -415,28 +400,16 @@ The engine plugins do all of it, given a name and a texture:
 | Godot | `set_image_texture(src, texture)`: any `Texture2D`, a `ViewportTexture` among them |
 | Bevy | `RuinPage::set_image(src, handle)`: a `Handle<Image>`, a camera's target among them |
 
-## Gaps the Lumina port found
+## What's easy to miss
 
-The [Bindless Advantage review](design.md#bindless-advantage) records which device-address and texture-heap
-advantages the Lumina adapter already uses: immutable draw-root reuse, mixed-image/unmasked-composite batching
-and retained primary texture selectors. Indirect packets and sparse selector updates remain proposals. Functional
-upload/draw counters and image comparisons are separate from measured shader performance.
-
-Each gap is what got in the way, and what Ruin does about it. The plan is G3 in [design.md](design.md).
-
-| Gap | What happened | Fix |
-|---|---|---|
-| The shader is WGSL only | Lumina compiles Slang to SPIR-V. The paint shader (900 lines) was ported by hand, and a hand port drifts. | Done in 0.71.0 ([The shader](#the-shader)). The math is translated to HLSL by naga, and an engine writes only its bindings. The Lumina self-test renders through it. |
-| The contract is written in wgpu's words | "Bind group 0 at dynamic offset", "vertex buffer 1": a pointer/bindless engine has to translate each one. | Done in 0.71.0. The header states what each accessor reads first, then gives the wgpu binding as one way to satisfy it. |
-| Clip-space y | The WGSL negates y for wgpu. Vulkan's clip space has +y down, so the Slang port must not. | Done in 0.71.0. The header says so, and the HLSL bindings take `RUIN_CLIP_Y_DOWN`. |
-| The root is always cleared | The contract clears the root to the canvas color. An engine overlaying UI on its frame has to load instead, and the canvas color then can't be drawn at all. | Done in 0.72.0 (S4): see-through by default. The root is loaded, or cleared to a backdrop of the host's own, and a canvas color, when there is one, is pass 0's first instance, drawn over what's there. |
-| A pass with only a canvas | A backend that opens a target at its first draw never clears a pass whose only item is the host's canvas. The canvas showed last frame's pixels. | Done. The header says to open each target at its start, and since 0.72.1 the C example draws two canvases, a flat one in its own target and a rounded one in a layer. |
-| Layer formats | The root is the engine's format (BGRA8 in Lumina). Layers are RGBA8, and the host draws its canvas into whichever one Ruin hands it, so it needs a pipeline for each format. | Done in 0.71.1. `RuinHostPlace::target` says which target the canvas is drawn in, 0 for the backend's own, so the host picks its pipeline by it. |
-| Effects | Lumina had no bindings or pipeline for `RUIN_ITEM_EFFECT`, even after HLSL became available. | Implemented: shared effect math with Lumina bindings, correct instance ranges, per-effect uniforms/scissors, and paint-state restoration. Custom C/C++ registration and a layered GPU/CPU test exercise it. |
-| Screen density | Ruin's OS density code (EDID and display APIs) is in Rust in `ruin::window`. A C host has to write its own (Lumina: `GetDeviceCaps`). | Done in 0.71.1 for Windows. `ruin_screen_density_for_window(HWND)` runs the same code, now in `ruin::screen`. Other systems give unknown for now. |
-| Keys and wheels | The host maps its key codes to UI Events names and guesses a wheel notch's pixels. | Done in 0.71.1. `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32`, and `ruin_document_wheel_lines` (`RUIN_WHEEL_LINE`, 40 CSS px a line). |
-| GLFW inside the engine | Lumina links GLFW statically inside its runtime DLL. A host calling GLFW directly gets a second, uninitialized copy. | Nothing for Ruin to fix, but a reason the density helper takes a native window handle, not a GLFW one. |
-| Building | The engine needs a Rust toolchain to build `ruin_capi.dll`. | It stays that way, as most studios build their engine themselves. Each release has the plugins as source, with a setup script that installs Rust and does the rest. |
+- **Open each target at its start,** not at its first draw. A pass whose only item is the host's canvas never draws, and
+  would show the last frame's pixels.
+- **A canvas may go into a layer,** which is RGBA8 when your root may not be. `RuinHostPlace::target` says which target
+  it's drawn in, 0 for your own, so pick the pipeline by it.
+- **Keys and wheels:** `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` name keys as Ruin takes them, and
+  `ruin_document_wheel_lines` takes a wheel's notches.
+- **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
+  gives unknown.
 
 ## Development inspector
 
@@ -471,12 +444,5 @@ For shipping, omit the `inspector` Cargo feature. The capability query returns f
 another dependency does not enable `reflector`. Lumina additionally compiles out its sample adapter when built
 with environment variable `RUIN_INSPECTOR=0`. See its [README](../examples/lumina/README.md).
 
-The [Godot extension](../examples/godot/README.md#development-inspector) uses the same inspector panel and
-input router from Rust. Its `inspector` feature is on by default in the sample; `--no-default-features` removes
-the adapter, shortcut and reflector dependency. It renders the overlay into its own RenderingDevice or CPU
-texture, at the view's scale.
-
-The [Unreal sample](../examples/unreal/README.md#development-inspector) uses that same panel and input router,
-with a separate render target drawn over the page in Slate. The shortcut works while the view has keyboard
-focus. Non-Shipping builds include it; Unreal Shipping builds omit the Cargo feature and native overlay code.
-The two flavors use separate Rust library directories, including when `FERREAL_SKIP_CARGO=1`.
+[In a game engine](inspector.md#in-a-game-engine) says how it opens in the Bevy, Godot, macroquad, Unity and Unreal
+integrations, and which builds have it.

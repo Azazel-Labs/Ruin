@@ -2999,7 +2999,6 @@ typedef struct RuinTransitionEvent {
     // Active seconds, excluding delay.
     float elapsed;
     // UTF-8 property name followed by NUL; valid until the next call on this document.
-    // Border colors/radii currently report their shared track name, border-color/border-radius.
     const char *property;
     size_t property_len;
     // RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.

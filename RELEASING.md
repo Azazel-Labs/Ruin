@@ -202,8 +202,8 @@ The crates leave out what a build from crates.io doesn't use: their tests (each 
 novel's 4 MB of pictures, which the script empties from the `ruin` command's `PICTURES` (that command says where to
 find them). Each crate has a size limit, `LIMIT` in the script, which the dry run checks.
 
-A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles ruin's
-reader of a scene's styles so its macros read one as ruin will, ruin-precompiled's build script compiles ruin's
-shaders, and the `ruin` command builds in the playground's
-pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside the checkout, and
+A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
+ruin-paint's reader of a scene's styles so its macros read one as ruin will, ruin-precompiled's build script compiles
+the shaders of ruin and ruin-layout, ruin-layout builds in the fonts from `crates/ruin/fonts`, and the
+`ruin` command builds in the playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside the checkout, and
 publishes from there; the repository never holds the copies.

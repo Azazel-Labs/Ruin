@@ -1,5 +1,5 @@
 //! A mask layer's placement and use: `mask-position`, `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`,
-//! `mask-mode` and `mask-composite`. Sprig masks with one layer, so each holds one value.
+//! `mask-mode` and `mask-composite`. Ruin masks with one layer, so each holds one value.
 
 use super::ComputedStyle;
 use crate::style::values::{BG_ORIGIN, BgRepeat, BgSize, Length};

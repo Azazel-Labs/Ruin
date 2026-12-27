@@ -53,8 +53,7 @@ This also applies through `contain:content`.
 
 Three rows display `3`, `2`, `1`. `reversed(step) 20` starts explicitly at 20, so the first decrement displays
 19. Ordinary `counter-increment:step` still defaults to positive one; reversal does not change that property's
-default. Native list items use separate implicit increments; see [native lists](lists.md) for the local
-implementation and its release gate.
+default. List items use separate implicit increments; see [lists](lists.md).
 
 For an automatic start, Ruin counts applicable increments in the instance's scope, including pseudo-elements,
 and stops at the first set, following the [draft automatic-start algorithm](https://drafts.csswg.org/css-lists-3/#instantiating-counters).
@@ -64,14 +63,14 @@ check the draft algorithm and live/fresh equality independently of the Chrome or
 
 ## Representations and remaining limits
 
-The local checkout supports the 55 predefined names in the published Counter Styles Level 3 specification,
+Ruin supports the 55 predefined names in the published Counter Styles Level 3 specification,
 including Arabic/Indic digits, Armenian, Georgian, Hebrew, Japanese, Korean, Chinese and Ethiopic numbering.
 See [predefined counter styles](predefined-counters.md) for the complete names, ranges and browser differences.
 `none` suppresses a representation. Representations omit marker prefixes/suffixes; put punctuation in the
 content string. Decimal-leading-zero counts the minus sign toward its two-character width: -5 stays -5,
 while 5 becomes 05.
 
-The local development checkout also accepts anonymous string counter styles through
+Ruin also accepts anonymous string counter styles through
 [`symbols()`](https://www.w3.org/TR/css-counter-styles-3/#symbols-function):
 
 ```css
@@ -90,10 +89,8 @@ including the negative sign in that bound. Empty symbols do not allocate repeate
 permits this bound (its minimum is 60); browsers can choose a different limit.
 
 The [Chrome oracle](../crates/ruin/src/document/tests/data/symbols-browser.md) checks 200 generated strings.
-Live changes match independently rebuilt serial/worker documents; C markup and CPU/GPU rendering use the
-same formatter. Native list integration still needs a reproducible Glyphux dependency before release.
 
-The checkout also implements named `@counter-style` rules. Rules can define `cyclic`, `numeric`,
+Named `@counter-style` rules work too. Rules can define `cyclic`, `numeric`,
 `alphabetic`, `symbolic`, `fixed <integer>?`, `additive`, or `extends <name>` systems:
 
 ```css
@@ -120,7 +117,7 @@ except the protected decimal and bullet names. Aliases such as `lower-alpha` and
 redefined separately. Predefined aliases and fallback references participate in the same definition
 graph; replacing a referenced style updates its dependents. Chrome keeps some built-in references pinned
 to their original definitions; the [override capture](../crates/ruin/src/document/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. Newer draft names and the broader ready-made
-style collection remain separate work.
+style collection aren't built in.
 
 Definitions follow origin, layer and source order, including active media/supports groups and style/link
 media conditions. A winning rule replaces the entire earlier rule. Invalid descriptors preserve the last
@@ -136,10 +133,8 @@ increase the cost of a failed lookup. Marker punctuation remains that of the ori
 emits empty output in constant work; Chrome uses decimal at those extreme values even though the output
 would fit Ruin's code-point bound. Live origin/layer/media and rule changes match fresh documents.
 
-`pad` isn't built yet (`ruin_css::grapheme` counts its characters); `speak-as` needs a speech/accessibility consumer. Both
-report diagnostics rather than claiming support. Image symbols, counter-property animation and discrete
-content animation also remain unimplemented. Native `list-item` counters,
-`::marker`, list-style properties and HTML numbering are implemented locally; see [lists](lists.md).
-Generated text does not provide platform screen-reader support, which also remains open.
+The descriptors `pad` and `speak-as` and image symbols aren't supported, and say so in a diagnostic. Counter
+properties and `content` don't animate. For `list-item` counters, `::marker`, the list-style properties and HTML
+numbering see [lists](lists.md). Screen readers don't get generated text.
 
 See [the example](../examples/counters.html) and [browser oracle notes](../crates/ruin/src/document/tests/data/counters-browser.md).

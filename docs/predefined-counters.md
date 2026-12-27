@@ -1,9 +1,8 @@
 # Predefined counter styles
 
-The local development checkout implements the 55 predefined names in the
+Ruin has the 55 predefined names in the
 [published CSS Counter Styles Level 3 specification](https://www.w3.org/TR/2021/CR-css-counter-styles-3-20210727/#predefined-counters).
 They work in `list-style-type`, `list-style`, `counter()` and `counters()`, including through the C markup API.
-This work has the same unpublished Glyphux dependency gate as [native lists](lists.md).
 
 ```css
 ol { list-style: arabic-indic inside }
@@ -32,7 +31,7 @@ These styles do not perform locale negotiation or format general decimal quantit
 | `korean-hangul-formal`, `korean-hanja-informal`, `korean-hanja-formal` | Longhand numbering from −9,999 to 9,999; Korean negative sign, suffix comma-space, fallback `cjk-decimal`. |
 | `simp-chinese-informal`, `simp-chinese-formal`, `trad-chinese-informal`, `trad-chinese-formal`, `cjk-ideographic` | Longhand numbering from −9,999 to 9,999, including zero suppression and informal tens; localized negative sign, suffix `、`, fallback `cjk-decimal`. |
 | `ethiopic-numeric` | Positive signed 32-bit values, paired digits and hundred/ten-thousand separators; suffix `/ `. |
-| `disc`, `circle`, `square`, `disclosure-open`, `disclosure-closed` | Cyclic symbols across all values, with a space suffix. Closed disclosure points right in LTR and left in RTL; open disclosure points down. Vertical writing modes remain unsupported. |
+| `disc`, `circle`, `square`, `disclosure-open`, `disclosure-closed` | Cyclic symbols across all values, with a space suffix. Closed disclosure points right in LTR and left in RTL; open disclosure points down. Neither turns with a vertical `writing-mode`. |
 
 Out-of-range values use decimal unless another fallback is listed. Negative `cjk-decimal` itself falls back
 to decimal. Prefix/suffix belong to the requested marker style even after fallback; counter functions omit
@@ -51,7 +50,6 @@ Predefined numeric, alphabetic, fixed and additive styles use the same algorithm
 Chinese zero suppression and Ethiopic grouping have bounded dedicated algorithms. Definitions are static
 data, initialized once without parsing CSS at runtime. Ordinary documents share the registry and resolved
 handles. Documents with custom rules build a registry containing the winning rules and predefined defaults.
-There is no new runtime dependency.
 
 Authors can replace overridable predefined names. Standard `extends` aliases and fallback names participate
 in the same dependency graph, so changing `lower-alpha` updates the default `lower-latin`, and changing
@@ -79,7 +77,6 @@ overridden alias/fallback cases. Chrome keeps those built-in references pinned t
 Ruin follows the normative UA definition graph, so the dependent output changes. The test asserts the
 standard result and retains the differing Chrome strings.
 
-Live style/direction changes match separately built serial and worker documents. C markup mutations and
-CPU/GPU parity cover script changes and directional markers. Browser fixtures assert generated strings,
+Browser fixtures assert generated strings,
 not font availability or glyph geometry. The data's [W3C license](../crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles)
 and source URLs are retained with the implementation.

@@ -1,0 +1,1 @@
+The guide, the engines' and samples' pages and `ruin spec` say what Ruin does today: wrong limits, names of functions that are gone and features called planned that have shipped are corrected. `ruin spec` also lists `@position-try`, `light-dark()`, `contrast-color()` and `alpha()`.

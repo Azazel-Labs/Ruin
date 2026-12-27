@@ -22,7 +22,7 @@
 //! The theme is dark, with rounded corners and quick hover transitions. Its colors are custom properties on the
 //! element with [`ROOT_CLASS`] (`--ru-accent`, `--ru-panel` and the rest), so a page recolors every component
 //! inside by setting them there. States are classes the builder turns on: `on` for a checked checkbox or radio,
-//! `open` for an open section.
+//! `open` for an open section. [`set_flavor`] puts another [`Flavor`] over it, some of them light.
 
 use crate::document::{Document, EditError, NodeId, Template};
 

@@ -12,7 +12,7 @@
 //! budget ([`RenderCore::set_image_budget`]). A host's own texture is drawn from as it is. Opacity layers, masks and
 //! rounded canvases draw into textures of their own and composite back.
 //!
-//! It owns no GPU objects. A backend (Ruin's wgpu renderer, or one for an engine's own renderer) owns seven
+//! It owns no GPU objects. A backend (Ruin's wgpu renderer, or one for an engine's own renderer) owns nine
 //! buffers, two atlas textures, the pictures' textures and the passes', and after each call that changes the draw data:
 //!
 //! 1. makes each [`Buffer`] at least [`RenderCore::capacity`] bytes, replacing a smaller one (its contents are
@@ -56,6 +56,10 @@
 //!   will do until an image is written), both read unfiltered.
 //! - Group 1: two 2D float textures read unfiltered, a layer's and a mask's: what [`PassItem::Layer`] and
 //!   [`PassItem::Masked`] composite, and a 1 by 1 texture for each otherwise.
+//! - Group 2: binding 0 is the 2D float texture of the picture that [`PassItem::Textured`] draws (an array of them in
+//!   [`SHADER_BINDLESS`]), and binding 1 a sampler that filters linearly and clamps at the edges.
+//!
+//! [`Buffer::Effects`] and [`Buffer::EffectGlobals`] are for the pipeline that draws effects, [`ruin::fx::SHADER`].
 //!
 //! The root pass is loaded, or cleared to a backdrop of the host's own (its canvas color, [`RenderCore::canvas`],
 //! is its first instance); the others are cleared to transparent.

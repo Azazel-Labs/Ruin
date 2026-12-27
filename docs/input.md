@@ -28,7 +28,8 @@ for a native CPU window with no wgpu dependency; add `window` to include the GPU
 `ruin::window::Options { renderer: ruin::window::Renderer::Software, event_driven: true, ..Default::default() }`
 to explicitly draw CPU pixels and sleep when idle. `Renderer::Auto` uses the GPU when compiled in and falls
 back to software on initialization error; `Renderer::Gpu` requires successful GPU initialization. A backend
-must be compiled in to select it. Runtime device-loss switching is not yet supported.
+must be compiled in to select it. When the GPU is lost while the window is open (its driver crashed or was updated), the
+CPU draws the page until the window has a GPU again (`Canvases::gpu_lost` and `AppFrame::gpu` say what an app does then).
 
 The CLI includes both: `ruin view page.html --renderer software --event-driven`. `--one-thread` keeps the
 page and rendering on the window thread; otherwise both backends use the page/render pipeline. Enable
@@ -37,8 +38,8 @@ clipboard continue through the same host logic; apps still supply their own call
 
 Software presentation uses softbuffer to put opaque SDR RGB pixels in the native window. No GPU API is
 initialized by explicit software selection. `vsync` and GPU atlas budgets configure the GPU backend only.
-A `<canvas>` host draw or an external texture without CPU reference pixels returns an error: give the host
-CPU-renderable image content for those views. There is no silent blank placeholder for unsupported content.
+A `<canvas>` is drawn there by `Canvases::paint`, as an image. A canvas in a window without `Options::canvases`, or an
+external texture without CPU reference pixels, is an error rather than a blank.
 
 ## What a response says
 
@@ -273,14 +274,14 @@ libraries already have both; the bundled window maps winit's. Then send what the
   toggles a checkbox or radio button too. A text area keeps its arrows.
 - Committed text inside `navkeys="app"` is logged as `EventKind::Text { text, time }` for the focused
   custom control, after native fields and selects have taken their input. The text is an owned `Arc<str>`;
-  cloned events remain valid after update or document destruction. `Event` and `EventKind` are `Clone`,
-  no longer `Copy`. The timestamp is the document clock at input, even if several inputs are read later.
+  cloned events remain valid after update or document destruction. The timestamp is the document
+  clock at input, even if several inputs are read later.
   Empty text, control characters and composition preedit do not produce custom text events. This does not
   enable an on-screen keyboard. [Menu controllers](menus.md) use it for type-ahead.
   C readers receive `RUIN_EVENT_TEXT`, `RUIN_EVENT_KEY` and `RUIN_EVENT_CONTEXT_MENU` through
   `ruin_document_event`; key operations use `RUIN_NAV_*`. `RuinEvent.text` is a length-delimited UTF-8
   view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
-  it. Recompile C hosts against the updated header: `RuinEvent` now has key/shift/text/time fields.
+  it.
 - The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y, keyboard: false }` on the
   element under it, where a context menu opens. `Document::modifiers(user)` says which modifier keys the user
   holds, for a click that adds to a selection. Context Menu and Shift+F10 log the same event with
@@ -288,7 +289,7 @@ libraries already have both; the bundled window maps winit's. Then send what the
   view, clamped to the viewport. This preserves pointer state, and lets menus suppress stationary hover
   while keyboard navigation is active. `Key::ContextMenu` is the equivalent semantic navigation operation.
   C exports the origin in `RuinEvent.keyboard`; `RUIN_NAV_CONTEXT_MENU` names the navigation key.
-  Use the regenerated header. The only built-in context menu is the one text fields have in the native style; the host/front end
+  The only built-in context menu is the one text fields have in the native style; the host/front end
   handles every other request. [Menu input](menus.md) describes focus restoration and modifier/repeat rules.
 
 If your engine has its own key names, `Input::Nav { key, down, shift }` takes Ruin's (`Key::Tab`,
@@ -594,8 +595,8 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
 - The winit window measures it and tells the document when it opens, when its scale changes and when it moves to
   another screen. On Windows it reads the monitor's EDID from the registry; on macOS it asks CoreGraphics for the
   display's size; on Linux it reads the EDID from `/sys/class/drm`. A size that disagrees with the screen's pixels
-  (a projector's, an EDID giving an aspect ratio where its millimeters go) is thrown away, leaving it unknown. The
-  window prints what it found; `Options::screen_density` overrides it.
+  (a projector's, an EDID giving an aspect ratio where its millimeters go) is thrown away, and the window guesses CSS's
+  inch. With `Options::log_events` it prints what it found; `Options::screen_density` overrides it.
 - The browser has no way to know: the playground guesses 150 on a coarse pointer (a phone or tablet) and 96
   otherwise. A `density` message (`ruin_web::protocol::Message::Density`) and `ruin_web::screen_density`
   take what a page knows better.
@@ -604,8 +605,8 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
   `ruin_edid_size_mm` reads a screen's size from EDID bytes an engine already has, and `edid_size_mm` and
   `ScreenDensity::of_size` (pixels, millimeters, scale) do the same in Rust.
 - On Android, `DisplayMetrics.xdpi` and `ydpi` are the panel's measured density in device pixels (divide by the
-  scale, `density`); on iOS there's no API, and a table of models is the usual answer. Ruin's own helpers for
-  them come with a mobile host; until then the host passes what it reads.
+  scale, `density`); on iOS there's no API, and a table of models is the usual answer. Ruin's own window guesses 160 on
+  both, which a phone's scale aims at.
 
 ## When the window loses the keyboard
 

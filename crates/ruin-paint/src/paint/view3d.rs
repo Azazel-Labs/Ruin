@@ -4,7 +4,7 @@
 //! What's drawn is recorded each frame ([`Draw3d`]), as shapes in the scene's own units ([`Shape3d`]). Each shape
 //! is kept as triangles in the scene (or an instance of a shared sphere, capsule or cube mesh: [`piece`]) that
 //! change only when it does, and painting a view draws them all through its [`Camera`] as one image
-//! ([`Render3d`]) with depth and a few samples a pixel: on the GPU projected in its vertex shader, so turning the
+//! ([`Render3d`]) with depth and one to eight samples a pixel: on the GPU projected in its vertex shader, so turning the
 //! camera writes a few floats, and on the CPU by a triangle rasterizer that matches it within a tolerance. A
 //! click is tested by rays from the eye against the solids and against the rest's triangles
 //! ([`View3d::pick`]).

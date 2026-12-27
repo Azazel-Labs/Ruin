@@ -45,7 +45,7 @@ impl GridAutoFlow {
 /// A grid line placement specification which is generic over the coordinate system that it uses to define
 /// grid line positions.
 ///
-/// `GenericGridPlacement<GridLine>` is aliased as GridPlacement and is exposed to users of Taffy to define styles.
+/// `GenericGridPlacement<GridLine>` is aliased as NonNamedGridPlacement: a [`GridPlacement`] with its named lines resolved.
 /// `GenericGridPlacement<OriginZeroLine>` is aliased as OriginZeroGridPlacement and is used internally for placement computations.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum GenericGridPlacement<LineType: GridCoordinate> {
@@ -65,7 +65,7 @@ pub(crate) type OriginZeroGridPlacement = GenericGridPlacement<OriginZeroLine>;
 /// been resolved by the time values of this type are constructed).
 pub(crate) type NonNamedGridPlacement = GenericGridPlacement<GridLine>;
 
-/// A grid line placement specification. Used for grid-[row/column]-[start/end]. Named tracks are not implemented.
+/// A grid line placement specification. Used for grid-[row/column]-[start/end].
 ///
 /// Defaults to `GridPlacement::Auto`
 ///

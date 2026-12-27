@@ -30,12 +30,11 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         height: container_percentage_resolution_height,
     };
     // Vertical available space in block flow is indefinite, NOT a min-content
-    // constraint: MaxContent is taffy's representation of "indefinite".
-    // Passing MinContent here made every descendant grid believe it was being
-    // sized under a min-content constraint, in which the maximize-tracks step
-    // has zero free space — so auto rows containing only scroll-container
-    // items (overflow != visible, automatic minimum size = 0) collapsed to
-    // zero height. Browsers size such rows to the item's content.
+    // constraint: MaxContent stands for "indefinite". With MinContent, a
+    // descendant grid's maximize-tracks step has zero free space, and auto rows
+    // containing only scroll-container items (overflow != visible, automatic
+    // minimum size = 0) collapse to zero height. Browsers size such rows to the
+    // item's content.
     let available_space = Size {
         width: AvailableSpace::Definite(container_inner_width),
         height: AvailableSpace::MaxContent,

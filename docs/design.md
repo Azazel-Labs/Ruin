@@ -4,10 +4,8 @@ Ruin is a retained UI core with markup, immediate-mode and retained-widget front
 subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `ruin`;
 engines can use the C API and their own renderer.
 
-This document describes the local implementation as reviewed on **12 December 2026**: the 0.98.0 version line
-plus subsequent local work. It is not a release announcement or evidence that the published website has been
-updated. [Milestones](#milestones) separates implemented work from partial and planned work;
-[Status](#status) records limitations and browser differences. Release history belongs in
+This document says how Ruin works and why. [Milestones](#milestones) separates implemented work from partial and
+planned work; [Status](#status) records limitations and browser differences. Release history belongs in
 [CHANGELOG.md](../CHANGELOG.md). The registries exposed by `ruin spec` and the
 [compatibility inventory](../conform/compatibility/README.md) are the detailed support lists.
 
@@ -30,9 +28,9 @@ updated. [Milestones](#milestones) separates implemented work from partial and p
 - **Live editing.** Reload source while carrying matching controls' values, focus and scroll state to a new
   document. Arbitrary application state remains the host's responsibility.
 - **Several front ends.** Rust callbacks, bindings, immediate mode, retained widgets and C hosts share the
-  document and rendering core. There is no embedded scripting language today.
-- **Separate hosts and backends.** The headless core has no windowing or GPU requirement. Optional crates provide
-  the window host, wgpu, C integration and CPU reference rendering.
+  document and rendering core. Ruin has no scripting language of its own; a host registers a runtime for the ones it wants.
+- **Separate hosts and backends.** The headless core, with its CPU renderer, has no windowing or GPU requirement.
+  Features add the window host and the wgpu renderer, and `ruin-capi` is the C API.
 - **Usable without a GPU.** Native software rendering is a supported application path, not just a correctness
   reference. Ordinary controls, text/editing, scrolling and other desktop UI tasks must remain practical without
   a hardware GPU or functioning GPU API. Compare completed work with egui/ImGui-class workloads, and validate
@@ -40,16 +38,16 @@ updated. [Milestones](#milestones) separates implemented work from partial and p
 
 ## Non-goals
 
-- Web compatibility. No JavaScript DOM API, no quirks, no arbitrary selectors. Ruin follows
+- Web compatibility. No JavaScript DOM API, no quirks. Ruin follows
   the standards where it implements them, with browser fixtures checking layout and documented exceptions; it is not a browser.
 - An editor. Agents and text editors write the source; Ruin renders it and reports what it couldn't use.
 
 ## Unified content and rendering direction
 
-**Product goal, agreed December 2026.** Ruin should provide the UI system an application or game needs:
-HTML/CSS authoring, immediate mode, retained widgets, Lottie animation, procedural vector shapes and embedded
-engine content such as a 3D minimap. They must compose together without requiring a second UI framework.
-This is a direction and acceptance contract, not a claim that all these capabilities are complete today.
+**Product goal.** Ruin should provide the UI system an application or game needs:
+HTML/CSS authoring, immediate mode, retained widgets, Lottie animation, procedural vector shapes, 3D views and
+embedded engine content. They must compose together without requiring a second UI framework.
+This is a direction and acceptance contract, not a claim that all these capabilities are complete.
 
 **Performance is a design constraint, not a later optimization.** Expand capability around a fast core;
 do not make ordinary UI pay for every supported feature. Make deliberate scope cuts where needed, and isolate
@@ -72,21 +70,18 @@ Host-rendered 3D retains the engine's camera, materials, lighting and depth owne
 and composition in the UI. Direct drawing into the current target is preferred where the target, clipping and
 ordering permit it. Depth attachments, rounded clipping, isolation and effects may require extra passes or
 surfaces. Avoid an obligatory render-to-texture/blit for every embedded view, without removing necessary
-composition boundaries. A 3D minimap does not depend on completing CSS 3D transforms.
+composition boundaries. Ruin's own [3D views](render3d.md) and [scenes](scene3d.md) are drawn by the same core.
 
-**Speedline is optional research, not the foundation.** Ruin currently uses none of its code, including its
-reader/parser. Its runtime code has not been established as production-ready by this integration. Evaluate
-individual algorithms or components on correctness, representative workloads and fit; no commitment to its
-renderer, scene runtime, dependency or `.pvs` format follows from its existence. The earlier M5 proposal for
-Speedline scene playback is superseded by this shared-content goal. The currently recognized `scene` element
-remains unimplemented; changing that diagnostic/API is separate implementation work. Reuse from Speedline or
-other projects must reduce maintenance and satisfy Ruin's contracts, not introduce a parallel stack.
+Playing Speedline's `.pvs` scenes, once milestone M5, is no longer planned. The `scene` element it was for is still
+recognized, reported as planned, and draws nothing. Code reused from other projects must reduce maintenance and
+satisfy Ruin's contracts, not introduce a parallel stack.
 
 ### Optional HDR and emissive bloom
 
-The existing default is premultiplied sRGB rendering, with 8-bit color/target assumptions in several paths.
-Keep SDR a first-class fast path. **Linear HDR composition, HDR presentation and an emissive light buffer are
-planned, not implemented by this document.** Merely selecting a floating-point output texture is insufficient.
+The default is premultiplied sRGB rendering, with 8-bit color/target assumptions in several paths.
+Keep SDR a first-class fast path. **Colors above SDR white, HDR presentation and an emissive light buffer are
+planned, not implemented.** What's there is blending in linear light (`Blend::Linear`) into an sRGB or
+floating-point target, such as an engine's scene, and `RGBA16F` engine textures drawn as pictures.
 
 - Define an explicit working/output color contract: primaries, transfer functions, reference white, exposure,
   alpha and texture metadata. Ordinary CSS colors remain authored as sRGB. The HDR path converts inputs at
@@ -111,17 +106,15 @@ planned, not implemented by this document.** Merely selecting a floating-point o
   Select public syntax/APIs only after the color/composition contract is settled. Ruin-specific emission
   controls must be documented as additions, not presented as standard CSS or standard Lottie behavior.
 - CSS Color HDR's `dynamic-range-limit` (`standard | constrained | no-limit | dynamic-range-limit-mix()`,
-  inherited) caps how far an element's HDR content may go above SDR white. Today Ruin has nothing for it to
-  cap: targets are 8-bit unorm with sRGB-encoded blending, paint colors are `Rgba8` gamut-mapped to sRGB, images
-  decode to 8-bit sRGB (16-bit PNGs reduced, no ICC/cICP, gain maps, AVIF, JXL or video), external textures
-  are RGBA8/BGRA8 only and hosts pick 8-bit swap chains. It lands last, in this order:
-  1. Float pipeline: opt-in `RGBA16F` targets, layers and retained textures, shaders and paint colors that
+  inherited) caps how far an element's HDR content may go above SDR white. Ruin has little for it to
+  cap: paint colors are gamut-mapped to sRGB, images decode to 8-bit sRGB (16-bit PNGs reduced, no ICC/cICP,
+  gain maps, AVIF, JXL or video), and the window picks an 8-bit swap chain. It lands last, in this order:
+  1. Float pipeline: opt-in `RGBA16F` layers and retained textures, shaders and paint colors that
      keep values above one; the CPU renderer gains a float path or stays SDR with SDR parity tests.
   2. HDR output: an `rgba16float` canvas with extended tone mapping on the web; scRGB or HDR10 swap chains
      natively, with the display's headroom from the OS (DXGI on Windows) where wgpu allows it.
-  3. HDR sources: float engine textures first (game UI over an HDR scene), then `color(rec2100-pq | rec2100-hlg
-     | rec2100-linear ...)` and `hdr-color()`, 16-bit PNG with cICP, and gain-map JPEGs; AVIF or JXL only
-     after their crates are approved.
+  3. HDR sources: `color(rec2100-pq | rec2100-hlg | rec2100-linear ...)` and `hdr-color()`, 16-bit PNG with
+     cICP, and gain-map JPEGs; AVIF or JXL only after their crates are approved.
   4. The property: parse it and `@media (dynamic-range)`, compute the mix as stops of headroom, and limit each
      image or HDR color draw to min(element limit, display headroom) in the shader, clamped or soft-knee
      tone mapped. `constrained` needs a chosen headroom, since the spec gives none.
@@ -148,8 +141,8 @@ This sequence refines the roadmap; it does not close existing standards, control
 | Step | Deliverable | Acceptance evidence |
 |---|---|---|
 | 1. Baseline and contracts | Document common record/pass costs, optional feature boundaries, color/alpha ownership and backend capabilities before changing formats. | Existing SDR scenes with features compiled out and compiled in but disabled have equivalent work counters and output; CI checks CPU/GPU cost and binary-size impact. |
-| 2. Mixed content | Close prioritized Lottie/vector gaps and complete shared host-content sizing/input/lifetime contracts. Add a real 3D minimap sample alongside markup, immediate widgets and animated vectors. | Representative authored assets, transformed/clipped/filtered composition, input mapping and retained-versus-fresh output; unchanged content stays retained. |
-| 3. HDR composition | Add opt-in linear floating-point resources, color conversions and host integration across the core and public APIs. | Float readbacks preserve values above one, alpha/coverage and filter behavior have numeric reference tests, SDR output remains correct, and capability failures are explicit. |
+| 2. Mixed content | Close prioritized Lottie/vector gaps and complete shared host-content sizing/input/lifetime contracts. | Representative authored assets, transformed/clipped/filtered composition, input mapping and retained-versus-fresh output; unchanged content stays retained. |
+| 3. HDR composition | Add opt-in floating-point layers, colors above one, color conversions and host integration across the core and public APIs. | Float readbacks preserve values above one, alpha/coverage and filter behavior have numeric reference tests, SDR output remains correct, and capability failures are explicit. |
 | 4. Emission and bloom | Add optional emission accumulation, bounded bloom passes and host/standalone output ownership. | Test occlusion, clipping, opacity, exposure, bloom extent and host handoff; verify no double tone mapping/bloom and zero emission resources/passes when disabled. |
 | 5. Integrated acceptance | Exercise the combined scene on the portable backend and Lumina, including inspector use and shipping builds without it. | Fresh/incremental parity, resource lifetime/validation checks, offscreen HDR and actual HDR presentation tests, and representative CI CPU/GPU measurements with all optional features off and on. |
 
@@ -390,17 +383,17 @@ two copies on a `space` axis, the first and last touch the positioning area's ed
 under affine transforms; this is an antialiasing approximation for rotated intersections, as other shape
 edges are. See [CSS Backgrounds 3](https://www.w3.org/TR/css-backgrounds-3/#background-repeat).
 
-C render ABI 6 adds optional gap records: a spaced image/gradient's cold record is followed by one 64-byte
-record whose first two floats are the gaps. Ordinary records and all buffer bindings keep their sizes. A
-patch updates an existing pair in place; growing an instance from one record to two rebuilds its allocation.
-Engine backends must rebuild with the generated header and shader together. The extra vertex read is only
-for spaced tiles, through the same portable cold-record accessor (and Lumina device address).
+In the C render records, a spaced image/gradient's cold record is followed by one 64-byte record whose first two
+floats are the gaps. A patch updates an existing pair in place; growing an instance from one record to two rebuilds
+its allocation. The extra vertex read is only for spaced tiles, through the same portable cold-record accessor (and
+Lumina device address). Engine backends rebuild the library, the generated header and the shader together whenever
+`RUIN_ABI_VERSION` changes.
 
 Border-image spacing uses that same gap coverage, with at most nine image commands regardless of repeat
 count. Unlike background spacing, its free space is shared before, between and after whole tiles, and a
 region too small for one tile draws nothing. Every edge scales its own source slice by its border-image
 width; only the center borrows top/left scaling with bottom/right fallback. Shared-edge coverage is enabled
-only where both pieces reach the boundary. This removes the former 64-copy fallback to ordinary repetition.
+only where both pieces reach the boundary.
 See [CSS border-image drawing](https://www.w3.org/TR/css-backgrounds-3/#border-image-process).
 
 Gradient border sources resolve once against the border-image area's size, then each slice maps the gradient
@@ -412,17 +405,13 @@ standard's tests and every browser have it.
 Current color and image tint apply to the shared stops. Each nonempty slice adds one draw. Shape coverage
 stays in common destination coordinates, avoiding seams from rounding separate coordinate transforms.
 
-C render ABI 7 adds shared-edge flags for solid and gradient fills in `aux1.x`, above the tiling bits.
-Conic gradients also use `aux0.w` for their horizontal-to-vertical stretch (1 for ordinary conics).
-Buffer sizes and bindings are unchanged. The Rust `Cmd::Fill` now carries `joins`, in top/right/bottom/left
-order; ordinary fills use `[false; 4]`. CPU and GPU use the same half-open edge partition as URL image slices.
-ABI 8 adds a primary source argument to `ruin_layer(p, source)` for optional bindless composites. It changes
-neither GPU records nor paint math. Backends must rebuild the current header, shared shader and binding wrappers
-together; uniform wrappers ignore the new argument. Lumina retains its device-address accessors.
-ABI 9 adds a border-color flag and side selector to existing track-header bits. Records keep their sizes,
-but engines must rebuild against the matching header and shared shader to evaluate independent color tracks.
-ABI 10 uses reserved radius-binding words for independent corner-track references. Follow each binding's next
-index; not every reserved binding slot is reachable. Rebuild the library, header and shader together.
+Solid and gradient fills have their shared-edge flags in `aux1.x`, above the tiling bits. Conic gradients also use
+`aux0.w` for their horizontal-to-vertical stretch (1 for ordinary conics). The Rust `Cmd::Fill` carries `joins`, in
+top/right/bottom/left order; ordinary fills use `[false; 4]`. CPU and GPU use the same half-open edge partition as
+URL image slices. The source argument of `ruin_layer(p, source)` is for optional bindless composites; uniform
+wrappers ignore it. Track headers hold a border-color flag and side selector, for the sides' independent color
+tracks, and radius bindings hold corner-track references. Follow each binding's next index; not every reserved
+binding slot is reachable.
 
 Fill gradients (linear, radial and conic backgrounds, repeating or not, tiled or not) bake their colors once,
 when built, into a ramp that follows their stops in the stops buffer ([strip.rs](../crates/ruin/src/render/strip.rs)).
@@ -450,9 +439,12 @@ all; on an Intel Arc, the achievements example, under two such glows, went from 
 bakes the ramp again and writes it over the old one in place when it fits (the stop count is the same), so a
 patch uploads only those records; animated stops restyle and patch this way every frame. Path gradients
 (glyphs and SVG brushes), spaced tiles' nine samples and repeating linear gradients' pixel-wide filter keep the
-loop. The CPU renderer always walks the stops, and the parity tests compare against it. ABI 12 adds
-`RUIN_GRADIENT_RAMP` to a gradient's `aux1[0]` flags: the ramp follows its stops. Records keep their sizes and
-bindings; rebuild the header and shared shader together.
+loop. The CPU renderer always walks the stops, and the parity tests compare against it.
+`RUIN_GRADIENT_RAMP` in a gradient's `aux1[0]` flags says that a ramp follows its stops.
+
+Each background layer is an instance of its own. Drawing a box's gradient layers as one, blended in the shader, was
+slower: 1.13 to 1.46 times in the page shader and up to 1.85 times in the whole one. It would need a small pipeline of
+its own.
 
 ## Bindless Advantage
 
@@ -494,11 +486,10 @@ At 2x bindless also wins every page but the lone photo with Direct3D 12, though 
 more at 1x, and with Vulkan 0.13 ms less, so a run of one picture is drawn as any other: binding its texture by itself would take
 a second pipeline to win one and lose the other. No graphics card of its own memory has been measured.
 
-**In Lumina.** Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
-findings and proposed improvements; no GPU speedup has been measured there. The portable render core stays independent
-of Vulkan, Slang and descriptor-set layouts.
+**In Lumina.** The sample backend for [Lumina](../examples/lumina/README.md)'s Vulkan RHI. No GPU speedup has been
+measured there. The portable render core stays independent of Vulkan, Slang and descriptor-set layouts.
 
-**Already in place.** [RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang) reads instances, colors,
+[RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang) reads instances, colors,
 clips, cold records, gradient stops, transforms and pass globals through device addresses. An 88-byte root block
 holds eight addresses and five texture heap indices; Lumina passes its address through push constants. Effects
 have a separate 16-byte root. Pictures bigger than icons have textures, and slots, of their own, and the engine supplies slots
@@ -508,7 +499,7 @@ buffer addresses do not remove image descriptors. See the Vulkan guidance on
 [buffer device addresses](https://docs.vulkan.org/guide/latest/buffer_device_address.html) and
 [descriptor indexing](https://docs.vulkan.org/samples/latest/samples/extensions/descriptor_indexing/README.html).
 
-**Immutable roots (implemented).** The adapter now reuses paint/effect roots whose complete buffer-address
+**Immutable roots.** The adapter reuses paint/effect roots whose complete buffer-address
 and texture-slot tuple repeats within one `Draw` invocation. Its open-addressed table retains CPU storage but
 invalidates GPU addresses at each invocation. Uploaded roots stay immutable; Lumina's frame-slot fence controls
 their transient allocation lifetime. Counters distinguish requests, copies, reuse and payload bytes. Standalone
@@ -516,7 +507,7 @@ tests exercise key completeness, collisions, growth, reset and failed uploads; t
 cached and uncached rendering byte for byte. This reduces duplicate root uploads without changing draw order.
 The self-test reports sample-specific counters, not GPU timing or a general performance guarantee.
 
-**Mixed images and composites (implemented).** `Pass::image_batches` and the C API's `ruin_core_pass_items_batched`
+**Mixed images and composites.** `Pass::image_batches` and the C API's `ruin_core_pass_items_batched`
 merge adjacent image/instance runs only when their global instance indices are contiguous. The portable records
 and ordinary pass stream are unchanged. `ruin_core_image_sources` supplies pictures' texture ids and instance indices;
 Lumina resolves them into a backend-owned array of heap slots, defaulting other entries to the image atlas.
@@ -533,7 +524,7 @@ The ordinary and image-only interfaces remain available. Target offsets and shar
 Lumina enables this only when its RHI reports **enabled** sampled-image non-uniform indexing. The fallback
 shader omits that capability entirely and uses the original per-draw image/layer slots. The uniform path does
 not enumerate or resolve selectors. The sample includes the small RHI capability patch it requires.
-Selector allocations are now persistent and immutable: a complete comparison
+Selector allocations are persistent and immutable: a complete comparison
 of resolved heap slots and table length reuses the address across invocations and frame slots. Changes allocate
 a replacement and defer retirement of the old generation through Lumina's submitted and open command lists.
 Instance edits, atlas/target replacement and host slot rebinding are included in the comparison; CPU core-pointer
@@ -547,16 +538,11 @@ getters share scratch storage, so the sample owns its outer pass list before a b
 Tests cover source replacement,
 external-to-atlas conversion, fresh-core equivalence and item order. Shader checks compile both variants and
 inspect SPIR-V capabilities/decorations; the native self-test compares mixed engine/atlas images against both
-the unbatched renderer and the CPU reference. With composites included, at both tested times (1.0 and 1.7
-seconds) the native sample reduced 37 draws to 26 with byte-identical batched/unbatched pixels. Its complete
-pass stream has 28 items versus 33 with image-only batching. Cached roots copied 1,328 payload bytes versus
-1,888 with reuse disabled. These are fixture-specific functional counters, not timing results.
-The same fixture uploads zero selector bytes on an unchanged invocation and 2,540
-on host slot rebinding or forced replacement. The new self-test also rebinds slots between draws in one
+the unbatched renderer and the CPU reference. It also rebinds slots between draws in one
 command list: both generations match independent unbatched output, and earlier draws keep their original
-image selection. CPU/GPU comparisons and the inspector overlay pass at both animation times.
+image selection.
 
-**The remaining costs are visible in the adapter.** Without batching, a picture with its own texture resolves its
+**The remaining costs.** Without batching, a picture with its own texture resolves its
 id through `Pictures` to the draw's `Picture` slot. Composites with gaps in global instance order
 and masked composites still draw separately. The shader fetches a cold record and follows clip and transform
 indices when the item needs them.
@@ -564,23 +550,20 @@ These are offsets in directly addressed arrays, not descriptor lookups. Removing
 records, complicate relocation and invalidate more bytes when a buffer grows; pointers alone do not establish
 that the resulting shader is faster.
 
+What could still be done:
+
 | Work | Expected advantage | Contract and validation |
 |---|---|---|
-| Immutable draw roots (implemented) | Repeated complete tuples share one transient copy; the CPU table retains storage | Invocation-scoped invalidation, immutable payloads and frame-slot retirement; functional counters and cached/uncached image checks. |
-| Per-instance image references (implemented) | Adjacent external and atlas images share a draw | Backend-owned selector array, contiguous instance ranges, unchanged ordering and explicit host/effect/mask/backdrop/pass boundaries. |
-| Non-uniform image/layer access (implemented) | Enables mixed-image/composite draws on capable devices | Enabled feature check, separately compiled fallback, SPIR-V capability/decoration checks and mixed-image output comparisons. |
-| Retained primary texture selectors (implemented locally) | Unchanged resolved tables need no selector upload | Immutable persistent allocations, complete table comparison, deferred retirement; tests include slot rebinding between draws on one command list and forced fresh-copy references. |
-| Per-instance unmasked composites (implemented locally) | Contiguous images, paint and unmasked composites share draws across source targets | One primary selector per global instance, including late passes; masks retain per-draw bindings. C tests check source uniqueness, ordering, resize and fresh-core equivalence; native comparisons cover fallback and in-flight generations. |
 | Ordered indirect draw packets | Reduces CPU submission work for compatible runs | Lumina has indirect drawing, but a batch also needs per-draw root selection (for example a draw-ID table). Do not assume its current single-root `CmdDraw` interface already does that. Never reorder transparent UI or move draws across host/backdrop/effect boundaries. |
 | Inspect accessor lowering and specialize only proven hot paths | May reduce loads, branches and register pressure in the shared paint shader | Compare SPIR-V and CI GPU captures first. Keep the common math and portable accessors; specialize bindings or a small number of item families instead of hand-porting the full shader. |
 | Retained upload and resource lifetime contract | Makes engine frame overlap safe without whole-scene uploads | Upload changed ranges, then establish transfer-to-read dependencies. Keep old allocations, texture slots and borrowed external images alive until all queued consumers finish. A valid CPU handle is not evidence that an old GPU address remains live. |
 
-Next are cloud comparisons of composite batching and sparse selector updates where worthwhile. Compare
+Composite batching and sparse selector updates have still to be compared on CI. Compare
 atlas-heavy text, many independent engine images, deep clips, animated radii and filter/backdrop scenes.
 CI should report draw count, root bytes, changed upload bytes, CPU submission
 time and GPU duration separately; fewer bindings is not evidence of cheaper fragments. Preserve the CPU/GPU
 image comparisons, FXC/DXC coverage and Vulkan validation. Batching must not weaken host callbacks, custom effects,
-AA controls, texture ownership or frame handoff. This work complements G21's remaining engine adapters.
+AA controls, texture ownership or frame handoff.
 
 ## Inspector and standards completion
 
@@ -595,7 +578,8 @@ properties, original markup locations, diagnostics and a selected box. It opens 
 not the hover), a click keeps it and Escape stops picking before a second Escape closes. The outline is a tree: rows close and open, a pick
 opens the rows it's in, the arrow keys walk it, and a filter keeps the rows whose element or code line matches.
 Widgets only keeps the rows with code sites of their own, nested by those alone, and picks select the widget. Painted picks use `Document::painted_at`, which counts `pointer-events: none` boxes. Focus picks the page's focused element each time focus moves.
-It docks down the right edge or floats as a window (dragged off by its title bar, moved by it, sized by its
+In Ruin's window it opens in a window of its own beside the page (`Options::inspector_window`). Over a page, it
+docks down the right edge or floats (dragged off by its title bar, moved by it, sized by its
 corner, kept within reach on screen), and its Close button asks the host to close it as the shortcut does.
 Code sites: the tree keeps, per node, where the app's code built it (a file, line, column and, from C, a
 function), interned once per place and nothing on pages that never set one. Rust's widgets and `ui!` record
@@ -610,17 +594,17 @@ This is authorship information, not an assertion that runtime attributes still m
 Per-attribute runtime provenance remains missing; inline diagnostics after edits can still use authored offsets. Fragment
 sources are retained for the document lifetime, like stylesheet sources; reuse templates for repeated instances.
 Escape closes the inspector before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
-releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. Inspection currently
-shows box bounds, not exact transformed outlines. A page on another
+releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. The
+selected box is outlined by its bounds as drawn, not its exact transformed shape. A page on another
 device is inspected from a window of its own: [Remote inspection](#remote-inspection).
-The collapsed Cascade section now explains the base cascade on demand using the rendering cascader itself.
+The collapsed Cascade section explains the base cascade on demand using the rendering cascader itself.
 It records expanded longhands, resolved variables, selected/overridden declarations and rollback selection,
 with origin, importance, matching specificity, layer names and original stylesheet spans. Inline styles and
 presentation hints are labeled as current values rather than pointing into stale markup. Ancestors and UA
 defaults are optional views; Refresh works even without page rendering damage. Generated boxes resolve through
 their authored owners, including nested markers. The `inspect` feature exposes `Document::inspect_cascade`
 without widgets and is omitted from shipping feature graphs. Reports replay ancestry, not layout or painting;
-per-property inheritance paths now link to their supplying ancestor or reset, including pseudo-elements,
+per-property inheritance paths link to their supplying ancestor or reset, including pseudo-elements,
 custom properties, invalid-variable fallback and CSS-wide defaulting. These paths explain declaration
 origins, not variable/relative-unit dependencies or post-cascade marker adjustments.
 The separate lazy Motion view shows retained animation clocks, pause/delay/fill state, resolved property
@@ -635,7 +619,7 @@ observer. Clock-only updates share the baseline; observed restyles replay ancest
 count, not source bytes. Shipping builds omit the capture registry and hooks. Variable/unit dependencies,
 inherited motion consumers and runtime mutation call sites remain open.
 See [inspector contracts and limits](inspector.md).
-Event inspection now uses independent bounded observers in `ruin::document`'s optional `event-trace` feature,
+Event inspection uses independent bounded observers in `ruin::document`'s optional `event-trace` feature,
 enabled by `ruin::reflector` and also exposed as `ruin/event-trace` for hosts with their own debugger.
 The panel retains 128 input outcomes and animation/transition notifications, with frame,
 document-clock time, user and the target's selector at capture time. Text, animation/property names and selector labels
@@ -648,14 +632,14 @@ and snapshots can be read on another thread without moving page ownership. Shipp
 reflector omit the tracing feature and its state. This records input outcomes and animation notifications, not
 raw platform input, script mutations, handler call stacks or event bubbling. Those remain debugger extensions.
 
-The C API now has an optional `inspector` Cargo feature. Hosts opt a document in with
+The C API has an optional `inspector` Cargo feature. Hosts opt a document in with
 `ruin_document_enable_inspector`; user 1's Ctrl+Shift+W, Escape, picking and panel input are then routed by the
 library. Other users retain their input and focus. The owner updates an independent overlay even when its own
 damage is `NONE`. `ruin_document_inspector` borrows that overlay for a separate core/backend; fetching it again
 per frame avoids retaining a handle across closing or reopening. Overlay outcomes never masquerade as nodes
 of the inspected document. The Rust and C adapters share `InspectorPanel` in `ruin::reflector`.
 
-Lumina now enables this in its development sample and renders the overlay with a separate instance of the same
+Lumina enables this in its development sample and renders the overlay with a separate instance of the same
 backend. It allocates nothing for the overlay while closed, retires its GPU resources on close, and its self-test
 opens, closes and reopens through the shortcut before checking the overlay against the CPU renderer. Set
 `RUIN_INSPECTOR=0` when building the sample, and omit the C library's `inspector` feature, to exclude both the
@@ -686,8 +670,8 @@ menu or a device without a keyboard; `ruin_core_update` reports the drawing by i
 Capture and inspect a frame of a page that runs somewhere else, from the computer you develop on: a console's
 development kit, a phone, a headset, a car's screen, a watch, or a Playdate on its USB cable. A panel over the page is
 no use there: there's no room for it, no keyboard to open it, or no `reflector` in the build. Two desktop programs do
-it over TCP ([how to](inspector.md#a-page-on-another-device)): all the steps below. Not
-tried yet on a phone, a console or a serial port, whose bytes that get lost only tests have.
+it over TCP ([how to](inspector.md#a-page-on-another-device)). It hasn't been
+tried on a phone, a console or a serial port; only tests lose bytes as a serial port does.
 
 **The device's side** is a debug module, `ruin::remote::Device`, compiled in only when a build asks for it (the feature
 `remote`, off by default, and a shipping build's dependency graph is checked for it as for the inspector). It listens
@@ -702,36 +686,32 @@ need the same version of the protocol, which says so rather than guess.
 **The computer's side** is `ruin inspect <address>`: the inspector's own panel, in its own window, on a page that isn't
 here (`ruin::reflector::RemoteInspector`, over a `ruin::remote::Viewer`).
 
-What goes over the link, in the order to build it:
+What goes over the link:
 
-1. **Hello** (done): Ruin's version, the platform, the pages there are, their sizes and scales, and what this build can do. A
+1. **Hello**: Ruin's version, the platform, the pages there are, their sizes and scales, and what this build can do. A
    viewer shows only that.
-2. **One frame** (done). The device captures its next frame and sends it, and everything in the Draw section works on it.
+2. **One frame.** The device captures its next frame and sends it, and everything in the Draw section works on it.
    `FrameCapture` was made for this: it holds the frame by value, points at nothing in the page, and `save` and `load` are
    bytes already (`.ruincap`). A renderer adds what it did with the frame, as it does for the panel now.
-3. **The recording** (done). Each frame's record (`Document::frame_history`) as it happens, for the Cost section: some 180
+3. **The recording.** Each frame's record (`Document::frame_history`) as it happens, for the Cost section: some 180
    bytes a frame, 11 KB a second. A viewer whose link is too slow for that is told how many it missed. What a frame cost,
    element by element, is counted on the device for one frame in twenty, as if drawn afresh: a renderer's own counts,
    which know what it kept, aren't sent.
-4. **The tree** (done). The outline, the page's problems, and the picked element's details, cascade and
+4. **The tree.** The outline, the page's problems, and the picked element's details, cascade and
    motion, sent again as they change, and picking by a point in the last captured frame, which finds what's there now. The
    panel shows them as values and words, so it needed no page model to read either a document or a link through. While
    Pick is on, the element under the pointer is asked for as it moves, one ask at a time. What happens in the page (input's
    outcomes, animations, transitions) is told of from when the Events section is first shown until it's paused.
-5. **Pointing back** (done): outline an element on the device, and set a property, a class or an attribute there to try it,
+5. **Pointing back**: outline an element on the device, and set a property, a class or an attribute there to try it,
    and put it all back. What the app changed itself since is left as it is. An app can turn this down
    (`Device::set_read_only`).
 
 **Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Pebble)
-have no `Document`, so no `FrameCapture` either. They get a small one of their own: the boxes the page laid out, which
-of them were drawn again and why, each part's time where the device has a clock for it, and a picture of the screen.
-The compiler that baked the page keeps the names, selectors and source lines on the computer, in a file beside the
-program, so the device sends numbers and the viewer puts the words back. That module has to fit where 60 KB is all of
-Ruin, so its size is a budget to set first. The same viewer opens both.
-
-A first one is in `examples/small`: `ruin_small::inspect` on the device, 4 KB of the Playdate's program, and
-`ruin-small-inspect` on the computer. The device answers in lines of text, as a serial console carries them. There's no
-file of names to keep: the computer has the page's HTML, makes the elements' numbers as the compiler did, and keeps a copy
+have no `Document`, so no `FrameCapture` either. They have a small module of their own, which says where the boxes are,
+which of them were drawn again and why, how long that took, and what's on the screen: `ruin_small::inspect` on the
+device, 4 KB of the Playdate's program, and
+`ruin-small-inspect` on the computer. The device answers in lines of text, as a serial console carries them, and sends
+numbers alone: the computer has the page's HTML, makes the elements' numbers as the compiler did, and keeps a copy
 of the page in step with the device's focus, scrolling, texts and classes. That copy and the device's screen are what it
 shows `ruin inspect`, as two pages. It also says which boxes the device has elsewhere than Ruin does. Why something was
 drawn again is worked out from what changed on the page, so a redraw for another reason has none. The Playdate's menu runs
@@ -742,9 +722,6 @@ listens on this device alone unless the host says otherwise, and then takes a co
 codes lock it until it makes another. What's sent isn't encrypted, the code included, so a network has to be one you
 trust. The other way round, the viewer opens only files that are on the computer, and refuses a frame with shapes at no
 place or of endless size, but a device that means harm can still send one that takes all its time or memory to draw.
-
-A phone and a real Playdate are next: one has all of Ruin, the other none of it, and between them they show whether the
-split above is right.
 
 ### Standards policy and remaining audit
 
@@ -759,7 +736,7 @@ no unprefixed aliases are invented. Other unsupported prefixed properties do not
 name which may not exist.
 
 `nav-up/right/down/left` are in the [CSS UI 4 working draft](https://drafts.csswg.org/css-ui-4/#nav-dir), rather
-than an established browser-wide routing API. They now route arrows/d-pad input to the first matching ID in
+than an established browser-wide routing API. They route arrows/d-pad input to the first matching ID in
 tree order, including ordinary elements without `tabindex`. Self-targets hold focus without scrolling (a
 `Blocked` outcome, as at a `navscope` wall, matching `:nav-blocked`, a Ruin extension); missing,
 disabled or hidden targets fall back to geometric navigation. Focus remains per-user, survives live reload,
@@ -767,24 +744,23 @@ and leaves a target when it is removed, disabled or hidden. Text editing, contro
 precedence. Each document is its own root context: `current`, `root` and nonexistent named frames resolve
 locally. A FocusDomain is not a target registry; cross-document routing still needs a host contract.
 See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Routes support discrete
-animation, including escaped ID selectors. Cross-document routing remains the host's responsibility.
+animation, including escaped ID selectors.
 
 Remaining standards work is tracked once in [Milestones](#milestones): animation breadth,
 text/navigation gaps and conditional rules. Fixes to existing support take
-priority over advertising new syntax. This source review is not a complete semantic audit of every CSS module;
-[Status](#status) and the compatibility report keep known differences visible.
+priority over advertising new syntax. [Status](#status) and the compatibility report keep known differences visible.
 
 ## Where each piece comes from
 
 | Piece | Source | How |
 |---|---|---|
-| Node tree, events, invalidation | slate-rs (ideas) | Re-implemented as a generational arena with dirty bits; slate-rs's `Reply` deferred effects and snapshot-then-route event handling carry over. Its `Rc<RefCell>` tree and compile-time `ui!` macro don't. |
+| Node tree, events, invalidation | slate-rs (ideas) | Re-implemented as a generational arena with dirty bits; slate-rs's `Reply` deferred effects and snapshot-then-route event handling carry over. Its `Rc<RefCell>` tree doesn't. |
 | Layout | [taffy](https://github.com/DioxusLabs/taffy) 0.16 (code) | Copied whole into `ruin::flow` (MIT, its notice kept): CSS block, flexbox and grid, tested against browsers, with its own layout cache. Ruin's own from there, cut to what Ruin lays out with, its lengths plain integers rather than tagged pointers, so it can be changed to pool its scratch and fit how Ruin caches. |
 | Threads | [rayon](https://github.com/rayon-rs/rayon)'s pool, `rayon-core` (dependency, feature `threads`) | The default `Jobs`: a batch's runs on rayon's global pool. Everything else about splitting work (how big a run is, which worker it gets, applying results in order) is Ruin's, so a host's own job system runs the same batches. |
 | Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Ruin adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the fallback fonts: the host's (`Document::add_fallback_font`, at the text's weight where the font has a `wght` axis), then with system fonts on the platform's. Emoji (UTS #51's presentation and sequences) are spans of their own in a color font, ahead of the plain fonts that have the character. The CLI and the playground give every page Noto Sans Arabic and Noto Sans Hebrew, which the web build fetches the first time a page has text in those scripts. |
 | Analytic antialiasing | Ruin's own | Trapezoid-CDF pixel coverage, a Jacobian clamp and rounded-rect, border and dash evaluators in a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. |
 | CPU reference renderer | Ruin's own | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
-| Animated vector content | Ruin's Lottie implementation and vector/effect primitives; external code evaluated individually | Lottie emits native drawing commands. The earlier Speedline integration proposal is superseded by [Unified content and rendering direction](#unified-content-and-rendering-direction); Speedline is not a dependency, and `scene` remains unimplemented. |
+| Animated vector content | Ruin's Lottie implementation and vector/effect primitives; external code evaluated individually | Lottie emits native drawing commands (see [Unified content and rendering direction](#unified-content-and-rendering-direction)). |
 
 ## The subset
 
@@ -802,7 +778,8 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | Elements | Current behavior |
 |---|---|
 | `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
-| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults; native list markers are under validation below; browser form submission is not implemented |
+| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults, and list markers on `li`; browser form submission is not implemented |
+| `slot` | In a defined element's template (`Document::define_element`), where the element's own children go |
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
 | `q` | Inline quotation, with language-aware generated marks and optional `cite` metadata |
 | `ruby`, `rt`, `rp`, `rb` | Ruby annotation: `rt` sets its half-size text over (or under) the base before it; `rp`, the fallback parentheses, is hidden; `rb` is inline text in the base. `rt`, `rp` and `rb` end themselves |
@@ -815,7 +792,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
 | `script` | Script blocks in the language `type` names, run by a runtime the host registers (`ruin::script`); Ruin runs no language itself. With no runtime for the type, `ruin::script` reports `script-no-runtime` |
 | `math`, `mrow`, `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace`, `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `mmultiscripts`, `mprescripts`, `munder`, `mover`, `munderover`, `mtable`, `mtr`, `mtd`, `mpadded`, `mphantom`, `merror`, `mstyle`, `semantics`, `annotation`, `annotation-xml`, `maction` | Formulas, as MathML Core lays them out, with the feature `math` (on by default) |
-| `scene` | Recognized as planned, with diagnostics; no Speedline scene playback |
+| `scene` | Recognized as planned, with diagnostics; draws nothing |
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
@@ -834,7 +811,8 @@ child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combina
 `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`, `:user-valid`, `:user-invalid`,
 `:in-range` and `:out-of-range`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
-`:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), and for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`. Sibling combinators follow
+`:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`, and Ruin's `:nav-blocked` and `:nav-blocked()` (see [input](input.md)).
+The pseudo-elements are `::before`, `::after` and `::marker`. Sibling combinators follow
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
@@ -967,15 +945,20 @@ has only the accepted value subset shown by `ruin spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` and `overflow-x`/`-y` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap`; logical properties: `margin-block`/`-inline` and `padding-block`/`-inline` with their `-start`/`-end` sides, `inset-block`/`-inline` and sides, `border-block`/`-inline` with sides and `-width`/`-style`/`-color`, `border-start-start-radius` and the other three corners, `inline-size`, `block-size` and their `min-`/`max-` forms (block and inline sides follow `writing-mode`, inline sides swapped by `direction: rtl`) |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
+| Alignment, flex and grid | `justify-items`, `justify-self`, `place-content`, `place-items`, `place-self` |
+| Lists | `list-style`, `list-style-type`, `list-style-position`, `list-style-image` |
+| Pictures | `object-fit`, `object-position` |
+| Color schemes | `color-scheme`, `accent-color`, `print-color-adjust`, `forced-color-adjust` |
+| Math | `math-style`, `math-shift`, `math-depth` |
 | Multi-column | `columns`, `column-count`, `column-width`, `column-gap` (`normal` is 1em in a multi-column box), `column-fill` (`balance`, `auto`; `balance-all` is `balance`), `column-span` (`none`, `all`), `column-rule` and `column-rule-width`/`-style`/`-color`, `break-before`/`break-after` (`auto`, `avoid`, `avoid-column`, `column`; the page values parse and break nothing), `break-inside` (`auto`, `avoid`, `avoid-column`, `avoid-page`), `page-break-before`/`-after`/`-inside`, `orphans`, `widows` |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Tables | `border-collapse`, `border-spacing` (one or two lengths), `caption-side` (`top`, `bottom`), `empty-cells`, `table-layout` (`auto`, `fixed`); on a table's parts, `visibility: collapse` (rows, columns and groups of them), `vertical-align` and the border style `hidden` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
 | Text | `font` (style, small caps, weight, size, line height and family; resets feature settings, kerning and variants), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`, or a `white-space-collapse` and `text-wrap-mode` pair), `white-space-collapse` (`collapse`, `discard`, `preserve`, `preserve-breaks`, `preserve-spaces`, `break-spaces`), `text-wrap` and its `text-wrap-mode` (`wrap`, `nowrap`) and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`) longhands, `tab-size` (a number or a length), `text-indent` (a length, `each-line`; not `hanging` or a percentage), `word-spacing` (a length), `text-align: justify`, `text-align-last` (not `match-parent`), `text-justify` (`auto`, `none`, `inter-word`, `inter-character`, `distribute`), `hyphens` (`none`, `manual`, `auto` as `manual`), `hyphenate-character` (`auto` or one character), `hyphenate-limit-chars` (read, with no effect), `line-break` (`auto` as `strict`, `loose`, `normal`, `strict`, `anywhere`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `keep-all`, `break-all`, `break-word`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms` only) longhands, `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, `text-emphasis` (`-style`, `-color`, `-position`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `text-box`, `text-box-trim` (`none`, `trim-start`, `trim-end`, `trim-both`) and `text-box-edge` (`auto` and every `text-edge` pair, plus Ruin's `ink`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `unicode-range`, `font-display`); `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
-| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`, `box-shadow`, `border-radius`, `filter` and `text-shadow`, and custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned (see Animation); `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition) |
+| Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-curve` (`:root` only), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
@@ -1066,7 +1049,7 @@ indexing layers, selectors and animation names. Replacing a sheet rebuilds those
 browser CSSOM retaining inactive rules, and no runtime `CSS.supports` API or font-format/technology queries.
 The result describes the supported parser subset; documented layout and rendering differences still apply.
 
-Custom properties and pending substitutions now share structural validation: malformed delimiters, bare
+Custom properties and pending substitutions share structural validation: malformed delimiters, bare
 `--` names, invalid `var()` arguments, and stray declaration-level `!`/`;` are rejected before cascading.
 A valid unresolved `var()` remains a supported declaration and is resolved at computed-value time.
 
@@ -1219,9 +1202,8 @@ ruin_document_set_media_preferences(doc, preferences);
 preferences = ruin_document_media_preferences(doc);
 ```
 
-C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
-changing ABI version 5; the current render contract is ABI 12. Low-level query/index/keyframe lookup APIs accept
-an environment or a viewport tuple using
+C rejects unknown color-scheme constants without partially changing preferences. Low-level query/index/keyframe
+lookup APIs accept an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
 **Input capabilities.** `Document::set_media_input(MediaInput)` and `ruin_document_set_media_input`
@@ -1315,8 +1297,6 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Media queries support the responsive screen subset above. The milestones below distinguish planned features from the implemented subset.
-
 ## Performance rules
 
 - **Reuse an unchanged frame.** Clean stages retain their results. A host can avoid requesting redraws when
@@ -1371,7 +1351,7 @@ Media queries support the responsive screen subset above. The milestones below d
   retained layout can reshape and replace glyphs directly. Fixed box size alone is not sufficient: decorations,
   strokes and other rich-text cases take the general paths. Live numbers are
   where immediate-mode UIs are strongest, so this path has its own benchmark.
-- **Measured in CI.** See Benchmarks.
+- **Measured in CI.** See [Benchmarks](#benchmarks).
 
 ## The GPU scene
 
@@ -1566,10 +1546,9 @@ and an optional destruction callback. CSS selects the effect and supplies inputs
 so their drawing participates in CPU rendering and the backend's effect passes. A backend must implement those
 passes; skipping them is not a supported fallback. Callback concurrency, borrowing and lifetime requirements
 are documented in [the C effect API](../crates/ruin-capi/src/effects.rs).
-Unreal now implements the effect pipeline too: Rust callbacks emit shape records on the owner thread and its
-render graph draws those copied records with the generated shared shader. The sample registers a custom orbit
-effect with typed color, radius and count inputs. [Its README](../examples/unreal/README.md#custom-effects)
-describes registration and native parity coverage; this does not add arbitrary Unreal material callbacks.
+In Unreal, Rust callbacks emit shape records on the owner thread and the render graph draws those copied records
+with the generated shared shader; effects can't call Unreal materials.
+[Its README](../examples/unreal/README.md#custom-effects) describes registration.
 
 Effect primitives use Ruin's analytic antialiasing. Host drawing owns its own AA: the
 [Lumina sample](../examples/lumina/README.md) provides hard-edge and analytic triangle modes, with a 0.5–2 target
@@ -1637,13 +1616,15 @@ a patch that moves transforms marks the clips inside again as it bounds them, a 
 a view whose origin leaves whole pixels (or comes back to them) marks them all again.
 
 **What opaque boxes hide isn't drawn.** A big fill (a big path's inside among them), or a gradient whose stops are
-all opaque, with no transform but a move, transition or fade and only skipped clips or moved rectangles around it,
-covers the whole pixels of its rectangle and its clip with full alpha; with rounded corners, those of its rectangle
-taken in on each side by 1 - 1/√2 of its biggest radius and a pixel, inside its arcs. The core keeps up to 16 of the biggest such occluders (at
-least 128 by 128 device pixels) and leaves out of each pass's draws the instances drawn before them, in the same
+all opaque, with no transition or fade and only skipped clips or moved rectangles around it,
+covers the whole pixels of its rectangle and its clip with full alpha; turned, scaled or slanted, those of the largest
+level box inside it; with rounded corners, those of its rectangle
+taken in on each side by 1 - 1/√2 of its biggest radius and a pixel, inside its arcs. The core keeps up to 1024 of the
+biggest such occluders (at
+least 32 by 32 device pixels) and leaves out of each pass's draws the instances drawn before them, in the same
 pass, that lie wholly under them in what the target shows, one or several together: the canvas color under a
-full-screen sky, rows under an opaque panel. One they cover only in part, saving at least 128 by 128 fragments,
-is drawn once for each of up to four rectangles of what shows of it, scissored to it (`PassItem::Trimmed`): an
+full-screen sky, rows under an opaque panel. One they cover only in part, saving at least 16 by 16 fragments,
+is drawn once for each of up to 16 rectangles of what shows of it, scissored to it (`PassItem::Trimmed`): an
 editor's background between its panels, a panel around the page in it. A scissor leaves out only pixels an opaque
 draw later in the pass writes over whole, so the frame is the same. A backend draws `RenderCore::draw_items`
 instead of the pass's items. The C API's `ruin_core_pass_items_trimmed` gives them as `RUIN_ITEM_TRIMMED`
@@ -1794,8 +1775,9 @@ attributes), and the opacities multiplied into the stops.
 **Paths from their edges.** Both renderers cover a shape exactly, per pixel, from its edges, with nothing
 rasterized ahead (`ruin::paint` `edges`, paths.wgsl; the GPU runs the CPU's math in its order of operations). Its
 curves become quadratic Béziers (a cubic split until each piece is within 0.02 of a device pixel; a fill's split
-where they turn in y), and they go into a program in the stops buffer, binned into tiles 16 device pixels across
-at the scale the shape is drawn (at most 32 a side, halved down to 4 pixels while a tile lists too many). Each
+where they turn in y), and they go into a program in the stops buffer, binned into tiles 8 device pixels across
+at the scale the shape is drawn (at most 96 a side; halved to 4 pixels, at most 192 a side, while a tile lists too
+many). Each
 tile lists the edges within a pixel of it and, for a fill, those beside it that cross some of its rows, with the
 winding number of those that cross all of them counted ahead, along a ray toward whichever side lists fewer. A
 pixel reads its tile's entries: the winding number at its center, counted exactly over lines and curves (a
@@ -1810,11 +1792,12 @@ its nearest centerline. So a drawing stays sharp at any zoom, turn or perspectiv
 instance over the rectangle its program covers, the paint (a color, or the gradient's matrix and stop range)
 where a glyph's would be. A pixel in a tile no edge reaches is inside or not by the tile's winding number alone,
 and one wholly inside a piece of a stroke at least half a pixel wide is covered, whatever the rest are, so
-neither reads further. A big shape in one color, not in perspective (the ground of a map, as big as the screen), is
+neither reads further. A big shape (the ground of a map, as big as the screen) is
 drawn in pieces instead, when its program's tiles are rectangles in its own coordinates and there are at least 16
-of them: runs of tiles of a kind along a row, joined with the same runs on the rows below, at most 32 pieces. The
-tiles its edges reach are an instance reading its program over them; those it covers whole, a plain fill with
-every side joined, which hides what's under it as an opaque fill does; those it doesn't reach, nothing. Pieces
+of them: runs of tiles of a kind along a row, joined with the same runs on the rows below, at most 1024 pieces. The
+tiles its edges reach are an instance reading its program over them; those it covers whole in one color, a plain fill
+with every side joined, which hides what's under it as an opaque fill does; those it doesn't reach, nothing. A stroke's
+pieces are cut to where it may cover anything, and a level or upright line alone in one is a plain fill. Pieces
 meet at the tiles' sides, and a pixel is the piece's its center is in (a path's instance tests its rectangle as a
 joined fill does), so none is drawn twice. It keeps room for a power of two of them, at least 8, each with its
 record, so a camera that glides over it patches the pieces where they were. A shape that changes (a hover that sets `d`, a Lottie morph) writes its program over
@@ -2256,7 +2239,7 @@ reads a variable is worked out for each element with the custom properties the e
 one that comes to nothing usable leaves the animation's own easing. The
 track's `from` and `to` are both the element's own value, drawn while the animation has no effect (in its delay
 without a backwards fill, after its end without a forwards one). The GPU keeps the stops as records after the
-tracks', up to 16 a property (the ones in between go past that), and the shader works out the iteration, the
+tracks' (`MAX_STOPS`, 65,536 a property), and the shader works out the iteration, the
 direction and the segment from the time. An animation is drawn over a transition of the same property; when
 several animations set one property, the last named of those with an effect at the time wins, so one still in its
 delay, or over, leaves the property to those before it unless it fills. The document notes the times that changes
@@ -2313,22 +2296,23 @@ come from each track's start and length, worked out at the update's time, so an 
 iterations reports the last; animations already playing when the log turns on aren't reported as starting, and the
 user agent's own (the caret's blink) aren't reported.
 
-`transition_events` now reports Run, Start, End and Cancel with active elapsed seconds from retained property
+`transition_events` reports Run, Start, End and Cancel with active elapsed seconds from retained property
 tracks and registered effect parameters. Delays, interrupted/reversed tracks, removed targets and hidden
 ancestors are covered. Full stylesheet replacements reconcile against the previous frame just like incremental
 edits. Rust, C and the independent inspector history share this path; it builds no reader snapshots while
 unsubscribed. Border colors and radii report individual longhand names, including when selected by shorthands. DOM bubbling/composite ordering and Web Animations objects remain absent; see
 [transition contracts and browser evidence](transition-events.md).
 
-Limits for now: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
+Limits: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
 color); a `currentColor` border or background doesn't follow a color transition; a background drawn on the
 canvas (the root's or body's) changes at once. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
-**What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
+**What can animate.** `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
 `border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`, `border-radius`, `offset-distance`,
-`offset-rotate` and `clip-path`.
+`offset-rotate`, `clip-path` and `-ruin-curve`; an svg shape's `stroke-dashoffset`, `cx`, `cy`, `r`, `rx`, `ry`, `x` and
+`y`; `-webkit-text-stroke-width` and the `nav-*` properties, which switch halfway; and custom properties.
 Gradient/image interpolation remains planned as described above.
 Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
 `padding-*`, `row-gap`, `column-gap`, `flex-basis`, `flex-grow` and `flex-shrink`, with their shorthands and logical
@@ -2372,7 +2356,7 @@ evaluated entirely by the shader. Other CPU evaluations include:
 Easing curves that overshoot (`cubic-bezier()` or `linear()`) widen that area; it is bounded from the curve's
 control points and extrapolated endpoints.
 
-## Benchmarks
+## The window host
 
 **A surface the system takes back.** Android destroys the window's surface when an app is hidden, before winit's
 `suspended` returns, and gives another when it's shown. The window's thread asks the render thread to let go of it and
@@ -2396,7 +2380,7 @@ frames. Requests are queued before startup and rejected after shutdown; no reque
 the option is absent.
 `run_app` has no file polling timer. Live-reloaded files are checked every 100 ms, without drawing an unchanged
 page. The offscreen benchmark's idle case simulates host suppression and does not measure OS wakeups, power
-or actual window-event-loop CPU consumption. Test those separately on cloud hosts.
+or actual window-event-loop CPU consumption.
 
 **Native software windows.** Every native window has CPU rasterization and native pixel presentation through
 softbuffer; `ruin` feature `window-software` is a window with only that, no wgpu dependency or
@@ -2447,41 +2431,26 @@ host-controlled swap interval. GPU atlas budgets do not configure CPU caches.
 Correctness checks cover queued edits, scroll, reload, resize, DPI scale, unchanged repaint, inspector
 close/reopen and native presentation on owner/render threads. Backend-selection tests inject adapter/device/
 surface errors and verify that explicit software never calls the GPU initializer. The software-only dependency
-graph excludes wgpu. CI is configured to run native tests on Windows and under Xvfb on Linux; the local native check is Windows.
-Remaining completion gates are real hardware/driver failure coverage, platform IME and
-occlusion integration checks, and cloud measurements of pixel generation, conversion/copy, presentation and
-idle wakeups. Passing these correctness checks does not establish a performance result.
+graph excludes wgpu. The nightly runs the native tests on Windows and macOS, and under Xvfb on Linux.
+What real drivers do when they fail, platform IME and occlusion, and what presenting and idle wakeups cost aren't
+tested.
 
-The separate [bench workspace](../bench/) compares Ruin markup and immediate mode with Dear ImGui and egui.
-The completed-frame harness also includes Dear ImGui's maintained wgpu renderer and a separate pinned
-[RmlUi 6.3 runner](../bench/rmlui/README.md), using RmlUi's supplied GL3 backend. It records 2x MSAA, FreeType,
-hidden-backbuffer rendering and absent allocator instrumentation as differences. Linux CI compares llvmpipe
-with the native CPU/wgpu workloads on the same runner; no new timing result is established by adding the harness.
-A pinned [ThorVG 1.1.4 runner](../bench/thorvg/README.md) draws the same scenes, placed by hand, and 100 Lottie
-spinners from the same file through ThorVG's CPU engine, as the comparison for Ruin's CPU renderer.
-[The CI workflow](../.github/workflows/bench.yml) runs scenes on Ubuntu with lavapipe and publishes CPU frame
-measurements, upload/allocation counters, a memory table and a JSON artifact. It does not currently collect GPU
-timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not
-a timing-based CI failure gate. The [scene definitions](../bench/src/scenes.rs) are the current workload list.
+## Benchmarks
 
-The completed-render comparison includes native Ruin CPU rendering and actual
-Ruin/egui/ImGui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
-is settled idle, forced redraw, hover, changing labels, virtualized scrolling and resize, at fixed viewports
-and matched font/scale. See [the benchmark contract](../bench/README.md#completed-rendering-and-the-software-fallback)
-for measurement boundaries, image validation and the unimplemented editing/IME, selection, menus, trees,
-images, charts and startup scenarios. This harness does not yet establish a software performance result or
-equivalence to WPF/wxWidgets. A native CPU-only run must not initialize a GPU device; GPU-driver emulation is a
-separate comparison, not a prerequisite for Ruin's fallback. Presentation cost also needs host-level testing.
+The separate [bench workspace](../bench/README.md) times Ruin markup and immediate mode beside Dear ImGui, egui,
+[RmlUi](../bench/rmlui/README.md) and, for the CPU renderer, [ThorVG](../bench/thorvg/README.md). Its README has the
+scenes, what each measurement covers and what it doesn't.
 
-Cloud runs of coordinated, unpublished text changes can use the [source exporter](../bench/README.md#exporting-unpublished-sources-for-a-cloud-run).
-It records Ruin/Glyphux commits, checks the local dependency overrides, replaces the machine-specific path
-and hashes every exported source file. Keep that provenance with the runner/toolchain/adapter metadata and
-results; neither a source bundle nor a local correctness check establishes a performance result.
-
-Run timing and profiling on CI runners, never a developer machine. Local functional tests, image parity and
-allocation-only `--smoke` checks are allowed. General superiority to another UI library is not established by the
-architecture or a particular sample's draw/upload counters. GPU duration reporting and a statistically grounded
-regression policy remain work to do.
+- [The Bench workflow](../.github/workflows/bench.yml) keeps CPU times, stage times (with the GPU's own where the
+  adapter has timestamps), uploads, allocations and memory for each run, and a history from release to release.
+- A release's checks time its scenes and the last release's by turns on one machine, and fail when one is slower by a
+  tenth in every round (`scripts/careful/speed.py`). They compare work, memory and sizes too (`costs.py`).
+- Run timing and profiling on CI runners, never a developer machine. Local functional tests, image parity and
+  allocation-only `--smoke` checks are allowed. GitHub's runners have no graphics card, so their GPU times are a software
+  adapter's.
+- A native CPU-only run must not initialize a GPU device. Presentation cost isn't measured.
+- General superiority to another UI library is not established by the architecture or a particular sample's draw/upload
+  counters.
 
 ## Live update
 
@@ -2501,17 +2470,10 @@ widget contexts and animation clocks are not preserved by this operation. Hosts 
 
 `<script type="...">` blocks run in whatever language the host registers a runtime for (`ruin::script`, feature
 `script`); Ruin runs no language by itself, so it favors none: `examples/rhai` is a sample runtime. The window host
-runs a page's scripts each frame and reloads them live (`Options::scripts`), and C hosts register runtimes through
-`ruin_scripts_register`. A block's state survives reloads in memory only; Ruin never writes it to disk, and a game
-keeps it across restarts with `Scripts::save_all` and `restore_all`. Contexts (`context="name"` on an element)
-run the scripts inside under a policy the host defines in Rust or C: which elements they reach, which languages,
-API groups and host functions they get, and an operation budget. Shipping builds load blocks from a baked pack
-(`ruin bake`) instead of source. Other behavior comes from Rust callbacks and document mutations, `ruin::bind`,
-immediate mode, retained widgets, or an engine using the C API.
-
-Agent tooling currently consists of the CLI and the playground's local HTTP API. A general socket/MCP mutation
-protocol is not implemented. Adding one or an embedded language, with its state/lifetime contract, remains
-a separate design decision.
+runs a page's scripts each frame and reloads them live (`Options::scripts`). The C API has no script runtimes.
+A block's state survives reloads in memory only; Ruin never writes it to disk, and a game
+keeps it across restarts with `Scripts::save_all` and `restore_all`. Other behavior comes from Rust callbacks and
+document mutations, `ruin::bind`, immediate mode, retained widgets, or an engine using the C API.
 
 ## C API and front ends
 
@@ -2661,8 +2623,8 @@ are enums, not strings: each has a name, what it means and what avoids it, and n
 A `FrameCapture` holds one frame by value: the baked display list (glyph outlines recorded, images by pixels) with
 the element each command draws for as text, the frame history, and the render core's draws in backend order with
 their pass, quad, fragments, clip chain and which clips trim them. It points into nothing live; element ids are
-kept as bits, to find an element again if it still exists. It saves to a versioned binary of its own (`RUINCAP`,
-version 1, no new dependencies), and a version it doesn't read is an error that says so.
+kept as bits, to find an element again if it still exists. It saves to a versioned binary of its own (`RUIN-CAP`,
+`CAPTURE_VERSION`), and a version it doesn't read is an error that says so.
 
 Playback draws the capture's list on the CPU renderer with only the commands drawn by draw N kept (layers whose
 composite is later left out), so the GPU's order is what's replayed; it reproduces the live frame pixel for pixel.
@@ -2709,6 +2671,10 @@ and the C API don't expose the tree yet.
 - `ruin capture page.html`: what a frame cost and why (stage times, paint path and fallback reasons, findings
   as what to change, costliest draws), from a page or a saved `.ruincap`; `--pixel X Y` and `--draw N` explain
   a pixel or a draw.
+- `ruin record page.html`: the page played over time as a script of pointer and key steps says, as an animated WebP or
+  numbered PNGs.
+- `ruin inspect ADDRESS`: the inspector on a page another program or device draws (see
+  [Remote inspection](#remote-inspection)), and `ruin capture --from ADDRESS` a frame of it.
 - `ruin dump page.html`: the node tree with computed styles and laid-out boxes, for checking layout without pixels.
 - `ruin spec`: the supported subset as JSON, so an agent can look up a property before using it.
 - `ruin playground`: a local page with an editor beside Ruin's drawing, for trying the subset by hand (its completions and hovers come from `ruin spec`, so it offers only what Ruin
@@ -2721,53 +2687,51 @@ and the C API don't expose the tree yet.
 
 ## Milestones
 
-These are implementation states, not promised releases or a fixed delivery order. The original M/G labels remain
-here because diagnostics and earlier plans refer to them. The old typed-core table reused M1–M6 for unrelated
-work; those entries now use descriptive names. Completing a row's base feature does not close the differences
-in [Status](#status).
+This section has what the milestone numbers in diagnostics mean, and what's open. What works is described above, and
+how it differs from browsers in [Status](#status). The order isn't a schedule.
 
-### Original milestone scope
+`ruin check` says that a missing feature is planned for a milestone:
 
-| ID | State | Implemented and remaining scope |
-|---|---|---|
-| M0 | Implemented | Headless parse/style/layout/paint, CPU renderer and `render`, `check`, `dump`, `spec` tools. |
-| M1 | Base implemented | Retained wgpu scene, incremental paths, window host, live reload and benchmark workspace. Some missing `background-*` properties still report this historical label; it is not a claim of complete paint support. |
-| M2 | Partial | Input, hit testing, multi-user focus/navigation and readable event logs work. Embedded scripting and a general remote mutation protocol are not implemented. |
-| M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation/transition notifications, text entry and IME work. Compute culling, DOM event dispatch and Web Animations objects are not implemented. Remaining animation syntax may still report M3. |
-| M4 | Partial | C API, native window host, browser renderer and engine samples exist. Production mobile/console hosts and complete engine adapters remain; sharing an engine's GPU requires its backend integration. |
-| M5 | Superseded proposal | The original Speedline `<scene>` integration is no longer the target. Follow [Unified content and rendering direction](#unified-content-and-rendering-direction) and its delivery gates; useful animated/vector content belongs in the shared core. The element is still recognized but not executed. |
-| M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters, backdrop filters and 3D transforms, `preserve-3d` scenes included, work within the limits below. An optional vello path was proposed, but is not implemented or a current dependency. |
+- **M1**, painting: a `background-*` property that Ruin doesn't have.
+- **M3**, animation: an `animation-*` or `transform-*` property that Ruin doesn't have.
+- **M5**, the `scene` element: it stays in the tree and draws nothing. It was to show Speedline's scenes; animated
+  content belongs in the shared core instead
+  ([Unified content and rendering direction](#unified-content-and-rendering-direction)).
 
-### Unified content, HDR and emission roadmap
+M0, M2, M4 and M6, and the game UI milestones G1 to G25 but for what's in the table, are done. G3, which other pages
+name, is the render core that knows no GPU API, with its shaders in WGSL and HLSL.
 
-The [delivery sequence](#delivery-and-evidence) defines the new cross-cutting work: mixed native content,
-optional HDR composition, an emissive light buffer and bloom, with disabled-path performance gates. Existing
-Lottie/vector/host drawing is a starting point, not completion of that plan. HDR and emission remain planned.
-This work joins G21's engine integration and the front-end work below; Speedline adoption is not a prerequisite.
+| Open work | What's left |
+|---|---|
+| Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
+| Bindings (G7) | A `data-for` inside another ([binding.md](binding.md)). |
+| Generated content (G13) | Images in `content`, and animation of `content`, `quotes` and the counter properties. Counter styles lack `pad`, `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
+| Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
+| Selectors (G17) | Column combinators. |
+| Animation (G18) | Gradient and image interpolation ([planned](#animation)). Animating a box from its old place to its new one (FLIP) is a proposal. |
+| Focus routes (G20) | Routes from one document to another. |
+| Engines (G21) | A reference Direct3D 12 backend. |
+| Touch controls (G22) | [What's left](touch-controls.md#where-it-stands): more phones and tablets, and Unity's and Unreal's gamepads. |
+| HDR (G23) | All of it: floating-point color, HDR output, and bloom where the display has none ([Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom), [the order](#delivery-and-evidence)). |
+| Remote inspection (G25) | Trying it on phones, consoles and serial ports ([Remote inspection](#remote-inspection)). |
+| Inspector | What an inherited animation moves, and which handlers an event reached. |
+| Accessibility | Live-region announcements, `aria-owns`, and the tree on the web and in C ([Accessibility](#accessibility)). |
+| Bindless | [Bindless Advantage](#bindless-advantage). |
 
 ### One core, equal front ends
 
-The document already has public `create_element`/`create_text`, edit/template APIs and non-consuming event reads.
-Markup is not the only way to construct it. Core nodes still use tag names, and components still describe markup
-and child-index paths; the typed-front-end work is incomplete.
+Markup, immediate mode, retained widgets and the C API build the same document. Core nodes have tag names, and
+components are markup with child-index paths to their parts. What's planned to make the front ends typed:
 
-| Work | Current state / remaining work |
+| Work | What's left |
 |---|---|
-| Direct node creation (S1) | Implemented in Rust and exposed through C tree APIs. |
-| Paint offsets (S2) | `set_offset`, `set_translate` and `Translate` are implemented. These do not constitute a general typed CSS transform setter. |
-| Class handles (S3) | Implemented: document-scoped `ClassId`, registration/query/mutation in Rust and `RuinClass` in C. Invalid names, foreign handles and removed/non-element targets are rejected. |
-| Transparent composition (S4) | Implemented; drawing can preserve the engine frame, with an optional backdrop. |
-| Shared events (E1) | Implemented: readers use their own cursors instead of draining each other's events. |
-| Restyle-root set (P1) | Implemented. |
-| Element kinds | Planned typed primitive kinds rather than repeated tag-name classification. |
-| Style handles | Planned public typed inline declaration blocks. Internal computed-style interning is not this API. |
-| Typed geometry/effect updates | `set_effect_input` and its C equivalent are implemented. General typed plot-point updates remain. |
-| Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `ruin::components`. |
-| C front ends | Markup/tree editing and immediate-mode building are implemented. Full Rust API/widget parity is not claimed. |
-| Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. Compiled rule construction remains planned. |
-| Separate markup front end (L1) | Planned `ruin-markup` split, optional markup feature and front-end authoring guide. |
-| Host-content primitive (L2) | Host canvases and engine-backed images work. A general typed host-content kind with intrinsic sizing and local-coordinate input remains. |
-| General root model (L3) | Widgets can mount under an existing element, but default component construction still assumes/creates a body. Removing that assumption is separate work. |
+| Element kinds | Typed primitive kinds rather than repeated tag-name classification. |
+| Style handles | Public typed inline declaration blocks. Internal computed-style interning is not this API. |
+| Typed geometry updates | Plot points, as `set_effect_input` has effects' inputs. |
+| Typed components | Named-part specifications in place of the child-index paths of `Component::parts`. |
+| Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. |
+| Separate markup front end | A `ruin-markup` split, an optional markup feature and a guide to writing a front end. |
+| Host-content primitive | A typed host-content kind with intrinsic sizing and local-coordinate input, beside canvases and engine textures. |
 
 Class handles are document-scoped and reject foreign use; register them again for a replacement page after
 live reload. See [registered classes](classes.md). Planned style handles must follow the same lifetime rules.
@@ -2775,139 +2739,24 @@ Preserve `Document: Send`, exclusive ownership,
 owner-thread restrictions for `Rc` front ends, and renderer handoff through resolved records/deltas. Every new
 incremental path must match a fresh frame.
 
-### Game UI milestones
+## Generated text and translation
 
-| ID | State | Current scope and remaining gap |
-|---|---|---|
-| G1 | Implemented with differences | Absolute/fixed positioning and z-index contexts; stacking/outline differences remain below. |
-| G2 | Implemented base C surface | Tree edits, templates, events, fonts, IME, field state and cursor; later additions include focus domains, immediate mode, effects and inspector. |
-| G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
-| G4 | Implemented with limits | Filters and backdrop filters, including retained transitions/keyframes. Filter color clamping and backdrop-root differences remain below. |
-| G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
-| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. Native validation/input types and touch range-selection gestures remain. |
-| G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript, that calls functions and handlers of the app's ([binding.md](binding.md)). |
-| G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
-| G9 | Implemented subset | Word breaking/wrapping, including textarea long words. |
-| G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
-| G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are integrated on main, with the dependency gate below. Image content and counter/content/quotes animation remain. |
-| G14 | Implemented subset | Text around floats, those in the text and in inline elements too; logical float sides remain. |
-| G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
-| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
-| G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
-| G19 | Done | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `transform-style: preserve-3d` shares one 3D space: planes sorted back to front by a BSP tree, cut where they cross, each drawn directly through its projection, hit in the same order. No equal-cost-to-2D guarantee: a change inside a scene sorts and draws that scene again (a patch, the rest of the page untouched). |
-| G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
-| G22 | Prototype | Touch game controls: `touch-control` makes any element a stick, a button, a d-pad, or an area to look around or gesture in, for phone and tablet games. The page places, sizes and themes them, a game reads them as a gamepad, and players can move and resize them. [Touch game controls](touch-controls.md) has the design, and [what's left](touch-controls.md#where-it-stands): trying them on phones, and the engine integrations. |
-| G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
-| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are drawn through its camera with depth on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), built by code or read from a file of markup, from Rust and C. |
-| G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements, details, events and trying changes. Left: trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
+[Lists](lists.md), [counters](counters.md), [predefined counter styles](predefined-counters.md) and
+[quotation marks](quotes.md) say what's supported and where it differs from browsers. One sparse program works out
+counters and quotation depth for list items, markers and generated boxes: it tracks the elements that take part and their
+ancestors, caches their strings across unrelated updates, and rebuilds the order after a structural change. A reversed
+counter with no start takes one pass to find it and one to count, rather than a scan of each subtree.
 
-Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
-existing correctness gaps. The inspector is implemented in the Rust host, the C API, and the Bevy, Godot, Lumina, macroquad, Unity and Unreal samples;
-remaining work includes motion dependency paths, inherited motion consumers, handler/dispatch tracing,
-Rust widget call sites and richer diagnostic navigation.
-Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
+The app owns translation: Ruin asks it for a message by key with typed arguments and shows the text as it is, so a
+formatter such as Fluent isn't a dependency ([localization](localization.md), [values in markup](binding.md)).
 
-Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, live-region announcements and
-`aria-owns` in the accessibility tree, screen readers on the web renderer and in the C API, and mobile/console
-hosts. The [perf branch audit](perf-branch-audit.md) records which
-experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
-
-### Native list work under validation
-
-Main includes native list-item counters and marker boxes, including inside/outside
-placement, HTML numbering hints, the list-style shorthand and URL/gradient image markers. Captured text-marker geometry, including mixed-font inside markers,
-now passes using per-run line heights and containing-block struts. External builds remain gated on publishing/selecting the Glyphux dependency; local validation uses its
-unpublished changes. Preserved whitespace handling is integrated on main. Mixed-size text and inline objects beside floats now match seven
-captured browser cases, using complete candidate-line metrics and shared float exclusions for placement. Nested
-generated list-item markers now share counter/quote traversal, images, hit testing and Rust/C animation events.
-Chrome 158 differs on generated list-item counter values; the captured oracle records that separately from matching geometry. Supported text paint transitions/keyframes now apply to markers,
-with marker event targets, important priority and explicit inheritance boundaries. Image markers use the draft's 1em default and U+0020 separator, which differ from Chrome 158. Tall outside images do not enlarge the
-principal line; the draft leaves that interaction undefined. See
-[the list implementation status](lists.md). These additions remain local until the dependency gate is resolved;
-the status below describes the checkout rather than claiming they are published.
-
-The local checkout also supports anonymous string `symbols()` counter styles in list-style-type, list-style,
-`counter()` and `counters()`. All five standard systems share one immutable alphabet and formatter, with
-correct decimal fallback and marker suffixes. Representations are bounded to 256 Unicode code points,
-including a negative sign, as allowed by Counter Styles Level 3; browsers may use a different limit.
-Chrome capture covers 200 generated strings including signed limits, Unicode, escapes and empty symbols.
-Named `@counter-style` rules now implement the five symbol systems plus additive and extends, with ranges,
-fallback, negative signs, prefix and suffix. Origin/layer/source order selects whole definitions; media and
-stylesheet changes refresh the shared registry and live generated text. Extends resolution and fallback walks
-are iterative, including cyclic references; ranges normalize for binary lookup. A 4096-definition chain is
-covered by tests. Of 590 captured strings, 586 match Chrome; four extreme empty-symbol cases differ because
-Chrome falls back based on repetition count while Ruin emits the bounded empty result in constant work.
-The 55 predefined names from the published Counter Styles Level 3 specification now use that same registry,
-including Armenian, Georgian, Hebrew, CJK and Ethiopic numbering. Standard definitions and handles are shared
-across ordinary pages; author definitions replace entries and refresh dependent aliases and fallbacks.
-Directional disclosure markers follow horizontal LTR/RTL, including through `extends` and live changes.
-The new browser capture checks 5,066 strings: 4,744 match Chrome exactly, while 322 record broader browser
-ranges, square glyph choice and RTL disclosure string differences. A separate five-case capture documents
-Chrome's pinned built-in aliases/fallbacks versus Ruin's live standard definition graph. No font geometry is
-inferred from these strings. [Predefined counter styles](predefined-counters.md) lists ranges and evidence.
-Padding can use the shared grapheme segmentation (`ruin_css::grapheme`) but isn't built; speech descriptors, image symbols, newer draft names and the
-broader ready-made style collection remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
-
-### Counters
-
-`counter-reset`, `counter-increment` and `counter-set` operate on elements and generated boxes, in that order.
-`counter()` reads the innermost instance; `counters()` joins nested instances. Names are case-sensitive.
-Counter inheritance follows the published Lists Level 3 parent-first definition and captured Chrome behavior;
-values propagate from descendant operations, while ancestor instances take precedence over same-name sibling
-resets. Style containment creates local instances for descendant increments/sets while allowing outer reads.
-
-The shared generated-content program tracks counter/quote participants and their ancestors. It caches strings
-across unrelated updates and rebuilds order after structural changes. Reversed resets without an explicit
-start use one discovery pass and one evaluation pass, rather than rescanning every counter subtree.
-Integer tokens retain exact signed 32-bit values and clamp overflow; mathematical integer values round as CSS
-requires. No runtime dependency is added. Live edits and worker cascades match fresh frames, and the C API
-uses the same path. See [counters](counters.md) for supported styles, syntax and the remaining limits.
-
-### Quotation marks
-
-`<q>` has user-agent `open-quote`/`close-quote` pseudo-content. The inherited `quotes` property supports
-explicit pairs, `none` and language-aware `auto`. All four quote-depth tokens work in document order, including
-hidden subtrees, excess closes and style containment. These depth cases and German/Japanese/English marks
-match captured Chrome 158.0.8127.108 generated text; containment excludes the scoping pseudo-element's own tokens. A sparse program tracks quoting owners and ancestors;
-unrelated paint changes reuse cached strings. Structural changes rebuild order. Language, attributes, styles
-and reparenting are checked against fresh frames; serial and worker cascades agree.
-See [quotation marks](quotes.md) for language defaults, data provenance, examples and remaining limits.
-
-### Localization
-
-Typed translation requests are implemented in Rust bindings and the C API. `Model::translate` receives a key,
-optional message attribute and unique named boolean/number/string arguments. `Some(text)` is displayed unchanged,
-including empty strings and Unicode isolation marks; `None` displays `key` or `key.attribute`. The old positional
-brace formatter has been removed. Markup uses `t(key, count: expr)`, `t_attr(key, attribute, count: expr)` or
-key-only `data-t`. Arguments, dynamic keys/attributes and locale changes reactively refresh text and attributes.
-`Model::locale_changed()` invalidates translation dependents at the next flush; normal document invalidation
-handles layout. C hosts have the same scalar model and a synchronous output-writer callback; the document itself
-remains independent of the page-thread binding model. Values, records, lists, functions and handlers
-are the same from Rust, C and scripts: see [Values in markup](binding.md).
-
-The app owns translation resources, locale negotiation, fallback between bundles and formatting-error reporting.
-Fluent can supply the formatter without becoming a Ruin dependency. Its output is not parsed as markup or
-passed through another placeholder formatter. Direct document text/attribute setters remain available for apps
-that format elsewhere. See [localization](localization.md) for Rust/Fluent wiring and the executable C example.
-Tests cover numeric plural selection in a host formatter, typed arguments, attributes, missing/empty results,
-literal braces, locale switching, long text, isolation marks and incremental/fresh-frame equality. An end-to-end
-Fluent resource test and resource-reload adapter remain optional integration work; the tests do not certify
-Fluent's own formatting behavior.
-
-Glyphux already supplies Unicode bidi analysis and visual reordering, including isolation characters in text.
-Ruin passes the containing block's CSS `direction` (including inherited `dir="ltr|rtl"`) as the paragraph base.
-Physical text alignment is resolved separately, and direction participates in shaping cache identity and worker
-inputs. This follows [CSS Writing Modes paragraph direction](https://www.w3.org/TR/css-writing-modes-3/#direction).
-CSS `unicode-bidi`, `dir="auto"`, bidi-aware ellipsis/editing, and
-locale-aware casing remain separate gaps. Translation lookup alone does not close these rendering and
-input requirements.
+Glyphux does the Unicode bidi analysis and reordering. The containing block's `direction` is the paragraph's base, as
+[CSS Writing Modes](https://www.w3.org/TR/css-writing-modes-3/#direction) says, and is part of what the shaping cache
+keys by.
 
 ## Status
 
-The pipeline, front ends and features marked implemented above exist in the local tree. How many of the
+How many of the
 web standards' own tests Ruin passes is in the [README](../README.md#web-standards), and
 [the guide](guide.md#conformance) says how they run.
 Filtered-position syntax follows Selectors 4: `of` is ASCII-insensitive and its selector list excludes
@@ -2999,7 +2848,7 @@ differences, not a claim of complete browser compatibility. The
   answers shows what the eighth layout made. `em` and `rem` in conditions use the initial font size rather than
   the container's. Container units are read from the same last layout: an element's style carries the size they're of,
   and once any sheet or `style` attribute uses them, a container that resizes styles everything in it again, used
-  or not. Every box is horizontal, so `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`.
+  or not. `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`, in vertical writing too.
 - **`:has()`:** an argument is matched by walking what it can find, with no cache shared between anchors: a
   `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
   matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written
@@ -3108,11 +2957,7 @@ differences, not a claim of complete browser compatibility. The
   with glyph placement quantized more finely; SVG/Lottie drawing has separate placement behavior.
 - **Whitespace and direction:** `pre-line` collapses spaces/tabs and preserves newlines, across inline runs.
   HTML source CR/CRLF normalizes to LF before entity decoding; a CR from `&#13;` or a text edit acts as a space.
-  Preserved trailing spaces survive inline collection, including whitespace-only `pre` runs. Changing
-  `white-space` rebuilds leaf topology when formerly collapsed text becomes visible. `pre` now includes
-  preserved trailing spaces in line widths. `break-spaces` preserves their widths and adds breaks after each
-  space or other space separator; min-content sizing uses those same opportunities, including for RTL text.
-  Glyphux's per-span policy is carried through text caches and worker layout. A preserved tab is a space of
+  A preserved tab is a space of
   its own, set to reach the next `tab-size` stop from its line's start once lines are broken: lines break as
   though each tab were a full stop wide, so a line with tabs may break a little early, and a tab whose stop
   is under half a `ch` away goes on to the one after. The stops are the tab's own element's, not its block's.
@@ -3122,8 +2967,7 @@ differences, not a claim of complete browser compatibility. The
   end of a block's text adds no line, but in a text field. An ideographic space at the end of a line that doesn't
   wrap hangs, where CSS keeps it, and one at a wrap in `pre-wrap` can start the next line. The space a line ends with
   inside an inline element's border or padding isn't taken out. Full bidi whitespace trimming also needs work.
-  CSS direction sets the paragraph base and box/start-end alignment; Glyphux supplies Unicode bidi reordering.
-  `unicode-bidi`, `dir="auto"`, direction-aware ellipsis/editing and vertical writing remain incomplete.
+  `unicode-bidi` and `dir="auto"` aren't supported, nor direction-aware ellipsis and editing.
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Where lines break:** by Unicode 18's rules, which `line-break: strict` and `auto` are; `normal` and `loose` ease
   them as CSS Text says, more in text whose nearest `lang` is Chinese or Japanese (`ja`, `zh` or `yue`). A small kana
@@ -3143,7 +2987,7 @@ differences, not a claim of complete browser compatibility. The
   their word separators (`inter-character`: their characters; `auto`: their spaces, and between CJK
   characters); a line with none is set at its start.
 - **Tables:** laid out as CSS Tables 3 says, and as browsers do where it leaves things open; see
-  [Tables](tables.md) for how. Borders that cells share are drawn over what's in the cells, not under it, and a
+  [Tables](tables.md) for how, and [how they're built](tables-plan.md). Borders that cells share are drawn over what's in the cells, not under it, and a
   transition of one's color jumps to its end. A table with no element of its own (cells put straight in a block) never
   shares borders. A caption is clipped with its table's `overflow`, and corners aren't rounded on a table whose borders
   collapse. A table in a multi-column box is moved whole into a column, like a grid, and not broken between its rows.
@@ -3196,8 +3040,13 @@ differences, not a claim of complete browser compatibility. The
   Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
 - **Text strokes:** fill then centered stroke (stroke first with `paint-order: stroke`), with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
-- **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Scoped counters work. List markers and custom/predefined counter styles are implemented locally, subject to the dependency gate above. Generated image content, draft `quotes:match-parent` and counter/content/quotes animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
-
+- **Generated content:** images in `content`, draft `quotes: match-parent` and counter/content/quotes animation are
+  missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see
+  [quotation marks](quotes.md).
+- **Lists and counters:** a gradient marker is 1em square and an image marker's gap is a space, as the draft says, where
+  Chrome's are smaller and fixed. A tall image marker outside its item doesn't make the first line taller. Generated list
+  items count in the draft's tree order, unlike Chrome. A counter's text is at most 256 code points, past which it's
+  decimal. See [lists](lists.md) and [counters](counters.md).
 - **Checkboxes and radio buttons:** a page's background and border show on them, which browsers leave out while
   `appearance` is `auto`; `padding` does nothing on either, as in browsers. `appearance: none`, which would let a page
   pad them and take their mark away, is a warning. `ruin check` warns when the page's own colors hide the mark.
@@ -3308,8 +3157,7 @@ differences, not a claim of complete browser compatibility. The
 - **`transform-box`:** an svg shape's `stroke-box` is its bounding box grown by half its stroke width on each
   side, without the miter or cap reach browsers add.
 - **3D transforms:** `transform-style: preserve-3d` keeps a box's children in one 3D space with it, sorted back
-  to front and cut where they cross; the cuts aren't antialiased (pixels wholly in or out by their centers),
-  while planes' own edges are. `overflow: clip` flattens a scene as other clipping overflow does, and
+  to front and cut where they cross, the crossing antialiased (see The GPU scene). `overflow: clip` flattens a scene as other clipping overflow does, and
   `preserve-3d` alone doesn't make a box hold positioned descendants (its transform does). A change inside a scene, or to a plane's transform
   (an animation turning a cube), sorts and draws that scene again in a patch, the rest of the list untouched, so a
   scene changing every frame costs its own sort and draw a frame; a scene drawn inside a projected box that layers (see below) is drawn in that layer. A box seen in perspective draws directly through a projective transform record (see The GPU scene).
@@ -3333,12 +3181,8 @@ differences, not a claim of complete browser compatibility. The
   Repeating linear gradients without spaced tiles integrate a projected one-pixel box in premultiplied color;
   cardinal directions are exact, and rotated/skewed footprints use the inverse transform. The projected box
   approximates the full two-dimensional pixel footprint on diagonals. Whole repeats plus at most two partial
-  intervals bound work by stop count; pixels contained in one ramp use its midpoint color. This adds no
-  records, allocations or passes, and other paint kinds retain their existing evaluator. Radial/conic gradients,
-  non-repeating hard stops and the separate spaced-tile sampler retain point-sampled color boundaries.
-  The [static backdrop reproduction](fixtures/backdrop-hard-stop.html) now passes CPU/GPU comparison at
-  1x, 1.5x and 2x; it previously differed along one column at 1.5x. This fixes sampling before backdrop blur,
-  independently of filter interpolation. Rendering cost still needs cloud measurements.
+  intervals bound work by stop count; pixels contained in one ramp use its midpoint color. Radial/conic gradients,
+  non-repeating hard stops and the separate spaced-tile sampler have point-sampled color boundaries.
 - **Background layers:** `background-clip: text` shows a layer through a mask of the element's glyphs, drawn
   again from its texts' runs: the glyphs of boxes in it that scroll or are transformed, vertical text's, and text
   decorations, shadows and strokes aren't in the mask, and glyphs an ellipsis cuts still are. A layer that blends
@@ -3357,9 +3201,6 @@ differences, not a claim of complete browser compatibility. The
   Spaced border-image tiles use area coverage for gaps; fractional-edge filtering differs from Chrome's
   image sampling, although whole-tile placement follows the same rules. Procedural border sources retain
   fractional slice coordinates; Chrome's rasterized gradient slices can round them, changing repeat periods.
-  Gradient `border-image-width:auto` uses the corresponding computed border width because gradients have no
-  natural dimensions, following [CSS Backgrounds 3](https://www.w3.org/TR/css-backgrounds-3/#border-image-width).
-  The checked Chrome build instead uses the resolved slice size; explicit widths avoid this difference.
   Spaced gradients weight the painted intervals inside the projected pixel footprint, using at most three
   centroid samples per axis independent of repeat count. This is exact for affine color ramps, but approximates
   nonlinear gradients and footprints crossing color stops; it is not full gradient supersampling.
@@ -3415,9 +3256,8 @@ differences, not a claim of complete browser compatibility. The
 ### Host and tooling boundaries
 
 - **Native software presentation:** in every native window (alone through `window-software`), including the inspector,
-  retained viewport drawing, startup GPU fallback and drawing while a lost GPU is away. Broader platform
-  integration validation remains open; [the completion gates](#benchmarks) distinguish these from offscreen
-  and native presentation correctness. No native presentation performance result is claimed.
+  retained viewport drawing, startup GPU fallback and drawing while a lost GPU is away. What isn't tested is under
+  [The window host](#the-window-host).
 - **Linux with no window system:** the feature `linux-console-kms` puts the page straight on the screen, through the
   kernel's display interface (KMS) into two memory buffers shown in turn, with libinput, xkbcommon and libseat for the
   keyboard, mouse, touch and console. The page is the window's own, on the same thread with the same input; only what's
@@ -3446,7 +3286,7 @@ differences, not a claim of complete browser compatibility. The
   window's device with textures bound to `Image::external` images. `ruin::window::pads` reads gamepads with gilrs on a
   thread of its own, which sleeps until one says something (on Windows gilrs itself looks at each pad 125 times a
   second), and gives them to the page as input; nothing reads them on Android, iOS, musl or FreeBSD, where gilrs
-  doesn't. Several OS windows, an accessibility tree and a public winit adapter for hosts with event loops of their own
+  doesn't. Several OS windows and a public winit adapter for hosts with event loops of their own
   remain open. When the window loses its GPU, `AppFrame::gpu` gives the new device, for the app to make its textures
   on. Locking the cursor confines it where the system can't lock it (Windows, X11).
 - **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
@@ -3461,13 +3301,10 @@ differences, not a claim of complete browser compatibility. The
   consumers, exact transformed picking outlines and [more of a page on another device](#remote-inspection)
   remain missing.
 - **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and
-  clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
-  empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` invokes an immutable native
-  render-thread snapshot that adds RDG passes; parity tests cover composition and provider lifetime. Missing
+  clock-driven geometry. Canvas `PassItem::Host` invokes an immutable native
+  render-thread snapshot that adds RDG passes. Missing
   providers warn. Direct Slate presentation loads the existing SDR surface through its RDG custom-draw callback;
-  transformed/stencil-clipped Slate widgets and HDR windows fall back to texture presentation. Engine texture
-  registration remains separate work. Native tests cover offset/clipped RGBA8/BGRA8 surfaces and preserved host
-  pixels; HDR output is not a tested native Ruin pipeline.
+  transformed/stencil-clipped Slate widgets and HDR windows fall back to texture presentation. HDR output is untested.
 - **Touch adjustment** follows what browsers do for taps, which no standard specifies: a touch on nothing that
   takes taps presses the nearest tap target its contact covers. It's decided when the touch goes down, so the
   press, `:active` and drag events go to the adjusted target too, where a browser adjusts only the tap and
@@ -3476,7 +3313,4 @@ differences, not a claim of complete browser compatibility. The
   script click handlers, which Ruin doesn't have. The C pointer event has no contact size, so C hosts get the
   default reach.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
-  need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
-  fallbacks in the property parser also need refinement into feature-specific statuses.
-- **Published reports** depend on the Pages workflow. Local inventory/report improvements do not update the live
-  site until published. Layout fixture pass percentages measure those fixtures, not completeness of CSS.
+  need semantic audits. A clean diagnostic result is not proof of browser equivalence.

@@ -1,9 +1,9 @@
 //! A window for a Ruin page, drawn on the GPU or CPU and reloaded live.
 //!
-//! Feature `gpu` (on by default) enables wgpu; Ruin's CPU renderer, presenting through softbuffer, is always in.
+//! Feature `window` has the GPU renderer, on wgpu, and Ruin's CPU renderer, which presents through softbuffer.
 //! [`Options::renderer`] selects either one explicitly or tries the GPU and falls back to the CPU when
-//! initialization fails or the only adapter is a CPU standing in for a GPU. Without `gpu`, automatic selection
-//! goes straight to the CPU with no GPU dependency.
+//! initialization fails or the only adapter is a CPU standing in for a GPU. Feature `window-software` has only the CPU
+//! renderer, with no GPU dependency.
 //!
 //! [`run`] opens a page in a window. When the page or a style sheet it links to changes on disk, it's read
 //! again and the window shows the new version; if the new version has errors, they're printed and the

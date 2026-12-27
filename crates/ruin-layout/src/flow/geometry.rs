@@ -68,7 +68,7 @@ impl AbstractAxis {
     }
 
     /// Convert an `AbstractAxis` into an `AbsoluteAxis` naively assuming that the Inline axis is Horizontal
-    /// This is currently always true, but will change if Taffy ever implements the `writing_mode` property
+    /// This is always true: a box in a vertical writing mode is laid out transposed (see [`LayoutInput::transpose`](crate::flow::LayoutInput::transpose))
     #[inline]
     pub const fn as_abs_naive(&self) -> AbsoluteAxis {
         match self {

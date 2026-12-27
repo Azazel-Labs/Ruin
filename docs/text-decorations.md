@@ -11,9 +11,7 @@ when that child originates a decoration. A propagated ancestor decoration instea
 used thickness. Descendants cannot resize it by setting their own thickness without originating a new line.
 
 `from-font` uses the originating element's first available font, weight, style and size, even when its first
-text is in a differently styled descendant. `auto` retains Ruin's existing first-decorated-run metric choice.
-Decorated descendants share immutable records; undecorated styles allocate none. Painting uses the existing
-fill, gradient and path commands on CPU and GPU, with no new shader or renderer binding.
+text is in a differently styled descendant. `auto` takes the font of the first decorated run.
 
 The [current Text Decoration draft](https://drafts.csswg.org/css-text-decor-4/#text-decoration-thickness-property)
 also admits `thin`, `medium` and `thick`; Ruin uses 1px, 3px and 5px, as for border widths. The captured Chrome
@@ -22,11 +20,11 @@ cases agree with Chrome. See [the runnable probe](fixtures/decoration-thickness-
 [captured computed values](fixtures/decoration-thickness-oracle.txt). These values do not establish pixel parity
 with a browser's typography.
 
-Existing decoration limits remain: geometry rounds thickness and positions to CSS pixels before device scaling,
+Limits: geometry rounds thickness and positions to CSS pixels before device scaling,
 with a minimum of one CSS pixel, including zero or negative thickness. Position still follows the first decorated
 run's font; line-through uses an ascent estimate. Same-kind nested lines retain the innermost decoration rather
 than stacking. SVG decoration, thickness animation and decoration shadows are not implemented. Unsupported
-animation is diagnosed. Double/dotted/dashed/wavy styles use the selected thickness for their existing geometry.
+animation is diagnosed. Double, dotted, dashed and wavy lines are drawn with the selected thickness.
 
 # Underline placement and skip-ink
 

@@ -85,10 +85,10 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
 - 🔗 **Markup that calls your code.** `{{money(gold)}}` shows what your function answers, and
-  `data-on-activated="buy(item.id)"` calls your handler, in Rust, C, C#, Lua, Godot or a script
+  `data-on-activated="buy(item.id)"` calls your handler, in Rust, C, C#, Lua, Python, Godot or a script
   ([how](docs/binding.md)).
 - 📐 **Layout by the web's own standards.** Flexbox, grid, floats, positioning and inline text, held to the tests that
-  browser makers share. Ruin passes nearly half of the 21,317 CSS tests that need no JavaScript
+  browser makers share. Ruin passes over half of the 21,317 CSS tests that need no JavaScript
   ([what they cover](#web-standards)).
 - ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
   keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes less than a
@@ -337,8 +337,9 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Apple Watch:** a page in a SwiftUI app, drawn by the CPU, as Apple Watch gives apps no Metal, and scrolled by the
   crown. It has run in Apple's simulator, but not on a watch yet ([example](examples/apple-watch/README.md)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
-  32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
-  compiles. Ruin can draw a whole app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
+  32-bit ARM, glibc and musl) and the web. Every night it also runs apps in the iPhone simulator and in Android's watch
+  and car emulators. For RISC-V Linux and FreeBSD it checks only that Ruin compiles. Ruin can draw a whole
+  app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
   in the phone's own look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own
   screen](examples/car/README.md). The iPhone's app opens on the iPad and in a window on [Apple Vision
   Pro](docs/guide.md#an-ios-app) too. It has run there in Apple's simulator, but not on a real Vision Pro yet.
@@ -630,3 +631,4 @@ Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.tx
 formulas are set in ([`crates/ruin/fonts/STIXTwoMath-OFL.txt`](crates/ruin/fonts/STIXTwoMath-OFL.txt)). The
 layout test pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
 their Ahem font is in the public domain ([`conform/fonts/COPYING`](conform/fonts/COPYING)).
+[Notices.md](Notices.md) lists the rest.

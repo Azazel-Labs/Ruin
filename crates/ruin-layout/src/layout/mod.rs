@@ -1,4 +1,4 @@
-//! Ruin's layout: computed styles and text into CSS block, flex and grid boxes with `ruin::flow`.
+//! Ruin's layout: computed styles and text into CSS boxes (block, flex, grid, tables) with `ruin::flow`.
 //!
 //! [`layout`] builds a `ruin::flow` tree from the document: one node per rendered element, plus one anonymous leaf
 //! for each run of inline content (text and inline elements). A leaf is measured by shaping its text with

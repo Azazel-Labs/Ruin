@@ -133,7 +133,7 @@ pub(super) fn align_and_position_item(
     let is_replaced = style.is_replaced();
     // Fall back to the container's justify-items/align-items if unset (`None`), and then resolve
     // writing-mode-relative self-start/self-end keywords against the item's own direction.
-    // The horizontal axis is the inline axis (Taffy only supports horizontal-tb); the vertical
+    // The horizontal axis is the inline axis (vertical writing modes are transposed); the vertical
     // (block) axis resolves them to plain start/end.
     let item_direction = style.direction();
     let justify_self = style
@@ -546,7 +546,7 @@ pub(super) fn align_item_within_area(
 
     // Compute offset in the axis
     let alignment_based_offset = match alignment_keyword {
-        // TODO: Add support for baseline alignment. For now we treat it as "start".
+        // `resolved_margin` has the baseline shim, so baseline aligns as `start` does.
         AlignItemsKeyword::Start
         | AlignItemsKeyword::FlexStart
         | AlignItemsKeyword::Baseline

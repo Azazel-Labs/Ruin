@@ -24,8 +24,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **[`llms.txt`](llms.txt) is for agents that use Ruin,** as this file is for those that work on it. A new engine
   integration, or a chapter of the guide they'd need, gets a line there. `scripts/llms.py` checks its links, commands and
   features in CI; Pages publishes it, and the crate carries a copy.
-- **The examples check clean.** `ruin::document`'s tests open every `examples/*.html` and fail on any diagnostic, and CI
-  renders them.
+- **The examples check clean.** `ruin::document`'s tests open every `examples/*.html` and fail on any diagnostic, and the
+  nightly renders them.
 
 ## Code
 
@@ -35,8 +35,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), gilrs (gamepads in the window, feature `gamepads`), accesskit with accesskit_winit (screen readers, feature
   `access`), profiling (the markers in Ruin's stages, nothing without a profiler), tracy-client (Tracy's GPU zones,
   feature `tracy`), softbuffer (the CPU's pixels into a window) with raw-window-handle (feature `surface`), termina and signal-hook (a terminal's modes and signals, feature `terminal`), and drm, input, libseat, xkbcommon and rustix (Linux with no window system, feature
-  `linux-console-kms`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
-  it, the library never does. uniffi, under the MPL-2.0, is `ruin-app`'s alone (the app API for Python and other
+  `linux-console-kms`), arboard (the window's clipboard on computers) and windows-sys (`ruin::screen`, feature `screen`).
+  `ruin-macros` has proc-macro2, quote and syn, and `ruin-precompiled` has naga and wgpu-hal. katex-rs is the samples'
+  alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have it, the library never does. uniffi, under the MPL-2.0, is `ruin-app`'s alone (the app API for Python and other
   languages). Ask before adding another: CI's `dependencies` job fails on a known security hole or a license
   [`deny.toml`](deny.toml) doesn't allow. Work split across threads goes through
   `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
@@ -75,12 +76,12 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `cargo run -p ruin-capi-gen` and commit what it writes: the header, `ruin.abi.json` beside it, and the C# and Lua
   bindings made of that (a test and CI fail when one is stale). When it says that a function needs a note, such as
   which way a pointer goes, add the `#[cfg_attr(abi, ...)]` it names (`crates/ruin-capi/gen/src/notes.rs`): don't guess.
-- **Users add one crate, `ruin`.** It has a module for each stage (`crates/ruin/src/<module>`, its tests in
-  `tests/<module>` and examples in `examples/<module>`), and features add what not everyone needs: `wgpu` the GPU
-  renderer, `window` the window, `im`, `widgets` and the rest the front ends, `cli` the `ruin` command (its binary,
+- **Users add one crate, `ruin`.** It has a module for each stage (`crates/ruin/src/<module>`, with its unit
+  tests; some have more in `tests/<module>`, and examples in `examples/<module>`), and features add
+  what not everyone needs: `wgpu` the GPU renderer, `window` the window, `im`, `widgets` and the rest the front ends, `cli` the `ruin` command (its binary,
   `src/bin/ruin`). With no features, nothing GPU- or window-specific is compiled: engines with renderers of their
   own read the display list or frame deltas, or draw the render core. Every feature must build on its own (CI
-  checks each). So that an edit compiles less, the stages under the document are moving to crates of their own that
+  checks each). So that an edit compiles less, the stages under the document are crates of their own that
   `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`; `ruin-layout`, over it, has `flow`,
   `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `epaper`, `image` and `paint`. What another crate needs from one but users don't is
   `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part

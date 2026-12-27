@@ -33,3 +33,22 @@ comes from elsewhere, under its own terms.
 - **By:** [Kenney](https://www.kenney.nl).
 - **License:** [Creative Commons Zero 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
 - **Use:** the text showcase sample (`examples/text-showcase.html`); the playground has them built in.
+
+## Everything else
+
+| What | Where | License |
+|---|---|---|
+| Inter | `crates/ruin/fonts/Inter*`, `press/inter.woff` | [SIL Open Font License](crates/ruin/fonts/Inter-OFL.txt) |
+| STIX Two Math | `crates/ruin/fonts/STIXTwoMath.woff2` | [SIL Open Font License](crates/ruin/fonts/STIXTwoMath-OFL.txt) |
+| Noto Sans Arabic and Hebrew | `crates/ruin/fonts/NotoSans*.ttf` | [SIL Open Font License](crates/ruin/fonts/Noto-OFL.txt) |
+| Noto Color Emoji | `crates/ruin-emoji/Noto-COLRv1.ttf` | [SIL Open Font License](crates/ruin-emoji/OFL.txt) |
+| Three of its emoji | `examples/film/emoji.ttf` | [SIL Open Font License](examples/film/emoji-LICENSE.txt) |
+| Ahem, a test font | `conform/fonts/Ahem.ttf` | [Public domain](conform/fonts/COPYING) |
+| Taffy's box layout, which Ruin's began as | `crates/ruin-layout/src/flow` | [MIT](crates/ruin-layout/src/flow/LICENSE) |
+| Taffy's layout test pages | `conform/taffy` | [MIT](conform/taffy/LICENSE) |
+| Unicode CLDR's quotation marks | `scripts/data`, `crates/ruin-css/src/style/quotes` | [Unicode License V3](crates/ruin-css/src/style/quotes/UNICODE-LICENSE.txt) |
+| W3C's predefined counter styles | `crates/ruin-css/src/style/counters/named/predefined` | [W3C](crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles) |
+| W3C Webref's list of CSS features | `conform/compatibility/catalog.json` | [MIT](conform/compatibility/LICENSE.webref) |
+| web-features' browser data | `conform/compatibility/baseline.json` | [Apache 2.0](conform/compatibility/LICENSE.web-features) |
+| Kenney's alien, cake and tile models | `examples/bevy/assets/models/AlienCake` | [Creative Commons Zero 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+| Epic Games' Manny and rifle, in pictures | `examples/film/world-*.webp` | [Unreal Engine EULA](https://www.unrealengine.com/eula) |

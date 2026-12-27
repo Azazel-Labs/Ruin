@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// One of the buffers the shader reads (see the crate's bindings).
+/// One of the buffers the shader reads (see the bindings in [`ruin::render`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Buffer {
     /// The instances, a vertex buffer.

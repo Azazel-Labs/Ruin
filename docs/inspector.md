@@ -49,7 +49,8 @@ see [transition notifications](transition-events.md) for timing, removal and the
 ## In a game engine
 
 The same inspector opens over a page in an engine, with everything on this page: **Ctrl+Shift+W** (Alt+Shift+W on the web)
-over the page the mouse is on, and the same keys, Escape or **Close** to close it. The page's input goes to it first, and
+over the page the mouse is on (in Godot and Unreal, the one with the keyboard's focus), and the same keys, Escape or
+**Close** to close it. The page's input goes to it first, and
 none of what it takes reaches the page or the game.
 
 | | It's there | Opened from code |
@@ -97,7 +98,7 @@ way of their own; C hosts call `ruin_document_inspector_take_source` after each 
 
 ## Explaining the base cascade
 
-Open **Cascade** after selecting an element. It stays inactive while collapsed. The view shows matched,
+Open **Cascade** after selecting an element. It stays inactive while it isn't shown. The view shows matched,
 expanded longhands, including the typed value produced after `var()` substitution. Each declaration says:
 
 - **Selected:** the last surviving declaration for that longhand in this element's base cascade.
@@ -131,7 +132,7 @@ the report API returns every record and step.
 ## Inspecting live motion
 
 Open **Motion** to see the selected box's named animation clocks, retained property tracks and custom-effect
-parameter transitions. It stays inactive while collapsed. The view refreshes at the page clock, including
+parameter transitions. It stays inactive while it isn't shown. The view refreshes at the page clock, including
 frames that need no style/layout/paint update, and has an explicit **Refresh motion** button.
 
 Named clocks show delay, elapsed time, iteration, direction, pause/fill state and easing. Property tracks show
@@ -159,7 +160,7 @@ Clock-only updates reuse the base snapshot. Applied restyles replay the selected
 
 ## Why a frame cost what it did
 
-Open **Frame** and press **Capture frame**: the page's next update records what it touched, and the frame it makes
+Open **Draw** and press **Capture frame**: the page's next update records what it touched, and the frame it makes
 is captured. The capture is the frame by value: its display list with glyph outlines and images, the element each
 command draws for (its `tag#id.class` label, path, the line that made it, and the declarations that styled what
 it draws, with their sites), the frame history, and every instance the GPU renderer draws, in order. Nothing in it
@@ -319,5 +320,5 @@ after that path; the panel labels this explicitly for marker selections.
 
 Transition snapshots explain base declaration changes, not variable/relative-unit dependencies or the
 runtime mutation call site that caused them. Runtime effect overrides can change a ramp without changing its
-CSS declarations. Inherited motion consumers remain future work. No C report ABI is added: C hosts
-get the shared Cascade and Motion panels through their optional inspector overlay.
+CSS declarations. Motion doesn't follow a track to the elements that inherit its value. The reports are Rust's alone:
+C hosts get the shared Cascade and Motion panels through their optional inspector overlay.

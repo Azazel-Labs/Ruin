@@ -3,7 +3,7 @@
 //! A [`Renderer`] draws the draw data of Ruin's render core ([`ruin::render`]) with wgpu: instance records drawn
 //! as instanced quads whose fragment shader computes the same analytic coverage as the CPU reference renderer
 //! ([`ruin::paint::cpu`]), glyphs from an atlas the CPU reference's rasterizer fills, and opacity layers in
-//! textures sized to their content. The core owns no GPU objects; this crate owns the buffers, textures and
+//! textures sized to their content. The core owns no GPU objects; this module owns the buffers, textures and
 //! pipeline, and is the model for a backend on another renderer (an engine's, a console's).
 //!
 //! A `canvas` element is where the host draws its own content, such as a game view or a forward-rendered

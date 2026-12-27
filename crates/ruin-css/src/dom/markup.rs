@@ -88,7 +88,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("q", "Inline quotation with language-aware generated quote marks"),
     el(
         "a",
-        "Inline text run; with an `href` it's focusable and Enter activates it (links navigate through scripts, M2)",
+        "Inline text run; with an `href` it's focusable and Enter activates it; your app follows the link",
     ),
     el("b", "Inline text run, bold"),
     el("strong", "Inline text run, bold"),
@@ -975,7 +975,7 @@ impl<'a> Parser<'a> {
             self.warn(
                 "planned-attribute",
                 name_span,
-                format!("`{name}` isn't in Ruin's accessibility tree yet (milestone: accessibility)"),
+                format!("`{name}` isn't in Ruin's accessibility tree yet"),
             )
             .help = Some("assistive technology reads the element without it for now".into());
         }

@@ -345,7 +345,8 @@ godot --path project res://csharp.tscn
 
 With the view focused, **Ctrl+Shift+W** opens [Ruin's inspector](../../docs/inspector.md); the same shortcut, Escape
 or its Close button closes it. Pick selects an element without activating it, Cost records what frames cost and why, and
-Draw captures a frame and steps through what it drew. `show_inspector(true)` opens it from a debug menu. The panel has its own document, texture and renderer, so it
+Draw captures a frame and steps through what it drew. `show_inspector(true)` opens it from a debug menu. It
+doesn't open over a page in the world. The panel has its own document, texture and renderer, so it
 does not change the inspected tree. It works with both RenderingDevice and the CPU fallback, follows the
 view's size and zoom, and releases its textures and rendering resources when closed. Reloading a page closes
 the inspector and clears its selection. Pointer gestures keep their original owner across the panel edge.
@@ -437,7 +438,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
-| [inspector.rs](src/inspector.rs) | Optional inspector surface; uses the C API's shared input router |
+| [inspector.rs](src/inspector.rs) | Optional inspector surface; its input goes through `ruin::reflector`'s router |
 | [selftest.rs](src/selftest.rs) | `RuinSelftest` |
 | [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |
 
@@ -453,6 +454,9 @@ A 3D view is drawn when what's in it, its camera or its size changes, before the
 `ruin::render::Passes3d` lists. A camera that moves writes its place and nothing else. Until its pipelines are made, which
 starts with the first view a page has, its picture is the CPU's.
 
+The node draws the page only in a frame where what it shows changed, and uploads only what changed. Over a `scene` it
+draws every frame, as the scene behind it may have moved.
+
 The node renders on the main thread, through the main `RenderingDevice`, once every node's `_process` is done. That
 works with Godot's default thread model. With the render thread separate, the calls would have to move to
 `RenderingServer.call_on_render_thread`. The same goes for panels, though Godot calls their effect itself.
@@ -462,5 +466,3 @@ works with Godot's default thread model. With the render thread separate, the ca
 - `<canvas>` elements for the game to draw in are skipped (Ruin's host items).
 - No input-method composition: text comes from key events' unicode.
 - `zoom` doesn't follow the window's content scale on its own.
-- The node draws the page only in a frame where what it shows changed, and uploads only what changed. Over a `scene` it
-  draws every frame, as the scene behind it may have moved.

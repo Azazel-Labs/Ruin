@@ -42,9 +42,14 @@ ruin capture page.html | hud.rs | frame.ruincap [-o frame.ruincap] what a frame 
                                                                        times, paint path and fallback reasons, the
                                                                        findings (what to change, costliest first),
                                                                        the costliest draws (--draw N, --pixel X Y,
-                                                                       --png, --heat, --gpu-time, --frames N)
+                                                                       --png, --heat, --gpu-time, --frames N;
+                                                                       --from ADDRESS: of an app on another device)
+ruin inspect ADDRESS[:PORT] [--code CODE]                             a page another program or device draws, beside the
+                                                                       inspector
 ruin check  page.html [--json]                                        report every problem; exit 1 on errors
-                                                                       (--browser on render, check and dump, experimental: read a
+                                                                       (--access: what a screen reader or a finger can't
+                                                                       use; --deck: small text on a Steam Deck;
+                                                                       --browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
 ruin dump   page.html [--json]                                        the laid-out boxes and text
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
@@ -54,6 +59,8 @@ ruin spec                                                             the suppor
                                                                        any command that draws a page, preview the
                                                                        native style as another system has it)
 ```
+
+`ruin --help` lists every option, and `ruin check --help` those of one command.
 
 `ruin view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
@@ -91,7 +98,7 @@ Embedded Rust window apps opt in with `ruin` features `window,inspector`; shippi
 C hosts build `ruin-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](engines.md#development-inspector).
 The [Godot sample](../examples/godot/README.md#development-inspector) also supports the shortcut on GPU and CPU;
-build it with `--no-default-features` to exclude its inspector. The
+build it with `--no-default-features --features emoji` to exclude its inspector. The
 [Unreal sample](../examples/unreal/README.md#development-inspector) includes it in non-Shipping builds and excludes
 it automatically from Shipping.
 
@@ -100,8 +107,8 @@ it automatically from Shipping.
 `ruin playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
 Ruin's drawing of it on the other, redrawn as you type, with every diagnostic under the editor (click one to
 select its source). The menu holds the pages in [`examples/`](../examples), with their linked style sheets
-inlined so you can edit them too, and the images, fonts and Lottie files they name built into the command. The game and app screens
-come first, each a believable screen that shows off a feature or two: a Lottie title screen
+inlined so you can edit them too, and the images, fonts and Lottie files they name built into the command. The samples built from Rust
+come first, then the game and app screens, each a believable screen that shows off a feature or two: a Lottie title screen
 (`title-screen.html`), a hero carousel in one `preserve-3d` scene that you can drag round by hand, with a small Rust app
 beside its markup (`carousel-3d.html`), a store built on
 cascade layers and container queries (`store.html`), a character sheet (`character.html`), an MMO-style world map whose
@@ -110,13 +117,13 @@ zone, fog of war, flight paths and a quest log that lights its quest areas (`map
 has a name over each item that never covers another and holds still as the camera moves (`loot.html`, with the
 placement rules on their own in `loot_labels.rs`), a quest journal (`journal.html`) and a music player (`music.html`), a math notebook that
 sets the LaTeX typed in it, works it out and plots it with sliders (`notebook.html`), with the README's
-hero and showcase pages, and the Azazel Labs banner animated by CSS
+hero page, and the Azazel Labs banner animated by CSS
 (`goat-garden.html`). The game screens set `user-select: none`, as a game's UI does, so a drag across them
 doesn't select their text; edits are kept in the browser per sample until you press Reset. It draws on
-the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
-long layout and drawing took. The server reads no files and only answers to this machine. Ruin draws every
-frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
-that changes nothing is an update with nothing to do. Hide code gives the drawing the whole width, to try a
+the GPU when there is one (with `ruin playground`, tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
+long layout and drawing took. The server reads no files and only answers to this machine. It draws the whole page
+for each request, one after another while the page animates. The web playground (below) keeps one page and draws every
+frame, as a game's or an app's UI does, and a frame that changes nothing is an update with nothing to do. Hide code gives the drawing the whole width, to try a
 sample's UI rather than read it (a link with `?hide-code`, such as `…/Ruin/?hide-code#hud.rs`, opens it so), and
 Full screen shows the drawing alone on the whole screen.
 
@@ -125,7 +132,7 @@ rest of the controls; the drawing starts alone, until Show code is pressed there
 the width they're given, with media and container queries, so they show the same screen rearranged for a phone:
 columns that stack, grids with fewer tracks, side panels that move above or below.
 
-The page's mouse, touch and keyboard play as player 1. On a sample made for several players (the split-screen
+In the web playground, the page's mouse, touch and keyboard play as player 1. On a sample made for several players (the split-screen
 stash search and the players lobby), **Play as** picks the player they drive instead, and pressing into a player's
 own view (their `player` attribute) plays as that player, the menu following along: each player has a focus, a
 hover and a keyboard of their own, and only a player's own pointer presses the keys of their on-screen keyboard.
@@ -143,21 +150,25 @@ each property's keywords, and the page's own custom properties. Diagnostics show
 
 Some samples come with Rust, shown in read-only tabs over the markup: the effects page shows the source of the
 effects it names (lightning, and two small ones written for it in [`examples/rust/`](../examples/rust): `orbit` and
-`sparkle`), and three samples are Rust apps with no markup at all, each starting from an empty
+`sparkle`), and eight samples are Rust apps, each starting from an empty
 `Document::new()`: an immediate-mode party and settings panel ([`im_demo.rs`](../examples/rust/im_demo.rs), with
 `ruin::im`), a quest board built once with the `ui!` macro ([`widgets_demo.rs`](../examples/rust/widgets_demo.rs),
 with `ruin::widgets`), which hands the page its own style sheet from Rust, and both on one page
 ([`menu_demo.rs`](../examples/rust/menu_demo.rs)): a game menu in widgets under an immediate-mode debug overlay that
 shows what each costs a frame and writes the menu's values. A server browser
 ([`servers_demo.rs`](../examples/rust/servers_demo.rs)) lists 250,000 servers in a `VirtualList` styled by its
-own CSS, searched, filtered and sorted as you type, with live player counts. The web playground runs the apps
+own CSS, searched, filtered and sorted as you type, with live player counts. The others are a game editor
+([`editor_demo.rs`](../examples/rust/editor_demo.rs)), a gallery of every tool control
+([`gallery_demo.rs`](../examples/rust/gallery_demo.rs)), a table of 100,000 rows
+([`table_demo.rs`](../examples/rust/table_demo.rs)) and a game's HUD
+([`hud_demo.rs`](../examples/rust/hud_demo.rs)), whose own markup and CSS are in tabs beside it. The web playground runs the apps
 every frame, so you can click, type and drag their windows there; the local server draws them as a still. An
 address like `#effects.html/orbit.rs` opens a sample at one of its tabs.
 
 Tick **Compare with browser** to see the same markup as your browser draws it in a third pane, scrolled along
 with Ruin's. Font names Ruin draws with its built-in Inter (`sans-serif`, `system-ui`, `Segoe UI`, `Arial` and
 the like) stand for Inter there too, so the two differ by what each engine does, not by which fonts you have.
-Tick **System fonts** to have both draw with the fonts installed on your machine instead.
+With `ruin playground`, tick **System fonts** to have both draw with the fonts installed on your machine instead.
 
 `ruin playground --export DIR` writes the same page as a static site that draws in the browser instead: put
 `ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html`, built with
@@ -234,14 +245,15 @@ card.css:5:3: warning[unsupported-property]: `-webkit-box-orient` isn't supporte
   5 |   -webkit-box-orient: vertical;
     |   ^^^^^^^^^^^^^^^^^^
   help: legacy box layout isn't supported; line-clamp works on a block without it
-card.css:9:3: warning[planned-property]: `animation` is planned for M3 and ignored until then
+card.css:9:3: warning[unknown-animation]: no `@keyframes` is named `pulse`, so nothing animates
   9 |   animation: pulse 2s infinite;
-    |   ^^^^^^^^^
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  help: the page has no `@keyframes`
 card.html: 1 error, 2 warnings
 ```
 
-Unknown properties, invalid values and malformed markup are errors. CSS that Ruin will support but hasn't built yet
-is a warning naming its milestone; CSS it won't support is a warning saying what to use instead.
+Unknown properties, invalid values and malformed markup are errors. A property or value that browsers have and Ruin
+doesn't is a warning, which says what to use instead where there's something.
 
 ### Ruin in a worker, with edits from the page
 
@@ -355,12 +367,12 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
-  including reversed starts and built-in decimal/alphabetic/Roman styles. The local development checkout also
-  supports all five string `symbols()` systems and named `@counter-style` rules with additive systems,
+  including reversed starts and built-in decimal/alphabetic/Roman styles, all five
+  string `symbols()` systems and named `@counter-style` rules with additive systems,
   `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
   Padding, speech and newer draft styles remain missing. See [counters](counters.md).
-- **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
+- **Lists:** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
@@ -494,7 +506,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   only with `allow-discrete`. `font-size` transitions and animates too: each
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
   inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
-  not listed here, in `transition-property` or a keyframe is a warning.
+  this guide doesn't say animates, in `transition-property` or a keyframe is a warning.
   `@starting-style` says what an element transitions from when it first shows, added to the page or no longer
   `display: none`: `.toast { transition: opacity 0.3s; @starting-style { opacity: 0 } }` fades each toast in, with no
   keyframes and nothing for the app to do.
@@ -698,15 +710,6 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
   annotations out side by side over all its bases. A ruby stays on one line.
-- **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
-  (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
-  `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
-  `mphantom`, `merror`, `mstyle` and `semantics`. Operators space themselves by the dictionary browsers have, and
-  brackets, roots, arrows and braces grow to what they're around, drawn by the font's own shapes. Every part is an
-  element like any other: it takes colors, backgrounds, padding, hover, transitions and clicks, and changes live.
-  `math-style`, `math-depth` and `math-shift` say how large a formula's parts are set. It's drawn in STIX Two
-  Math, built in with the default feature `math`; another font with an OpenType `MATH` table takes its place with
-  `font-family`. A screen reader reads `alttext`, or the formula's text.
   `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
   text's edges: `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
   its baseline, so the label sits centered without hand nudging. Every `text-edge` keyword works, with cap and x
@@ -727,7 +730,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
   lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and
   `text-align-last` aligns the last line and those before a forced break. A line broken at a soft hyphen
-  (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`;
+  (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`.
+  `hyphens: auto` breaks at soft hyphens alone too, as Ruin has no hyphenation dictionaries;
   `line-break: anywhere` breaks between any two characters. Chinese and Japanese text breaks between characters as
   strictly as `line-break` says (`strict`, `normal`, or `loose` for narrow columns; put `lang="ja"` or `lang="zh"` on
   it), and `word-break: keep-all` breaks Korean at its spaces only. These count toward a box's min- and max-content
@@ -775,8 +779,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   blank. In Unreal, Unity, Godot, Bevy, Lumina and macroquad every page has Google's Noto Color Emoji, and the C API has it
   when built with `--features emoji`. An emoji is as see-through as its text's color, and has no `-webkit-text-stroke`; one in a Lottie animation or on
   text in a 3D scene is its plain outline.
-- **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
-  their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
+- **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
+  (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
+  `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
+  `mphantom`, `merror`, `mstyle` and `semantics`. Operators space themselves by the dictionary browsers have, and
+  brackets, roots, arrows and braces grow to what they're around, drawn by the font's own shapes. Every part is an
+  element like any other: it takes colors, backgrounds, padding, hover, transitions and clicks, and changes live.
+  `math-style`, `math-depth` and `math-shift` say how large a formula's parts are set. It's drawn in STIX Two
+  Math, built in with the default feature `math`; another font with an OpenType `MATH` table takes its place with
+  `font-family`. A screen reader reads `alttext`, or the formula's text.
+- **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `cap`, `ic`, `lh`, `rex`, `rch`, `rcap`, `ric`, `rlh`,
+  `vw`, `vh`, `vi`, `vb`, `vmin`, `vmax` and their small, large and dynamic forms, the container units,
+  `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Math works on
   numbers, lengths, angles (`deg`, `rad`, `grad`, `turn`) and times (`s`, `ms`) wherever a value takes one, with
   CSS's other math functions: `round()` (`nearest`, `up`, `down`, `to-zero`), `mod()`, `rem()`, `abs()`, `sign()`,
@@ -851,7 +865,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `aria-labelledby`, `aria-label`, a `<label>`, `alt`, `title`, then its text), description, value, states
   (focused, checked, pressed, expanded, selected, disabled, required, invalid...), range, bounds and the actions it
   takes. A table's cells say which row and column they're in and how many they cover, and a `th` whether it names its
-  row or its column. `role` and 39 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
+  row or its column. `role` and 38 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
   `-checked`, `-expanded`, `-live`, `-valuenow`...); `aria-owns`, `aria-relevant` and the rest are warned as planned,
   and a role Ruin doesn't know is a warning. `AccessTree::changes` says what differs between two trees and
   `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list).
@@ -873,7 +887,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   text, in Inter. It counts transforms and zoom, and says which size would do. `--scale 1.5` checks the page as a game that
   draws its UI half as big again there. From Rust, `Document::small_text_lints` does it for any height.
 - **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
-  `press`, `tab`, `advance` time, then finds controls by role and name (`get_by_role`), by label
+  `press` a key, `tap`, `advance` time, then finds controls by role and name (`get`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text
   (`snapshot`). It runs without a window or a GPU, so it fits `cargo test`.
 - **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in. An arrow with nowhere to
@@ -886,7 +900,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   every player from one window), or nothing (`Owner`, for a game as shipped). See
   [input](input.md#players-own-ui).
 
-`ruin spec` lists all of it, with each planned feature's milestone.
+`ruin spec` lists the elements, attributes, selectors, properties and values Ruin supports, and what it leaves out and why.
 
 ## From Rust
 
@@ -1079,7 +1093,7 @@ The same log reports the page's keyframe animations as each update reaches them:
 cancel, as `animationstart`, `animationiteration`, `animationend` and `animationcancel` do.
 
 ```rust
-doc.animation_events(); // the last update's: AnimationEvent { node, name, kind: Start | Iteration | End | Cancel, elapsed }
+doc.animation_events(); // the last update's: AnimationEvent { node, pseudo, name, kind: Start | Iteration | End | Cancel, elapsed }
 doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run | Start | End | Cancel, elapsed }
 ```
 
@@ -1664,7 +1678,7 @@ host's media and job settings carry from page to page.
 
 The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
 the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
-about the right size until Ruin lays them out or plays them.
+about the right size: a table's rows share their width evenly among their cells, and frames and video are gray boxes.
 
 ### 3D views
 
@@ -2155,7 +2169,8 @@ let model = Model::new(&binds);
 model.value("name", &name).value("score", &score).value("gold", &gold).list("tasks", &tasks);
 model.function("money", |n: u32| format!("{n} g")).handler("buy", move |n: u32| gold.update(|g| *g -= n));
 model.translate(move |request| format_message(request)); // host returns Some(text), or None for a missing message
-let bound = model.bind(&mut binds, &mut doc, doc.tree().root()); // bound.errors: what didn't parse or isn't named
+let root = doc.tree().root();
+let bound = model.bind(&mut binds, &mut doc, root); // bound.errors: what didn't parse or isn't named
 model.locale_changed(); // when the language changes: translated text runs again
 ```
 
@@ -2509,7 +2524,7 @@ ruin capture hud.rs --size 1585x854 -o hud.ruincap
 ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 ```
 
-The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
+The wgpu renderer (`crates/ruin/src/gpu`) is a backend over the same core: the model for one of your own.
 
 Depend on `ruin` alone, with a module for each stage. Five crates are published beside it, which it brings in:
 `ruin-css`, the markup and CSS readers, `ruin-layout`, layout, text and effects, and `ruin-paint`, display lists, the CPU renderer and images, apart so that Ruin compiles faster, `ruin-macros`, the `ui!`, `scene!` and
@@ -2541,11 +2556,14 @@ feature `precompiled` alone.
 | `ruin::terminal` | `terminal` | A page [in a terminal](#in-a-terminal): characters, or pixels where it shows images |
 | `ruin::cast` | `cast` | A live page [shown somewhere else](cast.md): in OBS, a browser, or another Ruin over a network |
 | `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
+| `ruin::epaper` | | A page's picture in the inks of an [electronic paper](#electronic-paper) panel, and how to refresh it |
+| `ruin::remote` | `remote` | The inspector for a page that runs [somewhere else](inspector.md#a-page-on-another-device): a phone, a headset, another program |
+| `ruin::test` | | A page tested as its users use it: controls found by role and name, clicked and typed into, with no window or GPU |
 
 Not published, in the same repository:
 `ruin-web`, the playground's renderer for the browser, `ruin-capi`, Ruin's C API (documents, input and the
-render core behind a C ABI, with the generated `include/ruin.h`), and `ruin-app`, a small API for apps in
-[Python](python.md) and other languages.
+render core behind a C ABI, with the generated `include/ruin.h`), `ruin-app`, a small API for apps in
+[Python](python.md) and other languages, and `ruin-emoji`, the color emoji font the engine integrations have built in.
 
 ## Embedding from C
 
@@ -2737,7 +2755,7 @@ section: `cargo test -p ruin-paint --lib coverage -- --nocapture`.
 ## Benchmarks
 
 [`bench/`](../bench/README.md) builds the same scenes in Ruin, Dear ImGui and egui (an idle dashboard, hover, live
-numbers, a theme switch, a resize, a start and a grid of animated spinners) and measures each frame's CPU time, with its upload to the GPU
+numbers, a theme switch, a resize, long lists scrolled, a start and a grid of animated spinners) and measures each frame's CPU time, with its upload to the GPU
 done the same way for every library, its allocations and the bytes it hands the GPU. A start from nothing is held to a
 33 ms budget for its first frame rather than raced: an app starts once, and every frame after counts. The numbers come from CI runners, losses included: the README has the latest, and the
 [performance history](https://azazel-labs.github.io/Ruin/history/) every release on every runner.

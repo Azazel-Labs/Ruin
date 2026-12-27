@@ -15,7 +15,7 @@ categories = ["gui", "game-development"]
 
 [lib]
 proc-macro = true
-# Its tests are ruin's: the markup and CSS readers it compiles from ruin's files are tested there.
+# Its tests are ruin's, which compiles what the macros write, and ruin-css's, which reads their markup and CSS.
 test = false
 
 [dependencies]

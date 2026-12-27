@@ -89,7 +89,7 @@ default) and say when to reset, and `ruin_ui_prop_wide` is a row across the grid
 
 ```c
 RuinProp prop = {0};
-prop.name = str("Speed");
+prop.name = ruin_str("Speed");
 prop.has_default = true;
 prop.modified = speed != 1.0f;
 bool reset = false;

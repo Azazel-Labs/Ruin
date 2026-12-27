@@ -1,4 +1,4 @@
-//! CSS Anchor Positioning's values ([docs/anchor.md](../../../docs/anchor.md)): anchor names, and the
+//! CSS Anchor Positioning's values (`docs/anchor.md`): anchor names, and the
 //! `anchor()` and `anchor-size()` functions, which are lengths that only layout can resolve.
 //!
 //! Names and functions are interned for the life of the process, as math functions are, so the lengths that hold

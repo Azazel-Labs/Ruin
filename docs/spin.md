@@ -45,7 +45,8 @@ invalid settings or a nonfinite C input value report a range error without chang
 
 This is a tool component, not an implementation of HTML `input type="number"`, browser form validation or
 locale-specific number syntax. Native text selection, clipboard and IME use the existing field implementation.
-Pointer-hold repetition, wheel stepping and platform screen-reader integration are not implemented.
+Holding a button down doesn't repeat it, the wheel doesn't step, and a screen reader hears a text field and two buttons
+rather than a spin button.
 
 Markup hosts can insert `components::SPIN` through `Kit`, resolve its input/button parts with
 `SpinControl::from_parts`, feed the controller events using their own `EventCursor`, and call `sync` each UI
@@ -55,5 +56,5 @@ The markup and theme alone do not install event handlers.
 
 Control state and queued events are retained only for spin boxes. Unchanged values do not format strings or
 edit the document, and no timer requests continuous redraws. Removing an immediate widget releases its state;
-retained widget handlers, bindings and ticks follow their normal scope lifetime. These are implementation
-properties, not cloud performance measurements. See the Numbers panel in `ruin view gallery.rs`.
+retained widget handlers, bindings and ticks follow their normal scope lifetime. See the Numbers panel in
+`ruin view gallery.rs`.

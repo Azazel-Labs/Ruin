@@ -1,4 +1,4 @@
-//! Parsing the mask properties: `mask` and its longhands, and `mask-type`. Sprig masks with one layer.
+//! Parsing the mask properties: `mask` and its longhands, and `mask-type`. Ruin masks with one layer.
 
 use super::*;
 use crate::style::position::background_position;
@@ -28,12 +28,12 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
     Ok(())
 }
 
-/// The one value of a longhand, which must be all there is: more layers are an error saying Sprig masks with one.
+/// The one value of a longhand, which must be all there is: more layers are an error saying Ruin masks with one.
 fn one<T>(i: &mut Input<'_, '_>, read: impl FnOnce(&mut Input<'_, '_>) -> Option<T>) -> Result<T, Option<DeclError>> {
     let v = read(i).ok_or(None)?;
     if i.eat(Tok::Comma) {
         return Err(Some(DeclError::UnsupportedValue {
-            reason: "Sprig masks with one layer",
+            reason: "Ruin masks with one layer",
         }));
     }
     if !i.at_end() {
@@ -99,7 +99,7 @@ fn shorthand(i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<De
     while !i.at_end() {
         if i.eat(Tok::Comma) {
             return Err(Some(DeclError::UnsupportedValue {
-                reason: "Sprig masks with one layer",
+                reason: "Ruin masks with one layer",
             }));
         }
         if image.is_none() && starts_image(i) {

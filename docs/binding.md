@@ -288,8 +288,8 @@ of it. The copies stand where the element stood, in the list's order.
 
 - In Rust, a list is a `Var<Vec<T>>`, `T` a `Record`, and `Model::list` names it. A list of plain values,
   `Vec<String>` say, needs no `Record`: markup reads `{{item}}`.
-- In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. One field with an
-  empty name makes a list of plain values. `ruin_model_set_list_value` changes a single value.
+- In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. With no
+  fields it's a list of plain values. `ruin_model_set_list_value` changes a single value.
 - In a script, it's whatever the language calls an array, of maps or plain values.
 
 One record by itself is `Model::record`, `ruin_model_set_record` or a map: `{{hero.name}}`.
@@ -371,8 +371,8 @@ marks the bindings that read it, and the next flush runs those. A binding whose 
 the page, so nothing is laid out or drawn again.
 
 - **Set as often as you like.** Ten changes in a frame are one run, at the flush.
-- **C, C#, Godot and scripts:** giving a value that's equal to the old one marks nothing. In Rust `Var::set` and
-  `Var::update` always mark, and the page is still only touched where the result differs.
+- **An equal value marks nothing,** in every language. Only Rust's `Var::update` always marks, and the page is still
+  only touched where the result differs.
 - **A list** is a single value: when anything in it changes, each row's bindings run, and rows are added or taken away
   at the end. The page changes only where a row shows something new, and functions are asked only about different
   arguments. Rows are matched by their place, so taking the first of a hundred away changes what every row shows. For
@@ -405,7 +405,7 @@ function that failed shows nothing, and so does a name a script or a Godot game 
 - **Declare anything:** no variables, loops or functions of the page's own. That's what the program, or a script, is for.
 - **Reach further than one field:** `item.name`, not `item.owner.name`, `items[0]` or `name.length`. Give the page a value or
   a function for it.
-- **A `data-for` inside another**, for now. It's a problem that says so.
-- **Bind a control in a list both ways,** for now: `data-value="item.count"` shows the count, and typing doesn't change it.
+- **A `data-for` inside another.** It's a problem that says so.
+- **Bind a control in a list both ways:** `data-value="item.count"` shows the count, and typing doesn't change it.
 - **Escape a quote in text,** or write a number as `1e6`.
 - **Bind new markup by itself.** Elements added after the page was bound aren't read, unless `data-for` made them.

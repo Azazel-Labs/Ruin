@@ -33,7 +33,8 @@ What a block can call:
 - `by_id(id)`: the element with that `id`, or `()`.
 - `text(node)`, `set_text(node, text)`, `attr(node, name)`, `set_attr(node, name, value)` (`()` removes it) and
   `set_class(node, class, on)`.
-- `on(node, event, |e| ...)`: `e` has the event's `kind`, `node`, and `x` and `y` where it has them.
+- `on(node, event, |e| ...)`: `e` has the event's `kind`, `node`, and `x` and `y` where it has them, or the
+  `detail` of an event of the app's own.
 - `on(name, |a, b| ...)`: a handler for the page's markup, `<button data-on-activated="name(item, 2)">`.
 - `each_frame(|dt| ...)`, `print(...)`, `debug(...)`.
 

@@ -37,7 +37,7 @@ const USER_COUNT: usize = USERS as usize;
 /// What a password field shows for each character.
 const DOT: char = '\u{2022}';
 
-/// The `type`s of an `input` that are text fields; the rest are planned.
+/// The `type`s of an `input` that are text fields; [`CONTROL_TYPES`] are controls, and [`PLANNED_TYPES`] neither.
 const TEXT_TYPES: &[&str] = &["text", "search", "email", "url", "tel", "number", "password"];
 
 /// How a user types into text fields: see [`Document::set_keyboard_mode`].

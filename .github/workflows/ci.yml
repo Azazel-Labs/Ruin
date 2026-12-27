@@ -3,10 +3,11 @@ name: CI
 # Formatting, clippy, the API docs, the dependencies' licenses and known security holes, the notes in changes/ and the
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
-# Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate
-# and Game Boy Advance examples, the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml
-# declares: a few minutes. A release starts from a commit on main that passes this (gauntlet.yml, RELEASING.md). The
-# whole test suite, on Linux, Windows and macOS, runs on each release and nightly (nightly.yml).
+# Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
+# Game Boy Advance and Pebble examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
+# builds, and the minimum Rust version Cargo.toml declares. A release starts from a commit on main that passes this
+# (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and nightly
+# (nightly.yml).
 
 on:
   push:
@@ -247,7 +248,7 @@ jobs:
   # The smoke test (ruin::gpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
   # typed into and scrolled, checked tile by tile and drawn on the CPU and the GPU (lavapipe), which must match; an
   # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
-  # minutes rather than the whole suite's twenty: that runs nightly (nightly.yml) on Linux and Windows.
+  # minutes rather than the whole suite's fifteen or more: that runs nightly (nightly.yml).
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30
