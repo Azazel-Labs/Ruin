@@ -4,8 +4,8 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89, Stream Deck, smart glasses and Cloud Phone examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
-# builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
+# Game Boy Advance, Pebble, Raspberry Pi Pico, Flipper Zero, TI-89, Stream Deck, smart glasses and Cloud Phone examples, the C API with
+# its examples and Python over it, the HLSL shaders, that the bench builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
 # nightly.yml.
 #
 # Work is checked in to the hopper, where only the quick jobs run, those whose `if` doesn't leave it out, and main moves
@@ -1042,6 +1042,37 @@ jobs:
             examples/pico/target/emulator/*.ppm
           if-no-files-found: ignore
 
+  # The Flipper Zero example: its page compiled by Ruin and its screens checked, and the app for the device. The nightly
+  # plays it in an emulator.
+  flipper:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' flipper ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/flipper
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/flipper
+            examples/flipper/board
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --lib --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the Flipper
+        working-directory: examples/flipper/board
+        run: |
+          cargo fmt --check
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+
   # The Stream Deck example, as a Stream Deck gets it: the kernel believes that one is plugged in, and each key has to
   # show its part of the page after every frame. Then the program itself runs on it.
   streamdeck:
@@ -1467,7 +1498,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
-      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
+      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, flipper, streamdeck, calculator, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: >-
       always() && !inputs.commit &&
       (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())

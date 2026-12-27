@@ -108,7 +108,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 👾 **Handheld consoles** | [Nintendo 3DS](examples/3ds/README.md), with a page on each screen and real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
-| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
 The phone apps, TVs, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only
 run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody has tried a
@@ -380,6 +380,8 @@ need it, builds from source, and puts the plugin where the engine looks.
   It runs in the Wokwi simulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
 - **Raspberry Pi Pico:** the same way, in 76 KB, on a plug-on screen with four buttons. An emulator of its chip runs it on
   every change, and it hasn't run on a real Pico yet ([example](examples/pico/README.md)).
+- **Flipper Zero:** a dice game on 128 by 64 pixels that are on or off, made the same way in 72 KB. An emulator plays it
+  every night, and it hasn't run on a real one yet ([example](examples/flipper/README.md)).
 - **TI-89:** a periodic table on a graphing calculator from 1998, made the same way for its 68000 and its 256 KB of memory. An
   emulator plays it every night, and it hasn't run on a real one yet ([example](examples/calculator/README.md)).
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
@@ -520,6 +522,9 @@ or for Meta's glasses and Cloud Phone in Chrome at their size:
 <b>Stream Deck</b></td>
 <td><a href="examples/calculator/README.md"><img src="examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
 <b>TI-89</b></td>
+</tr>
+<tr><td><a href="examples/flipper/README.md"><img src="examples/flipper/five-dice.webp" width="320" alt="A game of five dice in the emulator, in black on orange: they tumble and stop at two pairs, two of them are kept and come down onto the table, the others are rolled twice more, and a new game starts"></a><br>
+<b>Flipper Zero</b></td>
 </tr>
 </table>
 <table>
@@ -735,15 +740,16 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
-<td nowrap>TI-89<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
+<td nowrap>Flipper Zero<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>TI-89<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>Electronic paper<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 </tr>
 </table>
 

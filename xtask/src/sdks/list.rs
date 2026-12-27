@@ -275,6 +275,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["node"],
     ),
     platform(
+        "flipper",
+        "Flipper Zero",
+        &[&["thumbv7em-none-eabihf"]],
+        &["flipper-emulator"],
+    ),
+    platform(
         "calculator",
         "TI-89",
         &[SMALL_CHIPS, &["calculator-assembler"]],
@@ -342,6 +348,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("aarch64-apple-watchos-sim", "Rust for the Apple Watch simulator"),
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
     target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
+    target("thumbv7em-none-eabihf", "Rust for the Flipper Zero"),
     Tool {
         name: "rust-src",
         title: "The source of Rust's library, to build it for small chips",
@@ -1240,6 +1247,16 @@ pub(crate) const TOOLS: &[Tool] = &[
                 "sudo apt-get install qemu-system-x86, or your system's name for it",
             ),
         ],
+        ..TOOL
+    },
+    Tool {
+        name: "flipper-emulator",
+        title: "FlipperEmu, the Flipper Zero emulator, built from its source",
+        by_hand: &[
+            (LINUX, "Run examples/flipper/emulator/get.sh, which says what it takes"),
+            (MAC, "Run examples/flipper/emulator/get.sh, which says what it takes"),
+        ],
+        elsewhere: "It runs on Linux and macOS, so run examples/flipper/emulator/get.sh in WSL",
         ..TOOL
     },
     Tool {

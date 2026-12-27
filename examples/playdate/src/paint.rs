@@ -1,12 +1,12 @@
 //! Draws the page in black and white, straight into the screen's memory: a bit a pixel, 1 for white, the leftmost
-//! pixel in a byte's top bit, and 52 bytes a row. Grays are patterns of dots.
+//! pixel in a byte's top bit, and as many bytes a row as whole 32 pixels take. Grays are patterns of dots.
 use crate::page::{CLEAR, Color, FACES, GLYPHS, NODES, Ui};
 use ruin_small::{Area, Compiled, St, lines};
 
 pub const W: i32 = Ui::WIDTH;
 pub const H: i32 = Ui::HEIGHT;
 pub const ALL: Area = Area([0, 0, W, H]);
-pub const STRIDE: usize = 52;
+pub const STRIDE: usize = (W as usize).div_ceil(32) * 4;
 pub type Screen = [u8; STRIDE * H as usize];
 type Page = ruin_small::Page<Ui>;
 

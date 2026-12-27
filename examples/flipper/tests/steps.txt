@@ -1,0 +1,21 @@
+# The buttons to press and the pictures to take, one after another: up, down, left, right, ok, or a picture's name.
+# After each the dice have time to come to rest.
+1-start
+ok
+2-rolled
+up
+right
+right
+ok
+right
+3-focus
+right
+ok
+4-kept
+down
+ok
+5-second
+ok
+6-last
+ok
+7-again

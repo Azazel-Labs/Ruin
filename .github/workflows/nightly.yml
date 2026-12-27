@@ -6,7 +6,7 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
-# Advance, Pebble and TI-89 examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
+# Advance, Pebble, Flipper Zero and TI-89 examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
 # boards, the PaperS3's program a run in one of its chip, the watch, car and TV samples a run in Google's emulators, and
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
 # their engines. The CSS tests that browser makers share run too.
@@ -1101,6 +1101,50 @@ jobs:
             examples/calculator/target/tmp
           if-no-files-found: ignore
 
+  # The dice game for the Flipper Zero, played in an emulator that runs the Flipper's own firmware: each screen has to be
+  # what `cargo test` drew, on every pixel, and the game has to give its memory back.
+  flipper:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/flipper
+    env:
+      FLIPPEREMU: ${{ github.workspace }}/../flipperemu
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/flipper
+            examples/flipper/board
+          save-if: false
+      - run: cargo test --locked
+      - name: Build it for the Flipper
+        working-directory: examples/flipper/board
+        run: cargo build --release --locked
+      - name: Install what the emulator needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev libgtk-3-dev libslirp-dev dosfstools mtools
+      - name: Build the emulator
+        run: emulator/get.sh > "$RUNNER_TEMP/emulator.log" 2>&1 || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+      - name: Play it
+        run: python3 emulator/check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: flipper
+          path: |
+            examples/flipper/target/emulator
+          if-no-files-found: ignore
+
   # The CSS tests that browser makers share (web-platform-tests), those that need no JavaScript: what passed still must
   # (conform/wpt/passing.txt).
   standard:
@@ -1468,7 +1512,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
-      linux-phone, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, calculator, standard, package, ios,
+      linux-phone, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, calculator, flipper, standard, package, ios,
       wear, car, tv, harmony, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
