@@ -1,7 +1,7 @@
 // Emberfall's world, as the game draws it under its HUD: one full-screen pass, one fragment per pixel. The sky,
 // the stars, the moon and its glow, the haze, the mountains, the floor running to the horizon, the rift (its aura,
-// its turning rings, its pulsing core and the eye), the embers in the air and the darkened edges. hud_world.rs has the same math for the CPU, line for line: keep
-// the two in step.
+// its turning rings, its pulsing core and the eye), the embers in the air and the darkened edges. hud_world.rs has the
+// same math for the CPU, with what a row or a column shares worked out once: keep the two in step.
 //
 // Colors are premultiplied, in sRGB as Ruin blends them. Lengths are CSS pixels of the canvas, `q` a pixel
 // center's place in it.
