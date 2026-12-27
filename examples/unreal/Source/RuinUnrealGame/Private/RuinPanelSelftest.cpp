@@ -10,6 +10,61 @@
 #include "RuinPanelComponent.h"
 #include "RuinPointerComponent.h"
 
+/** A see-through page in front of another: the pointer is on whichever has something where it points. */
+static FString CheckSeeThrough(UWorld* World)
+{
+	const auto Write = [](const TCHAR* Name, const TCHAR* Html)
+	{
+		const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / Name);
+		FFileHelper::SaveStringToFile(Html, *Page);
+		return Page;
+	};
+	const FString Pages[] = {
+		Write(TEXT("panel-front.html"), TEXT("<style>body{margin:0}button{position:absolute;left:0;top:0;width:200px;height:300px}</style><button id=go>Go</button>")),
+		Write(TEXT("panel-back.html"), TEXT("<body style='background: #123'></body>")) };
+	AActor* Owner = World->SpawnActor<AActor>();
+	TArray<URuinPanelComponent*> Panels;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);
+		Panel->Page = Pages[I];
+		Panel->PageSize = FIntPoint(400, 300);
+		Panel->Width = 80;
+		Panel->SetWorldLocation(FVector(-20 * I, 0, 12000));
+		Panel->RegisterComponent();
+		Panel->GetView();
+		Panel->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
+		Panels.Add(Panel);
+	}
+	URuinPointerComponent* Pointer = NewObject<URuinPointerComponent>(Owner);
+	Pointer->From = ERuinPointerFrom::Ray;
+	Pointer->RegisterComponent();
+	const auto PanelAt = [&](const FVector2D& Point)
+	{
+		Pointer->SetRay(Panels[0]->PointInWorld(Point) + FVector(100, 0, 0), FVector(-1, 0, 0));
+		Pointer->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
+		return Pointer->GetPanel();
+	};
+	FString Wrong;
+	const auto Need = [&](bool bRight, const TCHAR* What) { if (!bRight) { Wrong += FString::Printf(TEXT("see-through panel: %s; "), What); } };
+	const FVector2D Button(100, 150), Clear(300, 150);
+	Need(PanelAt(Button) == Panels[0], TEXT("its button doesn't get the pointer"));
+	Need(PanelAt(Clear) == Panels[1], TEXT("it keeps the pointer from the page behind it"));
+	// A press that began on it is its own until it ends.
+	PanelAt(Button);
+	Pointer->Press(0, true);
+	Need(PanelAt(Clear) == Panels[0], TEXT("a press goes on to the page behind it"));
+	Pointer->Press(0, false);
+	Panels[0]->bTakesPointer = false;
+	Need(PanelAt(Button) == Panels[1], TEXT("the pointer finds it when it shouldn't"));
+	Panels[0]->bTakesPointer = true;
+	Panels[1]->bTakesPointer = false;
+	Need(PanelAt(Clear) == Panels[0], TEXT("with nothing behind it, the pointer isn't over it"));
+	Owner->Destroy();
+	for (const FString& Page : Pages) { IFileManager::Get().Delete(*Page); }
+	return Wrong;
+}
+
 FString CheckRuinPanels(UWorld* World)
 {
 	const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("panel-selftest.html"));
@@ -20,7 +75,7 @@ FString CheckRuinPanels(UWorld* World)
 		return TEXT("can't write the panel's page");
 	}
 	AActor* Owner = World->SpawnActor<AActor>();
-	FString Wrong;
+	FString Wrong = CheckSeeThrough(World);
 	for (const float Curve : { 0.f, 40.f, -30.f, 200.f })
 	{
 		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);

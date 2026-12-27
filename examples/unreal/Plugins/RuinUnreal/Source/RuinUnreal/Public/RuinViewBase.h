@@ -144,6 +144,7 @@ public:
 	virtual TArray<float> TrackAt(const TArray<float>& Track, const TArray<float>& Ray) { return {}; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}
 	virtual bool PointerInput(int32 Phase, float X, float Y, int32 Button) { return false; }
+	virtual bool PointerMeets(float X, float Y) { return true; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }
 	virtual bool KeyInput(const FString& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods) { return false; }
 	virtual bool PadInput(int32 Button, bool bDown) { return false; }

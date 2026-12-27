@@ -119,7 +119,10 @@ premultiplied and sRGB-encoded. `Resolution` and `Fringe` are for these. `IsDire
 
 **Pointing at it.** Put a `URuinPointerComponent` on the pawn. It finds the panel under the mouse, the middle of the
 screen, or a ray you give it (a motion controller's, say), with nothing in the way, and moves that page's pointer: hover,
-`Press`, `Wheel`. **A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, bDown)` and `Panel->AxisInput(Key,
+`Press`, `Wheel`. Where a page is see-through, the page or the control behind it gets the pointer: where it has no
+element, or only ones with `pointer-events: none`, and neither `html` nor `body` has a background. `bTakesPointer = false`
+on a panel has the pointer pass it by altogether, as you want for one on the player's own body that's only looked at.
+**A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, bDown)` and `Panel->AxisInput(Key,
 Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
 button presses. Meanwhile the mouse's `URuinPointerComponent` points at nothing, until the mouse moves; hide Unreal's own
 cursor too (`bShowMouseCursor`).
@@ -424,7 +427,8 @@ Automation must require the `RUIN SELFTEST: PASS` report; the editor can return 
 the game requests a failing exit status.
 
 It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
-works a lever, a button and a gauge that the game draws.
+works a lever, a button and a gauge that the game draws. `-RuinPanels` does only that, and needs no graphics card: run it
+with `-nullrhi`, and look for `RUIN PANELS: PASS`.
 
 All but the inspector's comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the

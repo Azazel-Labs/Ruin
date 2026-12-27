@@ -1,6 +1,6 @@
 // What a player points at Ruin panels and controls in the world with. Put it on the player's pawn or controller. Each frame
 // it finds the panel its ray meets first, with nothing in the way, or the control (URuinControlComponent) that is in the way,
-// and moves the pointer of its page.
+// and moves the pointer of its page. Where a page is see-through, it goes on to the page or the control behind it.
 
 #pragma once
 

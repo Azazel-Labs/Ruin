@@ -28,6 +28,7 @@ mod host;
 #[cfg(feature = "inspector")]
 mod inspector;
 pub mod keys;
+mod pointing;
 pub mod selftest;
 pub mod shapes;
 mod textures;
@@ -428,6 +429,12 @@ impl RuinView {
         page.act(response);
         self.page = Some(page);
         response.is_none_or(|r| r.taken)
+    }
+
+    /// Whether the page has something at a point, in CSS pixels, or lets the pointer through to what's behind it there.
+    #[uoverride]
+    fn pointer_meets(&self, x: f32, y: f32) -> bool {
+        self.page.as_ref().is_none_or(|p| pointing::meets(&p.doc, x, y))
     }
 
     /// The wheel, in notches (lines): positive `dy` scrolls down.

@@ -366,6 +366,11 @@ FVector2D URuinPanelComponent::PagePoint(const FVector& Place) const
 	return FVector2D((U + 0.5) * PageSize.X, (-P.Z / GetHeight() + 0.5) * PageSize.Y);
 }
 
+bool URuinPanelComponent::HasAt(const FVector2D& Point) const
+{
+	return !View || View->PointerMeets((float)Point.X, (float)Point.Y);
+}
+
 bool URuinPanelComponent::PointerMove(const FVector2D& Point)
 {
 	PointerAt = Point;

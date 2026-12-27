@@ -105,27 +105,50 @@ void URuinPointerComponent::Follow()
 	}
 	if (bRay)
 	{
-		float Nearest = Reach;
+		struct FMet { URuinPanelComponent* Panel; FVector2D Point; float Distance; };
+		TArray<FMet> Met;
 		// A press keeps its panel until it's let go, as a button does on a screen.
 		URuinPanelComponent* Kept = Held > 0 ? Over.Get() : nullptr;
 		for (TObjectIterator<URuinPanelComponent> It; It; ++It)
 		{
 			FVector2D There;
 			float Distance = 0;
-			if (It->GetWorld() == GetWorld() && It->IsVisible() && (!Kept || Kept == *It)
-				&& It->Trace(Start, Direction, There, Distance) && Distance < Nearest)
+			if (It->GetWorld() == GetWorld() && It->IsVisible() && (Kept ? Kept == *It : It->bTakesPointer)
+				&& It->Trace(Start, Direction, There, Distance) && Distance < Reach)
 			{
-				Nearest = Distance;
-				Found = *It;
-				Point = There;
+				Met.Add({ *It, There, Distance });
 			}
 		}
+		Met.Sort([](const FMet& A, const FMet& B) { return A.Distance < B.Distance; });
 		FHitResult Hit;
-		if (!Kept && TraceTo(Start, Direction, Found ? Nearest - 0.5f : Reach, Hit))
+		const bool bHit = !Kept && TraceTo(Start, Direction, Reach, Hit);
+		// The first panel that isn't behind anything and has something there. Where a page is see-through, what's behind
+		// it is next: another page, or a control.
+		const FMet* Clear = nullptr;
+		for (const FMet& Each : Met)
 		{
-			Found = nullptr;
+			if (bHit && Hit.Distance < Each.Distance - 0.5f)
+			{
+				break;
+			}
+			if (Kept || Each.Panel->HasAt(Each.Point))
+			{
+				Found = Each.Panel;
+				Point = Each.Point;
+				break;
+			}
+			Clear = Clear ? Clear : &Each;
+		}
+		if (!Found && bHit)
+		{
 			Control = URuinControlComponent::Find(Hit.GetComponent(), Hit.BoneName);
 			Control = Control && Control->IsOnPage() ? Control : nullptr;
+		}
+		if (!Found && !Control && Clear)
+		{
+			// Nothing behind it wants the pointer, so it's still over this page, which scrolls by its wheel, say.
+			Found = Clear->Panel;
+			Point = Clear->Point;
 		}
 	}
 	if (Held > 0 && !Found)

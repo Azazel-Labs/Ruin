@@ -85,6 +85,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hologram")
 	bool bShowPointer = true;
 
+	/**
+	 * Whether a URuinPointerComponent finds the panel. Off, the pointer goes on to what's behind it, as if it weren't there:
+	 * for a page the player only looks at, or one on their own body.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
+	bool bTakesPointer = true;
+
 	/** The pointer's mark. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hologram")
 	FLinearColor PointerColor = FLinearColor(1, 1, 1, 1);
@@ -136,6 +143,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	bool Trace(const FVector& Start, const FVector& Direction, FVector2D& OutPoint, float& OutDistance) const;
+
+	/**
+	 * Whether the page has something at a point of it, in CSS pixels. It hasn't where it's see-through, with no element or
+	 * only ones that say `pointer-events: none`, and no background of its own behind them.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	bool HasAt(const FVector2D& Point) const;
 
 	/** Where a point of the page is in the world. */
 	UFUNCTION(BlueprintPure, Category = "Ruin")

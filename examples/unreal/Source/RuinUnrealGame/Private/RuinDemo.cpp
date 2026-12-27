@@ -82,6 +82,14 @@ void URuinDemo::OnWorldBeginPlay(UWorld& InWorld)
 void URuinDemo::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (FParse::Param(FCommandLine::Get(), TEXT("RuinPanels")))
+	{
+		// What needs no picture, so it runs with -nullrhi too.
+		const FString Wrong = CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld());
+		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
+		FPlatformMisc::RequestExitWithStatus(false, Wrong.IsEmpty() ? 0 : 1);
+		return;
+	}
 	Spin += DeltaTime * 45.0;
 	if (Cube)
 	{
