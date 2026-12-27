@@ -3,11 +3,15 @@
 
 use super::*;
 use crate::hash::FastSet;
-use crate::style::{Import, Place, parse_sheet_in};
+use crate::style::{Import, MOST_IMPORTS as MOST, parse_sheet_in};
 
-/// How many imported sheets a page can have. A sheet that two others import is there twice, so a few small ones could
-/// otherwise make any number.
-const MOST: usize = 256;
+// A sheet that two others import is there twice, so a few small ones could otherwise make any number: a page has at most
+// `MOST`, and there's a limit to what else each brings again.
+
+/// How long the media queries and layers around a page's imported sheets can be, written out for each, in bytes.
+const MOST_AROUND: u64 = 1 << 21;
+/// How long the sheets can be that a page has imported already, together, in bytes.
+const MOST_AGAIN: usize = 1 << 23;
 
 /// The name and text of sheets that are here already, by address.
 type Known = FastMap<Arc<str>, (String, String)>;
@@ -105,16 +109,23 @@ impl Document {
                     self.import_problem(at, import.span, "too-many-imports", message, help);
                     break;
                 }
+                if self.around_imports() + import.place.size() > MOST_AROUND {
+                    let message =
+                        "the layers and media queries around this page's imports are too long; the rest aren't read";
+                    let help = "each imported sheet has all layers named before it: name fewer before the `@import`s";
+                    self.import_problem(at, import.span, "too-many-imports", message.into(), help);
+                    break;
+                }
                 if native::is_builtin(&address) {
                     match native::builtin(self.platform, &address) {
-                        Some(css) => todo.push(self.put_import(at, nth, import.place, &address, css)),
+                        Some(css) => todo.extend(self.put_import(at, nth, &import, &address, css)),
                         None => {
                             let message = format!("Ruin has no style sheet `{address}`");
                             self.import_problem(at, import.span, "missing-stylesheet", message, native::BUILTIN_HELP);
                         }
                     }
                 } else if let Some((name, css)) = known.get(&address) {
-                    todo.push(self.put_import(at, nth, import.place, name, css));
+                    todo.extend(self.put_import(at, nth, &import, name, css));
                 } else {
                     self.imports.waiting.push(Waiting {
                         importer: id,
@@ -149,8 +160,42 @@ impl Document {
         slot
     }
 
-    /// Puts in the sheet that is import `nth` of sheet `at`. Returns its id.
-    fn put_import(&mut self, at: usize, nth: u32, place: Arc<Place>, name: &str, css: &str) -> u32 {
+    /// How long what's around the page's imported sheets is, written out for each.
+    fn around_imports(&self) -> u64 {
+        let here = self.sheet_info.iter().filter(|s| s.import.is_some()).map(|s| &s.place);
+        let places = here.chain(self.imports.waiting.iter().map(|w| &w.import.place));
+        places.map(|p| p.size()).sum()
+    }
+
+    /// How long the page's imported sheets are that it had already, with one more at `address`.
+    fn imported_again(&self, address: &str, css: &str) -> usize {
+        let mut seen = FastSet::default();
+        let mut again = 0;
+        for (sheet, info) in self
+            .sheets
+            .iter()
+            .zip(&self.sheet_info)
+            .filter(|(_, i)| i.import.is_some())
+        {
+            if !info.place.address().is_some_and(|a| seen.insert(&**a)) {
+                again += self.sources.get(sheet.source).text.len();
+            }
+        }
+        again + if seen.contains(address) { css.len() } else { 0 }
+    }
+
+    /// Puts in the sheet that is import `nth` of sheet `at`. Returns its id, or nothing when the page has had it too often.
+    fn put_import(&mut self, at: usize, nth: u32, import: &Import, name: &str, css: &str) -> Option<u32> {
+        if self.imported_again(&import.address, css) > MOST_AGAIN {
+            let message = format!(
+                "`{}` and others are imported again and again, and are too long for it",
+                import.address
+            );
+            let help = "a sheet is read each time it's imported: import it once, from one sheet";
+            self.import_problem(at, import.span, "too-many-imports", message, help);
+            return None;
+        }
+        let place = Arc::clone(&import.place);
         let slot = self.import_slot(at, nth);
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
@@ -167,7 +212,7 @@ impl Document {
         self.sheets.insert(slot, sheet);
         self.sheet_info.insert(slot, info);
         self.index = None;
-        id
+        Some(id)
     }
 
     /// Puts in the sheet at `address`, its name and text, for all that wait for it, or says why there's none.
@@ -178,8 +223,9 @@ impl Document {
             let Some(at) = self.sheet_at(importer) else { continue };
             match sheet {
                 Ok((name, css)) => {
-                    let id = self.put_import(at, nth, import.place, name, css);
-                    self.follow_imports(id, &Known::default());
+                    if let Some(id) = self.put_import(at, nth, &import, name, css) {
+                        self.follow_imports(id, &Known::default());
+                    }
                 }
                 Err(e) => {
                     let message = format!("can't read the style sheet `{address}`: {e}");

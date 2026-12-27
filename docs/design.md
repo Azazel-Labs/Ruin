@@ -1063,6 +1063,8 @@ An address in a sheet is resolved as it's parsed to what the page would write, s
 address; one in a value with a `var()` is resolved once the variable is put in, from the sheet with the `var()`. A sheet
 that imports itself, however far around, is an error (`circular-import`), and so are more than 256 imported sheets
 (`too-many-imports`): each import of a sheet is another copy of its rules, so a few files could otherwise make any number.
+The layers before a sheet and what's around it are shared, not copied, until the sheet is parsed; for all of a page's
+imports they come to 2 MB at most, written out, and sheets that are imported again to 8 MB.
 
 **Nesting.** [CSS Nesting](https://drafts.csswg.org/css-nesting-1/) is flattened before a sheet is read, so the
 cascade, the rule index and restyles see only flat rules. A nested rule becomes a rule of its own after the

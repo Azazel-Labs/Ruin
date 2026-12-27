@@ -850,7 +850,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   in its place, in a layer and under conditions if it gives them. `Document::open` reads imported sheets with the
   page's own, and a host that keeps its files elsewhere is asked for them the same way (`load_links_with`,
   `wanted_stylesheets`, `PageFiles`). One that can't be read, or that imports itself, is an error where it's
-  named, and a page has 256 imported sheets at most.
+  named, and a page has 256 imported sheets at most. What's around them all, their layers and media queries, and the
+  sheets that are imported more than once have a limit too, which only a page made to be slow comes near.
   An address in a sheet, of an image, a font or another sheet, is from where that sheet is: `url(dot.png)` in
   `ui/main.css` is `ui/dot.png`. One in a variable is from the sheet with the `var()` that uses it.
   `@container [name] (width > 400px)` styles an element by the size of the nearest container around it that

@@ -14,7 +14,7 @@ mod shared;
 mod supports;
 
 pub use imports::layer_name;
-pub use imports::{Import, Place};
+pub use imports::{Import, MOST_IMPORTS, Place};
 #[doc(hidden)]
 pub use inline::with_declaration;
 pub use numbers::{MOST_NUMBERS, NumberValue, ReadStyle};
@@ -366,7 +366,7 @@ fn parse_any_sheet(
                             let mut nested = layer;
                             for name in names {
                                 if open.is_none() && stack.is_empty() {
-                                    imports.declare(&name, &[]);
+                                    imports.declare(&name, None);
                                 }
                                 nested = Some(layers.register(layer, media, name));
                             }

@@ -10,35 +10,111 @@ use std::fmt::Write as _;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 
 use super::*;
+use crate::hash::FastSet;
 use crate::style::address;
 use crate::style::media::{Group, QueryList};
 
 /// What an import's layer is called when the rule doesn't name it, before a number of its own.
 const UNNAMED: &str = "-ruin-import-";
 
+/// How many sheets one sheet can import, and a whole page.
+pub const MOST_IMPORTS: usize = 256;
+
+/// A layer's name, from the outermost it's in.
+type LayerPath = Vec<Arc<str>>;
+
 /// A media query around a sheet's rules, and how it's written.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(super) struct Condition {
     query: QueryList,
     text: Arc<str>,
 }
 
-/// A layer declared before a sheet's own, and the media queries it was declared in.
-#[derive(Clone, Debug)]
+/// What an `@import` puts around its sheet's rules, in what's around the sheet it's in: shared by all that are in it.
+#[derive(Debug)]
+struct Around {
+    outer: Option<Arc<Around>>,
+    media: Option<Arc<Condition>>,
+    /// The layer's name, empty for none.
+    layer: Vec<Arc<str>>,
+    /// What it comes to written out, with what's around it.
+    size: u64,
+}
+
+/// A layer declared before a sheet's own, after those before it: a chain, which all sheets after it share.
 struct Earlier {
+    before: Option<Arc<Earlier>>,
+    /// Around the sheet that declares it.
+    around: Option<Arc<Around>>,
+    media: Option<Arc<Condition>>,
     path: Vec<Arc<str>>,
-    media: Vec<Condition>,
+    /// What it comes to written out, with those before it.
+    size: u64,
 }
 
 /// Where a sheet is: its address, and what's around its rules when another sheet imports it.
 #[derive(Clone, Debug, Default)]
 pub struct Place {
     address: Option<Arc<str>>,
-    /// All of them have to match.
-    media: Vec<Condition>,
-    /// The layer its rules are in, from the outermost; empty for none.
-    layer: Vec<Arc<str>>,
-    earlier: Arc<Vec<Earlier>>,
+    around: Option<Arc<Around>>,
+    /// The last layer declared before the sheet's own.
+    earlier: Option<Arc<Earlier>>,
+}
+
+/// About what a layer's name and a media query come to written out, in bytes.
+fn size(layer: &[Arc<str>], media: Option<&Arc<Condition>>) -> u64 {
+    let words = layer.iter().chain(media.map(|m| &m.text));
+    words.map(|w| w.len() as u64 + 8).sum()
+}
+
+impl Around {
+    /// `around` and what's around it, the outermost first.
+    fn all(around: Option<&Arc<Around>>) -> Vec<&Around> {
+        let mut all: Vec<_> = std::iter::successors(around, |a| a.outer.as_ref())
+            .map(|a| &**a)
+            .collect();
+        all.reverse();
+        all
+    }
+}
+
+impl Earlier {
+    /// `last` and the layers before it, the first first.
+    fn all(last: Option<&Arc<Earlier>>) -> Vec<&Earlier> {
+        let mut all: Vec<_> = std::iter::successors(last, |e| e.before.as_ref())
+            .map(|e| &**e)
+            .collect();
+        all.reverse();
+        all
+    }
+
+    /// The media queries it's in and its whole name.
+    fn written(&self) -> (Vec<&Condition>, Vec<Arc<str>>) {
+        let around = Around::all(self.around.as_ref());
+        let media = around
+            .iter()
+            .filter_map(|a| a.media.as_deref())
+            .chain(self.media.as_deref());
+        let path = around.iter().flat_map(|a| &a.layer).chain(&self.path);
+        (media.collect(), path.cloned().collect())
+    }
+}
+
+impl std::fmt::Debug for Earlier {
+    /// Without those before it, which may be very many.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Earlier({}, {})", Path(&self.path), self.size)
+    }
+}
+
+impl Drop for Earlier {
+    /// One at a time: a long chain must not consume the call stack.
+    fn drop(&mut self) {
+        let mut next = self.before.take();
+        while let Some(e) = next {
+            next = Arc::into_inner(e).and_then(|mut e| e.before.take());
+        }
+    }
 }
 
 /// An `@import`: a sheet to be read, and its place.
@@ -67,7 +143,23 @@ impl Place {
 
     /// Whether nothing is around the sheet's rules.
     pub(super) fn is_plain(&self) -> bool {
-        self.media.is_empty() && self.layer.is_empty() && self.earlier.is_empty()
+        self.around.is_none() && self.earlier.is_none()
+    }
+
+    /// About how long what's around the sheet's rules, and before them, is written out, in bytes: it's in each sheet that
+    /// has it around it.
+    pub fn size(&self) -> u64 {
+        let around = self.around.as_ref().map_or(0, |a| a.size);
+        around.saturating_add(self.earlier.as_ref().map_or(0, |e| e.size))
+    }
+
+    /// The media queries around the sheet's rules, all of which have to match, and the layer they're in, empty for none.
+    fn around(&self) -> (Vec<&Condition>, Vec<Arc<str>>) {
+        let around = Around::all(self.around.as_ref());
+        (
+            around.iter().filter_map(|a| a.media.as_deref()).collect(),
+            around.iter().flat_map(|a| a.layer.iter().cloned()).collect(),
+        )
     }
 
     /// `css`, the text of a sheet in this place, as a sheet that's the same without it: for a copy of a page whose
@@ -87,11 +179,11 @@ impl Place {
             return text;
         }
         let mut out = String::new();
-        let mut put = |media: &[Condition], path: &[Arc<str>], body: Option<&str>| {
-            for m in media {
+        let mut put = |(media, path): (Vec<&Condition>, Vec<Arc<str>>), body: Option<&str>| {
+            for m in &media {
                 let _ = write!(out, "@media {} {{ ", m.text);
             }
-            match (path, body) {
+            match (&*path, body) {
                 ([], body) => out.push_str(body.unwrap_or_default()),
                 (path, None) => drop(write!(out, "@layer {};", Path(path))),
                 (path, Some(body)) => drop(write!(out, "@layer {} {{\n{body}\n}}", Path(path))),
@@ -99,10 +191,10 @@ impl Place {
             out.extend(media.iter().map(|_| "\n}"));
             out.push('\n');
         };
-        for e in &*self.earlier {
-            put(&e.media, &e.path, None);
+        for e in Earlier::all(self.earlier.as_ref()) {
+            put(e.written(), None);
         }
-        put(&self.media, &self.layer, Some(&text));
+        put(self.around(), Some(&text));
         out.into()
     }
 }
@@ -159,14 +251,22 @@ impl Layers {
 /// The start of a sheet, where its imports are.
 pub(super) struct Imports<'p> {
     place: &'p Place,
-    earlier: Arc<Vec<Earlier>>,
+    earlier: Option<Arc<Earlier>>,
+    /// The layers the sheet has declared, each with the media query it was in: once is enough.
+    declared: FastSet<(LayerPath, Option<Arc<str>>)>,
     /// Whether an `@import` may still come: only `@layer` names may be before it.
     open: bool,
+    /// Whether there were more than a sheet can have.
+    full: bool,
     pub list: Vec<Import>,
 }
 
 /// Puts `media`, all of which have to match, into a sheet's groups: the innermost.
-fn within(media: &[Condition], groups: &mut Vec<Group>, mut parent: Option<u32>) -> Option<u32> {
+fn within<'a>(
+    media: impl IntoIterator<Item = &'a Condition>,
+    groups: &mut Vec<Group>,
+    mut parent: Option<u32>,
+) -> Option<u32> {
     for m in media {
         groups.push(Group {
             parent,
@@ -185,20 +285,24 @@ impl<'p> Imports<'p> {
         layers: &mut Layers,
         groups: &mut Vec<Group>,
     ) -> (Imports<'p>, Option<u32>, Option<u32>) {
-        for e in &*place.earlier {
-            let media = within(&e.media, groups, None);
-            layers.register(None, media, e.path.clone());
+        for e in Earlier::all(place.earlier.as_ref()) {
+            let (media, path) = e.written();
+            let media = within(media, groups, None);
+            layers.register(None, media, path);
         }
-        let media = within(&place.media, groups, None);
-        let layer = (!place.layer.is_empty()).then(|| layers.register(None, media, place.layer.clone()));
+        let (media, path) = place.around();
+        let media = within(media, groups, None);
+        let layer = (!path.is_empty()).then(|| layers.register(None, media, path));
         let mut imports = Imports {
             place,
-            earlier: Arc::clone(&place.earlier),
+            earlier: place.earlier.clone(),
+            declared: FastSet::default(),
             open: true,
+            full: false,
             list: Vec::new(),
         };
         if layer.is_some() {
-            imports.declare(&[], &[]);
+            imports.declare(&[], None);
         }
         (imports, layer, media)
     }
@@ -209,13 +313,33 @@ impl<'p> Imports<'p> {
     }
 
     /// A layer declared in the sheet, for the imports after it.
-    pub fn declare(&mut self, path: &[Arc<str>], media: &[Condition]) {
-        if self.open {
-            Arc::make_mut(&mut self.earlier).push(Earlier {
-                path: [&self.place.layer, path].concat(),
-                media: [&self.place.media, media].concat(),
-            });
+    pub fn declare(&mut self, path: &[Arc<str>], media: Option<&Arc<Condition>>) {
+        if !self.open || self.full {
+            return;
         }
+        let whenever = (path.to_vec(), None);
+        if self.declared.contains(&whenever) {
+            return;
+        }
+        let new = self.declared.insert(match media {
+            Some(m) => (path.to_vec(), Some(Arc::clone(&m.text))),
+            None => whenever,
+        });
+        if !new {
+            return;
+        }
+        let around = self.place.around.clone();
+        let before = self.earlier.take();
+        let size = size(path, media)
+            .saturating_add(around.as_ref().map_or(0, |a| a.size))
+            .saturating_add(before.as_ref().map_or(0, |e| e.size));
+        self.earlier = Some(Arc::new(Earlier {
+            before,
+            around,
+            media: media.cloned(),
+            path: path.to_vec(),
+            size,
+        }));
     }
 
     /// Reads the `@import` of `toks`, its tokens up to the `;`.
@@ -226,7 +350,7 @@ impl<'p> Imports<'p> {
         toks: &[Token<'_>],
         (source, base, span): (SourceId, u32, Span),
         top: bool,
-        around: (Option<u32>, Option<u32>),
+        outer: (Option<u32>, Option<u32>),
         layers: &mut Layers,
         groups: &mut Vec<Group>,
         atoms: &mut Atoms,
@@ -263,34 +387,54 @@ impl<'p> Imports<'p> {
         };
         let (path, rest) = self.layer(rest, text, span);
         let (supported, rest) = supported(text, rest, atoms);
-        let mut media = Vec::new();
-        if let (Some(a), Some(b)) = (rest.first(), rest.last()) {
-            media.push(Condition {
+        let media = rest.first().zip(rest.last()).map(|(a, b)| {
+            Arc::new(Condition {
                 query: QueryList::parse_reported(rest, source, at, diags),
                 text: text[a.span.start as usize..b.span.end as usize].into(),
-            });
-        }
-        let place = |layer: &[Arc<str>], earlier| Place {
-            address: Some(Arc::clone(&address)),
-            media: [&self.place.media, &*media].concat(),
-            layer: [&self.place.layer, layer].concat(),
-            earlier,
-        };
-        if supported {
+            })
+        });
+        if supported && self.list.len() == MOST_IMPORTS {
+            if !self.full {
+                diags.push(
+                    Diagnostic::error(
+                        "too-many-imports",
+                        source,
+                        at,
+                        format!("a style sheet imports {MOST_IMPORTS} others at most; the rest aren't read"),
+                    )
+                    .with_help("put some of the sheets together"),
+                );
+            }
+            self.full = true;
+        } else if supported {
+            let mut around = self.place.around.clone();
+            if media.is_some() || path.is_some() {
+                let layer = path.clone().unwrap_or_default();
+                around = Some(Arc::new(Around {
+                    size: size(&layer, media.as_ref()).saturating_add(around.as_ref().map_or(0, |a| a.size)),
+                    outer: around,
+                    media: media.clone(),
+                    layer,
+                }));
+            }
             self.list.push(Import {
                 address: Arc::clone(&address),
                 span: Span {
                     end: at.end + u32::from(text.as_bytes().get(whole.end as usize) == Some(&b';')),
                     ..at
                 },
-                place: Arc::new(place(path.as_deref().unwrap_or_default(), Arc::clone(&self.earlier))),
+                place: Arc::new(Place {
+                    address: Some(address),
+                    around,
+                    earlier: self.earlier.clone(),
+                }),
             });
         }
         // The layer is there whether or not its sheet ever is.
         if let Some(path) = path {
-            self.declare(&path, &media);
-            let group = within(&media, groups, around.1);
-            layers.register(around.0, group, path);
+            self.declare(&path, media.as_ref());
+            let group = within(media.as_deref(), groups, outer.1);
+            layers.register(outer.0, group, path);
         }
     }
 

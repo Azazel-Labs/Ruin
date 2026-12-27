@@ -29,10 +29,11 @@ fn list(sheet: &StyleSheet) -> Vec<String> {
         .iter()
         .map(|i| {
             let mut s = i.address.to_string();
-            if !i.place.layer.is_empty() {
-                let _ = write!(s, " in {}", Path(&i.place.layer));
+            let (media, layer) = i.place.around();
+            if !layer.is_empty() {
+                let _ = write!(s, " in {}", Path(&layer));
             }
-            for m in &i.place.media {
+            for m in media {
                 let _ = write!(s, " when {}", m.text);
             }
             s
@@ -133,7 +134,7 @@ fn what_is_around_an_import_is_around_what_it_imports() {
 #[test]
 fn a_layer_without_a_name_is_its_own() {
     let (sheet, _) = at("a.css", r#"@import "b.css" layer; @import "c.css" layer;"#);
-    let names: Vec<_> = sheet.imports.iter().map(|i| i.place.layer[0].clone()).collect();
+    let names: Vec<_> = sheet.imports.iter().map(|i| i.place.around().1[0].clone()).collect();
     assert_ne!(names[0], names[1]);
     assert!(names.iter().all(|n| layer_name(Some(n)).is_none()));
     assert!(layer_name(Some(&"theme".into())).is_some());
@@ -171,4 +172,40 @@ fn addresses_are_from_the_sheet() {
     );
     let text = format!("{sheet:?}");
     assert!(text.contains("ui/b.png") && !text.contains("../f.ttf"), "{text}");
+}
+
+#[test]
+fn a_layer_named_again_is_before_the_next_imports_once() {
+    let css = r#"@import "a" layer(b);"#.repeat(8000);
+    let (sheet, diags) = at("a.css", &css);
+    assert_eq!(codes(&diags), ["too-many-imports"]);
+    assert_eq!(sheet.imports.len(), MOST_IMPORTS);
+    let last = &sheet.imports.last().unwrap().place;
+    assert_eq!(Earlier::all(last.earlier.as_ref()).len(), 1);
+    assert_eq!(last.size(), 18, "the layer before it, and its own");
+    // In a media query it's another one, until it's named without.
+    let css = r#"@import "a" layer(b) print; @import "a" layer(b) print; @layer b; @import "a" layer(b) screen; @import "z";"#;
+    let (sheet, _) = at("a.css", css);
+    let count = |i: usize| Earlier::all(sheet.imports[i].place.earlier.as_ref()).len();
+    assert_eq!([0, 1, 2, 3].map(count), [0, 1, 2, 2]);
+}
+
+#[test]
+fn imports_share_the_layers_before_them() {
+    let names: Vec<_> = (0..100_000).map(|i| format!("l{i}")).collect();
+    let css = format!(
+        "@layer {}; {}",
+        names.join(","),
+        r#"@import "a" print;"#.repeat(MOST_IMPORTS)
+    );
+    let (sheet, diags) = at("a.css", &css);
+    assert_eq!(codes(&diags), [""; 0]);
+    let first = sheet.imports[0].place.earlier.as_ref().unwrap();
+    for i in &sheet.imports {
+        assert!(Arc::ptr_eq(first, i.place.earlier.as_ref().unwrap()));
+        assert!(i.place.size() > 1_000_000);
+    }
+    // Neither writing one out nor letting the last go takes the call stack.
+    assert!(format!("{first:?}").len() < 100);
+    drop(sheet);
 }

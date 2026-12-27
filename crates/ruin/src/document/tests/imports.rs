@@ -287,3 +287,61 @@ fn a_file_named_from_the_page_is_missing_with_what_to_write() {
     assert_eq!(help[2], None, "the page's own addresses are from the page");
     written(3, "if the file is at `ui/f.ttf` from the page, write `url(f.ttf)`");
 }
+
+/// How long what's around the page's imported sheets is, for each.
+fn around(doc: &Document) -> u64 {
+    doc.sheet_info.iter().map(|s| s.place.size()).sum()
+}
+
+#[test]
+fn what_is_around_a_pages_imports_has_a_limit() {
+    let mut names: Vec<_> = (0..5000).map(|i| format!("layer-{i}")).collect();
+    let imports: String = (0..256)
+        .map(|i| format!("@import '{i}.css' layer(layer-{i});"))
+        .collect();
+    let html = |names: &[String]| format!("<style>@layer {};{imports}</style><div id='c'></div>", names.join(","));
+    let read = |html: &str| {
+        let mut doc = Document::from_html("page.html", html);
+        doc.load_links_with(|a| Ok((a.into(), "#c { width: 9px }".into())));
+        doc
+    };
+    let mut doc = read(&html(&names));
+    assert_eq!(codes(&doc), ["too-many-imports"]);
+    assert!((1 << 20..=1 << 21).contains(&around(&doc)), "{}", around(&doc));
+    assert_eq!(width(&mut doc, VIEW), 9.0);
+    // As many as a big page has are fine.
+    names.truncate(300);
+    let mut doc = read(&html(&names));
+    assert_eq!(codes(&doc), [""; 0]);
+    assert_eq!(names_of_imports(&doc), 256);
+    assert_eq!(width(&mut doc, VIEW), 9.0);
+
+    // Sheets in each other, each in the layers and queries of all those around it.
+    let long = "x".repeat(20_000);
+    let mut doc = Document::from_html("page.html", "<style>@import '0';</style>");
+    doc.load_links_with(|a| {
+        let next = a.parse::<u32>().unwrap() + 1;
+        Ok((a.into(), format!("@import '{next}' layer({long}) (min-width: 1px);")))
+    });
+    assert!(codes(&doc).contains(&"too-many-imports"));
+    assert!(around(&doc) <= 1 << 21, "{}", around(&doc));
+}
+
+fn names_of_imports(doc: &Document) -> usize {
+    doc.sheet_info.iter().filter(|s| s.import.is_some()).count()
+}
+
+#[test]
+fn a_long_sheet_isnt_imported_again_and_again() {
+    let long = format!("/*{}*/ #c {{ width: 9px }}", " ".repeat(1 << 20));
+    let imports: String = (1..50)
+        .map(|i| format!("@import 'a.css' (min-width: {i}px);"))
+        .collect();
+    let mut doc = page(
+        &format!("<style>{imports}</style><div id='c'></div>"),
+        &[("a.css", &long)],
+    );
+    assert_eq!(names_of_imports(&doc), 8, "one, and 7 more");
+    assert!(codes(&doc).iter().all(|c| *c == "too-many-imports"));
+    assert_eq!(width(&mut doc, VIEW), 9.0);
+}

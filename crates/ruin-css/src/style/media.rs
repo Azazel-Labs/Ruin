@@ -20,6 +20,7 @@ mod tests;
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, lowercase, name_eq};
 use feature::Feature;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Truth {
@@ -61,11 +62,12 @@ enum Node {
     Or(usize, usize),
 }
 
-/// A parsed media-query list, kept as an arena so nesting never recurses during evaluation or drop.
+/// A parsed media-query list, kept as an arena so nesting never recurses during evaluation or drop. Copies share it: a
+/// sheet's are around all it imports.
 #[derive(Clone, Debug, Default)]
 pub struct QueryList {
-    nodes: Vec<Node>,
-    roots: Vec<usize>,
+    nodes: Arc<Vec<Node>>,
+    roots: Arc<Vec<usize>>,
     /// Number of malformed comma-separated queries, each replaced with `not all`.
     pub invalid: usize,
     /// Whether a query contains unsupported or invalid feature syntax.
@@ -113,7 +115,7 @@ impl QueryList {
         let mut result = Self::default();
         if trim(toks).is_empty() {
             let root = result.push(Node::Constant(Truth::True));
-            result.roots.push(root);
+            Arc::make_mut(&mut result.roots).push(root);
             return result;
         }
         let mut start = 0;
@@ -122,11 +124,11 @@ impl QueryList {
             if i == toks.len() || (depth == 0 && toks[i].tok == Tok::Comma) {
                 let before = result.nodes.len();
                 let root = result.query(trim(&toks[start..i])).unwrap_or_else(|| {
-                    result.nodes.truncate(before);
+                    Arc::make_mut(&mut result.nodes).truncate(before);
                     result.invalid += 1;
                     result.push(Node::Constant(Truth::False))
                 });
-                result.roots.push(root);
+                Arc::make_mut(&mut result.roots).push(root);
                 start = i + 1;
             } else {
                 match toks[i].tok {
@@ -143,7 +145,7 @@ impl QueryList {
     /// Notes whether a query has an unknown part: only reachable ones matter, since failed grammar may have left
     /// unused partial expressions.
     fn mark_unknown(&mut self) {
-        let mut stack = self.roots.clone();
+        let mut stack = self.roots.to_vec();
         while let Some(i) = stack.pop() {
             match self.nodes[i] {
                 Node::Constant(Truth::Unknown) => self.unknown = true,
@@ -164,7 +166,7 @@ impl QueryList {
         let toks = trim(toks);
         let (ends, values) = result.parenthesized(toks)?;
         let root = result.condition(toks, 0, toks.len(), &ends, &values, true)?;
-        result.roots.push(root);
+        Arc::make_mut(&mut result.roots).push(root);
         result.mark_unknown();
         Some(result)
     }
@@ -182,7 +184,7 @@ impl QueryList {
 
     fn evaluate(&self, environment: Environment, scratch: &mut Vec<Truth>) -> bool {
         scratch.clear();
-        for node in &self.nodes {
+        for node in &*self.nodes {
             let value = match *node {
                 Node::Constant(v) => v,
                 Node::Feature(f) => {
@@ -203,7 +205,7 @@ impl QueryList {
 
     fn push(&mut self, node: Node) -> usize {
         let i = self.nodes.len();
-        self.nodes.push(node);
+        Arc::make_mut(&mut self.nodes).push(node);
         i
     }
 
