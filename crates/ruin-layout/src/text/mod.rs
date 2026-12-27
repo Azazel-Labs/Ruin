@@ -634,6 +634,69 @@ fn ascii_line(
     true
 }
 
+/// Lays out `run`, all of its text, on one line into `out` when it's an inline box, as
+/// [`TextEngine::layout_uncached_into`] would with no width: the line is as tall as the box and the strut are around
+/// their baseline. False, with `out` as it was, when it isn't one, or there's no strut.
+fn box_line(run: &TextRun, metrics: LineMetrics, out: &mut Paragraph) -> bool {
+    let (Some(b), Some(strut)) = (run.inline_box.as_deref(), metrics.strut) else {
+        return false;
+    };
+    let tall = b.ascent + b.descent;
+    // The line's baseline and height, and how far the box's baseline is below the line's top.
+    let (above, height, at) = match run.vertical_align {
+        VerticalAlign::Raise(r) => {
+            let above = strut.above.max(b.ascent + r);
+            (above, above + strut.below.max(b.descent - r), above - r)
+        }
+        VerticalAlign::Top => {
+            let above = strut.above;
+            (above, (above + strut.below).max(tall), above + (b.ascent - above))
+        }
+        VerticalAlign::Bottom => {
+            let own = strut.above + strut.below;
+            let height = own.max(tall);
+            // A taller box makes the line taller up from its bottom.
+            let above = if tall > own {
+                strut.above + (tall - own)
+            } else {
+                strut.above
+            };
+            // As the general way adds them up.
+            (above, height, above + (height - b.descent - above))
+        }
+    };
+    let [before, after] = run.edges;
+    let width = (before + b.width + after).max(0.0);
+    out.id = paragraph_id();
+    out.one_style = false;
+    out.glyphs.clear();
+    out.glyphs.push(Glyph {
+        font: run.font,
+        glyph: INLINE_BOX,
+        x: before,
+        y: at,
+        advance: b.width,
+        size: run.size,
+        style: run.style,
+        cluster: 0,
+    });
+    out.lines.clear();
+    out.lines.push(Line {
+        range: run.range.clone(),
+        glyphs: 0..1,
+        x: 0.0,
+        width,
+        top: 0.0,
+        baseline: above,
+        height,
+        inset: [0.0; 2],
+        rtl: false,
+    });
+    out.content_width = width;
+    out.height = height;
+    true
+}
+
 /// What text in `font` at `size` takes up on its lines, whichever fonts draw it: CSS's inline box, the line height
 /// (`None` for the font's own) set around its primary font.
 fn line_box(font: &ShapingFont, size: f32, line_height: Option<f32>) -> LineStrut {

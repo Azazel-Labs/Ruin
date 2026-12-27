@@ -481,6 +481,17 @@ impl TextEngine {
             clamp_lines(out, params.max_lines);
             return (false, [1.0; 2]);
         }
+        // A button alone in its line.
+        if let [run] = runs
+            && params.width.is_none()
+            && params.base_rtl != Some(true)
+            && run.range == (0..text.len())
+            && self.bands.is_empty()
+            && box_line(run, params.metrics, out)
+        {
+            out.clamped = false;
+            return (false, [1.0; 2]);
+        }
         // One font list per distinct font: the font, then the built-in as a fallback for characters it lacks.
         let (mut ids, mut spans) = (std::mem::take(&mut self.ids), std::mem::take(&mut self.spans));
         ids.clear();

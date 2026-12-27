@@ -890,6 +890,16 @@ impl boxes::Measure for Measurer<'_> {
         leaf.measure(engine, known, avail, width_only, bands)
     }
 
+    fn box_alone(&mut self, kind: Kind) -> Option<f32> {
+        let (leaf, _) = self.of(kind)?;
+        let run = match &leaf.content.runs[..] {
+            [run] if run.range.len() == leaf.content.text.len() => run,
+            _ => return None,
+        };
+        let alone = run.inline_box.is_some() && leaf.fit.is_none() && leaf.place.is_none();
+        alone.then_some(run.edges[0] + run.edges[1])
+    }
+
     fn inline_stretch_from(
         &mut self,
         kind: Kind,
@@ -969,7 +979,10 @@ impl boxes::Measure for Measurer<'_> {
 
     fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[crate::text::Band]>) -> Option<(f32, f32)> {
         let (leaf, engine) = self.of(kind)?;
-        if let Some(bands) = bands {
+        // With no floats beside it now or as it's painted, its lines are the ones it keeps.
+        if let Some(bands) = bands
+            && !(bands.is_empty() && leaf.bands.is_none())
+        {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
             let p = if bands.is_empty() {

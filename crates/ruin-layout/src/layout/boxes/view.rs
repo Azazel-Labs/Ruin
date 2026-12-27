@@ -249,6 +249,10 @@ pub(crate) trait Measure {
     /// How far down leaf `kind`'s text is moved in a content box `room` big: a button's label is centered in it.
     fn lowered(&mut self, kind: Kind, room: Size<f32>) -> f32;
 
+    /// How wide the edges beside leaf `kind`'s inline box are, when that box is all its text and nothing but its size
+    /// decides the leaf's; `None` for any other leaf.
+    fn box_alone(&mut self, kind: Kind) -> Option<f32>;
+
     /// The narrowest leaf `kind`, which has inline boxes in its text and was just laid out from `inputs`, may be
     /// given and lay out alike, its boxes where they are: as [`Measure::leaf`]'s, while its lines start at the
     /// left. Infinity when that's not known.

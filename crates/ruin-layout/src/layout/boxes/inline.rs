@@ -10,6 +10,10 @@ use crate::text::InlineBox;
 
 use super::view::{Measure, View};
 use super::*;
+use crate::layout::sizing;
+
+/// A text leaf's style.
+static PLAIN: Style = Style::DEFAULT;
 
 /// What [`View::inline_layout`] works out of a leaf's inline boxes, kept from one leaf to the next.
 #[derive(Default)]
@@ -54,7 +58,10 @@ impl<M: Measure> View<'_, M> {
         ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
         let kind = self.boxes.nodes[index(n)].kind;
-        let style = self.boxes.style_at(n).clone();
+        // A text leaf's style is the default (see `sizing::measure_box`), which costs less than a copy of its own.
+        let plain = matches!(kind, Kind::Text(_));
+        let own = (!plain).then(|| self.boxes.style_at(n).clone());
+        let style = own.as_ref().unwrap_or(&PLAIN);
         let width_only = inputs.run_mode == RunMode::ComputeSize && inputs.axis == RequestedAxis::Horizontal;
         // Taken while the boxes are laid out: one may hold inline boxes of its own.
         let mut objects = std::mem::take(&mut self.boxes.objects);
@@ -78,19 +85,35 @@ impl<M: Measure> View<'_, M> {
             };
         }
         let bands = &*bands;
-        let tall = self.lines_block_height(kind, &inputs, &style);
+        let tall = self.lines_block_height(kind, &inputs, style);
+        let alone = if width_only && count == 0 {
+            self.measure.box_alone(kind)
+        } else {
+            None
+        };
         // As a leaf is (see `sizing::measure_box`): the text measured in the content box.
-        let mut output = crate::flow::compute_leaf_layout(
-            inputs,
-            &style,
-            |_, _| 0.0,
-            |known, avail| {
-                let room = known.width.map_or(avail.width, AvailableSpace::Definite);
-                self.size_objects(n, count, room, tall, inputs.run_mode, &mut objects);
-                sized = true;
-                self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
-            },
-        );
+        let measure = |known: Size<Option<f32>>, avail: Size<AvailableSpace>| {
+            let room = known.width.map_or(avail.width, AvailableSpace::Definite);
+            if let Some(edges) = alone {
+                // As wide as the box, which needn't be laid out to tell.
+                let width = known.width.unwrap_or_else(|| {
+                    let k = self.boxes.kids_of(n)[0];
+                    (edges + self.object_width(k, room, tall)).max(0.0)
+                });
+                return Size {
+                    width,
+                    height: known.height.unwrap_or(0.0),
+                };
+            }
+            self.size_objects(n, count, room, tall, inputs.run_mode, &mut objects);
+            sized = true;
+            self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
+        };
+        let mut output = if plain {
+            sizing::plain_leaf_layout(inputs, false, measure)
+        } else {
+            crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
+        };
         if count > 0 && inputs.known_dimensions.width.is_none() {
             output.size.width = self.width_with_floats(n, count, &inputs, output.size.width);
         }
@@ -203,7 +226,7 @@ impl<M: Measure> View<'_, M> {
             self.boxes.nodes[index(n)].stretch_from = if holds {
                 let across = output.size.width - width;
                 self.measure
-                    .inline_stretch_from(kind, &inputs, &style)
+                    .inline_stretch_from(kind, &inputs, style)
                     .max(widest + across + SAME)
             } else {
                 f32::INFINITY
@@ -469,6 +492,65 @@ impl<M: Measure> View<'_, M> {
         }
     }
 
+    /// How wide inline box `k`'s margin box is in text that has `room` across, as [`View::size_objects`] sizes it,
+    /// without laying it out.
+    fn object_width(&mut self, k: NodeId, room: AvailableSpace, tall: Option<f32>) -> f32 {
+        let parent_size = Size {
+            width: room.into_option(),
+            height: tall,
+        };
+        let ks = self.boxes.style_at(k);
+        let margin = ks
+            .margin
+            .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
+        let across = margin.left + margin.right;
+        let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
+        let width = if auto {
+            self.shrunk_width(k, room, across, parent_size)
+        } else {
+            self.asked_width(k, room.map_definite_value(|r| r - across), parent_size)
+        };
+        across + width
+    }
+
+    /// How wide inline box `k` is as wide as its content but no wider than `room` less its margins (`across`), unless
+    /// its narrowest is (shrink to fit).
+    fn shrunk_width(&mut self, k: NodeId, room: AvailableSpace, across: f32, parent_size: Size<Option<f32>>) -> f32 {
+        match room {
+            AvailableSpace::Definite(r) => {
+                let max = self.asked_width(k, AvailableSpace::MaxContent, parent_size);
+                if max <= r - across {
+                    max
+                } else {
+                    self.asked_width(k, AvailableSpace::MinContent, parent_size)
+                        .max(r - across)
+                }
+            }
+            space => self.asked_width(k, space, parent_size),
+        }
+    }
+
+    /// How wide box `k` is in `space`, by its style and content.
+    fn asked_width(&mut self, k: NodeId, space: AvailableSpace, parent_size: Size<Option<f32>>) -> f32 {
+        let input = LayoutInput {
+            run_mode: RunMode::ComputeSize,
+            sizing_mode: SizingMode::InherentSize,
+            axis: RequestedAxis::Horizontal,
+            known_dimensions: Size::NONE,
+            known_dimensions_are_definite: Size {
+                width: false,
+                height: false,
+            },
+            parent_size,
+            available_space: Size {
+                width: space,
+                height: AvailableSpace::MaxContent,
+            },
+            vertical_margins_are_collapsible: Line::FALSE,
+        };
+        self.compute_child_layout(k, input).size.width
+    }
+
     /// Sizes the inline boxes of leaf `n` (its children but the last `floats`) for text that has `room` across, into
     /// `objects`: each one's width (as
     /// wide as its content up to the room, if its own width is `auto`), its height laid out at that width, and how
@@ -501,38 +583,7 @@ impl<M: Measure> View<'_, M> {
             // `fit-content`, a button's own width, is what `auto` is here.
             let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
             let leaf = self.node(k).len == 0;
-            let ask = |view: &mut Self, space: AvailableSpace| {
-                let input = LayoutInput {
-                    run_mode: RunMode::ComputeSize,
-                    sizing_mode: SizingMode::InherentSize,
-                    axis: RequestedAxis::Horizontal,
-                    known_dimensions: Size::NONE,
-                    known_dimensions_are_definite: Size {
-                        width: false,
-                        height: false,
-                    },
-                    parent_size,
-                    available_space: Size {
-                        width: space,
-                        height: AvailableSpace::MaxContent,
-                    },
-                    vertical_margins_are_collapsible: Line::FALSE,
-                };
-                view.compute_child_layout(k, input).size.width
-            };
-            let width = auto.then(|| match room {
-                // Shrink to fit: its max-content width if that fits, else the room, but no narrower than its
-                // min-content width.
-                AvailableSpace::Definite(r) => {
-                    let max = ask(self, AvailableSpace::MaxContent);
-                    if max <= r - across {
-                        max
-                    } else {
-                        ask(self, AvailableSpace::MinContent).max(r - across)
-                    }
-                }
-                space => ask(self, space),
-            });
+            let width = auto.then(|| self.shrunk_width(k, room, across, parent_size));
             let input = LayoutInput {
                 run_mode: RunMode::PerformLayout,
                 sizing_mode: SizingMode::InherentSize,

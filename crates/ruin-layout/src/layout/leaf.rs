@@ -704,6 +704,15 @@ impl Leaf {
         if let Some(w) = self.min_content {
             return w;
         }
+        // One box and nothing else is as wide as it is.
+        if let [run] = &self.content.runs[..]
+            && let Some(b) = run.inline_box.as_deref()
+            && self.content.text.len() == run.range.len()
+        {
+            let w = (run.edges[0] + b.width + run.edges[1]).max(0.0);
+            self.min_content = Some(w);
+            return w;
+        }
         // Its widest word, as its unwrapped paragraph has it: one word is as wide as the whole text.
         if self
             .content

@@ -82,3 +82,48 @@ fn mixed_run_heights_share_a_baseline_without_sharing_leading() {
     assert!(changed.height > p.height);
     assert_eq!(changed, engine.layout_uncached("ab", &runs, &unwrapped()).0);
 }
+
+/// A box alone in its line is laid out as the general way lays it out, which a width it fits takes.
+#[test]
+fn a_box_alone_is_laid_out_as_any_line_is() {
+    let mut engine = TextEngine::new();
+    let text = "\u{fffc}";
+    let mut runs = run(&mut engine, text, 16.0);
+    let aligns = [
+        VerticalAlign::default(),
+        VerticalAlign::Raise(7.3),
+        VerticalAlign::Raise(-21.7),
+        VerticalAlign::Top,
+        VerticalAlign::Bottom,
+    ];
+    for vertical_align in aligns {
+        runs[0].vertical_align = vertical_align;
+        for (width, ascent, descent) in [(40.3, 13.1, 4.2), (90.0, 31.7, 9.9), (0.0, 0.0, 0.0), (-5.0, 3.0, 40.1)] {
+            runs[0].inline_box = Some(Box::new(InlineBox { width, ascent, descent }));
+            for edges in [[0.0; 2], [3.3, 4.1]] {
+                runs[0].edges = edges;
+                for (strut, trim) in [(12.7, 5.6), (0.0, 0.0), (30.1, -3.0)].into_iter().zip(trims()) {
+                    let metrics = LineMetrics {
+                        height: Some(19.0),
+                        strut: Some(LineStrut {
+                            above: strut.0,
+                            below: strut.1,
+                        }),
+                        trim,
+                    };
+                    let alone = ParagraphParams { metrics, ..unwrapped() };
+                    let general = ParagraphParams {
+                        width: Some(1000.0),
+                        ..alone
+                    };
+                    assert_eq!(
+                        engine.layout_uncached(text, &runs, &alone).0,
+                        engine.layout_uncached(text, &runs, &general).0,
+                        "{:?} {metrics:?}",
+                        runs[0]
+                    );
+                }
+            }
+        }
+    }
+}
