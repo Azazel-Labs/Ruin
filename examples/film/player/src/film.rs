@@ -6,7 +6,7 @@ use ruin::style::values::Color;
 use ruin::{AnimationEventKind, Damage, Document, Viewport};
 
 use crate::Picture;
-use crate::words::page;
+use crate::words::{page, translated};
 
 include!(concat!(env!("OUT_DIR"), "/film.rs"));
 
@@ -80,12 +80,27 @@ pub fn at(time: f64) -> (usize, f64) {
     (last, SCENES[last].1)
 }
 
-/// What a scene is called: its page's title, after the film's own.
-pub fn title(scene: usize) -> &'static str {
+/// What a scene is called in English: its page's title, after the film's own. A step's scenes start with its number.
+fn title(scene: usize) -> &'static str {
     let html = SCENES[scene].2;
     let title = html.split("<title>").nth(1).and_then(|t| t.split("</title>").next());
     let title = title.unwrap_or(SCENES[scene].0);
     title.split_once(", ").map_or(title, |(_, scene)| scene)
+}
+
+/// What a scene is called in language `lang`, as in `4: the queue`, or `4: Paint` where step 4 starts.
+pub fn name(scene: usize, lang: usize) -> String {
+    let title = title(scene);
+    match title.split_once(": ") {
+        Some((number, name)) => match number.strip_prefix("step ") {
+            Some(number) => format!(
+                "{number}: {}",
+                step_name(number.parse::<usize>().expect("its number") - 1, lang)
+            ),
+            None => format!("{number}: {}", translated("player", lang, name)),
+        },
+        None => translated("player", lang, title).into(),
+    }
 }
 
 /// The scenes that open one of the film's six steps, and its way back, in order.
@@ -93,9 +108,15 @@ pub fn steps() -> impl Iterator<Item = usize> {
     (0..SCENES.len()).filter(|&i| SCENES[i].0.starts_with("step-") || SCENES[i].0 == "19-back")
 }
 
-/// The subtitle last shown at `time`, or nothing before the first.
-pub fn words(time: f64) -> &'static str {
-    static WORDS: LazyLock<Vec<(f64, &str)>> = LazyLock::new(|| {
+/// What each of [`steps`] is called on its button, in language `lang`.
+pub fn step_name(step: usize, lang: usize) -> &'static str {
+    const NAMES: [&str; 7] = ["Document", "Style", "Layout", "Paint", "Mirror", "Draw", "The way back"];
+    translated("player", lang, NAMES[step])
+}
+
+/// The subtitle last shown at `time` in language `lang`, or nothing before the first.
+pub fn words(time: f64, lang: usize) -> &'static str {
+    static WORDS: LazyLock<Vec<(f64, &str, &str)>> = LazyLock::new(|| {
         let mut words = Vec::new();
         for (scene, (name, _, html)) in SCENES.iter().enumerate() {
             for say in html.split("<div class=\"say\" style=\"--at: ").skip(1) {
@@ -106,13 +127,14 @@ pub fn words(time: f64) -> &'static str {
                     ))
                 };
                 let (at, text) = said().unwrap_or_else(|| panic!("a subtitle in {name} says when it shows"));
-                words.push((start(scene) + at.parse::<f64>().expect("seconds"), text));
+                words.push((start(scene) + at.parse::<f64>().expect("seconds"), *name, text));
             }
         }
         words
     });
     let next = WORDS.partition_point(|w| w.0 <= time);
-    next.checked_sub(1).map_or("", |i| WORDS[i].1)
+    next.checked_sub(1)
+        .map_or("", |i| translated(WORDS[i].1, lang, WORDS[i].2))
 }
 
 /// The color behind the film at `time`, as CSS has it, for what's left of a screen around it.
@@ -135,7 +157,7 @@ pub fn backdrop(time: f64) -> &'static str {
     }
 }
 
-fn file(name: &str) -> Result<&'static [u8], String> {
+pub(crate) fn file(name: &str) -> Result<&'static [u8], String> {
     let found = FILES.iter().find(|f| f.0 == name);
     found
         .map(|f| f.1)
@@ -224,6 +246,16 @@ impl Film {
             make_room(open, room);
             logo(&mut open.doc, room, self.corner);
         }
+    }
+
+    /// Puts the film in language `lang` ([`crate::words::LANGS`]), from the moment it's at.
+    pub fn set_lang(&mut self, lang: usize) {
+        if self.lang == lang {
+            return;
+        }
+        self.lang = lang;
+        // The scene is opened again where it is, which is no reason for its sounds to start over.
+        (self.now, self.next, self.playing) = (None, None, false);
     }
 
     /// How large the picture is, in the scenes' pixels.

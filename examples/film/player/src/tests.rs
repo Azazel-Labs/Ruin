@@ -1,5 +1,6 @@
 use crate::film::{self, Cue, Film, SCENES, SIZE};
 use crate::layout::{Layout, Safe};
+use crate::words::LANGS;
 use crate::{controls::Controls, sound, voice};
 
 /// Every scene opens with nothing to complain of, from the files packed with it.
@@ -367,10 +368,103 @@ fn the_panel_goes_to_a_step() {
     c.key("c");
     c.draw(size, 1.0);
     assert_eq!(ink(&c), 0, "without subtitles there are none");
-    assert_eq!(film::words(0.0), "");
-    assert_eq!(film::words(4.5), "This is a button.");
+    assert_eq!(film::words(0.0, 0), "");
+    assert_eq!(film::words(4.5, 0), "This is a button.");
     assert!((0..SCENES.len()).all(|i| film::backdrop(film::start(i)).starts_with('#')));
     assert_eq!(film::backdrop(film::length()), "#f3ede2", "the last card's own");
+}
+
+/// The menu puts the film in another language, by press and by key, and a press beside it only closes it.
+#[test]
+fn the_menu_changes_the_language() {
+    if LANGS.len() == 1 {
+        return;
+    }
+    let mut c = Controls::new(false);
+    c.lay_out(SIZE);
+    c.draw(SIZE, 1.0);
+    let french = LANGS.iter().position(|l| l.0 == "fr").unwrap();
+    let press = |c: &mut Controls, id: &str| {
+        let at = c.middle(id);
+        tap(c, at);
+    };
+    // On the cover.
+    press(&mut c, "cover-language");
+    press(&mut c, &format!("language-{french}"));
+    assert_eq!((c.lang(), c.film_shows()), (french, false));
+    assert_eq!(film::words(4.5, c.lang()), "Voici un bouton.");
+    // Over the film, which goes on.
+    c.play_pause();
+    c.draw(SIZE, 1.0);
+    press(&mut c, "language");
+    c.advance(60.0);
+    tap(&mut c, (200.0, 200.0));
+    assert!(c.state.playing, "a press beside the menu pauses nothing");
+    tap(&mut c, (200.0, 200.0));
+    assert!(!c.state.playing, "and the next one does");
+    for (keys, lang) in [
+        (&["l", "Home", "ArrowLeft", "Enter"][..], french - 1),
+        (&["l", "ArrowRight", "Escape"], french - 1),
+        (
+            &["l", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowDown", " "],
+            french - 1,
+        ),
+    ] {
+        for key in keys {
+            c.key(key);
+            c.draw(SIZE, 1.0);
+        }
+        assert_eq!(c.lang(), lang, "{keys:?}");
+        c.draw(SIZE, 1.0);
+    }
+}
+
+/// In every language the controls have nothing to complain of, and their words fit: on the steps' buttons, in the menu,
+/// and the film's name on the cover.
+#[test]
+fn the_controls_fit_in_every_language() {
+    for (lang, (code, _)) in LANGS.iter().enumerate() {
+        for size in [(360.0, 700.0), (932.0, 430.0), (640.0, 360.0)] {
+            let mut c = Controls::new(true);
+            c.set_lang(lang);
+            c.lay_out(size);
+            c.draw(size, 1.0);
+            let what = format!("{code} at {size:?}");
+            assert_eq!(c.complaints(), "", "{what}");
+            c.fits("name", "cover", 4.0, &what);
+            c.fits("about", "cover", 4.0, &what);
+            c.fits("start-text", "start", 6.0, &what);
+            c.play_pause();
+            c.draw(size, 1.0);
+            if size.1 > size.0 {
+                for i in 0..7 {
+                    if i < 6 {
+                        c.fits(&format!("step-number-{i}"), &format!("step-{i}"), 4.0, &what);
+                    }
+                    c.fits(&format!("step-name-{i}"), &format!("step-{i}"), 4.0, &what);
+                }
+            }
+            c.key("l");
+            c.draw(size, 1.0);
+            c.fits("languages", "stage", 2.0, &what);
+        }
+    }
+}
+
+/// A scene opened again in another language makes no sound of what's behind it, and looks as it does in a fresh film.
+#[test]
+fn another_language_goes_on_from_the_same_moment() {
+    let last = LANGS.len() - 1;
+    let time = film::start(8) + 9.0;
+    let (mut film, mut cues) = (Film::new(), Vec::new());
+    film.draw(time, 0.5, &mut cues);
+    film.set_lang(last);
+    film.draw(time + 0.03, 0.5, &mut cues);
+    assert!(cues.is_empty() || last == 0, "{cues:?}");
+    let mut fresh = Film::new();
+    fresh.set_lang(last);
+    fresh.draw(time + 0.03, 0.5, &mut Vec::new());
+    assert_eq!(differ(film.image(), fresh.image()), (0, None));
 }
 
 /// `room.css` changes animations and elements that its scenes still have, and only the picture around the stage.

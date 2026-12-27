@@ -7,13 +7,13 @@
     --boing: cubic-bezier(.3, 1.7, .5, 1); }
   html, body { margin: 0; }
   body { position: relative; width: 100vw; height: 100vh; overflow: hidden; color: var(--ink); font-family: Inter; user-select: none; }
-  button { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-family: Inter; cursor: pointer; }
+  button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
   #stage { position: absolute; inset: 0; }
 
   /* The cover: before the film, and after it. */
   #cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     background: var(--mustard); text-align: center; }
-  #cover h1 { margin: 0; font-size: clamp(30px, 7.4vw, 92px); line-height: .98; font-weight: 900; letter-spacing: -.05em; }
+  #cover h1 { margin: 0; max-width: 10.5em; text-wrap: balance; font-size: clamp(30px, 7.4vw, 92px); line-height: .98; font-weight: 900; letter-spacing: -.05em; }
   #cover p { margin: clamp(8px, 1.6vw, 20px) 0 0; font-size: clamp(14px, 2vw, 25px); font-weight: 600; }
   #cover .hop { margin-top: clamp(26px, 6vw, 84px); animation: hop 2.4s linear infinite; transform-origin: 50% 100%; }
   @keyframes hop { 0%, 62%, 100% { translate: 0 0; scale: 1 1; } 67% { scale: 1.08 .88; translate: 0 0; } 77% { scale: .97 1.05; translate: 0 -18px; } 87% { scale: 1.08 .9; translate: 0 0; } 93% { scale: 1 1; } }
@@ -39,7 +39,9 @@
   #steps { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
   .step { display: flex; align-items: center; justify-content: center; height: 48px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-size: 15px; font-weight: 800; }
   .step:nth-child(7) { grid-column: 1 / -1; }
-  .step b { margin-right: 6px; color: var(--tomato); font-weight: 900; }
+  .step b { flex: none; margin-right: 6px; color: var(--tomato); font-weight: 900; }
+  /* Other languages' words are longer. */
+  .longer .step { padding: 0 4px; font-size: 13px; line-height: 15px; letter-spacing: -.01em; } .longer .step b { margin-right: 5px; }
   .step.on { background: var(--tomato); color: var(--paper); } .step.on b { color: var(--ink); }
   .step:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
   .step:focus-visible { outline: 3px solid var(--cobalt, #2348ff); outline-offset: 2px; }
@@ -63,6 +65,20 @@
   #knob { position: absolute; left: 0; top: 11px; width: 20px; height: 20px; margin-left: -10px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: var(--paper); transition: scale .15s var(--boing); }
   #seek:hover #knob { scale: 1.2; }
   #tip { position: absolute; bottom: 74px; left: 0; translate: -50% 0; padding: 5px 11px 6px; border-radius: 9px; background: var(--ink); color: var(--cream); font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+  /* The languages, over the button that opens them: the bar's, or the cover's. */
+  #cover-language { position: absolute; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 9px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-size: 15px; font-weight: 700; }
+  #cover-language:hover { background: #fff; }
+  #cover-language svg { width: 24px; height: 24px; }
+  #cover-language path { fill: none; stroke: var(--ink); stroke-width: 2.2px; stroke-linecap: round; }
+  #row #language path { stroke-width: 2.2px; }
+  #languages { position: absolute; display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 4px; box-sizing: border-box; padding: 8px; border: 3px solid var(--ink); border-radius: 16px; background: var(--paper); box-shadow: 4px 4px 0 var(--ink); }
+  .language { height: 38px; padding: 0 12px; border-radius: 10px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  /* A language's own name: in a font that has its letters, all of them, where Inter hasn't. */
+  .latin { font-family: Inter; } .own { font-family: Names, Inter; }
+  .language:hover, .language.at { background: var(--mustard); }
+  .language.on { background: var(--tomato); color: var(--paper); }
+  .language.on.at { outline: 3px solid var(--ink); outline-offset: -3px; }
   .gone { display: none !important; }
   @media (max-width: 560px) {
     #bar { padding: 0 6px 6px; } #row { height: 44px; gap: 0; padding: 0 4px; } #row button { width: 38px; height: 38px; }
@@ -74,9 +90,10 @@
   <div id="stage"></div>
   <div id="panel" class="gone"><div id="words">Words</div><div id="steps"></div></div>
   <div id="cover">
-    <h1>The secret life<br>of a button</h1>
+    <h1 id="name">The secret life of a button</h1>
     <p id="about">About</p>
     <div class="hop"><button id="start" aria-label="Play the film"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><span id="start-text">Play</span></button></div>
+    <button id="cover-language" aria-label="Language"><svg viewBox="0 0 24 24"><path class="line" d="M12 3 A9 9 0 0 1 12 21 A9 9 0 0 1 12 3 Z M12 3 Q4.5 12 12 21 M12 3 Q19.5 12 12 21 M3.6 9 H20.4 M3.6 15 H20.4"/></svg><span id="cover-language-name" class="latin">English</span></button>
   </div>
   <div id="bar" class="gone">
     <div id="tip" class="gone">Scene</div>
@@ -86,8 +103,10 @@
       <div id="seek"><div id="track"><div id="fill"></div></div><div id="knob"></div></div>
       <button id="sound" aria-label="Sound"><svg id="sound-icon" viewBox="0 0 24 24"><path d="M3 9 H7 L12 4 V20 L7 15 H3 Z"/><path class="line" d="M15.5 9 Q17.5 12 15.5 15 M18.5 6 Q22.5 12 18.5 18"/></svg></button>
       <button id="captions" aria-label="Subtitles"><svg id="captions-icon" viewBox="0 0 24 24"><path class="line" d="M3 5 H21 V19 H3 Z M7 14.5 H12 M15 14.5 H17 M7 10.5 H9 M12 10.5 H17"/></svg></button>
+      <button id="language" aria-label="Language"><svg viewBox="0 0 24 24"><path class="line" d="M12 3 A9 9 0 0 1 12 21 A9 9 0 0 1 12 3 Z M12 3 Q4.5 12 12 21 M12 3 Q19.5 12 12 21 M3.6 9 H20.4 M3.6 15 H20.4"/></svg></button>
       <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path class="line" d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15"/></svg></button>
     </div>
   </div>
+  <div id="languages" class="gone"></div>
 </body>
 </html>

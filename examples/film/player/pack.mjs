@@ -4,6 +4,8 @@
 //
 //   node examples/film/player/pack.mjs OUT.html
 //
+// With FILM_ENGLISH=1 it's in English alone, and 1 MB smaller.
+//
 // It needs the wasm32-unknown-unknown target, and wasm-bindgen at the version Cargo.toml names. wasm-opt makes the file
 // smaller where it's on the path.
 import { spawnSync } from "node:child_process";
@@ -54,6 +56,7 @@ const packed = pack(bytes);
 const glue = fs.readFileSync(path.join(work, "film.js"), "utf8").replaceAll("</script", "<\\/script");
 const page = fs.readFileSync(path.join(here, "page.html"), "utf8")
   .replace("/*LICENSE*/", () => fs.readFileSync(path.join(here, "../emoji-LICENSE.txt"), "utf8").trim())
+  .replace("/*WORDS*/", () => process.env.FILM_ENGLISH ? "" : `Its other languages have fonts of their own (examples/film/words).\n\n${fs.readFileSync(path.join(here, "../words/OFL.txt"), "utf8").trim().replace(/-{2,}/g, "")}`)
   .replace("/*GLUE*/", () => glue)
   .replace("/*WASM*/", () => text(packed))
   .replace("/*AWAKE*/", () => text(pack(fs.readFileSync(path.join(here, "awake.mp4")))));

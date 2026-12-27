@@ -18,6 +18,25 @@ pub fn translated(part: &str, lang: usize, english: &'static str) -> &'static st
     words.find(|w| w.0 == english).map_or(english, |w| w.1)
 }
 
+/// The first of `wanted`, languages as a browser names them (`pt`, `zh-TW`), that the film is in.
+pub fn choose<'a>(wanted: impl IntoIterator<Item = &'a str>) -> Option<usize> {
+    wanted.into_iter().find_map(|tag| {
+        let tag = tag.to_ascii_lowercase().replace('_', "-");
+        let mut parts = tag.split('-');
+        let base = parts.next()?;
+        // Chinese is written two ways, which a browser may name by where it's read.
+        let code = match base {
+            "zh" if parts.any(|p| ["hant", "tw", "hk", "mo"].contains(&p)) => "zh-hant",
+            "zh" => "zh-hans",
+            _ => base,
+        };
+        LANGS.iter().position(|(own, _)| {
+            let own = own.to_ascii_lowercase();
+            own == code || base != "zh" && own.split('-').next() == Some(code)
+        })
+    })
+}
+
 /// What `part` says in this language, for each English text. English has none.
 fn words(part: &str, lang: usize) -> &'static [(&'static str, &'static str)] {
     static READ: [OnceLock<Vec<(&str, Words)>>; LANGS.len()] = [const { OnceLock::new() }; LANGS.len()];
@@ -105,8 +124,7 @@ mod tests {
     /// Every line the narrator says has its words in every language, and every line of the files is still in its scene.
     #[test]
     fn every_subtitle_is_translated() {
-        for lang in 1..LANGS.len() {
-            let code = LANGS[lang].0;
+        for (lang, (code, _)) in LANGS.iter().enumerate().skip(1) {
             assert!(!words("player", lang).is_empty(), "{code} has the player's words");
             for &(name, _, html) in SCENES {
                 let words = words(name, lang);
@@ -125,13 +143,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_browsers_languages_choose_one() {
+        let chosen = |wanted: &[&str]| choose(wanted.iter().copied()).map(|l| LANGS[l].0);
+        assert_eq!(chosen(&["en-US", "fr"]), Some("en"));
+        if LANGS.len() == 1 {
+            return;
+        }
+        assert_eq!(chosen(&["sv-SE", "fr-CA", "en"]), Some("fr"));
+        assert_eq!(chosen(&["pt"]), Some("pt-BR"));
+        assert_eq!(chosen(&["pt-PT"]), Some("pt-BR"));
+        for (tag, code) in [
+            ("zh", "zh-Hans"),
+            ("zh-CN", "zh-Hans"),
+            ("zh-TW", "zh-Hant"),
+            ("zh-Hant-HK", "zh-Hant"),
+        ] {
+            assert_eq!(chosen(&[tag]), Some(code));
+        }
+        assert_eq!(chosen(&["sv", ""]), None);
+        for (code, _) in LANGS {
+            assert_eq!(chosen(&[code]), Some(*code));
+        }
+    }
+
     /// Every language has its rules and its font, and Ruin has nothing to say about them.
     #[test]
     fn a_translated_scene_opens() {
-        for lang in 0..LANGS.len() {
+        for (lang, (code, _)) in LANGS.iter().enumerate() {
             let doc = film::open(0, lang);
             let said: Vec<_> = doc.diagnostics().iter().map(|d| format!("{d:?}")).collect();
-            assert!(said.is_empty(), "{}: {said:?}", LANGS[lang].0);
+            assert!(said.is_empty(), "{code}: {said:?}");
         }
     }
 

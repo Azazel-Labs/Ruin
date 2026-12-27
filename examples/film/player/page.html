@@ -27,8 +27,10 @@
 The film has three emoji of Noto Color Emoji's in it (emoji.ttf). Copyright 2022 Google Inc., under this license:
 
 /*LICENSE*/
+
+/*WORDS*/
 -->
-<div id="player" tabindex="0" role="application" aria-label="The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, F fills the screen.">
+<div id="player" tabindex="0" role="application" aria-label="The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen.">
   <canvas id="film"></canvas>
   <canvas id="gpu"></canvas>
   <canvas id="controls"></canvas>
@@ -161,9 +163,24 @@ const silence = (seconds) => {
   }
   document.addEventListener("visibilitychange", () => { player.hidden(document.hidden); along(); stayAwake(); });
 
-  // #1:23 or #83 opens the film there.
-  const [, minutes, seconds] = /^#(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(location.hash) ?? [];
-  if (seconds) player.seek((minutes ?? 0) * 60 + +seconds);
+  // #1:23 or #83 opens the film there, #lang=fr in French, and #1:23&lang=fr both.
+  const kept = "button-film-language", wanted = [];
+  for (const part of location.hash.slice(1).split("&")) {
+    const [, minutes, seconds] = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(part) ?? [];
+    if (seconds) player.seek((minutes ?? 0) * 60 + +seconds);
+    if (part.startsWith("lang=")) wanted.push(part.slice(5));
+  }
+  // Else it's in the language chosen here last, or the first of the browser's that it has. A page in a frame may not be
+  // allowed to keep anything.
+  try { wanted.push(localStorage.getItem(kept) ?? ""); } catch {}
+  player.choose([...wanted, ...navigator.languages]);
+  let language = player.language();
+  const speak = () => {
+    document.documentElement.lang = language;
+    document.title = player.name();
+    box.setAttribute("aria-label", player.label());
+  };
+  speak();
 
   globalThis.player = player;
   let backdrop = "";
@@ -172,6 +189,10 @@ const silence = (seconds) => {
       player.frame(time);
       if (!quiet.paused && !player.playing()) quiet.pause();
       if ((lock || !awake.paused) && !player.playing()) stayAwake();
+      if (language !== (language = player.language())) {
+        speak();
+        try { localStorage.setItem(kept, language); } catch {}
+      }
       // What the film leaves of the screen has its scene's color, and so has what a phone or an app keeps around the page,
       // where it goes by the page's own.
       if (backdrop !== (backdrop = player.backdrop())) {

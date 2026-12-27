@@ -19,6 +19,7 @@ use crate::gpu::Gpu;
 use crate::layout::Safe;
 use crate::sound::{Play, RATE, SOUNDS, Sounds, VOLUME};
 use crate::voice::{self, Line, UNDER};
+use crate::words;
 
 /// The most device pixels the CPU draws the film wide, and the GPU.
 const WIDEST: f32 = 1920.0;
@@ -201,6 +202,7 @@ impl Player {
         let state = self.controls.state;
         self.film.set_captions(self.controls.captions());
         self.film.set_corner(self.controls.corner());
+        self.film.set_lang(self.controls.lang());
         self.look_after_gpu();
         let said = match &mut self.speaker {
             Some(speaker) => speaker.narrate(state.time, state.playing && state.sound && self.controls.film_shows()),
@@ -290,6 +292,27 @@ impl Player {
 
     pub fn playing(&self) -> bool {
         self.controls.state.playing
+    }
+
+    /// Puts the film in the first of these languages that it has. They're as a browser names them.
+    pub fn choose(&mut self, wanted: Vec<String>) {
+        if let Some(lang) = words::choose(wanted.iter().map(String::as_str)) {
+            self.controls.set_lang(lang);
+        }
+    }
+
+    /// The film's language, its name in it, and what it says of itself to someone who can't see it.
+    pub fn language(&self) -> String {
+        words::LANGS[self.controls.lang()].0.into()
+    }
+
+    pub fn name(&self) -> String {
+        self.controls.said("The secret life of a button").into()
+    }
+
+    pub fn label(&self) -> String {
+        let label = "The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen.";
+        self.controls.said(label).into()
     }
 
     /// The film's length, in seconds.

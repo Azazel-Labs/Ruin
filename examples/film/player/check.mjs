@@ -236,7 +236,27 @@ try {
     console.log(`scene ${i} at ${middle.toFixed(1)} s: ${seen} colors, ${size} wide, ${took.toFixed(1)} ms a frame`);
   }
   expect(true, `${scenes.length} scenes show`);
-  const others = asked.filter((url) => url !== pathToFileURL(file).href);
+  // In another language: the address's, then the menu's by key, which the next visit starts in.
+  const visit = async (hash) => {
+    await evaluate(`location.hash = ${JSON.stringify(hash)}, globalThis.player = null`);
+    await call("Page.reload");
+    for (let i = 0; i < 300 && !(await evaluate("!!globalThis.player?.frame")); i++) await sleep(100);
+    await drawn();
+    return evaluate("document.documentElement.lang");
+  };
+  if (!process.env.FILM_ENGLISH) {
+    expect(await visit("#1:23&lang=fr") === "fr" && await evaluate("document.title === 'La vie secrète d’un bouton'"), "#lang=fr opens it in French");
+    expect(Math.abs(await evaluate("player.time()") - 83) < 0.01, "at the time that's in the address too");
+    await picture("french");
+    for (const key of ["l", "ArrowRight", "Enter"]) {
+      await evaluate(`player.key(${JSON.stringify(key)})`);
+      await drawn();
+      if (key === "ArrowRight") await picture("languages");
+    }
+    expect(await evaluate("document.documentElement.lang") === "de", "its menu changes that");
+    expect(await visit("") === "de", "and it opens in the language chosen last");
+  }
+  const others = asked.filter((url) => url.split("#")[0] !== pathToFileURL(file).href);
   expect(!others.length, `it asks for no other file ${others.join(" ")}`);
 } catch (e) {
   wrong.push(e.message);

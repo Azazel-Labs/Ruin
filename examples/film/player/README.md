@@ -2,7 +2,7 @@
 
 [The secret life of a button](..) in a file you can send to someone, as Flash films once were: Ruin, the film's pages,
 its narrator, its sounds and a player with a seek bar, compiled to WebAssembly and packed into one HTML page of about
-17 MB. Open it from a disk or a web page. It asks for nothing else.
+18 MB. Open it from a disk or a web page. It asks for nothing else.
 
 [**Play it**](https://azazel-labs.github.io/Ruin/film/) · [from the middle](https://azazel-labs.github.io/Ruin/film/#12:00)
 
@@ -10,8 +10,8 @@ Nothing in it is a video. Ruin lays out and draws each scene as you watch, so it
 first, so it starts at once, and WebGPU takes over when its shaders are compiled. Without WebGPU the CPU goes on, in any
 browser that has WebAssembly with SIMD, and where it can't keep up the picture gets smaller rather than slower.
 
-Space plays and pauses, the arrows go 5 seconds back and forward, M mutes, C hides the subtitles, and F fills the
-screen.
+Space plays and pauses, the arrows go 5 seconds back and forward, M mutes, C hides the subtitles, L opens the menu of
+languages, and F fills the screen.
 
 ## Building it
 
@@ -24,6 +24,13 @@ node examples/film/player/check.mjs film.html --phone  # and on a phone's screen
 ```
 
 The scenes and their lengths come from [`scenes.txt`](../scenes.txt), so a change to the film needs none here.
+
+## In other languages
+
+The narrator speaks English, and all that's written can be in 16 other languages ([`words`](../words)). The film starts in
+the one chosen in its menu last, or else in the browser's. A link can name one:
+[`#lang=fr`](https://azazel-labs.github.io/Ruin/film/#lang=fr), or `#3:50&lang=fr` for a moment too. With `FILM_ENGLISH=1`,
+`pack.mjs` leaves them out.
 
 ## On any screen
 

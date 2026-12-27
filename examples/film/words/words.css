@@ -244,3 +244,13 @@ h1, .fill p, .live p { direction: rtl; }
 
 /* == de,id,it,ru,tr,vi 20-why == */
 .lab[style*="left: 1045px"] { left: auto !important; right: 12px; translate: none !important; }
+
+/* == vi player == */
+/* Its letters have marks over and under them. */
+h1 { line-height: 1.12; }
+
+/* == ar player == */
+h1, #words { letter-spacing: 0; }
+
+/* == hi player == */
+h1, #words { letter-spacing: 0; line-height: 1.25; }
