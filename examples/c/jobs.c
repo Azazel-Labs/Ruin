@@ -1,6 +1,8 @@
 /* C99 scheduler bridge: join native worker threads, then compare against serial Ruin output.
    An engine should dispatch these tasks onto its existing pool rather than create threads per batch. */
 #include "ruin.h"
+/* The checks below do the work too, so they stay in a release build. */
+#undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

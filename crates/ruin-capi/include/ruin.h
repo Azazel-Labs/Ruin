@@ -29,7 +29,7 @@
 //
 // `records` is the backend's half of the contract, written out field by field: the records the buffers hold,
 // the shader's bindings, and the numbers it reads. The header has it all as C structs and macros, with static
-// assertions of the records' sizes on both sides. `examples/c/main.c` is a backend in plain C that draws on the
+// assertions of the records' sizes on both sides. `examples/c/backend.h` is a backend in plain C that draws on the
 // CPU, checked against Ruin's own CPU renderer.
 //
 // No call unwinds into C: a panic comes back as `RUIN_ERROR_PANIC`, and leaves the
@@ -114,6 +114,11 @@ uint32_t ruin_abi_version(void);
 
 // Ruin's version, such as `0.60.0`. Valid for as long as the library is loaded.
 RuinStr ruin_version(void);
+
+// What this library was built as: `ruin-build`, then words such as `version=0.220.0`, `target=windows-x86_64`,
+// `panic=unwind` and one `feature=threads` for each of its features, a space between each. It's in the library's file as
+// it is here, so a tool can read it from one that this computer can't run. Valid for as long as the library is loaded.
+RuinStr ruin_build(void);
 
 // The message of the last call on this thread that failed (empty if none has). Valid until the next call that
 // fails on this thread.
@@ -242,7 +247,7 @@ RuinStatus ruin_last_status(void);
 //
 // Both vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a
 // Vulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or
-// flips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.
+// flips its viewport. A backend that draws on the CPU, as `examples/c/backend.h` does, reads the records below.
 //
 // The records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a
 // `uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel

@@ -4,6 +4,7 @@
 mod android;
 mod get;
 mod ios;
+mod kit;
 mod sdks;
 mod tracy;
 
@@ -45,13 +46,15 @@ fn main() -> ExitCode {
     let done = match args.next().as_deref() {
         Some("android") => android::run(args),
         Some("ios") => ios::run(args),
+        Some("kit") => kit::kit(args),
+        Some("package") => kit::package(args),
         Some("sdks") => sdks::run(args),
         Some("tracy") => tracy::run(args),
         None | Some("help" | "-h" | "--help") => {
-            print!("{HELP}{}", sdks::HELP);
+            print!("{HELP}{}{}", kit::HELP, sdks::HELP);
             Ok(())
         }
-        Some(other) => Err(format!("no task '{other}'\n\n{HELP}{}", sdks::HELP)),
+        Some(other) => Err(format!("no task '{other}'\n\n{HELP}{}{}", kit::HELP, sdks::HELP)),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

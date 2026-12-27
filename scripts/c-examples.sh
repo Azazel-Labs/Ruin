@@ -36,7 +36,13 @@ for cc in gcc clang; do
   done
 done
 
-# And each as C++, but main.c, which is C alone.
+# And each as C++, but main.c, which is C alone. menu.cpp is C++ alone, and runs too.
 for example in first immediate effects localization binding classes jobs frames layouts looks world; do
   g++ -x c++ -std=c++11 "${strict[@]}" -fsyntax-only "examples/c/$example.c" -Icrates/ruin-capi/include
+done
+for cxx in g++ clang++; do
+  echo "-- menu.cpp, $cxx"
+  "$cxx" -std=c++11 -O2 "${strict[@]}" examples/c/menu.cpp -Icrates/ruin-capi/include \
+    "$lib" -lpthread -ldl -lm -o "$out/ruin-menu-$cxx"
+  "$out/ruin-menu-$cxx"
 done

@@ -2597,7 +2597,7 @@ the CPU and checked. Run it first on a platform that's new to you.
    draws.
 
 The header spells out every record, binding and step, and asserts each record's size on both sides.
-[`examples/c/main.c`](../examples/c/main.c) is a complete backend in plain C. It draws on the CPU, with each step
+[`examples/c/backend.h`](../examples/c/backend.h) is a complete backend in plain C. It draws on the CPU, with each step
 commented with what a GPU backend does there, and CI checks every frame it draws against Ruin's CPU renderer.
 
 A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera`, then

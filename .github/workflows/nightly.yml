@@ -440,6 +440,34 @@ jobs:
       - name: Check Ruin with the browser component's web fetcher
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
 
+  # Ruin for a program that builds without Rust: the integration kit and a package for each system, used in a folder where
+  # neither Rust nor this repository is (docs/consoles.md).
+  kit:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: cargo xtask kit --to "$RUNNER_TEMP/made/kit"
+      - run: cargo xtask package --to "$RUNNER_TEMP/made/package"
+      - run: |
+          python=$(command -v python || command -v python3)
+          "$python" scripts/kit.py "$RUNNER_TEMP/made/kit" "$RUNNER_TEMP/made/package"
+
   # The sample installer on Linux with no desktop, in a virtual machine with a screen, a keyboard, a mouse and a touch
   # screen: Debian starts it on its first console as an ordinary user, and it's used as a person would.
   installer:
@@ -1039,7 +1067,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, installer, terminal, gba, esp32,
+    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, terminal, gba, esp32,
       epaper, papers3, pebble, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest

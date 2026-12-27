@@ -693,6 +693,13 @@ jobs:
             echo 'The lean C library asked the system for a file'
             exit 1
           fi
+      # As a studio does with a library that it built itself. The nightly makes the others from nothing.
+      - name: Use the integration kit and a package without Rust
+        run: |
+          cargo xtask kit --to "$RUNNER_TEMP/made/kit"
+          cargo xtask package --library target/lean/release/libruin_capi.a --platform linux-x86_64 --configuration release \
+            --system-library pthread --system-library dl --system-library m --to "$RUNNER_TEMP/made/package"
+          python3 scripts/kit.py "$RUNNER_TEMP/made/kit" "$RUNNER_TEMP/made/package"
 
   # The app API for other languages, and Python over it: its tests, and the sample from the installed package, in windows
   # on a display that isn't there.

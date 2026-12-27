@@ -30,6 +30,67 @@ for these consoles, so that part is the studio's, with what the console's maker 
 library built for desktop Windows or for ARM Linux instead: that it links says nothing about whether it may ship or will
 run.
 
+## The kit and the package
+
+A game that uses Ruin needs neither Rust nor this repository. It gets two folders:
+
+- **The kit** is public and the same for every platform: the header, the shaders, CMake rules and samples.
+- **A package** is the library built for one platform, and a manifest that says which. The studio makes it, keeps it as
+  private as its console's terms ask, and gives it to whoever builds the game.
+
+`cargo xtask kit` makes the first, in `target/ruin-kit-VERSION`. Whoever has built the library makes the second:
+
+```sh
+cargo xtask package --library path/to/libruin_capi.a --platform NAME --configuration shipping \
+    --system-library NAME --to path/to/package
+```
+
+`NAME` is the studio's own word for the platform, and the system libraries are those that rustc lists for its target with
+`--print native-static-libs`. `cargo xtask package` alone builds one for the computer you're on, to try it all without a
+console. It always bears this computer's name: Ruin never calls a desktop's library a console's.
+
+The game's CMake then has these lines, and a new package needs none of them changed:
+
+```cmake
+include(path/to/ruin-kit/cmake/RuinPackage.cmake)
+ruin_add_package(ruin PACKAGE path/to/package PLATFORM NAME CONFIGURATION shipping)
+target_link_libraries(game PRIVATE ruin)
+```
+
+Before anything compiles, it stops and says why when there's no package, when its version, C API, platform,
+configuration, header or shaders aren't those asked for, when a feature that the game needs is missing, when the library
+isn't the file that the manifest is about, or when a panic in it would end the game. It never falls back on another
+library. As it starts, the game calls `ruin_kit_check()` (`ruin_kit.h`), which asks the library itself the same about its
+C API and shaders, and returns what's wrong.
+
+To try a package, build and run the kit's samples with it. `menu.cpp` is a whole small menu: two players with gamepads, one
+of which is pulled out and put back, typing, a pause, another size and a lost GPU.
+
+```sh
+cmake -S path/to/ruin-kit/samples -B build -DRUIN_PACKAGE=path/to/package -DRUIN_PLATFORM=NAME -DRUIN_CONFIGURATION=shipping
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+### The manifest
+
+A build that isn't CMake reads `ruin-package.json` itself, and compares it with the kit's `ruin-kit.json`:
+
+| Name | Is |
+|---|---|
+| `format` | 1, this format. Compare it first |
+| `ruin`, `abi` | Ruin's version, and the header's `RUIN_ABI_VERSION`. The kit has both too, and they have to be equal |
+| `commit` | The commit it was made from, for people |
+| `interface` | The header and each shader, with its SHA-256. The kit has the same list, and it has to be equal |
+| `platform`, `configuration` | What the library was built for, in the studio's words. The game names what it wants, and they have to be equal |
+| `library`, `library_sha256` | The static library, as a path inside the package, and its SHA-256 |
+| `system_libraries`, `link_options` | What the game links beside it |
+| `target` | The system and processor that Rust built it for, as the library itself says (`ruin_build` in the C API) |
+| `features` | The features it has, as the library itself says |
+| `panic` | `unwind`, as the library itself says. No package is made of another (see [Rules](#rules)) |
+
+It names no path outside the package, and nothing in it is a command.
+
 ## What it needs of the platform
 
 Always, for any page:
@@ -74,8 +135,8 @@ A standard library made for the platform has its own answer to each. If yours do
   function its documentation names (`ruin_document_free`, `ruin_image_free`), never by your own `free`.
 - **One thread at a time.** A document or core may move between threads, but only one may use it at once.
   [Frame handoff](frames.md) draws on another.
-- **Check the version first.** Call `ruin_abi_version()` before anything else and compare it with the header's
-  `RUIN_ABI_VERSION`. When they differ, make nothing.
+- **Check the version first.** Call `ruin_kit_check()` before anything else, or compare `ruin_abi_version()` with the
+  header's `RUIN_ABI_VERSION` yourself. When they differ, make nothing.
 
 ## The first thing to run
 
@@ -88,4 +149,6 @@ purpose, and has to be reported. Where there's no `main` or nowhere to print, co
 Once it returns 0, go on to [`examples/c/main.c`](../examples/c/main.c), which drives a page and shows what a GPU backend
 does, and [`examples/c/jobs.c`](../examples/c/jobs.c), which gives Ruin the game's own workers.
 
-CI runs all three with the lean library on Linux, and checks that `main.c` starts no thread and `first.c` opens no file.
+CI runs all three with the lean library on Linux, and checks that `main.c` starts no thread and `first.c` opens no file. Then it
+uses the kit with a package of that library where there's no Rust. The nightly does so on Windows, x86-64 and ARM, on macOS
+and on ARM Linux.

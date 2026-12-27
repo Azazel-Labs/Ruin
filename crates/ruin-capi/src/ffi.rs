@@ -277,6 +277,74 @@ pub extern "C" fn ruin_version() -> RuinStr {
     RuinStr::of_terminated(VERSION)
 }
 
+/// What this library was built as: `ruin-build`, then words such as `version=0.220.0`, `target=windows-x86_64`,
+/// `panic=unwind` and one `feature=threads` for each of its features, a space between each. It's in the library's file as
+/// it is here, so a tool can read it from one that this computer can't run. Valid for as long as the library is loaded.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never), returns(forever))]
+pub extern "C" fn ruin_build() -> RuinStr {
+    /// The words, one after the other.
+    const WORDS: &[&str] = &[
+        "ruin-build version=",
+        env!("CARGO_PKG_VERSION"),
+        " target=",
+        std::env::consts::OS,
+        "-",
+        std::env::consts::ARCH,
+        if cfg!(panic = "unwind") {
+            " panic=unwind"
+        } else {
+            " panic=abort"
+        },
+        if cfg!(feature = "math") { " feature=math" } else { "" },
+        if cfg!(feature = "screen") {
+            " feature=screen"
+        } else {
+            ""
+        },
+        if cfg!(feature = "threads") {
+            " feature=threads"
+        } else {
+            ""
+        },
+        if cfg!(feature = "inspector") {
+            " feature=inspector"
+        } else {
+            ""
+        },
+        if cfg!(feature = "browser") {
+            " feature=browser"
+        } else {
+            ""
+        },
+        if cfg!(feature = "tracy") { " feature=tracy" } else { "" },
+        "\0",
+    ];
+    const LEN: usize = {
+        let (mut len, mut i) = (0, 0);
+        while i < WORDS.len() {
+            len += WORDS[i].len();
+            i += 1;
+        }
+        len
+    };
+    const JOINED: [u8; LEN] = {
+        let (mut joined, mut at, mut i) = ([0; LEN], 0, 0);
+        while i < WORDS.len() {
+            let mut k = 0;
+            while k < WORDS[i].len() {
+                joined[at] = WORDS[i].as_bytes()[k];
+                at += 1;
+                k += 1;
+            }
+            i += 1;
+        }
+        joined
+    };
+    static BUILD: [u8; LEN] = JOINED;
+    std::str::from_utf8(&BUILD).map_or(RuinStr::EMPTY, RuinStr::of_terminated)
+}
+
 /// The message of the last call on this thread that failed (empty if none has). Valid until the next call that
 /// fails on this thread.
 #[unsafe(no_mangle)]

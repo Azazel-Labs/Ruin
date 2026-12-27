@@ -26,7 +26,7 @@
 //!
 //! [`records`] is the backend's half of the contract, written out field by field: the records the buffers hold,
 //! the shader's bindings, and the numbers it reads. The header has it all as C structs and macros, with static
-//! assertions of the records' sizes on both sides. `examples/c/main.c` is a backend in plain C that draws on the
+//! assertions of the records' sizes on both sides. `examples/c/backend.h` is a backend in plain C that draws on the
 //! CPU, checked against Ruin's own CPU renderer.
 //!
 //! No call unwinds into C: a panic comes back as [`RUIN_ERROR_PANIC`](ffi::RUIN_ERROR_PANIC), and leaves the

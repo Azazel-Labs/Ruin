@@ -183,6 +183,22 @@ fn versions_are_given() {
     assert_eq!(text(version), env!("CARGO_PKG_VERSION"));
     // SAFETY: the string is followed by a NUL byte that `len` doesn't count.
     assert_eq!(unsafe { *version.ptr.add(version.len) }, 0);
+    let build = text(ruin_build());
+    let build: Vec<_> = build.split(' ').collect();
+    assert_eq!(
+        build[..2],
+        ["ruin-build", concat!("version=", env!("CARGO_PKG_VERSION"))]
+    );
+    assert_eq!(build[3], "panic=unwind");
+    for (feature, on) in [
+        ("feature=math", cfg!(feature = "math")),
+        ("feature=screen", cfg!(feature = "screen")),
+        ("feature=threads", cfg!(feature = "threads")),
+        ("feature=inspector", cfg!(feature = "inspector")),
+        ("feature=browser", cfg!(feature = "browser")),
+    ] {
+        assert_eq!(build.contains(&feature), on, "{build:?}");
+    }
     let shader = ruin_shader_wgsl();
     assert!(text(shader).contains("fn fs("));
     // SAFETY: as above.

@@ -144,6 +144,7 @@ struct RuinStr {
 };
 uint32_t ruin_abi_version(void);
 RuinStr ruin_version(void);
+RuinStr ruin_build(void);
 RuinStr ruin_last_error(void);
 RuinStatus ruin_last_status(void);
 

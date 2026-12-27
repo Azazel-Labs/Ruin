@@ -50,7 +50,7 @@ pub(crate) fn verify(file: &Path, expected: &str) -> Result<(), String> {
 }
 
 /// A file's checksum of `digits` hex digits, by the system's own tool.
-fn checksum(file: &Path, digits: usize) -> Result<String, String> {
+pub(crate) fn checksum(file: &Path, digits: usize) -> Result<String, String> {
     let bits = match digits {
         40 => "1",
         64 => "256",

@@ -3300,6 +3300,14 @@ namespace Ruin
         public static extern RuinStr ruin_version();
 
         /// <summary>
+        /// What this library was built as: `ruin-build`, then words such as `version=0.220.0`, `target=windows-x86_64`,
+        /// `panic=unwind` and one `feature=threads` for each of its features, a space between each. It's in the library's file as
+        /// it is here, so a tool can read it from one that this computer can't run. Valid for as long as the library is loaded.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_build();
+
+        /// <summary>
         /// The message of the last call on this thread that failed (empty if none has). Valid until the next call that
         /// fails on this thread.
         /// </summary>
@@ -3432,7 +3440,7 @@ namespace Ruin
         //
         // Both vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a
         // Vulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or
-        // flips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.
+        // flips its viewport. A backend that draws on the CPU, as `examples/c/backend.h` does, reads the records below.
         //
         // The records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a
         // `uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel
