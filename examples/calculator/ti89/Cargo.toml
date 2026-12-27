@@ -1,0 +1,37 @@
+[package]
+name = "elements-ti89"
+description = "The periodic table, as a program for the TI-89"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# Apart from the page's workspace, as only this is for the calculator's chip.
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["staticlib"]
+test = false
+doctest = false
+
+[dependencies]
+elements = { path = ".." }
+# Memory from an array of its own.
+emballoc = "0.3"
+panic-halt = "1"
+# Functions for the start-up code, and what they're given, checked.
+safer-ffi = { version = "0.1.13", default-features = false, features = ["alloc"] }
+
+# Lays the page out, to start from: the calculator takes seconds over that.
+[build-dependencies]
+elements = { path = ".." }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "z"
+codegen-units = 1
+lto = "fat"
+panic = "abort"

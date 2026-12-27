@@ -90,7 +90,7 @@ LEAD, TAIL = re.compile(TAGS + "*"), re.compile(TAGS + r"*\Z")
 WORD = re.compile(r"[^\W\d_]")
 # What reads the same in every language, when it's all there is: names, and times.
 SAME = re.compile(r"(?:\*\*|<b>)?(?:[\d.,]+ [µm]?s|Ruin|Dear ImGui|egui|Windows|macOS|Linux|Unreal Engine|Unity|Godot|Bevy|Lumina"
-                  r"|Playdate|Nintendo 3DS|Game Boy Advance|ESP32-C3|Raspberry Pi Pico|Stream Deck|Pebble Time 2|M5Stack PaperS3|iPhone|Android|Android Automotive|Wear OS"
+                  r"|Playdate|Nintendo 3DS|Game Boy Advance|ESP32-C3|Raspberry Pi Pico|TI-89|Stream Deck|Pebble Time 2|M5Stack PaperS3|iPhone|Android|Android Automotive|Wear OS"
                   r"|Apple Watch|Apple Vision Pro|Steam Deck|macroquad|Python|ESP32|Pebble)(?:\*\*|</b>)?")
 
 

@@ -298,7 +298,11 @@ pub struct Page<P: Compiled> {
     moved: Vec<bool>,
     /// Where each node is on the page, before it's rounded.
     places: Vec<[f32; 2]>,
+    /// What laying out each node gave before, but for the empty ones: a page can have a lot of those, a cache is most of
+    /// what a node takes, and they're quick to lay out.
     caches: Vec<Cache>,
+    /// Which of the caches is each node's, or [`NONE`].
+    cached: Vec<u8>,
     spill: CacheSpill,
     /// The elements whose size nothing in them can change.
     walls: Vec<bool>,
@@ -333,6 +337,14 @@ impl<P: Compiled> Page<P> {
         for i in 1..P::NODES.len() {
             fixed[i] = is_fixed::<P>(&P::NODES[i], &P::NODES[owner[i] as usize], fixed[owner[i] as usize]);
         }
+        let mut count = 0;
+        let cached = P::NODES.iter().enumerate().map(|(i, n)| {
+            let empty = i != 0 && n.first == NONE && n.text == NONE;
+            let cache = if empty { NONE } else { count };
+            count += u8::from(!empty);
+            cache
+        });
+        let cached = cached.collect();
         Page {
             alt: alloc::vec![false; P::NODES.len()],
             focus: NONE as usize,
@@ -345,7 +357,8 @@ impl<P: Compiled> Page<P> {
             areas: alloc::vec![Area::EMPTY; P::NODES.len()],
             moved: alloc::vec![true; P::NODES.len()],
             places: alloc::vec![[0.0; 2]; P::NODES.len()],
-            caches: P::NODES.iter().map(|_| Cache::new()).collect(),
+            caches: (0..count).map(|_| Cache::new()).collect(),
+            cached,
             spill: CacheSpill::default(),
             walls: fixed.iter().map(|f| *f == [true; 2]).collect(),
             todo: alloc::vec![0],
@@ -390,10 +403,10 @@ impl<P: Compiled> Page<P> {
     /// Has the next layout work out a node and what it's in again, up to an element whose size that can't change, which
     /// may be the node itself, and keep the rest.
     pub fn changed(&mut self, mut i: usize) {
-        self.caches[i].clear(&mut self.spill);
+        self.cache_clear(NodeId::from(i));
         while i != 0 && !self.walls[i] {
             i = self.owner[i] as usize;
-            self.caches[i].clear(&mut self.spill);
+            self.cache_clear(NodeId::from(i));
         }
         if !self.todo.contains(&(i as u8)) {
             self.todo.push(i as u8);
@@ -617,13 +630,17 @@ impl<P: Compiled> LayoutPartialTree for Page<P> {
 
 impl<P: Compiled> CacheTree for Page<P> {
     fn cache_get(&self, n: NodeId, input: &LayoutInput) -> Option<LayoutOutput> {
-        self.caches[at(n)].get(&self.spill, input)
+        self.caches.get(self.cached[at(n)] as usize)?.get(&self.spill, input)
     }
     fn cache_store(&mut self, n: NodeId, input: &LayoutInput, out: LayoutOutput) {
-        self.caches[at(n)].store(&mut self.spill, input, out);
+        if let Some(cache) = self.caches.get_mut(self.cached[at(n)] as usize) {
+            cache.store(&mut self.spill, input, out);
+        }
     }
     fn cache_clear(&mut self, n: NodeId) {
-        self.caches[at(n)].clear(&mut self.spill);
+        if let Some(cache) = self.caches.get_mut(self.cached[at(n)] as usize) {
+            cache.clear(&mut self.spill);
+        }
     }
 }
 

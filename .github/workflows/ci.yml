@@ -4,7 +4,7 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Pebble, Raspberry Pi Pico and Stream Deck examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
+# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89 and Stream Deck examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
 # builds, and the minimum Rust version Cargo.toml declares. A release starts from a commit on main that passes this
 # (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and nightly
 # (nightly.yml).
@@ -719,6 +719,48 @@ jobs:
           sudo udevadm settle
           timeout 300 cargo test --locked --test usb -- --ignored --nocapture | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The TI-89 example, all but MAME, which the nightly has: its page compiled by Ruin and its screens checked, and the
+  # program for the calculator.
+  calculator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/calculator
+    env:
+      # What `pack` works around is this Rust's LLVM's.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/calculator
+            examples/calculator/pack
+            examples/calculator/ti89
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: for part in . pack ti89; do (cd $part && cargo fmt --all --check); done
+      - run: |
+          cargo clippy --lib --test run --locked -- -D warnings
+          (cd pack && cargo clippy --all-targets --locked -- -D warnings)
+      - run: |
+          cargo test --locked
+          (cd pack && cargo test --locked)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binutils-m68k-linux-gnu
+      - name: Build it for the calculator
+        run: ti89/build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ti-89
+          path: |
+            examples/calculator/ti89/target/elements.89z
+            examples/calculator/ti89/target/elemdata.89y
+          if-no-files-found: error
+
   # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
   # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
@@ -961,7 +1003,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, n3ds, pebble, pico, streamdeck, c-api, c-api-lean, python, hlsl, bench, msrv]
+      playdate, gba, n3ds, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

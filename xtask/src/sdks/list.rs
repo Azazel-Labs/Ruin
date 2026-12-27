@@ -242,6 +242,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["node"],
     ),
     platform(
+        "calculator",
+        "TI-89",
+        &[SMALL_CHIPS, &["calculator-assembler"]],
+        &["mame"],
+    ),
+    platform(
         "epaper",
         "Electronic paper, on an ESP32-C3",
         &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
@@ -870,6 +876,23 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 10,
         found_by: FoundBy::Path,
         newest: Newest::LeadsTo("https://github.com/raspberrypi/picotool/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "calculator-assembler",
+        title: "The assembler for the TI-89's chip",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install binutils-m68k-linux-gnu, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/calculator/README.md",
+        ..TOOL
+    },
+    Tool {
+        name: "mame",
+        title: "MAME, which emulates the calculator",
+        by_hand: &[(LINUX, "sudo apt-get install mame, or your system's name for it")],
+        elsewhere: "The check runs on Linux, and in WSL",
         ..TOOL
     },
     Tool {

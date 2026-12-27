@@ -6,7 +6,7 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
-# Advance and Pebble examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
+# Advance, Pebble and TI-89 examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
 # boards, the PaperS3's program a run in one of its chip, the watch and car samples a run in Google's emulators, and
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
 # their engines. The CSS tests that browser makers share run too.
@@ -920,6 +920,62 @@ jobs:
             examples/pebble/watch/build/watch.pbw
           if-no-files-found: ignore
 
+  # The TI-89 example in MAME, running PedroM, a free operating system for the calculator: every element's screen must be the
+  # one `cargo test` drew. Where PedroM can't be downloaded, that's a warning.
+  calculator:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    # By version, for its MAME.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/calculator
+    env:
+      # What `pack` works around is this Rust's LLVM's.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools
+      - name: Install MAME and the chip's assembler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mame binutils-m68k-linux-gnu
+      - name: Draw the screens to expect
+        run: cargo test --locked
+      - name: Build it for the calculator
+        run: ti89/build.sh
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/pedrom.zip
+          key: pedrom-0.83
+      - name: Get PedroM
+        id: pedrom
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP"
+          [ -f pedrom.zip ] || curl -sfL --retry 3 -o pedrom.zip https://www.ticalc.org/pub/89/os/pedrom.zip
+          echo "bee0400235ac7c29c890a55be79018f7e561688374a343c01a4fc1f478135cfc  pedrom.zip" | sha256sum --check
+          unzip -qo pedrom.zip pedrom/PedroM-89.89u
+      - if: steps.pedrom.outcome == 'failure'
+        run: echo "::warning::PedroM didn't download, so the TI-89 example wasn't used"
+      - name: Use it in the emulator
+        if: steps.pedrom.outcome == 'success'
+        run: |
+          python3 emulator/check.py ti89/target target/tmp "$RUNNER_TEMP/pedrom/PedroM-89.89u" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ti-89
+          path: |
+            examples/calculator/wrong.raw
+            examples/calculator/target/tmp
+          if-no-files-found: ignore
+
   # The CSS tests that browser makers share (web-platform-tests), those that need no JavaScript: what passed still must
   # (conform/wpt/passing.txt).
   standard:
@@ -1188,7 +1244,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, linux-phone, terminal, gba, n3ds, esp32,
-      epaper, papers3, pebble, standard, package, ios, wear, car, godot, engines]
+      epaper, papers3, pebble, calculator, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

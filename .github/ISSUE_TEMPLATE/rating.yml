@@ -57,6 +57,7 @@ body:
         - Game Boy Advance
         - ESP32
         - Raspberry Pi Pico
+        - TI-89
         - Pebble
         - Electronic paper
     validations:

@@ -82,6 +82,7 @@ GROUPS = {
         "gba": "Game Boy Advance",
         "esp32": "ESP32",
         "pico": "Raspberry Pi Pico",
+        "ti89": "TI-89",
         "pebble": "Pebble",
         "epaper": "Electronic paper",
     },
@@ -94,7 +95,7 @@ OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
 # Where nobody has used Ruin on the real thing, as far as we know. The first rating of a place shows instead of this, so
 # nothing here has to change for it. Take a place out once one of us has tried it.
 UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "linux-phone", "wear", "apple-watch", "car", "vr",
-           "vision-pro", "3ds", "handheld", "embedded", "playdate", "gba", "esp32", "pico", "pebble", "epaper"}
+           "vision-pro", "3ds", "handheld", "embedded", "playdate", "gba", "esp32", "pico", "ti89", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,
     "4 stars: good, with rough edges": 4,
