@@ -4,6 +4,8 @@ An app for a phone that runs Linux itself, with no Android: what's done today on
 an ordinary program in Ruin's own Linux window. The page is [`page.html`](page.html), and it has the look of the phone
 it's on: GNOME's on Phosh, KDE's on Plasma Mobile. What it keeps is [`src/diary.rs`](src/diary.rs).
 
+<img src="diary.webp" width="640" alt="The app on two virtual phones, side by side. On Phosh and on Plasma Mobile a finger opens it from its icon, turns the beans on, and types a note on the phone's keyboard, which comes up under the field and goes away again">
+
 - The phone's own keyboard comes up for a field, for the password too, and the page keeps the field above it.
 - Turned on its side, the page has two columns.
 - A page that lies still uses no CPU.
@@ -46,7 +48,7 @@ vm/run.sh plasma-mobile
 ```
 
 `cargo xtask sdks install linux-phone --extras`, in Ruin's folder, says what else that needs. What the screen showed is in
-`vm/out`. [`vm/film.py`](vm/film.py) films it.
+`vm/out`. [`vm/film.py`](vm/film.py) films it for the animation above.
 
 A virtual phone has no GPU, so there the CPU has drawn every page. Nobody has tried it on a real phone yet, nor on Ubuntu
 Touch or Sailfish OS, whose keyboards may talk to apps another way.

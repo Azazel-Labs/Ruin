@@ -487,6 +487,11 @@ The small ones, the phones, the watches, a car and a headset, each recorded in i
 </tr>
 </table>
 <table>
+<tr><td><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<b>Linux phones</b></td>
+</tr>
+</table>
+<table>
 <tr><td><a href="examples/pico/README.md"><img src="examples/pico/tea-timer.webp" width="320" alt="A tea timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out"></a><br>
 <b>Raspberry Pi Pico</b></td>
 <td><a href="examples/streamdeck/README.md"><img src="examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>

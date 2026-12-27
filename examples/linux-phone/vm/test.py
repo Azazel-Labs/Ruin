@@ -180,10 +180,14 @@ XDG_CURRENT_DESKTOP={'Phosh:GNOME' if PHONE == 'phosh' else 'KDE'}; $*"
     if PHONE == "phosh":
         user("gsettings set org.gnome.desktop.session idle-delay 0")
     else:
-        # The size a phone's screen this sharp has. The keyboard first comes up at the old size unless it's started again.
-        user("kscreen-doctor output.1.scale.2")
-        time.sleep(1)
-        sh("pkill plasma-keyboard")
+        # The size a phone's screen this sharp has. The keyboard keeps the old one until the phone starts again.
+        boot_id = "cat /proc/sys/kernel/random/boot_id"
+        first = sh(boot_id)
+        until(lambda: "error" not in user("kscreen-doctor output.1.scale.2").lower(), 30)
+        time.sleep(3)
+        sh("sync; reboot")
+        again = lambda: len(sh(boot_id, 10)) == len(first) and sh(boot_id, 10) != first and sh(f"pidof {shell}", 10).isdigit()
+        check("it starts again, with its screen's scale", until(again, 240))
 
     def unlocked():
         """Its home screen's picture is there. It locks itself while it starts, and welcomes a new phone's owner, so it's
