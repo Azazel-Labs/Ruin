@@ -61,10 +61,15 @@ body { user-select: none; color: var(--ink); font-family: inter; font-size: 13px
   box-shadow: 0 0 6px var(--foe);
   animation: bob 1.8s ease-in-out infinite alternate;
 }
-.foe .plate { position: absolute; left: 0; top: 0; width: 80px; text-align: center }
+/* A column that centers the name over the bar even when it's wider than the foe: a line too long for its box
+   starts at its start edge, as CSS has it, but a flex item too wide for its line is still centered. */
+.foe .plate {
+  position: absolute; left: 0; top: 0; width: 80px;
+  display: flex; flex-direction: column; align-items: center
+}
 .foe .name { white-space: nowrap; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: #ffd0d8; text-shadow: 0 1px 2px #000 }
 .foe .name b { color: var(--foe); font-weight: 800 }
-.foe .bar { height: 5px; margin: 2px 8px 0; border-radius: 2px }
+.foe .bar { align-self: stretch; height: 5px; margin: 2px 8px 0; border-radius: 2px }
 .foe.far { transform: scale(0.62) }
 .foe.mid { transform: scale(0.8) }
 .foe.dead { opacity: 0; transition: opacity 0.35s ease-out }
