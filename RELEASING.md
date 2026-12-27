@@ -166,6 +166,21 @@ python scripts/careful/plugins.py godot            # and set up in a new game, w
 What the setup scripts do is [`plugins/setup`](plugins/setup/src/main.rs), and each bundle's readme is
 `plugins/<engine>.md`.
 
+## The illustrated notes
+
+A bigger release gets a page that shows what's worth upgrading for, with pictures and clips:
+[0.219's](https://azazel-labs.github.io/Ruin/notes/0.219/). It's the last step, made once the release is out or nearly, and the
+release never waits for it. A patch gets none, nor does a release with little to show. The changelog has everything, so
+the page only has what matters.
+
+The page is `notes/0.219/index.html`, beside a `media` folder that isn't in the repository: one commit in a reference of its
+own, `refs/media/notes-0.219`, has it, which a clone doesn't download. [Pages](.github/workflows/pages.yml) puts the two
+together, so push the reference before the page.
+
+- Every picture is Ruin's own output, or an engine's with Ruin in it. A caption says when that was in a simulator.
+- Clips are H.264 with a still for each, and small enough for a phone. Words in them can be read at 390 pixels wide.
+- "Before you upgrade" has the changes most likely to be noticed, each with what to do.
+
 ## crates.io
 
 Six crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS

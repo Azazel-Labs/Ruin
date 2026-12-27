@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.219 release notes</title>
+<meta name="description" content="What's new in Ruin 0.219, in pictures: menus inside the game's world, watches, cars, a whole island, and what to check before you upgrade.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.219 release notes">
+<meta property="og:description" content="What's new in Ruin 0.219, in pictures: menus inside the game's world, watches, cars, a whole island, and what to check before you upgrade.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.219/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.219/media/cold-berth.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/cold-berth.mp4" poster="media/cold-berth.jpg" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="A pilot in a dark ship: health glows down the suit's spine, and the count of rounds hangs over the rifle as it fires at a drone"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">Released December 26, 2026</p>
+  <h1>Ruin 0.219<i>.</i></h1>
+  <p class="lede">That's a game with no HUD on its screen. The health on the suit and the count over the rifle are pages of HTML
+    and CSS, in the game's own world. This release takes Ruin into the level, onto your wrist, into your car, your terminal and your
+    synthesizer, and gives you a whole island to drive around.</p>
+  <ul class="in" aria-label="In this release">
+    <li><a href="#world">In the world</a></li>
+    <li><a href="#huds">Four engines, four HUDs</a></li>
+    <li><a href="#island">A whole island</a></li>
+    <li><a href="#devices">Watches, cars, paper</a></li>
+    <li><a href="#pads">The right button</a></li>
+    <li><a href="#grid">Property grids</a></li>
+    <li><a href="#desktops">Native looks</a></li>
+    <li><a href="#nowindow">No desktop needed</a></li>
+    <li><a href="#audio">Audio plugins</a></li>
+    <li><a href="#languages">Lua and Python</a></li>
+    <li><a href="#shapes">Shapes that move</a></li>
+    <li><a href="#speed">Faster and lighter</a></li>
+    <li><a href="#upgrade">Before you upgrade</a></li>
+  </ul>
+</header>
+
+<main class="wrap">
+
+<section class="feature" id="world">
+  <h2><b>New:</b> put a page in your level, and let the game draw its buttons</h2>
+  <div class="clip"><video src="media/counter.mp4" poster="media/counter.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A store opens over a counter as a curved hologram. The pilot buys and sells, then dims the hologram with a real lever and buys with a big lit button beside it"></video></div>
+  <p>In Unreal, <code>URuinPanelComponent</code> puts a page on a panel in the world, flat or curved, as a hologram that glows
+    and is hidden by whatever stands in front of it. Point at it with the mouse, the middle of the screen or any ray, or use a
+    gamepad with no cursor at all.</p>
+  <p>The lever and the yellow button on the counter are the page's own slider and button. One line of CSS hands how they
+    look to the game, which draws them as meshes. The page keeps everything else: the value, focus, gamepad, events and
+    accessibility. This part works from Rust and C too.</p>
+<pre><s>/* a slider, as a lever */</s>
+#dimmer { <em>appearance: host(lever)</em>; }
+#pay    { <em>appearance: host(big-button)</em>; }</pre>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/unreal/README.md#cold-berth">Build this sample, Cold Berth</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/unreal/README.md#controls-the-game-draws">Controls the game draws</a></p>
+</section>
+
+<section class="feature" id="huds">
+  <h2><b>New:</b> a HUD over a game you know, in each engine</h2>
+  <p>Every engine's example now runs over one of that engine's own demos, so you can see Ruin in a real game and copy how it's
+    wired up.</p>
+  <div class="two">
+    <figure><div class="clip"><video src="media/fight.mp4" poster="media/fight.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A fighting game: health bars drain, hits count up to a combo, and K.O. is stamped over the screen"></video></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/unreal/README.md">Unreal</a>, over the Third Person template</figcaption></figure>
+    <figure><div class="clip"><video src="media/boats.mp4" poster="media/boats.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A boat race: the order of the race, a map and a speedometer follow the boats"></video></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/unity/README.md">Unity</a>, over Boat Attack</figcaption></figure>
+    <figure><div class="clip"><video src="media/shooter.mp4" poster="media/shooter.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A robot shooter: enemies have their health over their heads, and hits, kills and accuracy count up"></video></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/godot/README.md">Godot</a>, over the Third Person Shooter</figcaption></figure>
+    <figure><div class="clip"><video src="media/cake.mp4" poster="media/cake.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="An alien crosses a board of tiles to a cake before its tag counts down; the score pops up"></video></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/bevy/README.md">Bevy</a>, over Alien Cake Addict</figcaption></figure>
+  </div>
+</section>
+
+<section class="feature" id="island">
+  <h2><b>New:</b> 3D views that hold a whole world</h2>
+  <div class="clip"><video src="media/city.mp4" poster="media/city.jpg" width="960" height="540" muted loop playsinline preload="none" aria-label="A map of an island zooms from the coast to the streets, then follows a car over a suspension bridge with turn by turn directions"></video></div>
+  <p>The City sample grew into Saltmere, an island you can zoom from the coastline down to the buildings with no loading in
+    between. It has a sat nav that finds another way when you miss a turn. A 3D view now keeps models on the GPU and
+    draws them again for almost nothing, which is what makes a map this size work.</p>
+  <div class="clip"><video src="media/voxels.mp4" poster="media/voxels.jpg" width="960" height="540" muted loop playsinline preload="none" aria-label="A block of island with a snowy peak: the pointer digs tunnels into it and builds hills back up"></video></div>
+  <p>Ground can be dug, too. Voxel terrain is smooth and lit, with caves and overhangs, and only the part that changed is made
+    again. C has all of it as well, so an engine of your own can use it.</p>
+  <p class="go"><a href="https://azazel-labs.github.io/Ruin/#city.html">Drive around the island in your browser</a>
+    <a href="https://azazel-labs.github.io/Ruin/#voxels.html">Dig the other one up</a></p>
+</section>
+
+<section class="feature" id="devices">
+  <h2><b>New:</b> watches, cars and electronic paper</h2>
+  <div class="shelf">
+    <figure class="round"><div class="clip"><video src="media/wear.mp4" poster="media/wear.jpg" width="454" height="454" muted loop playsinline preload="none" aria-label="A round watch: the crown scrolls through ten cities' times, then the screen dims to outlines"></video></div></figure>
+    <figure><div class="clip"><video src="media/papers3.mp4" poster="media/papers3.jpg" width="270" height="480" muted loop playsinline preload="none" aria-label="A shopping list on electronic paper scrolls under a finger and smears until it stops"></video></div></figure>
+    <figure class="wide"><div class="clip"><video src="media/car.mp4" poster="media/car.jpg" width="1056" height="594" muted loop playsinline preload="none" aria-label="A game of pairs on a car's screen, played by touch and with the car's control knob, turns dark at night"></video></div></figure>
+  </div>
+  <p>A world clock for Wear OS that draws once a minute and dims with the watch. A shopping list whose electronic paper keeps up
+    with your finger, because each dot of ink is driven by itself. A game for a parked car, on Android Automotive OS, that
+    works with the car's control knob. There's a clock for Apple Watch as well, and an iPad app opens on Apple Vision Pro as it is.</p>
+  <p class="not">All of these ran in emulators and simulators. None has been on the real device yet. If you have one, we'd love
+    to hear how it goes.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/wear/README.md">Wear OS</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/apple-watch/README.md">Apple Watch</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/car/README.md">Cars</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/papers3/README.md">PaperS3</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/ios/README.md#on-an-apple-vision-pro">Vision Pro</a></p>
+</section>
+
+<section class="feature" id="pads">
+  <h2><b>New:</b> the right button for whatever's in the player's hands</h2>
+  <figure><div class="clip"><img src="media/pads.png" width="1440" height="972" loading="lazy" alt="The same four prompts, Jump, Use, Fire and Pause, five times: with Enter, E, a mouse button and Escape, then with the buttons of an Xbox controller, a PlayStation's, a Switch's and a Steam Deck"></div>
+    <figcaption>One page, drawn five times: with a keyboard and mouse, an Xbox controller, a PlayStation's, a Switch's, and a Steam Deck.</figcaption></figure>
+  <p>Name the button by where it is, and Ruin shows the one the player is holding. It changes as they pick up another
+    controller. The pictures come with Ruin, work the same in every engine, and can be swapped for your own.</p>
+<pre>&lt;img src="<em>pad:south</em>"&gt; Jump
+&lt;img src="<em>pad:right-trigger?mouse=left</em>"&gt; Fire</pre>
+  <p>Ruin's own window now reads gamepads too, for up to eight players.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/input.md#pictures-of-the-buttons">Every button and how to name it</a></p>
+</section>
+
+<section class="feature beside" id="grid">
+  <div class="clip"><video src="media/grid.mp4" poster="media/grid.jpg" width="620" height="860" muted loop playsinline preload="none" aria-label="An inspector: its divider is dragged and every row follows, a material is picked, a value is put back to its default, and a search leaves only the rows it finds"></video></div>
+  <div class="say">
+    <h2><b>New:</b> property grids worth building an editor on</h2>
+    <p>Every row parts at one divider, however deep it is. Rows open to show more rows, go back to their default with an arrow,
+      and edit several objects at once. Lists reorder by dragging, and a search finds a property by name.</p>
+    <p>In Rust, derive it from your struct:</p>
+<pre><em>#[derive(Inspect)]</em>
+struct Light {
+  <s>/// How bright it is, in lux.</s>
+  #[inspect(range = 0.0..=10.0, slider)]
+  intensity: f32,
+  #[inspect(color)]
+  tint: [f32; 3],
+}</pre>
+    <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/properties.md">Property grids</a></p>
+  </div>
+</section>
+
+<section class="feature" id="desktops">
+  <h2><b>New:</b> one page that looks at home on every desktop</h2>
+  <figure><div class="clip"><img src="media/native.png" width="1680" height="1284" loading="lazy" alt="The same settings page four times: as a Windows 11 app, a macOS app in dark, a GNOME app, and a KDE Breeze app in dark"></div>
+    <figcaption>The same file as Windows 11, macOS, GNOME and KDE draw it, some in the dark. Drawn on a Windows PC, so all four have its
+      font.</figcaption></figure>
+  <p>Link to <code>ruin:native</code>, and a page takes the look of the desktop it runs on, down to its hover, focus and menus. It
+    follows the user's accent color, light or dark, and reduced motion. Phones had this already.</p>
+</section>
+
+<section class="feature" id="nowindow">
+  <h2><b>New:</b> pages in a terminal, and on Linux with no desktop</h2>
+  <div class="two">
+    <figure><div class="clip"><video src="media/terminal.mp4" poster="media/terminal.jpg" width="1000" height="670" muted loop playsinline preload="none" aria-label="A noodle counter in Windows Terminal: the mouse picks a broth and toppings, a name is typed and the order is cooked"></video></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/terminal/README.md">Night Noodles</a>, in Windows Terminal. It works over SSH.</figcaption></figure>
+    <figure><div class="clip"><video src="media/installer.mp4" poster="media/installer.jpg" width="1024" height="640" muted loop playsinline preload="none" aria-label="An operating system's installer: a keyboard and a disk are picked, and a bar fills as it installs"></video></div>
+      <figcaption><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/installer/README.md">An installer</a> on a bare Linux console, in a virtual machine.</figcaption></figure>
+  </div>
+  <p>Turn on <code>terminal</code>, and a page is laid out on the terminal's grid, with the mouse, animations and scrolling it
+    has in a window. Turn on <code>linux-console-kms</code>, and it goes straight on the screen with no X11 or Wayland, for
+    kiosks, installers and control panels.</p>
+</section>
+
+<section class="feature" id="audio">
+  <h2><b>New:</b> the window of an audio plugin</h2>
+  <div class="clip"><video src="media/phosphor.mp4" poster="media/phosphor.jpg" width="940" height="560" muted loop playsinline preload="none" aria-label="A synthesizer's front panel: a green scope draws the sound, a needle follows it, and knobs turn with the song"></video></div>
+  <p>Phosphor is a synthesizer that really plays, as a VST3 and CLAP plugin. Its panel is a page: the knobs follow the song's
+    automation, you can type a value, and the music app keeps its keyboard shortcuts. Take its editor for a plugin of yours.</p>
+  <p class="not">Tried in REAPER on Windows so far.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/examples/audio-plugin/README.md">Build Phosphor</a></p>
+</section>
+
+<section class="feature" id="languages">
+  <h2><b>New:</b> Ruin from Lua, from Python, or from your own language</h2>
+  <p>A page shows a plain Lua table or ordinary Python values, and calls your functions by name. Change the values, and the page
+    follows.</p>
+  <div class="two">
+<pre><s>&lt;!-- the page --&gt;</s>
+&lt;p&gt;You have <em>{{money(gold)}}</em>&lt;/p&gt;
+&lt;li <em>data-for="item, i in shop"</em>&gt;
+  {{item.name}}
+  &lt;button <em>data-on-activated="buy(i)"</em>&gt;
+    Buy
+  &lt;/button&gt;
+&lt;/li&gt;</pre>
+<pre><s># the program, in Python</s>
+page["gold"] = 25
+
+<em>@page.function</em>
+def money(gold):
+    return f"{gold} g"
+
+<em>@page.handler</em>
+def buy(i):
+    item = page["shop"].pop(i)
+    page["gold"] -= item.price</pre>
+  </div>
+  <p>The same markup works from Rust, C, C# and Godot. For any other language, <code>ruin.abi.json</code> describes the whole C API
+    for a program to read, so you can generate a wrapper.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/lua.md">Lua</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/python.md">Python</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/other-languages.md">Another language</a>
+    <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/binding.md">Values in markup</a></p>
+</section>
+
+<section class="feature" id="shapes">
+  <h2><b>New:</b> shapes that turn into other shapes</h2>
+  <div class="clip"><video src="media/shapes.mp4" poster="media/shapes.jpg" width="960" height="540" muted loop playsinline preload="none" aria-label="A star opens over a night-time office to show a station at sunset, turns into a decagon, fills the screen, and wipes away"></video></div>
+  <p><code>clip-path</code> animates, so one picture can open over another as an iris, a star or a wipe. It's two images and one
+    <code>@keyframes</code>. A frame changes only the clip: nothing is laid out or painted again.</p>
+</section>
+
+<section class="feature" id="film">
+  <h2><b>New:</b> a film about how it all works</h2>
+  <div class="clip"><video src="media/film.mp4" poster="media/film.jpg" width="960" height="540" muted loop playsinline preload="none" aria-label="A cartoon: buttons hatch from eggs, sit in a tree and line up to be painted"></video></div>
+  <p>"The secret life of a button" follows one button from HTML to pixels, with a narrator. Ruin draws every scene as you watch.</p>
+  <p class="go"><a href="https://azazel-labs.github.io/Ruin/film/">Watch it, with sound</a></p>
+</section>
+
+<section class="feature" id="speed">
+  <h2>Faster and lighter</h2>
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">0.218</th><th scope="col">0.219</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Switching the theme on a page of many cards</th><td>1×</td><td>2.4× as fast</td></tr>
+      <tr><th scope="row">Resizing that page</th><td>1×</td><td>1.5× as fast</td></tr>
+      <tr><th scope="row">Drawing 3,000 pictures on Vulkan, Direct3D 12 or Metal</th><td>3,000 draws</td><td>24 draws</td></tr>
+      <tr><th scope="row">GPU memory for a photo as wide as the page</th><td>16 MB, kept for good</td><td>4.4 MB, freed after</td></tr>
+    </tbody>
+  </table>
+  <p class="not">The first two win back speed that 0.185 had lost. <a href="https://azazel-labs.github.io/Ruin/history/">Every release is measured</a>.</p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also new</h2>
+  <ul class="short">
+    <li><h3>The inspector in every engine</h3><p>Ctrl+Shift+W opens it over your game in Unity, Bevy and macroquad too. <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/inspector.md#in-a-game-engine">How to turn it on</a></p></li>
+    <li><h3>Inspect a page on another device</h3><p><code>ruin inspect</code> looks into a page running on a phone or a board from your computer. <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/inspector.md#a-page-on-another-device">Set it up</a></p></li>
+    <li><h3>Touch controls for games</h3><p><code>touch-control</code> makes any element a stick, a button or a d-pad. Your game reads them as a gamepad. <a href="https://github.com/Azazel-Labs/Ruin/blob/v0.219.0/docs/touch-controls.md">Touch controls</a></p></li>
+    <li><h3>Your game's textures on a page</h3><p>A render target, a video or an icon shows in an <code>&lt;img&gt;</code>, drawn from in place and never copied.</p></li>
+    <li><h3>Every kind of color font</h3><p>Fonts with SVG letters are drawn, and so are the iPhone's own emoji.</p></li>
+    <li><h3>A crashed graphics driver isn't the end</h3><p>The window draws on the CPU until the GPU is back, where it used to freeze.</p></li>
+  </ul>
+</section>
+</main>
+
+<section class="care" id="upgrade">
+  <div class="wrap">
+    <h2>Before you upgrade</h2>
+    <p>These are the changes most likely to alter how your page looks or stop it building.</p>
+    <ul class="short">
+      <li><h3>Buttons have black text</h3><p>As in browsers. If yours have a dark background and no color of their own, add <code>button { color: inherit }</code>.</p></li>
+      <li><h3>Percentages in <code>border-radius</code></h3><p>They're of the width across and the height down, so <code>50%</code> on a wide box is an ellipse. For a pill's ends, write <code>999px</code>.</p></li>
+      <li><h3>Boxes with <code>z-index: 0</code></h3><p>They stack in the order they're written, not over everything. Give the box that goes on top a higher <code>z-index</code>.</p></li>
+      <li><h3><code>padding</code> on a checkbox</h3><p>It does nothing now, as in browsers. It used to squeeze the mark.</p></li>
+      <li><h3>wgpu 31</h3><p>If you make the GPU device yourself with wgpu 30, as Bevy 0.20 does, turn on <code>wgpu-30</code> in place of <code>wgpu</code>.</p></li>
+      <li><h3>Building on Linux</h3><p>The window reads gamepads, so it needs libudev's headers: <code>apt install libudev-dev</code>, or <code>dnf install systemd-devel</code>.</p></li>
+    </ul>
+    <p style="margin-top:32px">Did you write your own renderer, or use the C API directly? More changed for you: the C ABI is 25. <a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.219.0">The full changelog</a> has all of it, with what to do about each.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.219.0">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a>
+      <a href="../0.218/">Ruin 0.218's notes</a></p>
+    <p>Everything here is a recording of Ruin or of a game drawing its pages. Manny, the rifle and the Third Person template are Epic Games'.
+      Boat Attack is Unity's, the Third Person Shooter is Godot's, and Alien Cake Addict is Bevy's.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+</body>
+</html>

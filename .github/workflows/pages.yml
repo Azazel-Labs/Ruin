@@ -5,6 +5,7 @@ name: Pages
 # the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
 # index.html) beside the browser's own drawing of the same markup, the web standards report at conform/,
 # the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
+# the illustrated notes of the bigger releases at notes/,
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
 # press/ (the logo and credit lines, with a zip of it all), and llms.txt, the index a coding agent reads, with `ruin spec`
 # as spec.json.
@@ -80,6 +81,17 @@ jobs:
           cp examples/unreal/Fireflies/Film/index.html site/fireflies/index.html
           git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/fireflies
           for file in le-firefly-making-of.mp4 poster.jpg; do git show "FETCH_HEAD:$file" > "site/fireflies/$file"; done
+      # The illustrated notes of the bigger releases, at notes/0.219/ and so on: each page, and from a reference of its own,
+      # refs/media/notes-0.219, the clips and pictures it shows.
+      - name: Add the release notes
+        run: |
+          for page in notes/*/index.html; do
+            version=$(basename "$(dirname "$page")")
+            mkdir -p "site/notes/$version"
+            cp "$page" "site/notes/$version/index.html"
+            git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/media/notes-$version"
+            git archive FETCH_HEAD media | tar -x -C "site/notes/$version"
+          done
       # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
       - name: Get the web standards' tests
         run: |
