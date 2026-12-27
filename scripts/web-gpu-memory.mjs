@@ -40,11 +40,11 @@ const run = (command, list) => {
 const site = path.join(out, "site");
 if (build) {
   const exe = process.platform === "win32" ? ".exe" : "";
-  run("cargo", ["build", "--profile", "web", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
+  run("cargo", ["build", "--release", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
   run("cargo", ["build", "--release", "-p", "ruin", "--features", "cli,inspector"]);
   run(path.join(root, "target", "release", "ruin" + exe), ["playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
-    path.join(root, "target", "wasm32-unknown-unknown", "web", "ruin_web.wasm")]);
+    path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",

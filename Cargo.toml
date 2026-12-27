@@ -158,6 +158,8 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# For speed, the web build too: at opt-level "s", but 3 for what lays out and draws, it was 9% less to download and took 7%
+# longer to lay a page out again on a resize, and 6% with `ruin` at 3 as well.
 [profile.release]
 codegen-units = 1
 lto = "thin"
@@ -166,18 +168,6 @@ lto = "thin"
 [profile.profiling]
 inherits = "release"
 debug = "line-tables-only"
-
-# The web build, which people wait for: made small, but for what lays a page out and draws it. That's 9% less to download,
-# and a page draws as quickly. All of it made small is 5% less again, and draws 15 to 47% slower on the CPU.
-[profile.web]
-inherits = "release"
-opt-level = "s"
-
-[profile.web.package]
-glyphux.opt-level = 3
-glyphux-gpu.opt-level = 3
-ruin-layout.opt-level = 3
-ruin-paint.opt-level = 3
 
 [workspace.lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }

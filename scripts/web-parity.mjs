@@ -45,11 +45,11 @@ const native = path.join(out, "native");
 fs.mkdirSync(native, { recursive: true });
 
 if (build) {
-  run("cargo", ["build", "--profile", "web", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
+  run("cargo", ["build", "--release", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
   run("cargo", ["build", "--release", "-p", "ruin", "--features", "cli,inspector"]);
   run(ruin, ["playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
-    path.join(root, "target", "wasm32-unknown-unknown", "web", "ruin_web.wasm")]);
+    path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
 }
 fs.copyFileSync(path.join(root, "scripts", "web-parity.html"), path.join(site, "parity.html"));
 

@@ -49,11 +49,11 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - name: Build the renderer as WebAssembly
-        run: cargo build --profile web --locked -p ruin-web --target wasm32-unknown-unknown
+        run: cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
       - name: Export the playground
         run: |
           cargo run --locked -p ruin --features cli,inspector -- playground --export site
-          wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir site target/wasm32-unknown-unknown/web/ruin_web.wasm
+          wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
       # A site that shows nothing isn't published (CI checks more samples).
       - name: Check that the playground draws
         run: node scripts/web-draws.mjs --software --site site --out "$RUNNER_TEMP/web-draws" im.rs
