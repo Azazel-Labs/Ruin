@@ -57,8 +57,13 @@
   <a href="docs/i18n/README.tr.md">Türkçe</a> ·
   <a href="docs/i18n/README.ar.md">العربية</a> ·
   <a href="docs/i18n/README.hi.md">हिन्दी</a> ·
+  <a href="docs/i18n/README.bn.md">বাংলা</a> ·
+  <a href="docs/i18n/README.ta.md">தமிழ்</a> ·
+  <a href="docs/i18n/README.ur.md">اردو</a> ·
   <a href="docs/i18n/README.id.md">Bahasa Indonesia</a> ·
-  <a href="docs/i18n/README.vi.md">Tiếng Việt</a>
+  <a href="docs/i18n/README.vi.md">Tiếng Việt</a> ·
+  <a href="docs/i18n/README.af.md">Afrikaans</a> ·
+  <a href="docs/i18n/README.am.md">አማርኛ</a>
 </p>
 <!-- /languages -->
 

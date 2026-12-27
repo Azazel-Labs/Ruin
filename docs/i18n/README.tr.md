@@ -1,4 +1,4 @@
-<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -17,8 +17,13 @@
   <b>Türkçe</b> ·
   <a href="README.ar.md">العربية</a> ·
   <a href="README.hi.md">हिन्दी</a> ·
+  <a href="README.bn.md">বাংলা</a> ·
+  <a href="README.ta.md">தமிழ்</a> ·
+  <a href="README.ur.md">اردو</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
-  <a href="README.vi.md">Tiếng Việt</a>
+  <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.af.md">Afrikaans</a> ·
+  <a href="README.am.md">አማርኛ</a>
 </p>
 <!-- /languages -->
 

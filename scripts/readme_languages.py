@@ -22,7 +22,7 @@ a line with @ and the piece's number, then the translation on the lines after it
 
 `todo --alt` prints the descriptions of the pictures too, which stay in English until they're translated.
 """
-import argparse, datetime, os, re, subprocess, sys
+import argparse, datetime, os, re, subprocess, sys, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = "README.md"
@@ -60,13 +60,24 @@ LANGUAGES = {
            "هذه الصفحة ترجمة آلية لملف [README الإنجليزي]({readme}) بتاريخ <span dir=\"ltr\">{date}</span>. عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا]({issues}) أو صحّح هذه الصفحة."),
     "hi": ("हिन्दी", "लाइव",
            "यह पेज {date} के [अंग्रेज़ी README]({readme}) का मशीनी अनुवाद है। फ़र्क हो तो अंग्रेज़ी वाला सही माना जाए। कोई ग़लती दिखी? [हमें बताएँ]({issues}) या इस पेज को ख़ुद सुधार दें।"),
+    "bn": ("বাংলা", "লাইভ",
+           "এই পাতাটি {date} তারিখের [ইংরেজি README]({readme})-এর যান্ত্রিক অনুবাদ। কোথাও না মিললে ইংরেজিটাই ঠিক বলে ধরতে হবে। ভুল চোখে পড়েছে? [আমাদের জানান]({issues}), কিংবা এই পাতাটি নিজেই শুধরে দিন।"),
+    "ta": ("தமிழ்", "நேரலை",
+           "இந்தப் பக்கம் {date} தேதியிட்ட [ஆங்கில README]({readme})-இன் இயந்திர மொழிபெயர்ப்பு. வேறுபாடு இருந்தால் ஆங்கிலப் பதிப்பே சரியானது. பிழை ஏதும் கண்டீர்களா? [எங்களுக்குத் தெரிவியுங்கள்]({issues}) அல்லது இந்தப் பக்கத்தை நீங்களே திருத்துங்கள்."),
+    "ur": ("اردو", "لائیو",
+           "یہ صفحہ <span dir=\"ltr\">{date}</span> کی [انگریزی README]({readme}) کا مشینی ترجمہ ہے۔ فرق ہو تو انگریزی متن درست مانا جائے۔ کوئی غلطی نظر آئی؟ [ہمیں بتائیں]({issues}) یا اس صفحے کو خود درست کر دیں۔"),
     "id": ("Bahasa Indonesia", "langsung",
            "Halaman ini adalah terjemahan mesin dari [README berbahasa Inggris]({readme}) tanggal {date}. Jika berbeda, versi bahasa Inggris yang benar. Menemukan kesalahan? [Beri tahu kami]({issues}) atau perbaiki halaman ini."),
     "vi": ("Tiếng Việt", "chạy thử",
            "Trang này được dịch máy từ [README tiếng Anh]({readme}) ngày {date}. Nếu có khác biệt, bản tiếng Anh là đúng. Thấy lỗi? [Hãy báo cho chúng tôi]({issues}) hoặc sửa trực tiếp trang này."),
+    "af": ("Afrikaans", "probeer",
+           "Hierdie bladsy is 'n masjienvertaling van die [Engelse README]({readme}) van {date}. As hulle verskil, geld die Engels. Sien jy 'n fout? [Laat weet ons]({issues}) of maak hierdie bladsy self reg."),
+    "am": ("አማርኛ", "በቀጥታ",
+           "ይህ ገጽ በ{date} ከነበረው [የእንግሊዝኛ README]({readme}) በማሽን የተተረጎመ ነው። ልዩነት ካለ ትክክለኛው የእንግሊዝኛው ነው። ስህተት አገኛችሁ? [አሳውቁን]({issues}) ወይም ይህን ገጽ ራሳችሁ አርሙት።"),
 }
-RIGHT_TO_LEFT = {"ar"}
+RIGHT_TO_LEFT = {"ar", "ur"}
 LTR = '<span dir="ltr">'
+RLM = "\u200f"  # Unicode's right-to-left mark, which shows as nothing.
 
 LIVE = "▶ live"
 FILM = "https://azazel-labs.github.io/Ruin/film/"  # It takes a language in its address, by the pages' own codes.
@@ -239,6 +250,11 @@ def names(at, here):
     return "<!-- languages -->\n<p align=\"center\">\n  " + " ·\n  ".join(links) + "\n</p>\n<!-- /languages -->\n\n"
 
 
+def starts_from_the_left(text):
+    """Whether the first letter of `text` is one that reads from the left."""
+    return next((d == "L" for d in map(unicodedata.bidirectional, text) if d in ("L", "R", "AL")), False)
+
+
 def page(code, parts, words, blob, date):
     """The page in the language `code`: README.md's `parts` with the translations in `words`, by their English."""
     out, live, before = [], LANGUAGES[code][1], ""
@@ -248,6 +264,9 @@ def page(code, parts, words, blob, date):
             out.append(part)
             continue
         text = restore(part, words.get(part.text, part.text), live)
+        if code in RIGHT_TO_LEFT and part.kind in ("heading", "paragraph", "item") and starts_from_the_left(text):
+            # GitHub lines a paragraph or a list up by its first letter, so one that starts with "Ruin" would go left.
+            text = RLM + text
         if part.kind == "heading":
             # A heading's own name changes with its words, so it gets the English one too, which links use.
             marks = re.search(r"#+ $", before)[0]
@@ -286,7 +305,7 @@ def translations(text, old):
         b = simplify(b.kind, raw, b.html, a)
         # A description left in English isn't a translation, but a name that stays the same is one.
         if a.kind != "alt" or a.text != b.text:
-            words[a.text] = b.text
+            words[a.text] = b.text.removeprefix(RLM)
     return words
 
 

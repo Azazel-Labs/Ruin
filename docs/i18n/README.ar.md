@@ -1,4 +1,4 @@
-<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -17,8 +17,13 @@
   <a href="README.tr.md">Türkçe</a> ·
   <b>العربية</b> ·
   <a href="README.hi.md">हिन्दी</a> ·
+  <a href="README.bn.md">বাংলা</a> ·
+  <a href="README.ta.md">தமிழ்</a> ·
+  <a href="README.ur.md">اردو</a> ·
   <a href="README.id.md">Bahasa Indonesia</a> ·
-  <a href="README.vi.md">Tiếng Việt</a>
+  <a href="README.vi.md">Tiếng Việt</a> ·
+  <a href="README.af.md">Afrikaans</a> ·
+  <a href="README.am.md">አማርኛ</a>
 </p>
 <!-- /languages -->
 
@@ -68,7 +73,7 @@
   <a href="https://azazel-labs.github.io/Ruin/press/">الحقيبة الصحفية</a>
 </p>
 
-**Ruin** نظام واجهات مستخدم للألعاب والتطبيقات. اكتبها بلغتي HTML وCSS، أو بلغة Rust بالنمط الفوري (immediate mode)، أو بعناصر واجهة باقية، أو بالثلاثة معًا في صفحة واحدة. ينسّق Ruin الصفحة وفق قواعد CSS ويرسمها على بطاقة الرسوميات، ثم لا ينجز بعد ذلك إلا ما يتطلبه التغيير: تمرير المؤشر يعيد رسم زر واحد، والعدّاد يعيد بناء سطر واحد من النص، والإطار الذي لا يغيّر شيئًا يكلّف جزءًا من الميكروثانية.
+‏**Ruin** نظام واجهات مستخدم للألعاب والتطبيقات. اكتبها بلغتي HTML وCSS، أو بلغة Rust بالنمط الفوري (immediate mode)، أو بعناصر واجهة باقية، أو بالثلاثة معًا في صفحة واحدة. ينسّق Ruin الصفحة وفق قواعد CSS ويرسمها على بطاقة الرسوميات، ثم لا ينجز بعد ذلك إلا ما يتطلبه التغيير: تمرير المؤشر يعيد رسم زر واحد، والعدّاد يعيد بناء سطر واحد من النص، والإطار الذي لا يغيّر شيئًا يكلّف جزءًا من الميكروثانية.
 
 كما يخبرك بالضبط بما لا يستطيع فعله. كل خاصية يتجاهلها وكل قيمة لا يستطيع قراءتها تصبح رسالة تشخيص فيها السطر والعمود وطريقة الإصلاح، فتعرف أنت (أو [وكيلك البرمجي](../../llms.txt)) ما الذي يعمل دون تخمين.
 
@@ -225,7 +230,7 @@
 
 ## اكتب بطريقتك
 
-**HTML وCSS**، يُعاد تحميلهما وأنت تعدّل، بلغة CSS المعيارية في حدود ما يدعمه Ruin:
+‏**HTML وCSS**، يُعاد تحميلهما وأنت تعدّل، بلغة CSS المعيارية في حدود ما يدعمه Ruin:
 
 <div dir="ltr">
 
@@ -312,32 +317,32 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 
 لمحركات Unreal وUnity وGodot وBevy وmacroquad وLumina إضافةٌ للتنزيل مع [كل إصدار](https://github.com/Azazel-Labs/Ruin/releases/latest): فك ضغطها وشغّل <span dir="ltr">`setup.bat`</span> أو <span dir="ltr">`setup.sh`</span> الموجود فيها مع مجلد لعبتك. يثبّت Rust إن احتجت إليه، ويبني من المصدر، ويضع الإضافة حيث يبحث عنها المحرك.
 
-- **Rust:** حزمة واحدة، <span dir="ltr">`ruin`</span>، فيها ميزات (features) للنافذة ولعارض بطاقة الرسوميات ولكل طريقة في الكتابة. ومن دونها لا تُترجَم أي شيفرة لبطاقة الرسوميات أو النوافذ.
+- ‏**Rust:** حزمة واحدة، <span dir="ltr">`ruin`</span>، فيها ميزات (features) للنافذة ولعارض بطاقة الرسوميات ولكل طريقة في الكتابة. ومن دونها لا تُترجَم أي شيفرة لبطاقة الرسوميات أو النوافذ.
 - **عارضك الخاص:** اقرأ قائمة العرض من Ruin، أو تغيّراتها في كل إطار، وارسم كما تشاء.
-- **C وC++:** اربط مكتبة واحدة، واستدعها مرة في كل إطار، وارسم ما تعيده بمظلل واحد، كما مع Dear ImGui. الملف [<span dir="ltr">`ruin.h`</span>](../../crates/ruin-capi/include/ruin.h) مُولَّد آليًا ومفحوص في CI.
-- **C#‎ وUnity:** روابط P/Invoke لواجهة C البرمجية كاملة، تُولَّد مع الترويسة وتُختبر في CI ([التوثيق](../../docs/csharp.md))، ومكوّن Unity يعرض صفحة ([مثال](../../examples/unity/README.md)).
-- **Lua:** صفحات تعرض جداول Lua عادية، من أجل LuaJIT وLÖVE، مع واجهة C البرمجية كاملة ([التوثيق](../../docs/lua.md)).
-- **Python:** نوافذ وصور، والقيم فيها قوائم وقواميس وأصناف بيانات عادية، مع مزخرفات على ما تستدعيه الصفحة ([التوثيق](../../docs/python.md)).
+- ‏**C وC++:** اربط مكتبة واحدة، واستدعها مرة في كل إطار، وارسم ما تعيده بمظلل واحد، كما مع Dear ImGui. الملف [<span dir="ltr">`ruin.h`</span>](../../crates/ruin-capi/include/ruin.h) مُولَّد آليًا ومفحوص في CI.
+- ‏**C#‎ وUnity:** روابط P/Invoke لواجهة C البرمجية كاملة، تُولَّد مع الترويسة وتُختبر في CI ([التوثيق](../../docs/csharp.md))، ومكوّن Unity يعرض صفحة ([مثال](../../examples/unity/README.md)).
+- ‏**Lua:** صفحات تعرض جداول Lua عادية، من أجل LuaJIT وLÖVE، مع واجهة C البرمجية كاملة ([التوثيق](../../docs/lua.md)).
+- ‏**Python:** نوافذ وصور، والقيم فيها قوائم وقواميس وأصناف بيانات عادية، مع مزخرفات على ما تستدعيه الصفحة ([التوثيق](../../docs/python.md)).
 - **لغات أخرى:** واجهة C البرمجية موصوفة في ملف JSON واحد يمكن توليد غلاف منه ([الدليل](../../docs/other-languages.md)).
-- **Godot 4:** عقدة <span dir="ltr">`RuinView`</span> يرسمها <span dir="ltr">`RenderingDevice`</span> الخاص بـ Godot نفسه فوق مشهدك ثلاثي الأبعاد، و<span dir="ltr">`RuinPage`</span> التي تفعل الشيء نفسه من C#‎ ([مثال](../../examples/godot/README.md)).
-- **Bevy 0.20:** مكوّن <span dir="ltr">`RuinPage`</span> يُرسم على جهاز الرسوميات الخاص بـ Bevy نفسه، والنقرات أحداث Bevy ([مثال](../../examples/bevy/README.md)).
-- **Unreal Engine 5:** صنف <span dir="ltr">`URuinView`</span> مكتوب بلغة Rust باستخدام [Ferreal](https://github.com/Azazel-Labs/Ferreal)، ترسمه مظللات Ruin نفسها على بطاقة الرسوميات عبر Unreal ([مثال](../../examples/unreal/README.md)). أما الإضافة المكتوبة بلغة C++ وحدها فتستخدم مكتبة مبنية مسبقًا ولا تحتاج إلى Rust ([كيف](../../docs/consoles.md#in-unreal-engine)).
-- **Lumina 0.1:** صفحات فوق النافذة أو واقفة في العالم، يرسمها عارض Vulkan الخاص بمحرك C++ هذا عبر واجهة C البرمجية، ومظللاتها مكتوبة بلغة Slang ([مثال](../../examples/lumina/README.md)).
-- **macroquad 0.4:** صفحة <span dir="ltr">`RuinPage`</span> تحدّثها وترسمها في حلقة لعبتك، على الحاسوب والمتصفح والهاتف ([مثال](../../examples/macroquad/README.md)).
+- ‏**Godot 4:** عقدة <span dir="ltr">`RuinView`</span> يرسمها <span dir="ltr">`RenderingDevice`</span> الخاص بـ Godot نفسه فوق مشهدك ثلاثي الأبعاد، و<span dir="ltr">`RuinPage`</span> التي تفعل الشيء نفسه من C#‎ ([مثال](../../examples/godot/README.md)).
+- ‏**Bevy 0.20:** مكوّن <span dir="ltr">`RuinPage`</span> يُرسم على جهاز الرسوميات الخاص بـ Bevy نفسه، والنقرات أحداث Bevy ([مثال](../../examples/bevy/README.md)).
+- ‏**Unreal Engine 5:** صنف <span dir="ltr">`URuinView`</span> مكتوب بلغة Rust باستخدام [Ferreal](https://github.com/Azazel-Labs/Ferreal)، ترسمه مظللات Ruin نفسها على بطاقة الرسوميات عبر Unreal ([مثال](../../examples/unreal/README.md)). أما الإضافة المكتوبة بلغة C++ وحدها فتستخدم مكتبة مبنية مسبقًا ولا تحتاج إلى Rust ([كيف](../../docs/consoles.md#in-unreal-engine)).
+- ‏**Lumina 0.1:** صفحات فوق النافذة أو واقفة في العالم، يرسمها عارض Vulkan الخاص بمحرك C++ هذا عبر واجهة C البرمجية، ومظللاتها مكتوبة بلغة Slang ([مثال](../../examples/lumina/README.md)).
+- ‏**macroquad 0.4:** صفحة <span dir="ltr">`RuinPage`</span> تحدّثها وترسمها في حلقة لعبتك، على الحاسوب والمتصفح والهاتف ([مثال](../../examples/macroquad/README.md)).
 - **إضافات الصوت:** صفحة تكون محرر إضافة VST3 أو CLAP، في نافذة برنامج الموسيقى نفسه، بمقابض مرتبطة بمعاملات الإضافة ([مثال](../../examples/audio-plugin/README.md)).
 - **الأجهزة المدمجة:** على Linux مع X11 أو Wayland تفتح الميزة <span dir="ltr">`window-software`</span> نافذة يرسمها المعالج وحده، دون wgpu في البناء. يحتاج إلى مكتبة Rust القياسية، فهو للّوحات التي تشغّل نظام تشغيل، لا للمتحكمات الدقيقة العارية. أما canvas المرسومة بمظللك الخاص فما زالت تحتاج إلى بطاقة رسوميات.
-- **Linux بلا سطح مكتب:** برامج تثبيت وأكشاك خدمة ولوحات تحكم، بلا X11 ولا Wayland. مع الميزة <span dir="ltr">`linux-console-kms`</span> تذهب الصفحة مباشرة إلى الشاشة (KMS)، ويقرأ Ruin بنفسه لوحة المفاتيح والفأرة وشاشة اللمس ([مثال](../../examples/installer/README.md)، [كيف](../../docs/guide.md#on-linux-without-a-desktop)). وفي غير ذلك ارسم في الذاكرة باستخدام <span dir="ltr">`ruin::paint::cpu::Renderer`</span> وانسخ بكسلات RGBA8 إلى شاشتك.
+- ‏**Linux بلا سطح مكتب:** برامج تثبيت وأكشاك خدمة ولوحات تحكم، بلا X11 ولا Wayland. مع الميزة <span dir="ltr">`linux-console-kms`</span> تذهب الصفحة مباشرة إلى الشاشة (KMS)، ويقرأ Ruin بنفسه لوحة المفاتيح والفأرة وشاشة اللمس ([مثال](../../examples/installer/README.md)، [كيف](../../docs/guide.md#on-linux-without-a-desktop)). وفي غير ذلك ارسم في الذاكرة باستخدام <span dir="ltr">`ruin::paint::cpu::Renderer`</span> وانسخ بكسلات RGBA8 إلى شاشتك.
 - **أجهزة الألعاب المحمولة الكلاسيكية بنظام Linux:** مشغّل ألعاب لأجهزة مثل Anbernic، يرسمه المعالج مباشرة في مخزن الإطارات المؤقت للنواة، وتتحكم به أزرار الجهاز نفسه. تلعب به كل ليلة آلة افتراضية لها المعالج ذاته، ولم يعمل بعد على جهاز حقيقي ([مثال](../../examples/handheld/README.md)).
 - **الطرفيات:** الصفحات نفسها كنص وإطارات ومحارف كتلية، مع الفأرة، وعبر SSH أيضًا، أو ببكسلات حقيقية في طرفية تعرض الصور ([مثال](../../examples/terminal/README.md)، [كيف](../../docs/guide.md#in-a-terminal)).
-- **Stream Deck:** صفحة واحدة خلف المفاتيح الخمسة عشر كلها، وما يقع بينها مخفي، ولا يُرسَل عبر USB إلا ما تغيّر. تعمل على جهاز افتراضي يظنه Linux موصولًا، ولم تعمل بعد على جهاز حقيقي ([مثال](../../examples/streamdeck/README.md)).
-- **Playdate:** جهاز ألعاب محمول أصغر من أن يتسع لـ Ruin كله، لذلك [تُترجَم الصفحات مسبقًا](../../examples/small/README.md) ويعرضها تنسيق الصناديق المرنة من Ruin مع رسّام صغير في 66 KB. يعمل في محاكي Panic، ولم يعمل بعد على جهاز Playdate حقيقي ([مثال](../../examples/playdate/README.md)).
-- **Game Boy Advance:** بالطريقة نفسها، في 116 KB وبمعدل 60 إطارًا في الثانية. يلعبه محاكٍ كل ليلة، ولم يعمل بعد على جهاز حقيقي ([مثال](../../examples/gba/README.md)).
-- **ESP32-C3:** شاشة لمس على شريحة ذاكرتها 400 KB وبلا نظام تشغيل، بالطريقة نفسها، في نحو 125 KB. يعمل كل ليلة في محاكي Wokwi، ولم يعمل بعد على لوحة حقيقية ([مثال](../../examples/esp32/README.md)).
-- **Raspberry Pi Pico:** بالطريقة نفسها، في 76 KB، على شاشة تُركَّب عليه ولها أربعة أزرار. يشغّله محاكٍ لشريحته مع كل تغيير، ولم يعمل بعد على Pico حقيقي ([مثال](../../examples/pico/README.md)).
+- ‏**Stream Deck:** صفحة واحدة خلف المفاتيح الخمسة عشر كلها، وما يقع بينها مخفي، ولا يُرسَل عبر USB إلا ما تغيّر. تعمل على جهاز افتراضي يظنه Linux موصولًا، ولم تعمل بعد على جهاز حقيقي ([مثال](../../examples/streamdeck/README.md)).
+- ‏**Playdate:** جهاز ألعاب محمول أصغر من أن يتسع لـ Ruin كله، لذلك [تُترجَم الصفحات مسبقًا](../../examples/small/README.md) ويعرضها تنسيق الصناديق المرنة من Ruin مع رسّام صغير في 66 KB. يعمل في محاكي Panic، ولم يعمل بعد على جهاز Playdate حقيقي ([مثال](../../examples/playdate/README.md)).
+- ‏**Game Boy Advance:** بالطريقة نفسها، في 116 KB وبمعدل 60 إطارًا في الثانية. يلعبه محاكٍ كل ليلة، ولم يعمل بعد على جهاز حقيقي ([مثال](../../examples/gba/README.md)).
+- ‏**ESP32-C3:** شاشة لمس على شريحة ذاكرتها 400 KB وبلا نظام تشغيل، بالطريقة نفسها، في نحو 125 KB. يعمل كل ليلة في محاكي Wokwi، ولم يعمل بعد على لوحة حقيقية ([مثال](../../examples/esp32/README.md)).
+- ‏**Raspberry Pi Pico:** بالطريقة نفسها، في 76 KB، على شاشة تُركَّب عليه ولها أربعة أزرار. يشغّله محاكٍ لشريحته مع كل تغيير، ولم يعمل بعد على Pico حقيقي ([مثال](../../examples/pico/README.md)).
 - **الورق الإلكتروني:** لوحة معلومات منزلية على شاشة 7.5 بوصة، بالطريقة نفسها، لشريحة ESP32-C3 تعمل بالبطارية وتنام بين تحديث وآخر. يرسم Ruin بأحبار الشاشة القليلة ولا يحدّث إلا ما تغيّر. يعمل في محاكٍ، ولم يعمل بعد على شاشة حقيقية ([مثال](../../examples/epaper/README.md)، [كيف](../../docs/guide.md#electronic-paper)).
 - **ورق إلكتروني يتحرك:** قائمة تسوق لجهاز M5Stack PaperS3 تُمرَّر تحت إصبعك وتواصل الانزلاق. يقود البرنامج الشاشة بنفسه، فتستطيع كل نقطة حبر أن تعكس اتجاهها أينما كانت دون انتظار تحديث. يعمل على شاشة محاكاة، ولم يعمل بعد على جهاز حقيقي ([مثال](../../examples/papers3/README.md)).
-- **Pebble Time 2:** تطبيق ساعة بالطريقة نفسها، يدعم اللمس، في 57 KB. يعمل في محاكي Pebble، ولم يعمل بعد على ساعة ([مثال](../../examples/pebble/README.md)).
-- **Apple Watch:** صفحة في تطبيق SwiftUI، تُرسم على المعالج لأن Apple Watch لا تتيح Metal للتطبيقات، وتُمرَّر بتاج الساعة. عملت في محاكي Apple، ولم تعمل بعد على ساعة ([مثال](../../examples/apple-watch/README.md)).
+- ‏**Pebble Time 2:** تطبيق ساعة بالطريقة نفسها، يدعم اللمس، في 57 KB. يعمل في محاكي Pebble، ولم يعمل بعد على ساعة ([مثال](../../examples/pebble/README.md)).
+- ‏**Apple Watch:** صفحة في تطبيق SwiftUI، تُرسم على المعالج لأن Apple Watch لا تتيح Metal للتطبيقات، وتُمرَّر بتاج الساعة. عملت في محاكي Apple، ولم تعمل بعد على ساعة ([مثال](../../examples/apple-watch/README.md)).
 - **المنصات:** يختبر CI عمل Ruin على Windows (‏x86-64 وARM) وmacOS (معالجات Apple وIntel) وLinux (‏x86-64 وARM بنسختي 64 بت و32 بت، مع glibc وmusl) والويب. وكل ليلة يشغّل أيضًا تطبيقات في محاكي iPhone وفي محاكيي الساعة والسيارة من Android. وعلى Linux RISC-V وFreeBSD يتحقق فقط من أن Ruin يُترجَم. يستطيع Ruin رسم تطبيق كامل على [Android](../../examples/android/README.md) وعلى [iPhone](../../examples/ios/README.md) بمظهر الهاتف نفسه، وكذلك على [ساعة Wear OS](../../examples/wear/README.md) وعلى [شاشة سيارة](../../examples/car/README.md). ويُفتح تطبيق iPhone على iPad أيضًا، وفي نافذة على [Apple Vision Pro](../../docs/guide.md#an-ios-app): هناك عمل في محاكي Apple، ولم يعمل بعد على جهاز حقيقي.
 - **الويب:** العارض نفسه بصيغة WebAssembly، على WebGPU حين يدعمه المتصفح ([ساحة التجربة](https://azazel-labs.github.io/Ruin/)).
 
@@ -638,7 +643,7 @@ cargo add ruin --features window,im,widgets
 
 ## الرخصة
 
-[MIT-0](../../LICENSE): استخدمه لأي شيء دون ذكر المصدر. وإن أردت مع ذلك ذكر Ruin في شارة لعبتك، ففي [الحقيبة الصحفية](https://azazel-labs.github.io/Ruin/press/) الشعار ونص جاهز للصق.
+‏[MIT-0](../../LICENSE): استخدمه لأي شيء دون ذكر المصدر. وإن أردت مع ذلك ذكر Ruin في شارة لعبتك، ففي [الحقيبة الصحفية](https://azazel-labs.github.io/Ruin/press/) الشعار ونص جاهز للصق.
 
 خط Inter المدمج مرخّص برخصة SIL Open Font License ([<span dir="ltr">`crates/ruin/fonts/Inter-OFL.txt`</span>](../../crates/ruin/fonts/Inter-OFL.txt))، وكذلك STIX Two Math المستخدم للرياضيات ([<span dir="ltr">`crates/ruin/fonts/STIXTwoMath-OFL.txt`</span>](../../crates/ruin/fonts/STIXTwoMath-OFL.txt)). وصفحات اختبار التنسيق من Taffy، برخصة MIT الخاصة بـ Taffy ([<span dir="ltr">`conform/taffy/LICENSE`</span>](../../conform/taffy/LICENSE))؛ وخط Ahem الذي تستخدمه ملكية عامة ([<span dir="ltr">`conform/fonts/COPYING`</span>](../../conform/fonts/COPYING)). ويسرد [Notices.md](../../Notices.md) الباقي.
 

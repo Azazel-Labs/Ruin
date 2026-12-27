@@ -90,6 +90,17 @@ class Languages(unittest.TestCase):
         self.assertIn('WITH <span dir="ltr"><code>:has()</code></span> (', page)
         self.assertIn('<div dir="ltr">\n\n```sh\ncargo run', page)
 
+    def test_a_paragraph_in_arabic_lines_up_on_the_right(self):
+        """Also one that starts with a name in English, by whose first letter GitHub would line it up."""
+        words = {"**Ruin** draws `a|b`, on [one GPU](1) or [none](2).": "**Ruin** يرسم `a|b` على [معالج](1) أو [بدونه](2).",
+                 "Where it runs": "أين يعمل", "Another.": "Rust أيضًا."}
+        page = r.page("ar", r.english(README), {**self.words(), **words}, *OTHER)
+        self.assertIn("\n\u200f**Ruin** يرسم", page)
+        self.assertIn("- \u200fRust أيضًا.", page)
+        self.assertIn("## أين يعمل", page)
+        self.assertEqual(r.translations(page, README), {**self.words(), **words})
+        self.assertNotIn("\u200f", r.page("de", r.english(README), self.words(), *OTHER))
+
     def test_only_new_english_is_asked_for(self):
         page = r.page("de", r.english(README), self.words(), *OTHER)
         new = r.names("docs/i18n/", "en") + README.replace("Another.", "Another one.").replace("## Where", "New here.\n\n## Where")
