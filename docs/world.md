@@ -16,21 +16,25 @@ from any distance and any side, what the page lifts off itself stands off it, an
 
 It's a page like any other, with three things more to use.
 
-**Layers with depth.** What `translateZ` lifts stands that far off the panel, a CSS pixel for a CSS pixel, and moves
-against what's behind it as the camera does. As anywhere in CSS, 3D has to be let through: a `perspective` on a parent,
-and `transform-style: preserve-3d` on what's between.
+**Layers with depth.** In `-ruin-spatial: page`, what `translate` or `translateZ` lifts stands that far off the panel, a
+CSS pixel for a CSS pixel, and moves against what's behind it as the camera does.
 
 ```css
-body { height: 100vh; perspective: 1000px; }
-main, .card { transform-style: preserve-3d; }
-.price { transform: translateZ(24px); }
+:root { -ruin-spatial: page; }
+.price { translate: 0 0 24px; }
 ```
 
-In the world the camera is the only eye, so how long the `perspective` is, and where its origin is, make no difference
-there. A widget that's turned in 3D stands turned.
+It does nothing on a page that isn't in a world, so the same page can be shown flat. The property is `spatial` from the
+draft of [CSS Spatial Layout](https://www.w3.org/TR/css-spatial-1/), with Ruin's prefix as no browser has it.
+
+What's lifted inside something lifted stands off that. Inside something turned in 3D it needs what CSS always needs, a
+`transform-style: preserve-3d` on what's turned. A `perspective` on a parent lets 3D through as well. In the world the
+camera is the only eye, so how long the `perspective` is, and where its origin is, make no difference there. A widget
+that's turned in 3D stands turned.
 
 An element with a `perspective` also holds the absolute and fixed boxes in it, so `inset: 0` fills that element, not the
-page. Give a `body` that has one the page's height, as above, or it's only as high as what's in its flow.
+page. Give a `body` that has one the page's height (`height: 100vh`), or it's only as high as what's in its flow.
+`-ruin-spatial` holds none.
 
 A `filter`, an `opacity` under 1, a clip path or a mask flattens what's in its element, as CSS says. When a layer needs
 one and has layers of its own, put it on an element beside them, not around them.

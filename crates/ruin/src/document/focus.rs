@@ -670,8 +670,9 @@ impl Document {
     /// came from, when it went the opposite way and that element still lies `toward` this one and can take the
     /// focus (as a console's menus do: down onto a wide button and up again returns to the key it left); or
     /// chooses the nearest element in the Tab order that lies `toward` it, counting distance across that
-    /// direction twice so what's in line comes first. Inside a `navscope` element, only what's in it counts
-    /// (a `nav-*` route still goes where it says). Returns the focused element, or `None` when nothing is
+    /// direction twice so what's in line comes first. In an element with `-ruin-spatial-navigation-contain: contain`,
+    /// what's in it comes before anything nearer outside. Inside a `navscope` element, only what's in it counts (a
+    /// `nav-*` route still goes where it says). Returns the focused element, or `None` when nothing is
     /// focused or nothing lies that way. The focus is shown and the target scrolled into view; a self-route
     /// leaves both focus and scroll unchanged.
     pub fn focus_toward(&mut self, user: User, toward: Key) -> Option<NodeId> {
@@ -701,49 +702,59 @@ impl Document {
         };
         // Inside a `navscope`, only what's in it.
         let scope = self.nav_scope(from);
-        let can = |doc: &Document, n: NodeId| {
+        let can = |doc: &Document, n: NodeId, within: Option<NodeId>| {
             matches!(doc.tree.node(n).kind, NodeKind::Element(_))
                 && doc.tab_index(n, &t).is_some_and(|i| i >= 0)
                 && doc.shown(n, &t)
                 && doc.reachable(user, n)
-                && scope.is_none_or(|s| doc.tree.is_inside(n, s))
+                && within.is_none_or(|s| doc.tree.is_inside(n, s))
         };
-        if let Some(back) = self.trail_back(user, from, toward, |doc, n| {
-            can(doc, n) && seen(doc, n).is_some_and(|r| lies(&r))
-        }) {
-            self.focus(user, Some(back), FocusFrom::Keyboard);
-            self.scroll_into_view(back);
-            return Some(back);
+        // Then what's nearest in each `-ruin-spatial-navigation-contain: contain` around it, and only then beyond.
+        let containers = self.nav_containers(from, scope).into_iter().map(|n| (Some(n), false));
+        for (within, last) in containers.chain([(scope, true)]) {
+            // What the last move left waits while something in here lies that way.
+            let back = last || within.is_some_and(|c| self.trail_leads_into(user, from, toward, c));
+            if back
+                && let Some(back) = self.trail_back(user, from, toward, |doc, n| {
+                    can(doc, n, within) && seen(doc, n).is_some_and(|r| lies(&r))
+                })
+            {
+                self.focus(user, Some(back), FocusFrom::Keyboard);
+                self.scroll_into_view(back);
+                return Some(back);
+            }
+            let mut best: Option<((f32, f32), NodeId)> = None;
+            for n in self.tree.focus_order(self.tree.root()) {
+                if n == from || (!last && Some(n) == within) || !can(self, n, within) {
+                    continue;
+                }
+                let Some(r) = seen(self, n) else { continue };
+                let (x, y) = center(&r);
+                // How far it is that way (from edge to edge, 0 when they overlap), and how far off to the side.
+                let gap = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
+                if !lies(&r) {
+                    continue;
+                }
+                let (along, across) = match toward {
+                    Key::Down => ((r.y - at.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
+                    Key::Up => ((at.y - r.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
+                    Key::Right => ((r.x - at.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
+                    _ => ((at.x - r.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
+                };
+                // Ties go to the one whose center is nearest.
+                let score = (along + 2.0 * across, (x - cx).abs() + (y - cy).abs());
+                if best.is_none_or(|(b, _)| score < b) {
+                    best = Some((score, n));
+                }
+            }
+            if let Some((_, n)) = best {
+                self.trail_moved(user, from, n, toward);
+                self.focus(user, Some(n), FocusFrom::Keyboard);
+                self.scroll_into_view(n);
+                return Some(n);
+            }
         }
-        let mut best: Option<((f32, f32), NodeId)> = None;
-        for n in self.tree.focus_order(self.tree.root()) {
-            if n == from || !can(self, n) {
-                continue;
-            }
-            let Some(r) = seen(self, n) else { continue };
-            let (x, y) = center(&r);
-            // How far it is that way (from edge to edge, 0 when they overlap), and how far off to the side.
-            let gap = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
-            if !lies(&r) {
-                continue;
-            }
-            let (along, across) = match toward {
-                Key::Down => ((r.y - at.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
-                Key::Up => ((at.y - r.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
-                Key::Right => ((r.x - at.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
-                _ => ((at.x - r.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
-            };
-            // Ties go to the one whose center is nearest.
-            let score = (along + 2.0 * across, (x - cx).abs() + (y - cy).abs());
-            if best.is_none_or(|(b, _)| score < b) {
-                best = Some((score, n));
-            }
-        }
-        let (_, n) = best?;
-        self.trail_moved(user, from, n, toward);
-        self.focus(user, Some(n), FocusFrom::Keyboard);
-        self.scroll_into_view(n);
-        Some(n)
+        None
     }
 
     /// What [`Document::focus_at`] would focus.

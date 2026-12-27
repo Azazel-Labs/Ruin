@@ -2026,6 +2026,30 @@
     },
     {
       "kind": "property",
+      "name": "-ruin-spatial-navigation-contain",
+      "note": "auto or contain. With contain, arrow keys, the d-pad and the stick look inside the element first for where to move a focus that's in it, and beyond it once nothing inside lies that way.",
+      "evidence": "crates/ruin/src/document/tests/navigation.rs",
+      "proposal": {
+        "name": "spatial-navigation-contain, CSS Spatial Navigation Level 1",
+        "href": "https://drafts.csswg.org/css-spatial-nav-1/",
+        "stage": "An editor's draft that no browser ships; the property is at risk.",
+        "differs": "In the draft, a scroll container is one with auto too, and scrolls to its end before the focus leaves it."
+      }
+    },
+    {
+      "kind": "property",
+      "name": "-ruin-spatial",
+      "note": "none or page. On a page in a 3D scene, what's lifted off the page inside the element (translate: 0 0 24px) stands off it, with no perspective needed. It does nothing on a page that isn't in a scene.",
+      "evidence": "crates/ruin/src/render/tests/in_world.rs",
+      "proposal": {
+        "name": "spatial, CSS Spatial Layout Level 1",
+        "href": "https://www.w3.org/TR/css-spatial-1/",
+        "stage": "A first Working Draft; no browser ships it.",
+        "differs": "There's no portal value. The draft lifts with inset-back, where Ruin has the z of translate and transform, which browsers have. The draft clips at a limit in front of the page, and Ruin doesn't."
+      }
+    },
+    {
+      "kind": "property",
       "name": "effect",
       "note": "Composes registered host effects by custom identifier. The host supplies CPU/GPU implementations and parameter schemas.",
       "evidence": "crates/ruin/src/document/clock.rs",
@@ -2155,7 +2179,7 @@
         "name": "spatial-navigation-contain, CSS Spatial Navigation Level 1",
         "href": "https://drafts.csswg.org/css-spatial-nav-1/",
         "stage": "An editor's draft that no browser ships; the property is at risk.",
-        "differs": "The draft's property looks inside the element first and then lets the focus out. A navscope never does."
+        "differs": "The draft's property looks inside the element first and then lets the focus out, as -ruin-spatial-navigation-contain does. A navscope never lets it out."
       }
     },
     {

@@ -191,9 +191,9 @@ pub const WORLD_PERSPECTIVE: f32 = 10000.0;
 /// page's moved by `origin`. `None` when the parent has none.
 ///
 /// On a page drawn into a 3D scene ([`DrawnIn::World`]) the camera is the eye, wherever it goes, and what the
-/// page says of its own is left out but for having one: what's lifted `z` off the page stands `z` off it, right in front of
-/// where it was. The map here only has to say how far, so every eye is [`WORLD_PERSPECTIVE`] in front of the page's corner:
-/// a point is then divided by its depth and nothing else.
+/// page says of its own is left out but for having one, or being in `-ruin-spatial: page`: what's lifted `z` off the page
+/// stands `z` off it, right in front of where it was. The map here only has to say how far, so every eye is
+/// [`WORLD_PERSPECTIVE`] in front of the page's corner: a point is then divided by its depth and nothing else.
 pub fn holder_eye(
     tree: &Tree,
     styles: &Styles,
@@ -205,10 +205,13 @@ pub fn holder_eye(
 ) -> Option<[f32; 3]> {
     let parent = tree.get(node)?.parent()?;
     let style = styles.get(parent)?;
-    let d = style.perspective?;
     if drawn_in == DrawnIn::World {
-        return Some([-origin.0, -origin.1, WORLD_PERSPECTIVE]);
+        // In `-ruin-spatial: page` too, but in a 3D scene of its own only for the box that starts it: the rest are seen
+        // through that one's.
+        let seen = style.perspective.is_some() || (styles.get(node)?.spatial.in_page() && !style.preserves_3d());
+        return seen.then_some([-origin.0, -origin.1, WORLD_PERSPECTIVE]);
     }
+    let d = style.perspective?;
     let ctx = style.length_ctx(styles.root, viewport);
     let r = layout.boxes[layout.box_index(parent)?].rect;
     let (ox, oy) = style.perspective_origin;

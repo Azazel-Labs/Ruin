@@ -86,6 +86,48 @@ fn what_stands_off_the_page_head_on_says_how_far() {
     assert!(layers(DrawnIn::Page).iter().any(|&l| l), "{:?}", layers(DrawnIn::Page));
 }
 
+/// `-ruin-spatial: page` lets 3D through with no `perspective` and no `preserve-3d` between, and what's lifted in something
+/// lifted stands off that.
+#[test]
+fn in_a_spatial_page_what_is_lifted_stands_off_it() {
+    let page = |css: &str, in_world: bool| {
+        let html = format!(
+            "<style>body {{ margin: 0 }} div {{ width: 100px; height: 40px; background: #456 }} {css}
+            #scene {{ transform-style: preserve-3d }} #scene div {{ translate: 0 0 -80px }}</style>
+            <main id='m'><section><div id='a' style='translate: 0 0 50px'><div style='transform: translateZ(20px)'></div></div>
+            </section><div id='scene'><div></div></div></main>"
+        );
+        let mut doc = Document::from_html("spatial.html", &html);
+        doc.set_in_world(in_world);
+        doc.update(VIEW);
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        doc
+    };
+    let mut found = shrinks(&prepared(&mut page("main { -ruin-spatial: page }", true)));
+    found.sort_by(f32::total_cmp);
+    found.dedup();
+    // 20 px off what's 50 off the page, that itself, the box that starts the 3D scene, and what's 80 behind it.
+    let shrink = [70.0, 50.0, 0.0, -80.0].map(|z: f32| 1.0 - z / crate::paint::WORLD_PERSPECTIVE);
+    assert_eq!(found.len(), 4, "{found:?}");
+    assert!(found.iter().zip(shrink).all(|(a, b)| (a - b).abs() < 2e-5), "{found:?}");
+    let flat = |doc: &mut Document| shrinks(&prepared(doc)).iter().all(|&s| s == 1.0);
+    assert!(flat(&mut page("", true)));
+    // Alone, a page is as it was without it.
+    let (with, without) = (page("main { -ruin-spatial: page }", false), page("", false));
+    assert_eq!(
+        with.current().unwrap().display_list,
+        without.current().unwrap().display_list
+    );
+    // It can come and go.
+    let mut doc = page("main.on { -ruin-spatial: page }", true);
+    let main = doc.element_by_id("m").unwrap();
+    for on in [Some("on"), None] {
+        doc.set_attr(main, "class", on);
+        doc.update(VIEW);
+        assert_eq!(flat(&mut doc), on.is_none());
+    }
+}
+
 #[test]
 fn everything_is_drawn_to_be_seen_from_anywhere() {
     let core = prepared(&mut open(true));

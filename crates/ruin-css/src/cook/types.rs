@@ -720,7 +720,7 @@ mod props_decl {
             SvgMarker(a, b), Geometry(a, b), ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a),
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
-            CustomWide(a, b), FontDetail(a), HostBend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
+            CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }

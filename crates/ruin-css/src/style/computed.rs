@@ -658,6 +658,54 @@ pub enum ScrollbarWidth {
     None,
 }
 
+/// `-ruin-spatial` and `-ruin-spatial-navigation-contain`, in one byte.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Spatial(u8);
+
+impl Spatial {
+    const PAGE: u8 = 1;
+    const IN_PAGE: u8 = 2;
+    const CONTAINS: u8 = 4;
+
+    /// Whether an element around it has `-ruin-spatial: page`: on a page in a 3D scene, what's moved off its plane stands
+    /// off it, with no `perspective` needed.
+    pub fn in_page(self) -> bool {
+        self.0 & Self::IN_PAGE != 0
+    }
+
+    /// `-ruin-spatial-navigation-contain: contain` (not inherited): whether arrows, the d-pad and the stick look inside it
+    /// first for where to move a focus that's in it.
+    pub fn contains_navigation(self) -> bool {
+        self.0 & Self::CONTAINS != 0
+    }
+
+    /// What an element in one with this has before its own rules.
+    pub(crate) fn inherited(self) -> Spatial {
+        Spatial(if self.0 & (Self::PAGE | Self::IN_PAGE) != 0 {
+            Self::IN_PAGE
+        } else {
+            0
+        })
+    }
+
+    /// `-ruin-spatial: page` (not inherited), or `none`.
+    pub(crate) fn set_page(&mut self, page: bool) {
+        self.set(Self::PAGE, page);
+    }
+
+    pub(crate) fn is_page(self) -> bool {
+        self.0 & Self::PAGE != 0
+    }
+
+    pub(crate) fn set_contains_navigation(&mut self, contain: bool) {
+        self.set(Self::CONTAINS, contain);
+    }
+
+    fn set(&mut self, bit: u8, on: bool) {
+        self.0 = if on { self.0 | bit } else { self.0 & !bit };
+    }
+}
+
 /// Top, right, bottom, left.
 pub type Sides<T> = [T; 4];
 /// Top-left, top-right, bottom-right, bottom-left.
@@ -930,6 +978,8 @@ pub struct ComputedStyle {
     pub field_fits: bool,
     /// The element's own `scrollbar-gutter` (not inherited).
     pub scrollbar_gutter: ScrollbarGutter,
+    /// `-ruin-spatial` and `-ruin-spatial-navigation-contain`.
+    pub spatial: Spatial,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
     /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are whichever the writing mode makes
@@ -1243,6 +1293,7 @@ impl ComputedStyle {
             spacing: None,
             text_box: TextBox::default(),
             touch_action: TouchAction::AUTO,
+            spatial: Spatial::default(),
             scrollbar_width: ScrollbarWidth::Auto,
             overscroll: [OverscrollBehavior::Auto; 2],
             scrollbar_color: None,
@@ -1266,6 +1317,7 @@ impl ComputedStyle {
     /// A child's starting point: the inherited properties from `parent`, the rest initial.
     pub fn inherit(parent: &ComputedStyle) -> ComputedStyle {
         ComputedStyle {
+            spatial: parent.spatial.inherited(),
             color: parent.color,
             text_fill_color: parent.text_fill_color,
             text_stroke_color: parent.text_stroke_color,

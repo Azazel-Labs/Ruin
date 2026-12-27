@@ -1,11 +1,10 @@
 /* The panel bends around its reader, and the parts in `translateZ` stand off it. */
-:root { -ruin-host-bend: y 50deg }
+:root { -ruin-host-bend: y 50deg; -ruin-spatial: page }
 
 html { height: 100% }
 body {
   margin: 0;
   height: 100%;
-  perspective: 1000px;
   font: 600 30px system-ui, sans-serif;
   color: #ffe9c9;
 }
@@ -20,10 +19,8 @@ main {
   background: #1c1026d8;
   border: 3px solid #ffb86680;
   border-radius: 36px;
-  transform-style: preserve-3d;
 }
 
-header, section, footer { transform-style: preserve-3d }
 h1 { margin: 0; font-size: 84px; color: #ffd9a0; transform: translateZ(40px) }
 p { margin: 8px 0 0; color: #c9a9d8 }
 section { display: flex; flex-direction: column; gap: 18px }

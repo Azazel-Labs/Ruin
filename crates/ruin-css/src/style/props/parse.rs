@@ -832,6 +832,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 },
             );
         }
+        "-ruin-spatial" => push(out, Decl::Spatial(kw!("none" => false, "page" => true))),
         "perspective" => {
             let v = if i.eat_ident("none") {
                 None
@@ -1444,6 +1445,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::ScrollbarGutter(v));
         }
+        "-ruin-spatial-navigation-contain" => push(
+            out,
+            Decl::SpatialNavigationContain(kw!("auto" => false, "contain" => true)),
+        ),
         "scrollbar-width" => push(
             out,
             Decl::ScrollbarWidth(

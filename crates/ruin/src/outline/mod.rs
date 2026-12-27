@@ -181,7 +181,7 @@ pub fn details(page: &Document, node: NodeId) -> Details {
                 (
                     "display",
                     match s.layout_name() {
-                        Some(name) => format!("layout({name})"),
+                        Some(name) => format!("-ruin-layout({name})"),
                         None => css::keyword(&s.display),
                     },
                 ),

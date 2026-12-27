@@ -206,6 +206,8 @@ pub enum Decl {
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),
     PerspectiveOrigin(Length, Length),
+    /// `-ruin-spatial`: whether it's `page`.
+    Spatial(bool),
     BackfaceVisibility(BackfaceVisibility),
     TransformStyle(TransformStyle),
     /// `transform-box`.
@@ -317,6 +319,8 @@ pub enum Decl {
     TextBoxTrim(TextBoxTrim),
     TextBoxEdge(TextBoxEdge),
     TouchAction(TouchAction),
+    /// `-ruin-spatial-navigation-contain`: whether it's `contain`.
+    SpatialNavigationContain(bool),
     ScrollbarWidth(ScrollbarWidth),
     /// `overscroll-behavior-x` (0) or `-y` (1).
     Overscroll(usize, OverscrollBehavior),

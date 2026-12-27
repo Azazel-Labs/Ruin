@@ -585,6 +585,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[left | center | right | <length>] [top | center | bottom | <length>]?",
     ),
     p("perspective", "paint", "none | <length>"),
+    p("-ruin-spatial", "paint", "none | page"),
     p(
         "perspective-origin",
         "paint",
@@ -1155,6 +1156,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "interaction",
         "auto | <id> [current | root | <target-name>]?",
     ),
+    p("-ruin-spatial-navigation-contain", "interaction", "auto | contain"),
     inh("-webkit-text-fill-color", "text", "<color>"),
     inh("-webkit-text-stroke", "text", "<line-width> || <color>"),
     inh("-webkit-text-stroke-width", "text", "<line-width>"),
@@ -1163,6 +1165,14 @@ pub const PROPERTIES: &[PropSpec] = &[
 
 /// Properties Ruin deliberately leaves out, and what to use instead.
 pub const UNSUPPORTED: &[(&str, &str)] = &[
+    (
+        "spatial-navigation-contain",
+        "it's `-ruin-spatial-navigation-contain` until browsers have it",
+    ),
+    (
+        "spatial",
+        "it's `-ruin-spatial` until browsers have it, for a page in a 3D scene; `translate: 0 0 24px` lifts what's in it",
+    ),
     (
         "-webkit-box-orient",
         "legacy box layout isn't supported; line-clamp works on a block without it",

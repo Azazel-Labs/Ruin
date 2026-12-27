@@ -423,6 +423,11 @@ button:nav-blocked { animation: shake 0.25s }
 <div id="inventory" navscope> <button>Sword</button> <button>Shield</button> </div>
 ```
 
+To keep the focus in a panel only while there's somewhere to go in it, use `-ruin-spatial-navigation-contain: contain`
+in its CSS. The arrows, the d-pad and the stick then look inside it first, past what's nearer but outside, and leave it
+once nothing inside lies that way. It isn't a wall. The property is `spatial-navigation-contain` from the draft of
+[CSS Spatial Navigation](https://drafts.csswg.org/css-spatial-nav-1/), with Ruin's prefix as no browser has it.
+
 Each new hit restarts the focused element's keyframe animations (and its `::before`'s and `::after`'s), so the
 shake plays again on every bump. `Document::restart_animations(node)` does the same for any element, such as a
 container styled with `:has(:nav-blocked)`.

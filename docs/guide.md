@@ -1088,7 +1088,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   frame, by the rule Ruin's GPU renderer is held to, says where they differ, and saves pictures of both and of the
   difference. `ruin::test::PAGES` are pages that are hard to draw right, with changes to make to them. See
   [Checking what you draw](engines.md#checking-what-you-draw).
-- **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in. An arrow with nowhere to
+- **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in, and
+  `-ruin-spatial-navigation-contain: contain` has them look inside an element before beyond it. An arrow with nowhere to
   go leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element, restarts its keyframe
   animations on each hit, and logs one `NavBlocked` event and one UI cue per hit (see
   [input](input.md#hitting-a-wall-blocked-navigation-and-ui-cues)).

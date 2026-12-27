@@ -93,6 +93,13 @@ impl Document {
         Some(back)
     }
 
+    /// Whether [`Document::trail_back`] would go back to something in `container`.
+    pub(crate) fn trail_leads_into(&self, user: User, from: NodeId, toward: Key, container: NodeId) -> bool {
+        self.trails[user.index()]
+            .back(from, toward)
+            .is_some_and(|n| self.tree.get(n).is_some() && self.tree.is_inside(n, container))
+    }
+
     /// Remembers that `user`'s focus moved from `from` to `to` going `toward`.
     pub(crate) fn trail_moved(&mut self, user: User, from: NodeId, to: NodeId, toward: Key) {
         self.trails[user.index()].push(from, to, toward);

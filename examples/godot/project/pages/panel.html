@@ -3,12 +3,11 @@
 <head>
 <style>
 /* The panel bends around its reader, and what's in `translateZ` stands off it. */
-:root { -ruin-host-bend: y 46deg }
+:root { -ruin-host-bend: y 46deg; -ruin-spatial: page }
 html { height: 100% }
 body {
   margin: 0;
   height: 100%;
-  perspective: 1000px;
   font: 600 28px system-ui, sans-serif;
   color: #dff5e1;
 }
@@ -22,9 +21,8 @@ main {
   background: #0b231cd0;
   border: 3px solid #7fd8a070;
   border-radius: 34px;
-  transform-style: preserve-3d;
 }
-header, .times, .row { display: flex; transform-style: preserve-3d }
+header, .times, .row { display: flex }
 header { justify-content: space-between; align-items: baseline }
 h1 { margin: 0; font-size: 64px; color: #f4ffe8; transform: translateZ(36px) }
 #says { color: #8fc7a4 }
