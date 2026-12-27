@@ -31,6 +31,10 @@ public sealed unsafe class PainterTests
     // Frames drawn before the first check, so images and fonts that load on the first are in.
     const int Settle = 3;
 
+    // The page of blend modes may have this many pixels in a thousand off, where any other may have one: color-dodge and
+    // saturation make many steps of one in near blacks (MAX_OFF_BLEND in crates/ruin/tests/gpu/common).
+    const ulong OffBlendPerThousand = 3;
+
     static readonly string Examples = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
 
     static readonly string Pictures = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "painter"));
@@ -366,12 +370,14 @@ public sealed unsafe class PainterTests
         Assert.IsFalse(request.hasError, "the readback failed");
         NativeArray<byte> gpu = request.GetData<byte>();
         RuinComparison compared = Drawing.Compare(doc, (byte*)gpu.GetUnsafeReadOnlyPtr(), width, height);
+        bool same = compared.matches != 0
+            || (page == "blend.html" && compared.off * 1000 <= (ulong)width * height * OffBlendPerThousand);
         string line = $"{page} ({phase}): max difference {compared.worst}, {compared.off} of {(long)width * height} pixels off"
-            + (compared.matches != 0 ? "" : $", the most at {compared.x}, {compared.y}")
+            + (same ? "" : $", the most at {compared.x}, {compared.y}")
             + (painter.Skipped > 0 ? $", {painter.Skipped} items not drawn" : "");
         Debug.Log("ruin painter: " + line);
         // A page with a canvas of the game's own isn't drawn whole by either.
-        if (painter.Skipped == 0 && compared.matches == 0)
+        if (painter.Skipped == 0 && !same)
         {
             byte[] cpu = Document.RenderCpu(doc, out uint cpuWidth, out uint cpuHeight);
             string stem = Path.Combine(Pictures, $"{Path.GetFileNameWithoutExtension(page)}-{phase}");
