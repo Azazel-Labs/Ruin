@@ -1,5 +1,5 @@
 """Tests of scripts/changes.py: what notes become, and releases cut one after another in a repository made for it."""
-import os, shutil, subprocess, tempfile, unittest
+import json, os, shutil, subprocess, tempfile, unittest
 
 import changes
 from changes import Repo, blocks, changelog, cut, next_version, problems, render, section
@@ -182,6 +182,21 @@ class Releases(unittest.TestCase):
         self.note("b.new.md", "New.")
         self.assertEqual(self.release(tag=False), "0.6.0")
         self.assertEqual(self.versions(), ["0.6.0", "0.5.0"])
+
+    def test_what_costs_more_is_listed_once(self):
+        os.makedirs(os.path.join(self.root, "scripts/careful"))
+        line = {"what": "web: ruin.wasm", "from": 1000, "to": 1050, "why": "Tables."}
+        self.repo.write("scripts/careful/best.json", json.dumps({"raised": [line]}))
+        self.note("a.new.md", "**Tables.**")
+        self.release()
+        said = "## 0.6.0\n\n**Tables.**\n\n- Costs more, on purpose: `ruin.wasm` (web) goes from 1,000 to 1,050, +5.0%. Tables.\n\n## 0.5.0"
+        self.assertIn(said, self.repo.read("CHANGELOG.md"))
+        line2 = {"what": "speed: hover (ruin)", "from": "0.5.0", "to": "0.6.0", "why": "It draws more."}
+        self.repo.write("scripts/careful/best.json", json.dumps({"raised": [line, line2]}))
+        self.note("b.fix.md", "Fixed.")
+        self.release()
+        said = "## 0.6.1\n\n- Fixed.\n- Costs more, on purpose: `hover (ruin)` may be slower than in 0.5.0. It draws more.\n\n## 0.6.0"
+        self.assertIn(said, self.repo.read("CHANGELOG.md"))
 
     def test_an_urgent_fix_released_from_a_stable_branch(self):
         self.note("a.new.md", "New.")

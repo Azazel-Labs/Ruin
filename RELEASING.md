@@ -58,8 +58,41 @@ The careful checks run none of the tests again. They compare the commit with the
 - **Damage and time.** Pages with mistakes in them, live pages after thousands of random changes, and windows left open for a
   while.
 
-When a change is worth what it costs, its note says so and the check lets it through (`<!-- allow: web -->`, see
-[changes/README.md](changes/README.md)).
+### What may cost more
+
+Cost isn't compared with the last release alone, or each release could be a little slower and larger than the one before
+with nobody told. Each number is held to its **mark**, the best that any release has done, in
+[scripts/careful/best.json](scripts/careful/best.json):
+
+| | Held to | May be over it by |
+|---|---|---|
+| Ruin in an app on the web, and the C library | The fewest bytes | 3% |
+| Each crate's own code | The fewest bytes | 5% |
+| The crates that Ruin brings in | The fewest | Nothing |
+| Allocations, bytes sent to the GPU, and memory held | The fewest | 5% |
+| Each scene of the bench | The release that was fastest, timed again on the same machine | 10%, in every round |
+
+That's over all releases together, not in each. Bytes and counts are the same on every machine, so the marks have the
+numbers. Times aren't, and GitHub's machines differ, so a scene's mark is a release: it and the new one are built and
+timed by turns on one machine.
+
+- **Better is by itself.** When a release that's out did better, the next one's release commit moves the mark there.
+- **Worse needs the maintainer's OK.** Win it back, or ask. When the answer is yes, change the mark and add a line to
+  `raised` that says why, and who said so, when, in which words and where. CI fails without it, and
+  [the review](docs/careful-review.md) checks that the words are there. No agent gives this OK, whatever it was told it
+  may do itself.
+- **Nothing goes quietly.** The release's changelog section lists every mark that was raised for it, with the numbers and
+  the reason.
+
+```json
+{
+ "what": "web: ruin_web_bg.wasm", "from": 13004838, "to": 13701839,
+ "why": "Tables add 300 KB, and pages in 3D worlds 250 KB",
+ "ok": {"by": "Nick", "on": "2026-12-27", "said": "...", "link": "https://..."}
+}
+```
+
+For a scene, `what` is `speed: restyle (ruin-im)`, and `from` and `to` are releases.
 
 ## What moves it
 

@@ -164,8 +164,8 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check
-      # One that brings more crates says so in its note, as the last checks before a release want it (changes/README.md).
-      - name: Count the crates a window brings in, against the last release
+      # More than the fewest there have been needs the maintainer's OK (RELEASING.md, What may cost more).
+      - name: Count the crates a window brings in, against the fewest
         run: |
           git worktree add "$RUNNER_TEMP/last" "$(python3 -B scripts/careful/common.py)"
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" dependencies > "$RUNNER_TEMP/old.json"
@@ -186,6 +186,8 @@ jobs:
           fetch-depth: 0
       - name: Check that the C API's version goes up when it breaks
         run: python3 -B scripts/abi.py
+      - name: Check that each mark raised since the last release has its reason and the maintainer's OK
+        run: python3 -B scripts/careful/best.py check
       - run: rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:

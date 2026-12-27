@@ -27,7 +27,9 @@ artifacts with the line it prints:
 - `ruin-as-installed-Windows` and `-Linux`: the `ruin` command, as `cargo install ruin` will build it.
 - `ruin-old-and-new-linux`: the last release's command and this one's.
 
-Also read the run's summary: its tables say what grew, slowed down or stopped building, and which notes allowed it.
+Also read the run's summary: its tables say what grew, slowed down or stopped building. When the changelog says that
+something costs more on purpose, open the link of its line in `scripts/careful/best.json` and see that the maintainer said
+those words about that cost. If they didn't, that's a finding, and if you can't open it, say so in the verdict.
 
 ## What to do
 

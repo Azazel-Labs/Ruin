@@ -27,7 +27,7 @@ Everything is read from GitHub each time, the branches, the checks' runs and the
 between steps: a step that was lost or ran twice does no harm. With GAUNTLET_REHEARSAL=1 the branches are
 rehearsal/main, rehearsal/next and rehearsal/release, and a release is only reported, never tagged or published.
 """
-import argparse, contextlib, datetime, json, os, re, subprocess, sys, tempfile, time
+import argparse, contextlib, datetime, glob, json, os, re, subprocess, sys, tempfile, time
 
 import changes, retry
 
@@ -51,7 +51,7 @@ TESTS = re.compile(r"(^|/)tests?(/|\.rs$)|(^|/)test_[^/]+\.py$|_tests?\.\w+$|^co
 # files alone needs nothing from the later stages that the one before had: CI runs again, the rest counts for both. The
 # README isn't one of them, as a careful check does what it says.
 WORDS = re.compile(r"changes/[^/]+\.md|CHANGELOG\.md|RELEASING\.md|docs/[^/]+\.md|deny\.toml|scripts/(test_)?gauntlet\.py|scripts/retry\.py"
-                   r"|\.github/workflows/(gauntlet|nightly-retry)\.yml")
+                   r"|\.github/workflows/(gauntlet|nightly-retry)\.yml|scripts/careful/best\.json")
 # The last job of each of those workflows. GitHub starts nothing when a run ends that its own token started, as a stage's
 # are, so this job starts the Gauntlet again.
 BACK = "gauntlet"
@@ -153,6 +153,9 @@ class GitHub:
             # What a note allows, and that one says something breaks, decides what the careful checks let through.
             notes = self.git("diff", "--no-renames", "--unified=0", old, sha, "--", "changes/")
             if workflow in CAREFUL and re.search(r"(?m)^[-+].*(<!--|-->|\.breaking\.md$)", notes):
+                return None
+            # So do the marks.
+            if workflow in CAREFUL and self.git("diff", "--name-only", old, sha, "--", "scripts/careful/best.json"):
                 return None
             runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={old}&status=success&per_page=30")["workflow_runs"]
             # They compare with the last release, so one that came since makes them stale.
@@ -303,6 +306,26 @@ class GitHub:
             version = self.write_release(tree)
             return version and (changes.git("rev-parse", "HEAD", root=tree).strip(), version)
 
+    def learn(self, tree):
+        """Moves the marks in `tree`'s scripts/careful/best.json to what the last release did better, once for each."""
+        path = os.path.join(tree, "scripts/careful/best.json")
+        last = changes.Repo(tree).tags()[-1]
+        if not os.path.exists(path):
+            return
+        with open(path, encoding="utf-8") as f:
+            if json.load(f)["until"] == last[1:]:
+                return
+        sha = self.git("rev-parse", f"{last}^{{commit}}")
+        for commit in (sha, *self.words_since(sha)):
+            runs = self.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={commit}&status=success&per_page=1")["workflow_runs"]
+            if runs:
+                with tempfile.TemporaryDirectory() as folder:
+                    # None when they weren't kept, as before there were marks: the next release's are as good a start.
+                    subprocess.run(["gh", "run", "download", str(runs[0]["id"]), "--repo", REPO, "--pattern", "best-*", "--dir", folder])
+                    if found := sorted(glob.glob(f"{folder}/**/*.json", recursive=True)):
+                        subprocess.run([sys.executable, "-B", "scripts/careful/best.py", "learn", last[1:], *found], cwd=tree, check=True)
+                return
+
     @contextlib.contextmanager
     def checkout(self, sha):
         """A worktree of `sha`'s own, for as long as it's needed."""
@@ -315,8 +338,11 @@ class GitHub:
                 self.git("worktree", "remove", "--force", tree)
 
     def write_release(self, tree):
-        """Commits what the notes in `tree` make of its version and changelog, if it isn't there yet, and returns the version."""
+        """Commits what the notes in `tree` make of its version and changelog, if it isn't there yet, and returns the version.
+        What the last release did better than any before is what this one is held to."""
         version = changes.cut(changes.Repo(tree))
+        if version:
+            self.learn(tree)
         if version:
             changes.git("add", "--all", root=tree)
             if changes.git("status", "--porcelain", root=tree).strip():

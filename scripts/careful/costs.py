@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
-"""Compares what Ruin costs someone with the last release: downloads, sizes, dependencies, and the work of a frame.
+"""Holds what Ruin costs someone to the least it ever has: downloads, sizes, dependencies, and the work of a frame.
 
     python3 scripts/careful/costs.py measure CHECKOUT GROUP... > numbers.json   # for each of the two checkouts, built
-    python3 scripts/careful/costs.py compare OLD.json NEW.json
+    python3 scripts/careful/costs.py compare OLD.json NEW.json [FOUND.json]
 
-None of these depend on how fast the machine is. Each group has a limit on how much it may grow in one release. A change
-that's worth more says so in its note, with the group's name: `<!-- allow: web -->` (changes/README.md).
+None of these depend on how fast the machine is. Each number has a mark, the least any release had (best.json), and each
+group a limit on how far over its marks it may be: over all releases together, not in each. A change that's worth more
+needs its mark raised, which takes the maintainer's OK (best.py). FOUND.json gets the numbers, for the marks to follow.
 
 They're Ruin's own: what an app that uses it gets. The playground and the `ruin` command have every sample in them, so
 they grow with each: `samples` says by how much, with no limit.
 """
 import functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error
 
-import common
+import best, common
 from fetch import fetch
 
-# {group: (what it is, the share it may grow by, the growth that's never worth a word)}
+# {group: (what it is, the share it may be over its mark, the growth that's never worth a word)}
 GROUPS = {
-    "crate": ("Each crate's own code, packed as crates.io has it, bytes", 0.10, 50_000),
-    "web": ("Ruin in an app on the web, bytes", 0.05, 50_000),
-    "library": ("The C library, bytes", 0.05, 100_000),
+    "crate": ("Each crate's own code, packed as crates.io has it, bytes", 0.05, 50_000),
+    "web": ("Ruin in an app on the web, bytes", 0.03, 50_000),
+    "library": ("The C library, bytes", 0.03, 100_000),
     "samples": ("What has the samples in it, bytes (no limit)", None, 0),
     "dependencies": ("Crates that building Ruin brings in", 0, 0),
-    "work": ("Allocations and bytes sent to the GPU in a frame", 0.10, 64),
-    "memory": ("Heap a scene holds, and at most at once, bytes", 0.10, 65_536),
+    "work": ("Allocations and bytes sent to the GPU in a frame", 0.05, 64),
+    "memory": ("Heap a scene holds, and at most at once, bytes", 0.05, 65_536),
 }
 # Which threads happen to overlap decides the most a scene has at once: a quarter more or less from run to run.
 PEAK = 0.50
@@ -136,29 +137,38 @@ def main():
     if args[:1] == ["measure"] and len(args) > 2:
         json.dump({group: MEASURE[group](os.path.abspath(args[1])) for group in args[2:]}, sys.stdout, indent=1)
         return
-    if args[:1] != ["compare"] or len(args) != 3:
+    if args[:1] != ["compare"] or len(args) not in (3, 4):
         sys.exit(__doc__)
-    old, new = (json.load(open(p, encoding="utf-8")) for p in args[1:])
-    report = common.Report("What Ruin costs, against the last release")
+    with open(args[1], encoding="utf-8") as was, open(args[2], encoding="utf-8") as now:
+        old, new = json.load(was), json.load(now)
+    held = best.load()
+    marks, raised = held["counted"], {r["what"] for r in best.raised(held, best.before())}
+    if args[3:]:
+        with open(args[3], "w", encoding="utf-8") as f:
+            json.dump({"counted": {g: names for g, names in new.items() if GROUPS[g][1] is not None}}, f)
+    report = common.Report("What Ruin costs, against the last release and the best one")
     for group in new:
         what, rows, over = GROUPS[group][0], [], []
         for name, now in new[group].items():
             before = old[group].get(name)
-            if before is None or before == now:
+            mark = marks.get(group, {}).get(name)
+            # What the last release did better counts before its mark follows, unless it was raised over that.
+            if before is not None and (mark is None or f"{group}: {name}" not in raised):
+                mark = before if mark is None else min(mark, before)
+            if mark is None:
                 continue
-            rows.append((name, f"{before:,}", f"{now:,}", f"{(now - before) / max(before, 1):+.1%}"))
-            if grew(group, name, before, now):
+            if before != now or mark != now:
+                last = "" if before is None else f"{before:,}"
+                rows.append((name, f"{mark:,}", last, f"{now:,}", *(f"{(now - n) / max(n, 1):+.1%}" if n is not None else "" for n in (before, mark))))
+            if grew(group, name, mark, now):
                 most = share(group, name)
-                over.append(f"{name} went from {before:,} to {now:,}, more than {f'{most:.0%} more' if most else 'before'}")
+                over.append(f"{name} is {now:,}, and the least it has been is {mark:,}: {f'more than {most:.0%} over that' if most else 'more than that'}")
         same = len(new[group]) - len(rows)
-        report.say(f"### {what}\n\n{same} of {len(new[group])} are as they were.\n")
+        report.say(f"### {what}\n\n{same} of {len(new[group])} are as they were, and at their best.\n")
         if rows:
-            report.table(["", "Last release", "Now", "Change"], rows)
+            report.table(["", "Best", "Last release", "Now", "Since the last", "Since the best"], rows)
         for text in over:
-            if common.allowed(group):
-                report.say(f"- {text}. A note allows it")
-            else:
-                report.problem(f"{text}: take it back, or put `<!-- allow: {group} -->` in the note of the change that's worth it")
+            report.problem(f"{text}. Win it back, or ask the maintainer whether its mark may be raised (RELEASING.md, What may cost more)")
     report.end()
 
 

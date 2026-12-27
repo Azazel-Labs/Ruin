@@ -277,13 +277,19 @@ jobs:
           done
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" crate web library samples dependencies > "$RUNNER_TEMP/old.json"
           python3 -B scripts/careful/costs.py measure . crate web library samples dependencies > "$RUNNER_TEMP/new.json"
-          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json" "$RUNNER_TEMP/sizes.json"
+      # What this release did better than any before, which the next ones are held to once it's out (gauntlet.py).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: best-sizes
+          path: ${{ runner.temp }}/sizes.json
 
-  # The bench's scenes in both, by turns on one machine (scripts/careful/speed.py), and the work and memory of each
-  # (costs.py). The Bench workflow keeps the history, but on whatever machine it gets each time.
+  # The bench's scenes in this commit and in the release that each was fastest in (scripts/careful/best.json), by turns
+  # on one machine (speed.py), and the work and memory of each (costs.py). The Bench workflow keeps the history, but on
+  # whatever machine it gets each time.
   speed:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
         with:
@@ -292,26 +298,37 @@ jobs:
       - run: rustup toolchain install
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libudev-dev
-      - name: Build the bench with the last release, by this commit's scenes, and with this commit
+      - name: Build the bench with this commit, and with the releases it's held to by this commit's scenes
         run: |
-          last="$(python3 -B scripts/careful/common.py)"
-          git worktree add "$RUNNER_TEMP/last" "$last"
-          bench/history/overlay.sh . "$RUNNER_TEMP/last" "$last"
           (cd bench && cargo build --release --locked)
-          cd "$RUNNER_TEMP/last/bench"
-          # The lock file names this commit's version of Ruin.
-          cargo build --release \
-            || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo build --release; }
+          last="$(python3 -B scripts/careful/common.py)"
+          # The last release is the last of them.
+          for tag in $(python3 -B scripts/careful/best.py releases | sed 's/^/v/' | grep -vxF "$last") "$last"; do
+            tree="$RUNNER_TEMP/$tag"
+            git worktree add "$tree" "$tag"
+            bench/history/overlay.sh . "$tree" "$tag"
+            # The lock file names this commit's version of Ruin.
+            (cd "$tree/bench" && cargo build --release) \
+              || { python3 bench/history/fixes.py retry . "$tree" && (cd "$tree/bench" && cargo build --release); }
+            echo "${tag#v}=$tree/bench/target/release/ruin-bench" >> "$RUNNER_TEMP/benches"
+          done
+          ln -s "$RUNNER_TEMP/$last" "$RUNNER_TEMP/last"
       - name: Compare the work and memory of each scene
         run: |
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" work memory > "$RUNNER_TEMP/old.json"
           python3 -B scripts/careful/costs.py measure . work memory > "$RUNNER_TEMP/new.json"
-          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json" "$RUNNER_TEMP/work.json"
       - name: Time them by turns
         if: success() || failure()
         run: >-
-          python3 -B scripts/careful/speed.py --old "$RUNNER_TEMP/last/bench/target/release/ruin-bench"
-          --new bench/target/release/ruin-bench
+          xargs python3 -B scripts/careful/speed.py --new bench/target/release/ruin-bench --found "$RUNNER_TEMP/speed.json"
+          --old < "$RUNNER_TEMP/benches"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: best-speed
+          path: |
+            ${{ runner.temp }}/work.json
+            ${{ runner.temp }}/speed.json
 
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).

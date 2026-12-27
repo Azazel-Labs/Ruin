@@ -11,14 +11,14 @@ scripts/gauntlet.py cuts each release on main, so nobody has to run --cut there.
 that brings it until the release after the one it's in: which notes are new is read from the tags. So a release that
 didn't make it through is cut again, with whatever came since, under the same version.
 """
-import os, re, subprocess, sys
+import json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # How a change counts, in the order a section lists them. Anything new or breaking makes a minor version while Ruin is
 # 0.x; fixes alone make a patch.
 KINDS = ("breaking", "new", "fix")
 NAME = re.compile(rf"([a-z0-9][a-z0-9.-]*)\.({'|'.join(KINDS)})\.md")
-# `<!-- allow: speed size -->` in a note: this change is known to cost that much (scripts/careful/costs.py).
+# `<!-- allow: pages -->` in a note: a careful check lets this change through (scripts/careful/common.py).
 ALLOW = re.compile(r"<!--\s*allow:([^>]*?)-->")
 SECTION = re.compile(r"^## (\d+\.\d+\.\d+\S*)[^\n]*\n", re.M)
 
@@ -203,6 +203,27 @@ class Repo:
         return out
 
 
+def raised(repo):
+    """What costs more in the next release than a check allows, on purpose, as lines for its section: each mark raised
+    since the last one, and why (scripts/careful/best.py)."""
+    path = "scripts/careful/best.json"
+    if not os.path.exists(os.path.join(repo.root, path)):
+        return ""
+    try:
+        old = json.loads(git("show", f"{repo.tags()[-1]}:{path}", root=repo.root))["raised"]
+    except (IndexError, subprocess.CalledProcessError):
+        old = []
+    out = []
+    for r in json.loads(repo.read(path))["raised"]:
+        if r in old or r["to"] is None:
+            continue
+        kind, name = r["what"].split(": ", 1)
+        change = (f"`{name}` may be slower than in {r['from']}" if kind == "speed"
+                  else f"`{name}` ({kind}) goes from {r['from']:,} to {r['to']:,}, {r['to'] / max(r['from'], 1) - 1:+.1%}")
+        out.append(wrap(f"Costs more, on purpose: {change}. {r['why'].strip()}"))
+    return "\n".join(out)
+
+
 def plan(repo, patch=False, version=None):
     """The next release as (version, notes, section), or None when nothing waits for one."""
     released = repo.released_notes()
@@ -211,7 +232,11 @@ def plan(repo, patch=False, version=None):
         return None
     newest = (repo.tags() if not patch else repo.tags("--merged", "HEAD"))[-1]
     kinds = ["fix"] if patch else [NAME.fullmatch(n)[2] for n in waiting]
-    return version or next_version(newest, kinds), waiting, section(waiting)
+    body, costs = section(waiting), raised(repo)
+    if costs:
+        # On with the list, when the section ends in one.
+        body += ("" if body.rsplit("\n\n", 1)[-1].startswith("- ") else "\n") + costs + "\n"
+    return version or next_version(newest, kinds), waiting, body
 
 
 def cut(repo, patch=False, version=None):
