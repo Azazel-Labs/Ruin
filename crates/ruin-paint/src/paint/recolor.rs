@@ -33,6 +33,7 @@ impl Builder<'_> {
             || !style.backdrop_filter.is_empty()
             || !style.filter.is_empty()
             || style.effect.is_some()
+            || self.table_mark(b.node).is_some()
             || !matches!(style.mask, MaskValue::None)
             || bc.transform().is_some()
             || self.media.translated(b.node)

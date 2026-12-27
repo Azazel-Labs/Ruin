@@ -336,7 +336,7 @@ impl<M: Measure> View<'_, M> {
 
     /// Box `n`'s children positioned out of flow, as candidates for the box that holds them: each statically
     /// at the content box's top left corner, `content` from the border box's.
-    fn positioned_kids(&self, n: NodeId, content: (f32, f32), candidates: &mut crate::flow::OofCandidates) {
+    pub(super) fn positioned_kids(&self, n: NodeId, content: (f32, f32), candidates: &mut crate::flow::OofCandidates) {
         use crate::flow::{AxisStaticEdge, AxisStaticPosition, OofCandidate};
         for (order, &k) in self.boxes.kids_of(n).iter().enumerate() {
             if !self.boxes.out_of_flow(k) || self.boxes.style_at(k).display == crate::flow::Display::None {

@@ -30,6 +30,8 @@ pub mod quotes;
 mod recolor;
 pub mod selector;
 pub mod sheet;
+#[doc(hidden)]
+pub mod table_hints;
 pub mod token;
 pub mod transform3d;
 pub mod transition;
@@ -95,6 +97,20 @@ rp { display: none }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
 dd { margin-inline-start: 40px }
+table {
+  display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0;
+}
+caption { display: table-caption; text-align: center }
+colgroup { display: table-column-group }
+col { display: table-column }
+thead { display: table-header-group }
+tbody { display: table-row-group }
+tfoot { display: table-footer-group }
+tr { display: table-row; vertical-align: inherit }
+td, th { display: table-cell; padding: 1px; vertical-align: inherit }
+th { font-weight: bold; text-align: -ruin-heading }
+thead, tbody, tfoot, table > tr { vertical-align: middle }
+thead, tbody, tfoot, tr { border-color: inherit }
 hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }
 svg, lottie { overflow: hidden }
 img[src^="pad:"] { height: 1.5em; vertical-align: middle }
@@ -457,7 +473,8 @@ mod tests {
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
     // 1528: `-ruin-curve`, an angle or none.
-    const SIZE_BOUND: usize = 1528;
+    // 1536: the table properties that are inherited, in one group.
+    const SIZE_BOUND: usize = 1536;
 
     #[test]
     fn user_agent_sheet_is_clean() {
@@ -490,6 +507,7 @@ mod tests {
         assert!(j.contains("\"name\":\"grid-template-columns\""));
         assert!(j.contains("\"status\":\"planned M"));
         assert!(j.contains("\":hover\""));
-        assert!(j.contains("{\"name\":\"table-layout\",\"instead\":\"tables aren't supported; use display: grid\"}"));
+        assert!(j.contains("\"name\":\"table-layout\""));
+        assert!(j.contains("{\"name\":\"-webkit-box-orient\",\"instead\":"));
     }
 }

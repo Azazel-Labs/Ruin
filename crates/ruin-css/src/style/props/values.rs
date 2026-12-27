@@ -811,7 +811,8 @@ pub(crate) fn self_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
 pub(crate) fn border_style_opt(i: &mut Input<'_, '_>) -> Result<Option<BorderStyle>, Option<DeclError>> {
     let Some(Tok::Ident(s)) = i.peek() else { return Ok(None) };
     let v = match lowercase(s).as_str() {
-        "none" | "hidden" => BorderStyle::None,
+        "none" => BorderStyle::None,
+        "hidden" => BorderStyle::Hidden,
         "solid" => BorderStyle::Solid,
         "dashed" => BorderStyle::Dashed,
         "double" => BorderStyle::Double,

@@ -141,7 +141,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             _ => return Err(None),
         })),
         "column-rule-width" => push(ColumnDecl::RuleWidth(line_width(i).ok_or(None)?)),
-        "column-rule-style" => push(ColumnDecl::RuleStyle(border_style_opt(i)?.ok_or(None)?)),
+        "column-rule-style" => push(ColumnDecl::RuleStyle(rule_style(i)?.ok_or(None)?)),
         "column-rule-color" => push(ColumnDecl::RuleColor(i.color().ok_or(None)?)),
         "column-rule" => {
             let (mut width, mut style, mut color) = (None, None, None);
@@ -151,7 +151,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 {
                     width = Some(l);
                 } else if style.is_none()
-                    && let Some(s) = border_style_opt(i)?
+                    && let Some(s) = rule_style(i)?
                 {
                     style = Some(s);
                 } else if color.is_none()
@@ -252,4 +252,12 @@ pub(super) fn gap(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
         return Some(None);
     }
     non_negative(i).map(Some)
+}
+
+/// A rule's style keyword, consumed, if one is next: a border's, `hidden` being `none`.
+fn rule_style(i: &mut Input<'_, '_>) -> Result<Option<BorderStyle>, Option<DeclError>> {
+    Ok(border_style_opt(i)?.map(|s| match s {
+        BorderStyle::Hidden => BorderStyle::None,
+        s => s,
+    }))
 }

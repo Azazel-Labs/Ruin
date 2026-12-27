@@ -264,6 +264,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
     }
+    style.leave_out_of_tables();
     if environment.screen.grid {
         crate::style::cells::snap(style, root, viewport);
     }

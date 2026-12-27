@@ -1,4 +1,4 @@
-use crate::document::{AccessAction, Document, EventKind, KeyOutcome, Role, Toggled, User, Viewport};
+use crate::document::{AccessAction, Document, EventKind, KeyOutcome, Role, TablePlace, Toggled, User, Viewport};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -160,5 +160,108 @@ fn selects_report_their_choice_and_open() {
             .unwrap()
             .expanded,
         Some(true)
+    );
+}
+
+/// What a node of a table says of its place, by its name.
+fn places(d: &Document) -> Vec<(Role, String, TablePlace)> {
+    let t = d.access_tree(User::FIRST);
+    t.iter()
+        .filter_map(|n| Some((n.role, d.content_text(n.node, 0, false), n.table?)))
+        .filter(|n| n.0 != Role::Row)
+        .collect()
+}
+
+fn cell(row: u32, column: u32, rows: u32, columns: u32) -> TablePlace {
+    TablePlace::Cell {
+        row,
+        column,
+        rows,
+        columns,
+    }
+}
+
+#[test]
+fn a_tables_cells_say_where_they_are() {
+    let d = doc("<body><table><caption>Runs</caption>
+        <thead><tr><td></td><th>Mon</th><th>Tue</th></tr></thead>
+        <tbody>
+        <tr><th>Ann</th><td rowspan=5>a</td><td>b</td></tr>
+        <tr><th>Bob</th><td style='visibility: hidden'>c</td><td>d</td></tr>
+        <tr style='display: none'><td>no</td></tr>
+        </tbody>
+        <tfoot><tr><th scope=row colspan=2>All</th><td>e</td></tr></tfoot>
+        </table></body>");
+    let got = places(&d);
+    let got: Vec<_> = got.iter().map(|(r, n, p)| (*r, n.as_str(), *p)).collect();
+    use Role::{Cell, ColumnHeader, RowHeader};
+    assert_eq!(got[0].0, Role::Table);
+    assert_eq!(
+        got[0].2,
+        TablePlace::Table {
+            rows: Some(4),
+            columns: Some(4)
+        }
+    );
+    assert_eq!(
+        got[1..],
+        [
+            (Cell, "", cell(1, 1, 1, 1)),
+            (ColumnHeader, "Mon", cell(1, 2, 1, 1)),
+            (ColumnHeader, "Tue", cell(1, 3, 1, 1)),
+            (RowHeader, "Ann", cell(2, 1, 1, 1)),
+            (Cell, "a", cell(2, 2, 2, 1)),
+            (Cell, "b", cell(2, 3, 1, 1)),
+            (RowHeader, "Bob", cell(3, 1, 1, 1)),
+            (Cell, "d", cell(3, 4, 1, 1)),
+            (RowHeader, "All", cell(4, 1, 1, 2)),
+            (Cell, "e", cell(4, 3, 1, 1)),
+        ]
+    );
+    let t = d.access_tree(User::FIRST);
+    assert!(t.find(Role::Table, "Runs").is_some());
+}
+
+#[test]
+fn aria_grids_say_where_their_cells_are() {
+    let d = doc(
+        r#"<body><div role="grid" aria-label="Log" aria-rowcount="-1" aria-colcount="9">
+        <div role="row" aria-rowindex="41" aria-colindex="3"><div role="gridcell">a</div><div role="gridcell" aria-colspan="2">b</div></div>
+        <div role="row"><span role="gridcell">c</span><span><i role="gridcell" aria-colindex="8">d</i></span></div>
+        </div></body>"#,
+    );
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+    let got: Vec<_> = places(&d).into_iter().map(|p| p.2).collect();
+    assert_eq!(
+        got,
+        [
+            TablePlace::Table {
+                rows: None,
+                columns: Some(9)
+            },
+            cell(41, 3, 1, 1),
+            cell(41, 4, 1, 2),
+            cell(42, 1, 1, 1),
+            cell(42, 8, 1, 1),
+        ]
+    );
+}
+
+#[test]
+fn a_table_for_layout_alone_is_only_its_content() {
+    let d = doc(r#"<body><table role="presentation"><tr><td>Left</td><td>
+        <table><tr><td>In</td></tr></table></td></tr></table></body>"#);
+    assert_eq!(
+        d.access_tree(User::FIRST).snapshot(),
+        "- document\n  - text \"Left\"\n  - table\n    - row \"In\"\n      - cell \"In\"\n"
+    );
+}
+
+#[test]
+fn what_has_no_box_is_not_in_the_tree() {
+    let d = doc("<body><button hidden>Go</button><p style='display: none'>gone</p><p>here</p></body>");
+    assert_eq!(
+        d.access_tree(User::FIRST).snapshot(),
+        "- document\n  - paragraph\n    - text \"here\"\n"
     );
 }

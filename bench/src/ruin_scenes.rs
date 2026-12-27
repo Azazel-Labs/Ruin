@@ -18,7 +18,7 @@ use crate::scenes::{
     spinner_time, spinners_html, value_into,
 };
 #[allow(unused_imports)]
-use crate::scenes::{PANEL, PANELS};
+use crate::scenes::{PANEL, PANELS, TABLE_HEIGHT, grid_html, table_html};
 #[cfg(ruin_stress_page)]
 use crate::scenes::{STRESS_HTML, STRESS_PANE};
 use crate::{Frames, Stats, compat, measure_with, stages};
@@ -135,6 +135,8 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
         ),
         Scene::Hover => (doc("buttons.html", &buttons_html()), viewport(WIDTH, BUTTONS_HEIGHT)),
         Scene::LiveNumbers => (doc("numbers.html", &numbers_html()), viewport(WIDTH, NUMBERS_HEIGHT)),
+        Scene::TableStart | Scene::TableCell => (doc("table.html", &table_html()), viewport(WIDTH, TABLE_HEIGHT)),
+        Scene::GridStart | Scene::GridCell => (doc("grid.html", &grid_html()), viewport(WIDTH, TABLE_HEIGHT)),
         Scene::Spinners => {
             let mut d = doc("spinners.html", &spinners_html());
             d.set_animation("spinner.json", SPINNER_JSON)
@@ -290,6 +292,36 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         Scene::InlineStartup => {
             let html = inline_dashboard_html();
             startup(gpu, submit, frames, || Document::from_html("dashboard.html", &html))
+        }
+        Scene::TableStart | Scene::GridStart => {
+            let html = if scene == Scene::TableStart {
+                table_html()
+            } else {
+                grid_html()
+            };
+            startup(gpu, submit, frames, || Document::from_html("cells.html", &html))
+        }
+        Scene::TableCell | Scene::GridCell => {
+            let (mut doc, at) = opened(scene);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            let texts: Vec<NodeId> = elements(&doc, if scene == Scene::TableCell { "td" } else { "span" })
+                .into_iter()
+                .filter_map(|n| doc.tree().children(n).next())
+                .collect();
+            let mut buf = String::new();
+            measure_with(
+                frames,
+                |i| {
+                    // A cell in another row and column each frame.
+                    let k = (i * 97) % texts.len();
+                    live_number(k, i + 1, &mut buf);
+                    doc.set_text(texts[k], &buf);
+                    let damage = doc.update(at);
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
         }
         #[cfg(all(ruin_parse_sheet, ruin_load_links_with))]
         Scene::ParseSheet => {

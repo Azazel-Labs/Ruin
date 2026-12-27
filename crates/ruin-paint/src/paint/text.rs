@@ -585,7 +585,19 @@ impl<'a> Builder<'a> {
                         clusters: span.range.clone(),
                         line: line.glyphs.clone(),
                     });
-                    let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
+                    let radius_end = self.decorate(
+                        span.node,
+                        style,
+                        &ctx,
+                        shape,
+                        border,
+                        &BgEdges {
+                            padding,
+                            glyphs,
+                            bordered: true,
+                            placed: None,
+                        },
+                    );
                     let drawn = radius_end > first_cmd + start as usize;
                     if drawn && Animatable::FRAGMENT.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {

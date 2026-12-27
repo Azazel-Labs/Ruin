@@ -27,6 +27,7 @@ mod kit;
 pub(crate) mod lint;
 mod name;
 mod role;
+mod table;
 #[cfg(test)]
 mod tests;
 
@@ -34,6 +35,7 @@ mod tests;
 pub use kit::{accesskit_id, from_accesskit_id, kit_role};
 pub use lint::MIN_TARGET;
 pub use role::{Role, role_names};
+pub use table::TablePlace;
 
 /// A checked or pressed state that can be mixed: a checkbox's, a toggle button's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -203,6 +205,8 @@ pub struct AccessNode {
     /// Its place in its set and the set's size (`aria-posinset`, `aria-setsize`), when not all of it is on the
     /// page.
     pub position: Option<(u32, u32)>,
+    /// A table's size, or which row and column a row or a cell of one is in.
+    pub table: Option<TablePlace>,
     /// The elements it changes (`aria-controls`).
     pub controls: Vec<NodeId>,
     /// The item a composite widget's focus is on (`aria-activedescendant`).
@@ -408,6 +412,7 @@ impl Document {
             has_popup: None,
             orientation: None,
             position: None,
+            table: None,
             controls: Vec::new(),
             active_descendant: None,
             parent: None,
@@ -417,6 +422,7 @@ impl Document {
         let mut children = Vec::new();
         self.access_children(&walk, root, 0, &mut tree, &mut children);
         tree.nodes[0].children = children;
+        self.access_tables(&mut tree);
         tree.focus = walk.focused.and_then(|f| {
             std::iter::once(f)
                 .chain(self.tree.ancestors(f))
@@ -510,6 +516,12 @@ impl Document {
         if presentation && !focusable {
             return None;
         }
+        if !focusable && self.in_layout_table(node, tag) {
+            return None;
+        }
+        if tag == "th" {
+            return Some(self.header_role(node));
+        }
         if let Some(role) = role::native(tag, &attr, list) {
             return Some(role);
         }
@@ -554,6 +566,7 @@ impl Document {
             has_popup: None,
             orientation: None,
             position: None,
+            table: None,
             controls: Vec::new(),
             active_descendant: None,
             parent: Some(parent),

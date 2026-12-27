@@ -54,6 +54,16 @@ pub enum Scene {
     /// [`PANELS`] small panels opened and updated once, each linking the same big sheet, as an app that builds
     /// many documents does. Ruin's only, run only when asked for by key.
     ParseMany,
+    /// From nothing to the first frame of a table: [`TABLE_ROWS`] rows of [`TABLE_COLUMNS`] numbers, its lines shared by
+    /// the cells beside them (`border-collapse: collapse`). Ruin's only, run only when asked for by key.
+    TableStart,
+    /// The same table with one cell's number changing every frame. Ruin's only, run only when asked for by key.
+    TableCell,
+    /// [`Scene::TableStart`]'s cells in a grid with automatic columns, to compare tables with. Ruin's only, run only
+    /// when asked for by key.
+    GridStart,
+    /// [`Scene::TableCell`]'s change in that grid. Ruin's only, run only when asked for by key.
+    GridCell,
 }
 
 pub const SCENES: &[Scene] = &[
@@ -78,6 +88,10 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::ParseSheet,
     Scene::ParseFrame,
     Scene::ParseMany,
+    Scene::TableStart,
+    Scene::TableCell,
+    Scene::GridStart,
+    Scene::GridCell,
 ];
 
 impl Scene {
@@ -100,6 +114,10 @@ impl Scene {
             Scene::ParseSheet => "parse-sheet",
             Scene::ParseFrame => "parse-frame",
             Scene::ParseMany => "parse-many",
+            Scene::TableStart => "table-start",
+            Scene::TableCell => "table-cell",
+            Scene::GridStart => "grid-start",
+            Scene::GridCell => "grid-cell",
         }
     }
 
@@ -122,6 +140,10 @@ impl Scene {
             Scene::ParseSheet => "Parse sheet",
             Scene::ParseFrame => "Parse frame",
             Scene::ParseMany => "Parse many",
+            Scene::TableStart => "Table start",
+            Scene::TableCell => "Table cell",
+            Scene::GridStart => "Grid start",
+            Scene::GridCell => "Grid cell",
         }
     }
 
@@ -135,9 +157,11 @@ impl Scene {
             | Scene::InlineStartup
             | Scene::ParseSheet
             | Scene::ParseFrame
-            | Scene::ParseMany => (1, 1),
+            | Scene::ParseMany
+            | Scene::TableStart
+            | Scene::GridStart => (1, 1),
             Scene::Restyle | Scene::Resize => (4, 2),
-            Scene::LiveNumbers => (6, 3),
+            Scene::LiveNumbers | Scene::TableCell | Scene::GridCell => (6, 3),
             Scene::Feed => (20, 10),
             Scene::Hover
             | Scene::Scrolling
@@ -151,7 +175,9 @@ impl Scene {
 
     pub fn frames(self) -> Frames {
         match self {
-            Scene::Startup | Scene::InlineStartup | Scene::ParseFrame => Frames { warmup: 2, timed: 20 },
+            Scene::Startup | Scene::InlineStartup | Scene::ParseFrame | Scene::TableStart | Scene::GridStart => {
+                Frames { warmup: 2, timed: 20 }
+            }
             Scene::ParseSheet => Frames { warmup: 3, timed: 30 },
             Scene::ParseMany => Frames { warmup: 1, timed: 10 },
             _ => Frames { warmup: 30, timed: 300 },
@@ -485,6 +511,51 @@ pub fn numbers_html() -> String {
     for i in 0..NUMBERS {
         live_number(i, 0, &mut v);
         let _ = write!(html, r#"<span class="n">{v}</span>"#);
+    }
+    html.push_str("</div></body></html>");
+    html
+}
+
+/// The table of the table scenes.
+pub const TABLE_ROWS: usize = 200;
+pub const TABLE_COLUMNS: usize = 8;
+pub const TABLE_HEIGHT: f32 = 6000.0;
+
+const TABLE_CELL: &str = "padding: 4px 8px; text-align: right";
+
+pub fn table_html() -> String {
+    let mut html = format!(
+        r#"<html><head><style>{THEME}
+        table {{ border-collapse: collapse; margin: 8px }}
+        td {{ {TABLE_CELL}; border: 1px solid var(--line) }}
+        </style></head><body><table><tbody>"#
+    );
+    let mut v = String::new();
+    for row in 0..TABLE_ROWS {
+        html.push_str("<tr>");
+        for column in 0..TABLE_COLUMNS {
+            live_number(row * TABLE_COLUMNS + column, 0, &mut v);
+            let _ = write!(html, "<td>{v}</td>");
+        }
+        html.push_str("</tr>");
+    }
+    html.push_str("</tbody></table></body></html>");
+    html
+}
+
+/// [`table_html`]'s cells in a grid, each with the line below and to the right of it.
+pub fn grid_html() -> String {
+    let mut html = format!(
+        r#"<html><head><style>{THEME}
+        .grid {{ display: grid; grid-template-columns: repeat({TABLE_COLUMNS}, auto); width: max-content; margin: 8px;
+                 border: 1px solid var(--line); border-width: 1px 0 0 1px }}
+        .cell {{ {TABLE_CELL}; border: 1px solid var(--line); border-width: 0 1px 1px 0 }}
+        </style></head><body><div class="grid">"#
+    );
+    let mut v = String::new();
+    for i in 0..TABLE_ROWS * TABLE_COLUMNS {
+        live_number(i, 0, &mut v);
+        let _ = write!(html, r#"<span class="cell">{v}</span>"#);
     }
     html.push_str("</div></body></html>");
     html

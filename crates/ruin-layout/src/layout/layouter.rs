@@ -14,8 +14,8 @@ pub(crate) struct NodeInfo {
     pub(crate) display: Option<Display>,
     /// Whitespace mode can create or remove previously omitted text leaves, changing tree topology.
     pub(crate) white_space: Option<WhiteSpace>,
-    /// Whether it was floated when laid out (a float is block-level whatever its display).
-    pub(crate) floated: bool,
+    /// What made it a box whatever its display when it was laid out.
+    pub(crate) floated: LiftedOut,
     /// The text leaf holding it, for inline content.
     pub(crate) leaf: Option<u32>,
     /// The leaves made while building its box: its own and its descendants'.
@@ -513,7 +513,7 @@ impl Layouter {
             let origin = b.boxes.holder(n).and_then(|p| match b.boxes.kind(p) {
                 Kind::Document => Some((0.0, 0.0)),
                 Kind::Element(dom) | Kind::TextBox(dom, _) => last.box_of(dom).map(|r| (r.rect.x, r.rect.y)),
-                Kind::Text(_) => None,
+                Kind::Text(_) | Kind::Anon => None,
             });
             match origin {
                 Some(origin) => {
@@ -573,7 +573,7 @@ impl Layouter {
         };
         ok = ok
             && tops.iter().all(|top| {
-                (walk.depth, walk.clipped) = (top.depth, top.clipped);
+                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
                 walk.reread(top.node, top.origin, true, moved, texts)
             });
         // An automatic page height is the lowest bottom of all (see [`Built::compute`]). It stays what it was,
@@ -586,7 +586,7 @@ impl Layouter {
         }
         if ok {
             for top in &tops {
-                (walk.depth, walk.clipped) = (top.depth, top.clipped);
+                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
                 walk.reread(top.node, top.origin, false, moved, texts);
             }
             if b.viewport.auto_height {

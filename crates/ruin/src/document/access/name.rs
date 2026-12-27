@@ -3,7 +3,7 @@
 //! its content where its role takes that, then `title` and `placeholder`.
 
 use crate::dom::{NodeId, NodeKind};
-use crate::style::computed::Visibility;
+use crate::style::computed::{Display, Visibility};
 
 use crate::document::Document;
 use crate::document::access::role::Role;
@@ -24,7 +24,13 @@ impl Document {
                     .parent()
                     .and_then(|p| frame.styles.get(p))
                     .is_some_and(|s| s.visibility == Visibility::Visible),
-                _ => frame.styles.get(node).is_some(),
+                // A closed select's options have no box, and are its choices still. What's in any other
+                // `display: none` element has no style at all.
+                _ => frame.styles.get(node).is_some_and(|s| {
+                    s.display != Display::None
+                        || (matches!(self.tag_name(node), Some("option" | "optgroup"))
+                            && self.attr(node, "hidden").is_none())
+                }),
             },
         };
         !rendered

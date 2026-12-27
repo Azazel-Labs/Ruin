@@ -41,6 +41,12 @@ pub fn holds_fixed(s: &ComputedStyle) -> bool {
         || contain.paint
 }
 
+/// Whether the borders of a box with this style may be shared with the cells around it (`border-collapse: collapse`):
+/// their styles then say which one is drawn, and so how wide it is.
+fn collapses(s: &ComputedStyle) -> bool {
+    s.table().collapse && (s.display.is_table_part() || s.display.inner() == Display::Table)
+}
+
 /// Whether a style change can move or resize anything, as opposed to only changing pixels: a box's geometry,
 /// how its children flow, or how its text shapes. A change that doesn't can skip layout.
 pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
@@ -79,6 +85,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.text_overflow != b.text_overflow
         || a.line_clamp != b.line_clamp
         || a.overflow_y != b.overflow_y
+        || a.scrollbar_width != b.scrollbar_width
         || a.margin != b.margin
         || a.padding != b.padding
         || a.row_gap != b.row_gap
@@ -106,6 +113,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.grid_auto_flow != b.grid_auto_flow
         || a.border_width != b.border_width
         || borders(a) != borders(b)
+        || (collapses(a) && a.border_style != b.border_style)
         || a.font_family != b.font_family
         || a.font_size != b.font_size
         || a.font_weight != b.font_weight
@@ -113,6 +121,9 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.line_height != b.line_height
         || a.text_align != b.text_align
         || a.direction != b.direction
+        || a.writing_mode != b.writing_mode
+        || a.text_orientation != b.text_orientation
+        || a.text_combine != b.text_combine
         || a.white_space != b.white_space
         || a.overflow_wrap != b.overflow_wrap
         || a.word_break != b.word_break
@@ -127,6 +138,8 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.font_variant_numeric != b.font_variant_numeric
         || a.text_fit != b.text_fit
         || a.ruby != b.ruby
+        || a.table_style != b.table_style
+        || (a.visibility == Visibility::Collapse) != (b.visibility == Visibility::Collapse)
         || a.math != b.math
         || a.spacing != b.spacing
         || a.text_box != b.text_box
