@@ -25,6 +25,24 @@ fn a_scene_brings_its_own_font() {
     assert!(face > 500, "{face} pixels of a face");
 }
 
+/// The Arabic word put together in the lettering scene is one stroke where its letters join: each reaches under the next,
+/// past the box it's drawn in.
+#[test]
+fn arabic_letters_join() {
+    let scene = SCENES.iter().position(|s| s.0 == "4-letters").unwrap();
+    let mut film = Film::new();
+    film.draw(film::start(scene) + 19.6, 3.0, &mut Vec::new());
+    // Where beh meets ain, and ain lam, from a little over the line they stand on to near the stroke's top.
+    for join in [594.2f32, 646.1] {
+        for y in 276 * 3..284 * 3 {
+            for x in (join * 3.0) as u32 - 4..=(join * 3.0) as u32 + 4 {
+                let pixel = film.image().pixel(x, y);
+                assert!(pixel[0] < 60, "a gap at {x}, {y}: {pixel:?}");
+            }
+        }
+    }
+}
+
 /// How many of a picture's values aren't as they are in `fresh`, by more than rounding, and where the first is.
 fn differ(picture: &ruin::Image, fresh: &ruin::Image) -> (usize, Option<(u32, u32)>) {
     let mut wrong = (picture.pixels.iter().zip(&fresh.pixels).enumerate()).filter(|(_, (a, b))| a.abs_diff(**b) > 2);
