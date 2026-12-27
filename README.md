@@ -302,7 +302,8 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Bevy 0.20:** a `RuinPage` component, drawn on Bevy's own GPU device, with clicks as Bevy events
   ([example](examples/bevy/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
-  Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
+  Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)). A plugin in C++ alone takes a prebuilt library
+  instead, and needs no Rust ([how](docs/consoles.md#in-unreal-engine)).
 - **Lumina 0.1:** a page over the window or standing in a world, drawn by a C++ engine's own Vulkan renderer through the C
   API, with its shaders in Slang ([example](examples/lumina/README.md)).
 - **macroquad 0.4:** a `RuinPage` you update and draw in your game loop, on computers, in browsers and on phones

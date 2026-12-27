@@ -11,7 +11,7 @@
 #include "RuinCanvas.h"
 
 /** Ruin's buffers, in the contract's order (RUIN_BUFFER_INSTANCES to RUIN_BUFFER_EFFECT_GLOBALS). */
-namespace RuinBuffer
+namespace ERuinBuffer
 {
 	enum : uint32
 	{
@@ -56,7 +56,7 @@ struct RUINRENDER_API FRuinFrame
 	/** The size of the frame's own target, in pixels. */
 	FIntPoint Size = FIntPoint(1, 1);
 	/** The bytes each buffer must hold at least (RenderCore::capacity). */
-	uint64 Capacities[RuinBuffer::Count] = {};
+	uint64 Capacities[ERuinBuffer::Count] = {};
 	/** The sides of the atlas (R8, an array of AtlasLayers) and image atlas (RGBA8) textures. */
 	uint32 AtlasSize = 1;
 	uint32 AtlasLayers = 1;
@@ -194,8 +194,8 @@ public:
 
 private:
 	TOptional<FRuinFrame> Current;
-	TRefCountPtr<FRDGPooledBuffer> Buffers[RuinBuffer::Count];
-	uint64 BufferSizes[RuinBuffer::Count] = {};
+	TRefCountPtr<FRDGPooledBuffer> Buffers[ERuinBuffer::Count];
+	uint64 BufferSizes[ERuinBuffer::Count] = {};
 	TRefCountPtr<IPooledRenderTarget> Atlas;
 	TRefCountPtr<IPooledRenderTarget> Images;
 	/** A picture's own texture, or the key of the game's that it reads, and the size it's read at. */

@@ -40,7 +40,7 @@ void URuinViewBase::BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArra
 	Pending = MakeShared<FRuinFrame>();
 	PendingSlot = Slot;
 	Pending->Size = FIntPoint(Width, Height);
-	for (int32 B = 0; B < FMath::Min<int32>(Capacities.Num(), RuinBuffer::Count); ++B)
+	for (int32 B = 0; B < FMath::Min<int32>(Capacities.Num(), ERuinBuffer::Count); ++B)
 	{
 		Pending->Capacities[B] = Capacities[B];
 	}

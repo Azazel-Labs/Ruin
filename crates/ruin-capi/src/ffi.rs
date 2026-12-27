@@ -307,6 +307,7 @@ pub extern "C" fn ruin_build() -> RuinStr {
         } else {
             ""
         },
+        if cfg!(feature = "emoji") { " feature=emoji" } else { "" },
         if cfg!(feature = "inspector") {
             " feature=inspector"
         } else {

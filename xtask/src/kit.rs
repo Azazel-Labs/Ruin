@@ -10,7 +10,7 @@ use crate::{get, ran, said};
 
 pub(crate) const HELP: &str = "  kit [--to DIR]
       Puts together what a C++ game or engine needs to use Ruin without Rust or this repository: the header, the
-      shaders, CMake rules and samples, in target/ruin-kit-VERSION when no DIR is given. It has no library:
+      shaders, CMake rules, samples and an Unreal project, in target/ruin-kit-VERSION when no DIR is given. It has no library:
       a package has that.
 
   package [--features LIST] [--to DIR]
@@ -19,7 +19,8 @@ pub(crate) const HELP: &str = "  kit [--to DIR]
       Makes the package that goes with the kit: the static library, and a manifest of what it is. The first form builds
       the library for this computer. The second takes one that's already built, such as a licensed studio's for a
       console: NAME is what the program that links it will ask for. What it was built with is read from the library.
-        --features LIST        features to build with, with commas: math, screen and threads (none when not given)
+        --features LIST        features to build with, with commas: emoji, math, screen and threads (none when
+                               not given)
         --system-library NAME  a system library that programs have to link too
         --link-option OPTION   an option that their linker needs
 
@@ -42,10 +43,60 @@ const FILES: &[(&str, &str)] = &[
     ("samples/backend.h", "examples/c/backend.h"),
 ];
 
+/// The Unreal project in the kit, and where each file is in the repository.
+const UNREAL: &str = "crates/ruin-capi/kit/unreal/";
+const UNREAL_FILES: &[&str] = &[
+    ".gitignore",
+    "Config/DefaultEngine.ini",
+    "Config/DefaultGame.ini",
+    "Plugins/RuinKit/RuinKit.uplugin",
+    "Plugins/RuinKit/Source/RuinKit/Private/RuinCoreFrame.cpp",
+    "Plugins/RuinKit/Source/RuinKit/Private/RuinCoreFrame.h",
+    "Plugins/RuinKit/Source/RuinKit/Private/RuinKeys.cpp",
+    "Plugins/RuinKit/Source/RuinKit/Private/RuinKeys.h",
+    "Plugins/RuinKit/Source/RuinKit/Private/RuinKitModule.cpp",
+    "Plugins/RuinKit/Source/RuinKit/Private/RuinPage.cpp",
+    "Plugins/RuinKit/Source/RuinKit/Private/SRuinPage.cpp",
+    "Plugins/RuinKit/Source/RuinKit/Public/RuinPage.h",
+    "Plugins/RuinKit/Source/RuinKit/Public/SRuinPage.h",
+    "Plugins/RuinKit/Source/RuinKit/RuinKit.Build.cs",
+    "RuinKitSample.uproject",
+    "Source/RuinKitSample.Target.cs",
+    "Source/RuinKitSample/Private/RuinKitSample.cpp",
+    "Source/RuinKitSample/Private/RuinKitSelftest.cpp",
+    "Source/RuinKitSample/Private/RuinMenu.cpp",
+    "Source/RuinKitSample/Private/RuinMenu.h",
+    "Source/RuinKitSample/RuinKitSample.Build.cs",
+    "Source/RuinKitSampleEditor.Target.cs",
+];
+
+/// What its plugin has from the one that's written in Rust: the renderer, which is C++ in both.
+const RENDERER: &str = "examples/unreal/Plugins/RuinUnreal/";
+const RENDERER_FILES: &[&str] = &[
+    "Shaders/Private/RuinFx.usf",
+    "Shaders/Private/RuinPaint.usf",
+    "Source/RuinRender/Private/RuinEffects.cpp",
+    "Source/RuinRender/Private/RuinEffects.h",
+    "Source/RuinRender/Private/RuinRenderModule.cpp",
+    "Source/RuinRender/Private/RuinRenderer.cpp",
+    "Source/RuinRender/Private/RuinShaders.h",
+    "Source/RuinRender/Public/RuinCanvas.h",
+    "Source/RuinRender/Public/RuinRenderer.h",
+    "Source/RuinRender/RuinRender.Build.cs",
+];
+
+/// The shaders it includes, by the names Unreal compiles.
+const UNREAL_MATH: &[(&str, &str)] = &[
+    ("RuinPaintMath.ush", "shaders/ruin_paint.hlsl"),
+    ("RuinWorldMath.ush", "shaders/ruin_world.hlsl"),
+    ("RuinFxMath.ush", "shaders/ruin_fx.hlsl"),
+];
+
 /// The shaders, and the function of the library that returns the same text.
 const SHADERS: &[(&str, &str)] = &[
     ("shaders/ruin_paint.hlsl", "ruin_shader_hlsl"),
     ("shaders/ruin_paint_bindings.hlsl", "ruin_shader_hlsl_bindings"),
+    ("shaders/ruin_world.hlsl", "ruin_world_shader_hlsl"),
     ("shaders/ruin_fx.hlsl", "ruin_fx_shader_hlsl"),
     ("shaders/ruin_fx_bindings.hlsl", "ruin_fx_shader_hlsl_bindings"),
     ("shaders/ruin_view3d.hlsl", "ruin_view3d_shader_hlsl"),
@@ -55,7 +106,7 @@ const SHADERS: &[(&str, &str)] = &[
 const FORMAT: u32 = 1;
 
 /// The features to build a package with. The C API's others are for development.
-const FEATURES: [&str; 3] = ["math", "screen", "threads"];
+const FEATURES: [&str; 4] = ["emoji", "math", "screen", "threads"];
 
 #[derive(Debug, Default, PartialEq)]
 struct Args {
@@ -128,10 +179,35 @@ pub(crate) fn kit(mut args: impl Iterator<Item = String>) -> Result<(), String> 
     for (name, _) in SHADERS {
         write(&to.join(name), text(&shader(&root, name))?.as_bytes())?;
     }
-    write(&to.join("include/ruin_kit.h"), check_header(&root)?.as_bytes())?;
+    let check = check_header(&root)?;
+    write(&to.join("include/ruin_kit.h"), check.as_bytes())?;
     let mut json = Json::default();
     is.write(&mut json);
-    write(&to.join("ruin-kit.json"), json.done().as_bytes())?;
+    let json = json.done();
+    write(&to.join("ruin-kit.json"), json.as_bytes())?;
+
+    // Whole by itself, as a studio copies the project or its plugin into its own.
+    let unreal = to.join("unreal");
+    for name in UNREAL_FILES {
+        write(&unreal.join(name), text(&root.join(UNREAL).join(name))?.as_bytes())?;
+    }
+    let plugin = unreal.join("Plugins/RuinKit");
+    for name in RENDERER_FILES {
+        write(&plugin.join(name), text(&root.join(RENDERER).join(name))?.as_bytes())?;
+    }
+    for (name, from) in UNREAL_MATH {
+        write(
+            &plugin.join("Shaders/Private").join(name),
+            text(&shader(&root, from))?.as_bytes(),
+        )?;
+    }
+    for name in ["LICENSE", "Notices.md"] {
+        write(&plugin.join(name), text(&root.join(name))?.as_bytes())?;
+    }
+    let header = text(&root.join("crates/ruin-capi/include/ruin.h"))?;
+    write(&plugin.join("Kit/include/ruin.h"), header.as_bytes())?;
+    write(&plugin.join("Kit/include/ruin_kit.h"), check.as_bytes())?;
+    write(&plugin.join("Kit/ruin-kit.json"), json.as_bytes())?;
     println!("{}", to.display());
     Ok(())
 }
@@ -193,6 +269,11 @@ pub(crate) fn package(args: impl Iterator<Item = String>) -> Result<(), String> 
     write(&to.join(&inside), &bytes)?;
     write(&to.join("LICENSE"), text(&root.join("LICENSE"))?.as_bytes())?;
     write(&to.join("Notices.md"), text(&root.join("Notices.md"))?.as_bytes())?;
+    if built.features.iter().any(|f| f == "emoji") {
+        // The font in it asks for its license wherever it goes.
+        let license = text(&root.join("crates/ruin-emoji/OFL.txt"))?;
+        write(&to.join("NotoColorEmoji-OFL.txt"), license.as_bytes())?;
+    }
 
     let mut json = Json::default();
     is.write(&mut json);
@@ -553,6 +634,26 @@ mod tests {
         let root = root().unwrap();
         for (_, from) in FILES {
             assert!(root.join(from).is_file(), "{from}");
+        }
+        for (folder, files) in [(UNREAL, UNREAL_FILES), (RENDERER, RENDERER_FILES)] {
+            for name in files {
+                assert!(root.join(folder).join(name).is_file(), "{folder}{name}");
+            }
+        }
+        // A new file of the renderer's or the plugin's is in the kit too.
+        for (folder, files, code) in [
+            (UNREAL, UNREAL_FILES, "Plugins/RuinKit/Source/RuinKit/Private"),
+            (UNREAL, UNREAL_FILES, "Plugins/RuinKit/Source/RuinKit/Public"),
+            (UNREAL, UNREAL_FILES, "Source/RuinKitSample/Private"),
+            (RENDERER, RENDERER_FILES, "Source/RuinRender/Private"),
+            (RENDERER, RENDERER_FILES, "Source/RuinRender/Public"),
+        ] {
+            for file in std::fs::read_dir(root.join(folder).join(code)).unwrap() {
+                let file = file.unwrap().file_name().into_string().unwrap();
+                // The demo's canvas is what a game would draw itself.
+                let known = file.starts_with("RuinDemoCanvas") || files.contains(&&*format!("{code}/{file}"));
+                assert!(known, "{folder}{code}/{file}");
+            }
         }
         let header = check_header(&root).unwrap();
         for (_, function) in SHADERS {

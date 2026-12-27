@@ -4,6 +4,9 @@ An Unreal Engine 5.8 project that shows a page written in HTML and CSS over a ga
 Ruin's own paint shader draws it on Unreal's GPU. The page comes from `URuinView`, a `UCLASS` written in Rust
 with [Ferreal](https://github.com/Azazel-Labs/Ferreal).
 
+For a project with no Rust in it, or a platform that Ruin's library is built for elsewhere, the integration kit has [a
+plugin in C++ alone](../../docs/consoles.md#in-unreal-engine) with the same renderer.
+
 The project lives outside Ruin's cargo workspace, as `bench/` does: its crate has a `[workspace]` of its own.
 
 ## Layout

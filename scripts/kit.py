@@ -41,6 +41,9 @@ def main():
     work = pathlib.Path(tempfile.mkdtemp(prefix="ruin-kit-"))
     shutil.copytree(kit, work / "kit")
     shutil.copytree(package, work / "package")
+    # As source control on Windows may give it back.
+    crlf = work / "kit/shaders/ruin_paint.hlsl"
+    crlf.write_bytes(crlf.read_bytes().replace(b"\n", b"\r\n"))
     manifest = json.loads((package / "ruin-package.json").read_text(encoding="utf-8"))
 
     def configure(build, folder="package", platform=manifest["platform"], configuration="release", extra=()):

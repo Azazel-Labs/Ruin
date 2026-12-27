@@ -12,6 +12,7 @@ and the program needs neither Rust nor Ruin's repository.
 | `shaders/` | The shaders' math in HLSL, for an engine that compiles shaders ahead |
 | `cmake/RuinPackage.cmake` | `ruin_add_package`, which checks a package and links it |
 | `samples/` | Programs that check that it works |
+| `unreal/` | A project for Unreal Engine 5.8, with a plugin in C++ alone. Copy `Plugins/RuinKit` into yours |
 | `ruin-kit.json` | Which Ruin this is |
 
 To build and run the samples with a package:
@@ -23,5 +24,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 `RUIN_PLATFORM` is what the package's `ruin-package.json` calls its platform. A new package goes in the place of the old
-one, and nothing else changes. [Ruin on a console](https://github.com/Azazel-Labs/Ruin/blob/main/docs/consoles.md) has the
+one, and nothing else changes. In Unreal, packages go in the project's `RuinPackages` folder. [Ruin on a console](https://github.com/Azazel-Labs/Ruin/blob/main/docs/consoles.md) has the
 rest: what Ruin needs of a platform, how a package is made, and what its manifest says.

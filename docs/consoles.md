@@ -18,7 +18,8 @@ publish what we learned with one. What's tested is the same library, header and 
 ## The library to build
 
 `cargo build -p ruin-capi --release --no-default-features` makes the lean C library. It has no thread pool, asks nothing
-about screens, and leaves out the font for formulas. With `--features threads`, `screen` or `math` each comes back. Only
+about screens, and leaves out the font for formulas. With `--features threads`, `screen` or `math` each comes back, and
+`emoji` builds in Google's emoji font (5 MB), whose license, `NotoColorEmoji-OFL.txt` in the package, ships with the game. Only
 the static library, with nothing for a dynamic one to link:
 
 ```sh
@@ -34,7 +35,8 @@ run.
 
 A game that uses Ruin needs neither Rust nor this repository. It gets two folders:
 
-- **The kit** is public and the same for every platform: the header, the shaders, CMake rules and samples.
+- **The kit** is public and the same for every platform: the header, the shaders, CMake rules, samples and a project for
+  [Unreal Engine](#in-unreal-engine).
 - **A package** is the library built for one platform, and a manifest that says which. The studio makes it, keeps it as
   private as its console's terms ask, and gives it to whoever builds the game.
 
@@ -90,6 +92,38 @@ A build that isn't CMake reads `ruin-package.json` itself, and compares it with 
 | `panic` | `unwind`, as the library itself says. No package is made of another (see [Rules](#rules)) |
 
 It names no path outside the package, and nothing in it is a command.
+
+## In Unreal Engine
+
+The kit's `unreal` folder is a project for Unreal Engine 5.8 whose plugin, `RuinKit`, draws Ruin on Unreal's own GPU code
+and is C++ alone. It's another plugin than [the one written in Rust](../examples/unreal/README.md), and has the same
+renderer, so a project takes one or the other.
+
+1. Copy `unreal/Plugins/RuinKit` into your project's `Plugins`, and add `RuinKit` to your module's dependencies.
+2. Put each package in a folder of its own in your project's `RuinPackages`, or in the folder that the environment
+   variable `RUIN_PACKAGES` names. Keep that folder out of public repositories.
+3. Build as ever. The plugin takes the package whose `platform` is what `Target.Platform` says in Unreal's build scripts,
+   so that's the `NAME` to make it with. This computer's own (`windows-x86_64`) goes with the desktop target it's for, the editor included.
+4. Its configuration is the target's own (`Development`, `Shipping`) or, where there's none, `shipping` or `release`. A
+   Shipping target takes no other, and stops when there's neither.
+
+A page needs a few lines, and a new package needs none of them changed:
+
+```cpp
+TSharedPtr<FRuinPage> Page = FRuinPage::FromMemory(Html, [](const FString& Name, TArray<uint8>& Bytes) { return FindMine(Name, Bytes); });
+Page->OnActivated.AddLambda([](int32 Player, const FString& Id) { /* a button was pressed */ });
+GEngine->GameViewport->AddViewportWidgetContent(SNew(SRuinPage).Page(Page));
+```
+
+`FRuinPage` (`RuinPage.h`) lives on the game thread and copies each frame's changes for the render thread, which draws
+them. `SRuinPage` hands it Slate's input, each user as a player of their own. For a console's own keyboard, ask
+`IsTyping` and give what the player wrote to `CommitField`. It doesn't show pages in the 3D world yet, as the plugin in
+Rust does.
+
+The sample is a menu for two players. To see whether Unreal draws Ruin right on a platform, run it with
+`-RuinSelftest -RuinReport=<file>`: it uses the menu as they would, draws clips, layers, filters, an effect, a texture of
+the game's and an atlas that has to grow, compares each frame with Ruin's own CPU renderer, writes what held and what
+didn't, and quits with 0 or 1. It works in a Shipping build too.
 
 ## What it needs of the platform
 

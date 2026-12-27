@@ -12,6 +12,9 @@ public class RuinRender : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "RenderCore", "RHI" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "CoreUObject", "Projects" });
+		// The plugin that this copy of the module is in, whose shaders it maps.
+		string Plugin = Directory.GetFiles(Path.Combine(ModuleDirectory, "..", ".."), "*.uplugin")[0];
+		PrivateDefinitions.Add("RUIN_PLUGIN=\"" + Path.GetFileNameWithoutExtension(Plugin) + "\"");
 		CopyShaderMath("paint", "Paint");
 		CopyShaderMath("world", "World");
 		CopyShaderMath("fx", "Fx");

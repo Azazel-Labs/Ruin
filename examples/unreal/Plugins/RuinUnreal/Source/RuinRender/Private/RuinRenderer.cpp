@@ -12,7 +12,7 @@
 
 void FRuinFrame::AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data)
 {
-	if (Data.Num() == 0 || Buffer >= RuinBuffer::Count)
+	if (Data.Num() == 0 || Buffer >= ERuinBuffer::Count)
 	{
 		return;
 	}
@@ -288,7 +288,7 @@ void FRuinRenderer::Upload(FRDGBuilder& GraphBuilder, FRuinFrame&& Frame)
 	// Keep only replay metadata. The graph owns upload bytes until its copy passes execute.
 	FRuinFrame Next;
 	Next.Size = Frame.Size;
-	for (uint32 B = 0; B < RuinBuffer::Count; ++B) { Next.Capacities[B] = Frame.Capacities[B]; }
+	for (uint32 B = 0; B < ERuinBuffer::Count; ++B) { Next.Capacities[B] = Frame.Capacities[B]; }
 	Next.AtlasSize = Frame.AtlasSize;
 	Next.AtlasLayers = Frame.AtlasLayers;
 	Next.ImageAtlasSize = Frame.ImageAtlasSize;
@@ -312,8 +312,8 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	const FRuinFrame* Frame = GraphBuilder.AllocObject<FRuinFrame>(MoveTemp(InFrame));
 
 	// Step 1: buffers big enough. Ruin writes a grown buffer whole again, so a new one starts empty.
-	FRDGBufferRef Buffer[RuinBuffer::Count];
-	for (uint32 B = 0; B < RuinBuffer::Count; ++B)
+	FRDGBufferRef Buffer[ERuinBuffer::Count];
+	for (uint32 B = 0; B < ERuinBuffer::Count; ++B)
 	{
 		const uint64 Need = Align(FMath::Max<uint64>(Frame->Capacities[B], 256), 16);
 		if (!Buffers[B] || Need > BufferSizes[B])
@@ -440,13 +440,13 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			Frame->Bytes.GetData(), Frame->Bytes.Num(), ERDGInitialDataFlags::NoCopy);
 		FRuinCopyParameters* Parameters = GraphBuilder.AllocParameters<FRuinCopyParameters>();
 		Parameters->Upload = Upload;
-		bool bWritten[RuinBuffer::Count] = {};
+		bool bWritten[ERuinBuffer::Count] = {};
 		for (const FRuinFrame::FBufferWrite& W : Frame->BufferWrites)
 		{
 			bWritten[W.Buffer] = true;
 		}
-		TStaticArray<FRDGBufferRef, RuinBuffer::Count> Dests;
-		for (uint32 B = 0; B < RuinBuffer::Count; ++B)
+		TStaticArray<FRDGBufferRef, ERuinBuffer::Count> Dests;
+		for (uint32 B = 0; B < ERuinBuffer::Count; ++B)
 		{
 			Dests[B] = Buffer[B];
 			if (bWritten[B])
@@ -658,13 +658,13 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	auto Reading = [&](FRDGTextureRef Into, ERenderTargetLoadAction Load, TConstArrayView<FRDGTextureRef> Read, const FRuinWorldView* In)
 	{
 		FRuinDrawParameters* Parameters = GraphBuilder.AllocParameters<FRuinDrawParameters>();
-		Parameters->Instances = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Instances]);
-		Parameters->Colors = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Colors]);
-		Parameters->Colds = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Colds]);
-		Parameters->Clips = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Clips]);
-		Parameters->Stops = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Stops]);
-		Parameters->Xforms = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Xforms]);
-		Parameters->Globals = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Globals]);
+		Parameters->Instances = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Instances]);
+		Parameters->Colors = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Colors]);
+		Parameters->Colds = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Colds]);
+		Parameters->Clips = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Clips]);
+		Parameters->Stops = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Stops]);
+		Parameters->Xforms = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Xforms]);
+		Parameters->Globals = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Globals]);
 		Parameters->Atlas = AtlasTexture;
 		Parameters->Images = ImageTexture;
 		Parameters->Empty = EmptyTexture;
@@ -913,7 +913,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 						Load = ERenderTargetLoadAction::ELoad;
 						FRuinEffect Effect = Effects[Item[1]];
 						Effect.Scissor = PlaceScissor(Effect.Scissor, bRoot);
-						AddRuinEffectPass(GraphBuilder, Into, Buffer[RuinBuffer::Effects], Buffer[RuinBuffer::EffectGlobals], Effect,
+						AddRuinEffectPass(GraphBuilder, Into, Buffer[ERuinBuffer::Effects], Buffer[ERuinBuffer::EffectGlobals], Effect,
 							SurfaceTransform(Into), SurfaceOrigin(Into));
 						Segment = Begin(Into);
 					}
