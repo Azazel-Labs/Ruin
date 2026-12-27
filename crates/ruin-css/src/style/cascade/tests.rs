@@ -818,3 +818,29 @@ fn restyled_pseudo_elements_match_a_fresh_cascade() {
 }
 
 mod discrete;
+
+/// Every element is tested against the rules with no id, class, tag or attribute to be found by: each one that Ruin's own
+/// sheet gains slows down every page.
+#[test]
+fn few_of_ruins_own_rules_are_tested_on_every_element() {
+    let d = doc("<p></p>", "");
+    assert!(d.index.universal.len() <= 4, "{}", d.index.universal.len());
+}
+
+#[test]
+fn a_rule_with_only_an_attribute_applies_in_cascade_order_to_elements_that_have_it() {
+    let mut d = doc(
+        "<p id='a' data-k='1'></p><p id='b' data-k='2' title=''></p><p id='c'></p>",
+        "[data-k] { width: 1px; height: 1px } p { width: 2px } [data-k='2'][title] { height: 3px } :not([data-k]) { height: 4px }",
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    let px = |n: f32| Size::Length(Length::Px(n));
+    for (id, width, height) in [("a", 1.0, 1.0), ("b", 1.0, 3.0), ("c", 2.0, 4.0)] {
+        assert_eq!(
+            (&d.by_id(id).width, &d.by_id(id).height),
+            (&px(width), &px(height)),
+            "{id}"
+        );
+    }
+    assert_same_as_unshared(&mut d);
+}

@@ -56,6 +56,7 @@ pub struct RuleIndex {
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
+    by_attr: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
@@ -110,6 +111,7 @@ impl Default for RuleIndex {
             by_id: FastMap::default(),
             by_class: FastMap::default(),
             by_tag: FastMap::default(),
+            by_attr: FastMap::default(),
             universal: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
@@ -296,6 +298,7 @@ impl RuleIndex {
                                 SubjectKey::Id(id) => index.by_id.entry(id).or_default().push(e),
                                 SubjectKey::Class(c) => index.by_class.entry(c).or_default().push(e),
                                 SubjectKey::Tag(t) => index.by_tag.entry(t).or_default().push(e),
+                                SubjectKey::Attr(a) => index.by_attr.entry(a).or_default().push(e),
                             }
                         }
                     }

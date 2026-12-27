@@ -402,6 +402,11 @@ impl<'a> Cascader<'a> {
         if let Some(v) = index.by_tag.get(&element.tag) {
             s.candidates.extend_from_slice(v);
         }
+        for a in element.attrs.iter() {
+            if let Some(v) = index.by_attr.get(&a.name) {
+                s.candidates.extend_from_slice(v);
+            }
+        }
         s.candidates.extend_from_slice(&index.universal);
         s.candidates.sort_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
@@ -701,7 +706,7 @@ impl<'a> Cascader<'a> {
             }
         }
         if let Some(element) = element.filter(|_| svg) {
-            for a in &element.attrs {
+            for a in element.attrs.iter() {
                 if let Some(&(_, name)) = presentation.iter().find(|(n, _)| *n == a.name)
                     && let Ok(decls) = props::parse_presentation(name, &tokenize(&a.value))
                 {
