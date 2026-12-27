@@ -78,6 +78,9 @@ impl<M: Measure> View<'_, M> {
         if count > 0 && inputs.known_dimensions.width.is_none() {
             output.size.width = self.width_with_floats(n, count, &inputs, output.size.width);
         }
+        if sized && inputs.run_mode == RunMode::ComputeSize {
+            self.forget_unlike(n, &objects.laid);
+        }
         if inputs.run_mode == RunMode::PerformLayout {
             // In a cell, its table moves them after.
             self.boxes.forget_shift(n);
@@ -88,6 +91,7 @@ impl<M: Measure> View<'_, M> {
                 // Its size was known without measuring its text: the boxes are sized in its content box.
                 self.size_objects(n, count, AvailableSpace::Definite(width), tall, &mut objects);
             }
+            self.forget_unlike(n, &objects.laid);
             // Its boxes stay as they are at other widths while they and its text still fit, if nothing about them
             // is a share of its width (see `Boxes::stretches_from`).
             let holds = count == 0 && objects.positioned.is_empty() && self.boxes.boxes_hold(n);
@@ -193,6 +197,19 @@ impl<M: Measure> View<'_, M> {
         }
         self.boxes.objects = objects;
         output
+    }
+
+    /// Has leaf `n` and the boxes holding it laid out again when they next are, rather than answered from the layouts
+    /// they keep, if its inline boxes, `laid` out just now, aren't as big as in those: it was laid out for a box to be
+    /// measured, maybe, where it has other room. So may what's in one whose height is a share of its block's be.
+    fn forget_unlike(&mut self, n: NodeId, laid: &[(Size<f32>, crate::flow::Rect<f32>)]) {
+        let kids = self.boxes.kids_of(n);
+        let unlike = |(&k, &(size, _)): (&NodeId, &(Size<f32>, _))| {
+            size != self.boxes.layout(k).size || self.boxes.shares_height(k)
+        };
+        if kids.iter().zip(laid).any(unlike) {
+            self.boxes.forget_layouts(n);
+        }
     }
 
     /// The absolutely positioned boxes in leaf `n`'s text (those of `at`, its floats' and theirs, that are), laid out
