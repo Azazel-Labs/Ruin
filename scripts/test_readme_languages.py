@@ -88,6 +88,43 @@ class Languages(unittest.TestCase):
         left = [p.text for _, p in r.missing(r.english(new), r.translations(page, README))]
         self.assertEqual(left, ["New here.", "Another one."])
 
+    def test_an_update_touches_only_what_changed(self):
+        """Through files and git, as the daily update does it."""
+        import os, subprocess, tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(r, "ROOT", root):
+            subprocess.run(["git", "init", "-q", root], check=True)
+            r.write("docs/i18n/.keep", "")
+            path = "docs/i18n/README.de.md"
+
+            def body(page):
+                """The page without the README and the date it's from."""
+                return page.split("\n> ", 1)[1].split("\n", 1)[1]
+
+            def readme(text):
+                r.write("./README.md", text)
+                return r.english(text)
+            parts = readme(README)
+            r.write(path, r.page("de", parts, self.words(), r.git("hash-object", "-w", "README.md").strip(), "2026-01-02"))
+            first = r.read(path)
+            self.assertIsNone(r.update("de", parts, "2026-02-03"))
+            self.assertIsNone(r.update("de", readme(README.replace("draws `a|b`, on\n", "draws `a|b`,\non ")), "2026-02-03"))
+            self.assertEqual(r.read(path), first, "words that only moved to another line aren't new")
+
+            self.assertIn("written", r.update("de", readme(README.replace("cargo run", "cargo test")), "2026-02-03"))
+            self.assertEqual(body(r.read(path)), body(first).replace("cargo run", "cargo test"))
+
+            second = r.read(path)
+            parts = readme(README.replace("cargo run", "cargo test").replace("Another.", "Another one."))
+            (number, _), = r.missing(parts, r.known("de"))
+            self.assertEqual(r.update("de", parts, "2026-02-03"), f"to translate: @{number}")
+            self.assertEqual(r.read(path), second, "nothing is written until it's translated")
+            with self.assertRaises(SystemExit):
+                r.fill("de", f"@{number}\nNoch eins.\n@{number - 1}\nAnders [so](1).", parts, "2026-02-03")
+            r.fill("de", f"@{number}\nNoch eins.", parts, "2026-02-03")
+            self.assertEqual(body(r.read(path)), body(second).replace("ANOTHER.", "Noch eins."))
+            self.assertIsNone(r.update("de", parts, "2026-02-04"))
+
     def test_the_order_of_links_may_change(self):
         piece = next(p for p in pieces(README) if "GPU" in p.text)
         turned = "[Keine](2) oder [eine GPU](1): **Ruin** zeichnet `a|b`."

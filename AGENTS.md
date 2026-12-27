@@ -26,8 +26,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   features in CI; Pages publishes it, and the crate carries a copy.
 - **The README is in 17 languages,** and only the English one has to be right: change README.md and leave the rest.
   `docs/i18n` has the translations, each a whole README as of the date at its top. `scripts/readme_languages.py` brings
-  them up to date: it asks for the paragraphs whose English is new, keeps the others (people's corrections too), and
-  copies the code, pictures and links.
+  them up to date, once a day: it compares the English letter for letter, asks for the paragraphs that are new, keeps
+  the others (people's corrections too), and copies the code, pictures and links.
 - **The examples check clean.** `ruin::document`'s tests open every `examples/*.html` and fail on any diagnostic, and the
   nightly renders them.
 

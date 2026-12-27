@@ -2,6 +2,7 @@
 """Keeps the README's translations (docs/i18n/README.<language>.md) in step with README.md.
 
     python scripts/readme_languages.py                    # say what each language still lacks
+    python scripts/readme_languages.py update             # write what needs no translating, and say what does
     python scripts/readme_languages.py todo ja            # print the pieces to translate, numbered
     python scripts/readme_languages.py fill ja pieces.txt # write the page again with them
     python scripts/readme_languages.py links              # write the list of languages into README.md
@@ -10,7 +11,8 @@ README.md is cut into pieces: a heading, a paragraph, an item of a list, a cell 
 A page has the same pieces in the same order, and everything between them (code, pictures, addresses, the tables
 themselves) is copied from README.md. So a page is an ordinary file that anyone can correct by hand, and an update asks
 only for the pieces whose English is new. Each page names the README.md it was made from, by git's hash of it, and the
-old README is read from git's history to tell which English goes with which translation.
+old README is read from git's history to tell which English goes with which translation. A piece is new when its English
+isn't, letter for letter, in that old README: nobody judges what changed, and `fill` takes nothing but new pieces.
 
 Changing README.md breaks nothing: until someone runs an update, a page is the whole README as it was on its date.
 
@@ -20,7 +22,7 @@ a line with @ and the piece's number, then the translation on the lines after it
 
 `todo --alt` prints the descriptions of the pictures too, which stay in English until they're translated.
 """
-import argparse, os, re, subprocess, sys
+import argparse, datetime, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = "README.md"
@@ -55,7 +57,7 @@ LANGUAGES = {
     "tr": ("Türkçe", "canlı",
            "Bu sayfa, [İngilizce README]({readme}) dosyasının {date} tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin]({issues}) ya da bu sayfayı düzeltin."),
     "ar": ("العربية", "مباشر",
-           "هذه الصفحة ترجمة آلية لملف [README الإنجليزي]({readme}) بتاريخ <span dir=\"ltr\">{date}</span>.عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا]({issues}) أو صحّح هذه الصفحة."),
+           "هذه الصفحة ترجمة آلية لملف [README الإنجليزي]({readme}) بتاريخ <span dir=\"ltr\">{date}</span>. عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا]({issues}) أو صحّح هذه الصفحة."),
     "hi": ("हिन्दी", "लाइव",
            "यह पेज {date} के [अंग्रेज़ी README]({readme}) का मशीनी अनुवाद है। फ़र्क हो तो अंग्रेज़ी वाला सही माना जाए। कोई ग़लती दिखी? [हमें बताएँ]({issues}) या इस पेज को ख़ुद सुधार दें।"),
     "id": ("Bahasa Indonesia", "langsung",
@@ -345,13 +347,32 @@ def missing(parts, words, alt=True):
     return out
 
 
+def update(code, parts, date):
+    """Writes the page again when only what's copied has changed, such as code or an address. Says what was done, or
+    which pieces are to be translated first; None when the page is up to date."""
+    words = known(code)
+    left = missing(parts, words, alt=False)
+    if left:
+        return "to translate: " + ", ".join(f"@{number}" for number, _ in left)
+    path = f"{FOLDER}/README.{code}.md"
+    had = read(path)
+    # With the old README's hash and date, so that these alone don't count as a change.
+    if page(code, parts, words, *FROM.match(had).groups()) == had:
+        return None
+    write(path, page(code, parts, words, git("hash-object", "-w", README).strip(), date))
+    return "written again, with nothing to translate"
+
+
 def fill(code, answers, parts, date):
     words = known(code)
     by_number = dict(missing(parts, {}))
+    new = {number for number, _ in missing(parts, words)}
     for number, text in re.findall(r"^@(\d+)\n(.*?)(?=^@\d+$|\Z)", answers + "\n", re.M | re.S):
         piece, text = by_number.get(int(number)), text.strip()
         if not piece:
             sys.exit(f"README.md has no piece {number}")
+        if int(number) not in new:
+            sys.exit(f"Piece {number} is translated already, and its English hasn't changed: correct it in the page itself")
         fault = wrong(piece, text)
         if fault:
             sys.exit(f"Piece {number}: {fault}\n  {piece.text}\n  {text}")
@@ -366,7 +387,7 @@ def fill(code, answers, parts, date):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", nargs="?", choices=["status", "todo", "fill", "links"], default="status")
+    ap.add_argument("what", nargs="?", choices=["status", "update", "todo", "fill", "links"], default="status")
     ap.add_argument("language", nargs="?", choices=list(LANGUAGES))
     ap.add_argument("answers", nargs="?", help="the file with the translated pieces")
     ap.add_argument("--alt", action="store_true", help="the pictures' descriptions too")
@@ -388,15 +409,22 @@ def main():
             print(f"{code}: " + (f"{len(left) - pictures} pieces and {pictures} descriptions to translate"
                                  if words else "not started"))
         return
+    if args.date is None:
+        args.date = datetime.date.today().isoformat()
+    if args.what == "update":
+        done = {code: update(code, parts, args.date) for code in LANGUAGES}
+        for code, what in done.items():
+            if what:
+                print(f"{code}: {what}")
+        if not any(done.values()):
+            print("Nothing changed: every page is up to date")
+        return
     if not args.language:
         ap.error("which language?")
     if args.what == "todo":
         for number, piece in missing(parts, known(args.language), args.alt):
             print(f"@{number}\n{piece.text}")
     else:
-        if args.date is None:
-            import datetime
-            args.date = datetime.date.today().isoformat()
         with open(args.answers, encoding="utf-8") as f:
             fill(args.language, f.read(), parts, args.date)
 
