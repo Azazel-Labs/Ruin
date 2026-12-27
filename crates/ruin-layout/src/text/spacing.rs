@@ -1,0 +1,357 @@
+//! Spacing words and tabs, ending a line broken at a soft hyphen with a hyphen, and balancing wrapped lines (CSS
+//! `word-spacing`, `tab-size`, `hyphens`, `hyphenate-character` and `text-wrap-style`).
+
+use super::*;
+
+/// How a run's words and tabs are spaced, and what a line broken at one of its soft hyphens ends with.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RunSpacing {
+    /// Pixels added after each word separator (CSS `word-spacing`): a space, a no-break space, and the few
+    /// scripts' own word separators.
+    pub word: f32,
+    /// If the run is tabs (each byte of it a space standing for one), how far apart their stops are (CSS
+    /// `tab-size`). Lines break as if each tab were as wide as that; then each reaches only to the next stop,
+    /// measured from its line's start (the one after when that's less than half a `ch` away, which may leave a
+    /// line that much wider than it was).
+    pub tab: Option<TabSize>,
+    /// What a line broken at one of its soft hyphens (U+00AD) ends with, shown in the font of the character
+    /// before: `None` for nothing (CSS `hyphenate-character`, and `hyphens` that break at them).
+    pub hyphen: Option<char>,
+    /// Keeps the run on one line of text that wraps (CSS `text-wrap-mode: nowrap`, or `white-space: nowrap`, on part of
+    /// it): a line may break beside it, and after a space when the space's own run doesn't have this.
+    pub nowrap: bool,
+    /// On the last run: a line break that ends the text ends its line, with no empty line after it, as in a block of
+    /// CSS. Otherwise there's one, where a text field's caret goes.
+    pub ends_at_break: bool,
+}
+
+/// How far apart tab stops are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TabSize {
+    /// That many spaces of the run's font, with its letter and word spacing.
+    Spaces(f32),
+    Px(f32),
+}
+
+/// How a paragraph's wrapped lines are balanced (CSS `text-wrap-style`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WrapStyle {
+    /// As many words on each line as fit.
+    #[default]
+    Auto,
+    /// Its lines (up to ten) as near the same width as they go: set in the narrowest width that
+    /// keeps them as many.
+    Balance,
+    /// No last line of one word when narrowing the lines (by up to a quarter) gives it two, in as many lines.
+    Pretty,
+}
+
+/// The most lines balanced: more are set as they come.
+pub(crate) const BALANCED_LINES: usize = 10;
+
+impl RunSpacing {
+    pub(crate) fn hash_into(&self, h: &mut impl Hasher) {
+        (self.nowrap, self.ends_at_break).hash(h);
+        self.word.to_bits().hash(h);
+        match self.tab {
+            None => 0u8.hash(h),
+            Some(TabSize::Spaces(n)) => (1u8, n.to_bits()).hash(h),
+            Some(TabSize::Px(px)) => (2u8, px.to_bits()).hash(h),
+        }
+        self.hyphen.hash(h);
+    }
+}
+
+/// Whether `c` separates words, taking `word-spacing`.
+pub(crate) fn separates_words(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '\u{a0}' | '\u{1361}' | '\u{10100}' | '\u{10101}' | '\u{1039f}' | '\u{1091f}'
+    )
+}
+
+impl TextEngine {
+    /// Adds the spans of run `r` (of `text`), whose span is `span`: as it is, or split so that its word separators
+    /// take its word spacing, or with its tabs as wide as their stops are apart.
+    pub(crate) fn push_spans(&mut self, spans: &mut Vec<Span>, text: &str, r: &TextRun, mut span: Span) {
+        if let Some(tab) = r.spacing.tab {
+            let space = self.space_advance(r.font, r.size);
+            let interval = match tab {
+                TabSize::Px(px) => px,
+                TabSize::Spaces(n) => n * (space + r.letter_spacing + r.spacing.word),
+            };
+            span.letter_spacing = interval.max(0.0) - space;
+            spans.push(span);
+            return;
+        }
+        if r.spacing.word == 0.0 || r.inline_box.is_some() {
+            spans.push(span);
+            return;
+        }
+        let Some(t) = text.get(r.range.clone()) else {
+            spans.push(span);
+            return;
+        };
+        let [start_edge, end_edge] = span.edges;
+        let base = span.letter_spacing;
+        let first = spans.len();
+        let mut from = r.range.start;
+        let mut separating = None;
+        for (i, c) in t.char_indices() {
+            let s = separates_words(c);
+            if separating.is_some_and(|was| was != s) {
+                let mut piece = span.clone();
+                piece.range = from..r.range.start + i;
+                piece.edges = [0.0; 2];
+                piece.letter_spacing = if separating == Some(true) {
+                    base + r.spacing.word
+                } else {
+                    base
+                };
+                spans.push(piece);
+                from = r.range.start + i;
+            }
+            separating = Some(s);
+        }
+        span.range = from..r.range.end;
+        span.edges = [0.0; 2];
+        span.letter_spacing = if separating == Some(true) {
+            base + r.spacing.word
+        } else {
+            base
+        };
+        spans.push(span);
+        spans[first].edges[0] = start_edge;
+        spans.last_mut().expect("a span").edges[1] = end_edge;
+    }
+
+    /// The advance of a space in `font` at `size` pixels per em.
+    fn space_advance(&mut self, font: FontId, size: f32) -> f32 {
+        match self.fonts.get(font.0 as usize) {
+            Some(f) => self.shaper.shape_line(f, " ").width * size,
+            None => 0.25 * size,
+        }
+    }
+
+    /// The advance of `0` in `font`, in em (CSS `ch`).
+    fn zero_advance(&mut self, font: FontId) -> f32 {
+        let default = crate::style::values::FontUnits::DEFAULT.ch;
+        self.fonts
+            .get(font.0 as usize)
+            .filter(|f| f.has_glyph('0'))
+            .map_or(default, |f| self.shaper.shape_line(f, "0").width)
+    }
+
+    /// [`TextEngine::lay_lines`], then each tab narrowed to its stop and each line broken at a soft hyphen ended
+    /// with its hyphen; a hyphen that makes its line overflow sets the lines again a hyphen narrower. Then, with
+    /// a [`WrapStyle`], lines balanced. Returns whether any line is right to left.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn lay_spaced(
+        &mut self,
+        text: &str,
+        ids: &[FontId],
+        spans: &[Span],
+        style: &ParagraphStyle,
+        fallback: FontId,
+        runs: &[TextRun],
+        wrap_style: WrapStyle,
+        out: &mut Paragraph,
+    ) -> bool {
+        let rtl = self.lay_lines(text, ids, spans, style, fallback, out);
+        let spaced = !rtl && (runs.iter().any(|r| r.spacing.tab.is_some()) || text.contains('\u{ad}'));
+        if spaced {
+            let over = self.space_lines(out, text, runs, style.width);
+            if over > 0.0
+                && style.wrap
+                && let Some(width) = style.width
+            {
+                let narrower = ParagraphStyle {
+                    width: Some((width - over).max(0.0)),
+                    ..*style
+                };
+                self.lay_lines(text, ids, spans, &narrower, fallback, out);
+                self.space_lines(out, text, runs, None);
+            }
+        }
+        if wrap_style != WrapStyle::Auto
+            && style.wrap
+            && self.bands.is_empty()
+            && let Some(width) = style.width
+        {
+            self.balance(text, ids, spans, style, fallback, runs, wrap_style, width, spaced, out);
+        }
+        rtl
+    }
+
+    /// Narrows `out`'s tabs to their stops and ends its lines broken at soft hyphens with their hyphens; returns
+    /// the widest hyphen that made a line that fitted `width` overflow it, or 0: laid out that much narrower,
+    /// every line fits with its hyphen.
+    fn space_lines(&mut self, out: &mut Paragraph, text: &str, runs: &[TextRun], width: Option<f32>) -> f32 {
+        let tabs: Vec<(Range<usize>, f32)> = runs
+            .iter()
+            .filter(|r| r.spacing.tab.is_some())
+            .map(|r| (r.range.clone(), 0.5 * self.zero_advance(r.font) * r.size))
+            .collect();
+        let mut changed = set_tabs(out, text, &tabs);
+        let mut over = 0.0f32;
+        if text.contains('\u{ad}') {
+            let Paragraph { glyphs, lines, .. } = out;
+            for line in lines.iter_mut() {
+                let end = line.range.end.min(text.len());
+                let rest = &text[end..];
+                if !text[..end].ends_with('\u{ad}') || rest.is_empty() || rest.starts_with('\n') {
+                    continue;
+                }
+                let at = end - '\u{ad}'.len_utf8();
+                let Some(hyphen) = runs
+                    .iter()
+                    .find(|r| r.range.contains(&at))
+                    .and_then(|r| r.spacing.hyphen)
+                else {
+                    continue;
+                };
+                let Some(g) = glyphs[line.glyphs.clone()]
+                    .iter_mut()
+                    .rev()
+                    .find(|g| g.cluster as usize == at)
+                else {
+                    continue;
+                };
+                let Some((glyph, advance)) = self.hyphen_glyph(g.font, hyphen, g.size) else {
+                    continue;
+                };
+                (g.glyph, g.advance) = (glyph, advance);
+                let before = line.width;
+                line.width = line.width.max(g.x + advance - line.x);
+                changed = true;
+                if let Some(w) = width {
+                    let room = w - line.inset[0] - line.inset[1];
+                    if before <= room + 1e-3 && line.width > room + 1e-3 {
+                        over = over.max(advance);
+                    }
+                }
+            }
+        }
+        if changed {
+            out.content_width = out.lines.iter().map(|l| l.width).fold(0.0, f32::max);
+        }
+        over
+    }
+
+    /// The glyph of `c` in `font` and its advance at `size`: a hyphen (U+2010) the font lacks is a hyphen-minus.
+    fn hyphen_glyph(&mut self, font: FontId, c: char, size: f32) -> Option<(u32, f32)> {
+        let f = self.fonts.get(font.0 as usize)?;
+        let c = if !f.has_glyph(c) && c == '\u{2010}' { '-' } else { c };
+        let glyph = f.glyph(c)?;
+        let advance = self.shaper.shape_line(f, c.encode_utf8(&mut [0; 4])).width * size;
+        Some((glyph, advance))
+    }
+
+    /// Sets `out`, laid out `width` wide, again as `wrap_style` balances it: the narrowest width that keeps its
+    /// lines as many and none overflowing, found by halving; its content width stays the unbalanced one, which
+    /// is what it's sized by.
+    #[allow(clippy::too_many_arguments)]
+    fn balance(
+        &mut self,
+        text: &str,
+        ids: &[FontId],
+        spans: &[Span],
+        style: &ParagraphStyle,
+        fallback: FontId,
+        runs: &[TextRun],
+        wrap_style: WrapStyle,
+        width: f32,
+        spaced: bool,
+        out: &mut Paragraph,
+    ) {
+        let n = out.lines.len();
+        if !(2..=BALANCED_LINES).contains(&n) {
+            return;
+        }
+        let words = |p: &Paragraph| {
+            p.lines.last().is_some_and(|l| {
+                text.get(l.range.clone())
+                    .is_some_and(|t| t.trim().contains(separates_words))
+            })
+        };
+        // Between a width that keeps the lines as wanted and one that doesn't, halved toward the one that does.
+        let (mut fails, mut works, iterations) = match wrap_style {
+            WrapStyle::Auto => return,
+            WrapStyle::Balance => {
+                let total: f32 = out.lines.iter().map(|l| l.width).sum();
+                ((total / n as f32 - 1.0).max(0.0), width, 8)
+            }
+            WrapStyle::Pretty if words(out) => return,
+            WrapStyle::Pretty => (width, 0.75 * width, 6),
+        };
+        let unbalanced = out.content_width;
+        let mut trial = Paragraph::default();
+        let lay = |engine: &mut TextEngine, w: f32, p: &mut Paragraph| {
+            let at = ParagraphStyle {
+                width: Some(w),
+                ..*style
+            };
+            engine.lay_lines(text, ids, spans, &at, fallback, p);
+            if spaced {
+                engine.space_lines(p, text, runs, None);
+            }
+            p.lines.len() == n && p.content_width <= w + 1e-3 && (wrap_style == WrapStyle::Balance || words(p))
+        };
+        // Narrowed by a quarter, a pretty paragraph's last line still has one word: it's left so.
+        if wrap_style == WrapStyle::Pretty && !lay(self, works, &mut trial) {
+            return;
+        }
+        for _ in 0..iterations {
+            let mid = 0.5 * (fails + works);
+            if lay(self, mid, &mut trial) {
+                works = mid;
+            } else {
+                fails = mid;
+            }
+        }
+        if works < width && lay(self, works, &mut trial) {
+            std::mem::swap(out, &mut trial);
+            out.content_width = out.content_width.max(unbalanced);
+        }
+    }
+}
+
+/// Narrows each tab of `out` (laid out from `text`, left to right) to reach only to its next stop, moving what follows
+/// it on its line; says whether any did. `tabs` are the runs of tabs, each with half the `ch` of its font: a stop
+/// nearer than that is passed over.
+fn set_tabs(out: &mut Paragraph, text: &str, tabs: &[(Range<usize>, f32)]) -> bool {
+    if tabs.is_empty() {
+        return false;
+    }
+    let bytes = text.as_bytes();
+    let Paragraph { glyphs, lines, .. } = out;
+    let mut changed = false;
+    for line in lines.iter_mut() {
+        let (mut shift, mut ink_shift) = (0.0f32, 0.0f32);
+        for g in &mut glyphs[line.glyphs.clone()] {
+            g.x -= shift;
+            let at = g.cluster as usize;
+            if let Some((_, half)) = tabs.iter().find(|(r, _)| r.contains(&at)) {
+                // A tab is as wide as its stops are apart, as it's laid out.
+                let interval = g.advance;
+                let pos = g.x - line.x;
+                let to = if interval > 0.0 {
+                    let mut stop = ((pos / interval).floor() + 1.0) * interval;
+                    if stop - pos < *half {
+                        stop += interval;
+                    }
+                    stop - pos
+                } else {
+                    0.0
+                };
+                shift += g.advance - to;
+                g.advance = to;
+                changed = true;
+            } else if !matches!(bytes.get(at), Some(b' ' | b'\n')) {
+                ink_shift = shift;
+            }
+        }
+        line.width -= ink_shift;
+    }
+    changed
+}

@@ -1,0 +1,21 @@
+/* The pages' fonts: the one Ruin sets formulas in, and Ahem for the text beside them. */
+@font-face {
+  font-family: "STIX Two Math";
+  src: url(../../crates/ruin/fonts/STIXTwoMath.woff2);
+}
+@font-face {
+  font-family: ahem;
+  src: url(../fonts/Ahem.ttf);
+}
+body {
+  margin: 0;
+}
+#test-root {
+  position: absolute;
+  font: 32px/1 ahem;
+}
+/* Chrome loads the file above. Ruin, which has the font built in, finds it by the last name: it reads a sheet's font
+   files from the page's folder, not the sheet's. */
+math {
+  font-family: "STIX Two Math", math;
+}

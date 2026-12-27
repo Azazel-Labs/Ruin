@@ -1,0 +1,12 @@
+# One unit card, three layouts, each chosen by @container from the width of the panel it sits in. The roster
+# folds (a checkbox and :has()), its cards turning compact while the mission board's cards spread into the
+# room it leaves; then the window narrows and widens, each panel's cards changing layout at their own widths.
+wait 1.2
+click #fold
+wait 1.6
+click #fold
+wait 1.4
+resize 640 520 1.4
+wait 0.8
+resize 960 520 1.4
+wait 1.0

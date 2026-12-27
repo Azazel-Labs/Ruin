@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 4: the press</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 17 seconds. The laid-out button goes under the press, and comes out as a list of four things, each drawn above it as it
+     is printed. */
+  body { background: var(--mint); }
+  .wall { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(20,20,20,.07) 0 3px, transparent 3px 160px); }
+  .belt { position: absolute; left: -200px; top: 548px; width: 1700px; height: 40px; border: 4px solid var(--ink); background: repeating-linear-gradient(90deg, #3a3632 0 60px, #57504a 60px 66px);
+    background-size: 66px 100%; animation: belt 17s linear both; }
+  @keyframes belt { 0% { translate: -132px 0 } 9.41%, 100% { translate: 0 0 } }
+  .legs { position: absolute; left: 0; top: 588px; width: 1280px; height: 140px; background: linear-gradient(90deg, transparent 120px, var(--ink) 120px 144px, transparent 144px 630px, var(--ink) 630px 654px, transparent 654px 1130px, var(--ink) 1130px 1154px, transparent 1154px); }
+
+  .ride { position: absolute; left: 298px; top: 446px; width: 150px; height: 104px; animation: ride 17s linear both; }
+  @keyframes ride { 0% { translate: -460px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 9.41%, 100% { translate: 0 0 } }
+  .squash { position: absolute; left: 0; bottom: 0; width: 150px; height: 104px; transform-origin: 50% 100%; animation: squash 17s linear both; }
+  @keyframes squash { 0%, 18.24% { transform: scale(1) } 19.12%, 20.29% { transform: scale(.94, 1.06) translateY(-3px) } 20.76% { transform: scale(1.12, .8) } 21.41%, 100% { transform: scale(1.55, .2) } }
+  .squash .eye::after { animation: up 17s steps(1) both; }
+  @keyframes up { 0% { translate: 4px 0 } 8.82% { translate: 0 0 } 13.53% { translate: 0 -5px } 21.18% { translate: 0 0 } }
+  .squash .leg, .squash .eye { animation: flat 17s steps(1) both; }
+  @keyframes flat { 0% { opacity: 1 } 20.94%, 100% { opacity: 0 } }
+  .flateyes { position: absolute; left: 18px; bottom: 5px; width: 114px; height: 34px; animation: peek .4s var(--boing) 5s both; }
+  @keyframes peek { from { transform: scale(1, 0); } }
+  .flateyes { transform-origin: 50% 100%; }
+  .flateyes .eye { position: absolute; bottom: 0; width: 28px; height: 28px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #fff; animation: blink 2.9s linear 5s 5; }
+  .flateyes .eye::after { content: ""; position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); translate: 0 -5px; }
+  .sweat { position: absolute; left: 134px; top: -4px; width: 16px; height: 22px; animation: sweat .5s ease-in 2.2s 3 both; }
+  @keyframes sweat { 0% { opacity: 0; translate: 0 -8px; } 30% { opacity: 1; } 100% { opacity: 0; translate: 8px 26px; } }
+
+  .frame { position: absolute; left: 150px; top: -20px; width: 446px; height: 116px; border: 4px solid var(--ink); border-radius: 0 0 24px 24px; background: var(--mustard); box-shadow: 8px 8px 0 rgba(20,20,20,.9); z-index: 20; }
+  .press { position: absolute; left: 0; top: 0; z-index: 19; animation: press 17s linear both; }
+  @keyframes press { 0%, 12.94% { translate: 0 0; animation-timing-function: ease-in-out } 19.71% { translate: 0 -18px; animation-timing-function: cubic-bezier(.8, 0, 1, .6) } 21.18% { translate: 0 217px } 21.88% { translate: 0 210px } 22.35%, 25.88% { translate: 0 217px; animation-timing-function: ease-in-out } 30%, 32.94% { translate: 0 -10px; animation-timing-function: ease-in-out } 35.88%, 100% { translate: 0 -236px } }
+  .rod { position: absolute; left: 340px; top: -300px; width: 66px; height: 480px; border: 4px solid var(--ink); box-sizing: border-box; background: repeating-linear-gradient(0deg, #bdb4a3 0 24px, #a59d8e 24px 28px); }
+  .head { position: absolute; left: 218px; top: 176px; width: 310px; height: 140px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 14px; background: #2f2b27;
+    display: flex; align-items: center; justify-content: center; color: var(--mustard); font-size: 58px; font-weight: 900; letter-spacing: -.03em; box-shadow: 8px 8px 0 rgba(20,20,20,.55); }
+  .head::after { content: ""; position: absolute; left: -4px; right: -4px; bottom: -4px; height: 20px; border: 4px solid var(--ink); box-sizing: border-box; background: repeating-linear-gradient(45deg, var(--mustard) 0 16px, var(--ink) 16px 32px); }
+  .shake { position: absolute; inset: 0; animation: shake .4s linear 3.55s; }
+  @keyframes shake { 15% { translate: 0 14px; } 35% { translate: 0 -10px; } 55% { translate: 0 7px; } 75% { translate: 0 -4px; } }
+  .bam { position: absolute; left: 552px; top: 372px; font-size: 68px; font-weight: 900; font-style: normal; color: var(--paper); -webkit-text-stroke: 10px var(--ink); paint-order: stroke; z-index: 30; animation: bam .9s linear 3.55s both; }
+  @keyframes bam { 0% { transform: scale(0) rotate(30deg); opacity: 1; } 14% { transform: scale(1.25) rotate(8deg); } 24%, 80% { transform: scale(1) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(10deg); opacity: 0; } }
+
+  /* The same four things, drawn one over the other. */
+  .made { position: absolute; left: 223px; top: 314px; width: 300px; height: 116px; }
+  .made i { position: absolute; inset: 0; box-sizing: border-box; border-radius: 32px; font-style: normal; animation: lay .5s var(--boing) var(--at) both; }
+  @keyframes lay { from { transform: translate(300px, 60px) scale(0); } }
+  .made .w { text-align: center; font-size: 46px; line-height: 110px; font-weight: 900; color: var(--paper); }
+
+  /* The display list, printed. */
+  .printer { position: absolute; left: 720px; top: 512px; width: 460px; height: 76px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cobalt); box-shadow: 8px 8px 0 rgba(20,20,20,.9); z-index: 20; }
+  .printer::after { content: ""; position: absolute; left: 24px; right: 24px; top: 14px; height: 12px; border-radius: 6px; background: var(--ink); }
+  .printer b { position: absolute; left: 26px; top: 36px; color: #fff; font-size: 22px; font-weight: 800; }
+  .slip { position: absolute; left: 758px; top: 102px; width: 384px; height: 432px; overflow: hidden; z-index: 21; }
+  .roll { position: absolute; left: 0; top: 0; width: 384px; height: 432px; box-sizing: border-box; padding: 22px 26px; background: var(--paper); border: 4px solid var(--ink); border-bottom: 0;
+    animation: roll 17s steps(1) both; }
+  /* A line for each thing it is made of. */
+  @keyframes roll { 0% { translate: 0 432px } 32.94% { translate: 0 366px } 39.41% { translate: 0 286px } 50% { translate: 0 207px } 60.59% { translate: 0 128px } 71.18%, 100% { translate: 0 49px } }
+  .roll h2 { margin: 0 0 6px; font-size: 21px; letter-spacing: .08em; font-weight: 800; color: var(--soft); }
+  .cmd { display: flex; align-items: center; gap: 18px; height: 79px; border-top: 3px dashed #cfc5b2; font-size: 26px; font-weight: 800; }
+  .cmd small { display: block; font-size: 18px; font-weight: 600; color: var(--soft); }
+  .pic { width: 92px; height: 44px; box-sizing: border-box; border-radius: 12px; }
+</style>
+</head>
+<body>
+  <div class="stage"><div class="wall"></div><div class="shake">
+    <div class="legs"></div>
+    <div class="belt"></div>
+    <div class="ride"><div class="squash"><div class="b play" style="--blink: -.4s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div>
+      <svg class="sweat" viewBox="0 0 16 22"><path d="M8 1 C12 8 15 11 15 15 C15 19 12 21 8 21 C4 21 1 19 1 15 C1 11 4 8 8 1 Z" fill="#8fd0ff" stroke="#141414" stroke-width="2"/></svg>
+      <div class="flateyes"><i class="eye" style="left: 28px"></i><i class="eye" style="left: 60px"></i></div></div>
+    <div class="made"><i style="left: 10px; top: 10px; right: -10px; bottom: -10px; background: #141414; --at: 6.85s"></i><i style="background: #ff4f2b; --at: 8.65s"></i><i style="border: 6px solid #141414; --at: 10.45s"></i><i class="w" style="--at: 12.25s">Play</i></div>
+    <div class="press"><div class="rod"></div><div class="head">PAINT</div></div>
+    <div class="frame"></div>
+    <div class="bam">SPLAT!</div>
+    <div class="slip"><div class="roll"><h2>DISPLAY LIST</h2>
+      <div class="cmd"><i class="pic" style="background: #141414"></i><div>shadow<small>5 right, 5 down</small></div></div>
+      <div class="cmd"><i class="pic" style="background: #ff4f2b"></i><div>rectangle<small>corners of 16</small></div></div>
+      <div class="cmd"><i class="pic" style="border: 4px solid #141414"></i><div>border<small>3 wide</small></div></div>
+      <div class="cmd"><i class="pic" style="font-style: normal; font-weight: 900; font-size: 34px; text-align: center; line-height: 44px">Play</i><div>4 glyphs<small>shaped and placed</small></div></div>
+    </div></div>
+    <div class="printer"><b>4 commands</b></div>
+    </div>
+    <div class="note" style="left: auto; right: 44px; --at: .49s; transform-origin: 100% 0; rotate: 2deg"><b><i>4</i> Paint</b><p>Ruin draws from the list, not the tree</p></div>
+    <div class="say" style="--at: .7s; --for: 2.3s"><span>Up close, a button is not one thing.</span></div>
+    <div class="say" style="--at: 4.2s; --for: 1.9s"><span>It is four simple shapes.</span></div>
+    <div class="say" style="--at: 6.7s; --for: 1.4s"><span>A shadow.</span></div>
+    <div class="say" style="--at: 8.5s; --for: 1.4s"><span>A rectangle.</span></div>
+    <div class="say" style="--at: 10.3s; --for: 1.4s"><span>A border.</span></div>
+    <div class="say" style="--at: 12.1s; --for: 1.4s"><span>And a word.</span></div>
+    <div class="say" style="--at: 13.9s; --for: 2.6s"><span>That list is all Ruin draws from.</span></div>
+    <div class="wipe open" style="background: #1fc58e"></div>
+    <div class="wipe shut" style="background: #cfe0ff; --at: 16.65s"></div>
+  </div>
+</body>
+</html>

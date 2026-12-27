@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="610" viewBox="0 0 1200 610" role="img" aria-labelledby="title desc" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">Game/render + dedicated UI</title>
+  <desc id="desc">A main thread owns simulation and rendering. Input and game data travel to a dedicated UI thread owning the Document. Semantic UI actions return to the game, and ordered frame deltas return to the renderer.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#1c1731"/>
+      <stop offset="1" stop-color="#10141c"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="context-stroke"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="610" rx="20" fill="url(#background)"/>
+  <text x="40" y="51" font-size="30" font-weight="650" fill="#f3f0ff" text-anchor="start">Game/render + dedicated UI</text>
+  <text x="40" y="86" font-size="18" font-weight="400" fill="#b5bdce" text-anchor="start">Move document work off the game thread while keeping render submission on it.</text>
+  <rect x="40" y="122" width="1120" height="155" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 144 V 255" stroke="#82bcff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="158" font-size="19" font-weight="650" fill="#82bcff" text-anchor="start">GAME / MAIN THREAD</text>
+  <text x="77" y="186" font-size="16" font-weight="400" fill="#b5bdce" text-anchor="start">Also submits rendering</text>
+  <rect x="365" y="147" width="300" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="383" y="176" font-size="21" font-weight="600" fill="#82bcff" text-anchor="start">Game + input</text>
+  <text x="383" y="204" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Simulation and game state</text>
+  <text x="383" y="227" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Consume UI actions</text>
+  <rect x="755" y="147" width="368" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="773" y="176" font-size="21" font-weight="600" fill="#63dfaa" text-anchor="start">Mirror + renderer</text>
+  <text x="773" y="204" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Apply deltas and submit</text>
+  <text x="773" y="227" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">GPU executes separately</text>
+  <rect x="40" y="403" width="1120" height="120" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 425 V 501" stroke="#b39aff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="439" font-size="19" font-weight="650" fill="#b39aff" text-anchor="start">UI / PAGE THREAD</text>
+  <text x="77" y="467" font-size="16" font-weight="400" fill="#b5bdce" text-anchor="start">Owns the document</text>
+  <rect x="365" y="410" width="758" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="383" y="439" font-size="21" font-weight="600" fill="#b39aff" text-anchor="start">Document + UI front end</text>
+  <text x="383" y="467" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Consume input / game data → style → layout → paint</text>
+  <text x="383" y="490" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Produce UI actions and record frame deltas</text>
+  <path d="M 400 253 V 405" fill="none" stroke="#82bcff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="387" y="322" font-size="17" font-weight="400" fill="#82bcff" text-anchor="end">Input / data</text>
+  <path d="M 620 410 V 258" fill="none" stroke="#63dfaa" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="635" y="350" font-size="17" font-weight="400" fill="#63dfaa" text-anchor="start">UI actions</text>
+  <path d="M 1000 410 V 258" fill="none" stroke="#b39aff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="980" y="322" font-size="17" font-weight="400" fill="#b39aff" text-anchor="end">Ordered deltas</text>
+  <text x="40" y="560" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Game and UI communicate through host-owned messages; they do not mutate one shared document.</text>
+  <text x="40" y="585" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">The host chooses when to consume updates and whether to wait for a particular UI frame.</text>
+</svg>

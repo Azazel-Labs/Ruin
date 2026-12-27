@@ -1,0 +1,14 @@
+<!doctype html><html><head><style>
+body {margin:0; font-family:Ahem; font-size:20px; line-height:30px; width:320px}
+ol,ul {margin:8px 0; padding-left:50px} li {padding:0}
+#inside {list-style-position:inside} #nested {margin:0}
+#custom::marker {content:"(" counter(list-item) ") ";color:red}
+#big::marker {font-size:30px} #padding{padding-left:10px}
+#rtl {direction:rtl; padding-right:50px;padding-left:0}
+</style></head><body>
+<ol id="normal" start="7"><li id="a">AA</li><li id="b">BB BB BB BB BB BB BB BB BB</li><li id="empty"></li><li id="padding">CC</li><li id="block"><div id="block-child">DD</div></li></ol>
+<ol id="inside"><li id="in-a">AA</li><li id="in-b">BB BB BB BB BB BB BB BB</li><li id="custom">CC</li><li id="big">DD</li></ol>
+<ol id="reverse" reversed start="5"><li id="rev-a">AA</li><li id="rev-b" value="9">BB</li><li id="rev-c">CC</li></ol>
+<ol id="outer"><li id="out-a">AA<ol id="nested" type="A" start="3"><li id="nest-a">BB</li><li id="nest-b">CC</li></ol></li><li id="out-b">DD</li></ol>
+<ol id="rtl"><li id="rtl-a">AA</li><li id="rtl-b">BB BB BB BB BB BB BB BB</li></ol>
+</body></html>

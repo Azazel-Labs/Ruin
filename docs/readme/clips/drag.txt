@@ -1,0 +1,17 @@
+# Drag and drop: a card to Done, an urgent card that Done won't take, then to Doing; then reorder.
+wait 0.5
+move #docs 0.6
+wait 0.25
+drag #design 1.0
+wait 0.5
+move #crash 0.5
+wait 0.2
+drag #done 0.9
+wait 0.4
+move #crash 0.4
+drag #doing 0.8
+wait 0.4
+move #tests 0.4
+drag 400 114 0.6
+wait 0.6
+leave

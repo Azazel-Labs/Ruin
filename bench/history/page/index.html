@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruin performance history</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --accent: #257de0;
+    --s-blue: #257de0; --s-orange: #f47230; --s-aqua: #00b894; --s-yellow: #f2a600; --s-magenta: #ee7fac; --s-violet: #9a7be6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --accent: #338ced;
+      --s-blue: #338ced; --s-orange: #e76624; --s-aqua: #00a888; --s-yellow: #d28e05; --s-magenta: #e24d8b; --s-violet: #7f5fd6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 36px 0 8px; }
+  h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  p { margin: 6px 0; max-width: 80ch; }
+  a { color: var(--accent); }
+  .sub { color: var(--ink-2); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 18px 0 10px; }
+  .controls label { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+  select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
+  button[aria-pressed="true"] { border-color: var(--accent); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; color: var(--ink); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border-radius: 10px; padding: 12px 12px 6px; position: relative; }
+  .card svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .card .note { color: var(--ink-2); font-size: 12px; }
+  svg text { fill: var(--ink-2); font-size: 11px; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--axis);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.15); z-index: 10; display: none; }
+  .tip table { border-collapse: collapse; }
+  .tip td { padding: 1px 6px 1px 0; }
+  .tip td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 3px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { color: var(--ink-2); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 8px 0 14px; }
+  .meta dt { color: var(--ink-2); }
+  .meta dd { margin: 0; }
+  .scenes { display: grid; grid-template-columns: minmax(0, 820px) 250px; gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .scenes { grid-template-columns: 1fr; } }
+  .scenes video { width: 100%; height: auto; display: block; background: #fff; border-radius: 8px; }
+  .chapters { background: var(--surface); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .chapters h3 { margin: 6px 0 4px; color: var(--ink-2); font-weight: 600; font-size: 12px; }
+  .chapters h3:first-child { margin-top: 0; }
+  .chapters button { display: flex; width: 100%; justify-content: space-between; border: 0; border-radius: 4px; padding: 2px 6px;
+    background: none; text-align: left; cursor: pointer; }
+  .chapters button:hover { background: var(--plane); }
+  .chapters button[aria-current="true"] { background: var(--plane); color: var(--accent); font-weight: 600; }
+  .chapters button span { color: var(--ink-2); font-variant-numeric: tabular-nums; font-weight: 400; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .watch { font-size: 12px; padding: 1px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .watch svg { width: 8px; height: 9px; fill: currentColor; }
+  .status { color: var(--ink-2); margin: 20px 0; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 14px; }
+  @media (max-width: 600px) { .stage-grid { grid-template-columns: 1fr; } }
+  .stage-grid svg text.in { font-size: 10px; }
+  code { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ruin performance history</h1>
+  <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui, RmlUi and ThorVG measured in
+    the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Ruin/tree/main/bench">The bench</a> ·
+    <a id="data-link" href="#">The data</a></p>
+
+  <section id="scenes-section" hidden>
+    <h2>What the scenes draw</h2>
+    <p class="sub" id="video-note"></p>
+    <div class="scenes">
+      <video id="video" controls muted playsinline preload="metadata"></video>
+      <nav class="chapters" id="chapters" aria-label="Scenes in the video"></nav>
+    </div>
+  </section>
+
+  <div class="controls" role="group" aria-label="What to chart">
+    <label>Hardware <select id="setup" title="One history per machine: the runner's CPU model and the graphics device it drew through"></select></label>
+    <label>Suite <select id="suite"></select></label>
+    <label>Measure <select id="measure"></select></label>
+    <button id="commits-toggle" aria-pressed="false" hidden
+      title="Commits between releases, measured on one machine against the release before them">Show commits</button>
+    <button id="table-toggle" aria-pressed="false">Show as tables</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="sub" id="measure-note"></p>
+  <div id="status" class="status">Loading the history…</div>
+  <div class="grid" id="charts"></div>
+
+  <h2 id="detail-title">Version</h2>
+  <div class="controls"><label>Version <select id="version"></select></label></div>
+  <dl class="meta" id="detail-meta"></dl>
+  <div class="scroll" id="detail-table"></div>
+
+  <h2 id="stages-title">Where a frame's time goes</h2>
+  <p id="stages-note"></p>
+  <div class="legend" id="stages-legend"></div>
+  <p class="sub" id="stages-status"></p>
+  <div class="stage-grid" id="stages"></div>
+
+  <h2>What's comparable</h2>
+  <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Ruin's time by another library's, both measured
+    in the same job on the same machine, so most of a runner's speed cancels out. Below 1 means Ruin is faster.</p>
+  <p><b>Raw times move with the runner.</b> GitHub's hosted runners are shared virtual machines whose CPU model changes from
+    run to run (each version's CPU is listed above). A change in raw time between two versions can be the machine. The other
+    libraries' times, which don't change between Ruin releases, show how much the machine moved.</p>
+  <p><b>Allocations are exact</b> and don't depend on the machine: they're counted, not timed. Memory held is also counted,
+    though it depends on the allocator's platform.</p>
+  <p><b>A harness change resets the comparison.</b> Older releases are measured by laying today's harness over their source,
+    so scenes are the same everywhere. When the harness itself changes, a dashed line marks the first version measured by
+    the new one; numbers either side of it may differ because the test changed, not Ruin. A change in the versions of
+    the other libraries (listed with each version) is marked the same way.</p>
+  <p><b>Commits between releases are measured on one machine.</b> With <b>Show commits</b>, the charts zoom to the
+    releases that have commits measured between them. Each commit was built and run in the same job as the release
+    before it, in interleaved rounds, so the machine cancels out: its point is that release's value here, times the
+    commit's change against it on the shared machine (the middle of the rounds' ratios; the tooltip gives their range).
+    Commits that didn't build or run are listed with their batch, not charted.</p>
+  <p><b>One history per hardware setup.</b> A setup is a runner's CPU model and the graphics device it drew through:
+    lavapipe or WARP, software rasterizers that do a GPU's work on the CPU (so they're named with the CPU they ran on),
+    or a real GPU on a machine that has one. <b>Hardware</b> picks one setup, and the charts show only versions measured
+    on it; the count beside each says how many. GitHub picks a runner's CPU for each run, so a release lands on whichever
+    setup it got; measuring it again on another setup adds a point there and keeps the others. <b>Every machine</b>
+    shows each release as first measured, whatever it ran on, so its steps can be the machine. Commits between releases
+    show on the setup of the CPU they were measured on (or on every machine), against the release they were measured
+    with, when that setup has it.</p>
+  <p><b>Runners aren't comparable with each other.</b> Linux and Windows runners differ in CPU, OS and graphics driver;
+    compare versions on one setup. The completed-frame suite draws through a software adapter (lavapipe on Linux, WARP on
+    Windows), whose speed is part of the result. A hardware adapter's frames (a machine with a GPU) are a suite of their
+    own, so a GPU's numbers and a software rasterizer's are never on one chart.</p>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+
+const params = new URLSearchParams(location.search);
+const DATA = (params.get("data") || "https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/").replace(/\/?$/, "/");
+document.getElementById("data-link").href = DATA.includes("raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data")
+  ? "https://github.com/Azazel-Labs/Ruin/tree/bench-data" : DATA;
+
+// Each library keeps its color whatever is shown, in the palette's fixed order.
+const LIBRARIES = {
+  "ruin": { name: "Ruin", color: "--s-blue" },
+  "dear-imgui": { name: "Dear ImGui", color: "--s-orange" },
+  "egui": { name: "egui", color: "--s-aqua" },
+  "ruin-im": { name: "Ruin im", color: "--s-yellow" },
+  "ruin-cpu": { name: "Ruin (CPU)", color: "--s-blue" },
+  "imgui-wgpu": { name: "Dear ImGui (wgpu)", color: "--s-orange" },
+  "egui-wgpu": { name: "egui (wgpu)", color: "--s-aqua" },
+  "ruin-gpu": { name: "Ruin (GPU)", color: "--s-yellow" },
+  "ruin-gpu-each": { name: "Ruin (GPU, a draw per picture)", color: "--s-magenta" },
+  "rmlui-gl3": { name: "RmlUi (GL3)", color: "--s-magenta" },
+  "thorvg-sw": { name: "ThorVG (CPU)", color: "--s-violet" },
+};
+const SUITES = {
+  prepare: {
+    name: "Preparation (CPU work per frame)", key: "library", ruin: ["ruin", "ruin-im"], others: ["dear-imgui", "egui"],
+    rows: r => r.prepare?.results, missing: r => r.prepare?.unavailable, video: "prepare",
+    measures: [
+      ["ratio:dear-imgui", "Time ÷ Dear ImGui's"], ["ratio:egui", "Time ÷ egui's"],
+      ["median_us", "Median frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
+      ["bytes", "Bytes allocated per frame"], ["held", "Memory held (bytes)"],
+    ],
+  },
+};
+for (const scale of ["1x", "2x"]) {
+  SUITES["software-" + scale] = {
+    name: `Completed frames, software adapter, ${scale}`, key: "backend", ruin: ["ruin-cpu", "ruin-gpu", "ruin-gpu-each"],
+    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"], rows: r => r.software?.[scale]?.results,
+    missing: r => r.software?.[scale]?.unavailable, video: "software",
+    measures: [
+      ["ratio:imgui-wgpu", "Time ÷ Dear ImGui's"], ["ratio:egui-wgpu", "Time ÷ egui's"], ["ratio:rmlui-gl3", "Time ÷ RmlUi's"],
+      ["ratio:thorvg-sw", "Time ÷ ThorVG's"],
+      ["complete_us", "Median completed frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
+    ],
+  };
+}
+for (const scale of ["1x", "2x"]) {
+  SUITES["rendered-" + scale] = {
+    ...SUITES["software-" + scale], name: `Completed frames, hardware adapter (GPU), ${scale}`,
+    rows: r => r.rendered?.[scale]?.results, missing: r => r.rendered?.[scale]?.unavailable, setupOnly: true,
+  };
+}
+const NOTES = {
+  ratio: "Ruin's median time divided by the other library's, from the same run: below 1 is faster. Log scale; the line at 1 is parity.",
+  median_us: "Median time to prepare a frame. Raw times move with the runner's CPU; the other libraries' lines show how much.",
+  complete_us: "Median time until a frame is complete on the adapter. Raw times move with the runner.",
+  p99_us: "The slowest 1% of frames. Noisier than the median.",
+  allocations: "Heap allocations per frame. Counted, so exact and comparable across runners.",
+  bytes: "Bytes allocated per frame. Counted, so exact.",
+  held: "Bytes still held after the scene ran. Counted, so exact for the platform.",
+};
+
+const state = { index: null, records: {}, video: null, segment: null, platform: null, hardware: "*", suite: "prepare", measure: "ratio:dear-imgui", tables: false, version: null, commits: false, batches: {}, point: null };
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function json(path) {
+  const response = await fetch(DATA + path, { cache: "no-cache" });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+// A version's record on a hardware setup: `*` is every machine, each release as first measured.
+function entryFor(v, platform = state.platform, hardware = state.hardware) {
+  if (!v) return null;
+  if (hardware === "*") return v.platforms[platform] || null;
+  return (v.records || []).find(r => r.platform === platform && r.hardware === hardware) || null;
+}
+
+async function load(entry) {
+  if (!entry) return null;
+  if (!(entry.file in state.records)) state.records[entry.file] = await json(entry.file).catch(() => null);
+  return state.records[entry.file];
+}
+
+async function record(version, platform = state.platform, hardware = state.hardware) {
+  return load(entryFor(state.index.versions.find(v => v.version === version), platform, hardware));
+}
+
+const setupOf = () => (state.index.setups || []).find(s => s.platform === state.platform && s.hardware === state.hardware);
+const deviceShort = label => String(label || "").replace(/ \(on .*\)$/, "");
+
+// The graphics device a record drew through, for labels: its name without driver details.
+function deviceName(rec) {
+  if (rec?.hardware?.gpu) return deviceShort(rec.hardware.gpu.label);
+  const adapter = rec?.software?.["1x"]?.environment?.adapter || "";
+  const name = adapter.split(" / ")[0].replace(/\s*\(.*?\)/g, "").trim();
+  return name === "Microsoft Basic Render Driver" ? "WARP" : name || null;
+}
+
+// What a GPU bar measured, by the device type that did the work: a software rasterizer's is CPU time.
+function gpuWhat(kind, device) {
+  return {
+    "cpu-rasterizer": `GPU work on the CPU (${device || "software rasterizer"})`,
+    "discrete-gpu": `GPU (${device || "discrete"})`, "integrated-gpu": `GPU (${device || "integrated"})`,
+    "virtual-gpu": `GPU (${device || "virtual"})`,
+  }[kind] || (device ? `GPU (${device})` : "GPU");
+}
+
+function fmt(value, measure) {
+  if (value == null || Number.isNaN(value)) return "–";
+  if (measure.startsWith("ratio")) return (value < 0.1 ? value.toPrecision(2) : value.toFixed(2)) + "×";
+  if (measure === "held" || measure === "bytes") {
+    const units = ["B", "KB", "MB", "GB"];
+    let v = value, u = 0;
+    while (Math.abs(v) >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+    return (u ? v.toFixed(v < 10 ? 2 : 1) : v.toFixed(0)) + " " + units[u];
+  }
+  if (measure === "allocations") return value < 10 ? value.toFixed(2) : value.toFixed(0);
+  return value < 10 ? value.toFixed(2) : value < 1000 ? value.toFixed(1) : value.toFixed(0);
+}
+
+function tickLabel(t, measure) {
+  if (measure.startsWith("ratio")) return String(t) + "×";
+  if (measure === "held" || measure === "bytes") return fmt(t, measure);
+  return t >= 10000 ? +(t / 1000).toPrecision(3) + "k" : String(+t.toPrecision(6));
+}
+
+// The series a measure shows: Ruin's libraries for a ratio, every library for the rest.
+function seriesFor(suite, measure) {
+  return measure.startsWith("ratio") ? suite.ruin : [...suite.ruin, ...suite.others];
+}
+
+function value(rec, suite, scene, library, measure) {
+  const rows = suite.rows(rec) || [];
+  const find = lib => rows.find(r => r.scene === scene && r[suite.key] === lib);
+  if (measure.startsWith("ratio:")) {
+    const a = find(library), b = find(measure.slice(6));
+    const field = suite.key === "library" ? "median_us" : "complete_us";
+    return a && b && a[field] > 0 && b[field] > 0 ? a[field] / b[field] : null;
+  }
+  return find(library)?.[measure] ?? null;
+}
+
+function legend(series, commits) {
+  $("legend").innerHTML = series.map(lib =>
+    `<span><i class="swatch" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}</span>`).join("")
+    + (state.measure.startsWith("ratio") ? `<span><i class="swatch" style="background:var(--ink-2)"></i>Parity (1×)</span>` : "")
+    + `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-dasharray="3 2"/></svg>Harness or compared libraries changed</span>`
+    + (commits ? `<span><svg width="12" height="12" aria-hidden="true"><path d="M6,1.5L10.5,6L6,10.5L1.5,6Z" fill="var(--ink-2)"/></svg>A commit between releases, measured on one machine with the release before it</span>` : "");
+  $("measure-note").textContent = NOTES[state.measure.split(":")[0]] || "";
+}
+
+function niceTicks(lo, hi, count, log) {
+  if (log && hi / lo > 4) {
+    const ticks = [];
+    for (let k = Math.floor(Math.log10(lo)); k <= Math.ceil(Math.log10(hi)); k++) {
+      for (const m of hi / lo > 300 ? [1] : [1, 2, 5]) ticks.push(+(m * 10 ** k).toPrecision(3));
+    }
+    return ticks.filter(t => t >= lo * 0.999 && t <= hi * 1.001);
+  }
+  const span = hi - lo || 1, step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const ticks = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-6; t += step) ticks.push(+t.toPrecision(12));
+  return ticks;
+}
+
+// Commits measured between releases (bench/history/commits.py), on this runner: each the newest batch's
+// measurement of it, with the release it was measured against. Releases themselves stay their own records.
+async function commitPoints() {
+  const versions = state.index.versions, releases = new Set(versions.map(v => v.commit));
+  const setup = setupOf(), out = new Map();
+  const batches = (state.index.batches || []).filter(b => b.platform === state.platform
+    && (state.hardware === "*" || (setup && b.hardware?.cpu_key === setup.cpu_key)));
+  for (const entry of batches) {
+    const anchor = versions.find(v => v.commit === entry.anchor && entryFor(v));
+    if (!anchor) continue;
+    if (!(entry.file in state.batches)) state.batches[entry.file] = await json(entry.file).catch(() => null);
+    const batch = state.batches[entry.file];
+    if (!batch) continue;
+    const base = batch.refs.find(r => r.commit === batch.anchor);
+    for (const ref of batch.refs) {
+      if (ref.status !== "measured" || !ref.commit || releases.has(ref.commit) || !ref.date) continue;
+      out.set(ref.commit, { ref, batch, base, anchor: anchor.version, time: Date.parse(ref.date) });
+    }
+  }
+  return [...out.values()];
+}
+
+// A commit's value on a chart: the release it was measured against, as charted, times the commit's change
+// against it on their shared machine. Allocations are counted, so they're the commit's own.
+function commitValue(point, anchorRecord, suite, scene, library, measure) {
+  if (measure === "allocations" || measure === "bytes") {
+    return point.ref.prepare?.results?.find(r => r.scene === scene && r.library === library)?.[measure] ?? null;
+  }
+  if (measure !== "median_us" && !measure.startsWith("ratio:")) return null;
+  const change = point.ref.relative?.[scene]?.[library], base = anchorRecord && value(anchorRecord, suite, scene, library, measure);
+  return change && base != null ? base * change.ratio : null;
+}
+
+const percent = r => `${r >= 1 ? "+" : "−"}${Math.abs((r - 1) * 100).toFixed(1)}%`;
+const short = sha => String(sha || "").slice(0, 9);
+
+async function render() {
+  const index = state.index, suite = SUITES[state.suite], measure = state.measure;
+  const charts = $("charts");
+  if (suite.setupOnly && state.hardware === "*") {
+    legend([], false);
+    charts.innerHTML = "";
+    $("commits-toggle").hidden = true;
+    $("status").textContent = "A hardware adapter's frames are charted one setup at a time, so a GPU's numbers and a "
+      + "software rasterizer's are never mixed: pick one under Hardware.";
+    return;
+  }
+  const versions = index.versions.filter(v => entryFor(v));
+  const records = await Promise.all(versions.map(v => record(v.version)));
+  let items = versions.map((v, i) => ({ kind: "version", v, rec: records[i], time: Date.parse(v.date) }));
+  // Commits zoom the charts to the releases they sit between, every point one step apart in the order they landed.
+  const toggle = $("commits-toggle");
+  const points = suite === SUITES.prepare ? await commitPoints() : [];
+  toggle.hidden = !points.length;
+  const commits = state.commits && points.length;
+  if (commits) {
+    const first = Math.min(...points.map(p => versions.findIndex(v => v.version === p.anchor)));
+    const lastTime = Math.max(...points.map(p => p.time));
+    let last = items.findIndex(it => it.time > lastTime);
+    if (last < 0) last = items.length - 1;
+    const anchors = await Promise.all(points.map(p => record(p.anchor)));
+    items = [...items.slice(first, last + 1),
+      ...points.map((p, k) => ({ kind: "commit", point: p, anchorRec: anchors[k], time: p.time }))]
+      .sort((a, b) => a.time - b.time);
+  }
+  const scenes = [];
+  for (const rec of records) for (const row of (rec && suite.rows(rec)) || []) if (!scenes.includes(row.scene)) scenes.push(row.scene);
+  const present = new Set(records.flatMap(rec => ((rec && suite.rows(rec)) || []).map(r => r[suite.key])));
+  const series = seriesFor(suite, measure).filter(lib => present.has(lib));
+  legend(series, commits);
+  charts.innerHTML = "";
+  if (!scenes.length) { $("status").textContent = "No results for this hardware setup and suite yet."; return; }
+  $("status").textContent = "";
+  const log = measure.startsWith("ratio");
+  // The scenes of pictures compare Ruin's own ways of drawing them: a ratio to another library has nothing to show there.
+  const other = measure.startsWith("ratio:") && measure.slice(6);
+  const compared = scene => !other || records.some(rec => rec
+    && [...suite.rows(rec) || [], ...suite.missing(rec) || []].some(r => r.scene === scene && r[suite.key] === other));
+  for (const scene of scenes.filter(compared)) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const values = series.map(lib => items.map(it => it.kind === "version"
+      ? (it.rec ? value(it.rec, suite, scene, lib, measure) : null)
+      : commitValue(it.point, it.anchorRec, suite, scene, lib, measure)));
+    const segment = segmentFor(suite.video, scene);
+    card.innerHTML = `<div class="card-head"><h3>${esc(segment?.title || scene)}</h3>${segment
+      ? `<button class="watch" title="Play what this scene draws, in the video above" aria-label="Watch what ${esc(segment.title)} draws">`
+        + `<svg viewBox="0 0 8 9" aria-hidden="true"><path d="M0 0L8 4.5L0 9Z"/></svg>Watch</button>` : ""}</div>`;
+    card.querySelector(".watch")?.addEventListener("click", () => watch(segment, true));
+    if (state.tables) card.appendChild(sceneTable(items, series, values, measure));
+    else card.appendChild(chart(items, series, values, measure, log, scene));
+    charts.appendChild(card);
+  }
+}
+
+function itemName(it) {
+  return it.kind === "version" ? esc(it.v.version) : `<code>${esc(short(it.point.ref.commit))}</code>`;
+}
+
+function sceneTable(items, series, values, measure) {
+  const wrap = document.createElement("div");
+  wrap.className = "scroll";
+  wrap.innerHTML = `<table class="data"><thead><tr><th>Version or commit</th>${series.map(l => `<th>${esc(LIBRARIES[l].name)}</th>`).join("")}</tr></thead><tbody>`
+    + items.map((it, i) => `<tr><td${it.kind === "commit" ? ` title="${esc(it.point.ref.subject)}"` : ""}>${itemName(it)}</td>`
+      + `${series.map((_, s) => `<td>${fmt(values[s][i], measure)}</td>`).join("")}</tr>`).reverse().join("")
+    + "</tbody></table>";
+  return wrap;
+}
+
+function chart(items, series, values, measure, log, scene) {
+  const W = 400, H = 210, m = { l: 46, r: 10, t: 8, b: 34 };
+  const all = values.flat().filter(v => v != null && v > (log ? 0 : -Infinity));
+  let lo = log ? Math.min(1, ...all) : 0, hi = Math.max(log ? 1 : 0, ...all);
+  if (!all.length) { lo = log ? 0.5 : 0; hi = log ? 2 : 1; }
+  if (log) { lo /= 1.15; hi *= 1.15; } else hi = hi * 1.08 || 1;
+  const ticks = niceTicks(lo, hi, 4, log);
+  if (!log) hi = Math.max(hi, ticks[ticks.length - 1]);
+  const y = v => log ? m.t + (H - m.t - m.b) * (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)))
+    : m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  const n = items.length;
+  const x = i => n === 1 ? (m.l + W - m.r) / 2 : m.l + (W - m.l - m.r) * i / (n - 1);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  let body = "";
+  for (const t of ticks) {
+    body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/>`
+      + `<text x="${m.l - 6}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t, measure)}</text>`;
+  }
+  if (log) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink-2)" stroke-width="1"/>`;
+  else body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
+  // Version labels: as many as fit, always the first and last. Commits go unlabeled between them.
+  const releases = items.map((it, i) => it.kind === "version" ? i : -1).filter(i => i >= 0);
+  const every = Math.max(1, Math.ceil(releases.length / 7));
+  // The other libraries' versions changing resets the comparison as much as the harness changing.
+  const libs = r => JSON.stringify(Object.entries(r?.libraries || {}).filter(([k]) => !k.startsWith("glyphux")).sort());
+  releases.forEach((i, k) => {
+    const end = releases.length - 1;
+    if ((k % every === 0 && end - k >= every) || k === end) {
+      body += `<text x="${x(i)}" y="${H - m.b + 16}" text-anchor="middle">${esc(items[i].v.version)}</text>`;
+    }
+    if (k === 0) return;
+    const before = items[releases[k - 1]], here = items[i];
+    const prev = entryFor(before.v)?.harness, harness = entryFor(here.v)?.harness;
+    const moved = here.rec && before.rec && libs(here.rec) !== libs(before.rec);
+    if ((prev && harness && prev !== harness) || moved) {
+      const xm = (x(i) + x(releases[k - 1])) / 2;
+      body += `<line x1="${xm}" x2="${xm}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="3 3"/>`;
+    }
+  });
+  const shown = (v) => v != null && !(log && v <= 0);
+  series.forEach((lib, s) => {
+    const color = `var(${LIBRARIES[lib].color})`;
+    let d = "", open = false;
+    for (const i of releases) {
+      const v = values[s][i];
+      if (!shown(v)) { open = false; continue; }
+      d += `${open ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      open = true;
+    }
+    body += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    releases.forEach((i, k) => {
+      const v = values[s][i];
+      if (!shown(v)) return;
+      const lone = !shown(values[s][releases[k - 1]]) && !shown(values[s][releases[k + 1]]);
+      if (lone || releases.length <= 12) body += `<circle cx="${x(i)}" cy="${y(v)}" r="${lone ? 4 : 3}" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
+    });
+    items.forEach((it, i) => {
+      const v = values[s][i];
+      if (it.kind !== "commit" || !shown(v)) return;
+      const cx = x(i), cy = y(v), r = 4.5;
+      body += `<path d="M${cx},${cy - r}L${cx + r},${cy}L${cx},${cy + r}L${cx - r},${cy}Z" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
+    });
+  });
+  body += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>`;
+  body += `<rect x="${m.l - 8}" y="0" width="${W - m.l - m.r + 16}" height="${H}" fill="transparent" style="cursor:pointer"/>`;
+  svg.innerHTML = body;
+  const cross = svg.querySelector(".cross"), hit = svg.querySelector("rect"), tip = $("tip");
+  const nearest = event => {
+    const box = svg.getBoundingClientRect(), px = (event.clientX - box.left) * W / box.width;
+    return n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((px - m.l) / ((W - m.l - m.r) / (n - 1)))));
+  };
+  const key = lib => `<i class="key" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}`;
+  hit.addEventListener("pointermove", event => {
+    const i = nearest(event), it = items[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    if (it.kind === "version") {
+      tip.innerHTML = `<b>${esc(it.v.version)}</b> <span class="sub">${esc((it.v.date || "").slice(0, 10))}</span>`
+        + `<table>${series.map((lib, s) => `<tr><td>${key(lib)}</td><td class="n">${fmt(values[s][i], measure)}</td></tr>`).join("")}</table>`
+        + `<div class="sub">${esc(it.rec?.machine?.cpu || "")}${deviceName(it.rec) ? " · " + esc(deviceName(it.rec)) : ""}</div><div class="sub">Click for this version's details</div>`;
+    } else {
+      const p = it.point, subject = p.ref.subject || "";
+      tip.innerHTML = `<b><code>${esc(short(p.ref.commit))}</code></b> <span class="sub">${esc((p.ref.date || "").slice(0, 10))}</span>`
+        + `<div style="max-width:42ch">${esc(subject.length > 120 ? subject.slice(0, 117) + "…" : subject)}</div>`
+        + `<table>${series.map((lib, s) => {
+          const c = p.ref.relative?.[scene]?.[lib];
+          return `<tr><td>${key(lib)}</td><td class="n">${fmt(values[s][i], measure)}</td>`
+            + `<td class="n">${c ? `${percent(c.ratio)} <span class="sub">(${percent(c.lo)} to ${percent(c.hi)})</span>` : ""}</td></tr>`;
+        }).join("")}</table>`
+        + `<div class="sub">Change against ${esc(p.anchor)} on one ${esc(p.batch.machine?.cpu || "machine")}</div>`
+        + `<div class="sub">Click for this commit's details</div>`;
+    }
+    tip.style.display = "block";
+    const tx = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
+    tip.style.left = tx + "px";
+    tip.style.top = Math.max(8, event.clientY - tip.offsetHeight - 10) + "px";
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  hit.addEventListener("click", event => {
+    const it = items[nearest(event)];
+    if (it.kind === "version") {
+      state.version = it.v.version;
+      $("version").value = state.version;
+      detail();
+    } else {
+      detailCommit(it.point);
+    }
+    $("detail-title").scrollIntoView({ behavior: "smooth" });
+  });
+  const commits = items.length - releases.length;
+  svg.setAttribute("aria-label", `${series.map(l => LIBRARIES[l].name).join(", ")} over ${releases.length} versions`
+    + (commits ? ` and ${commits} commits between them` : ""));
+  return svg;
+}
+
+// One commit's same-machine batch: where it sits, the machine, and every scene against the release it was
+// measured with.
+// What the harness changed to build a release older than it (bench/history/fixes.py): a "Built with" row.
+function fixRows(fixes) {
+  return fixes?.length
+    ? [["Built with", fixes.map(f => `<code>${esc(f.name)}</code>${f.why ? `: ${esc(f.why)}` : ""}`).join("<br>")]]
+    : [];
+}
+
+// The scenes a release couldn't run, and why (a gap in the charts), and the ones it ran another way.
+function missingRows(missing, results, key) {
+  const name = lib => esc(LIBRARIES[lib]?.name || lib);
+  const out = [];
+  if (missing?.length) {
+    out.push(["Not measured", missing.map(m => `${esc(m.scene)} / ${name(m[key])}: ${esc(m.why)}`).join("<br>")]);
+  }
+  const adapted = (results || []).filter(r => r.adapted);
+  if (adapted.length) {
+    out.push(["Measured another way", adapted.map(r => `${esc(r.scene)} / ${name(r[key])}: ${esc(r.adapted)}`).join("<br>")]);
+  }
+  return out;
+}
+
+// A table cell for a scene a release couldn't run.
+function missingCell(missing, scene, lib, key) {
+  const m = missing?.find(x => x.scene === scene && x[key] === lib);
+  return m ? `<td title="${esc(m.why)}">not in this version</td>` : null;
+}
+
+function detailCommit(point) {
+  const repo = "https://github.com/Azazel-Labs/Ruin", ref = point.ref, batch = point.batch, machine = batch.machine || {};
+  state.point = point;
+  $("detail-title").textContent = `Commit ${short(ref.commit)}`;
+  const skipped = batch.refs.filter(r => r.status !== "measured");
+  const rows = [
+    ["Commit", `<a href="${repo}/commit/${esc(ref.commit)}">${esc(short(ref.commit))}</a>, ${esc((ref.date || "").slice(0, 10))}: ${esc(ref.subject)}`],
+    ["Between", `${esc(ref.after || "–")}${ref.position != null ? ` (+${esc(ref.position)} commits)` : ""} and ${esc(ref.before || "the next release")}`],
+    ["Compared with", `${esc(point.anchor)}, in the same job: ${esc(batch.rounds)} interleaved rounds`],
+    ["Runner", `${esc(batch.platform)} · ${esc(machine.cpu)} · ${esc(machine.cores)} cores · ${esc(machine.os)}`],
+    ["Measured", `${esc((batch.measured || "").replace("T", " ").replace("+00:00", " UTC"))}${batch.run ? ` · <a href="${esc(batch.run)}">the run</a>` : ""}`],
+    ["Harness", `${esc(batch.harness?.commit?.slice(0, 10))}${ref.lock_adjusted ? " · lockfile adjusted to build this commit" : ""}`],
+  ];
+  if (ref.build_assist?.length) {
+    rows.push(["Built with", `${esc(ref.build_assist.join(", "))}: the Glyphux it was written against wasn't published, so it was built with the harness's`]);
+  }
+  rows.push(...fixRows(ref.build_fixes), ...missingRows(ref.prepare?.unavailable, ref.prepare?.results, "library"));
+  if (skipped.length) {
+    rows.push(["Skipped in this batch", skipped.map(r => `<a href="${repo}/commit/${esc(r.commit || r.ref)}">${esc(short(r.commit || r.ref))}</a> (${esc(r.status)})`).join(", ")]);
+  }
+  $("detail-meta").innerHTML = rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
+  const base = point.base?.prepare?.results || [], mine = ref.prepare?.results || [];
+  const missing = ref.prepare?.unavailable || [];
+  const libs = Object.keys(LIBRARIES).filter(l => mine.some(r => r.library === l) || missing.some(r => r.library === l));
+  const scenes = [...new Set([...mine, ...missing].map(r => r.scene))];
+  const cell = (rows, scene, lib) => rows.find(r => r.scene === scene && r.library === lib);
+  $("detail-table").innerHTML = `<table class="data"><thead><tr><th>Scene (preparation)</th>`
+    + libs.map(l => `<th>${esc(LIBRARIES[l].name)}, ${esc(point.anchor)}</th><th>This commit</th><th>Change (range)</th>`).join("")
+    + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>` + libs.map(lib => {
+      const a = cell(base, scene, lib), b = cell(mine, scene, lib), c = ref.relative?.[scene]?.[lib];
+      return `<td>${fmt(a?.median_us, "median_us")} µs</td>${missingCell(missing, scene, lib, "library") || `<td>${fmt(b?.median_us, "median_us")} µs</td>`}`
+        + `<td>${c ? `${percent(c.ratio)} (${percent(c.lo)} to ${percent(c.hi)})` : "–"}</td>`;
+    }).join("") + `</tr>`).join("") + `</tbody></table>`;
+  stagesView(`commit ${short(ref.commit)}`, ref.prepare?.stages, SUITES.prepare);
+}
+
+// Each thread a frame's stages run on keeps its color: Ruin's page and render threads in its window, and the one
+// thread Dear ImGui and egui do everything on.
+const THREADS = {
+  page: { name: "Page thread", color: "--s-blue" },
+  render: { name: "Render thread", color: "--s-magenta" },
+  app: { name: "App thread", color: "--s-yellow" },
+};
+const STAGE_NOTE = "Each bar is one frame's CPU time, split into its stages in the order they run (the mean per frame, "
+  + "in µs) and colored by the thread each stage runs on. In its window, Ruin's page thread (your changes, then style, "
+  + "layout, paint and recording the frame's delta) and its render thread (applying the delta, uploading, encoding and "
+  + "submitting) work on consecutive frames at the same time, so a pipelined frame costs about the longer of the two "
+  + "threads (the dashed mark), not the whole bar. Dear ImGui and egui run every stage on the app thread, so their "
+  + "whole bar is the frame. To balance work, look at which of Ruin's threads is longer: what your code changes each "
+  + "frame lands on the page thread, and what the renderer uploads and draws lands on the render thread. The GPU bar "
+  + "is the GPU's own time for the frame, which overlaps the CPU's.";
+
+function threadSums(row) {
+  const sums = {};
+  for (const [stage, us] of Object.entries(row.stages)) {
+    const thread = row.threads?.[stage] || "app";
+    sums[thread] = (sums[thread] || 0) + us;
+  }
+  return sums;
+}
+
+// A bar segment: square where it meets the previous one, its outer end rounded when it ends the bar.
+function segmentPath(x, y, w, h, round) {
+  const r = round ? Math.min(4, w, h / 2) : 0;
+  return `M${x},${y}H${x + w - r}${r ? `Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}` : `V${y + h}`}H${x}Z`;
+}
+
+function stagesView(title, rows, suite, device) {
+  const box = $("stages"), status = $("stages-status");
+  $("stages-title").textContent = title ? `Where a frame's time goes in ${title}` : "Where a frame's time goes";
+  $("stages-note").textContent = rows?.length ? STAGE_NOTE : "";
+  box.innerHTML = "";
+  $("stages-legend").innerHTML = "";
+  if (!rows?.length) {
+    status.textContent = `No stage timings ${title ? `for ${title} ` : ""}in this suite on this runner. The bench times `
+      + "stages for versions measured since it learned to, so releases measured before then have none.";
+    return;
+  }
+  status.textContent = "";
+  const key = suite.key, order = [...suite.ruin, ...suite.others];
+  const gpuKinds = new Set(rows.filter(r => r.gpu_us != null).map(r => r.gpu_kind));
+  const threads = Object.keys(THREADS).filter(t => rows.some(r => Object.values(r.threads || {}).includes(t)));
+  const pipelined = rows.some(r => { const s = threadSums(r); return s.page != null && s.render != null; });
+  $("stages-legend").innerHTML = threads.map(t => `<span><i class="key" style="border-radius:2px;background:var(${THREADS[t].color})"></i>${esc(THREADS[t].name)}</span>`).join("")
+    + (pipelined ? `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Pipelined frame: the longer of the page and render threads</span>` : "")
+    + [...gpuKinds].map(kind => `<span><i class="key" style="border-radius:2px;background:var(--ink-2)"></i>${esc(gpuWhat(kind, device))}</span>`).join("");
+  if (gpuKinds.has("cpu-rasterizer")) {
+    status.textContent = `This runner has no GPU: ${device || "a software rasterizer"} does the GPU's work on the CPU, so the GPU bar is CPU `
+      + "rasterization time, on cores other than the frame's threads, not what a real GPU would take.";
+  }
+  const scenes = [...new Set(rows.map(r => r.scene))];
+  for (const scene of scenes) {
+    const sceneRows = order.map(lib => rows.find(r => r.scene === scene && r[key] === lib)).filter(Boolean);
+    const card = document.createElement("div");
+    card.className = "card";
+    const segment = segmentFor(suite.video, scene);
+    card.innerHTML = `<div class="card-head"><h3>${esc(segment?.title || scene)}</h3></div>`;
+    card.appendChild(state.tables ? stageTable(sceneRows, key, device) : stageChart(sceneRows, key, scene, device));
+    box.appendChild(card);
+  }
+}
+
+function stageTable(rows, key, device) {
+  const stages = [];
+  for (const r of rows) for (const s of Object.keys(r.stages)) if (!stages.includes(s)) stages.push(s);
+  const wrap = document.createElement("div");
+  wrap.className = "scroll";
+  const thread = s => rows.map(r => r.threads?.[s]).find(Boolean) || "app";
+  wrap.innerHTML = `<table class="data"><thead><tr><th>Library</th>${stages.map(s => `<th title="${esc(THREADS[thread(s)]?.name || thread(s))}">${esc(s)}</th>`).join("")}`
+    + `<th>Page</th><th>Render</th><th>Pipelined</th><th>All stages</th><th>GPU</th></tr></thead><tbody>`
+    + rows.map(r => {
+      const sums = threadSums(r), total = Object.values(r.stages).reduce((a, b) => a + b, 0);
+      const both = sums.page != null && sums.render != null;
+      return `<tr><td>${esc(LIBRARIES[r[key]]?.name || r[key])}</td>${stages.map(s => `<td>${fmt(r.stages[s], "us")}</td>`).join("")}`
+        + `<td>${fmt(sums.page, "us")}</td><td>${fmt(sums.render, "us")}</td><td>${both ? fmt(Math.max(sums.page, sums.render), "us") : "–"}</td>`
+        + `<td>${fmt(total, "us")}</td><td>${r.gpu_us != null ? `${fmt(r.gpu_us, "us")} <span class="sub">${esc(gpuWhat(r.gpu_kind, device))}</span>` : "–"}</td></tr>`;
+    }).join("") + `</tbody></table><p class="note">Mean µs per frame.</p>`;
+  return wrap;
+}
+
+function stageChart(rows, key, scene, device) {
+  const W = 520, label = 104, right = 52, bar = 14, gpuBar = 8, gap = 10, axis = 20;
+  const lines = [];
+  for (const r of rows) {
+    lines.push({ row: r, kind: "cpu" });
+    if (r.gpu_us != null) lines.push({ row: r, kind: "gpu" });
+  }
+  const totals = rows.map(r => Object.values(r.stages).reduce((a, b) => a + b, 0));
+  const max = Math.max(...totals, ...rows.map(r => r.gpu_us || 0)) || 1;
+  const ticks = niceTicks(0, max, 3, false);
+  const top = Math.max(max, ticks[ticks.length - 1]);
+  const px = v => label + (W - label - right) * v / top;
+  let y = 4, body = "";
+  const placed = lines.map(line => {
+    const h = line.kind === "cpu" ? bar : gpuBar, at = y;
+    y += h + (line.kind === "cpu" && line.row.gpu_us != null ? 4 : gap);
+    return { ...line, y: at, h };
+  });
+  const H = y - gap + axis + 4;
+  for (const t of ticks) {
+    body += `<line x1="${px(t)}" x2="${px(t)}" y1="0" y2="${H - axis}" stroke="var(--grid)" stroke-width="1"/>`
+      + `<text x="${px(t)}" y="${H - 6}" text-anchor="middle">${tickLabel(t, "us")}</text>`;
+  }
+  body += `<line x1="${px(0)}" x2="${px(0)}" y1="0" y2="${H - axis}" stroke="var(--axis)" stroke-width="1"/>`;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const tipText = (title, lines) => esc(`<b>${esc(title)}</b><table>${lines.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${esc(v)}</td></tr>`).join("")}</table>`);
+  for (const line of placed) {
+    const r = line.row, name = LIBRARIES[r[key]]?.name || r[key];
+    const mid = line.y + line.h / 2 + 3.5;
+    if (line.kind === "gpu") {
+      const what = r.gpu_kind === "cpu-rasterizer" ? "GPU, on CPU" : "GPU";
+      const w = Math.max(1, px(r.gpu_us) - px(0));
+      body += `<text x="${label - 8}" y="${mid}" text-anchor="end">${what}</text>`
+        + `<path d="${segmentPath(px(0), line.y, w, line.h, true)}" fill="var(--ink-2)" data-tip="${tipText(`${name}: ${gpuWhat(r.gpu_kind, device)}`, [
+          ["Per frame", `${fmt(r.gpu_us, "us")} µs`],
+          r.gpu_kind === "cpu-rasterizer" ? ["Done by", `${device || "a software rasterizer"}, on the CPU`] : ["Measured by", "timestamp queries"]])}"/>`
+        + `<text x="${px(r.gpu_us) + 6}" y="${mid}">${fmt(r.gpu_us, "us")}</text>`;
+      continue;
+    }
+    const stages = Object.entries(r.stages), total = stages.reduce((a, [, us]) => a + us, 0);
+    body += `<text x="${label - 8}" y="${mid}" text-anchor="end" style="fill:var(--ink)">${esc(name)}</text>`;
+    let at = 0;
+    stages.forEach(([stage, us], k) => {
+      const x0 = px(at), x1 = px(at + us), last = k === stages.length - 1;
+      at += us;
+      const w = x1 - x0 - (last ? 0 : 2);
+      if (w <= 0.2) return;
+      const thread = r.threads?.[stage] || "app";
+      body += `<path d="${segmentPath(x0, line.y, w, line.h, last)}" fill="var(${THREADS[thread]?.color || "--ink-2"})" data-tip="${tipText(`${name}: ${stage}`, [
+        ["Per frame", `${fmt(us, "us")} µs`], ["Share of the bar", `${(us / total * 100).toFixed(0)}%`], ["Thread", THREADS[thread]?.name || thread]])}"/>`;
+      if (w >= stage.length * 5.6 + 8) {
+        const ink = thread === "app" && !dark ? "#0b0b0b" : "#ffffff";
+        body += `<text class="in" x="${x0 + w / 2}" y="${line.y + line.h / 2 + 3.5}" text-anchor="middle" style="fill:${ink};pointer-events:none">${esc(stage)}</text>`;
+      }
+    });
+    body += `<text x="${px(total) + 6}" y="${mid}">${fmt(total, "us")}</text>`;
+    const sums = threadSums(r);
+    if (sums.page != null && sums.render != null) {
+      const slow = Math.max(sums.page, sums.render), xp = px(slow);
+      body += `<line x1="${xp}" x2="${xp}" y1="${line.y - 3}" y2="${line.y + line.h + 3}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/>`
+        + `<rect x="${xp - 5}" y="${line.y - 3}" width="10" height="${line.h + 6}" fill="transparent" data-tip="${tipText(`${name}: pipelined frame`, [
+          ["Page thread", `${fmt(sums.page, "us")} µs`], ["Render thread", `${fmt(sums.render, "us")} µs`],
+          ["Pipelined, about", `${fmt(slow, "us")} µs`], ["All stages, one after another", `${fmt(total, "us")} µs`]])}"/>`;
+    }
+  }
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `${scene}: each library's frame time by stage, ${rows.map((r, i) => `${LIBRARIES[r[key]]?.name || r[key]} ${fmt(totals[i], "us")} µs`).join(", ")}`);
+  svg.innerHTML = body;
+  const tip = $("tip");
+  svg.addEventListener("pointermove", event => {
+    const target = event.target.closest?.("[data-tip]");
+    if (!target) { tip.style.display = "none"; return; }
+    tip.innerHTML = target.getAttribute("data-tip");
+    tip.style.display = "block";
+    tip.style.left = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = Math.max(8, event.clientY - tip.offsetHeight - 10) + "px";
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+  return svg;
+}
+
+async function detail() {
+  const v = state.index.versions.find(e => e.version === state.version);
+  if (!v) return;
+  state.point = null;
+  // This setup's record of the version, or, if it has none, the first measured on this platform (or any).
+  const own = await record(v.version);
+  const rec = own || await record(v.version, state.platform, "*") || await load(Object.values(v.platforms)[0]);
+  const suite = SUITES[state.suite];
+  $("detail-title").textContent = `Ruin ${v.version}`;
+  const machine = rec?.machine || {}, env = rec?.software?.["1x"]?.environment || {};
+  const scaleOf = state.suite.split("-")[1] || "1x";
+  const devices = (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scaleOf]?.devices;
+  const repo = "https://github.com/Azazel-Labs/Ruin";
+  const rows = [
+    ["Commit", `<a href="${repo}/commit/${esc(v.commit)}">${esc(v.commit.slice(0, 10))}</a>${v.tag ? ` · <a href="${repo}/releases/tag/${esc(v.tag)}">${esc(v.tag)}</a>` : ""}, ${esc((v.date || "").slice(0, 10))}`],
+    ["Runner", `${esc(rec?.platform)} · ${esc(machine.cpu)} · ${esc(machine.cores)} cores · ${esc(machine.os)} ${machine.image ? "· image " + esc(machine.image) : ""}`],
+    ["Hardware setup", `${esc(rec?.hardware?.cpu || machine.cpu)} · ${esc(rec?.hardware?.gpu?.label || deviceName(rec) || "no graphics device")}${rec?.hardware?.gpu?.device_type ? ` (${esc(rec.hardware.gpu.device_type)})` : ""}`
+      + (own || state.hardware === "*" ? "" : ` <span class="sub">· not measured on the setup picked; this is where it was</span>`)],
+    ["Graphics", devices?.length
+      ? devices.map(d => `${esc(d.libraries.map(l => LIBRARIES[l]?.name || l).join(", "))}: ${esc(d.name)}${d.backend ? ` / ${esc(d.backend)}` : ""}${d.device_type ? ` / ${esc(d.device_type)}` : ""}${d.driver ? ` / ${esc(d.driver)}` : ""}${d.driver_info ? ` ${esc(d.driver_info)}` : ""}`).join("<br>")
+      : esc(env.adapter || env.renderer || Object.values(env)[0] || "–")],
+    ["Measured", `${esc((rec?.measured || "").replace("T", " ").replace("+00:00", " UTC"))}${rec?.run ? ` · <a href="${esc(rec.run)}">the run</a>` : ""}`],
+    ["Harness", `${esc(rec?.harness?.commit?.slice(0, 10))}${rec?.harness?.lock_adjusted ? " · lockfile adjusted to build this version" : ""}`],
+    ["Libraries", esc(Object.entries(rec?.libraries || {}).map(([k, x]) => `${k} ${x}`).join(", "))],
+  ];
+  const results = (rec && suite.rows(rec)) || [], missing = (rec && suite.missing(rec)) || [];
+  rows.push(...fixRows(rec?.harness?.build_fixes), ...missingRows(missing, results, suite.key));
+  $("detail-meta").innerHTML = rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
+  const libs = [...suite.ruin, ...suite.others].filter(l => [...results, ...missing].some(r => r[suite.key] === l));
+  const scenes = [...new Set([...results, ...missing].map(r => r.scene))];
+  const main = suite.key === "library" ? "median_us" : "complete_us";
+  $("detail-table").innerHTML = results.length ? `<table class="data"><thead><tr><th>Scene (${esc(suite.name)})</th>`
+    + libs.map(l => `<th>${esc(LIBRARIES[l].name)}</th>`).join("")
+    + suite.ruin.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<th>${esc(LIBRARIES[s].name)} ÷ ${esc(LIBRARIES[o].name)}</th>`)).join("")
+    + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>`
+      + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return missingCell(missing, scene, l, suite.key) || `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
+      + suite.ruin.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
+      + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this hardware setup.</p>`;
+  const scale = state.suite === "prepare" ? null : scaleOf;
+  const staged = scale ? (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scale]?.stages : rec?.prepare?.stages;
+  stagesView(`Ruin ${v.version}`, staged, suite, deviceName(rec));
+}
+
+function redetail() {
+  return state.point ? detailCommit(state.point) : detail();
+}
+
+// The video of the newest release stored: every scene, one after another, with where each starts.
+async function loadVideo() {
+  const entry = state.index.video;
+  if (!entry) return;
+  const data = await json(entry.segments).catch(() => null);
+  if (!data?.segments?.length) return;
+  state.video = data;
+  const video = $("video");
+  // raw.githubusercontent.com serves the file as application/octet-stream with nosniff; a browser that won't play
+  // that gets it as a typed blob instead (3 MB or so, seekable once it's in).
+  video.addEventListener("error", async () => {
+    const blob = await fetch(DATA + entry.file).then(r => r.ok ? r.blob() : null).catch(() => null);
+    if (blob) video.src = URL.createObjectURL(new Blob([blob], { type: "video/mp4" }));
+  }, { once: true });
+  video.src = DATA + entry.file;
+  const repo = "https://github.com/Azazel-Labs/Ruin";
+  $("video-note").innerHTML = `Every scene the charts measure, as Ruin ${esc(data.version)} draws it: the first frames of each, `
+    + `one after another, so a number below can be tied to the picture that cost it. Use <b>Watch</b> on a chart to play its scene. `
+    + `Recorded in a separate, untimed run on the CPU renderer, so it shows what was drawn, not how fast. Only the newest `
+    + `release's video is kept (<a href="${esc(DATA + entry.file)}">the file</a>).`;
+  const groups = { prepare: "Preparation suite", software: "Completed frames suite" };
+  const time = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  $("chapters").innerHTML = Object.entries(groups).map(([suite, name]) => {
+    const segments = data.segments.filter(s => s.suite === suite);
+    return segments.length ? `<h3>${esc(name)}</h3>` + segments.map(s =>
+      `<button data-suite="${esc(s.suite)}" data-scene="${esc(s.scene)}">${esc(s.title)}<span>${time(s.start)}</span></button>`).join("") : "";
+  }).join("");
+  $("chapters").querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => watch(segmentFor(b.dataset.suite, b.dataset.scene), false)));
+  // A scene picked plays on a loop until another is picked or the viewer seeks away from it.
+  video.addEventListener("timeupdate", () => {
+    const s = state.segment;
+    if (s && video.currentTime >= s.end - 0.02) { video.currentTime = s.start; if (video.paused) video.play().catch(() => {}); }
+  });
+  video.addEventListener("seeking", () => {
+    const s = state.segment;
+    if (s && (video.currentTime < s.start - 0.05 || video.currentTime > s.end)) mark(null);
+  });
+  $("scenes-section").hidden = false;
+}
+
+function segmentFor(suite, scene) {
+  return state.video?.segments.find(s => s.suite === suite && s.scene === scene) || null;
+}
+
+function mark(segment) {
+  state.segment = segment;
+  $("chapters").querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-current", String(!!segment && b.dataset.suite === segment.suite && b.dataset.scene === segment.scene)));
+}
+
+function watch(segment, scroll) {
+  if (!segment) return;
+  const video = $("video");
+  mark(segment);
+  video.currentTime = segment.start;
+  video.play().catch(() => {});
+  if (scroll) $("scenes-section").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function fillMeasures() {
+  const suite = SUITES[state.suite];
+  if (!suite.measures.some(([k]) => k === state.measure)) state.measure = suite.measures[0][0];
+  $("measure").innerHTML = suite.measures.map(([k, n]) => `<option value="${k}"${k === state.measure ? " selected" : ""}>${n}</option>`).join("");
+}
+
+function sync() {
+  const q = new URLSearchParams(location.search);
+  q.delete("platform");
+  for (const [k, v] of [["setup", `${state.platform}@${state.hardware}`], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) q.set(k, v);
+  if (state.commits) q.set("commits", "1"); else q.delete("commits");
+  history.replaceState(null, "", "?" + q.toString());
+}
+
+async function main() {
+  try {
+    state.index = await json("index.json");
+  } catch (error) {
+    $("status").textContent = `The history couldn't be loaded (${error.message}). It's on the bench-data branch.`;
+    return;
+  }
+  const platforms = [...new Set(state.index.versions.flatMap(v => Object.keys(v.platforms)))].sort();
+  const setups = state.index.setups || [];
+  // The setup asked for, or the one with the most versions (the index lists them so), Linux first; an older link's
+  // platform shows that platform's.
+  const [askedPlatform, askedHardware] = (params.get("setup") || "").split("@");
+  const asked = askedHardware === "*" ? (platforms.includes(askedPlatform) ? { platform: askedPlatform, hardware: "*" } : null)
+    : setups.find(x => x.platform === askedPlatform && x.hardware === askedHardware);
+  const byPlatform = p => setups.find(x => x.platform === p);
+  const preferred = asked || byPlatform(params.get("platform")) || byPlatform("linux-x64") || setups[0];
+  state.platform = preferred?.platform || (platforms.includes(params.get("platform")) ? params.get("platform") : platforms.includes("linux-x64") ? "linux-x64" : platforms[0]);
+  state.hardware = preferred?.hardware || "*";
+  state.suite = SUITES[params.get("suite")] ? params.get("suite") : "prepare";
+  state.measure = params.get("measure") || state.measure;
+  state.commits = params.get("commits") === "1";
+  $("commits-toggle").setAttribute("aria-pressed", state.commits);
+  $("commits-toggle").textContent = state.commits ? "Hide commits" : "Show commits";
+  const versions = state.index.versions.map(v => v.version);
+  // The newest version measured on the setup shown, unless the link names one.
+  const newest = () => state.index.versions.filter(v => entryFor(v)).map(v => v.version).pop() || versions[versions.length - 1];
+  state.version = versions.includes(params.get("version")) ? params.get("version") : newest();
+  const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  const platformName = p => ({ "linux-x64": "Linux x64", "windows-x64": "Windows x64", "macos-arm64": "macOS arm64" })[p] || p;
+  $("setup").innerHTML = platforms.map(p => {
+    const all = state.index.versions.filter(v => v.platforms[p]).length;
+    const option = (hw, text) => `<option value="${esc(p + "@" + hw)}"${p === state.platform && hw === state.hardware ? " selected" : ""}>${esc(text)}</option>`;
+    return `<optgroup label="${esc(platformName(p))}">`
+      + setups.filter(x => x.platform === p).map(x => option(x.hardware,
+        `${x.cpu} · ${deviceShort(x.gpu) || "no graphics device"}${x.gpu_type === "Cpu" ? " (software)" : ""} · ${plural(x.versions.length, "release")}`
+        + (x.batches ? `, ${plural(x.batches, "commit batch", "commit batches")}` : ""))).join("")
+      + option("*", `Every machine · ${plural(all, "release")}`) + `</optgroup>`;
+  }).join("");
+  $("suite").innerHTML = Object.entries(SUITES).map(([k, s]) => `<option value="${k}"${k === state.suite ? " selected" : ""}>${esc(s.name)}</option>`).join("");
+  $("version").innerHTML = versions.slice().reverse().map(v => `<option${v === state.version ? " selected" : ""}>${esc(v)}</option>`).join("");
+  fillMeasures();
+  await loadVideo();
+  $("setup").addEventListener("change", e => {
+    [state.platform, state.hardware] = e.target.value.split("@");
+    if (!state.point && !entryFor(state.index.versions.find(v => v.version === state.version))) {
+      state.version = newest();
+      $("version").value = state.version;
+    }
+    sync(); render(); redetail();
+  });
+  $("suite").addEventListener("change", e => { state.suite = e.target.value; fillMeasures(); sync(); render(); redetail(); });
+  $("measure").addEventListener("change", e => { state.measure = e.target.value; sync(); render(); });
+  $("version").addEventListener("change", e => { state.version = e.target.value; sync(); detail(); });
+  $("table-toggle").addEventListener("click", e => {
+    state.tables = !state.tables;
+    e.target.setAttribute("aria-pressed", state.tables);
+    e.target.textContent = state.tables ? "Show as charts" : "Show as tables";
+    render();
+    redetail();
+  });
+  $("commits-toggle").addEventListener("click", e => {
+    state.commits = !state.commits;
+    e.target.setAttribute("aria-pressed", state.commits);
+    e.target.textContent = state.commits ? "Hide commits" : "Show commits";
+    sync();
+    render();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { render(); redetail(); });
+  await render();
+  await detail();
+}
+main();
+</script>
+</body>
+</html>

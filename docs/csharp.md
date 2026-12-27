@@ -1,0 +1,150 @@
+# Ruin from C#
+
+Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
+[`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
+itself (and `Model.cs` and `View3D.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+[examples/unity](../examples/unity/README.md) uses them.
+
+## How they're made
+
+`cargo run -p ruin-capi-gen` writes `Ruin.g.cs` in the same run that writes `ruin.h`, from the same items in
+`crates/ruin-capi/src`, so the two can't drift. (It goes by way of `ruin.abi.json`, which
+[a wrapper for another language](other-languages.md) can be made from too.) ruin-capi's tests and the `c-api` CI job fail when the committed file
+isn't what the generator writes; commit it with the header after changing the C API.
+
+Its declarations are C's, with C's names, so the header's comments read the same in C#:
+
+| C | C# |
+|---|---|
+| `uint32_t`, `size_t`, `float` and the rest | `uint`, `nuint`, `float` and the rest |
+| `bool` parameter or result | `bool`, marshalled as one byte |
+| `bool` struct field | `byte` (0 or 1), so every struct is blittable |
+| `const char *` | `byte*`: UTF-8, with a length beside it, or `RUIN_NUL` for a NUL-terminated string |
+| `RuinDocument *` and the other handles | a pointer to an empty struct of that name |
+| a `#[repr(C)]` struct | a `[StructLayout(LayoutKind.Sequential)]` struct, arrays as `fixed` buffers |
+| a typedef with named values (`RuinStatus`, `RuinDamage`, `RuinBuffer`, ...) | an enum: `RuinStatus.ErrorRange` |
+| any other typedef (`RuinNode`) | its integer (`ulong`) |
+| `#define RUIN_...` | a constant of `RuinNative`: `RuinNative.RUIN_OUTCOME_ACTIVATED` |
+| a callback typedef (`RuinEffectPaint`) | `IntPtr`, a function pointer; a delegate of that name has its signature |
+| a function | `[DllImport("ruin_capi")] RuinNative.ruin_...` |
+
+The functions of the experimental browser are inside `#if RUIN_FEATURE_BROWSER`, as they are in the header. Since
+every struct is blittable, the declarations work as they are with `DllImport`, and turn into `LibraryImport`
+declarations without changing a type.
+
+## Values in markup
+
+`Model.cs` gives a page's markup what it reads and calls, over `ruin_model_*`:
+
+```csharp
+using var model = new Model(doc);
+model.Set("gold", 25);
+model.SetList("shop", items, ("name", i => i.Name), ("price", i => i.Price));
+model.Function("money", 1, args => $"{args[0]} g");
+model.Handler("buy", 1, args => Buy((int)args[0].Number));
+model.Bind();
+
+// Each frame, after the input and before the update.
+model.TakeEvents(); // what was typed, then the handlers
+model.Set("gold", gold);
+model.Flush();
+```
+
+[binding.md](binding.md) has what markup can say.
+
+## 3D views
+
+`View3D.cs` draws an element as a 3D view, over `ruin_view3d_*`, with the meshes, models and voxels it keeps:
+
+```csharp
+var view = new View3D(doc, doc.Element("map"), View3D.LookAt(new RuinVec3(0, 40, 60), default));
+using var hills = new Mesh3D(points, indices, colors, normals, matte: true);
+using var tile = view.Record(d => { d.Fill(0xffffffff); d.Mesh(hills); }); // once
+using var ground = new Voxels(96, 32, 96, 0.5f, new RuinVec3(-24, -8, -24), walls: true);
+ground.Write(ground.All, depths, colors);
+
+// Each frame:
+view.Draw(d =>
+{
+    d.Model(tile, RuinTransform3d.At(new RuinVec3(64, 0, 0)));
+    d.Voxels(ground, RuinTransform3d.At(default));
+});
+
+// A click digs where it lands:
+view.Ray(x, y, out var from, out var way);
+if (ground.Hit(from, way, out var hit)) ground.Dig(hit.at, 4);
+```
+
+Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. What `Drawing3D` doesn't
+wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
+models and voxels are for.
+
+## The library
+
+Build it with `cargo build -p ruin-capi` (`--release` for a game): `target/debug/ruin_capi.dll` on Windows,
+`libruin_capi.so` on Linux and `libruin_capi.dylib` on macOS. Put it where the runtime looks for native libraries:
+beside the program, in a NuGet package's `runtimes/<rid>/native`, or in Unity's `Plugins`. Call
+`Document.CheckVersion()` once at startup: it throws unless the library's `ruin_abi_version()` is the
+`RUIN_ABI_VERSION` the bindings were generated with.
+
+## Using it
+
+Compile `Ruin.g.cs` and `Ruin.cs` into the program, with unsafe code allowed (or reference
+`crates/ruin-capi/bindings/csharp/Ruin.csproj`). `Document` covers what a host does every frame; anything else is a
+`RuinNative` call with `doc.Raw`:
+
+```csharp
+using Ruin;
+using static Ruin.RuinNative;
+
+Document.CheckVersion();
+using var doc = Document.Open("ui/menu.html");
+doc.SetEventLog(true);
+
+// Each frame: the clock, the input, the update, then the drawing.
+doc.SetTime(seconds);
+doc.PointerMove(mouseX, mouseY);
+if (clicked) { doc.PointerDown(mouseX, mouseY); doc.PointerUp(mouseX, mouseY); }
+foreach (var e in doc.Events())
+{
+    if (e.kind == RUIN_EVENT_ACTIVATED && e.node == doc.Element("play")) StartGame();
+}
+var damage = doc.Update(width, height, scale);
+if (damage != RuinDamage.None) pixels = doc.RenderCpu(out _, out _, pixels);
+```
+
+A game changes what the page shows with `SetText`, `SetClass` and `SetAttribute`, on an element that `Element` finds
+by its id: `doc.SetAttribute(bar, "style", "transform: scaleX(0.4)")` moves a health bar. Send only what changed.
+
+Each input returns a `RuinResponse`: `taken` is 1 when the page used it, so a game passes on what wasn't taken.
+Strings in and out are UTF-8: `Document`'s methods take and return `string`, a `RuinStr` from Ruin becomes one with
+`ToString()`, and `Utf8.Bytes` makes the bytes for a raw call. A `RuinStr` from Ruin is valid only as long as its
+function says (usually until the next call on the document), so copy it first.
+
+`Document.RenderCpu` draws with Ruin's CPU reference renderer, straight-alpha RGBA8 with rows top to bottom. For the
+GPU, drive a `RuinCore` (`ruin_core_new`, `ruin_core_update`, the writes and the passes) and draw its records with
+Ruin's paint shader, as [engines.md](engines.md) describes: the HLSL is `ruin_shader_hlsl()`, or
+`crates/ruin-capi/shaders`.
+
+A callback is a function pointer. On .NET 5 and later, give Ruin a static method marked
+`[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]`:
+
+```csharp
+IntPtr paint = (IntPtr)(delegate* unmanaged[Cdecl]<RuinFx*, RuinEffectFrame*, void*, RuinStatus>)&Paint;
+```
+
+In Unity (Mono or IL2CPP), use a static method of the callback's delegate type marked `[MonoPInvokeCallback]` and
+`Marshal.GetFunctionPointerForDelegate`, and keep the delegate alive while Ruin may call it. Ruin may call an effect's
+callbacks from its worker threads.
+
+## Tests
+
+```sh
+dotnet run --project crates/ruin-capi/bindings/csharp/tests
+```
+
+It builds the library with `cargo build -p ruin-capi`, loads it from the target directory (or `RUIN_CAPI_LIB`), and
+checks the version, that every declared function is exported, the structs' sizes against those the Rust sources
+assert, a click on a button and its activation event, text set and read back, typing in a field, the CPU renderer,
+an effect painted through C# callbacks, the render core's passes, and the Unity sample's page. It needs only the
+.NET SDK (8 or later); CI runs it on Linux.

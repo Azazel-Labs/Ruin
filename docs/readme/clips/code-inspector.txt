@@ -1,0 +1,30 @@
+# The inspector over the game editor, which is built in Rust: Pick follows the pointer across widgets, the
+# outline opening to each and showing the line of code that built it; a click keeps one, and the filter finds
+# every widget one line of code built; pointing at its rows outlines each one on the page.
+wait 0.5
+key Ctrl+Shift+W
+wait 0.6
+move "Main camera" 1.0
+wait 0.5
+move "Crate A" 0.7
+wait 0.5
+move "File" 0.8
+wait 0.5
+move "Crate B" 0.8
+wait 0.3
+click
+wait 1.2
+click 1010 80 0.8
+wait 0.3
+type "editor_demo.rs:533" 0.06
+wait 1.2
+move 1000 136 0.6
+wait 0.6
+move 1000 176 0.5
+wait 0.6
+move 1000 216 0.5
+wait 0.6
+move 1000 256 0.5
+wait 0.8
+click "Close" 0.8
+wait 0.6

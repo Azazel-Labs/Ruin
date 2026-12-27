@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, only what changed</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 15.7 seconds. Night: a whole interface asleep. The pointer tiptoes in, and wakes one button. */
+  body { background: #171a2e; }
+  .star { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: star 1.4s ease-in-out calc(sibling-index() * -.37s) infinite alternate; }
+  @keyframes star { from { opacity: .2; } to { opacity: .9; } }
+  .moon { position: absolute; left: 1060px; top: 48px; width: 120px; height: 120px; border-radius: 50%; background: var(--mustard); }
+  .moon::after { content: ""; position: absolute; left: -26px; top: -14px; width: 116px; height: 116px; border-radius: 50%; background: #171a2e; }
+  .floor { position: absolute; left: -20px; top: 556px; width: 1320px; height: 200px; background: #0d0f1d; }
+
+  /* Everything breathes in its sleep. */
+  .z { position: absolute; transform-origin: 50% 100%; animation: breathe 1.5s ease-in-out var(--d, 0s) infinite alternate; }
+  @keyframes breathe { from { transform: scale(1, 1); } to { transform: scale(1.012, .965); } }
+  .card { position: relative; box-sizing: border-box; border: 3px solid #05060c; border-radius: 18px; background: #3b4064; color: #a9afd6; padding: 16px 18px; }
+  .card h3 { margin: 0; font-size: 22px; font-weight: 800; }
+  .lid { position: absolute; width: 28px; height: 28px; box-sizing: border-box; border: 3px solid #05060c; border-radius: 50%; background: #565d92; }
+  .lid::after { content: ""; position: absolute; left: 0; right: 0; top: 13px; height: 3px; background: #05060c; }
+  .bar { height: 16px; margin-top: 14px; border: 3px solid #05060c; border-radius: 10px; background: #262a45; overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  .slots { display: grid; grid-template-columns: repeat(3, 54px); gap: 10px; margin-top: 14px; }
+  .slots i { height: 54px; box-sizing: border-box; border: 3px solid #05060c; border-radius: 12px; background: #2b2f4d; }
+  .night .body { border: 3px solid; border-radius: 16px; font-weight: 800; background: #4a5080; border-color: #05060c; color: #b9bfe6; box-shadow: none; }
+  .night .eye { display: none; }
+  .night .leg, .night .leg::after { background: #05060c; }
+  .zzz { position: absolute; color: #8d95cc; font-size: 30px; font-weight: 900; opacity: 0; animation: zzz 2.2s linear var(--d) infinite; }
+  @keyframes zzz { 0% { opacity: 0; transform: translate(0, 0) scale(.5) rotate(-10deg); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(34px, -84px) scale(1.25) rotate(14deg); } }
+
+  .awake { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; animation: awake .5s linear 9.18s both; }
+  @keyframes awake { 0% { opacity: 0; transform: scale(1); } 1% { opacity: 1; } 30% { transform: translateY(-46px) scale(.92, 1.14); } 70% { transform: translateY(0) scale(1.12, .84); } 100% { transform: scale(1); opacity: 1; } }
+  .asleep { position: absolute; left: 0; top: 0; animation: off .01s linear 9.18s forwards; }
+  @keyframes off { to { opacity: 0; } }
+  .awake .eye::after { animation: glance 2.6s steps(1) 10.33s both; }
+  @keyframes glance { 0% { translate: 5px 3px; } 25% { translate: -5px 0; } 48% { translate: 5px 0; } 70%, 100% { translate: 0 0; } }
+  .lamp { position: absolute; left: 400px; top: 170px; width: 480px; height: 480px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 197, 49, .5), rgba(255, 197, 49, .16) 45%, transparent 68%); animation: lamp .3s ease-out 9.18s both; }
+  @keyframes lamp { from { opacity: 0; transform: scale(.3); } }
+  .cursor { position: absolute; left: 0; top: 0; width: 46px; height: 60px; z-index: 50; animation: tip 15.7s linear both; }
+  @keyframes tip { 0%, 38.32% { translate: 1330px 640px; } 41.12% { translate: 1230px 600px; } 43.23% { translate: 1230px 600px; } 46.04% { translate: 1090px 640px; } 48.14% { translate: 1090px 640px; } 50.95% { translate: 940px 590px; } 53.06% { translate: 940px 590px; animation-timing-function: ease-in-out; } 58.01%, 87.11% { translate: 690px 480px; } 94.17%, 100% { translate: 760px 780px; } }
+
+  /* The bear in the corner opens one eye. */
+  .peek { position: absolute; left: 130px; top: -15px; width: 28px; height: 28px; box-sizing: border-box; border: 3px solid #05060c; border-radius: 50%; background: #fff; animation: peek 1s linear 11.73s both; }
+  .peek::after { content: ""; position: absolute; left: 11px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: #05060c; }
+  @keyframes peek { 0% { scale: 1 0; } 18%, 80% { scale: 1 1; } 100% { scale: 1 0; } }
+
+  .meter { position: absolute; right: 44px; top: 200px; width: 236px; padding: 14px 20px 16px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 6px 6px 0 #05060c; rotate: 2deg; animation: pin .5s var(--boing) 4.63s both; z-index: 60; }
+  .meter b { font-size: 18px; letter-spacing: .06em; color: var(--soft); }
+  .meter p { display: flex; justify-content: space-between; margin: 5px 0 0; font-size: 25px; font-weight: 800; height: 32px; line-height: 32px; }
+  .meter span { position: relative; width: 24px; height: 32px; overflow: hidden; text-align: right; }
+  .meter em { position: absolute; right: 0; top: 0; font-style: normal; color: var(--soft); }
+  .meter .zero { animation: gone .15s ease-in 9.14s forwards; } .meter .one { color: var(--tomato); font-weight: 900; animation: come .3s var(--boing) 9.34s both; }
+  @keyframes gone { to { translate: 0 -32px; } } @keyframes come { from { translate: 0 34px; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <i class="star" style="left: 130px; top: 220px"></i><i class="star" style="left: 420px; top: 60px"></i><i class="star" style="left: 560px; top: 150px"></i><i class="star" style="left: 700px; top: 70px"></i><i class="star" style="left: 860px; top: 180px"></i><i class="star" style="left: 960px; top: 60px"></i><i class="star" style="left: 320px; top: 190px"></i><i class="star" style="left: 1240px; top: 180px"></i>
+    <div class="moon"></div>
+    <div class="floor"></div>
+    <div class="lamp"></div>
+
+    <div class="z" style="left: 56px; top: 362px; width: 262px; height: 196px; --d: -.4s"><div class="card" style="height: 196px"><h3>Inventory</h3>
+      <div class="slots"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><i class="lid" style="left: 96px; top: -15px"></i><i class="lid" style="left: 130px; top: -15px"></i><i class="peek"></i><b class="zzz" style="left: 196px; top: 0; --d: -.5s">z</b></div>
+    <div class="z" style="left: 344px; top: 452px; width: 190px; height: 106px; --d: -1s"><div class="card" style="height: 106px"><h3>Player one</h3><div class="bar"><i style="width: 70%; background: #8a4a52"></i></div></div><i class="lid" style="left: 104px; top: -15px"></i><i class="lid" style="left: 70px; top: -15px"></i><b class="zzz" style="left: 150px; top: -34px; --d: -1.4s">z</b></div>
+
+    <div class="b" style="left: 566px; top: 454px">
+      <div class="asleep b night"><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div><i class="lid" style="left: 42px; top: 8px"></i><i class="lid" style="left: 76px; top: 8px"></i></div>
+      <div class="awake"><div class="b play"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div>
+      <b class="zzz asleep" style="left: 110px; top: -10px; --d: 0s; animation: zzz 2s linear .53s 2 both">z</b></div>
+    <div class="z" style="left: 762px; top: 454px; width: 150px; height: 104px; --d: -.7s"><div class="b night"><i class="leg l"></i><i class="leg r"></i><div class="body">Settings</div></div><i class="lid" style="left: 42px; top: 8px"></i><i class="lid" style="left: 76px; top: 8px"></i><b class="zzz" style="left: 116px; top: -14px; --d: -1.9s">z</b></div>
+    <div class="z" style="left: 938px; top: 454px; width: 150px; height: 104px; --d: -.2s"><div class="b night"><i class="leg l"></i><i class="leg r"></i><div class="body">Quit</div></div><i class="lid" style="left: 42px; top: 8px"></i><i class="lid" style="left: 76px; top: 8px"></i><b class="zzz" style="left: 116px; top: -14px; --d: -1s">z</b></div>
+    <div class="z" style="left: 1108px; top: 436px; width: 122px; height: 122px; --d: -.9s"><div class="card" style="width: 122px; height: 122px; border-radius: 50%; background: #35586a"></div><i class="lid" style="left: 28px; top: 44px"></i><i class="lid" style="left: 66px; top: 44px"></i><b class="zzz" style="left: 90px; top: -14px; --d: -.2s">z</b></div>
+
+    <svg class="cursor" viewBox="0 0 46 60"><path d="M4 3 L4 47 L15 37 L22 55 L31 51 L24 34 L39 33 Z" fill="#fff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></svg>
+    <div class="meter"><b>THIS FRAME</b><p>styled <span><em class="zero">0</em><em class="one">1</em></span></p><p>laid out <span><em>0</em></span></p><p>painted <span><em class="zero">0</em><em class="one">1</em></span></p></div>
+    <div class="note" style="--at: 1.14s"><b>Only what <i>changed</i></b><p>an idle frame does next to nothing</p></div>
+    <div class="say" style="--at: .7s; --for: 3.88s"><span>That was one frame. Now, the next.</span></div>
+    <div class="say" style="--at: 4.63s; --for: 3.76s"><span>Nothing has changed, so there is almost nothing to do.</span></div>
+    <div class="say" style="--at: 8.44s; --for: 1.6s"><span>Touch one button…</span></div>
+    <div class="say" style="--at: 10.54s; --for: 3s"><span>and Ruin works out that one again.</span></div>
+    <div class="wipe open" style="background: #171a2e"></div>
+    <div class="wipe shut" style="background: #f3ede2; --at: 15.35s"></div>
+  </div>
+</body>
+</html>

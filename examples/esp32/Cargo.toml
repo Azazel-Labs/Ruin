@@ -1,0 +1,55 @@
+[package]
+name = "thermostat"
+description = "A touchscreen thermostat written in HTML and CSS, compiled ahead of time for the ESP32-C3"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Ruin's crates never depend on Espressif's.
+[workspace]
+resolver = "3"
+members = ["board"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[lib]
+# Its checks are in tests/.
+test = false
+doctest = false
+
+[dependencies]
+ruin-small = { path = "../small/core" }
+
+# The chip has one core, and no atomics that wait their turn.
+[target.'cfg(target_os = "none")'.dependencies]
+ruin-small = { path = "../small/core", features = ["single-core"] }
+
+[build-dependencies]
+ruin-small-bake = { path = "../small/bake" }
+
+[dev-dependencies]
+ruin-small-bake = { path = "../small/bake" }
+
+[lints]
+workspace = true
+
+# The chip's build: small.
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+
+# Drawing the letters is most of the page compiler's work. The rest of it, and Ruin, can stay as they are.
+[profile.dev.package.ruin-small-bake]
+opt-level = 3
+# These two draw every frame of the checks twice.
+[profile.dev.package.ruin-small]
+opt-level = 1
+[profile.dev.package.thermostat]
+opt-level = 1
+[profile.release.package.ruin-small-bake]
+opt-level = 3

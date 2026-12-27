@@ -1,0 +1,41 @@
+# Dependency updates, kept quiet: at most one pull request a month for Ruin's crates and one for the workflows'
+# actions. Security updates come as soon as there's a fix, when they're on in the repository's settings.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    # Only Cargo.lock moves. A new major version of a dependency, or a higher requirement in Cargo.toml, is a change
+    # to Ruin that someone makes on purpose.
+    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "Dependencies"
+    groups:
+      dependencies:
+        applies-to: version-updates
+        patterns: ["*"]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # ci.yml and pages.yml install the wasm-bindgen tool, which must be Cargo.lock's version exactly: move them together.
+      - dependency-name: wasm-bindgen
+      # xtask fetches the Tracy viewer that matches this one: move them together.
+      - dependency-name: tracy-client
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "Workflows"
+    groups:
+      actions:
+        patterns: ["*"]
