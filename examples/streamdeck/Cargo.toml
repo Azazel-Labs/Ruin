@@ -1,0 +1,28 @@
+[package]
+name = "going-live"
+description = "A sample of Ruin on a Stream Deck: one page behind all of its keys, for someone who streams"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as an app's would be.
+[workspace]
+
+[dependencies]
+# The window is for trying it without a Stream Deck.
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window-software"] }
+# Talks to every Stream Deck over USB, with no `unsafe` left to us.
+elgato-streamdeck = "0.14.0"
+# The kind of picture that it takes.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+# The tests draw hundreds of pictures.
+[profile.dev]
+opt-level = 1

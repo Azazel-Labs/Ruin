@@ -3301,6 +3301,10 @@ differences, not a claim of complete browser compatibility. The
   renderer's own. Tests replay what's written on an emulated terminal and compare it with a fresh screen. Letters
   in transforms that turn or scale them, right-to-left text on terminals that reorder it themselves, an accessibility
   tree (the terminal's text is what a screen reader gets) and emoji that terminals disagree on the width of remain open.
+- **A Stream Deck:** [the sample](../examples/streamdeck/README.md) draws a page with the CPU renderer, the hidden gaps
+  between the keys included, and sends the keys that `Renderer::redrawn` covers. Its keys are touches, each by a user of its
+  own. CI runs it over USB against a virtual one (Linux's `uhid`); no real one has been tried, so how fast one takes
+  pictures in isn't known. Decks of other sizes, their knobs and their touch strips aren't covered.
 - **A page shown somewhere else:** the feature `cast` ([guide](cast.md)). It's one stream with different players at its
   end: a browser's (`player.js`, for OBS and Twitch) and Ruin's own (`cast::Player`). The tree keeps a list of the nodes
   touched since the last look (`ruin-css`'s `dom::touched`, off until something watches), and `cast::Source` compares

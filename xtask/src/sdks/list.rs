@@ -259,6 +259,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["linux-vm"],
     ),
     platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
+    platform("streamdeck", "A Stream Deck", &[&["rust", "linux-usb"]], &[]),
 ];
 
 pub(crate) const TOOLS: &[Tool] = &[
@@ -910,6 +911,13 @@ pub(crate) const TOOLS: &[Tool] = &[
             "sudo apt-get install libinput-dev libudev-dev libseat-dev libxkbcommon-dev, or your system's names for them",
         )],
         elsewhere: "Only Linux runs it with no desktop. Here it opens a window, and needs only Rust",
+        ..TOOL
+    },
+    Tool {
+        name: "linux-usb",
+        title: "The headers of Linux's list of devices",
+        by_hand: &[(LINUX, "sudo apt-get install libudev-dev, or your system's name for it")],
+        elsewhere: "Only Linux needs it",
         ..TOOL
     },
     Tool {

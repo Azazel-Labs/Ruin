@@ -4,7 +4,7 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Pebble and Raspberry Pi Pico examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
+# Game Boy Advance, Pebble, Raspberry Pi Pico and Stream Deck examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
 # builds, and the minimum Rust version Cargo.toml declares. A release starts from a commit on main that passes this
 # (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and nightly
 # (nightly.yml).
@@ -634,6 +634,37 @@ jobs:
             examples/pico/target/emulator/*.ppm
           if-no-files-found: ignore
 
+  # The Stream Deck example, as a Stream Deck gets it: the kernel believes that one is plugged in, and each key has to
+  # show its part of the page after every frame. Then the program itself runs on it.
+  streamdeck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/streamdeck
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: sudo apt-get update -q && sudo apt-get install -yq libudev-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/streamdeck
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Use it on a virtual Stream Deck
+        run: |
+          sudo cp tests/99-virtual-deck.rules /etc/udev/rules.d/
+          sudo udevadm control --reload
+          sudo modprobe uhid
+          sudo udevadm trigger --name-match=uhid
+          sudo udevadm settle
+          timeout 300 cargo test --locked --test usb -- --ignored --nocapture | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
   # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
@@ -876,7 +907,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, pebble, pico, c-api, c-api-lean, python, hlsl, bench, msrv]
+      playdate, gba, pebble, pico, streamdeck, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
