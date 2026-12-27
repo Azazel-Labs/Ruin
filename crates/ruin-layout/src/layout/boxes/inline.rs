@@ -62,6 +62,7 @@ impl<M: Measure> View<'_, M> {
             };
         }
         let bands = &*bands;
+        let tall = self.lines_block_height(kind, &inputs, &style);
         // As a leaf is (see `sizing::measure_box`): the text measured in the content box.
         let mut output = crate::flow::compute_leaf_layout(
             inputs,
@@ -69,7 +70,7 @@ impl<M: Measure> View<'_, M> {
             |_, _| 0.0,
             |known, avail| {
                 let room = known.width.map_or(avail.width, AvailableSpace::Definite);
-                self.size_objects(n, count, room, &mut objects);
+                self.size_objects(n, count, room, tall, &mut objects);
                 sized = true;
                 self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
             },
@@ -85,7 +86,7 @@ impl<M: Measure> View<'_, M> {
             let width = (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0);
             if !sized {
                 // Its size was known without measuring its text: the boxes are sized in its content box.
-                self.size_objects(n, count, AvailableSpace::Definite(width), &mut objects);
+                self.size_objects(n, count, AvailableSpace::Definite(width), tall, &mut objects);
             }
             // Its boxes stay as they are at other widths while they and its text still fit, if nothing about them
             // is a share of its width (see `Boxes::stretches_from`).
@@ -114,7 +115,7 @@ impl<M: Measure> View<'_, M> {
                 let calc = |v, basis| self.boxes.resolve_calc(v, basis);
                 let within = Size {
                     width: Some(width),
-                    height: None,
+                    height: tall,
                 };
                 // Where the text put it, moved from there by `position: relative`.
                 let moved = self.relative_shift(k, within);
@@ -282,8 +283,9 @@ impl<M: Measure> View<'_, M> {
         bands: &mut Vec<crate::text::Band>,
         ctx: &mut BlockContext<'_>,
     ) -> Vec<(NodeId, Layout, OofCandidates)> {
-        self.size_objects(n, at.len(), AvailableSpace::Definite(width), objects);
         let kind = self.boxes.nodes[index(n)].kind;
+        let tall = self.lines_block_height(kind, &inputs, self.boxes.style_at(n));
+        self.size_objects(n, at.len(), AvailableSpace::Definite(width), tall, objects);
         let first = self.node(n).len as usize - at.len();
         let mut placed = Vec::with_capacity(at.len());
         for (i, &at) in at.iter().enumerate() {
@@ -296,7 +298,7 @@ impl<M: Measure> View<'_, M> {
             let clear = ks.clear;
             let within = Size {
                 width: Some(width),
-                height: inputs.parent_size.height,
+                height: tall,
             };
             let margin = ks.margin.resolve_or_zero(within, calc);
             let (border, padding) = (
@@ -412,14 +414,21 @@ impl<M: Measure> View<'_, M> {
     /// `objects`: each one's width (as
     /// wide as its content up to the room, if its own width is `auto`), its height laid out at that width, and how
     /// far it reaches above and below its baseline.
-    fn size_objects(&mut self, n: NodeId, floats: usize, room: AvailableSpace, objects: &mut Objects) {
+    fn size_objects(
+        &mut self,
+        n: NodeId,
+        floats: usize,
+        room: AvailableSpace,
+        tall: Option<f32>,
+        objects: &mut Objects,
+    ) {
         objects.boxes.clear();
         objects.laid.clear();
         objects.positioned.clear();
         let basis = room.into_option();
         let parent_size = Size {
             width: basis,
-            height: None,
+            height: tall,
         };
         for i in 0..self.node(n).len as usize - floats {
             let k = self.boxes.kids_of(n)[i];
@@ -533,6 +542,38 @@ impl<M: Measure> View<'_, M> {
             });
             objects.laid.push((size, margin));
         }
+    }
+
+    /// How tall the block that leaf `n` (of `kind`, styled `style`, laid out with `inputs`) puts its lines in is, if
+    /// that's definite: what a percent height of a box in them is a share of, as are those of its floats and the
+    /// vertical insets of its relative boxes. A text box is that block itself, and an anonymous leaf is in its
+    /// parent's content box. `None` where the height depends on the content, where a percent height is `auto`.
+    fn lines_block_height(&self, kind: Kind, inputs: &LayoutInput, style: &Style) -> Option<f32> {
+        if !matches!(kind, Kind::TextBox(..)) {
+            return inputs.parent_size.height;
+        }
+        let calc = |v, b| self.boxes.resolve_calc(v, b);
+        let padding = style.padding.resolve_or_zero(inputs.parent_size.width, calc);
+        let border = style.border.resolve_or_zero(inputs.parent_size.width, calc);
+        let edges = padding.top + padding.bottom + border.top + border.bottom;
+        let known = inputs
+            .known_dimensions
+            .height
+            .filter(|_| inputs.known_dimensions_are_definite.height);
+        // Of its border box, as what's known of its size is.
+        let own = known.or_else(|| {
+            let adjust = if style.box_sizing == crate::flow::BoxSizing::ContentBox {
+                edges
+            } else {
+                0.0
+            };
+            let basis = inputs.parent_size.height;
+            let h = style.size.height.maybe_resolve(basis, calc)? + adjust;
+            let max = style.max_size.height.maybe_resolve(basis, calc).map(|m| m + adjust);
+            let min = style.min_size.height.maybe_resolve(basis, calc).map(|m| m + adjust);
+            Some(h.min(max.unwrap_or(f32::INFINITY)).max(min.unwrap_or(0.0)))
+        })?;
+        Some((own - edges).max(0.0))
     }
 
     /// How far `position: relative` moves box `k` from where it's laid out, in a containing block `within` big:
