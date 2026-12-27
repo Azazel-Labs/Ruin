@@ -4,6 +4,7 @@
 use super::*;
 use crate::Change;
 use crate::paint::root_element;
+use crate::style::Bend;
 use crate::style::transition::{Animatable, AnimatedValue};
 
 impl Document {
@@ -24,11 +25,10 @@ impl Document {
         self.media.in_world
     }
 
-    /// How far around its reader the page wants the panel it's on to go, in degrees: its root element's `-ruin-host-bend`, as
-    /// of the last update, where a running transition or animation of it is now. 0 is flat, and less than 0 bulges
-    /// toward the reader. `None` for `auto`: as the app would have it. For an app that shows the page in its own world,
-    /// which reads it each frame; a page in a window is flat.
-    pub fn curve(&self) -> Option<f32> {
+    /// How the page wants the panel it's on to go around its reader: its root element's `-ruin-host-bend`, as of the last
+    /// update, where a running transition or animation of it is now. `None` for `auto`: as the app would have it. For an
+    /// app that shows the page in its own world, which reads it each frame; a page in a window is flat.
+    pub fn host_bend(&self) -> Option<Bend> {
         let (frame, _) = self.current.as_ref()?;
         let root = root_element(&self.tree)?;
         if let Some(k) = self.media.track(root, Animatable::HostBend)

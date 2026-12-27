@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::dom::NodeId;
 
+use crate::style::bend::Bend;
 use crate::style::computed::{ComputedStyle, Geometry, SvgGeometry};
 use crate::style::corner;
 use crate::style::values::{Color, Length, LengthCtx, TransformFn};
@@ -77,7 +78,7 @@ pub enum Animatable {
     OffsetRotate,
     /// `clip-path`, two shapes of a kind mixed length by length ([`clip::ClipValue`]). Paint samples it each frame.
     ClipPath,
-    /// The page's `-ruin-host-bend`, which the app reads each frame (`Document::curve`).
+    /// The page's `-ruin-host-bend`, which the app reads each frame (`Document::host_bend`).
     HostBend,
     /// `-ruin-layout`, Ruin's own: where layout put the element's box and how big it made it, whatever moved it. Not one of
     /// [`Animatable::ALL`], as no declaration sets it and `all` doesn't take it in: a transition names it. Paint draws
@@ -825,8 +826,8 @@ pub enum AnimatedValue {
     CornerShape(f32),
     /// `clip-path`, its percentages left for paint, which knows the box.
     ClipPath(Arc<clip::ClipValue>),
-    /// `-ruin-host-bend` in degrees; `None` is `auto`.
-    HostBend(Option<f32>),
+    /// `-ruin-host-bend`; `None` is `auto`.
+    HostBend(Option<Bend>),
     /// How far a box is drawn from where it's laid out, across and down, and how much wider and taller than it's laid
     /// out: a transition of `-ruin-layout` goes from what it was to nothing.
     Place([f32; 4]),
@@ -866,8 +867,8 @@ impl AnimatedValue {
             (Self::OffsetDistance(a), Self::OffsetDistance(b)) => a.interpolates(b),
             (Self::OffsetRotate(a), Self::OffsetRotate(b)) => a.interpolates(b),
             (Self::ClipPath(a), Self::ClipPath(b)) => a.interpolates(b),
-            // `auto` is the app's own, which isn't known here.
-            (Self::HostBend(a), Self::HostBend(b)) => a.is_some() && b.is_some(),
+            // `auto` is the app's own, which isn't known here, and a page flattens before it bends another way.
+            (Self::HostBend(a), Self::HostBend(b)) => a.zip(*b).is_some_and(|(a, b)| a.interpolates(b)),
             (Self::Images(a), Self::Images(b)) => a.interpolates(b),
             (Self::SoleImage(a), Self::SoleImage(b)) => a.interpolates(b),
             (Self::Positions(a), Self::Positions(b)) => tiles::positions_interpolate(a, b),
@@ -921,8 +922,8 @@ impl AnimatedValue {
                 AnimatedValue::CornerShape((a + (b - a) * e).clamp(0.0, 1.0))
             }
             (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
-            (AnimatedValue::HostBend(Some(a)), AnimatedValue::HostBend(Some(b))) => {
-                AnimatedValue::HostBend(Some(a + (b - a) * e))
+            (AnimatedValue::HostBend(Some(a)), AnimatedValue::HostBend(Some(b))) if a.interpolates(*b) => {
+                AnimatedValue::HostBend(Some(a.mix(*b, e)))
             }
             (AnimatedValue::HostBend(_), AnimatedValue::HostBend(_)) => {
                 if e < 0.5 {
@@ -1150,7 +1151,7 @@ pub struct AnimatedValues {
     pub offset_distance: Length,
     pub offset_rotate: crate::style::computed::OffsetRotate,
     pub clip_path: crate::style::computed::ClipPathValue,
-    pub host_bend: Option<f32>,
+    pub host_bend: Option<Bend>,
     pub background_image: Option<Arc<[crate::style::values::BgImage]>>,
     pub background_position: Option<Arc<[(Length, Length)]>>,
     pub background_size: Option<Arc<[crate::style::values::BgSize]>>,

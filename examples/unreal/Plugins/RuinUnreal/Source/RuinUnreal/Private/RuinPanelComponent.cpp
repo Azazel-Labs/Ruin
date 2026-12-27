@@ -16,6 +16,7 @@
 #include "Ferreal/RuinView.h"
 #include "RuinControlComponent.h"
 #include "RuinPanelSeen.h"
+#include "RuinPanelShape.h"
 #include "RuinWorldDraw.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRuinPanel, Log, All);
@@ -23,13 +24,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogRuinPanel, Log, All);
 namespace
 {
 	/**
-	 * A panel's shape for the render thread: a strip along its curve. Of one drawn straight into the frame (InSeen) nothing is
+	 * A panel's shape for the render thread: a grid along its bend, in columns. Of one drawn straight into the frame (InSeen) nothing is
 	 * drawn here: the renderer only finds which views it's in, by its bounds, what hides it, and who may see it.
 	 */
 	class FRuinPanelProxy final : public FPrimitiveSceneProxy
 	{
 	public:
-		FRuinPanelProxy(const URuinPanelComponent* Panel, const UMaterialInterface* Material, TArray<FDynamicMeshVertex>&& InVertices,
+		FRuinPanelProxy(const URuinPanelComponent* Panel, const UMaterialInterface* Material, TArray<FDynamicMeshVertex>&& InVertices, uint32 Tall,
 			TSharedPtr<FRuinPanelSeen, ESPMode::ThreadSafe> InSeen)
 			: FPrimitiveSceneProxy(Panel)
 			, Seen(MoveTemp(InSeen))
@@ -38,9 +39,10 @@ namespace
 			, Render(Material->GetRenderProxy())
 			, Relevance(Material->GetRelevance_Concurrent(GetScene().GetShaderPlatform()))
 		{
-			for (uint32 At = 0; At + 3 < (uint32)Vertices.Num(); At += 2)
+			// Tall vertices down each column.
+			for (uint32 At = 0; At + Tall + 1 < (uint32)Vertices.Num(); ++At)
 			{
-				Indices.Append({ At, At + 1, At + 2, At + 2, At + 1, At + 3 });
+				if (At % Tall + 1 < Tall) { Indices.Append({ At, At + 1, At + Tall, At + Tall, At + 1, At + Tall + 1 }); }
 			}
 		}
 
@@ -235,9 +237,15 @@ void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	const FIntPoint Pixels(FMath::Max(FMath::RoundToInt(PageSize.X * Resolution), 1), FMath::Max(FMath::RoundToInt(PageSize.Y * Resolution), 1));
 	Shown->Frame(Pixels.X, Pixels.Y, Resolution, Clock);
 	const float Bent = GetCurve();
+	const ERuinBend Way = GetBend();
 	const TArray<float> Says = Shown->PageCurve();
-	PageCurve = Says.IsEmpty() ? TOptional<float>() : TOptional<float>(FMath::Clamp(Says[0], -350.f, 350.f));
-	if (Bent != GetCurve())
+	PageCurve.Reset();
+	if (Says.Num() == 2)
+	{
+		PageCurve = FMath::Clamp(Says[0], -350.f, 350.f);
+		PageBend = (ERuinBend)(uint8)Says[1];
+	}
+	if (Bent != GetCurve() || Way != GetBend())
 	{
 		UpdateBounds();
 		MarkRenderStateDirty();
@@ -249,20 +257,9 @@ void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Shown->RunHandlers();
 }
 
-FVector URuinPanelComponent::Place(double U, double V, FVector* OutNormal) const
+FRuinPanelShape URuinPanelComponent::Shape() const
 {
-	const double Z = -V * GetHeight();
-	const double Angle = FMath::DegreesToRadians((double)GetCurve());
-	if (FMath::Abs(Angle) < 1e-3)
-	{
-		if (OutNormal) { *OutNormal = FVector::ForwardVector; }
-		return FVector(0, -U * Width, Z);
-	}
-	// Around a point in front of the panel's middle, or behind it when it bulges.
-	const double Radius = Width / Angle;
-	const double At = U * Angle;
-	if (OutNormal) { *OutNormal = FVector(FMath::Cos(At), FMath::Sin(At), 0); }
-	return FVector(Radius * (1 - FMath::Cos(At)), -Radius * FMath::Sin(At), Z);
+	return FRuinPanelShape(Width, GetHeight(), GetBend(), GetCurve());
 }
 
 FPrimitiveSceneProxy* URuinPanelComponent::CreateSceneProxy()
@@ -272,30 +269,32 @@ FPrimitiveSceneProxy* URuinPanelComponent::CreateSceneProxy()
 	{
 		return nullptr;
 	}
+	const FRuinPanelShape Bent = Shape();
 	const int32 Pieces = FMath::Clamp(FMath::CeilToInt(FMath::Abs(GetCurve()) / 3), 1, 120);
+	const int32 Columns = Bent.Bend == ERuinBend::TopToBottom ? 1 : Pieces, Rows = Bent.Bend == ERuinBend::SideToSide ? 1 : Pieces;
 	TArray<FDynamicMeshVertex> Vertices;
-	Vertices.Reserve((Pieces + 1) * 2);
-	for (int32 I = 0; I <= Pieces; ++I)
+	Vertices.Reserve((Columns + 1) * (Rows + 1));
+	for (int32 I = 0; I <= Columns; ++I)
 	{
-		const double U = (double)I / Pieces;
-		for (const double V : { 0.0, 1.0 })
+		for (int32 J = 0; J <= Rows; ++J)
 		{
+			const double U = (double)I / Columns, V = (double)J / Rows;
 			FVector Normal;
-			const FVector At = Place(U - 0.5, V - 0.5, &Normal);
-			const FVector Along = FVector::CrossProduct(Normal, FVector::UpVector);
+			const FVector At = Bent.Place(U - 0.5, V - 0.5, &Normal);
+			const FVector Along = Bent.Bend == ERuinBend::TopToBottom ? -FVector::RightVector : FVector::CrossProduct(Normal, FVector::UpVector).GetSafeNormal();
 			Vertices.Emplace(FVector3f(At), FVector3f(Along), FVector3f(Normal), FVector2f(U, V), FColor::White);
 		}
 	}
-	return new FRuinPanelProxy(this, Used, MoveTemp(Vertices), IsDirect() ? Seen : nullptr);
+	return new FRuinPanelProxy(this, Used, MoveTemp(Vertices), Rows + 1, IsDirect() ? Seen : nullptr);
 }
 
 FBoxSphereBounds URuinPanelComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
 	FBox Box(ForceInit);
+	const FRuinPanelShape Bent = Shape();
 	for (int32 I = 0; I <= 16; ++I)
 	{
-		Box += Place(I / 16.0 - 0.5, -0.5);
-		Box += Place(I / 16.0 - 0.5, 0.5);
+		for (int32 J = 0; J <= 16; ++J) { Box += Bent.Place(I / 16.0 - 0.5, J / 16.0 - 0.5); }
 	}
 	// With room for what the page lifts.
 	return FBoxSphereBounds(Box.ExpandBy(1 + Width * 0.05)).TransformBy(LocalToWorld);
@@ -307,63 +306,26 @@ bool URuinPanelComponent::Trace(const FVector& Start, const FVector& Direction, 
 	const FVector S = ToWorld.InverseTransformPosition(Start);
 	// Not made a unit again: a distance along it stays one of the world's.
 	const FVector D = ToWorld.InverseTransformVector(Direction.GetSafeNormal());
-	const double Angle = FMath::DegreesToRadians((double)GetCurve());
-	auto Meets = [&](double T)
-	{
-		if (!(T >= 0))
-		{
-			return false;
-		}
-		const FVector P = S + D * T;
-		double U = -P.Y / Width;
-		FVector Normal = FVector::ForwardVector;
-		if (FMath::Abs(Angle) >= 1e-3)
-		{
-			const double Radius = Width / Angle;
-			U = FMath::Atan2(-P.Y / Radius, 1 - P.X / Radius) / Angle;
-		}
-		const double V = -P.Z / GetHeight();
-		if (FMath::Abs(U) > 0.5 || FMath::Abs(V) > 0.5)
-		{
-			return false;
-		}
-		Place(U, V, &Normal);
-		if (FVector::DotProduct(Normal, D) >= 0)
-		{
-			return false;
-		}
-		OutPoint = FVector2D((U + 0.5) * PageSize.X, (V + 0.5) * PageSize.Y);
-		OutDistance = (float)T;
-		return true;
-	};
-	if (FMath::Abs(Angle) < 1e-3)
-	{
-		return FMath::Abs(D.X) > UE_DOUBLE_SMALL_NUMBER && Meets(-S.X / D.X);
-	}
-	// A line and a circle, seen from above.
-	const double Radius = Width / Angle;
-	const FVector2D C(S.X - Radius, S.Y), W(D.X, D.Y);
-	const double A = W.SizeSquared(), B = FVector2D::DotProduct(C, W), Under = B * B - A * (C.SizeSquared() - Radius * Radius);
-	if (A < UE_DOUBLE_SMALL_NUMBER || Under < 0)
+	FVector2D At;
+	double Times;
+	if (!Shape().Trace(S, D, At, Times))
 	{
 		return false;
 	}
-	const double Root = FMath::Sqrt(Under);
-	return Meets((-B - Root) / A) || Meets((-B + Root) / A);
+	OutPoint = FVector2D((At.X + 0.5) * PageSize.X, (At.Y + 0.5) * PageSize.Y);
+	OutDistance = (float)Times;
+	return true;
 }
 
 FVector URuinPanelComponent::PointInWorld(const FVector2D& Point) const
 {
-	return GetComponentTransform().TransformPosition(Place(Point.X / FMath::Max(PageSize.X, 1) - 0.5, Point.Y / FMath::Max(PageSize.Y, 1) - 0.5));
+	return GetComponentTransform().TransformPosition(Shape().Place(Point.X / FMath::Max(PageSize.X, 1) - 0.5, Point.Y / FMath::Max(PageSize.Y, 1) - 0.5));
 }
 
 FVector2D URuinPanelComponent::PagePoint(const FVector& Place) const
 {
-	const FVector P = GetComponentTransform().InverseTransformPosition(Place);
-	const double Angle = FMath::DegreesToRadians((double)GetCurve());
-	const double Radius = FMath::Abs(Angle) < 1e-3 ? 0 : Width / Angle;
-	const double U = Radius == 0 ? -P.Y / Width : FMath::Atan2(-P.Y / Radius, 1 - P.X / Radius) / Angle;
-	return FVector2D((U + 0.5) * PageSize.X, (-P.Z / GetHeight() + 0.5) * PageSize.Y);
+	const FVector2D At = Shape().Point(GetComponentTransform().InverseTransformPosition(Place));
+	return FVector2D((At.X + 0.5) * PageSize.X, (At.Y + 0.5) * PageSize.Y);
 }
 
 bool URuinPanelComponent::HasAt(const FVector2D& Point) const

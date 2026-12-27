@@ -78,8 +78,8 @@ pub enum Decl {
     DisplayLayout(Arc<str>),
     /// `appearance`: the look in its `host(<name>)`, `None` for `auto`.
     Appearance(Option<Arc<str>>),
-    /// `-ruin-host-bend` in degrees, `None` for `auto`.
-    HostBend(Option<f32>),
+    /// `-ruin-host-bend`, `None` for `auto`.
+    HostBend(Option<crate::style::Bend>),
     Position(Position),
     /// `z-index`: `None` is `auto`.
     ZIndex(Option<i32>),

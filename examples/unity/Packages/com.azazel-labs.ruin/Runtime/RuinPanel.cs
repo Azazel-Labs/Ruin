@@ -14,6 +14,15 @@ using UnityEngine;
 
 namespace Ruin.Unity
 {
+    /// <summary>Which way a panel goes around whoever reads it: the library's <c>RUIN_BEND_</c> constants.</summary>
+    public enum RuinBend : uint
+    {
+        SideToSide = RuinNative.RUIN_BEND_Y,
+        TopToBottom = RuinNative.RUIN_BEND_X,
+        /// <summary>Both ways, as part of a ball, half of one at most: the page's longer side goes as far as the curve says.</summary>
+        Dome = RuinNative.RUIN_BEND_DOME,
+    }
+
     [DisallowMultipleComponent]
     [AddComponentMenu("Ruin/Ruin Panel")]
     // Before the game's scripts, so they see what the page took this frame.
@@ -26,13 +35,16 @@ namespace Ruin.Unity
         [Tooltip("The size the page is laid out at, in CSS pixels.")]
         public Vector2Int pageSize = new Vector2Int(1280, 720);
 
-        [Tooltip("How wide the panel is, along its curve, before the object's scale. Its height follows from the page's size.")]
+        [Tooltip("How wide the panel is, along its bend, before the object's scale. Its height follows from the page's size.")]
         public float width = 1.2f;
 
         [Range(-350, 350)]
         [Tooltip("How far the panel goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. " +
-            "A page with a curve of its own (:root { -ruin-host-bend: y 40deg }) is bent as it says.")]
+            "A page with a bend of its own (:root { -ruin-host-bend: y 40deg }) is bent as it says.")]
         public float curve;
+
+        [Tooltip("Which way the panel goes around: side to side, top to bottom, or both ways as part of a ball, half of one at most.")]
+        public RuinBend bend;
 
         [Tooltip("Pixels for each CSS pixel of what's drawn into textures first: blurs, masks and faded groups. The rest is as " +
             "sharp as the screen.")]
@@ -96,7 +108,10 @@ namespace Ruin.Unity
         public event Action<RuinEvent> PageEvent;
 
         /// <summary>How the panel is bent now, in degrees: as its page says, or else <see cref="curve"/>.</summary>
-        public float Curve => pageCurve ?? curve;
+        public float Curve => pageBend?.curve ?? curve;
+
+        /// <summary>Which way it's bent now: as its page says, or else <see cref="bend"/>.</summary>
+        public RuinBend Bend => pageBend?.bend ?? bend;
 
         /// <summary>The panel's height, before the object's scale.</summary>
         public float Height => width * pageSize.y / Mathf.Max(pageSize.x, 1);
@@ -117,7 +132,7 @@ namespace Ruin.Unity
         readonly RuinTextures textures = new RuinTextures();
         Model model;
         OwnPage own;
-        float? pageCurve;
+        (float curve, RuinBend bend)? pageBend;
         uint drawnWidth, drawnHeight;
         double clock, lastUpdate;
         Vector2 pointerAt;
@@ -215,7 +230,7 @@ namespace Ruin.Unity
             uint width = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.x * resolution), 1);
             uint height = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.y * resolution), 1);
             var damage = doc.Update(width, height, resolution);
-            pageCurve = PageCurve(doc);
+            pageBend = PageBend(doc);
             bool changed = damage != RuinDamage.None || doc.MovesEachFrame || width != drawnWidth || height != drawnHeight;
             if (Painter != null && !Painter.IsIntact)
             {
@@ -244,27 +259,33 @@ namespace Ruin.Unity
             }
         }
 
-        static unsafe float? PageCurve(Document doc)
+        static unsafe (float, RuinBend)? PageBend(Document doc)
         {
             float degrees;
-            float? curve = RuinNative.ruin_document_curve(doc.Raw, &degrees) ? degrees : (float?)null;
+            uint way;
+            bool says = RuinNative.ruin_document_curve(doc.Raw, &degrees, &way);
             GC.KeepAlive(doc);
-            return curve;
+            return says ? (degrees, (RuinBend)way) : ((float, RuinBend)?)null;
         }
 
-        // A point of the page, from (-0.5, -0.5) at its top left to (0.5, 0.5), in the object's space, and which way it faces.
-        Vector3 Place(float u, float v, out Vector3 normal)
+        // The panel as Ruin has it, whose z goes out of the page: the other way from the object's.
+        unsafe RuinWorldPanel Shape()
         {
-            float angle = Curve * Mathf.Deg2Rad;
-            float y = -v * Height;
-            if (Mathf.Abs(angle) < 1e-3f)
-            {
-                normal = Vector3.back;
-                return new Vector3(u * width, y, 0);
-            }
-            float radius = width / angle, at = u * angle;
-            normal = new Vector3(-Mathf.Sin(at), 0, -Mathf.Cos(at));
-            return new Vector3(radius * Mathf.Sin(at), y, radius * (Mathf.Cos(at) - 1));
+            RuinWorldPanel panel = default;
+            (panel.page[0], panel.page[1]) = (Mathf.Max(pageSize.x, 1), Mathf.Max(pageSize.y, 1));
+            (panel.width, panel.curve, panel.bend) = (width, Curve, (uint)Bend);
+            return panel;
+        }
+
+        static Vector3 Turned(Vector3 v) => new Vector3(v.x, v.y, -v.z);
+
+        // A point of the page, in CSS pixels, in the object's space, and which way it faces.
+        static unsafe Vector3 Place(RuinWorldPanel panel, Vector2 point, out Vector3 normal)
+        {
+            Vector3 at, faces;
+            RuinNative.ruin_world_place(&panel, (float*)&point, (float*)&at, (float*)&faces);
+            normal = Turned(faces);
+            return Turned(at);
         }
 
         Bounds Around()
@@ -272,11 +293,13 @@ namespace Ruin.Unity
             // What the page lifts off itself stands around it too, by no more than its own size.
             var around = new Bounds(transform.position, Vector3.zero);
             float lift = Mathf.Max(width, Height);
+            RuinWorldPanel panel = Shape();
             for (int i = 0; i <= 8; i++)
             {
-                for (int side = -1; side <= 1; side += 2)
+                // A dome's middle stands out as far as anything does, so all across it.
+                for (int j = 0; j <= 8; j++)
                 {
-                    Vector3 at = Place(i / 8f - 0.5f, side * 0.5f, out Vector3 normal);
+                    Vector3 at = Place(panel, new Vector2(i / 8f * pageSize.x, j / 8f * pageSize.y), out Vector3 normal);
                     around.Encapsulate(transform.TransformPoint(at));
                     around.Encapsulate(transform.TransformPoint(at + normal * lift));
                 }
@@ -307,6 +330,7 @@ namespace Ruin.Unity
             (see.depth_decode[0], see.depth_decode[1]) = (decode.x, decode.y);
             see.scale = resolution;
             see.curve = Curve;
+            see.bend = (uint)Bend;
             see.near = near;
             see.brightness = brightness;
             see.opacity = opacity;
@@ -330,67 +354,21 @@ namespace Ruin.Unity
         /// Where a ray meets the front of the panel: the point of the page, in CSS pixels, and how far along the ray it is.
         /// What's between isn't looked at: compare the distance with a <c>Physics.Raycast</c>'s.
         /// </summary>
-        public bool Trace(Ray ray, out Vector2 point, out float distance)
+        public unsafe bool Trace(Ray ray, out Vector2 point, out float distance)
         {
             // How far along is the same in the object's space, as its direction isn't made one long there.
-            Vector3 s = transform.InverseTransformPoint(ray.origin), d = transform.InverseTransformVector(ray.direction);
-            float angle = Curve * Mathf.Deg2Rad;
-            (point, distance) = (default, 0);
-            if (Mathf.Abs(angle) < 1e-3f)
-            {
-                return Mathf.Abs(d.z) > 1e-12f && Meets(s, d, angle, -s.z / d.z, ref point, ref distance);
-            }
-            // A line and a circle, seen from above.
-            float radius = width / angle;
-            var c = new Vector2(s.x, s.z + radius);
-            var w = new Vector2(d.x, d.z);
-            float a = w.sqrMagnitude, b = Vector2.Dot(c, w), under = b * b - a * (c.sqrMagnitude - radius * radius);
-            if (a < 1e-12f || under < 0)
-            {
-                return false;
-            }
-            float root = Mathf.Sqrt(under);
-            return Meets(s, d, angle, (-b - root) / a, ref point, ref distance)
-                || Meets(s, d, angle, (-b + root) / a, ref point, ref distance);
-        }
-
-        bool Meets(Vector3 s, Vector3 d, float angle, float t, ref Vector2 point, ref float distance)
-        {
-            if (t < 0)
-            {
-                return false;
-            }
-            Vector3 p = s + d * t;
-            Vector2 at = Unrolled(p, angle);
-            if (Mathf.Abs(at.x) > 0.5f || Mathf.Abs(at.y) > 0.5f)
-            {
-                return false;
-            }
-            Place(at.x, at.y, out Vector3 normal);
-            if (Vector3.Dot(normal, d) >= 0)
-            {
-                return false;
-            }
-            point = new Vector2((at.x + 0.5f) * pageSize.x, (at.y + 0.5f) * pageSize.y);
-            distance = t;
-            return true;
-        }
-
-        // The point of the page that a place of the object's space is in front of or behind, from -0.5 to 0.5 on it.
-        Vector2 Unrolled(Vector3 p, float angle)
-        {
-            float u = p.x / width;
-            if (Mathf.Abs(angle) >= 1e-3f)
-            {
-                float radius = width / angle;
-                u = Mathf.Atan2(p.x / radius, 1 + p.z / radius) / angle;
-            }
-            return new Vector2(u, -p.y / Height);
+            Vector3 from = Turned(transform.InverseTransformPoint(ray.origin));
+            Vector3 along = Turned(transform.InverseTransformVector(ray.direction));
+            RuinWorldPanel panel = Shape();
+            Vector2 at = default;
+            float far = 0;
+            bool meets = RuinNative.ruin_world_trace(&panel, (float*)&from, (float*)&along, (float*)&at, &far);
+            (point, distance) = (at, far);
+            return meets;
         }
 
         /// <summary>Where a point of the page, in CSS pixels, is in the world.</summary>
-        public Vector3 PointInWorld(Vector2 point) => transform.TransformPoint(
-            Place(point.x / Mathf.Max(pageSize.x, 1) - 0.5f, point.y / Mathf.Max(pageSize.y, 1) - 0.5f, out _));
+        public Vector3 PointInWorld(Vector2 point) => transform.TransformPoint(Place(Shape(), point, out _));
 
         /// <summary>The pointer, at a point of the page in CSS pixels. Whether the page took it.</summary>
         public bool PointerMove(Vector2 point)

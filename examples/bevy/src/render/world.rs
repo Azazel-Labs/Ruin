@@ -13,7 +13,7 @@ use bevy::render::{Render, RenderSystems};
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
 use ruin::gpu::{Renderer, WorldPipelines, WorldScene};
-use ruin::render::{SceneDepth, WorldView};
+use ruin::render::{Bend, SceneDepth, WorldView};
 
 use super::{Gpu, Kind, Pages, holds_hdr};
 use crate::panel::{RuinPanel, clip_from_local};
@@ -28,8 +28,7 @@ pub struct DrawPanels;
 pub(super) struct Panel {
     pub panel: RuinPanel,
     pub at: GlobalTransform,
-    /// How it's bent, in degrees.
-    pub curve: f32,
+    pub bend: Bend,
     /// The page's clock, in seconds.
     pub time: f32,
     pub layers: RenderLayers,
@@ -194,7 +193,7 @@ fn see(standing: &Panel, camera: &ExtractedView, main_pass: Option<UVec2>) -> Op
     };
     Some(WorldView {
         scale: panel.resolution,
-        curve: standing.curve,
+        bend: standing.bend,
         near: b / (1.0 + a),
         brightness: panel.brightness,
         opacity: panel.opacity,
@@ -251,7 +250,7 @@ mod tests {
         let standing = Panel {
             panel: RuinPanel::default(),
             at: Transform::from_xyz(0.0, 1.0, 0.0).into(),
-            curve: 0.0,
+            bend: Bend::FLAT,
             time: 0.0,
             layers: default(),
             camera: None,

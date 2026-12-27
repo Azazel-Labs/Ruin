@@ -13,6 +13,7 @@ use ferreal::prelude::*;
 use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
 use ruin::layout::Rect;
+use ruin::style::Bend;
 use ruin::{
     Button, Change, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind,
     Pointer, Response, User, Viewport, WHEEL_LINE,
@@ -440,11 +441,19 @@ impl RuinView {
             .map_or_else(Vec::new, |p| controls::custom(&p.doc, id, name))
     }
 
-    /// How far the page has its panel go around the reader, in degrees, as it is this frame of a transition: its root
-    /// element's `-ruin-host-bend`. Empty when it leaves that to the game.
+    /// How far the page has its panel go around the reader, in degrees, and which way (`ERuinBend`), as it is this frame of a
+    /// transition: its root element's `-ruin-host-bend`. Empty when it leaves that to the game.
     #[uoverride]
     fn page_curve(&self) -> Vec<f32> {
-        self.page.as_ref().and_then(|p| p.doc.curve()).into_iter().collect()
+        let Some(bend) = self.page.as_ref().and_then(|p| p.doc.host_bend()) else {
+            return Vec::new();
+        };
+        let way = match bend {
+            Bend::X(_) => 1.0,
+            Bend::Dome(_) => 2.0,
+            _ => 0.0,
+        };
+        vec![bend.degrees(), way]
     }
 
     /// The pointer on an element the game draws, as the game's own trace has it: `across` and `down` it, each from 0 to

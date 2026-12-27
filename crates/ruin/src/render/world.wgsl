@@ -9,6 +9,9 @@
 // A curved panel isn't flat, so no one map is right for all of it. But each pixel asks for its own, and gets the one of the
 // plane that touches the panel where the pixel sees it.
 //
+// A panel bends side to side (about y), top to bottom (about x) or both ways, as a dome. One about x is one about y in a panel
+// space whose x and y have changed places, which is how `WorldView::record` gives it: only the page's own points are turned here.
+//
 // Panel space is the page's pixels from its middle: x right, y down, z out of the page toward whoever reads it.
 //
 // It follows paint.wgsl and paths.wgsl, and reads through three accessors more: `ruin_world` (the uniform),
@@ -20,7 +23,7 @@ struct World {
     clip_x: vec4<f32>,
     clip_y: vec4<f32>,
     clip_w: vec4<f32>,
-    // The camera in panel space; w is the radius of the page's curve in page pixels, 0 for a flat one and less than 0 for one
+    // The camera in panel space; w is the radius of the page's bend in page pixels, 0 for a flat one and less than 0 for one
     // that bulges toward its reader.
     eye: vec4<f32>,
     // The way pixel (0, 0) of the view looks, as far as one unit of view depth goes; w is how far off the
@@ -41,7 +44,8 @@ struct World {
     glow: vec4<f32>,
     // Scan lines, a flicker's light now, time, and how much of the page shows from behind, where it's mirrored.
     wear: vec4<f32>,
-    // The pointer's place on the page and how wide the ring around it is, in the page's pixels: 0 for no pointer.
+    // The pointer's place on the page and how wide the ring around it is, in the page's pixels: 0 for no pointer. w is which way
+    // the page bends: `WORLD_ABOUT_X`, `WORLD_DOME`, or 0 for about y and for a flat one.
     mark: vec4<f32>,
     // Its color, premultiplied, in linear light.
     mark_color: vec4<f32>,
@@ -50,6 +54,10 @@ struct World {
 // Stands for the page itself where the math has 0 for "no transform", which would mean a pixel of the page is one of the
 // view.
 const WORLD_PAGE: u32 = 0xffffffffu;
+
+// `World`'s mark.w.
+const WORLD_ABOUT_X: f32 = 1.0;
+const WORLD_DOME: f32 = 2.0;
 
 // Whether the records are asked for by a pixel of the world, which sees them through its camera. The vertex stage reads them
 // as they are: it places a page's boxes on the page first.
@@ -106,10 +114,17 @@ fn world_lifted(f: Xform, p: vec2<f32>) -> vec3<f32> {
 // depth.
 fn world_place(page: vec2<f32>, z: f32) -> vec4<f32> {
     let world = ruin_world();
-    let at = page - world.page.xy * 0.5;
+    var at = page - world.page.xy * 0.5;
     let r = world.eye.w;
     var p = vec4(at, z, 1.0);
-    if r != 0.0 {
+    if world.mark.w == WORLD_DOME {
+        let far = length(at);
+        let angle = far / r;
+        p = vec4(at * ((r - z) * sin(angle) / max(far, 1e-6)), r - (r - z) * cos(angle), 1.0);
+    } else if r != 0.0 {
+        if world.mark.w == WORLD_ABOUT_X {
+            at = at.yx;
+        }
         let angle = at.x / r;
         p = vec4((r - z) * sin(angle), at.y, r - (r - z) * cos(angle), 1.0);
     }
@@ -307,6 +322,11 @@ fn ruin_world_vertex(vi: u32, inst: Instance) -> Varyings {
     return v;
 }
 
+// Where point i of the 7 by 7 inside box b is, a grid's eighth apart.
+fn world_inside(o: WorldBox, b: vec4<f32>, i: u32) -> vec4<f32> {
+    return world_box_place(o, mix(b.xy, b.zw, vec2(f32(i % 7u + 1u), f32(i / 7u + 1u)) / 8.0));
+}
+
 // Where vertex `vi` of the strip around box b of o goes: all that v draws.
 fn world_corner(vi: u32, v: Varyings, o: WorldBox, b: vec4<f32>) -> vec4<f32> {
     let world = ruin_world();
@@ -337,7 +357,14 @@ fn world_corner(vi: u32, v: Varyings, o: WorldBox, b: vec4<f32>) -> vec4<f32> {
             slack = across * min(turn, 6.3) / 512.0;
         }
     }
-    let sides = world_sides(o, b, corners, steps, 2.0 + slack);
+    var sides = world_sides(o, b, corners, steps, 2.0 + slack);
+    if world.mark.w == WORLD_DOME {
+        // Its middle can stand out past its sides: a grid of points between them, and twice the slack, as it bends both ways.
+        for (var i = 0u; i < 49u && steps > 1u; i++) {
+            let p = world_view_pixel(world_inside(o, b, i));
+            sides.k = max(sides.k, sides.nx * p.x + sides.ny * p.y + vec4(2.0 + 2.0 * slack));
+        }
+    }
     var good = true;
     for (var i = 0u; i < 4u; i++) {
         good = good && world_meet(sides, i).z > 0.0;
@@ -380,8 +407,79 @@ fn world_corner(vi: u32, v: Varyings, o: WorldBox, b: vec4<f32>) -> vec4<f32> {
             hi = max(hi, p);
         }
     }
-    let reach = 2.0 + slack;
+    if world.mark.w == WORLD_DOME {
+        for (var i = 0u; i < 49u && steps > 1u; i++) {
+            let p = world_view_pixel(world_inside(o, b, i));
+            lo = min(lo, p);
+            hi = max(hi, p);
+        }
+    }
+    let reach = 2.0 + 2.0 * slack;
     return world_clip(world_box_corner(vec4(lo - reach, hi + reach), quad));
+}
+
+// `world_sight_at` of a dome, d being the way the pixel looks. Of a page's point only how far it is from the page's middle and
+// which way say where it is on the ball, so what's around the middle stays round.
+fn world_dome_sight(d: vec3<f32>, z: f32) -> WorldSight {
+    var s: WorldSight;
+    let world = ruin_world();
+    let e = world.eye.xyz;
+    let r = world.eye.w;
+    let middle = world.page.xy * 0.5;
+    let c = vec3(e.xy, e.z - r);
+    let a = dot(d, d);
+    let b = dot(c, d);
+    let under = b * b - a * (dot(c, c) - (r - z) * (r - z));
+    if under < 0.0 {
+        return s;
+    }
+    let root = sign(r) * sqrt(under);
+    var h = e + d * ((root - b) / a);
+    var dome = world_dome_point(h, z);
+    if world.wear.w * max(max(abs(dome.x) - middle.x, abs(dome.y) - middle.y), b - root) > 0.0 {
+        // From behind, as below.
+        let back = e + d * ((-root - b) / a);
+        let there = world_dome_point(back, z);
+        if max(max(abs(there.x) - middle.x, abs(there.y) - middle.y), b + root) < 0.0 {
+            h = back;
+            dome = there;
+        }
+    }
+    let m = h.xy / (r - z);
+    let up = (r - h.z) / (r - z);
+    // The way the page faces there, and what a step along the ball adds to the page's x and y.
+    let n = vec3(-m, up);
+    let less = m * dome.w;
+    let t = vec3(dome.z + m.x * less.x, m.x * less.y, m.x) * (r / (r - z));
+    let u = vec3(m.y * less.x, dome.z + m.y * less.y, m.y) * (r / (r - z));
+    let ray_x = world.ray_x.xyz;
+    let ray_y = world.ray_y.xyz;
+    let ray = world.ray.xyz;
+    s.eye = vec3(middle + dome.xy + vec2(dot(e - h, t), dot(e - h, u)), z + dot(e - h, n));
+    s.x = vec3(dot(t, ray_x), dot(t, ray_y), dot(t, ray));
+    s.y = vec3(dot(u, ray_x), dot(u, ray_y), dot(u, ray));
+    s.z = vec3(dot(n, ray_x), dot(n, ray_y), dot(n, ray));
+    s.shown = select(world.wear.w, 1.0, dot(n, d) <= 0.0);
+    return s;
+}
+
+// The page's point, from its middle, that point h of the ball around its layer z is at: xy. z is how much farther apart points
+// are on the page than on the ball, straight across the way to the middle: the angle to there over its sine. w is how much
+// less they are along that way, over the sine's square.
+fn world_dome_point(h: vec3<f32>, z: f32) -> vec4<f32> {
+    let r = ruin_world().eye.w;
+    let m = h.xy / (r - z);
+    let up = (r - h.z) / (r - z);
+    let square = dot(m, m);
+    // Next to the middle both are told by their series, as they're nothing over nothing there.
+    var wider = 1.0 + square * (1.0 / 6.0 + square * 0.075);
+    var less = -2.0 / 3.0 - 0.2 * square;
+    if max(square - 0.01, -up) > 0.0 {
+        let sine = max(sqrt(square), 1e-4);
+        wider = atan2(sine, up) / sine;
+        less = (up - wider) / max(square, 1e-8);
+    }
+    return vec4(m * (wider * r), wider, less);
 }
 
 // What the pixel centered on `pixel` looks along, for what's about z out of the page: how far doesn't matter to a flat panel.
@@ -403,6 +501,12 @@ fn world_sight_at(pixel: vec2<f32>, z: f32) -> WorldSight {
         return s;
     }
     let d = ray + ray_x * pixel.x + ray_y * pixel.y;
+    if world.mark.w == WORLD_DOME {
+        return world_dome_sight(d, z);
+    }
+    let about_x = world.mark.w == WORLD_ABOUT_X;
+    // Along the bend and across it.
+    let half = select(middle, middle.yx, about_x);
     let c = vec2(e.x, e.z - r);
     let a = dot(d.xz, d.xz);
     let b = dot(c, d.xz);
@@ -416,7 +520,7 @@ fn world_sight_at(pixel: vec2<f32>, z: f32) -> WorldSight {
     // The point is on the circle, so its angle's sine and cosine are its place over the radius.
     var round = vec2(h.x, r - h.z) / (r - z);
     var angle = atan2(round.x, round.y);
-    let half_turn = abs(middle.x / r);
+    let half_turn = abs(half.x / r);
     if world.wear.w * max(abs(angle) - half_turn, b - root) > 0.0 {
         // It can be seen from behind too: where that front isn't the page, or is behind the camera, but its back is there.
         let back = e + d * ((-root - b) / a);
@@ -431,8 +535,14 @@ fn world_sight_at(pixel: vec2<f32>, z: f32) -> WorldSight {
     // The way the page faces there, the way it goes along, and how much of it goes by.
     let n = vec3(-round.x, 0.0, round.y);
     let t = vec3(round.y, 0.0, round.x) * (r / (r - z));
-    s.eye = vec3(middle.x + r * angle + dot(e - h, t), e.y + middle.y, z + dot(e - h, n));
+    s.eye = vec3(half.x + r * angle + dot(e - h, t), e.y + half.y, z + dot(e - h, n));
     s.x = vec3(dot(t, ray_x), dot(t, ray_y), dot(t, ray));
+    if about_x {
+        s.eye = s.eye.yxz;
+        let along = s.x;
+        s.x = s.y;
+        s.y = along;
+    }
     s.z = vec3(dot(n, ray_x), dot(n, ray_y), dot(n, ray));
     s.shown = select(world.wear.w, 1.0, dot(n, d) <= 0.0);
     return s;

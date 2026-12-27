@@ -518,6 +518,13 @@ mod container {
     }
 }
 
+mod bend {
+    use super::wire;
+    use crate::style::Bend;
+
+    wire! { enum Bend { Y(a), X(a), Dome(a) } }
+}
+
 mod corner {
     use super::wire;
     use crate::style::corner::CornerShape;

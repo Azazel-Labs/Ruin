@@ -571,8 +571,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("effect", "paint", "none | <custom-ident>#"),
     p("appearance", "paint", "auto | host(<custom-ident>)"),
     // How far the panel an app shows the page on goes around its reader. The app bends it: a page in a window is flat.
-    p("-ruin-host-bend", "paint", "auto | [y && <angle>]"),
-    p("-ruin-bend", "paint", "auto | [y && <angle>]"),
+    p("-ruin-host-bend", "paint", "auto | [[x | y | dome] && <angle>]"),
+    p("-ruin-bend", "paint", "auto | [[x | y | dome] && <angle>]"),
     p(
         "transform",
         "paint",

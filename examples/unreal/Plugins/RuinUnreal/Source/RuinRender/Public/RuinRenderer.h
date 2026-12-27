@@ -179,7 +179,7 @@ struct FRuinWorldView
 	FMatrix44f PanelToClip;
 	/** The camera in panel space, and the way its pixel (0, 0) looks for one cm of view depth, with what a pixel right and down add. */
 	FVector3f Eye, Ray, RayX, RayY;
-	/** The radius of the panel's curve in the page's pixels, 0 for flat. */
+	/** The radius of the panel's bend in the page's pixels, 0 for flat. */
 	float Radius = 0;
 	/** The scene's depth: from the view's pixels to its own (scale, offset), and what makes a depth in cm of it. */
 	FRDGTextureRef Depth = nullptr;
@@ -188,7 +188,8 @@ struct FRuinWorldView
 	FVector4f Glow;
 	/** Scan lines, the flicker's light now, the time, and how much of the page shows from behind. */
 	FVector4f Wear;
-	/** Where the pointer is on the page and how wide its ring, in the page's pixels: 0 for none. Its color, premultiplied. */
+	/** Where the pointer is on the page and how wide its ring, in the page's pixels: 0 for none; W is which way the panel
+	 * bends (`World` in world.wgsl): for 1, PanelToClip, Eye and the rays have x and y in each other's places. Its color, premultiplied. */
 	FVector4f Mark = FVector4f::Zero(), MarkColor = FVector4f::Zero();
 	/** CSS pixels to a pixel of the page. */
 	float Css = 1;

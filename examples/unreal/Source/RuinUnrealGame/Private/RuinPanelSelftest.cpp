@@ -76,13 +76,18 @@ FString CheckRuinPanels(UWorld* World)
 	}
 	AActor* Owner = World->SpawnActor<AActor>();
 	FString Wrong = CheckSeeThrough(World);
-	for (const float Curve : { 0.f, 40.f, -30.f, 200.f })
+	const TPair<ERuinBend, float> Bends[] = { { ERuinBend::SideToSide, 0 }, { ERuinBend::SideToSide, 40 },
+		{ ERuinBend::SideToSide, -30 }, { ERuinBend::SideToSide, 200 }, { ERuinBend::TopToBottom, 40 },
+		{ ERuinBend::TopToBottom, -30 }, { ERuinBend::Dome, 40 }, { ERuinBend::Dome, -30 }, { ERuinBend::Dome, 170 } };
+	for (const TPair<ERuinBend, float>& Bent : Bends)
 	{
+		const float Curve = Bent.Value;
 		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);
 		Panel->Page = Page;
 		Panel->PageSize = FIntPoint(400, 300);
 		Panel->Width = 80;
 		Panel->Curve = Curve;
+		Panel->Bend = Bent.Key;
 		// Away from everything, and turned every way: what's worked out must not lean on the world's axes.
 		Panel->SetWorldTransform(FTransform(FRotator(20, 130, 15), FVector(0, 0, 5000 + Curve * 10)));
 		Panel->RegisterComponent();
@@ -94,7 +99,7 @@ FString CheckRuinPanels(UWorld* World)
 		}));
 		View->SetNumbers(TEXT("all"), { 1, 2, 3 });
 		const auto Tick = [&] { Panel->TickComponent(1 / 60.f, LEVELTICK_All, nullptr); };
-		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f: %s; "), Curve, What); };
+		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f (%s): %s; "), Curve, *UEnum::GetValueAsString(Bent.Key), What); };
 		Tick();
 
 		// From the middle of its curve or in front of it, each point of the page is where it's drawn.
