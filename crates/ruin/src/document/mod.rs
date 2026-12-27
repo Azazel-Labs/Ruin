@@ -22,9 +22,9 @@
 //! [`Document::play_lottie_marker`] and the rest pause it, seek, change its speed or play a stretch of it.
 //!
 //! `img` elements show images: [`Document::load_image`] (or [`Document::set_image`], or [`Document::open`], which
-//! reads them from beside the page) loads what a `src` names, in any format [`ruin::image`] reads (PNG, QOI, BMP,
-//! TGA, and DDS or KTX2 with or without BC1 to BC7 blocks), and the next update lays out and repaints the
-//! elements that show it. A `background-image: url()` names an image the same way.
+//! reads them from beside the page) loads what a `src` names, in any format [`ruin::image`] reads (PNG, JPEG,
+//! GIF, WebP and more, and DDS or KTX2 with or without compressed blocks), and the next update lays out and repaints
+//! the elements that show it. A `background-image: url()` names an image the same way.
 //!
 //! A list too long to keep a row for every item is a [`VirtualList`]: a screenful of rows in a scroll container,
 //! reused as it scrolls.

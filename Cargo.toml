@@ -48,9 +48,21 @@ unicode-segmentation = "1.13"
 uniffi = "0.33"
 glyphux-gpu = { version ="0.18.0", default-features = false, features = ["shaping"] }
 png = "0.18"
-gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"
-zune-jpeg = "0.5.15"
+# Reads every kind of image file (ruin::image): the kinds the web has, and the ones games keep textures in. An app that
+# turns on more of its features, such as `tiff`, has those too.
+pixelsmelt = { version = "0.1.2", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+    "gif",
+    "bmp",
+    "ico",
+    "tga",
+    "qoi",
+    "dds",
+    "ktx2",
+] }
 # WOFF2 fonts' compression (ruin::text).
 brotli-decompressor = "6.4"
 # The Browser component's web fetcher (ruin::components, feature `web`).

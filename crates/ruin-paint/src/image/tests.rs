@@ -58,6 +58,8 @@ fn every_format_decodes_as_pillow_does() {
         ("orient7.png", "orient7.png"),
         ("orient8.png", "orient8.png"),
     ];
+    // What's between a block's two colors, and 16 bits as 8, round to the nearest, as Direct3D and PNG say to.
+    let rounded = ["gray16.png", "bc1.dds", "bc2.dds", "bc3.dds", "bc4.dds", "bc5.dds"];
     let mut wrong = Vec::new();
     for (name, expected) in cases {
         let (bytes, want) = fixture(name, expected);
@@ -76,6 +78,8 @@ fn every_format_decodes_as_pillow_does() {
                 got.len(),
                 want.len()
             ));
+        } else if rounded.contains(&name) && got.iter().zip(&want).all(|(a, b)| a.abs_diff(*b) <= 2) {
+            // One more, where Pillow leaves the fraction off, or two once a color is multiplied by such an alpha.
         } else if let Some((x, y, g, w)) = first_difference(got, &want, image.width()) {
             wrong.push(format!("{name}: at {x}, {y} {g:?}, Pillow {w:?}"));
         }
@@ -130,21 +134,19 @@ fn images_are_equal_only_to_themselves() {
 
 #[test]
 fn what_is_not_an_image_says_why() {
-    assert_eq!(
-        Image::decode(&[0xff, 0xd8, 0xff, 0xe0]).unwrap_err(),
-        Error::Malformed("JPEG")
-    );
+    let malformed = |bytes: &[u8], kind: &str| match Image::decode(bytes) {
+        Err(Error::Malformed(why)) => assert!(why.starts_with(kind), "{why}"),
+        other => panic!("{other:?}"),
+    };
+    malformed(&[0xff, 0xd8, 0xff, 0xe0], "JPEG: ");
     assert!(matches!(
         Image::decode(b"hello there, not an image"),
         Err(Error::Unsupported(_))
     ));
-    let (png, _) = fixture("rgba.png", "rgba.png");
-    assert!(Image::decode(&png[..png.len() / 2]).is_err());
+    let avif = Image::decode(b"\0\0\0\x20ftypavif\0\0\0\0avifmif1").unwrap_err();
+    assert!(avif.to_string().contains("AVIF"), "{avif}");
     let (dds, _) = fixture("bc1.dds", "bc1.dds");
-    assert_eq!(
-        Image::decode(&dds[..140]).unwrap_err(),
-        Error::Malformed("DDS cut short")
-    );
+    malformed(&dds[..140], "DDS: ");
     assert_eq!(Image::from_rgba8(0, 4, Vec::new()).unwrap_err(), Error::Size(0, 4));
     assert!(Image::from_rgba8(2, 2, vec![0; 15]).is_err());
     assert!(Image::from_blocks(8, 8, Format::Bc1, vec![vec![0; 31]], false).is_err());
@@ -289,4 +291,112 @@ fn turned_images_keep_how_their_file_stored_them() {
         there.sort();
         assert_eq!(upright, there, "orientation {o}: region {r:?} is {e:?}");
     }
+}
+
+/// A Zstandard frame of `bytes` as they are.
+fn zstd(bytes: &[u8]) -> Vec<u8> {
+    // Its size in 8 bytes, and all in one segment, so there's no window to give.
+    let mut out = vec![0x28, 0xb5, 0x2f, 0xfd, 0xe0];
+    out.extend((bytes.len() as u64).to_le_bytes());
+    let blocks = bytes.chunks(1 << 17);
+    let last = blocks.len() - 1;
+    for (i, raw) in blocks.enumerate() {
+        out.extend(&((raw.len() << 3 | usize::from(i == last)) as u32).to_le_bytes()[..3]);
+        out.extend(raw);
+    }
+    out
+}
+
+#[test]
+fn textures_made_smaller_come_back_as_they_were() {
+    let (dds, want) = fixture("bc7.dds", "bc7.dds");
+    let blocks = pixelsmelt::read(&dds, "").unwrap();
+    let options = pixelsmelt::Ktx2Options {
+        zstd: Some(&zstd),
+        split: pixelsmelt::Split::On,
+        writer: None,
+    };
+    let image = Image::decode(&blocks.to_ktx2_with(&options).unwrap()).unwrap();
+    assert_eq!(image.format(), Some(Format::Bc7));
+    assert_eq!(image.blocks_at(0), Some(blocks.data()));
+    assert!(image.rgba(0) == want);
+}
+
+#[test]
+fn blocks_that_no_format_here_has_are_decoded() {
+    // ASTC's block of a single color, orange at half alpha.
+    let mut block = [0xff; 16];
+    block[..2].copy_from_slice(&[0xfc, 0xfd]);
+    for (to, v) in block[8..].chunks_mut(2).zip([255u16, 128, 0, 128]) {
+        to.copy_from_slice(&(v * 257).to_le_bytes());
+    }
+    let format = pixelsmelt::Format::Block(pixelsmelt::Block::Astc(6, 6));
+    let file = pixelsmelt::Image::flat(format, 5, 3, block.to_vec()).unwrap();
+    let image = Image::decode(&file.to_ktx2().unwrap()).unwrap();
+    assert_eq!((image.size(), image.format()), ((5, 3), None));
+    assert_eq!(image.rgba(0), [128, 64, 0, 128].repeat(15));
+}
+
+#[test]
+fn an_icon_shows_its_largest_picture() {
+    let (png, want) = fixture("rgba.png", "rgba.png");
+    let mut ico = vec![0, 0, 1, 0, 2, 0];
+    // One of 1 by 1, in bytes that aren't a picture, and the PNG.
+    for (w, h, len, at) in [(1, 1, 4, 38), (13, 11, png.len() as u32, 42)] {
+        ico.extend([w, h, 0, 0, 1, 0, 32, 0]);
+        ico.extend(len.to_le_bytes());
+        ico.extend(u32::to_le_bytes(at));
+    }
+    ico.extend([0; 4]);
+    ico.extend(png);
+    let image = Image::decode(&ico).unwrap();
+    assert_eq!(image.size(), (13, 11));
+    assert!(image.rgba(0) == want);
+}
+
+#[test]
+fn of_a_cube_map_or_a_volume_the_first_picture_shows() {
+    let bc4 = pixelsmelt::Format::Block(pixelsmelt::Block::Bc4);
+    for (shape, format) in [
+        ((1, 6), bc4),
+        ((3, 1), bc4),
+        ((1, 6), pixelsmelt::Format::GRAY8),
+        ((3, 1), pixelsmelt::Format::GRAY8),
+    ] {
+        let mut whole = pixelsmelt::Shape::volume(4, 4, shape.0);
+        whole.faces = shape.1;
+        let info = pixelsmelt::Info::new(format, whole);
+        let each = info.bytes() as usize / (shape.0 * shape.1) as usize;
+        // Each picture gray all over, the first 9 and the next 10.
+        let data = (0..shape.0 * shape.1).flat_map(|i| match format {
+            pixelsmelt::Format::Block(_) => vec![9 + i as u8, 9 + i as u8, 0, 0, 0, 0, 0, 0],
+            _ => vec![9 + i as u8; each],
+        });
+        let file = pixelsmelt::Image::new(info, data.collect()).unwrap();
+        let image = Image::decode(&file.to_ktx2().unwrap()).unwrap();
+        assert_eq!(image.size(), (4, 4));
+        assert_eq!(image.rgba(0), [9, 9, 9, 255].repeat(16), "{shape:?} {format}");
+        assert!(!image.is_animated());
+    }
+}
+
+#[test]
+fn a_picture_cut_short_shows_what_it_has() {
+    // Rows of noise, so that half of the file is about half of the rows.
+    let mut v = 1u32;
+    let noise: Vec<u8> = (0..64 * 64 * 4)
+        .map(|i| {
+            v = v.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            if i % 4 == 3 { 255 } else { (v >> 16) as u8 }
+        })
+        .collect();
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 64, 64);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.write_header().unwrap().write_image_data(&noise).unwrap();
+    let image = Image::decode(&png[..png.len() * 3 / 4]).unwrap();
+    assert_eq!(image.size(), (64, 64));
+    let top = 64 * 4 * 32;
+    assert!(image.rgba(0)[..top] == noise[..top]);
+    assert_eq!(image.rgba(0)[64 * 4 * 63..], [0; 64 * 4]);
 }

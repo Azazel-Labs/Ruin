@@ -4539,7 +4539,7 @@ namespace Ruin
         public static extern RuinStatus ruin_document_set_stylesheet_origin(RuinDocument* doc, byte* name, nuint name_len, byte* css, nuint css_len, uint origin);
 
         /// <summary>
-        /// Decodes an image file's `len` bytes (PNG, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and
+        /// Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2, whatever its name) and
         /// shows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with
         /// `RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it
         /// returns.

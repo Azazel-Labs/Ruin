@@ -2029,7 +2029,7 @@
     {
      "kind": "function",
      "name": "ruin_document_load_image",
-     "docs": "Decodes an image file's `len` bytes (PNG, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and\nshows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it\nreturns.\n\n# Safety\n\n`doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.",
+     "docs": "Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2, whatever its name) and\nshows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it\nreturns.\n\n# Safety\n\n`doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},

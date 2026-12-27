@@ -658,8 +658,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (round caps and joins, intersecting masks), with After Effects' extensions besides (text, effects, expressions,
   the shape modifiers the spec leaves out). `ruin check` names what a file uses that isn't drawn: a key that's in
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
-- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
-  and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it, unless
+- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2 file (block-compressed
+  ones included: BC1–BC5 and BC7 stay compressed on a GPU that reads them, and BC6H, ETC2, EAC, ASTC and PVRTC are
+  decoded on load; KTX2 compressed with Zstandard or zlib too, but not Basis Universal; a camera's EXIF orientation turned upright, as browsers show it, unless
   `image-orientation: none` asks for the pixels as the file stores them; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
@@ -2572,7 +2573,7 @@ feature `precompiled` alone.
 | `ruin::text` | | Fonts, shaping and paragraph layout through Glyphux |
 | `ruin::flow` | | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
 | `ruin::layout` | | Styles and text into boxes, laid out by `ruin::flow` |
-| `ruin::image` | | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
+| `ruin::image` | | Images: PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
 | `ruin::paint` | | The display list and the CPU reference renderer |
 | `ruin::render` | | The GPU renderer's core: draw data and one shader, for any GPU API |
 | `ruin::document` | | `Document` and `Frame`: the whole pipeline, also at the crate's root |

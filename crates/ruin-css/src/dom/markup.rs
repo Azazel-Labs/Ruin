@@ -193,7 +193,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     ),
     el(
         "img",
-        "An image from a file (`src`): PNG, QOI, BMP, TGA, or DDS or KTX2 with or without BC1–BC7 blocks; sized by its `width` and `height`, then by the image; placed in its content box by `object-fit` and `object-position`. It's a block, not inline",
+        "An image from a file (`src`): PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, or DDS or KTX2 with or without compressed blocks; sized by its `width` and `height`, then by the image; placed in its content box by `object-fit` and `object-position`. It sits in its line of text unless its `display` says otherwise",
     ),
     el(
         "input",

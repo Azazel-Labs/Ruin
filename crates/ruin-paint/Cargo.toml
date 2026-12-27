@@ -27,10 +27,10 @@ ruin-css.workspace = true
 ruin-layout.workspace = true
 profiling.workspace = true
 smallvec.workspace = true
+pixelsmelt.workspace = true
+
+[dev-dependencies]
 png.workspace = true
-gif.workspace = true
-image-webp.workspace = true
-zune-jpeg.workspace = true
 
 [lints]
 workspace = true

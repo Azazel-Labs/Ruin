@@ -239,6 +239,7 @@ fn mime_of(ext: &str) -> &'static str {
         ("webp", "image/webp"),
         ("svg", "image/svg+xml"),
         ("bmp", "image/bmp"),
+        ("ico", "image/vnd.microsoft.icon"),
         ("ktx2", "image/ktx2"),
         ("txt", "text/plain"),
         ("md", "text/markdown"),

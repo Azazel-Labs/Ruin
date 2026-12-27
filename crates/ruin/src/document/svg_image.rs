@@ -116,7 +116,9 @@ fn natural_size(width: Option<f32>, height: Option<f32>, view: Option<(f32, f32)
 
 /// The picture the SVG file `text` (from `src`, for its warnings) draws.
 pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Error> {
-    let start = svg_start(text).ok_or(crate::image::Error::Malformed("an SVG file without an svg element"))?;
+    let start = svg_start(text).ok_or(crate::image::Error::Malformed(
+        "an SVG file without an svg element".into(),
+    ))?;
     let html = format!("<html><body>{}</body></html>", &text[start..]);
     let mut doc = Document::from_html(src, &html);
     let svg = doc.atoms.svg();
@@ -125,7 +127,9 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
         .tree
         .descendants(root)
         .find(|&n| doc.tree.element(n).is_some_and(|e| Some(e.tag) == svg))
-        .ok_or(crate::image::Error::Malformed("an SVG file without an svg element"))?;
+        .ok_or(crate::image::Error::Malformed(
+            "an SVG file without an svg element".into(),
+        ))?;
     // The parser keeps attribute names in lowercase.
     let view = doc.attr(node, "viewbox").and_then(view_box);
     let (width, height) = (
