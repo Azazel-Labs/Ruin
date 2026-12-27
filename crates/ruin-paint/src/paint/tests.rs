@@ -9,6 +9,7 @@ mod cpu_spans;
 mod fields;
 mod filter;
 mod game_art;
+mod joins;
 mod motion;
 mod splices;
 mod viewport;
@@ -83,6 +84,16 @@ pub(super) fn draw_on(
     css: &str,
     environment: crate::style::media::Environment,
 ) -> (DisplayList, cpu::Image, TextEngine) {
+    draw_in(body, css, environment, TextEngine::new())
+}
+
+/// [`draw_on`] with the fonts `engine` has.
+fn draw_in(
+    body: &str,
+    css: &str,
+    environment: crate::style::media::Environment,
+    mut engine: TextEngine,
+) -> (DisplayList, cpu::Image, TextEngine) {
     let (w, h) = environment.viewport;
     let mut atoms = Atoms::default();
     let html = format!("<html><body>{body}</body></html>");
@@ -116,7 +127,6 @@ pub(super) fn draw_on(
         &mut diags,
     );
     assert!(diags.is_empty(), "{diags:?}");
-    let mut engine = TextEngine::new();
     if environment.screen.grid {
         engine.add_cells();
     }
