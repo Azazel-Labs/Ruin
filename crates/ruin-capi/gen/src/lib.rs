@@ -1,5 +1,5 @@
 //! Writes ruin-capi's C header from its Rust sources, so the two can't drift: `include/ruin.h` is what
-//! [`header`] makes of `src/lib.rs` and the modules it declares, in order.
+//! `header` makes of `src/lib.rs` and the modules it declares, in order.
 //!
 //! What it takes from each file, in source order:
 //!

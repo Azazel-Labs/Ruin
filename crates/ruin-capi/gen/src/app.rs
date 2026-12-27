@@ -2,7 +2,7 @@
 //! its `ruin.toml` (docs/wrappers.md).
 //!
 //! The features say which of the C API's modules there are, as in a build of the library: the header, the description and
-//! each language's declarations are made of those alone. What's written by hand for a language is in [`LANGUAGES`], each
+//! each language's declarations are made of those alone. What's written by hand for a language is in `LANGUAGES`, each
 //! file with the feature it needs.
 
 use std::collections::BTreeSet;
