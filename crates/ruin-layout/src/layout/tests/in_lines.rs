@@ -154,8 +154,10 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
 <div id="b" class="w"><i id="b1"></i><b id="b2" class="r ib" style="transform: scale(1.1)">C</b></div>
 <div id="c" class="w"><i id="c1"></i>X <b id="c2" class="r ib">B</b><p id="c3">x</p></div>
 <div id="d" class="w">X <b id="d1" class="r ib">B</b><i id="d2"></i></div>
-<div id="e" class="w"><i id="e1"></i>X <b id="e2" class="ib">B</b></div>"#,
-        ".w { position: absolute; width: 240px; height: 40px } i { position: absolute; inset: 0 }
+<div id="e" class="w"><i id="e1"></i>X <b id="e2" class="ib">B</b></div>
+<div id="f" class="w">X <i id="f1"></i><b id="f2" class="r ib">B</b> Y <b id="f3" class="r ib">B</b><i id="f4"></i></div>
+<div id="g" class="w">X <i id="g1" class="z"></i><b id="g2" class="r ib z">B</b> Y</div>"#,
+        ".z { z-index: 1 } .w { position: absolute; width: 240px; height: 40px } i { position: absolute; inset: 0 }
          .r { position: relative } .ib { display: inline-block } p { margin: 0 }",
     );
     let drawn = |id| {
@@ -167,6 +169,9 @@ fn positioned_boxes_in_a_line_are_drawn_in_tree_order() {
     assert_eq!(drawn("b"), ["text", "b1", "b2", "text"]);
     assert_eq!(drawn("c"), ["text", "c3", "text", "c1", "c2", "text"]);
     assert_eq!(drawn("d"), ["text", "d1", "text", "d2"]);
+    // After other text too, and with a `z-index`.
+    assert_eq!(drawn("f"), ["text", "f1", "f2", "text", "f3", "text", "f4"]);
+    assert_eq!(drawn("g"), ["text", "g1", "g2", "text"]);
     // One that isn't positioned is drawn in flow, under them.
     assert_eq!(drawn("e"), ["text", "e2", "text", "e1"]);
 }

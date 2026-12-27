@@ -410,12 +410,14 @@ impl Walk<'_> {
             let lifts = &mut self.lifted[lifted..];
             lifts.sort_by_key(|l| l.z);
             if lifts.iter().any(|l| l.hoisted) {
+                let leaves = &*self.leaves;
                 let mut near = 0;
-                let mut sorted = |a: &Lift, b: &Lift| a.z != b.z || in_tree_order(boxes, a.node, b.node, &mut near);
+                let mut sorted =
+                    |a: &Lift, b: &Lift| a.z != b.z || in_tree_order(boxes, leaves, a.node, b.node, &mut near);
                 if !lifts.windows(2).all(|w| sorted(&w[0], &w[1])) {
                     lifts.sort_by(|a, b| {
                         a.z.cmp(&b.z)
-                            .then_with(|| match in_tree_order(boxes, a.node, b.node, &mut near) {
+                            .then_with(|| match in_tree_order(boxes, leaves, a.node, b.node, &mut near) {
                                 _ if a.node == b.node => std::cmp::Ordering::Equal,
                                 true => std::cmp::Ordering::Less,
                                 false => std::cmp::Ordering::Greater,
@@ -458,7 +460,7 @@ impl Walk<'_> {
             }
             let count = held.len();
             let (flowing, out) = held.split_at(held.partition_point(|l| !l.hoisted));
-            merge(boxes, flowing, out, &mut self.out.items);
+            merge(boxes, self.leaves, flowing, out, &mut self.out.items);
             self.positioned.drain(positioned..positioned + count);
         }
         if holds == Holds::All {
@@ -931,10 +933,10 @@ pub(crate) const BLOCK_LEVEL: u32 = 1 << 31;
 
 /// Adds `a` and `b`, each in tree order, to `out` in tree order. Where the next of `b` goes in `a` is looked for from
 /// where the last went, further each time, so a few among thousands compare with few of them.
-fn merge(boxes: &Boxes, a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {
+fn merge(boxes: &Boxes, leaves: &[Leaf], a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {
     let (mut done, mut near) = (0, 0);
     for l in b {
-        let mut before = |k: usize| in_tree_order(boxes, a[k].node, l.node, &mut near);
+        let mut before = |k: usize| in_tree_order(boxes, leaves, a[k].node, l.node, &mut near);
         // `a[done..lo]` go before it, and `a[hi]`, if there is one, after it.
         let (mut lo, mut hi, mut step) = (done, done, 1);
         while hi < a.len() && before(hi) {
@@ -959,7 +961,13 @@ fn merge(boxes: &Boxes, a: &[Lift], b: &[Lift], out: &mut Vec<Item>) {
 
 /// Whether box `a` comes before `b` in the tree, an ancestor before what's in it. Siblings are looked for
 /// around `near`, which is left where one was found: those compared in turn are mostly near each other.
-fn in_tree_order(boxes: &Boxes, a: crate::flow::NodeId, b: crate::flow::NodeId, near: &mut usize) -> bool {
+fn in_tree_order(
+    boxes: &Boxes,
+    leaves: &[Leaf],
+    a: crate::flow::NodeId,
+    b: crate::flow::NodeId,
+    near: &mut usize,
+) -> bool {
     let depth = |mut n| {
         let mut depth = 0;
         while let Some(p) = boxes.parent(n) {
@@ -982,11 +990,29 @@ fn in_tree_order(boxes: &Boxes, a: crate::flow::NodeId, b: crate::flow::NodeId, 
     while boxes.parent(x) != boxes.parent(y) {
         (x, y) = (up(x), up(y));
     }
-    let kids = boxes.parent(x).map_or(&[][..], |p| boxes.kids_of(p));
+    let Some(parent) = boxes.parent(x) else { return true };
+    let kids = boxes.kids_of(parent);
     let (Some(x), Some(y)) = (find_near(kids, x, *near), find_near(kids, y, *near)) else {
         return true;
     };
     *near = x;
+    // In a text, those beside its lines are kept after the boxes in them, wherever they are in it.
+    if let Kind::Text(l) | Kind::TextBox(_, l) = boxes.kind(parent)
+        && let Some(leaf) = leaves.get(l as usize)
+        && let Some(beside) = leaf.floats()
+    {
+        let first = kids.len() - beside.len();
+        let at = |i: usize| (beside[i - first] & !BLOCK_LEVEL) as usize;
+        let boxes_before = |at: usize| {
+            let boxes = leaf.content.runs.iter().filter(|r| r.inline_box.is_some());
+            boxes.take_while(|r| r.range.start < at).count()
+        };
+        return match (x < first, y < first) {
+            (true, false) => x < boxes_before(at(y)),
+            (false, true) => y >= boxes_before(at(x)),
+            _ => x < y,
+        };
+    }
     x < y
 }
 
