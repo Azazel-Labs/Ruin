@@ -67,8 +67,12 @@ impl PageData {
         Ok(())
     }
 
-    /// The value of `name` as JSON, with what the user made of it in a control bound to it; empty when it has none.
-    pub fn get(&self, name: &str) -> String {
+    /// The value of `name` as JSON, with what the user made of it in a control of `doc`, the open page, up to now; empty
+    /// when the game never set it.
+    pub fn get(&mut self, name: &str, doc: Option<&Document>) -> String {
+        if let Some(doc) = doc {
+            self.read_events(doc);
+        }
         self.given
             .get(name)
             .map_or_else(String::new, |v| v.with(|d| to_json(d).to_string()))
@@ -100,11 +104,16 @@ impl PageData {
 
     /// Takes what the user changed in the page's controls, and gives the handlers its events called.
     pub fn take_events(&mut self, doc: &Document) -> Vec<Called> {
+        self.read_events(doc);
+        self.called.take()
+    }
+
+    /// Takes what the user changed. The handlers called wait for [`PageData::take_events`].
+    fn read_events(&mut self, doc: &Document) {
         if self.bound.is_some() {
             let events = self.seen.read(doc);
             self.binds.take_events(doc, events);
         }
-        self.called.take()
     }
 
     /// Writes what changed to the page, binding it first if it isn't yet, and returns whether it wrote anything and
@@ -213,8 +222,38 @@ mod tests {
         data.set("gold", "13").expect("a value");
         data.flush(&mut doc);
         assert_eq!(shown(&doc, gold), "13 g");
-        assert_eq!(data.get("gold"), "13.0");
+        assert_eq!(data.get("gold", Some(&doc)), "13.0");
         assert!(!data.flush(&mut doc).0);
+    }
+
+    #[test]
+    fn a_value_the_user_changed_is_there_before_the_next_frame() {
+        let mut doc = Document::from_html(
+            "sound",
+            r#"<input id="volume" type="range" min="0" max="100" data-value="volume" data-on-edited="heard()">
+               <input type="range" data-value="nobody_set_this">"#,
+        );
+        let mut data = PageData::default();
+        data.set("volume", "50").expect("a value");
+        assert!(data.handler("heard"));
+        data.flush(&mut doc);
+        update(&mut doc);
+
+        let volume = doc.element_by_id("volume").expect("#volume");
+        let at = doc.drawn_rect(volume).expect("a slider");
+        let pointer = ruin::Pointer::mouse(at.right() - 1.0, at.y + at.h / 2.0);
+        let button = ruin::Button::Primary;
+        doc.input(User::FIRST, Input::PointerDown { pointer, button });
+        assert_eq!(data.get("volume", Some(&doc)), "100.0");
+        // Its handler is still called, once, with the next frame's.
+        assert_eq!(data.take_events(&doc), [("heard".to_owned(), "[]".to_owned())]);
+        assert!(data.take_events(&doc).is_empty());
+
+        assert_eq!(
+            data.get("nobody_set_this", Some(&doc)),
+            "",
+            "a name is the game's to give"
+        );
     }
 
     #[test]
@@ -223,6 +262,6 @@ mod tests {
         assert!(data.set("gold", "{").is_err());
         assert!(data.set("my gold", "1").is_err());
         assert!(!data.handler("t"));
-        assert_eq!(data.get("gold"), "");
+        assert_eq!(data.get("gold", None), "");
     }
 }

@@ -212,10 +212,11 @@ impl RuinView {
         }
     }
 
-    /// The value of `name` as JSON, or what the user made of it since in a control bound to it. Empty when it has none.
+    /// The value of `name` as JSON, or what the user made of it since in a control bound to it, up to their last input.
+    /// Empty when `SetData` never gave it one, even with a control bound to it.
     #[uoverride]
-    fn get_data(&self, name: &str) -> String {
-        self.data.get(name)
+    fn get_data(&mut self, name: &str) -> String {
+        self.data.get(name, self.page.as_ref().map(|p| &p.doc))
     }
 
     /// Lets the page's markup call `name`: `SetHandler` in the C++ calls this, and has what it runs.

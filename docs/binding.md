@@ -234,6 +234,11 @@ row, say, add `[hidden] { display: none !important }`.
 the field, and typing changes `name`. A field for a number takes only what's a number: with anything else typed,
 the value stays as it was. Any other expression, `data-value="volume * 100"`, goes one way.
 
+The program gives the name its first value, which also says whether it's a number, a text or a yes or no. A control
+doesn't make a name by itself: until the program does, what's typed or dragged in it goes nowhere, and asking an engine's
+view for that name (`GetData` in Unreal, `get_data` in Godot) finds nothing. The value follows the control when the
+program takes events, once a frame. Unreal's `GetData` takes them first, so it's right even in the middle of a drag.
+
 ## Expressions
 
 An expression is a name, a value, or some of them put together:
