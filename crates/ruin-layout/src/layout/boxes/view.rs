@@ -10,9 +10,13 @@ impl Boxes {
     /// Drops what was measured of `n` and the boxes holding it, up to the first that has a fixed size (see
     /// [`fixed_size`]), which [`Boxes::compute`] lays out again on its own.
     pub(crate) fn mark_dirty(&mut self, n: NodeId) {
-        // Boxes already emptied have had their ancestors emptied too, up to the first of a fixed size, which is
-        // to be laid out again; but for a leaf that took new answers (see [`Boxes::answered`]): its own box may
-        // be empty when the boxes holding it aren't.
+        // Boxes gone through since the last layout have had their ancestors gone through too, up to the first of a
+        // fixed size, which is to be laid out again. That a box keeps nothing doesn't say so: a layout may leave one
+        // empty in boxes that aren't.
+        if self.dirty_call == 0 {
+            self.dirty_call = self.next_call();
+        }
+        let call = self.dirty_call;
         let mut next = Some(n);
         let mut first = true;
         while let Some(n) = next {
@@ -20,18 +24,8 @@ impl Boxes {
             self.unstretch(index(n));
             self.forget_math(n);
             self.nodes[index(n)].widths = Widths::None;
-            // While there are floats a block in another's formatting context isn't cached (see
-            // [`View::child_layout`]), so an empty one says nothing of the boxes holding it; nor does a
-            // multi-column box, whose layouts aren't cached, a box in a formula, whose root keeps them, or a table,
-            // whose layouts aren't cached when it goes by its cells' baselines.
-            if matches!(self.clear_cache(index(n)), crate::flow::ClearState::AlreadyEmpty)
-                && !first
-                && self.floaters == 0
-                && self.multicol(n).is_none()
-                && !self.is_math(n)
-                && !self.placed_by_table(n)
-                && !self.is_table(n)
-            {
+            self.clear_cache(index(n));
+            if std::mem::replace(&mut self.nodes[index(n)].kept, call) == call && !first {
                 break;
             }
             let node = &self.nodes[index(n)];
@@ -60,9 +54,10 @@ impl Boxes {
         }
     }
 
-    /// Drops the layouts that leaf `n` and the boxes holding it keep, but not what was measured of them, as the leaf's
-    /// inline boxes were laid out unlike they are in those: measuring a box lays them out too, and what a box keeps
-    /// from its last layout would then leave them as they were measured. They're laid out again when they next are.
+    /// Drops the layouts that box `n` and the boxes holding it keep, but not what was measured of them, as what's in it
+    /// was laid out unlike it is in those: measuring a text lays its inline boxes out too, a block its floats, a table
+    /// its cells and a multi-column box its content, and what a box keeps from its last layout would then leave them as
+    /// they were measured. They're laid out again when they next are.
     pub(crate) fn forget_layouts(&mut self, n: NodeId) {
         let mut next = Some(n);
         while let Some(n) = next {
@@ -105,6 +100,7 @@ impl Boxes {
 
     /// Size a detached formatting root without consuming the principal tree's relayout queue.
     pub(crate) fn compute_detached<M: Measure>(&mut self, root: NodeId, width: AvailableSpace, measure: M) {
+        self.dirty_call = 0;
         let mut view = View { boxes: self, measure };
         crate::flow::compute_root_layout(
             &mut view,
@@ -127,6 +123,7 @@ impl Boxes {
         } else {
             avail
         };
+        self.dirty_call = 0;
         let mut view = View { boxes: self, measure };
         crate::flow::compute_root_layout(&mut view, root, avail);
         // Lay the boxes of a fixed size that changed inside out again on their own, as they were last laid out,
@@ -389,6 +386,23 @@ where
 
     /// Lays `n` out from `inputs`, past `ruin::flow`'s cache.
     pub(crate) fn uncached_layout(
+        &mut self,
+        n: NodeId,
+        inputs: LayoutInput,
+        block_ctx: Option<&mut BlockContext<'_>>,
+    ) -> LayoutOutput {
+        let before = self.boxes.laid_out;
+        let output = self.layout_of_its_kind(n, inputs, block_ctx);
+        if inputs.run_mode == RunMode::PerformLayout {
+            self.boxes.laid_out = self.boxes.laid_out.wrapping_add(1);
+        } else if self.boxes.laid_out != before {
+            self.boxes.forget_layouts(n);
+        }
+        output
+    }
+
+    /// Lays `n` out as its display has it (see [`View::uncached_layout`]).
+    fn layout_of_its_kind(
         &mut self,
         n: NodeId,
         inputs: LayoutInput,

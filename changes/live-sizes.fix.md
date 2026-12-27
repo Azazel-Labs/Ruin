@@ -1,0 +1,1 @@
+- A live page draws what a freshly opened one does in more places where a box is sized by what's in it: table cells, inline tables, floats and flexible boxes in text, a box with `overflow` turned on or off, and boxes with a percent width or inset after the window changes width. Text or boxes there could stay at their old size or place until something else changed.

@@ -79,7 +79,7 @@ struct Node {
     /// Whether to keep its records: set on a leaf once its content changes, as content that changed once
     /// likely changes again. (Most never do, and needn't pay for them.)
     watched: bool,
-    /// The [`Boxes::kept_answers_all`] call that last went up through it.
+    /// The mark of the [`Boxes::kept_answers_all`] or [`Boxes::mark_dirty`] calls that last went up through it.
     kept: u32,
     /// The widths it was given since what it measured was last dropped.
     widths: Widths,
@@ -373,6 +373,10 @@ pub(crate) struct Boxes {
     measured: FastMap<usize, Vec<Measured>>,
     /// How many times a text's inline boxes were sized.
     objects_sized: usize,
+    /// How many boxes have been laid out for real, rather than measured, but for those in the lines of a text being
+    /// measured. When it grows as a box is measured, what's in that box isn't as the layouts kept for it say (see
+    /// [`Boxes::forget_layouts`]).
+    laid_out: usize,
     /// The measure entries past the few each cache holds, for all of them: grown into once and kept.
     spill: CacheSpill,
     layouts: Vec<Layout>,
@@ -398,8 +402,10 @@ pub(crate) struct Boxes {
     walk: Vec<NodeId>,
     /// Inline boxes as [`View::inline_layout`] sizes them, kept to size the next leaf's.
     objects: Objects,
-    /// Counts [`Boxes::kept_answers_all`] calls, to mark the boxes each goes up through.
+    /// The last mark given to the boxes [`Boxes::kept_answers_all`] or [`Boxes::mark_dirty`] goes up through.
     kept_call: u32,
+    /// The mark of the boxes [`Boxes::mark_dirty`] went through since the last layout, or 0 for none yet.
+    dirty_call: u32,
     /// By DOM node index: the math functions in the element's style that `ruin::flow` resolves through
     /// [`Boxes::resolve_calc`] by handle (see [`kept`]), and what their relative units are of.
     calcs: Vec<Calcs>,
@@ -488,6 +494,7 @@ impl Default for Boxes {
             caches: Vec::new(),
             measured: FastMap::default(),
             objects_sized: 0,
+            laid_out: 0,
             spill: CacheSpill::new(),
             layouts: Vec::new(),
             kids: Vec::new(),
@@ -503,6 +510,7 @@ impl Default for Boxes {
             walk: Vec::new(),
             objects: Objects::default(),
             kept_call: 0,
+            dirty_call: 0,
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
             rubies: Vec::new(),
@@ -603,10 +611,6 @@ impl Boxes {
 
 #[cfg(not(feature = "math"))]
 impl Boxes {
-    pub(crate) fn is_math(&self, _: NodeId) -> bool {
-        false
-    }
-
     pub(crate) fn forget_math(&mut self, _: NodeId) {}
 
     pub(crate) fn math_baseline(&self, _: NodeId) -> Option<f32> {
@@ -1109,7 +1113,8 @@ impl Boxes {
     /// What box `i`'s `ruin::flow` cache has for `input`.
     #[inline]
     pub(crate) fn cached(&self, i: usize, input: &LayoutInput) -> Option<LayoutOutput> {
-        self.cache(i).and_then(|c| c.get(&self.spill, input))
+        self.cache(i)
+            .and_then(|c| c.get(&self.spill, input, || self.by_parents_height(NodeId::from(i))))
     }
 
     /// Keeps `output` for `input` in box `i`'s `ruin::flow` cache, which it takes now if it has none.
@@ -1190,19 +1195,24 @@ impl Boxes {
         self.unstretch_up(n);
     }
 
-    /// [`Boxes::kept_answers`] for each of `leaves`, going up from each only as far as a box a leaf before it went
-    /// through: the boxes above it were gone through then. (Siblings, such as the cells of a table, share all
-    /// but their first few.)
-    pub(crate) fn kept_answers_all(&mut self, leaves: impl IntoIterator<Item = NodeId>) {
-        // Each box gone through is marked with the call; a count that comes round again starts the marks over.
+    /// A mark no box has: a count that comes round again starts the marks over.
+    fn next_call(&mut self) -> u32 {
         self.kept_call = self.kept_call.wrapping_add(1);
         if self.kept_call == 0 {
             for node in &mut self.nodes {
                 node.kept = 0;
             }
-            self.kept_call = 1;
+            (self.kept_call, self.dirty_call) = (1, 0);
         }
-        let call = self.kept_call;
+        self.kept_call
+    }
+
+    /// [`Boxes::kept_answers`] for each of `leaves`, going up from each only as far as a box a leaf before it went
+    /// through: the boxes above it were gone through then. (Siblings, such as the cells of a table, share all
+    /// but their first few.)
+    pub(crate) fn kept_answers_all(&mut self, leaves: impl IntoIterator<Item = NodeId>) {
+        // Each box gone through is marked with the call.
+        let call = self.next_call();
         for n in leaves {
             self.clear_cache(index(n));
             let mut next = Some(n);

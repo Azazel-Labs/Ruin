@@ -107,6 +107,27 @@ fn changes(seed: u64) -> Vec<Op> {
     ops
 }
 
+/// Lays `doc` out and draws it, live, and says how many pixels are other than a fresh frame's.
+pub(super) fn unlike_fresh(doc: &mut Document, size: Viewport) -> usize {
+    doc.update(size);
+    let live = doc.current().unwrap().clone();
+    let fresh = doc.frame(size);
+    if live.display_list == fresh.display_list {
+        return 0;
+    }
+    // The same picture can be drawn from two lists, and edges may round otherwise.
+    let (a, b) = (doc.render(&live, 1.0).pixels, doc.render(&fresh, 1.0).pixels);
+    let unlike = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 8);
+    let count = a.chunks(4).zip(b.chunks(4)).filter(unlike).count();
+    if a.len() != b.len() {
+        count.max(1)
+    } else if count > 3 {
+        count
+    } else {
+        0
+    }
+}
+
 /// The first update in `ops` after which the live page draws other than a fresh one, and by how many pixels.
 fn differs(ops: &[Op]) -> Option<(usize, usize)> {
     let mut doc = Document::from_html("random.html", &format!("<style>{CSS}</style>{PAGE}"));
@@ -135,17 +156,8 @@ fn differs(ops: &[Op]) -> Option<(usize, usize)> {
             }
             Op::Width(w) => size.width = w,
             Op::Update => {
-                doc.update(size);
-                let live = doc.current().unwrap().clone();
-                let fresh = doc.frame(size);
-                if live.display_list == fresh.display_list {
-                    continue;
-                }
-                // The same picture can be drawn from two lists, and edges may round otherwise.
-                let (a, b) = (doc.render(&live, 1.0).pixels, doc.render(&fresh, 1.0).pixels);
-                let unlike = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 8);
-                let count = a.chunks(4).zip(b.chunks(4)).filter(unlike).count();
-                if count > 3 || a.len() != b.len() {
+                let count = unlike_fresh(&mut doc, size);
+                if count > 0 {
                     return Some((at, count));
                 }
             }

@@ -72,6 +72,7 @@ mod line_clamp;
 mod line_height;
 mod lists;
 mod live_lines;
+mod live_sizes;
 mod logical;
 mod looks;
 mod markers;

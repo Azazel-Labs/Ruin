@@ -265,12 +265,6 @@ impl Boxes {
         self.part(n) == Some(Part::Table)
     }
 
-    /// Whether box `n` is one its table lays out without asking it: a row, a column or a group of either. It keeps
-    /// nothing of its own in a cache.
-    pub(crate) fn placed_by_table(&self, n: NodeId) -> bool {
-        !matches!(self.part(n), None | Some(Part::Table | Part::Caption | Part::Cell))
-    }
-
     /// Whether table `n` lays its cells out as it's measured, to find their baselines.
     pub(crate) fn lays_out_measured(&self, n: NodeId) -> bool {
         self.is_table(n) && self.baselines.contains_key(&n)
@@ -818,10 +812,10 @@ impl<M: Measure> View<'_, M> {
             let align = self.boxes.table(cell.node).map(|t| t.align).unwrap_or_default();
             // Baselines are found by laying out.
             let by_baseline = align == CellAlign::Baseline;
-            any |= by_baseline;
             // With no height said anywhere, a share of it is none, and the scroller is as tall as its content.
             let auto = |k: NodeId| self.boxes.style_at(k).size.height == crate::flow::Dimension::auto();
             let scrolls = !(auto(n) && auto(cell.node)) && self.scrolls_tall(cell.node);
+            any |= by_baseline || scrolls;
             let (output, kept) = if perform || by_baseline || scrolls {
                 let out = self.lay_out_cell(cell.node, width, None, table, false);
                 (out.clone(), Some(out))

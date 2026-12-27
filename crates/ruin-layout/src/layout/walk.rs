@@ -999,7 +999,7 @@ fn in_tree_order(
     // In a text, those beside its lines are kept after the boxes in them, wherever they are in it.
     if let Kind::Text(l) | Kind::TextBox(_, l) = boxes.kind(parent)
         && let Some(leaf) = leaves.get(l as usize)
-        && let Some(beside) = leaf.floats()
+        && let Some(beside) = &leaf.floats
     {
         let first = kids.len() - beside.len();
         let at = |i: usize| (beside[i - first] & !BLOCK_LEVEL) as usize;

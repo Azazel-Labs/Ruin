@@ -617,7 +617,7 @@ impl<P: Compiled> LayoutPartialTree for Page<P> {
 
 impl<P: Compiled> CacheTree for Page<P> {
     fn cache_get(&self, n: NodeId, input: &LayoutInput) -> Option<LayoutOutput> {
-        self.caches[at(n)].get(&self.spill, input)
+        self.caches[at(n)].get(&self.spill, input, || true)
     }
     fn cache_store(&mut self, n: NodeId, input: &LayoutInput, out: LayoutOutput) {
         self.caches[at(n)].store(&mut self.spill, input, out);

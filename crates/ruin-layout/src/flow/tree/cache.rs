@@ -126,6 +126,11 @@ impl CacheKey {
         self.parent_size & (X_AXIS_VALUE_MASK & NON_SIGN_BITS_MASK)
     }
 
+    /// The parent size's y-axis value alone, with the bits that encode the requested axis masked out
+    fn y_axis_parent_size(&self) -> u64 {
+        self.parent_size & (!X_AXIS_VALUE_MASK & NON_SIGN_BITS_MASK)
+    }
+
     /// Return the bits that encode the requested axis
     fn requested_axis_bits(&self) -> u64 {
         self.parent_size & BOTH_SIGN_BITS_MASK
@@ -406,9 +411,10 @@ impl Cache {
         }
     }
 
-    /// Try to retrieve a cached result from the cache
+    /// Try to retrieve a cached result from the cache. A size measured in a parent of another height is taken too,
+    /// unless `by_height` says that the node's size is made of its parent's height.
     #[inline]
-    pub fn get(&self, spill: &CacheSpill, input: &LayoutInput) -> Option<LayoutOutput> {
+    pub fn get(&self, spill: &CacheSpill, input: &LayoutInput, by_height: impl Fn() -> bool) -> Option<LayoutOutput> {
         if self.mode != CacheMode::from(input) {
             return None;
         }
@@ -426,6 +432,7 @@ impl Cache {
                         && entry.key.known_dimensions_are_definite == key.known_dimensions_are_definite
                         && (entry.key.x_axis_parent_size() == key.x_axis_parent_size())
                         && entry.key.size_is_valid_for(&key)
+                        && (entry.key.y_axis_parent_size() == key.y_axis_parent_size() || !by_height())
                     {
                         let used = self.recently_used_entries.load(Ordering::Relaxed);
                         self.recently_used_entries.store(used | 1 << index, Ordering::Relaxed);
@@ -627,10 +634,10 @@ mod tests {
         ];
         for stored in outputs {
             cache.store(&mut spill, &layout, stored.clone());
-            assert_eq!(cache.get(&spill, &layout), Some(stored));
+            assert_eq!(cache.get(&spill, &layout, || false), Some(stored));
         }
         assert_eq!(
-            cache.get(&spill, &input(5.0)),
+            cache.get(&spill, &input(5.0), || false),
             None,
             "a measure isn't answered by the final layout"
         );
@@ -645,15 +652,15 @@ mod tests {
         }
         cache.store(&mut spill, &input(CACHE_SIZE as f32), output(CACHE_SIZE as f32));
 
-        assert_eq!(cache.get(&spill, &input(1.0)), Some(output(1.0)));
+        assert_eq!(cache.get(&spill, &input(1.0), || false), Some(output(1.0)));
         cache.store(
             &mut spill,
             &input((CACHE_SIZE + 1) as f32),
             output((CACHE_SIZE + 1) as f32),
         );
 
-        assert_eq!(cache.get(&spill, &input(1.0)), Some(output(1.0)));
-        assert_eq!(cache.get(&spill, &input(2.0)), None);
+        assert_eq!(cache.get(&spill, &input(1.0), || false), Some(output(1.0)));
+        assert_eq!(cache.get(&spill, &input(2.0), || false), None);
     }
 
     #[test]
@@ -668,23 +675,26 @@ mod tests {
         cache.store(&mut spill, &input(10.0), output(10.0));
         assert_eq!(spill.len(), 1);
         for width in 0..INLINE_ENTRIES {
-            assert_eq!(cache.get(&spill, &input(width as f32)), Some(output(width as f32)));
+            assert_eq!(
+                cache.get(&spill, &input(width as f32), || false),
+                Some(output(width as f32))
+            );
         }
-        assert_eq!(cache.get(&spill, &input(10.0)), Some(output(10.0)));
+        assert_eq!(cache.get(&spill, &input(10.0), || false), Some(output(10.0)));
 
         // Another cache in the same spill takes a block of its own, and neither sees the other's entries.
         for width in 20..20 + CACHE_SIZE {
             other.store(&mut spill, &input(width as f32), output(width as f32));
         }
         assert_eq!(spill.len(), 2);
-        assert_eq!(cache.get(&spill, &input(25.0)), None);
-        assert_eq!(other.get(&spill, &input(10.0)), None);
-        assert_eq!(other.get(&spill, &input(25.0)), Some(output(25.0)));
+        assert_eq!(cache.get(&spill, &input(25.0), || false), None);
+        assert_eq!(other.get(&spill, &input(10.0), || false), None);
+        assert_eq!(other.get(&spill, &input(25.0), || false), Some(output(25.0)));
 
         cache.clear(&mut spill);
-        assert!(cache.is_empty(&spill) && cache.get(&spill, &input(10.0)).is_none());
+        assert!(cache.is_empty(&spill) && cache.get(&spill, &input(10.0), || false).is_none());
         assert_eq!(
-            other.get(&spill, &input(25.0)),
+            other.get(&spill, &input(25.0), || false),
             Some(output(25.0)),
             "the other's block is untouched"
         );
@@ -693,7 +703,7 @@ mod tests {
         cache.store(&mut spill, &input(3.0), output(3.0));
         cache.store(&mut spill, &input(4.0), output(4.0));
         assert_eq!(spill.len(), 2, "a cleared cache fills its block again");
-        assert_eq!(cache.get(&spill, &input(4.0)), Some(output(4.0)));
+        assert_eq!(cache.get(&spill, &input(4.0), || false), Some(output(4.0)));
     }
 
     #[test]
@@ -705,7 +715,7 @@ mod tests {
         cache.store(&mut spill, &input(1.0), output(3.0));
 
         assert_eq!(cache.entries(&spill).flatten().count(), 2);
-        assert_eq!(cache.get(&spill, &input(1.0)), Some(output(3.0)));
+        assert_eq!(cache.get(&spill, &input(1.0), || false), Some(output(3.0)));
     }
 
     #[test]
@@ -716,12 +726,12 @@ mod tests {
         let mut collapse_through = output(1.0);
         collapse_through.margins_can_collapse_through = true;
         cache.store(&mut spill, &input(1.0), collapse_through);
-        assert_eq!(cache.get(&spill, &input(1.0)), None);
+        assert_eq!(cache.get(&spill, &input(1.0), || false), None);
 
         let mut carried_margin = output(2.0);
         carried_margin.top_margin = CollapsibleMarginSet::from_margin(10.0);
         cache.store(&mut spill, &input(2.0), carried_margin);
-        assert_eq!(cache.get(&spill, &input(2.0)), None);
+        assert_eq!(cache.get(&spill, &input(2.0), || false), None);
     }
 
     #[test]
@@ -733,7 +743,7 @@ mod tests {
         cache.recently_used_entries = AtomicU16::new(0);
         let entries = cache.measure_entries.clone();
 
-        assert_eq!(cache.get(&spill, &input(1.0)), Some(output(1.0)));
+        assert_eq!(cache.get(&spill, &input(1.0), || false), Some(output(1.0)));
         assert_eq!(cache.measure_entries, entries);
         assert!(spill.is_empty(), "two measurements fit in the cache");
         assert_ne!(cache.recently_used_entries.load(Ordering::Relaxed), 0);
@@ -812,14 +822,17 @@ mod tests {
         cache.store(&mut spill, &input(1.0), output(2.0));
 
         for other in other_modes(perform_layout_input(100.0, 50.0)) {
-            assert_eq!(cache.get(&spill, &other), None);
+            assert_eq!(cache.get(&spill, &other, || false), None);
         }
         for other in other_modes(input(1.0)) {
-            assert_eq!(cache.get(&spill, &other), None);
+            assert_eq!(cache.get(&spill, &other, || false), None);
         }
 
-        assert_eq!(cache.get(&spill, &perform_layout_input(100.0, 50.0)), Some(output(1.0)));
-        assert_eq!(cache.get(&spill, &input(1.0)), Some(output(2.0)));
+        assert_eq!(
+            cache.get(&spill, &perform_layout_input(100.0, 50.0), || false),
+            Some(output(1.0))
+        );
+        assert_eq!(cache.get(&spill, &input(1.0), || false), Some(output(2.0)));
     }
 
     #[test]
@@ -831,16 +844,16 @@ mod tests {
             cache.store(&mut spill, &input(1.0), output(2.0));
 
             cache.store(&mut spill, &other, output(3.0));
-            assert_eq!(cache.get(&spill, &other), Some(output(3.0)));
+            assert_eq!(cache.get(&spill, &other, || false), Some(output(3.0)));
             assert!(cache.final_layout_entry.is_none());
             assert_eq!(cache.entries(&spill).flatten().count(), 1);
 
             // The old entries are gone, even for inputs that have the mode that the cache had before
             cache.store(&mut spill, &input(4.0), output(4.0));
-            assert_eq!(cache.get(&spill, &perform_layout_input(100.0, 50.0)), None);
-            assert_eq!(cache.get(&spill, &input(1.0)), None);
-            assert_eq!(cache.get(&spill, &other), None);
-            assert_eq!(cache.get(&spill, &input(4.0)), Some(output(4.0)));
+            assert_eq!(cache.get(&spill, &perform_layout_input(100.0, 50.0), || false), None);
+            assert_eq!(cache.get(&spill, &input(1.0), || false), None);
+            assert_eq!(cache.get(&spill, &other, || false), None);
+            assert_eq!(cache.get(&spill, &input(4.0), || false), Some(output(4.0)));
         }
 
         for other in other_modes(perform_layout_input(100.0, 50.0)) {
@@ -850,9 +863,9 @@ mod tests {
             cache.store(&mut spill, &input(1.0), output(2.0));
 
             cache.store(&mut spill, &other, output(3.0));
-            assert_eq!(cache.get(&spill, &other), Some(output(3.0)));
+            assert_eq!(cache.get(&spill, &other, || false), Some(output(3.0)));
             assert!(cache.entries(&spill).all(|entry| entry.is_none()));
-            assert_eq!(cache.get(&spill, &perform_layout_input(100.0, 50.0)), None);
+            assert_eq!(cache.get(&spill, &perform_layout_input(100.0, 50.0), || false), None);
         }
     }
 
@@ -862,7 +875,7 @@ mod tests {
         let mut spill = CacheSpill::new();
         cache.store(&mut spill, &input(1.0), output(1.0));
         cache.store(&mut spill, &LayoutInput::HIDDEN, output(2.0));
-        assert_eq!(cache.get(&spill, &input(1.0)), Some(output(1.0)));
+        assert_eq!(cache.get(&spill, &input(1.0), || false), Some(output(1.0)));
     }
 
     #[test]

@@ -296,11 +296,6 @@ impl Boxes {
         self.math_box(n).map(|m| m.spec.clone())
     }
 
-    /// Whether box `n` is one of a formula's.
-    pub(crate) fn is_math(&self, n: NodeId) -> bool {
-        !self.maths.is_empty() && self.math_box(n).is_some()
-    }
-
     /// Whether [`View::math_layout`] lays box `n` out, rather than `ruin::flow` as it would any box: every box of a
     /// formula but those that hold text, which it lays out as a leaf or as a block of what's in them.
     pub(crate) fn lays_out_math(&self, n: NodeId) -> bool {
