@@ -62,6 +62,14 @@ impl<M: Measure> View<'_, M> {
         let plain = matches!(kind, Kind::Text(_));
         let own = (!plain).then(|| self.boxes.style_at(n).clone());
         let style = own.as_ref().unwrap_or(&PLAIN);
+        // Its padding and border: none, for one of the default style.
+        let own_edges = || match &own {
+            Some(style) => (
+                style.padding.resolve_or_zero(inputs.parent_size, |_, _| 0.0),
+                style.border.resolve_or_zero(inputs.parent_size, |_, _| 0.0),
+            ),
+            None => (crate::flow::Rect::ZERO, crate::flow::Rect::ZERO),
+        };
         let width_only = inputs.run_mode == RunMode::ComputeSize && inputs.axis == RequestedAxis::Horizontal;
         // Taken while the boxes are laid out: one may hold inline boxes of its own.
         let mut objects = std::mem::take(&mut self.boxes.objects);
@@ -123,8 +131,7 @@ impl<M: Measure> View<'_, M> {
         if inputs.run_mode == RunMode::PerformLayout {
             // In a cell, its table moves them after.
             self.boxes.forget_shift(n);
-            let padding = style.padding.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
-            let border = style.border.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
+            let (padding, border) = own_edges();
             let width = (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0);
             if !sized {
                 // Its size was known without measuring its text: the boxes are sized in its content box.
@@ -234,8 +241,7 @@ impl<M: Measure> View<'_, M> {
         }
         // Its first baseline is its text's, which a flex or grid container may line it up by.
         if output.baselines.first.is_none() && !width_only {
-            let padding = style.padding.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
-            let border = style.border.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
+            let (padding, border) = own_edges();
             let width = output.size.width - padding.left - padding.right - border.left - border.right;
             if let Some((first, last)) = self.measure.baselines(kind, width.max(0.0), Some(bands)) {
                 let top = padding.top + border.top;

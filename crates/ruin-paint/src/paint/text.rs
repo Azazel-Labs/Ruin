@@ -21,6 +21,13 @@ pub(crate) fn moved_text_in_place(
     let (Some(range), Some(runs)) = (index.text_cmds(t), index.run_ranges.get(t).cloned()) else {
         return false;
     };
+    // A line of nothing but a button draws nothing, wherever it is.
+    if range.is_empty()
+        && let Some(&[TextRun::Boxes(was)]) = index.text_runs.get(runs.start as usize..runs.end as usize)
+        && b.lone_box(text) == Some(was)
+    {
+        return true;
+    }
     if key.paragraph == 0
         || text.content.has_boxes()
         || b.animated_stroke(text)
@@ -55,7 +62,7 @@ pub(crate) fn moved_text_in_place(
             | TextRun::Fade { .. } => {
                 return false;
             }
-            TextRun::Span(_) => {}
+            TextRun::Span(_) | TextRun::Boxes(_) => {}
             TextRun::Glyphs { drawn: was, style, .. } => {
                 let now = text
                     .content
@@ -242,6 +249,12 @@ pub(crate) fn recolor_runs(
             }
             TextRun::Span(node) => {
                 if styles.get(node).is_some_and(span_decorated) || faded(node) {
+                    out.truncate(mark);
+                    return false;
+                }
+            }
+            TextRun::Boxes(node) => {
+                if styles.get(node).is_some_and(adorned) {
                     out.truncate(mark);
                     return false;
                 }
@@ -460,6 +473,8 @@ impl<'a> Builder<'a> {
             self.boxes = t.content.has_boxes();
             self.vertical_text(i, t, start);
             self.boxes = false;
+        } else if let Some(node) = self.lone_box(t).filter(|_| self.highlights(i).is_empty()) {
+            self.text_runs.push(TextRun::Boxes(node));
         } else if !self.moved_text(i, t) {
             self.boxes = t.content.has_boxes();
             self.text_cmds(i, t, start);
@@ -484,6 +499,21 @@ impl<'a> Builder<'a> {
                 .chain(t.content.spans.iter().map(|s| s.node));
             index.node_texts.extend(nodes.map(|node| (node, i as u32)));
         }
+    }
+
+    /// The element whose text `t` is, when that's nothing but an inline box, which draws itself, such as a button alone
+    /// on its line: then the text draws nothing, unless it's selected.
+    fn lone_box(&self, t: &TextLayout) -> Option<NodeId> {
+        let ([run], [style]) = (&t.content.runs[..], &t.content.run_styles[..]) else {
+            return None;
+        };
+        (run.inline_box.is_some()
+            && t.content.spans.is_empty()
+            && t.turn().is_none()
+            && !self.styles.get(style.node).is_some_and(adorned)
+            && !self.animated_stroke(t)
+            && self.cut_limit(t).is_none())
+        .then_some(style.node)
     }
 
     /// Draws vertical text `t` (text `i`): drawn as text across is, through its turn onto the page, but for its
@@ -696,8 +726,13 @@ impl<'a> Builder<'a> {
                 let by = *placed_by.get_or_insert((first.font, first.size));
                 self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
-            // The run whole, or where selected text has a color of its own, the pieces of one color.
-            let mut from = i;
+            // The run whole, or where selected text has a color of its own, the pieces of one color. One of nothing but
+            // inline boxes, such as a button alone on its line, has no glyph to draw.
+            let boxes = self.boxes && p.glyphs[i..j].iter().all(|g| g.glyph == crate::text::INLINE_BOX);
+            let mut from = if boxes { j } else { i };
+            if let Some(run) = run.filter(|_| boxes) {
+                self.text_runs.push(TextRun::Boxes(run.node));
+            }
             while from < j {
                 let ink = if inked { self.ink(t, lit, &p.glyphs[from]) } else { None };
                 let to = if inked {
@@ -1208,7 +1243,7 @@ impl<'a> Builder<'a> {
                 | TextRun::TextShadow { .. }
                 | TextRun::TextStroke { .. }
                 | TextRun::Fade { .. } => false,
-                TextRun::Span(_) => true,
+                TextRun::Span(_) | TextRun::Boxes(_) => true,
                 TextRun::Glyphs { drawn: was, style, .. } => {
                     let now = t
                         .content

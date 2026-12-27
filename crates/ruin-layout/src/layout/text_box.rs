@@ -50,7 +50,7 @@ impl Builder<'_> {
 
     /// Whether neither `owner` nor any element around it asks for a trim, as on most pages: a look up from it, without
     /// their children, says so. The next such leaf's look stops at one this one's went by.
-    fn asks_no_trim(&mut self, owner: NodeId) -> bool {
+    pub(crate) fn asks_no_trim(&mut self, owner: NodeId) -> bool {
         for n in std::iter::once(owner).chain(self.tree.ancestors(owner)) {
             if self.untrimmed == Some(n) {
                 return true;

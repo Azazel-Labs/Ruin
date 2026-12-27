@@ -575,6 +575,9 @@ pub(crate) enum TextRun {
         style: u32,
         command: u32,
     },
+    /// A run of nothing but inline boxes, which draw themselves: it draws nothing, unless its element's text is adorned
+    /// (underlined, say).
+    Boxes(NodeId),
     /// Lines of the text end in an ellipsis, so it's drawn again rather than recolored or moved.
     Cut,
     /// An inline element's fade (see `fade.rs`), relative to the text's first command, for its opacity's

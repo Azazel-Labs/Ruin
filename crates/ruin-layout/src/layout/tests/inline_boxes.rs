@@ -362,3 +362,51 @@ fn a_field_with_uneven_padding_sits_on_its_text() {
         "{even:?} {uneven:?}"
     );
 }
+
+/// A line of nothing but an inline box is made from the last one alike: among others, each is as it is on a page of
+/// its own, and its block's.
+#[test]
+fn a_line_of_one_box_after_others_is_as_it_is_alone() {
+    let css = "body { margin: 0; width: 300px; font-size: 16px } p { margin: 0 }
+        button, b { font-size: 12px } b { display: inline-block; width: 30px; height: 9px }
+        .big { font-size: 30px } .far { text-indent: 40px } .lh { line-height: 3 } .mid b { vertical-align: middle }
+        .low b { vertical-align: -5px } .end { text-align: right } .rtl { direction: rtl } .pre { white-space: pre }
+        .trim { text-box: trim-both cap alphabetic }";
+    let mut cards = Vec::new();
+    for class in ["", "big", "far", "lh", "mid", "low", "end", "rtl", "pre", "trim"] {
+        for inside in ["<p>a</p><b></b>", "<b></b>", "<p>a</p><button>Go</button>"] {
+            cards.push(format!(r#"<div class="{class}">{inside}</div>"#));
+        }
+    }
+    let lines = |p: &Page| -> Vec<(TextLayout, NodeId)> {
+        let boxed = p.result.texts.iter().filter(|t| t.content.has_boxes());
+        boxed.map(|t| (t.clone(), t.content.run_styles[0].node)).collect()
+    };
+    // Each twice running, then all once more, in the other order.
+    let twice = cards.iter().flat_map(|c| [c, c]).chain(cards.iter().rev());
+    let order: Vec<&String> = twice.collect();
+    let html: String = order.iter().map(|c| c.as_str()).collect();
+    let all = page(&html, css, fixed(400.0, 9000.0));
+    let found = lines(&all);
+    assert_eq!(found.len(), order.len());
+    for ((t, node), card) in found.iter().zip(order) {
+        let alone = page(card, css, fixed(400.0, 9000.0));
+        let (one, own) = lines(&alone).remove(0);
+        assert_eq!((*node, own), (t.owner, one.owner), "{card}");
+        assert_eq!(
+            (t.rect.x, t.rect.w, t.rect.h),
+            (one.rect.x, one.rect.w, one.rect.h),
+            "{card}"
+        );
+        assert_eq!(t.align, one.align, "{card}");
+        assert_eq!(t.content.runs, one.content.runs, "{card}");
+        let places = |t: &TextLayout| -> Vec<[f32; 2]> { t.paragraph.glyphs.iter().map(|g| [g.x, g.y]).collect() };
+        assert_eq!(places(t), places(&one), "{card}");
+        let but_whose = |t: &TextLayout| {
+            let mut s = t.content.run_styles[0].clone();
+            s.node = all.tree.root();
+            s
+        };
+        assert!(but_whose(t) == but_whose(&one), "{card}");
+    }
+}

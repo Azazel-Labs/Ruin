@@ -351,3 +351,55 @@ fn text_moves_beside_a_box_whose_last_line_does() {
         assert_eq!(live.display_list, doc.frame(viewport()).display_list, "{text}");
     }
 }
+
+/// Lines of nothing but a button, which draw nothing themselves until their block's text is underlined, shadowed,
+/// marked or cut: each live frame draws what a fresh one does, over many alike.
+#[test]
+fn lines_of_only_a_button_draw_as_a_fresh_frame() {
+    let card = |i: usize| format!(r#"<div class="card" id="c{i}"><p>{i}</p><button id="b{i}">Open</button></div>"#);
+    let html = format!(
+        r#"<html><head><style>
+        body {{ margin: 8px; width: 300px; font-size: 16px; background: white; color: #222 }}
+        p {{ margin: 0 }}
+        .card {{ padding: 4px; width: 200px }}
+        button {{ font-size: 12px }}
+        .under {{ text-decoration: underline overline line-through #c00 }}
+        .shadow {{ text-shadow: 2px 2px 3px #00c }}
+        .marked {{ text-emphasis: dot #080 }}
+        .cut {{ width: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }}
+        .right {{ text-align: right }}
+        .clear {{ color: transparent }}
+        .gone {{ visibility: hidden }}
+        .big {{ font-size: 30px }}
+        .far {{ text-indent: 40px }}
+        .up {{ writing-mode: vertical-rl }}
+        .faint {{ opacity: 0.5 }}
+        </style></head><body>{}</body></html>"#,
+        (0..6).map(card).collect::<String>()
+    );
+    let mut doc = Document::from_html("button-lines.html", &html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let classes = [
+        "under", "shadow", "marked", "cut", "right", "clear", "gone", "big", "far", "up", "faint",
+    ];
+    let set = |doc: &mut Document, id: &str, class: &str, on: bool| {
+        let el = doc.element_by_id(id).unwrap();
+        step(doc, |doc| {
+            doc.set_class(el, class, on);
+        });
+    };
+    for class in classes {
+        for id in ["c1", "b2", "c2"] {
+            set(&mut doc, id, class, true);
+        }
+        // Moved, and with another change on top.
+        set(&mut doc, "c0", "big", true);
+        set(&mut doc, "c1", "under", true);
+        set(&mut doc, "c0", "big", false);
+        for id in ["c1", "b2", "c2"] {
+            set(&mut doc, id, class, false);
+        }
+        set(&mut doc, "c1", "under", false);
+    }
+}

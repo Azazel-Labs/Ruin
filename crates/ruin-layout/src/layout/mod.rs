@@ -34,6 +34,7 @@ use crate::style::values::{
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextEngine, TextRun};
 
+mod box_line;
 mod boxes;
 mod builder;
 mod built;
@@ -66,6 +67,7 @@ pub use boxes::Marks;
 #[cfg(feature = "math")]
 pub(crate) use boxes::MathSpec;
 
+use box_line::BoxLine;
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;

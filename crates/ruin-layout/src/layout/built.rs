@@ -130,6 +130,7 @@ impl Built {
             like: [None; LIKE],
             untrimmed: None,
             anonymous: None,
+            box_line: None,
         };
         for child in tree.children(tree.root()) {
             if let Some(n) = b.element(child) {
@@ -264,6 +265,7 @@ impl Built {
             like: [None; LIKE],
             untrimmed: None,
             anonymous: None,
+            box_line: None,
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
@@ -554,6 +556,7 @@ impl Built {
             like: [None; LIKE],
             untrimmed: None,
             anonymous: None,
+            box_line: None,
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];

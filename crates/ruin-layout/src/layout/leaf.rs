@@ -273,6 +273,7 @@ pub(crate) struct LineAt {
 }
 
 /// A text leaf's settings, before it has a `ruin::flow` node.
+#[derive(Clone)]
 pub(crate) struct LeafContent {
     pub(crate) content: Arc<InlineText>,
     pub(crate) wrap: bool,
