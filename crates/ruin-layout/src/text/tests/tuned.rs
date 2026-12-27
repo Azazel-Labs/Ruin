@@ -308,3 +308,53 @@ fn thicker_letters_grow_outward_and_their_holes_shrink() {
     embolden(&mut dot);
     assert_eq!(dot[0], [OutlineSegment::Line([[0.5, 0.5]; 2])]);
 }
+
+#[test]
+fn points_in_one_place_are_thickened_as_one() {
+    let contour = |p: &[[f32; 2]]| -> Vec<OutlineSegment> {
+        (0..p.len())
+            .map(|i| OutlineSegment::Line([p[i], p[(i + 1) % p.len()]]))
+            .collect()
+    };
+    let ends = |c: &[OutlineSegment]| -> Vec<[f32; 2]> {
+        c.iter()
+            .map(|s| match s {
+                OutlineSegment::Line(p) => p[0],
+                _ => unreachable!(),
+            })
+            .collect()
+    };
+    let mut plain = [contour(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]])];
+    embolden(&mut plain);
+    let plain = ends(&plain[0]);
+    // A hundred thousand points where the last corner is, none quite where another is, the first of them before the rest.
+    let many: Vec<[f32; 2]> = std::iter::once([0.0, 1e-9])
+        .chain([[0.0, 1.0], [1.0, 1.0], [1.0, 0.0]])
+        .chain((0..100_000).map(|i| [(i % 300) as f32 * 1e-9, (i / 300) as f32 * 1e-9]))
+        .collect();
+    let mut thick = [contour(&many)];
+    let began = std::time::Instant::now();
+    embolden(&mut thick);
+    // Each point against each other would be ten thousand million steps.
+    assert!(began.elapsed().as_secs() < 20);
+    let thick = ends(&thick[0]);
+    let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5;
+    assert!((0..3).all(|i| near(thick[i + 1], plain[i])), "{plain:?}");
+    assert!(near(thick[0], plain[3]) && thick[4..].iter().all(|&p| near(p, plain[3])));
+}
+
+#[test]
+fn an_axis_from_its_most_to_its_least_is_ignored() {
+    let backwards = with_axis(INTER, b"wght", b"wght", [900.0, 400.0, 100.0]);
+    let mut e = TextEngine::new();
+    for (family, more) in [("plain", ""), ("ranged", "font-weight: 100 900")] {
+        let face = ruled(&mut e, family, &backwards, more);
+        assert_eq!(e.faces[face].info.variable_weight, None);
+        assert!(e.faces[face].reach.axes.iter().all(|a| &a.tag != b"wght"));
+        for weight in [100, 400, 900] {
+            e.choose_for(&style(family, weight, FontDetails::default()));
+        }
+    }
+    e.add_face("added", backwards, FaceInfo::default()).unwrap();
+    e.choose_for(&style("added", 900, FontDetails::default()));
+}

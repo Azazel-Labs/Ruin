@@ -226,12 +226,16 @@ pub(crate) fn width_and_axes(data: &[u8], index: u32) -> Option<(f32, Vec<Axis>)
         for i in 0..usize::from(count) {
             let at = usize::from(from) + i * usize::from(size);
             let fixed = |k: usize| u32_at(fvar, at + k).map(|v| v as i32 as f32 / 65536.0);
-            axes.push(Axis {
+            let axis = Axis {
                 tag: fvar.get(at..at + 4)?.try_into().ok()?,
                 min: fixed(4)?,
                 default: fixed(8)?,
                 max: fixed(12)?,
-            });
+            };
+            // OpenType has an axis whose least is over its most ignored.
+            if axis.min <= axis.max {
+                axes.push(axis);
+            }
         }
     }
     Some((width, axes))
@@ -269,7 +273,7 @@ fn describe_face(src: &mut impl Source, offset: u32) -> Option<(Vec<String>, Fac
     Some((names, info))
 }
 
-/// A `wght` axis's range, from an `fvar` table.
+/// A `wght` axis's range, from an `fvar` table; none if its least is over its most, as OpenType has such an axis ignored.
 fn weight_axis(fvar: &[u8]) -> Option<(u16, u16)> {
     let start = usize::from(u16_at(fvar, 4)?);
     let count = usize::from(u16_at(fvar, 8)?);
@@ -280,7 +284,8 @@ fn weight_axis(fvar: &[u8]) -> Option<(u16, u16)> {
             return None;
         }
         let fixed = |at: usize| u32_at(fvar, at).map(|v| (v as i32 >> 16).clamp(1, 1000) as u16);
-        Some((fixed(axis + 4)?, fixed(axis + 12)?))
+        let (min, max) = (fixed(axis + 4)?, fixed(axis + 12)?);
+        (min <= max).then_some((min, max))
     })
 }
 

@@ -355,25 +355,37 @@ pub(super) fn embolden(contours: &mut [Vec<OutlineSegment>]) {
     };
     for (contour, points) in contours.iter_mut().zip(all) {
         let n = points.len();
-        // The direction from one point to the next that isn't at the same place, and how far that is.
-        let toward = |from: usize, step: usize| -> Option<([f32; 2], f32)> {
-            (1..n).find_map(|k| {
-                let to = points[(from + k * step) % n];
-                let d = [to[0] - points[from][0], to[1] - points[from][1]];
-                let len = d[0].hypot(d[1]);
-                (len > 1e-6).then(|| ([d[0] / len, d[1] / len], len))
-            })
+        // The direction from one point to another, and how far that is, unless they're at the same place.
+        let toward = |from: [f32; 2], to: [f32; 2]| -> Option<([f32; 2], f32)> {
+            let d = [to[0] - from[0], to[1] - from[1]];
+            let len = d[0].hypot(d[1]);
+            (len > 1e-6).then(|| ([d[0] / len, d[1] / len], len))
         };
-        let moved: Vec<[f32; 2]> = (0..n)
+        // The places the contour goes through, each once for the points in a row that are there, and which each point is
+        // at: points in one place move together.
+        let mut places: Vec<[f32; 2]> = Vec::with_capacity(n);
+        let mut at: Vec<usize> = Vec::with_capacity(n);
+        for &p in &points {
+            if places.last().is_none_or(|&last| toward(last, p).is_some()) {
+                places.push(p);
+            }
+            at.push(places.len() - 1);
+        }
+        while places.len() > 1 && toward(places[places.len() - 1], places[0]).is_none() {
+            places.pop();
+        }
+        let count = places.len();
+        let shifts: Vec<[f32; 2]> = (0..count)
             .map(|i| {
-                let p = points[i];
-                let (Some((back, before)), Some((out, after))) = (toward(i, n - 1), toward(i, 1)) else {
-                    return p;
+                let (p, still) = (places[i], [0.0; 2]);
+                let (last, next) = (places[(i + count - 1) % count], places[(i + 1) % count]);
+                let (Some((back, before)), Some((out, after))) = (toward(p, last), toward(p, next)) else {
+                    return still;
                 };
                 let into = [-back[0], -back[1]];
                 let straight = into[0] * out[0] + into[1] * out[1];
                 if straight < -0.9375 {
-                    return p;
+                    return still;
                 }
                 let turn = way * (out[0] * into[1] - out[1] * into[0]);
                 // Along both edges' outsides, as far as brings each edge out by the same.
@@ -384,7 +396,14 @@ pub(super) fn embolden(contours: &mut [Vec<OutlineSegment>]) {
                 } else {
                     room / turn
                 };
-                [p[0] + side[0] * far, p[1] + side[1] * far]
+                [side[0] * far, side[1] * far]
+            })
+            .collect();
+        let moved: Vec<[f32; 2]> = (points.iter().zip(at))
+            .map(|(p, at)| {
+                // Those at the end of the contour that are where it starts.
+                let by = shifts[if at < count { at } else { 0 }];
+                [p[0] + by[0], p[1] + by[1]]
             })
             .collect();
         let mut at = 0;
