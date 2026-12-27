@@ -55,13 +55,16 @@ const WORLD_PAGE: u32 = 0xffffffffu;
 // as they are: it places a page's boxes on the page first.
 var<private> world_pixel: bool = false;
 
-// The sight at the last height asked for, and the last transform with how far away the pixel sees what's drawn through it: a
-// pixel asks for the same ones over and over.
+// The sight at the last height asked for; the transform of the item that's being drawn; how far away the pixel sees what's drawn
+// through the one worked out last; and the transform of the clip read last. The paint shader's math asks for one of the two in
+// a hundred places, and Direct3D's old compiler copies what it calls into each: so `ruin_xform` works nothing out.
 var<private> world_sight_z: f32 = 1e30;
 var<private> world_sight_now: WorldSight;
 var<private> world_xform_at: u32 = 0u;
 var<private> world_xform_now: Xform;
 var<private> world_xform_depth: f32 = 0.0;
+var<private> world_clip_at: u32 = 0u;
+var<private> world_clip_now: Xform;
 // The item's that's being drawn.
 var<private> world_item: WorldSight;
 var<private> world_item_depth: f32 = 0.0;
@@ -512,12 +515,11 @@ fn ruin_xform(i: u32) -> Xform {
     if !world_pixel {
         return ruin_xform_record(i);
     }
-    // 0 is no record here: the math asks for none.
-    if i != world_xform_at {
-        world_xform_at = i;
-        world_xform_now = world_xform(i);
+    if i == world_xform_at {
+        return world_xform_now;
     }
-    return world_xform_now;
+    // The math asks for no other than its item's and that of the clip it has just read.
+    return world_clip_now;
 }
 
 fn ruin_clip(i: u32) -> Clip {
@@ -528,6 +530,18 @@ fn ruin_clip(i: u32) -> Clip {
         }
         // Bounds are the page's pixels, not the view's.
         k.bounds = vec4(-1e9, -1e9, 1e9, 1e9);
+        // For `ruin_xform` to have, but for a fade's, which has no shape.
+        var at = k.xform;
+        if (k.flags & FADES) != 0u {
+            at = world_clip_at;
+        }
+        if at == world_xform_at {
+            at = world_clip_at;
+        }
+        if at != world_clip_at {
+            world_clip_at = at;
+            world_clip_now = world_xform(at);
+        }
     }
     return k;
 }
