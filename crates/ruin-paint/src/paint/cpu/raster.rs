@@ -25,6 +25,9 @@ pub struct Xf {
 pub struct Persp {
     pub fwd: Projective,
     pub inv: Projective,
+    /// How many times larger the map it was made from is than `fwd`: times the w `fwd` gives a point, that map's own
+    /// w, which is how far away the point is when its host says so.
+    pub depth: f32,
 }
 
 /// What shows nothing: everything inside a transform that flattens it.
@@ -62,6 +65,11 @@ impl Xf {
 
     /// The projective map `m` (local coordinates to device pixels), seen in perspective.
     pub fn projective(m: &Projective) -> Xf {
+        Xf::projective_at(m, 1.0)
+    }
+
+    /// The same, of a map `depth` times smaller than the one it stands for ([`Persp::depth`]).
+    fn projective_at(m: &Projective, depth: f32) -> Xf {
         let Some(inv) = vector::invert_projective(m) else {
             return FLAT;
         };
@@ -72,18 +80,20 @@ impl Xf {
             return FLAT;
         }
         let top = |m: &Projective| [m[0], m[1], m[2], m[3], m[4], m[5]];
+        let most = (0..9).fold(0, |k, j| if fwd[j].abs() > fwd[k].abs() { j } else { k });
+        let depth = depth * m[most] / fwd[most];
         Xf {
             fwd: top(&fwd),
             inv: top(&inv),
             scale: 1.0,
-            persp: Some(Persp { fwd, inv }),
+            persp: Some(Persp { fwd, inv, depth }),
         }
     }
 
     /// Transform `t` inside this one.
     pub fn then(&self, t: &Transform) -> Xf {
         match &self.persp {
-            Some(p) => Xf::projective(&vector::concat_projective(&p.fwd, &vector::projective_of(t))),
+            Some(p) => Xf::projective_at(&vector::concat_projective(&p.fwd, &vector::projective_of(t)), p.depth),
             None => Xf::new(vector::concat(&self.fwd, t)),
         }
     }
@@ -93,11 +103,11 @@ impl Xf {
         if self.scale <= 0.0 {
             return FLAT;
         }
-        let outer = match &self.persp {
-            Some(p) => p.fwd,
-            None => vector::projective_of(&self.fwd),
+        let (outer, depth) = match &self.persp {
+            Some(p) => (p.fwd, p.depth),
+            None => (vector::projective_of(&self.fwd), 1.0),
         };
-        Xf::projective(&vector::concat_projective(&outer, h))
+        Xf::projective_at(&vector::concat_projective(&outer, h), depth)
     }
 
     /// Whether it only moves things: coverage is then exact, as without one.
@@ -520,7 +530,7 @@ impl Raster {
 
     /// Plans how `list`'s projections are drawn ([`crate::paint::projection_layers`]), before drawing it.
     pub(crate) fn plan(&mut self, list: &DisplayList) {
-        self.projection_plan = crate::paint::projection_layers(&list.cmds);
+        self.projection_plan = crate::paint::projection_layers(&list.cmds, false);
     }
 
     /// Keeps a path's mask for the next drawing, but in a band's raster.

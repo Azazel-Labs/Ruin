@@ -49,6 +49,15 @@ Slang. It reads records only through the ruin_* functions it declares, which the
 ruin_paint_bindings.hlsl binds them as the wgpu renderer does, and an engine that binds its own way writes its
 own. Enter it through ruin_vertex and ruin_fragment. ruin.h's \"The paint pipeline\" says what the records hold.";
 
+/// What the paint shader's math has more to draw a page as a panel in a 3D scene, as HLSL.
+const WORLD: &str = "A page as a panel in a 3D scene, drawn straight into the scene's frame: written by ruin-capi-gen from
+crates/ruin/src/render/world.wgsl with naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
+
+It's an add-on: compile it after ruin_paint.hlsl, with RUIN_LINEAR_BLEND defined as 1 before that, as a scene is in linear
+light. It defines ruin_xform and ruin_clip itself, through the panel's place in the view, so the bindings define
+ruin_xform_record and ruin_clip_record in their place, and ruin_world and ruin_world_depths. Enter it through
+ruin_world_vertex and ruin_world_fragment, or a smaller one for each kind of run. docs/world.md says how.";
+
 /// The effect shader's math, as HLSL.
 const FX: &str = "Ruin's effect shader, its math: written by ruin-capi-gen from crates/ruin-layout/src/fx/fx.wgsl with
 naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
@@ -76,11 +85,20 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     };
     let header = header(&crate_dir.join("src"))?;
     let blend = read("ruin/src/render/blend_srgb.wgsl")?;
+    let core = read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?;
+    let picture = read("ruin/src/render/picture_one.wgsl")?;
     let paint = shaders::core_hlsl(
-        &(read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?),
-        &(read("ruin/src/render/paint_wgpu.wgsl")? + &read("ruin/src/render/picture_one.wgsl")? + &blend),
+        &core,
+        &(read("ruin/src/render/paint_wgpu.wgsl")? + &picture + &blend),
         PAINT,
         "RUIN_PAINT_HLSL",
+    )?;
+    let world = shaders::add_on_hlsl(
+        &paint,
+        &(core + &read("ruin/src/render/world.wgsl")?),
+        &(read("ruin/src/render/world_wgpu.wgsl")? + &picture + &read("ruin/src/render/blend_linear.wgsl")?),
+        WORLD,
+        "RUIN_WORLD_HLSL",
     )?;
     let fx = shaders::core_hlsl(
         &read("ruin-layout/src/fx/fx.wgsl")?,
@@ -97,6 +115,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         (crate_dir.join("include").join("ruin.h"), header),
         (crate_dir.join("include").join("ruin.abi.json"), abi.file()),
         (shaders.join("ruin_paint.hlsl"), paint),
+        (shaders.join("ruin_world.hlsl"), world),
         (shaders.join("ruin_fx.hlsl"), fx),
         (shaders.join("ruin_view3d.hlsl"), view3d),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),

@@ -16,16 +16,18 @@ use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolutio
 
 use crate::asset::{RuinHtml, report};
 use crate::input::PageInput;
+use crate::panel::{RuinPanel, Standing, clip_from_local};
 use crate::picture::{Bound, PageImage, Pictures};
 
-/// A page of HTML and CSS over a camera's viewport.
+/// A page of HTML and CSS over a camera's viewport, or in the world with a [`RuinPanel`] beside it.
 ///
 /// Spawn it on an entity of its own. Despawning the entity takes the page down.
 #[derive(Component)]
 pub struct RuinPage {
     /// The page's zoom: CSS pixels to Bevy's logical pixels. The page is laid out in the viewport divided by it.
     pub zoom: f32,
-    /// The camera it covers and is drawn with. `None` is the active camera of the primary window that draws last.
+    /// The camera it covers and is drawn with. `None` is the active camera of the primary window that draws last, and for
+    /// one in the world, every 3D camera that sees it.
     pub camera: Option<Entity>,
     /// Which of a camera's pages is over which: higher is over lower, and gets input first.
     pub order: i32,
@@ -46,6 +48,8 @@ pub(crate) struct Live {
     pub cursor: EventCursor,
     /// Where it was at the last update: what input positions are on.
     pub place: Option<Place>,
+    /// How it's bent, in degrees, when it's on a panel in the world and shown.
+    pub bent: Option<f32>,
     /// Whether the mouse is on the page, and whether it's on one of its elements.
     pub pointed: bool,
     pub over: bool,
@@ -86,22 +90,39 @@ pub(crate) struct Place {
     /// Physical pixels to a logical one, and to a CSS one.
     pub logical: f32,
     pub scale: f32,
+    /// Where its panel is, for one in the world.
+    pub standing: Option<Standing>,
 }
 
 impl Place {
     /// A point of the window, in logical pixels, in the page's CSS pixels.
     pub fn on_page(&self, at: Vec2) -> Vec2 {
+        if let Some(standing) = &self.standing {
+            return standing.follow(self.in_view(at));
+        }
         (at * self.logical - self.rect.min.as_vec2()) / self.scale
     }
 
-    /// Whether a point of the window, in logical pixels, is in the page's viewport.
+    /// Whether a point of the window, in logical pixels, is in the page's viewport, and on its panel for one in the world.
     pub fn contains(&self, at: Vec2) -> bool {
-        let at = at * self.logical;
-        at.cmpge(self.rect.min.as_vec2()).all() && at.cmplt(self.rect.max.as_vec2()).all()
+        let px = at * self.logical;
+        let inside = px.cmpge(self.rect.min.as_vec2()).all() && px.cmplt(self.rect.max.as_vec2()).all();
+        inside && self.standing.is_none_or(|s| s.hits(self.in_view(at)))
+    }
+
+    /// A point of the window, in logical pixels, in the camera's view: from (-1, -1) to (1, 1) with y up.
+    fn in_view(&self, at: Vec2) -> Vec2 {
+        let at = (at * self.logical - self.rect.min.as_vec2()) / self.rect.size().as_vec2();
+        Vec2::new(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0)
     }
 
     /// A point of the page, in CSS pixels, in the window's logical pixels.
     pub fn in_window(&self, at: Vec2) -> Vec2 {
+        if let Some(standing) = &self.standing {
+            let seen = standing.seen(at);
+            let at = Vec2::new(seen.x + 1.0, 1.0 - seen.y) / 2.0;
+            return (at * self.rect.size().as_vec2() + self.rect.min.as_vec2()) / self.logical;
+        }
         (at * self.scale + self.rect.min.as_vec2()) / self.logical
     }
 }
@@ -283,6 +304,7 @@ impl Live {
             doc,
             cursor: EventCursor::default(),
             place: None,
+            bent: None,
             pointed: false,
             over: false,
             drawn: Drawn::new(),
@@ -355,10 +377,26 @@ pub(crate) fn make_pages(
 #[derive(Resource)]
 pub(crate) struct Drawing;
 
+/// What a page in the world is on, and where.
+type OnPanel = Option<(
+    &'static RuinPanel,
+    &'static GlobalTransform,
+    &'static InheritedVisibility,
+)>;
+
+/// A camera, where it is, and whether it's one that sees the world in 3D.
+type Eye = (
+    Entity,
+    &'static Camera,
+    &'static RenderTarget,
+    Option<&'static GlobalTransform>,
+    Has<Camera3d>,
+);
+
 /// Styles, lays out and paints each page as the game left it, and keeps the change for the renderer.
 pub(crate) fn update_pages(
-    mut pages: Query<(Entity, &mut RuinPage)>,
-    cameras: Query<(Entity, &Camera, &RenderTarget)>,
+    mut pages: Query<(Entity, &mut RuinPage, OnPanel)>,
+    cameras: Query<Eye>,
     primary: Query<Entity, With<PrimaryWindow>>,
     (time, images): (Res<Time<Real>>, Option<Res<Assets<Image>>>),
     drawing: Option<Res<Drawing>>,
@@ -370,17 +408,40 @@ pub(crate) fn update_pages(
     let primary = primary.iter().next();
     let mut animating = false;
     #[cfg_attr(not(feature = "inspector"), allow(unused_variables))]
-    for (entity, mut page) in &mut pages {
+    for (entity, mut page, on) in &mut pages {
         let page = &mut *page;
-        let place = page
-            .visible
-            .then(|| place(page.camera, page.zoom, &cameras, primary))
+        // One in the world is hidden as anything there is.
+        let shown = page.visible && on.is_none_or(|(p, _, visible)| p.is_real() && visible.get());
+        let mut place = shown
+            .then(|| place(page.camera, page.zoom, on.is_some(), &cameras, primary))
             .flatten();
         let Some(live) = page.live.get() else { continue };
+        live.doc.set_in_world(on.is_some());
+        let curve = on.map(|(panel, ..)| live.doc.curve().unwrap_or(panel.curve));
+        live.bent = curve.filter(|_| shown);
+        let mut layout = place.map(|p| (p.rect.size().as_vec2() / p.scale, p.scale));
+        if let (Some((panel, at, _)), Some(curve)) = (on, live.bent) {
+            // Laid out whether a window's camera sees it or not: others may.
+            layout = Some((panel.size, panel.resolution));
+            if let Some((place, eye)) = place.as_mut().and_then(|p| {
+                let (_, camera, _, eye, _) = cameras.get(p.camera).ok()?;
+                Some((p, (camera.clip_from_view(), eye?)))
+            }) {
+                place.scale = panel.resolution;
+                place.standing = Some(Standing {
+                    clip_from_local: clip_from_local(eye.0, eye.1, at),
+                    shape: panel.shape(curve),
+                    distance: eye.1.translation().distance(at.translation()),
+                });
+            }
+        }
+        place = place.filter(|p| p.standing.is_some() == on.is_some());
         live.place = place;
-        let Some(place) = place else {
+        if place.is_none() {
             live.pointed = false;
             live.over = false;
+        }
+        let Some((size, scale)) = layout else {
             live.drawn.scale = None;
             if let Some(panel) = &mut live.panel {
                 panel.scale = None;
@@ -390,13 +451,12 @@ pub(crate) fn update_pages(
         #[cfg(feature = "inspector")]
         inspectors.noted(entity, live);
         let doc = &mut live.doc;
-        if let Some(resolution) = MediaResolution::dppx(place.scale) {
+        if let Some(resolution) = MediaResolution::dppx(scale) {
             doc.set_media_resolution(resolution);
         }
         doc.set_time(time.elapsed_secs_f64());
         page.pictures.tell(doc, live.drawn.generation, images.as_deref());
         page.pictures.list(images.as_deref(), &mut live.drawn.images);
-        let size = place.rect.size().as_vec2() / place.scale;
         let view = Viewport {
             width: size.x,
             height: size.y,
@@ -405,9 +465,19 @@ pub(crate) fn update_pages(
         let damage = doc.update(view);
         #[cfg(feature = "inspector")]
         let changed = damage != Damage::None;
-        live.drawn.record(doc, damage, place.scale, drawing.is_some());
+        live.drawn.record(doc, damage, scale, drawing.is_some());
         #[cfg(feature = "inspector")]
-        inspectors.follow(entity, live, changed, place, view, drawing.is_some());
+        match place {
+            Some(place) if on.is_none() => inspectors.follow(entity, live, changed, place, view, drawing.is_some()),
+            _ => {
+                live.panel = None;
+                if live.inspect.take() == Some(true) {
+                    warn!(
+                        "Ruin's inspector opens over pages on the screen: take the RuinPanel off to look into this one"
+                    );
+                }
+            }
+        }
         animating |= live.drawn.animating || live.panel.as_ref().is_some_and(|p| p.animating);
     }
     // An app that only runs on events (Bevy's `WinitSettings::desktop_app`) keeps going while a page moves.
@@ -435,19 +505,21 @@ fn fill(doc: &mut Document, node: NodeId, text: &str) {
 fn place(
     camera: Option<Entity>,
     zoom: f32,
-    cameras: &Query<(Entity, &Camera, &RenderTarget)>,
+    in_world: bool,
+    cameras: &Query<Eye>,
     primary: Option<Entity>,
 ) -> Option<Place> {
     let window = |target: &RenderTarget| match target.normalize(primary) {
         Some(NormalizedRenderTarget::Window(w)) => Some(w.entity()),
         _ => None,
     };
-    let (entity, camera, target) = match camera {
-        Some(camera) => cameras.get(camera).ok().filter(|(_, c, _)| c.is_active)?,
+    let sees = |c: &Camera, three: bool| c.is_active && (three || !in_world);
+    let (entity, camera, target, ..) = match camera {
+        Some(camera) => cameras.get(camera).ok().filter(|(_, c, .., three)| sees(c, *three))?,
         None => cameras
             .iter()
-            .filter(|(_, c, t)| c.is_active && primary.is_some() && window(t) == primary)
-            .max_by_key(|(e, c, _)| (c.order, *e))?,
+            .filter(|(_, c, t, _, three)| sees(c, *three) && primary.is_some() && window(t) == primary)
+            .max_by_key(|(e, c, ..)| (c.order, *e))?,
     };
     let rect = camera.physical_viewport_rect().filter(|r| !r.is_empty())?;
     let logical = camera.target_scaling_factor().filter(|s| *s > 0.0)?;
@@ -459,5 +531,6 @@ fn place(
         rect,
         logical,
         scale,
+        standing: None,
     })
 }

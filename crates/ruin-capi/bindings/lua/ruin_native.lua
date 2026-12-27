@@ -128,6 +128,8 @@ typedef struct RuinFrameInfo RuinFrameInfo;
 typedef struct RuinPass3d RuinPass3d;
 typedef struct RuinCall3d RuinCall3d;
 typedef struct RuinBufferWrite3d RuinBufferWrite3d;
+typedef struct RuinWorldView RuinWorldView;
+typedef struct RuinWorldPanel RuinWorldPanel;
 typedef struct RuinBrowser RuinBrowser;
 typedef uint32_t RuinRequestKind;
 typedef struct RuinRequest RuinRequest;
@@ -1334,6 +1336,42 @@ const uint32_t *ruin_core_buffer_drops3d(RuinCore *core, size_t *count);
 RuinStr ruin_view3d_shader_wgsl(void);
 RuinStr ruin_view3d_shader_hlsl(void);
 
+struct RuinWorldView {
+    float panel_to_clip[16];
+    float view[4];
+    float page[2];
+    float scale;
+    float curve;
+    float depth_view[4];
+    float depth_decode[2];
+    float near;
+    float brightness;
+    float opacity;
+    float ghost;
+    float fade;
+    float scan_lines;
+    float time;
+    float behind;
+    float pointer[2];
+    float pointer_color[4];
+    uint32_t pointer_pressed;
+};
+struct RuinWorldPanel {
+    float page[2];
+    float width;
+    float curve;
+};
+RuinStatus ruin_document_set_in_world(RuinDocument *doc, bool in_world);
+bool ruin_document_in_world(RuinDocument *doc);
+bool ruin_document_curve(RuinDocument *doc, float *degrees);
+RuinWorldView ruin_world_view(float width, float height);
+bool ruin_world_record(const RuinWorldView *view, float *out);
+bool ruin_core_backdrop_in_world(RuinCore *core, uint32_t backdrop, uint32_t *pass, uint32_t *transform);
+bool ruin_core_in_world(RuinCore *core);
+const RuinRun *ruin_core_world_runs(RuinCore *core, uint32_t first, uint32_t end, size_t *count);
+RuinStr ruin_world_shader_hlsl(void);
+bool ruin_world_trace(const RuinWorldPanel *panel, const float *from, const float *along, float *point, float *distance);
+
 RuinStr ruin_shader_wgsl(void);
 RuinStr ruin_shader_wgsl_core(void);
 RuinStr ruin_shader_hlsl(void);
@@ -1528,6 +1566,10 @@ return {
     RUIN_SHADING_FILTER = 4,
     RUIN_SHADING_CLIPPED = 5,
     RUIN_SHADING_CLIPPED_FILTER = 6,
+    RUIN_SHADING_BOXES = 7,
+    RUIN_SHADING_GRADIENTS = 8,
+    RUIN_SHADING_PICTURES = 9,
+    RUIN_SHADING_PLAIN_GRADIENTS = 10,
     RUIN_NO_NODE = 0,
     RUIN_DAMAGE_NONE = 0,
     RUIN_DAMAGE_PAINT = 1,
@@ -1812,6 +1854,8 @@ return {
     RUIN_PIPELINE3D_FADED_MESH = 5,
     RUIN_PIPELINE3D_FLAT = 6,
     RUIN_PIPELINE3D_HIDDEN = 7,
+    RUIN_WORLD_FLOATS = 56,
+    RUIN_WORLD_VERTICES = 10,
     RUIN_REQUEST_PAGE = 0,
     RUIN_REQUEST_STYLE_SHEET = 1,
     RUIN_REQUEST_IMAGE = 2,
@@ -1917,6 +1961,8 @@ return {
         RuinPass3d = { 32, 32 },
         RuinCall3d = { 48, 48 },
         RuinBufferWrite3d = { 40, 32 },
+        RuinWorldView = { 180, 180 },
+        RuinWorldPanel = { 16, 16 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
     },

@@ -96,7 +96,7 @@ impl RenderCore {
         if !self.prepared {
             return Err(RenderFallback::NotPrepared);
         }
-        if list.size != self.page {
+        if list.size != self.page || list.in_world != self.in_world() {
             return Err(RenderFallback::PageResized);
         }
         if list.cmds.len() + count(cut) != self.records.len() + count(added)
@@ -292,6 +292,8 @@ impl RenderCore {
             clips_through: std::mem::take(&mut self.clips_through),
             masks_through: Vec::new(),
             backdrops_through: Vec::new(),
+            in_world: false,
+            sheet: None,
         };
         let through_were = b.clips_through.len();
         work.records.clear();
@@ -514,7 +516,7 @@ impl RenderCore {
         {
             return Err(RenderFallback::ProjectionPlanChanged);
         }
-        let plan = crate::paint::projection_layers(&list.cmds);
+        let plan = crate::paint::projection_layers(&list.cmds, list.in_world);
         let (mut k, mut new, mut run) = (0, 0, 0);
         for (i, c) in list.cmds.iter().enumerate() {
             if !adds(c) {
@@ -542,7 +544,8 @@ impl RenderCore {
     /// one that comes to hold a canvas or a filter, or stops holding one, changes from drawn directly to drawn as a
     /// pass, or back. With none, a patch can't add one (a splice can: see `spliced_projection_plan`).
     fn same_projection_plan(&self, list: &DisplayList) -> bool {
-        self.projection_plan.is_empty() || crate::paint::projection_layers(&list.cmds) == self.projection_plan
+        self.projection_plan.is_empty()
+            || crate::paint::projection_layers(&list.cmds, list.in_world) == self.projection_plan
     }
 
     pub(crate) fn try_patch(
@@ -582,6 +585,10 @@ impl RenderCore {
         }
         if list.canvas.is_transparent() != self.canvas.is_transparent() {
             return Err(RenderFallback::CanvasChanged);
+        }
+        // Drawn into a 3D scene, everything's built otherwise, and its canvas is as big as the page.
+        if list.in_world != self.in_world() || (list.in_world && list.size != self.page) {
+            return Err(RenderFallback::PageResized);
         }
         // What a patch draws for the first time is mostly an animation's next frame.
         self.atlas.stable_paths = false;
@@ -661,6 +668,8 @@ impl RenderCore {
             clips_through: Vec::new(),
             masks_through: Vec::new(),
             backdrops_through: Vec::new(),
+            in_world: false,
+            sheet: None,
         };
         let mut writes = std::mem::take(&mut self.patch_writes);
         writes.clear();
@@ -902,6 +911,11 @@ impl RenderCore {
                 | Cmd::PopProjection
                 | Cmd::Backdrop { .. } => {
                     (ok, why) = (false, RenderFallback::PassChanged);
+                    break;
+                }
+                // On a sheet of its own: a build makes that again.
+                Cmd::Host { .. } | Cmd::Effect { .. } if list.in_world && rec.pass == 0 => {
+                    (ok, why) = (false, RenderFallback::HostChanged);
                     break;
                 }
                 Cmd::Host { node, shape } => {

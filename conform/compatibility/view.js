@@ -98,7 +98,8 @@ function compatibilityRows(spec, data) {
       (row.kind === "media-feature" ? ships("descriptor", row.name, "@media") : undefined);
     row.ships = row.baseline ? row.baseline.baseline || "limited" : "";
     row.browsers = row.baseline ? BROWSERS.filter(b => row.baseline.support[b]).length : 0;
-    row.prefixed = PREFIXED.test(row.name);
+    // Ruin's own prefix isn't another browser's.
+    row.prefixed = row.status !== "extension" && PREFIXED.test(row.name);
   }
   return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }

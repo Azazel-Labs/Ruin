@@ -64,6 +64,10 @@ pub struct Media {
     /// How many samples a pixel 3D views are drawn with unless a view says otherwise
     /// ([`view3d::View3d::set_samples`]); 0 for [`view3d::SAMPLES`].
     pub samples3d: u8,
+    /// Whether the page is drawn straight into a 3D scene, where what a transform lifts off the page stands off it:
+    /// one that's flat as the page alone shows it (`translateZ` seen head-on, which only scales) is then still drawn
+    /// through its projection, which says how far off it is.
+    pub in_world: bool,
     /// Seconds since the animations started.
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those

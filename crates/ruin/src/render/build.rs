@@ -111,6 +111,9 @@ pub(crate) struct Build {
     /// The backdrops drawn inside a transform that's flat, in order: a patch that moves the transform moves their
     /// passes ([`RenderCore::move_backdrops`]).
     pub(crate) backdrops_through: Vec<BackdropPlace>,
+    /// Whether the page is drawn into a 3D scene, by a full build, and the sheet open then ([`Build::open_sheet`]).
+    pub(crate) in_world: bool,
+    pub(crate) sheet: Option<sheet::Sheet>,
 }
 
 /// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
@@ -437,9 +440,15 @@ impl Build {
         xforms.clear();
         xforms.push(XformRecord::of(&Xf::IDENTITY));
         xf_info.clear();
+        // A page in a 3D scene is seen from anywhere, all of it in perspective: text is drawn from fields, paths from their
+        // edges, and nothing is thought to hide what's behind it.
+        let page_xf = match list.in_world {
+            true => Xf::projective(&vector::projective_of(&vector::IDENTITY)),
+            false => Xf::IDENTITY,
+        };
         xf_info.push(XfInfo {
             simple: false,
-            ..XfInfo::new(0, vector::IDENTITY, None, Xf::IDENTITY)
+            ..XfInfo::new(0, vector::IDENTITY, None, page_xf)
         });
         passes.push(Pass {
             bounds: page,
@@ -502,7 +511,7 @@ impl Build {
             blends: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
-            projection_plan: crate::paint::projection_layers(&list.cmds),
+            projection_plan: crate::paint::projection_layers(&list.cmds, list.in_world),
             projection_next: 0,
             animated_filters: Vec::new(),
             filter_logs: Vec::new(),
@@ -510,17 +519,22 @@ impl Build {
             clips_through,
             masks_through: Vec::new(),
             backdrops_through: Vec::new(),
+            in_world: list.in_world,
+            sheet: None,
         };
         if b.prev.epoch != Some(atlas.epoch) {
             b.prev.records.clear();
         }
         // A canvas color is the root pass's first instance, drawn over what the host drew under the page: a page
         // without one is see-through. It reaches far past any page, the same whatever the page's size, so a view
-        // scrolled past an edge shows it and a page that grows needn't move it.
+        // scrolled past an edge shows it and a page that grows needn't move it. In a 3D scene, it's the panel.
         if !list.canvas.is_transparent() {
             let (w, h) = (page[2] as f32, page[3] as f32);
             let hot = Hot {
-                rect: [-CANVAS_REACH, -CANVAS_REACH, 2.0 * CANVAS_REACH, 2.0 * CANVAS_REACH],
+                rect: match list.in_world {
+                    true => [0.0, 0.0, list.size.0, list.size.1],
+                    false => [-CANVAS_REACH, -CANVAS_REACH, 2.0 * CANVAS_REACH, 2.0 * CANVAS_REACH],
+                },
                 kind: FILL,
                 clip: 0,
                 transform: 0,
@@ -585,6 +599,18 @@ impl Build {
         self.motion_scales = motion.map_or([1.0; 2], |k| list.tracks[k].scales());
         self.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
         self.any_moving |= self.moving;
+        // What's drawn in a texture first, of a page in a 3D scene, is on a flat page of its own.
+        if matches!(
+            cmd,
+            Cmd::PushLayer { .. }
+                | Cmd::PushFilter(_)
+                | Cmd::PushMask { .. }
+                | Cmd::Backdrop { .. }
+                | Cmd::Host { .. }
+                | Cmd::Effect { .. }
+        ) {
+            self.open_sheet();
+        }
         let filter = filter_of(list, i);
         match (motion, filter) {
             (_, Some(k)) => match cmd {
@@ -602,6 +628,7 @@ impl Build {
             (None, _) => self.cmd(cmd, &list.glyphs, atlas, engine),
         }
         self.moving = false;
+        self.close_sheet();
         let track = if filter.is_some() { 0 } else { track_of(list, owner) };
         if track != 0 {
             let end = self.hot.len();
@@ -993,11 +1020,18 @@ impl Build {
     /// transform's coordinates) are outside its clips. Layer and canvas composites are in page pixels. Under a
     /// transform, nothing is left out, so changing the transform alone can bring it into view.
     pub(crate) fn push(&mut self, inst: Instance, bounds: Bounds) {
-        let xform = if matches!(inst.kind, LAYER | HOST | MASKED | BLUR) {
-            0
-        } else {
-            self.xform
-        };
+        let composite = matches!(inst.kind, LAYER | HOST | MASKED | BLUR);
+        if composite && let Some(s) = self.sheet_here() {
+            // A sheet's: where it stands in the scene, in the clips and fades around it.
+            let own = std::mem::replace(&mut self.clip, s.clip);
+            let (hot, cold) = inst.split(s.clip, s.composite);
+            if let Some(visible) = self.visible(s.composite, bounds) {
+                self.place(hot, cold, None, inst.color, visible);
+            }
+            self.clip = own;
+            return;
+        }
+        let xform = if composite { 0 } else { self.xform };
         let Some(visible) = self.visible(xform, bounds) else {
             return;
         };

@@ -972,7 +972,7 @@ has only the accepted value subset shown by `ruin spec`.
 | Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`, `box-shadow`, `border-radius`, `filter` and `text-shadow`, and custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned (see Animation); `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
-| Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
+| Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-curve` (`:root` only), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
 Values include lengths and percentages, `fr` (grid), `auto`, numbers, angles and times; `calc()`, `min()`,
 `max()` and `clamp()`, the rest of CSS Values 4's math functions (stepped `round()`, `mod()`, `rem()`, the
@@ -1418,6 +1418,14 @@ for anything but a plain glyph 64 bytes more in a storage buffer that the extra 
 word is its atlas corner, so it is 36 bytes, and a page of changing numbers uploads little more than a third of
 what a single wide record would cost. Spaced images/gradients append a second 64-byte record for their gaps;
 ordinary tiles do not allocate it.
+
+**A page in a 3D scene is drawn through its camera, by the pixel.** `world.wgsl` follows the paint shader's math and
+answers its `ruin_xform` and `ruin_clip` itself: the page's own transform and the panel's place in the view, as one map,
+found where each pixel's ray meets the layer. So the records are a flat page's, a camera's move uploads nothing but its
+uniform, and a curved panel needs no mesh. A page that's in a scene (`Document::set_in_world`) keeps the depth of every
+projection, all seen by one eye 10,000 CSS pixels away, from which the shader gets each layer's distance back. What a
+layer needs, a filter or a mask or a faded group, is drawn flat (`sheet.rs`) and stands in the scene through its
+element's transform. See [world.md](world.md).
 
 **3D transforms in perspective draw directly.** A `Cmd::PushProjection` is a transform record like a
 `PushTransform`'s: it holds the projective inverse whole (`t.w` = 2), composed with the transforms around it (and

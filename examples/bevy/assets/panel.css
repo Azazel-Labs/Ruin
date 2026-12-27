@@ -1,0 +1,51 @@
+/* The panel bends around its reader, and the parts in `translateZ` stand off it. */
+:root { -ruin-curve: 50deg }
+
+body {
+  margin: 0;
+  height: 100%;
+  perspective: 1000px;
+  font: 600 30px system-ui, sans-serif;
+  color: #ffe9c9;
+}
+
+main {
+  position: absolute;
+  inset: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 44px;
+  background: #1c1026d8;
+  border: 3px solid #ffb86680;
+  border-radius: 36px;
+  transform-style: preserve-3d;
+}
+
+header, section, footer { transform-style: preserve-3d }
+h1 { margin: 0; font-size: 84px; color: #ffd9a0; transform: translateZ(40px) }
+p { margin: 8px 0 0; color: #c9a9d8 }
+section { display: flex; flex-direction: column; gap: 18px }
+
+.stop {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 30px;
+  border: 0;
+  border-radius: 20px;
+  background: #3a2350d0;
+  color: #ffe9c9;
+  font: inherit;
+  font-size: 38px;
+  cursor: pointer;
+  transition: transform 0.2s ease-out, background-color 0.2s, color 0.2s;
+}
+.stop small { flex: 1; text-align: right; font-size: 26px; color: #c9a9d8 }
+.stop b { min-width: 60px; text-align: right; color: #ffc46b }
+.stop:hover, .stop:focus-visible { background: #ffc46b; color: #2a1638; transform: translateZ(36px) }
+.stop:hover small, .stop:focus-visible small, .stop:hover b, .stop:focus-visible b { color: #5a2f18 }
+.stop:active { transform: translateZ(8px) }
+
+footer { display: flex; justify-content: space-between }
+#coins { color: #ffc46b }

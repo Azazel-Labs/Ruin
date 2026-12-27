@@ -25,6 +25,7 @@ pub struct FrameDelta {
     len: usize,
     size: (f32, f32),
     canvas: Color,
+    in_world: bool,
     time: f64,
     /// The commands that changed, merged and in order: all of them when `full`.
     ranges: Vec<Range<usize>>,
@@ -51,6 +52,7 @@ impl Default for FrameDelta {
             len: 0,
             size: (0.0, 0.0),
             canvas: Color::TRANSPARENT,
+            in_world: false,
             time: 0.0,
             ranges: Vec::new(),
             spliced: false,
@@ -120,6 +122,7 @@ impl FrameDelta {
         self.len = list.cmds.len();
         self.size = (list.size.0 * scale, list.size.1 * scale);
         self.canvas = list.canvas;
+        self.in_world = list.in_world;
         self.time = list.time;
         self.ranges.clear();
         self.cmds.clear();
@@ -253,6 +256,7 @@ impl Mirror {
         }
         list.size = delta.size;
         list.canvas = delta.canvas;
+        list.in_world = delta.in_world;
         list.time = delta.time;
         list.tracks.clone_from(&delta.tracks);
         list.animated.clone_from(&delta.animated);

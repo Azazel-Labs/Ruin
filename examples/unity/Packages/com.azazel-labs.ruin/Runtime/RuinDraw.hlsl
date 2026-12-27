@@ -17,6 +17,17 @@ float4 RuinPlace(float4 position)
     return position;
 }
 
+// A position in a camera's view, whose texture has its bottom row first: clip space's top is row 0, but on OpenGL.
+float4 RuinInView(float4 position)
+{
+    #if defined(SHADER_API_GLCORE)
+    position.y = -position.y;
+    // OpenGL's depth goes from -w to w, and the shader finds the page's in it as going from 0.
+    position.z = 2 * position.z - position.w;
+    #endif
+    return position;
+}
+
 // The scissor, tested here rather than set on the command buffer, whose rectangle counts rows from the bottom on
 // some graphics APIs. There's no depth for a discard to slow down.
 void RuinCut(float2 at)

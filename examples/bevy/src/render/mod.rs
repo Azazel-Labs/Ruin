@@ -4,9 +4,13 @@
 //! here (a [`Mirror`]), so the game's next frame goes on while this one is drawn. A camera's pages are drawn into one
 //! texture, from the lowest up, again only when one of them changed, and that goes over the camera's picture, after its
 //! post-processing, in the pass that writes the picture to the window, in place of Bevy's own (`upscaling`).
+//!
+//! A page on a panel is drawn into the picture itself, before that ([`world`]).
 
 mod composite;
+mod world;
 
+use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{CameraOutputMode, MsaaWriteback};
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems};
 use bevy::core_pipeline::upscaling::upscaling;
@@ -32,8 +36,11 @@ use ruin::render::PassItem;
 use ruin::{FrameDelta, Mirror};
 
 use crate::page::{Drawn, Place, RuinPage};
+use crate::panel::RuinPanel;
 use crate::picture::Bound;
 use composite::{Composite, Dest, Pass, Step, Target};
+pub use world::DrawPanels;
+use world::{Panel, Worlds};
 
 /// What pages are drawn in. An sRGB format is one the GPU blends in linear light.
 fn format(blend: Blend) -> wgpu::TextureFormat {
@@ -70,6 +77,7 @@ pub(crate) fn build(render: &mut SubApp, blend: Blend) {
         .configure_sets(Core3d, DrawPages.after(Core3dSystems::PostProcess).before(upscaling))
         .add_systems(Core2d, draw.in_set(DrawPages))
         .add_systems(Core3d, draw.in_set(DrawPages));
+    world::build(render);
     #[cfg(feature = "bevy_ui")]
     {
         use bevy::ui_render::ui_pass;
@@ -118,8 +126,10 @@ struct Page {
     images: Vec<Bound>,
     bound: HashMap<u64, wgpu::Texture>,
     renderer: Option<Renderer>,
-    /// Its renderer is [`DEEP_FORMAT`]'s.
-    deep: bool,
+    /// What its renderer is made for.
+    kind: Kind,
+    /// Where it stands, when it's in the world and shown.
+    panel: Option<Panel>,
     /// Its camera's texture doesn't have what the renderer would draw now.
     dirty: bool,
 }
@@ -183,6 +193,18 @@ fn reads_under(renderer: &Renderer) -> bool {
     root.is_some_and(|p| p.items.iter().any(|i| matches!(i, PassItem::Backdrop(_))))
 }
 
+/// What a renderer draws in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Kind {
+    /// The plugin's own blending, in 8 bits.
+    #[default]
+    Page,
+    /// The same, in [`DEEP_FORMAT`].
+    Deep,
+    /// A page in the world, whose own passes blend in sRGB whatever the plugin says.
+    World,
+}
+
 /// What pages share on the device.
 #[derive(Resource)]
 struct Gpu {
@@ -191,7 +213,11 @@ struct Gpu {
     first: SyncCell<First>,
     /// The first of [`DEEP_FORMAT`]'s renderers, made once a page needs one.
     first_deep: SyncCell<First>,
+    /// The first for pages in the world, when it isn't `first`.
+    first_world: SyncCell<First>,
     composite: Option<Composite>,
+    /// What draws pages into cameras' pictures.
+    worlds: Worlds,
 }
 
 impl Gpu {
@@ -200,7 +226,9 @@ impl Gpu {
             blend,
             first: SyncCell::new(First::None),
             first_deep: SyncCell::new(First::None),
+            first_world: SyncCell::new(First::None),
             composite: None,
+            worlds: Worlds::default(),
         }
     }
 }
@@ -221,13 +249,16 @@ impl Gpu {
         if deep { DEEP_FORMAT } else { format(self.blend) }
     }
 
-    /// The first of a format's renderers, [`DEEP_FORMAT`]'s when it's `deep`, for a page's to be a sibling of: none while
-    /// the shaders compile.
-    fn first(&mut self, deep: bool, device: &RenderDevice, adapter: &RenderAdapter) -> Option<&Renderer> {
-        let (format, blend) = (self.format(deep), self.blend);
-        let first = match deep {
-            true => self.first_deep.get(),
-            false => self.first.get(),
+    /// The first of the renderers of a kind, for a page's to be a sibling of: none while the shaders compile.
+    fn first(&mut self, kind: Kind, device: &RenderDevice, adapter: &RenderAdapter) -> Option<&Renderer> {
+        let (format, blend) = match kind {
+            Kind::World => (format(Blend::Srgb), Blend::Srgb),
+            _ => (self.format(kind == Kind::Deep), self.blend),
+        };
+        let first = match kind {
+            Kind::Deep => self.first_deep.get(),
+            Kind::World if self.blend != Blend::Srgb => self.first_world.get(),
+            Kind::Page | Kind::World => self.first.get(),
         };
         if let First::None = first {
             let limit = device.limits().max_storage_buffers_per_shader_stage;
@@ -273,19 +304,37 @@ fn forget_device(mut gpu: ResMut<Gpu>, mut cameras: ResMut<Cameras>, mut pages: 
     }
 }
 
-type PageQuery = QueryState<(Entity, &'static mut RuinPage)>;
+type PageQuery = QueryState<(
+    Entity,
+    &'static mut RuinPage,
+    Option<(
+        &'static RuinPanel,
+        &'static GlobalTransform,
+        Option<&'static RenderLayers>,
+    )>,
+)>;
 
 /// Takes each page's change from the main world, and gives it the last one's buffers to fill.
 fn extract(mut main: ResMut<MainWorld>, mut pages: ResMut<Pages>, mut query: Local<Option<PageQuery>>) {
-    let query = query.get_or_insert_with(|| main.query::<(Entity, &mut RuinPage)>());
+    let query = query.get_or_insert_with(|| PageQuery::new(&mut main));
     let pages = pages.0.get();
     let mut seen = Vec::new();
-    for (entity, mut source) in query.iter_mut(&mut main) {
-        let order = source.order;
+    for (entity, mut source, on) in query.iter_mut(&mut main) {
+        let (order, camera) = (source.order, source.camera);
         let Some(live) = source.live_mut() else { continue };
         seen.push((entity, false));
         let page = pages.entry((entity, false)).or_default();
         page.take(&mut live.drawn, live.place, order);
+        page.panel = (on.zip(live.bent)).map(|((panel, at, layers), curve)| Panel {
+            panel: *panel,
+            at: *at,
+            curve,
+            time: (live.doc.time() % 1000.0) as f32,
+            layers: layers.cloned().unwrap_or_default(),
+            camera,
+        });
+        // It's drawn into the picture, not over it.
+        page.shown &= on.is_none();
         if let Some(panel) = &mut live.panel {
             seen.push((entity, true));
             let page = pages.entry((entity, true)).or_default();
@@ -407,9 +456,16 @@ fn prepare(
         if pending {
             page.mirror.apply(&page.delta);
         }
-        if page.renderer.is_none() {
-            page.renderer = gpu.first(false, &device, &adapter).map(Renderer::sibling);
-            page.deep = false;
+        let kind = match page.panel {
+            Some(_) => Kind::World,
+            // Its panel was taken off, or it's hidden.
+            None if page.kind == Kind::World && page.shown => Kind::Page,
+            None => page.kind,
+        };
+        if page.renderer.is_none() || (page.kind == Kind::World) != (kind == Kind::World) {
+            let first = if kind == Kind::World { kind } else { Kind::Page };
+            page.renderer = gpu.first(first, &device, &adapter).map(Renderer::sibling);
+            page.kind = first;
             page.stale = true;
             page.bound.clear();
         }
@@ -448,6 +504,10 @@ fn prepare(
             camera.glass |= reads_under(renderer);
         }
     }
+    if pages.values().any(|p| p.panel.is_some()) {
+        let formats = views.iter().map(|(.., view)| view.target_format);
+        world::compile(&mut gpu, formats, &device, &adapter);
+    }
     for camera in cameras.0.values_mut() {
         share_texture(camera, pages, &mut gpu, &device, &queue, &adapter, &textures);
     }
@@ -478,15 +538,16 @@ fn share_texture(
     // Pages that have read an HDR picture stay deep, so glass that comes and goes (on hover, say) doesn't start them over.
     // Until the shaders have compiled for that format too, they're drawn as they were.
     let deep = camera.hdr && (camera.deep || camera.glass);
-    camera.deep = deep && gpu.first(true, device, adapter).is_some();
+    camera.deep = deep && gpu.first(Kind::Deep, device, adapter).is_some();
     let (size, origin) = (rect.size(), rect.min);
     let (size, origin) = ((size.x, size.y), (origin.x, origin.y));
     for &(panel, _, entity) in &camera.shown {
         let Some(page) = pages.get_mut(&(entity, panel)) else {
             continue;
         };
-        if page.deep != camera.deep
-            && let Some(first) = gpu.first(camera.deep, device, adapter)
+        let kind = if camera.deep { Kind::Deep } else { Kind::Page };
+        if page.kind != kind
+            && let Some(first) = gpu.first(kind, device, adapter)
         {
             page.renderer = Some(first.sibling());
             page.bound.clear();
@@ -495,7 +556,7 @@ fn share_texture(
             if let Some(renderer) = &mut page.renderer {
                 renderer.prepare(device.wgpu_device(), queue, list, glyphs);
             }
-            page.deep = camera.deep;
+            page.kind = kind;
             page.dirty = true;
         }
         if let Some(renderer) = &mut page.renderer {

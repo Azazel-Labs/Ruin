@@ -480,6 +480,11 @@ impl RenderCore {
         self.canvas
     }
 
+    /// Whether what's prepared is for drawing straight into a 3D scene (`Document::set_in_world`), with the world shaders.
+    pub fn in_world(&self) -> bool {
+        self.xf_info.first().is_some_and(|page| page.xf.persp.is_some())
+    }
+
     /// The root target's size and the page pixel at its top-left corner, if [`RenderCore::set_view`] set them.
     pub fn view(&self) -> Option<((u32, u32), (f32, f32))> {
         self.view
@@ -839,7 +844,7 @@ impl RenderCore {
         self.cpu_xforms = xforms;
         self.xf_deep.clear();
         self.xf_deep
-            .extend((0..xf_info.len() as u32).filter(|&k| !xf_info[k as usize].relative));
+            .extend((0..xf_info.len() as u32).filter(|&k| !xf_info[k as usize].relative && !xf_info[k as usize].sheet));
         self.xf_info = xf_info;
         self.plain_view = whole_origin(self.view);
         self.mark_plain_clips(1);
@@ -1051,8 +1056,6 @@ impl RenderCore {
         }
     }
 
-    /// The page pixel at the top-left corner of pass `i`'s target, and the target's size: the view for the root
-    /// pass, if one was set.
     /// What [`PassItem::Backdrop`] `backdrop` of pass `pass` copies, and the passes it draws then: `None` when
     /// it copies nothing (they still draw, over nothing).
     pub fn backdrop_copy(&self, pass: usize, backdrop: usize) -> Option<BackdropCopy> {
@@ -1082,6 +1085,17 @@ impl RenderCore {
         self.backdrops.get(backdrop).map_or(0..0, |b| b.copy + 1..b.end)
     }
 
+    /// For [`PassItem::Backdrop`] `backdrop` of the root pass of a page drawn straight into a 3D scene, whose target isn't
+    /// the page's pixels: the pass to draw what's under it into, instead of a copy, and the transform to find each of its
+    /// pixels in the scene's frame through (`ruin_world_backdrop_pixel` in [`WORLD_CORE`]). `None` for any other, which
+    /// copies ([`RenderCore::backdrop_copy`]).
+    pub fn backdrop_in_world(&self, backdrop: usize) -> Option<(usize, u32)> {
+        let b = self.backdrops.get(backdrop)?;
+        (b.through != 0).then_some((b.copy, b.through))
+    }
+
+    /// The page pixel at the top-left corner of pass `i`'s target, and the target's size: the view for the root
+    /// pass, if one was set.
     pub fn pass_frame(&self, i: usize) -> ((f32, f32), (u32, u32)) {
         let [_, _, x1, y1] = self.passes[i].bounds;
         if i > 0 {

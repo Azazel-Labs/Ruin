@@ -52,6 +52,7 @@ public:
 	virtual void DrawControl(const FString& Id, bool bOn) {}
 	virtual TArray<float> ControlState(const FString& Id) { return {}; }
 	virtual TArray<float> CustomValue(const FString& Id, const FString& Name) { return {}; }
+	virtual TArray<float> PageCurve() { return {}; }
 	virtual bool PointOn(const FString& Id, float Across, float Down, int32 Phase, int32 Button) { return false; }
 	virtual bool SlideControl(const FString& Id, float Share) { return false; }
 	virtual bool MoveFocus(int32 Way) { return false; }
@@ -77,6 +78,7 @@ public:
 	void WritePicture(uint32 Id, int32 Width, int32 Height, int32 Format, uint64 Key, TConstArrayView<uint8> Pixels);
 	void DropPictures(TConstArrayView<uint32> Ids);
 	bool ReadsBlocks();
+	bool InWorld() const { return bInWorld; }
 	FString ImageTextures(bool bAll);
 	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void SetPasses(TConstArrayView<uint32> Passes);
@@ -145,6 +147,12 @@ public:
 	 * their own reference through graph execution and latest-frame replays. Rebuild mappings after loading a new document.
 	 * Slot 0 is the shown page; inspector and selftest slots are independent. */
 	void SetCanvasRenderer(int32 Slot, TSharedPtr<const IRuinCanvasRenderer, ESPMode::ThreadSafe> Renderer);
+	/** For a page drawn straight into the scene, by its URuinPanelComponent, with no texture of it. Choose before the first frame. */
+	void SetInWorld(bool bEnabled)
+	{
+		SetDirectSlate(bEnabled);
+		bInWorld = bEnabled;
+	}
 	/** Choose before the first frame. Direct mode uploads slots 0/1, then draws in Slate's graph on demand.
 	 * Texture presentation remains available for world-space materials and captures. */
 	void SetDirectSlate(bool bEnabled);
@@ -175,6 +183,7 @@ private:
 	TMap<int32, FIntPoint> FrameSizes;
 	bool bDirectSlate = false;
 	bool bMipmaps = false;
+	bool bInWorld = false;
 
 	/** The game's textures by the page's names for them; what the page was told of each, and its key in a frame. */
 	UPROPERTY(Transient)

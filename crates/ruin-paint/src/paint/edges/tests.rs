@@ -369,6 +369,32 @@ fn flat_ends_are_flat_after_a_short_piece() {
     }
 }
 
+/// Dashes shorter than the stroke is wide, of a curve, end flat wherever they're cut from the lines it's made of.
+#[test]
+fn short_dashes_of_a_curve_end_flat() {
+    let ring = "M48 28 A20 20 0 0 1 8 28 A20 20 0 0 1 48 28 Z";
+    for (dash, offset) in [
+        ([1.5, 9.0], 0.0),
+        ([1.5, 9.0], 4.3),
+        ([4.0, 7.3], 1.1),
+        ([0.4, 5.0], 2.0),
+    ] {
+        for cap in [LineCap::Butt, LineCap::Square] {
+            for made in [1.0, 1.0 / PROGRAM_SCALES[0]] {
+                let style = PathStyle::Stroke(Stroke {
+                    width: 10.0,
+                    cap,
+                    dash: Some(vector::Dash::new(&dash, offset).unwrap().into()),
+                    ..Stroke::default()
+                });
+                let name = format!("{dash:?} from {offset}, {cap:?}, made for {made}");
+                // Their ends turn with the lines the curve is made of, a little off its own.
+                check_made(&name, ring, style, vector::IDENTITY, 56, [0.02, 0.7], made);
+            }
+        }
+    }
+}
+
 #[test]
 fn thin_strokes_cover_their_width() {
     let s = PathStyle::Stroke(Stroke {

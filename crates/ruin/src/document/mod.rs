@@ -108,6 +108,7 @@ mod controls;
 #[cfg(feature = "cast")]
 pub(crate) mod copied;
 mod cues;
+mod curve;
 mod define;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};
 mod density;

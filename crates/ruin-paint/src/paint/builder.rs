@@ -103,15 +103,7 @@ pub fn build_indexed(
     media: &Media,
 ) -> (DisplayList, PaintIndex) {
     profiling::scope!("ruin paint");
-    let mut list = DisplayList {
-        size: (0.0, 0.0),
-        canvas: Color::TRANSPARENT,
-        cmds: Vec::new(),
-        glyphs: Vec::new(),
-        time: 0.0,
-        tracks: Vec::new(),
-        animated: Vec::new(),
-    };
+    let mut list = DisplayList::default();
     let mut index = PaintIndex::default();
     rebuild(
         &mut list, &mut index, tree, atoms, styles, layout, engine, viewport, media,
@@ -316,6 +308,7 @@ pub fn rebuild(
     (index.svg, index.svg_gen) = (b.svg, svg_gen);
     list.size = layout.size;
     list.canvas = canvas;
+    list.in_world = media.in_world;
     list.cmds = b.cmds;
     list.glyphs = b.glyphs;
     fit(&mut list.cmds);

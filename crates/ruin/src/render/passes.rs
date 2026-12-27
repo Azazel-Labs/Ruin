@@ -127,6 +127,8 @@ pub struct BackdropCopy {
 pub(crate) struct BackdropPasses {
     pub(crate) copy: usize,
     pub(crate) end: usize,
+    /// The transform its composite is drawn through into a 3D scene ([`sheet::Sheet`]), 0 for one that's in a page.
+    pub(crate) through: u32,
 }
 
 /// A `canvas` element's slot, where the host draws, or an effect's.
@@ -181,7 +183,7 @@ impl Build {
     /// The current clip's bounds in whole pixels inside the current pass, or `None` when they're empty.
     pub(crate) fn clip_pass_bounds(&self) -> Option<[i32; 4]> {
         let c = self.clip_bounds();
-        let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent = self.pass_bounds();
         let b = [
             (c[0].floor().max(i32::MIN as f32) as i32).max(parent[0]),
             (c[1].floor().max(i32::MIN as f32) as i32).max(parent[1]),
@@ -297,7 +299,7 @@ impl Build {
         if is_empty(drawn) {
             return;
         }
-        let parent_bounds = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent_bounds = self.pass_bounds();
         // Inside a transform that moves, what it draws can be anywhere in its clips.
         let b = if self.in_motion() {
             match self.clip_pass_bounds() {
@@ -368,7 +370,12 @@ impl Build {
         self.layer_texels += texels(b);
         let backdrop = self.backdrops.len();
         self.passes[parent].items.push(PassItem::Backdrop(backdrop));
-        self.backdrops.push(BackdropPasses { copy, end: copy + 1 });
+        let through = self.sheet_here().map_or(0, |s| s.composite);
+        self.backdrops.push(BackdropPasses {
+            copy,
+            end: copy + 1,
+            through,
+        });
         let saved = self.clip;
         self.clip = 0;
         let instance = self.hot.len() as u32;
@@ -842,7 +849,7 @@ impl RenderCore {
                 return Err(cmd);
             }
             let d = [view[0] - was[0], view[1] - was[1]];
-            let BackdropPasses { copy, end } = self.backdrops[backdrop as usize];
+            let BackdropPasses { copy, end, .. } = self.backdrops[backdrop as usize];
             // How many page pixels each of its passes' pixels covers along each side: a blur that shrinks
             // ([`BLUR_SHRINK`]) by its param, across and then down too; one that grows back, one; another, as its
             // source does.

@@ -175,7 +175,7 @@ impl Build {
             } => {
                 let glyphs = &all_glyphs[run.range()];
                 let color = pack(*color);
-                let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
+                let xf = self.xf();
                 // Drawn from fields from a size on the screen, from bitmaps below it.
                 if !mask && *blur == 0.0 && xf.persp.is_none() && self.xform != 0 {
                     let flip = crate::text::FIELD_FROM / (*size * xf.scale);
@@ -434,7 +434,7 @@ impl Build {
                 }
                 let index = self.passes.len();
                 // Bounded by its parent until it closes and its contents are known.
-                let bounds = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+                let bounds = self.pass_bounds();
                 let items = self.item_pool.pop().unwrap_or_default();
                 self.passes.push(Pass {
                     bounds,
@@ -476,7 +476,7 @@ impl Build {
                 // it's seen in perspective.
                 let parent = self.open.last().expect("the root pass is open").0;
                 let (loose, flat) = (self.loose(), self.flat());
-                let through = self.xform != 0 && !loose && flat;
+                let through = self.xform != 0 && !loose && flat && self.sheet_here().is_none();
                 if !loose && !flat {
                     self.bounds_through_transforms();
                 }
@@ -546,7 +546,10 @@ impl Build {
                 shape,
                 scale,
                 call,
-            } => self.effect(*node, shape, *scale, call),
+            } => match self.sheet_here() {
+                Some(_) => self.effect_on_sheet(*node, shape, *scale, call),
+                None => self.effect(*node, shape, *scale, call),
+            },
         }
     }
 
@@ -695,8 +698,7 @@ impl Build {
     ) {
         // It isn't found again by its key, as a run of plain glyphs is.
         self.run_key = 0;
-        let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
-        let smooth = xf.draws_from_fields(size, 0.0);
+        let smooth = self.xf().draws_from_fields(size, 0.0);
         for g in glyphs {
             if let Some(emoji) = atlas.emojis.glyph(engine, font, g.glyph, size, skew, color) {
                 if stroke > 0.0 {
@@ -749,10 +751,13 @@ impl Build {
         self.pin_motions();
         let shape = &host_shape(&self.xf(), shape);
         let parent = self.open.last().expect("the root pass is open").0;
-        let bounds = host_bounds(shape, self.clip_bounds(), self.passes[parent].bounds);
+        let bounds = host_bounds(shape, self.clip_bounds(), self.pass_bounds());
         // One inside a fade has a texture of its own too, as its composite is faded.
-        let masked =
-            self.rounding || !shape.is_rect() || self.clip_rounded() || self.clips[self.clip as usize].alpha != 0;
+        let masked = self.rounding
+            || !shape.is_rect()
+            || self.clip_rounded()
+            || self.clips[self.clip as usize].alpha != 0
+            || self.sheet_here().is_some();
         // One drawn straight into its pass moves with the transforms around it when a patch changes them (see
         // `try_patch`); one out of view, or with a texture of its own, is where they are now.
         if masked || bounds.is_none() {

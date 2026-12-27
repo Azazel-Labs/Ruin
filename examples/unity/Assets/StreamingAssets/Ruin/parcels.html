@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+<head>
+<style>
+/* The panel bends around its reader, and what's in `translateZ` stands off it. */
+:root { -ruin-curve: 44deg }
+body {
+  margin: 0;
+  height: 100%;
+  perspective: 1000px;
+  font: 600 28px system-ui, sans-serif;
+  color: #e6f1ff;
+}
+main {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 36px 40px;
+  background: #0d1a33d8;
+  border: 3px solid #8ab8ff70;
+  border-radius: 32px;
+  transform-style: preserve-3d;
+}
+header { display: flex; justify-content: space-between; align-items: baseline; transform-style: preserve-3d }
+h1 { margin: 0; font-size: 62px; color: #ffffff; transform: translateZ(36px) }
+#says { color: #9cb8dc }
+button {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px 26px;
+  border: 0;
+  border-radius: 18px;
+  background: #1d3358b0;
+  color: #e6f1ff;
+  font: inherit;
+  font-size: 34px;
+  cursor: pointer;
+  transition: transform 0.25s ease-out, background-color 0.25s, color 0.25s;
+}
+button i { width: 34px; height: 34px; border-radius: 8px }
+button span { flex: 1; text-align: left }
+button b { color: #9cb8dc }
+button:hover, button:focus-visible { transform: translateZ(18px); background: #2c4a7c }
+button.up { transform: translateZ(34px); background: #e6f1ff; color: #14233f }
+button.up b { color: #46618c }
+#red i { background: #ff6b5e } #gold i { background: #ffc44d } #teal i { background: #3ecfae }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Parcel lift</h1><span id="says">Pick one</span></header>
+  <button id="red"><i></i><span>Mrs. Okafor's kiln</span><b>31 kg</b></button>
+  <button id="gold"><i></i><span>Forty jars of honey</span><b>18 kg</b></button>
+  <button id="teal"><i></i><span>One very long scarf</span><b>2 kg</b></button>
+</main>
+</body>
+</html>

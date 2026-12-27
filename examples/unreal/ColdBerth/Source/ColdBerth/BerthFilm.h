@@ -2,7 +2,8 @@
 //
 //     UnrealEditor-Cmd ColdBerth.uproject -game -RenderOffscreen -ResX=1280 -ResY=720 -BerthFilm=a/folder -BerthSeconds=30
 //
-// -BerthShots=2.5,9 takes only the pictures at those seconds.
+// -BerthShots=2.5,9 takes only the pictures at those seconds. -BerthCsv=600 takes none: from BerthFrom it stops the clock and
+// has Unreal write down what that many frames took, and then one of them pass by pass in its log.
 
 #pragma once
 
@@ -37,6 +38,7 @@ private:
 	float Seconds = 20;
 	double Clock = 0;
 	int32 Frame = 0;
+	int32 CsvFrames = 0;
 
 	/** At the kiosk: moves the pointer to the middle of an element by At, and presses there. */
 	void Point(ABerthPilot& Me, const FString& Id, double At, bool bPress = true);

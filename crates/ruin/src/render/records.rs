@@ -172,6 +172,8 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         AnimatedValue::OffsetDistance(_) | AnimatedValue::OffsetRotate(_) => [0; 4],
         // Paint samples it and rewrites the clip.
         AnimatedValue::ClipPath(_) => [0; 4],
+        // The app reads it, to bend what it draws the page on.
+        AnimatedValue::Curve(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }
@@ -443,11 +445,14 @@ impl XformRecord {
         // Seen in perspective, only its inverse, whole: `t.w` marks it (paint.wgsl `PROJECTIVE`), and the vertex
         // stage inverts it again.
         if let Some(p) = &xf.persp {
-            let i = p.inv;
+            let (f, i) = (p.fwd, p.inv);
+            // Both maps are scaled so their largest entry is 1, which loses how far away anything is: what they were
+            // scaled by, so that the page's own w at a pixel is this over the inverse's w there.
+            let depth = (i[6] * f[4] + i[7] * f[5] + i[8] * f[8]) * p.depth;
             return XformRecord {
                 m: [i[0], i[1], i[2], i[3]],
                 t: [i[4], i[5], xf.scale, PROJECTIVE],
-                im: [i[6], i[7], i[8], 0.0],
+                im: [i[6], i[7], i[8], depth],
                 it: [0.0; 4],
             };
         }
@@ -579,6 +584,9 @@ pub(crate) struct XfInfo {
     /// earlier first, as patches and the builds between saw it: where a zoom is going, for the cut a patch that
     /// zoomed it past its cut picks (`edges::cut_toward`).
     pub(crate) trail: [f32; 2],
+    /// Whether it's a sheet's ([`sheet::Sheet`]), which isn't what's around it composed with a matrix of its own: a patch
+    /// leaves it as the build made it, and one that changes a transform around it builds again.
+    pub(crate) sheet: bool,
 }
 
 /// [`XfInfo::cmd`] of a transform opened by no `PushTransform`.
@@ -614,6 +622,7 @@ impl XfInfo {
             cut_at: 0,
             cut_rel: vector::IDENTITY,
             trail: [0.0; 2],
+            sheet: false,
         }
     }
 

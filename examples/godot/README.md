@@ -8,7 +8,8 @@ own `RenderingDevice` draws it with Ruin's paint and effect shaders into a `Text
 The example project draws a page over a 3D scene: a sky, a light and a spinning cube, rendered in a
 SubViewport the page is drawn over, so the page's glass (`backdrop-filter`) blurs the scene too. The page's
 buttons are wired to GDScript through the `activated` signal. The same scene in C# is `csharp.tscn`, and `scene3d.tscn` is
-a page with [a 3D scene of its own](#3d-scenes-in-a-page).
+a page with [a 3D scene of its own](#3d-scenes-in-a-page). In `panel.tscn` a page
+[stands in the world](#pages-in-the-world).
 
 ## Building and running
 
@@ -160,6 +161,58 @@ Its nodes go by their `name`, and `scene_clicked` says which was clicked. The GP
 Settings has under Anti Aliasing, MSAA 3D, none by default. These are Ruin's own shapes, not Godot's nodes: to show Godot's
 own 3D in a page, give it [a SubViewport's texture](#the-games-textures-on-a-page). For a scene file in an exported game, add
 `*.scene` to the files the preset takes. `scene3d.tscn` is the example in the picture.
+
+### Pages in the world
+
+<img src="panel.webp" width="100%" alt="A curved panel stands over a bed of ferns at dusk: buttons for the time of day, one of them lifted off it, and sliders for a lamp and for how fast the plants turn">
+
+Put the `RuinView` in a `RuinPanel3D`, and its page stands where that node is instead of on the screen:
+
+```
+Glasshouse
+└─ Panel     RuinPanel3D   page_size 1000 x 560, width 1.9
+   └─ View   RuinView      page res://pages/panel.html
+```
+
+Each camera draws it straight into its picture, with no texture of the page between. So it's as sharp as the screen from
+any distance, what's in front hides it, and what the page lifts with `translateZ` stands off it.
+[Pages in a 3D world](../../docs/world.md) says how to write one. `panel.tscn` is the example in the picture.
+
+| Property | Meaning |
+|---|---|
+| `page_size` | The size the page is laid out at. |
+| `width` | How wide the panel is, along its curve. Its height follows from `page_size`. |
+| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-curve` comes first. |
+| `resolution` | Pixels to one of `page_size` in its blurs, masks and faded groups. The rest needs none. |
+| `brightness` | How bright its white is. Over 1, bright parts glow with the environment's glow. |
+| `opacity` | How much of it shows. |
+| `ghost` | How much of its text shows through what's in front. |
+| `behind` | How much shows from behind, mirrored. |
+| `scan_lines`, `fade` | Scan lines over it, and how far behind something it fades rather than ends. |
+| `interactive` | Whether the mouse and fingers use it, where the viewport's camera sees it. |
+| `pointer_color` | The mark that `point_at` leaves. |
+
+It faces along its z axis, as a `Sprite3D` does. The view inside is the same node as on the screen, with the same signals and
+methods, and in C# it's a `RuinPage`.
+
+The mouse and fingers find panels by themselves, once no control on the screen has taken them. A crosshair or a hand points
+with a ray:
+
+```gdscript
+func _process(_delta: float) -> void:
+	$Panel.point_at(camera.global_position, -camera.global_basis.z)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action("use"):
+		$Panel.press(event.is_pressed())
+```
+
+`get_point_at` says which point of the page a ray meets, and `get_point_position` where in the world a point of it is. None of
+them looks at what's between: check that with a ray of your own.
+
+It needs the Forward+ or Mobile renderer and a camera with a perspective: with Compatibility, or an orthogonal camera, there's
+no panel. It's lit by nothing, as a screen is, and drawn after the scene's see-through things, which don't cover it, and before
+glow and tonemapping. It works with MSAA on both.
 
 ### A page that shows the game's values
 
@@ -326,7 +379,14 @@ The third checks the drawing:
 godot --path project res://selftest.tscn [--rendering-driver d3d12] [-- --ruin-save]
 ```
 
-It opens a window, draws 15 pages (the pages in `project/pages` and several of `examples/`) on the GPU, reads
+So does the fourth, for pages in the world: it reads what cameras see, with and without MSAA, and uses a panel with the mouse
+and with a ray. Run it with `--rendering-method mobile` too.
+
+```sh
+godot --path project res://panel-selftest.tscn [--rendering-method mobile] [-- --ruin-save]
+```
+
+`selftest.tscn` opens a window, draws 15 pages (the pages in `project/pages` and several of `examples/`) on the GPU, reads
 each frame back and compares it with Ruin's CPU renderer, once drawn with the shader for whole pages and once with the
 three that stand in for it while it compiles. Then it changes each page and compares again: a
 class change, a text change, a hover, and a wheel scroll where the page scrolls. These cover the full,
@@ -361,10 +421,14 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [gpu/views.rs](src/gpu/views.rs) | 3D views: their geometry's buffers, and a draw list with depth and samples for each, into the texture the page draws it from |
 | [gpu/views/programs.rs](src/gpu/views/programs.rs) | Their pipelines, made the first time a page has a view |
 | [gpu/backdrop.rs](src/gpu/backdrop.rs) | `backdrop-filter`: the copy of what's under the box, and the filter passes after it |
+| [panel.rs](src/panel.rs), [panel/pointer.rs](src/panel/pointer.rs) | `RuinPanel3D`, and the mouse and fingers on it |
+| [panel/effect.rs](src/panel/effect.rs) | The compositor effect that draws panels for each camera |
+| [gpu/world.rs](src/gpu/world.rs) | The page's draws in a camera's picture, and their pipelines |
+| [gpu/samples.rs](src/gpu/samples.rs) | The scene's depth without MSAA, for the Mobile renderer, which doesn't make it |
 | [build.rs](build.rs), [shader.rs](src/shader.rs) | The shaders, translated to SPIR-V with naga as the extension builds, one module a stage |
 | [baked.rs](src/baked.rs) | The shaders compiled for Godot's driver: read from the game, or compiled once and kept |
 | [baked/export.rs](src/baked/export.rs) | The export plugin that puts them in the game |
-| [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl), [view3d_godot.wgsl](src/view3d_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
+| [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl), [view3d_godot.wgsl](src/view3d_godot.wgsl), [world_godot.wgsl](src/world_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
@@ -386,7 +450,7 @@ starts with the first view a page has, its picture is the CPU's.
 
 The node renders on the main thread, through the main `RenderingDevice`, once every node's `_process` is done. That
 works with Godot's default thread model. With the render thread separate, the calls would have to move to
-`RenderingServer.call_on_render_thread`.
+`RenderingServer.call_on_render_thread`. The same goes for panels, though Godot calls their effect itself.
 
 ## Not done yet
 

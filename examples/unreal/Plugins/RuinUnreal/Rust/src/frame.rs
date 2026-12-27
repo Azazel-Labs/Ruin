@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use ruin::image::Format;
-use ruin::render::{Buffer, PassItem, RenderCore};
+use ruin::render::{Buffer, PassItem, RenderCore, Shading};
 use ruin::{Damage, DisplayList, Document, ListChange, ScaledList};
 
 use crate::ViewBase;
@@ -20,6 +20,8 @@ const ITEM_HOST: u32 = 3;
 const ITEM_EFFECT: u32 = 4;
 const ITEM_BACKDROP: u32 = 5;
 const ITEM_TEXTURED: u32 = 6;
+/// Above an item's kind, the part of the shader that draws it ([`part_of`]).
+const ITEM_PART: u32 = 8;
 /// A pass header's flags: drawn at all, and drawn late (at a backdrop, not with its target).
 const PASS_COMPOSITED: u32 = 1;
 const PASS_LATE: u32 = 2;
@@ -45,8 +47,13 @@ impl Default for Surface {
 
 impl Surface {
     pub fn new() -> Surface {
+        let mut core = RenderCore::new(MAX_TEXTURE);
+        // A panel in the world covers much of the view, and draws with only the part of the shader each run needs. A
+        // page over the screen draws with all of it, its runs joined again.
+        core.set_page_parts(true);
+        core.set_plain_run(u64::MAX);
         Surface {
-            core: RenderCore::new(MAX_TEXTURE),
+            core,
             list: ScaledList::new(),
             game: HashSet::new(),
             uploaded: 0,
@@ -229,10 +236,25 @@ pub fn merge_writes(writes: &[(usize, u64, &[u8])]) -> Vec<(usize, u64, Vec<u8>)
     out
 }
 
+/// The part of the paint shader that draws a run (`RUIN_PART` in RuinPaint.usf): 0 for all of it.
+fn part_of(shading: Shading) -> u32 {
+    match shading {
+        Shading::Boxes => 1,
+        Shading::Gradients => 2,
+        Shading::Pictures => 3,
+        Shading::Path => 4,
+        Shading::Plain => 5,
+        Shading::PlainGradients => 6,
+        _ => 0,
+    }
+}
+
 /// The core's passes, as `FRuinFrame::Passes` takes them: the count, then for each pass `flags (composited 1,
 /// late 2), target, offset x, offset y, width, height, item count` and four numbers per item, `kind, a, b, c`.
-/// Then the backdrops the items name: their count, and ten numbers each, `copies (0 or 1), x, y, width, height`
-/// of the target to copy, `copy pass, x, y` where it goes, and the late passes, `first, end`.
+/// Instances are cut into runs that one part of the shader draws, `kind >> 8` ([`part_of`]).
+/// Then the backdrops the items name: their count, and eleven numbers each, `copies (0 or 1), x, y, width, height`
+/// of the target to copy, `copy pass, x, y` where it goes, the late passes, `first, end`, and for a page in the scene the
+/// transform its copy pass's pixels are found in the view through, or NO_PASS.
 /// Finally the effect count and seven words each: instance first/end, globals byte offset, scissor x/y/width/height.
 /// An effect item indexes this table, or NO_PASS when no shapes are visible.
 /// Then canvas count and eighteen words each: node low/high, target width/height, float bits of origin(2),
@@ -240,16 +262,35 @@ pub fn merge_writes(writes: &[(usize, u64, &[u8])]) -> Vec<(usize, u64, Vec<u8>)
 pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
     let passes = core.passes();
     let mut out = vec![passes.len() as u32];
-    let mut backdrops: Vec<[u32; 10]> = Vec::new();
+    let mut backdrops: Vec<[u32; 11]> = Vec::new();
     let mut effects: Vec<[u32; 7]> = Vec::new();
     let mut canvases: Vec<[u32; 18]> = Vec::new();
+    let mut runs = Vec::new();
     for (i, p) in passes.iter().enumerate() {
         let (offset, size) = if i == 0 {
             ([0, 0], core.pass_frame(0).1)
         } else {
             (p.offset, p.size())
         };
-        let items: Vec<PassItem> = core.whole_draw_items(i).collect();
+        let mut items: Vec<(PassItem, u32)> = Vec::new();
+        let in_world = i == 0 && core.in_world();
+        let cut = |r, runs: &mut Vec<_>| match in_world {
+            true => core.world_runs(r, runs),
+            false => core.runs(r, runs),
+        };
+        for item in core.whole_draw_items(i) {
+            match item {
+                PassItem::Instances(r) => {
+                    cut(r, &mut runs);
+                    items.extend(runs.drain(..).map(|(r, s)| (PassItem::Instances(r), part_of(s))));
+                }
+                PassItem::Textured(id, r) => {
+                    cut(r, &mut runs);
+                    items.extend(runs.drain(..).map(|(r, s)| (PassItem::Textured(id, r), part_of(s))));
+                }
+                item => items.push((item, 0)),
+            }
+        }
         out.extend([
             if i == 0 || p.composited { PASS_COMPOSITED } else { 0 } | if p.late { PASS_LATE } else { 0 },
             if i == 0 { 0 } else { p.target as u32 },
@@ -259,10 +300,10 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
             size.1,
             items.len() as u32,
         ]);
-        for item in items {
+        for (item, part) in items {
             out.extend(match item {
-                PassItem::Instances(r) => [ITEM_INSTANCES, r.start, r.end, 0],
-                PassItem::Textured(id, r) => [ITEM_TEXTURED, r.start, r.end, id],
+                PassItem::Instances(r) => [ITEM_INSTANCES | part << ITEM_PART, r.start, r.end, 0],
+                PassItem::Textured(id, r) => [ITEM_TEXTURED | part << ITEM_PART, r.start, r.end, id],
                 // Only `RenderCore::draw_items` trims draws; these are whole.
                 PassItem::Trimmed(..) => unreachable!("these items have no trimmed draws"),
                 PassItem::Layer(pass, first) => [ITEM_LAYER, pass as u32, first, 0],
@@ -320,8 +361,13 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
                         ],
                         None => [0, 0, 0, 0, 0, copy_pass, 0, 0],
                     };
+                    let through = match i {
+                        0 => core.backdrop_in_world(index).map_or(NO_PASS, |(_, xform)| xform),
+                        _ => NO_PASS,
+                    };
                     let [a, b, c, d, e, f, g, h] = entry;
-                    backdrops.push([a, b, c, d, e, f, g, h, late.start as u32, late.end as u32]);
+                    let (first, end) = (late.start as u32, late.end as u32);
+                    backdrops.push([a, b, c, d, e, f, g, h, first, end, through]);
                     [ITEM_BACKDROP, backdrops.len() as u32 - 1, 0, 0]
                 }
             });
@@ -448,10 +494,11 @@ mod tests {
             .find(|(_, c)| c[0] == ITEM_BACKDROP)
             .expect("a backdrop item");
         assert_eq!(encoded[at], 1, "one backdrop");
-        let entry = &encoded[at + 1..at + 11];
-        assert_eq!(at + 13, encoded.len());
-        assert_eq!(encoded[at + 12], 0, "no canvases");
-        assert_eq!(encoded[at + 11], 0, "no effects");
+        let entry = &encoded[at + 1..at + 12];
+        assert_eq!(at + 14, encoded.len());
+        assert_eq!(encoded[at + 13], 0, "no canvases");
+        assert_eq!(encoded[at + 12], 0, "no effects");
+        assert_eq!(entry[10], NO_PASS, "it's no panel in a scene");
         assert_eq!(item[1], 0);
         let copy = core.backdrop_copy(*pass, 0).expect("it copies");
         assert_eq!(entry[0], 1);

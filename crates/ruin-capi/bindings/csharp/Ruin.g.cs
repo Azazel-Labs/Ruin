@@ -3084,6 +3084,132 @@ namespace Ruin
         public const int RuinCall3d = 48;
     }
 
+    // world -------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A page's panel as a camera sees it, for `ruin_world_record`. The panel's own space is the page's pixels from its
+    /// middle: x right, y down, and z out of the page toward its reader. Zeros mean none of a thing, so start from
+    /// `ruin_world_view`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinWorldView
+    {
+        /// <summary>
+        /// The matrix from the panel's space to the camera's clip space, column by column. Its w is the distance along the
+        /// view, and clip space's y goes up. Take the camera's place off both matrices before multiplying them when it's far
+        /// from the world's origin, so that text keeps still.
+        /// </summary>
+        public fixed float panel_to_clip[16];
+
+        /// <summary>
+        /// The rectangle of the target the camera draws in, in pixels: x, y, width, height.
+        /// </summary>
+        public fixed float view[4];
+
+        /// <summary>
+        /// The page's size, in its pixels.
+        /// </summary>
+        public fixed float page[2];
+
+        /// <summary>
+        /// Its pixels to a CSS pixel.
+        /// </summary>
+        public float scale;
+
+        /// <summary>
+        /// How far around its reader the panel goes, in degrees (`ruin_document_curve`): 0 is flat.
+        /// </summary>
+        public float curve;
+
+        /// <summary>
+        /// Where the view is in the depth texture, in its texels: x, y, width, height.
+        /// </summary>
+        public fixed float depth_view[4];
+
+        /// <summary>
+        /// What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`.
+        /// </summary>
+        public fixed float depth_decode[2];
+
+        /// <summary>
+        /// The distance to the camera's near plane.
+        /// </summary>
+        public float near;
+
+        /// <summary>
+        /// How bright the page's white is in the scene's light.
+        /// </summary>
+        public float brightness;
+
+        /// <summary>
+        /// How much of the page shows, from 0 to 1.
+        /// </summary>
+        public float opacity;
+
+        /// <summary>
+        /// How much of its text still shows when something stands in front of it, from 0 to 1.
+        /// </summary>
+        public float ghost;
+
+        /// <summary>
+        /// The distance over which the page fades where it meets what's behind it.
+        /// </summary>
+        public float fade;
+
+        /// <summary>
+        /// How dark scan lines are drawn over it, from 0 to 1.
+        /// </summary>
+        public float scan_lines;
+
+        /// <summary>
+        /// The time in seconds that a band goes down it by, with scan lines.
+        /// </summary>
+        public float time;
+
+        /// <summary>
+        /// How much of the page shows from behind, where it's mirrored.
+        /// </summary>
+        public float behind;
+
+        /// <summary>
+        /// Where the pointer is on the page, in CSS pixels.
+        /// </summary>
+        public fixed float pointer[2];
+
+        /// <summary>
+        /// Its mark's color in linear light, not premultiplied: transparent for no mark.
+        /// </summary>
+        public fixed float pointer_color[4];
+
+        /// <summary>
+        /// 1 while it's pressed, which closes the mark's ring.
+        /// </summary>
+        public uint pointer_pressed;
+    }
+
+    /// <summary>
+    /// Where a page's panel is in a scene, for `ruin_world_trace`: in the space of what it's attached to, whose origin is
+    /// the page's middle, with x to the page's right, y up and z toward its reader.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinWorldPanel
+    {
+        /// <summary>
+        /// The page's size, in CSS pixels.
+        /// </summary>
+        public fixed float page[2];
+
+        /// <summary>
+        /// How wide it is along its curve, in the scene's units. Its height follows from the page's size.
+        /// </summary>
+        public float width;
+
+        /// <summary>
+        /// How far around its reader it goes, in degrees, as in `RuinWorldView`: 0 is flat.
+        /// </summary>
+        public float curve;
+    }
+
     /// <summary>
     /// Ruin's C API: every constant and function ruin.h declares, under its C name.
     /// </summary>
@@ -4069,6 +4195,28 @@ namespace Ruin
         /// `ruin_clipped_filter_fragment`: a filter's passes, in a `clip-path` that curves.
         /// </summary>
         public const uint RUIN_SHADING_CLIPPED_FILTER = 6;
+
+        /// <summary>
+        /// `ruin_boxes_fragment`: boxes, borders, shadows and text, of what `ruin_page_fragment` draws, once
+        /// its page goes into a 3D scene (`ruin_core_world_runs`).
+        /// </summary>
+        public const uint RUIN_SHADING_BOXES = 7;
+
+        /// <summary>
+        /// `ruin_gradients_fragment`: its gradients.
+        /// </summary>
+        public const uint RUIN_SHADING_GRADIENTS = 8;
+
+        /// <summary>
+        /// `ruin_pictures_fragment`: its pictures, layers and masks.
+        /// </summary>
+        public const uint RUIN_SHADING_PICTURES = 9;
+
+        /// <summary>
+        /// `ruin_world_plain_gradients_fragment`: gradients of a page in a 3D scene that aren't tiled or repeated, in no clip
+        /// that cuts them (`ruin_core_world_runs` alone).
+        /// </summary>
+        public const uint RUIN_SHADING_PLAIN_GRADIENTS = 10;
 
         // document ------------------------------------------------------------------------------------------------
         //
@@ -10956,6 +11104,152 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_view3d_shader_hlsl();
+
+        // world ---------------------------------------------------------------------------------------------------
+        //
+        // ## Pages in a 3D world
+        //
+        // A page can be drawn straight into a scene's frame, as a panel with its place in the world, with no texture of it
+        // between: sharp at any distance, what its `translateZ` lifts standing off it, and hidden by what's in front. Say so with
+        // `ruin_document_set_in_world`. Then the core's passes are drawn as ever, but for pass 0, which goes into the scene:
+        //
+        // - after the scene's own passes and before bloom and the tonemapper, into linear light, blending premultiplied, with no
+        //   depth test and no culling;
+        // - with `ruin_world_shader_hlsl` after `ruin_shader_hlsl`, and bindings that
+        //   define `ruin_world`, whose rows `ruin_world_record` writes, and `ruin_world_depths`, how far away the scene is;
+        // - with `RUIN_WORLD_VERTICES` vertices of a triangle strip for each instance, and best with a pipeline of each kind of
+        //   run (`ruin_core_world_runs`);
+        // - and for a `RUIN_ITEM_BACKDROP` of pass 0, with the scene drawn into its copy
+        //   pass as `ruin_core_backdrop_in_world` says.
+        //
+        // Moving the camera or the panel changes the record alone: nothing of the page is uploaded again. docs/world.md has the
+        // whole of it.
+
+        /// <summary>
+        /// The floats `ruin_world_record` writes: 14 rows of four.
+        /// </summary>
+        public const uint RUIN_WORLD_FLOATS = 56;
+
+        /// <summary>
+        /// The vertices of an instance in a world: a triangle strip around what it draws and the hollow it leaves.
+        /// </summary>
+        public const uint RUIN_WORLD_VERTICES = 10;
+
+        /// <summary>
+        /// Tells the document whether it's drawn straight into a 3D scene, before its next update. Everything 3D on it then
+        /// stands as far off the panel as it says, seen by the scene's camera and not by the page's own `perspective`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_in_world(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool in_world);
+
+        /// <summary>
+        /// Whether the document is drawn into a 3D scene (`ruin_document_set_in_world`); false for a null or unusable
+        /// document.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_in_world(RuinDocument* doc);
+
+        /// <summary>
+        /// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-curve` has it
+        /// now, transitions included: false, writing nothing, when it leaves that to the app.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `degrees` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_curve(RuinDocument* doc, float* degrees);
+
+        /// <summary>
+        /// A flat page of `width` by `height` pixels, as bright as the scene's white and hidden by what stands in front of it. The
+        /// rest of it says where it is: `panel_to_clip`, `view`, and the depth's three.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinWorldView ruin_world_view(float width, float height);
+
+        /// <summary>
+        /// Writes the `RUIN_WORLD_FLOATS` floats that `ruin_world` gives the shaders for this view of a page to `out`: false,
+        /// writing nothing, when there's nothing of the panel to see (the camera is behind one that shows nothing there, or has no
+        /// perspective).
+        ///
+        /// Safety:
+        /// `view` is null or points to a view; `out` is null or points to `RUIN_WORLD_FLOATS` writable floats.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_world_record(RuinWorldView* view, float* @out);
+
+        /// <summary>
+        /// What backdrop `backdrop` of pass 0 (a `RUIN_ITEM_BACKDROP` item's `index`) reads
+        /// of the scene a page is in, in place of `ruin_core_backdrop_copy`: true, with the pass to draw the scene into at `pass`
+        /// and the transform that it's seen through at `transform`, for `ruin_world_backdrop_pixel`. False when it sees nothing of
+        /// the scene: clear the pass then.
+        ///
+        /// Safety:
+        /// `core` is null or a live core; `pass` and `transform` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_core_backdrop_in_world(RuinCore* core, uint backdrop, uint* pass, uint* transform);
+
+        /// <summary>
+        /// Whether the core's page is drawn into a 3D scene: as its document said (`ruin_document_set_in_world`) by the last
+        /// update.
+        ///
+        /// Safety:
+        /// `core` is null or a live core.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_core_in_world(RuinCore* core);
+
+        /// <summary>
+        /// `ruin_core_runs` for pass 0 of a page drawn into a 3D scene: each run with the smallest of the world's fragment functions
+        /// that draws it, as a panel may fill the view. `RUIN_SHADING_PLAIN` is
+        /// `ruin_world_plain_fragment` here,
+        /// `RUIN_SHADING_PLAIN_GRADIENTS`
+        /// `ruin_world_plain_gradients_fragment`, `RUIN_SHADING_BOXES`
+        /// `ruin_world_boxes_fragment`, `RUIN_SHADING_GRADIENTS`
+        /// `ruin_world_gradients_fragment`, `RUIN_SHADING_PICTURES`
+        /// `ruin_world_pictures_fragment` and `RUIN_SHADING_PATH` `ruin_world_path_fragment`.
+        /// `RUIN_SHADING_CLIPPED`, what's in a `clip-path` that curves, is
+        /// `ruin_world_fragment`, which draws all the others too. A driver compiles that one as long as the rest together, and few
+        /// pages need it: compile it when a run first asks for it. No others come.
+        ///
+        /// Safety:
+        /// `core` is null or a live core; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinRun* ruin_core_world_runs(RuinCore* core, uint first, uint end, nuint* count);
+
+        /// <summary>
+        /// What the paint shader's math has more to draw a page into a 3D scene, in HLSL (`ruin_world.hlsl`): compile it after
+        /// `ruin_shader_hlsl`, with `RUIN_LINEAR_BLEND` defined as 1, and enter it through `ruin_world_vertex` and the fragment
+        /// functions that `ruin_core_world_runs` names.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_world_shader_hlsl();
+
+        /// <summary>
+        /// Finds the point of a page that a ray meets, from a mouse, a crosshair or a hand: writes it to `point` in CSS pixels,
+        /// for `ruin_document_pointer_move` and
+        /// `RuinWorldView::pointer`, and to `distance`, if that isn't null, how many times `along` it is from `from`. False,
+        /// writing nothing, when the ray misses the page or meets its back.
+        ///
+        /// Safety:
+        /// `panel` is null or points to a panel, `from` and `along` are null or point to three floats each, `point` is null or
+        /// points to two writable floats, and `distance` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_world_trace(RuinWorldPanel* panel, float* from, float* along, float* point, float* distance);
 
         // shaders -------------------------------------------------------------------------------------------------
         //

@@ -234,7 +234,7 @@ fn backdrops_kept(core: &mut RenderCore, last: &mut Vec<Vec<Vec<u32>>>, step: &s
     let kept = core.backdrops_kept().to_vec();
     assert_eq!(kept.len(), core.backdrops.len(), "{step}");
     for (b, &k) in kept.iter().enumerate() {
-        let BackdropPasses { copy, end } = core.backdrops[b];
+        let BackdropPasses { copy, end, .. } = core.backdrops[b];
         assert_eq!(k, (copy..end).all(|c| !changed[c]), "{step}: backdrop {b}'s passes");
     }
     kept

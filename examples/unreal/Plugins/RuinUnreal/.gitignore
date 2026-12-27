@@ -7,6 +7,7 @@
 # ferreal-build generates from the Rust. Its exporter (Source/RuinUnrealExporter) is committed, as Ferreal asks,
 # so that a fresh checkout builds the first time; only what building it leaves is not.
 /Shaders/Private/RuinPaintMath.ush
+/Shaders/Private/RuinWorldMath.ush
 /Shaders/Private/RuinFxMath.ush
 /Source/RuinUnreal/Public/Ferreal/
 /Source/RuinUnreal/Private/Ferreal/

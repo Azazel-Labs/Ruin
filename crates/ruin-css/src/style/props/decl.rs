@@ -74,6 +74,8 @@ pub enum Decl {
     DisplayLayout(Arc<str>),
     /// `appearance`: the look in its `host(<name>)`, `None` for `auto`.
     Appearance(Option<Arc<str>>),
+    /// `-ruin-curve` in degrees, `None` for `auto`.
+    Curve(Option<f32>),
     Position(Position),
     /// `z-index`: `None` is `auto`.
     ZIndex(Option<i32>),

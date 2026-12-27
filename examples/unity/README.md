@@ -15,6 +15,8 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
     Manager.
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
     `Runtime/Resources/Ruin`.
+  - `Runtime/RuinPanel.cs`: a page that stands in the world (see [Pages in the world](#pages-in-the-world)).
+    `RuinPanels.cs` draws them all, with `Universal` and `HighDefinition` for those pipelines' cameras.
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
@@ -24,6 +26,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
 - `Assets/StreamingAssets/Ruin/hud.html`: the page, a panel with a button, a field and a scrolling log.
 - `Assets/RuinDemo/RuinDemo.cs`: the game's side. It adds a `RuinOverlay` to any scene that has none, counts the
   button's clicks into the page, and logs clicks the page didn't take.
+- `Assets/PanelDemo`: a scene with a page in its world, whose buttons lift parcels.
 - `Assets/Tests`: the page played through `VirtualInput`, and the GPU's frames checked against the CPU's, in Unity's Test
   Runner.
 
@@ -36,7 +39,8 @@ Standard 2.1, which Unity has had since 2022.3, but it has only run in Unity 6.
    Run it again after changing Ruin, with Unity closed: the editor keeps a native library it has loaded until it
    quits.
 2. Open `examples/unity` in Unity Hub (Add project from disk).
-3. Press Play in any scene. The page draws over the top-left corner; click Play, type a name, scroll the log.
+3. Press Play in any scene. The page draws over the top-left corner; click Play, type a name, scroll the log. In
+   `Assets/PanelDemo/PanelDemo.unity` a page stands in the world instead.
 
 With the Input System package installed and on (Project Settings > Player > Active Input Handling), as in this project,
 the component reads that. Otherwise it reads the old Input Manager and IMGUI's key events, which compiles in Unity 6 but
@@ -105,6 +109,61 @@ fits, masks and filters. Say `transparent: true` for a render texture whose alph
 `null` takes it back. For a document of your own, a `RuinTextures` does the same.
 
 Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
+
+## Pages in the world
+
+<img src="panel.webp" width="100%" alt="A curved panel lists three parcels, one of them picked and lifted off the panel, and that parcel floats in front of it, over its shadow">
+
+Add a `RuinPanel` to an object, and its page stands there:
+
+```csharp
+var panel = wall.AddComponent<RuinPanel>();
+panel.page = "Ruin/shop.html";
+panel.pageSize = new Vector2Int(1280, 720);
+panel.width = 1.8f;    // the world's units
+panel.curve = 40;      // degrees
+panel.PageEvent += OnPageEvent;
+```
+
+Each camera draws it straight into its frame, with no texture of the page between. So it's as sharp as the screen from any
+distance, what's in front hides it, and what the page lifts with `translateZ` stands off it.
+[Pages in a 3D world](../../docs/world.md) says how to write one, and `Assets/PanelDemo` is the example in the picture.
+
+| Field | Meaning |
+|---|---|
+| `page`, `pageSize` | The page, and the size it's laid out at, in CSS pixels. |
+| `width` | How wide the panel is, along its curve. Its height follows from `pageSize`. |
+| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-curve` comes first. |
+| `resolution` | Pixels to a CSS pixel in its blurs, masks and faded groups. The rest needs none. |
+| `brightness` | How bright its white is. Over 1, bright parts glow through the camera's bloom. |
+| `opacity` | How much of it shows. |
+| `ghost` | How much of its text shows through what's in front. |
+| `behind` | How much shows from behind, mirrored. |
+| `scanLines`, `fade` | Scan lines over it, and how far behind something it fades rather than ends. |
+| `showPointer`, `pointerColor` | A mark where the player points. |
+
+It's read as Unity's own text is, looking along the object's Z axis. `Document`, `Model`, `PageEvent` and `SetImageTexture`
+are as `RuinOverlay` has them.
+
+The game says who points at it, as only it knows whether that's the mouse, the middle of the screen or a hand. `Trace` finds the
+point of the page a ray meets:
+
+```csharp
+if (panel.Trace(ray, out Vector2 point, out float distance) && !Physics.Raycast(ray, distance))
+{
+    panel.PointerMove(point);
+    if (pressed) panel.PointerButton(true);
+}
+else
+{
+    panel.PointerLeave();
+}
+```
+
+It works in the built-in pipeline, URP and HDRP, with nothing to add to them: every game camera with a perspective draws the
+panels on its layers. A panel is lit by nothing, as a screen is, and is drawn after the scene's transparent things, which don't
+cover it, and before bloom and tonemapping. In a pipeline of your own, call `RuinPanels.Draw`. Where the GPU can't draw a page
+([Drawing](#drawing)), there's no panel, and the console says why.
 
 ## Input
 
@@ -202,7 +261,8 @@ game's own picture (over the rest of the page it works). Where the CPU draws the
 `Assets/Tests/PainterTests.cs` checks the GPU's frames against the CPU's on every page in `examples`, and on pages with
 compressed images and the game's own textures. They pass
 on Windows with Direct3D 11, Direct3D 12 and Vulkan. A built game's page has been looked at in gamma and linear projects,
-and in the built-in pipeline, URP and HDRP. Metal, consoles and phones haven't been tried.
+and in the built-in pipeline, URP and HDRP. `PanelTests.cs` checks what a camera sees of a page in the world, and
+has passed in all three pipelines, in Unity 6000.7 on Windows. Metal, consoles and phones haven't been tried.
 
 ## Platforms
 

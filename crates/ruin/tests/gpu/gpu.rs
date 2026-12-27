@@ -29,6 +29,7 @@ mod game_art;
 mod gradient_ramps;
 mod gradient_repeat;
 mod held_clips;
+mod in_world;
 mod inline_fades;
 mod inset_rings;
 mod layer_motion;

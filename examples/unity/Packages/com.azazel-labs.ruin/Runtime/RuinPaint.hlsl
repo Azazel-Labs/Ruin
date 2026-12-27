@@ -4,7 +4,23 @@
 // The buffers are ByteAddressBuffers and each record is loaded field by field, at the contract's strides (records.rs in
 // ruin-capi). A draw's first instance comes as a constant, since SV_InstanceID counts from zero.
 
+//
+// With RUIN_WORLD the page is a panel in the scene (RuinWorld.shader): the math of that, ruin_world.hlsl, has a ruin_clip and
+// a ruin_xform of its own, over the records.
+
+#if defined(RUIN_WORLD) && !defined(UNITY_COLORSPACE_GAMMA)
+// The scene is linear light.
+#define RUIN_LINEAR_BLEND 1
+#endif
 #include "Packages/com.azazel-labs.ruin/Runtime/Shaders/ruin_paint.hlsl"
+#if defined(RUIN_WORLD)
+#include "Packages/com.azazel-labs.ruin/Runtime/Shaders/ruin_world.hlsl"
+#define RUIN_CLIP ruin_clip_record
+#define RUIN_XFORM ruin_xform_record
+#else
+#define RUIN_CLIP ruin_clip
+#define RUIN_XFORM ruin_xform
+#endif
 
 ByteAddressBuffer _RuinInstances; // RuinInstance: rect (float4), head (uint4); 32 bytes
 ByteAddressBuffer _RuinColors;    // one uint per instance
@@ -33,7 +49,7 @@ Globals ruin_globals()
     return g;
 }
 
-Clip ruin_clip(uint i)
+Clip RUIN_CLIP(uint i)
 {
     const uint at = i * 64;
     Clip c;
@@ -57,7 +73,7 @@ Stop ruin_stop(uint i)
     return s;
 }
 
-Xform ruin_xform(uint i)
+Xform RUIN_XFORM(uint i)
 {
     const uint at = i * 64;
     Xform x;
@@ -100,7 +116,12 @@ Varyings Vertex(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
     inst.rect = asfloat(_RuinInstances.Load4(i * 32));
     inst.head = _RuinInstances.Load4(i * 32 + 16);
     inst.color = _RuinColors.Load(i * 4);
+#if defined(RUIN_WORLD)
+    Varyings v = ruin_world_vertex(vertexId, inst);
+    v.position = RuinInView(v.position);
+#else
     Varyings v = ruin_vertex(vertexId, inst);
     v.position = RuinPlace(v.position);
+#endif
     return v;
 }

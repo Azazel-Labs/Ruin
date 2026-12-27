@@ -67,7 +67,8 @@ buttons say, the page isn't sent those: call the view's `UseGamepad()` when the 
 
 `URuinPanelComponent` is a page on a panel in the level, flat or curved. It's a hologram unless you say otherwise: it
 glows through the camera's bloom, you see through what the page leaves transparent, and it has scan lines and a little
-flicker. Things in front of it hide it, and its text stays readable small and from the side.
+flicker. Things in front of it hide it. It's drawn straight into the frame, so its text is as sharp as the screen is from
+any distance and side, and what the page lifts with `translateZ` stands off the panel ([world.md](../../docs/world.md)).
 
 ```cpp
 Panel = CreateDefaultSubobject<URuinPanelComponent>(TEXT("Panel"));
@@ -75,11 +76,21 @@ Panel->Page = TEXT("Pages/shop.html");   // from the project's folder
 Panel->PageSize = FIntPoint(1280, 720);  // CSS pixels
 Panel->Width = 180;                      // cm
 Panel->Curve = 40;                       // degrees, 0 for flat
-Panel->ScanLines = 0;                    // and Brightness, Opacity, Flicker, Fringe, Behind
+Panel->ScanLines = 0;                    // and Brightness, Opacity, Flicker, Behind
+Panel->Ghost = 0.2;                      // how much of its text shows through what hides it
 ```
 
-It faces along its X axis. To draw the page some other way, set `Material` to one of your own: it gets the page as the
-texture parameter `Page`, premultiplied and sRGB-encoded.
+The page can bend its panel itself, over `Curve`, and animate it: `:root { -ruin-curve: 40deg; transition: -ruin-curve .5s }`.
+`GetCurve()` says how it's bent now.
+
+It faces along its X axis.
+
+**Through a texture.** With `bDirect` off, the page is drawn into a texture that the panel shows with a material. That's
+flat and less sharp, and costs the same on any screen, so it can suit a panel that fills a 4K screen on a slow graphics
+card. The console variable `ruin.DirectPanels 0` turns it on for every panel, and a device profile or a scalability level
+can set it. Panels are drawn that way by themselves where there's no other: in the editor's viewports, with the mobile
+and forward renderers, and with a `Material` of your own, which gets the page as the texture parameter `Page`,
+premultiplied and sRGB-encoded. `Resolution` and `Fringe` are for these. `IsDirect()` says which way a panel goes.
 
 **Pointing at it.** Put a `URuinPointerComponent` on the pawn. It finds the panel under the mouse, the middle of the
 screen, or a ray you give it (a motion controller's, say), with nothing in the way, and moves that page's pointer: hover,

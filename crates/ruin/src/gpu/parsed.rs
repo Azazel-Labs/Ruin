@@ -26,6 +26,14 @@ pub(crate) fn paint(blend: Blend, bindless: bool) -> &'static Parsed {
     }
 }
 
+/// The shader that draws a page straight into a 3D scene ([`crate::render::WORLD_SHADER`]), and the one that chooses among
+/// many pictures' textures when `bindless` is.
+pub(crate) fn world(bindless: bool) -> &'static Parsed {
+    static ONE: Parsed = Parsed::new(shaders::WORLD.wgsl);
+    static MANY: Parsed = Parsed::new(shaders::WORLD_BINDLESS.wgsl);
+    if bindless { &MANY } else { &ONE }
+}
+
 /// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.
 pub(crate) fn fx(blend: Blend) -> &'static Parsed {
     static SRGB: Parsed = Parsed::new(shaders::FX.wgsl);

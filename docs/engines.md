@@ -16,8 +16,10 @@ Ruin's C API (`ruin.h`) splits the work like this:
 - **The engine owns:** every GPU object. Each frame it copies the writes Ruin lists into its buffers and
   textures, then draws the passes with Ruin's paint shader, in its own render passes, between its own.
 
-The Lumina host includes the demo's scene, input, the density query and a self-test against Ruin's CPU renderer.
-Its backend uploads Ruin's buffers, manages targets and replays paint, effect and host-canvas draws.
+Lumina's backend, [`RuinBackend.h`](../examples/lumina/Source/RuinBackend.h), uploads Ruin's buffers, manages targets and
+replays paint, effect and host-canvas draws. The `RuinDemo` program around it has the demo's scene, input, the density
+query and a self-test against Ruin's CPU renderer. [`World`](../examples/lumina/README.md#a-page-in-a-world) uses the same
+backend for a page that stands in a 3D scene ([world.md](world.md)).
 Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that bind it. Until 0.71 it was
 a 900-line hand port of the WGSL.
 
@@ -170,6 +172,8 @@ The C API hands over both parts:
   starting point. Lumina's bindings ([RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang)) fetch
   records through device addresses and a bindless heap instead, in about 80 lines.
 - `ruin_shader_wgsl()` is the WGSL whole, with wgpu's bindings, and `ruin_shader_wgsl_core()` is its math alone.
+- `ruin_world_shader_hlsl()` is what the math has more to draw a page straight into a 3D scene, with `ruin_world_record`
+  for its uniform and `ruin_core_world_runs` for the shader that draws each run ([world.md](world.md)).
 - `ruin_fx_shader_*` are the same four for the effect shader.
 - `ruin_view3d_shader_wgsl()` and `ruin_view3d_shader_hlsl()` draw 3D views, whole, for an engine that draws them itself
   (`ruin_core_set_draws_3d`). One that doesn't gets each view's picture among the texture writes, drawn on the CPU and

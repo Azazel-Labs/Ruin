@@ -209,7 +209,9 @@ impl Document {
             for _ in 1..planes.len() {
                 holders.next();
             }
-            let placed = styles.get(a).map(|s| crate::paint::placement_of(s, &m));
+            let placed = styles
+                .get(a)
+                .map(|s| crate::paint::placement_of(s, &m, self.media.in_world));
             Some((a, placed))
         })
     }

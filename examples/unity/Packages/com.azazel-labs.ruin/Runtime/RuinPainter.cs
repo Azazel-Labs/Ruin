@@ -19,7 +19,7 @@ namespace Ruin.Unity
     /// A page's frames on the GPU, in <see cref="Texture"/>. Call <see cref="Draw"/> after the document's update, on the
     /// main thread, and dispose it when done.
     /// </summary>
-    public sealed unsafe class RuinPainter : IDisposable
+    public sealed unsafe partial class RuinPainter : IDisposable
     {
         const string ShaderName = "Ruin/RuinPage";
 
@@ -78,7 +78,9 @@ namespace Ruin.Unity
 
         // One for each of the paint pass's shaders; the first draws the other passes too.
         readonly Material[] materials = new Material[PaintKeywords.Length];
-        readonly CommandBuffer commands = new CommandBuffer { name = "Ruin" };
+        readonly CommandBuffer own = new CommandBuffer { name = "Ruin" };
+        // What's drawn into now: its own, or a camera's (RuinPainter.World.cs).
+        CommandBuffer commands;
         readonly GraphicsBuffer[] buffers = new GraphicsBuffer[RuinNative.RUIN_BUFFER_COUNT];
         // Strips as triangles, which Unity's procedural draws have no topology for: the quad's four vertices, and the ring's
         // around what a border or a shadow leaves clear inside.
@@ -109,7 +111,10 @@ namespace Ruin.Unity
         bool warned;
         readonly Dictionary<uint, Picture> pictures = new Dictionary<uint, Picture>();
 
-        /// <summary>The page's last frame: premultiplied, sRGB encoded colors, the page's top row first.</summary>
+        /// <summary>
+        /// The page's last frame: premultiplied, sRGB encoded colors, the page's top row first. Null for a page that's drawn
+        /// into the world (<see cref="InWorld"/>).
+        /// </summary>
         public RenderTexture Texture => targets[0].texture;
 
         /// <summary>The layers of the texture that glyphs and shapes are drawn from, which grows a layer at a time.</summary>
@@ -165,6 +170,7 @@ namespace Ruin.Unity
 
         RuinPainter()
         {
+            commands = own;
             var shader = Resources.Load<Shader>(ShaderName);
             for (int i = 0; i < materials.Length; i++)
             {
@@ -216,11 +222,12 @@ namespace Ruin.Unity
             quad.Dispose();
             ring.Dispose();
             FreeUpload();
-            commands.Dispose();
+            own.Dispose();
             foreach (var material in materials)
             {
                 Destroy(material);
             }
+            FreeWorld();
         }
 
         /// <summary>
@@ -302,6 +309,7 @@ namespace Ruin.Unity
                 return false;
             }
             RuinException.Check(RuinNative.ruin_core_update(core, doc), "ruin_core_update");
+            InWorld = RuinNative.ruin_core_in_world(core);
             commands.Clear();
             commands.SetGlobalVector(ReachId, Vector2.one);
             Upload();
@@ -324,9 +332,9 @@ namespace Ruin.Unity
         // Whether every shader this frame's runs are drawn with is compiled.
         bool PaintsCompiled()
         {
-            bool ready = true;
+            bool ready = !InWorld || WorldCompiled();
 #if UNITY_EDITOR
-            for (int i = 0; i < itemsAt[passCount]; i++)
+            for (int i = InWorld ? itemsAt[Math.Min(1, passCount)] : 0; i < itemsAt[passCount]; i++)
             {
                 RuinPassItem item = items[i];
                 if (item.kind is RuinNative.RUIN_ITEM_INSTANCES or RuinNative.RUIN_ITEM_IMAGE or RuinNative.RUIN_ITEM_LAYER
@@ -658,7 +666,11 @@ namespace Ruin.Unity
             ref Target page = ref targets[0];
             page.width = Mathf.Max((int)view.width, 1);
             page.height = Mathf.Max((int)view.height, 1);
-            if (page.texture == null || page.texture.width != page.width || page.texture.height != page.height)
+            if (InWorld)
+            {
+                Free(ref page.texture);
+            }
+            else if (page.texture == null || page.texture.width != page.width || page.texture.height != page.height)
             {
                 Free(ref page.texture);
                 page.texture = NewTexture(page.width, page.height, GraphicsFormat.R8G8B8A8_UNorm, "Ruin page");
@@ -693,17 +705,11 @@ namespace Ruin.Unity
         // Step 4: each target from the last to the first, with the passes drawn into it from the last to the first.
         void DrawTargets()
         {
-            for (int b = 0; b < buffers.Length; b++)
-            {
-                commands.SetGlobalBuffer(BufferIds[b], buffers[b]);
-            }
-            commands.SetGlobalTexture(AtlasId, atlas);
-            commands.SetGlobalTexture(ImagesId, images != null ? images : empty);
-            picture = null;
-            SetPicture(empty, 0, -1);
+            BindPage();
             Skipped = 0;
             IsLive = false;
-            for (int t = targetCount - 1; t >= 0; t--)
+            // A page in the world has its root pass drawn by each camera.
+            for (int t = targetCount - 1; t >= (InWorld ? 1 : 0); t--)
             {
                 if (t > 0 && late[t])
                 {
@@ -724,6 +730,19 @@ namespace Ruin.Unity
                 warned = true;
                 Debug.LogWarning("Ruin: the page has canvases, which the Unity package doesn't draw yet");
             }
+        }
+
+        // The page's buffers and atlases, for the draws to come.
+        void BindPage()
+        {
+            for (int b = 0; b < buffers.Length; b++)
+            {
+                commands.SetGlobalBuffer(BufferIds[b], buffers[b]);
+            }
+            commands.SetGlobalTexture(AtlasId, atlas);
+            commands.SetGlobalTexture(ImagesId, images != null ? images : empty);
+            picture = null;
+            SetPicture(empty, 0, -1);
         }
 
         // Turns to target `t`, cleared or keeping what it holds.
@@ -989,6 +1008,12 @@ namespace Ruin.Unity
                 commands.SetGlobalVector(SizeId, new Vector2(to.width, to.height));
                 Draw(quad, CopyPass, 1);
             }
+            FilterBackdrop(copy);
+        }
+
+        // The filter's passes, once its copy is drawn.
+        void FilterBackdrop(RuinBackdropCopy copy)
+        {
             for (uint k = copy.first_pass; k < copy.end_pass && k < passCount; k++)
             {
                 int target = (int)passes[k].target;

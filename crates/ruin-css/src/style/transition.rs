@@ -75,6 +75,8 @@ pub enum Animatable {
     OffsetRotate,
     /// `clip-path`, two shapes of a kind mixed length by length ([`clip::ClipValue`]). Paint samples it each frame.
     ClipPath,
+    /// The page's `-ruin-curve`, which the app reads each frame (`Document::curve`).
+    Curve,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -102,7 +104,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 57] = [
+    pub const ALL: [Animatable; 58] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -137,6 +139,7 @@ impl Animatable {
         Animatable::OffsetDistance,
         Animatable::OffsetRotate,
         Animatable::ClipPath,
+        Animatable::Curve,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -292,6 +295,7 @@ impl Animatable {
             Decl::OffsetDistance(_) => Some(Animatable::OffsetDistance),
             Decl::OffsetRotate(_) => Some(Animatable::OffsetRotate),
             Decl::ClipPath(_) => Some(Animatable::ClipPath),
+            Decl::Curve(_) => Some(Animatable::Curve),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -331,6 +335,7 @@ impl Animatable {
             "offset-distance" => Animatable::OffsetDistance,
             "offset-rotate" => Animatable::OffsetRotate,
             "clip-path" => Animatable::ClipPath,
+            "-ruin-curve" => Animatable::Curve,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -368,6 +373,7 @@ impl Animatable {
             Animatable::OffsetDistance => "offset-distance",
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
+            Animatable::Curve => "-ruin-curve",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -663,6 +669,8 @@ pub enum AnimatedValue {
     OffsetRotate(crate::style::computed::OffsetRotate),
     /// `clip-path`, its percentages left for paint, which knows the box.
     ClipPath(Arc<clip::ClipValue>),
+    /// `-ruin-curve` in degrees; `None` is `auto`.
+    Curve(Option<f32>),
 }
 
 impl AnimatedValue {
@@ -721,6 +729,16 @@ impl AnimatedValue {
                 AnimatedValue::OffsetRotate(a.mix(b, e))
             }
             (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
+            (AnimatedValue::Curve(Some(a)), AnimatedValue::Curve(Some(b))) => {
+                AnimatedValue::Curve(Some(a + (b - a) * e))
+            }
+            (AnimatedValue::Curve(_), AnimatedValue::Curve(_)) => {
+                if e < 0.5 {
+                    self.clone()
+                } else {
+                    to.clone()
+                }
+            }
             _ => to.clone(),
         }
     }
@@ -913,6 +931,7 @@ pub struct AnimatedValues {
     pub offset_distance: Length,
     pub offset_rotate: crate::style::computed::OffsetRotate,
     pub clip_path: crate::style::computed::ClipPathValue,
+    pub curve: Option<f32>,
     /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
     pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
@@ -960,6 +979,7 @@ impl AnimatedValues {
             offset_distance: style.motion().distance,
             offset_rotate: style.motion().rotate,
             clip_path: style.clip_path.clone(),
+            curve: style.curve,
             geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
@@ -1000,6 +1020,7 @@ impl AnimatedValues {
             | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
             Animatable::OffsetRotate => AnimatedValue::OffsetRotate(self.offset_rotate),
+            Animatable::Curve => AnimatedValue::Curve(self.curve),
             Animatable::Transform
             | Animatable::BorderTopLeftRadius
             | Animatable::BorderTopRightRadius

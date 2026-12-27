@@ -254,6 +254,11 @@ path = "examples/window/gamepads.rs"
 required-features = ["window"]
 
 [[example]]
+name = "gpu_world"
+path = "examples/gpu/world.rs"
+required-features = ["wgpu"]
+
+[[example]]
 name = "gpu_engine_canvas"
 path = "examples/gpu/engine_canvas.rs"
 required-features = ["wgpu"]

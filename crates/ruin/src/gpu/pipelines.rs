@@ -368,7 +368,7 @@ impl Paint {
 /// Whether `device`'s pipelines can compile on several threads, and while another one draws: anywhere but on OpenGL,
 /// where one thread at a time has the context, and wgpu panics in one that waits for it a second or more.
 #[cfg(not(target_arch = "wasm32"))]
-fn on_threads(device: &wgpu::Device) -> bool {
+pub(crate) fn on_threads(device: &wgpu::Device) -> bool {
     device.adapter_info().backend != wgpu::Backend::Gl
 }
 
@@ -435,7 +435,8 @@ impl Pipelines {
             Shading::Clipped => &self.whole().clipped,
             Shading::ClippedFilter => &self.whole().clipped_filter,
             Shading::Boxes => part(0).unwrap_or_else(|| &self.whole().page),
-            Shading::Gradients => part(1).unwrap_or_else(|| &self.whole().page),
+            // A page's own passes have no plain gradients: those are a 3D scene's.
+            Shading::Gradients | Shading::PlainGradients => part(1).unwrap_or_else(|| &self.whole().page),
             Shading::Pictures => part(2).unwrap_or_else(|| &self.whole().page),
         }
     }

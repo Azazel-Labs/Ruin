@@ -11,7 +11,6 @@ use ruin::render::{RenderCore, TextureWrite};
 
 use super::views::Drawn;
 use super::{Gpu, free_texture, make_texture, uniform};
-use crate::shader::Kind;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Picture {
@@ -42,8 +41,8 @@ pub struct Pictures {
     pub game: BTreeMap<u64, Rid>,
     /// Views of one mip level of the game's textures.
     views: Vec<((Rid, u32), Rid)>,
-    /// Group 2 of the paint programs, by the program and the texture it binds.
-    sets: Vec<((Kind, Rid), Rid)>,
+    /// Group 2 of the paint programs, by the shader it's for and the texture it binds.
+    sets: Vec<((Rid, Rid), Rid)>,
 }
 
 impl Pictures {
@@ -196,9 +195,9 @@ impl Gpu {
     }
 
     /// Group 2 of a paint program: a picture's texture.
-    pub(super) fn picture_set(&mut self, kind: Kind, picture: Rid) -> Rid {
+    pub(super) fn picture_set(&mut self, shader: Rid, picture: Rid) -> Rid {
         let rd = &mut self.rd;
-        if let Some(&(_, set)) = self.pictures.sets.iter().find(|(of, _)| *of == (kind, picture))
+        if let Some(&(_, set)) = self.pictures.sets.iter().find(|(of, _)| *of == (shader, picture))
             && rd.uniform_set_is_valid(set)
         {
             return set;
@@ -207,9 +206,8 @@ impl Gpu {
         self.pictures.sets.retain(|&(_, set)| rd.uniform_set_is_valid(set));
         let mut uniforms = Array::new();
         uniforms.push(&uniform(UniformType::TEXTURE, 0, picture));
-        let shader = self.program(kind).shader;
         let set = self.rd.uniform_set_create(&uniforms, shader, 2);
-        self.pictures.sets.push(((kind, picture), set));
+        self.pictures.sets.push(((shader, picture), set));
         set
     }
 

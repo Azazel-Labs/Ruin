@@ -35,6 +35,7 @@ mod containers;
 mod containment;
 mod corner_shapes;
 mod counters;
+mod curve;
 mod custom_elements;
 mod custom_layouts;
 mod decor;

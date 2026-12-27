@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<style>
+/* The panel bends around its reader, and what's in `translateZ` stands off it. */
+:root { -ruin-curve: 46deg }
+body {
+  margin: 0;
+  height: 100%;
+  perspective: 1000px;
+  font: 600 28px system-ui, sans-serif;
+  color: #dff5e1;
+}
+main {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 40px 44px;
+  background: #0b231cd0;
+  border: 3px solid #7fd8a070;
+  border-radius: 34px;
+  transform-style: preserve-3d;
+}
+header, .times, .row { display: flex; transform-style: preserve-3d }
+header { justify-content: space-between; align-items: baseline }
+h1 { margin: 0; font-size: 64px; color: #f4ffe8; transform: translateZ(36px) }
+#says { color: #8fc7a4 }
+.times { gap: 18px }
+.times button {
+  flex: 1;
+  padding: 24px 0;
+  border: 0;
+  border-radius: 18px;
+  background: #17443590;
+  color: #dff5e1;
+  font: inherit;
+  font-size: 34px;
+  cursor: pointer;
+  transition: transform 0.2s ease-out, background-color 0.2s, color 0.2s;
+}
+.times button:hover, .times button:focus-visible { transform: translateZ(18px); background: #22604a }
+.times button.on { transform: translateZ(30px); background: #ffd27a; color: #3c2a06 }
+.row { align-items: center; gap: 28px; padding: 22px 28px; border-radius: 18px; background: #12382c90 }
+.row label { width: 130px }
+.row input { flex: 1; accent-color: #ffd27a }
+.row b { width: 110px; text-align: right; font-size: 38px; color: #ffd27a; transform: translateZ(24px) }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Glasshouse 3</h1><span id="says">Ferns, mostly</span></header>
+  <div class="times">
+    <button id="dawn">Dawn</button><button id="noon">Noon</button><button id="dusk" class="on">Dusk</button>
+  </div>
+  <div class="row"><label for="lamp">Lamp</label><input id="lamp" type="range" min="0" max="100" value="70"><b><span id="lamp-shows">70</span>%</b></div>
+  <div class="row"><label for="turn">Turn</label><input id="turn" type="range" min="0" max="100" value="20"><b><span id="turn-shows">20</span>%</b></div>
+</main>
+</body>
+</html>

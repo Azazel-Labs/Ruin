@@ -18,6 +18,9 @@ impl ViewBase for Host {
     fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
     fn write_picture(&self, _: u32, _: i32, _: i32, _: i32, _: u64, _: &[u8]) {}
     fn drop_pictures(&self, _: &[u32]) {}
+    fn in_world(&self) -> bool {
+        false
+    }
     fn reads_blocks(&self) -> bool {
         false
     }

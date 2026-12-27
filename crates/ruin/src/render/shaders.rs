@@ -112,6 +112,36 @@ pub const PAINT_BINDLESS: ShaderSet = ShaderSet {
     entries: PAINT.entries,
 };
 
+/// Draws pages straight into a 3D scene ([`crate::render::WORLD_SHADER`]), which is linear light. Its `fs_backdrop` reads
+/// the scene for a backdrop filter or a blend mode.
+pub const WORLD: ShaderSet = ShaderSet {
+    name: "world",
+    wgsl: crate::render::WORLD_SHADER,
+    linear_wgsl: None,
+    entries: &[
+        Entry::vertex("vs"),
+        Entry::vertex("vs_backdrop"),
+        Entry::vertex("vs_mark"),
+        Entry::fragment("fs"),
+        Entry::fragment("fs_plain"),
+        Entry::fragment("fs_plain_gradients"),
+        Entry::fragment("fs_boxes"),
+        Entry::fragment("fs_gradients"),
+        Entry::fragment("fs_pictures"),
+        Entry::fragment("fs_path"),
+        Entry::fragment("fs_backdrop"),
+        Entry::fragment("fs_mark"),
+    ],
+};
+
+/// [`WORLD`] for a GPU that binds many pictures at once.
+pub const WORLD_BINDLESS: ShaderSet = ShaderSet {
+    name: "world_bindless",
+    wgsl: crate::render::WORLD_SHADER_BINDLESS,
+    linear_wgsl: None,
+    entries: WORLD.entries,
+};
+
 /// The effects' shader ([`crate::fx`]).
 pub const FX: ShaderSet = ShaderSet {
     name: "fx",
@@ -146,7 +176,7 @@ pub const FILL: ShaderSet = ShaderSet {
 };
 
 /// Every shader the wgpu renderer draws with.
-pub const SHADERS: [ShaderSet; 5] = [PAINT, PAINT_BINDLESS, FX, VIEW3D, FILL];
+pub const SHADERS: [ShaderSet; 7] = [PAINT, PAINT_BINDLESS, WORLD, WORLD_BINDLESS, FX, VIEW3D, FILL];
 
 #[cfg(test)]
 mod tests {

@@ -8,23 +8,32 @@
 #include "Misc/Paths.h"
 #include "PrimitiveSceneProxy.h"
 #include "PrimitiveViewRelevance.h"
+#include "SceneInterface.h"
 #include "SceneManagement.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UObject/UObjectIterator.h"
 
 #include "Ferreal/RuinView.h"
 #include "RuinControlComponent.h"
+#include "RuinPanelSeen.h"
+#include "RuinWorldDraw.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRuinPanel, Log, All);
 
 namespace
 {
-	/** A panel's shape for the render thread: a strip along its curve. */
+	/**
+	 * A panel's shape for the render thread: a strip along its curve. Of one drawn straight into the frame (InSeen) nothing is
+	 * drawn here: the renderer only finds which views it's in, by its bounds, what hides it, and who may see it.
+	 */
 	class FRuinPanelProxy final : public FPrimitiveSceneProxy
 	{
 	public:
-		FRuinPanelProxy(const URuinPanelComponent* Panel, const UMaterialInterface* Material, TArray<FDynamicMeshVertex>&& InVertices)
+		FRuinPanelProxy(const URuinPanelComponent* Panel, const UMaterialInterface* Material, TArray<FDynamicMeshVertex>&& InVertices,
+			TSharedPtr<FRuinPanelSeen, ESPMode::ThreadSafe> InSeen)
 			: FPrimitiveSceneProxy(Panel)
+			, Seen(MoveTemp(InSeen))
+			, bThrough(Seen && Panel->Ghost > 0)
 			, Vertices(MoveTemp(InVertices))
 			, Render(Material->GetRenderProxy())
 			, Relevance(Material->GetRelevance_Concurrent(GetScene().GetShaderPlatform()))
@@ -41,12 +50,15 @@ namespace
 			return reinterpret_cast<size_t>(&Unique);
 		}
 
+		virtual bool CanBeOccluded() const override { return !bThrough && FPrimitiveSceneProxy::CanBeOccluded(); }
+
 		virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& Family, uint32 Visible,
 			FMeshElementCollector& Collector) const override
 		{
 			for (int32 V = 0; V < Views.Num(); ++V)
 			{
-				if (Visible & (1 << V))
+				if ((Visible & (1 << V)) && Seen) { Seen->Add(Views[V]); }
+				else if (Visible & (1 << V))
 				{
 					FDynamicMeshBuilder Mesh(Views[V]->GetFeatureLevel());
 					Mesh.AddVertices(Vertices);
@@ -65,7 +77,7 @@ namespace
 			Result.bRenderInMainPass = ShouldRenderInMainPass();
 			Result.bRenderCustomDepth = ShouldRenderCustomDepth();
 			Result.bUsesLightingChannels = GetLightingChannelMask() != GetDefaultLightingChannelMask();
-			Relevance.SetPrimitiveViewRelevance(Result);
+			if (!Seen) { Relevance.SetPrimitiveViewRelevance(Result); }
 			return Result;
 		}
 
@@ -75,6 +87,8 @@ namespace
 		}
 
 	private:
+		TSharedPtr<FRuinPanelSeen, ESPMode::ThreadSafe> Seen;
+		bool bThrough;
 		TArray<FDynamicMeshVertex> Vertices;
 		TArray<uint32> Indices;
 		const FMaterialRenderProxy* Render;
@@ -84,6 +98,7 @@ namespace
 
 URuinPanelComponent::URuinPanelComponent(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
+	, Seen(MakeShared<FRuinPanelSeen, ESPMode::ThreadSafe>())
 {
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Hologram(TEXT("/RuinUnreal/M_RuinHologram.M_RuinHologram"));
 	Material = Hologram.Object;
@@ -105,6 +120,18 @@ void URuinPanelComponent::OnRegister()
 	SetMaterialValues();
 }
 
+static TAutoConsoleVariable<bool> CVarDirectPanels(TEXT("ruin.DirectPanels"), true,
+	TEXT("Whether pages on panels are drawn straight into the frame, where they can be. Off, each is drawn into a texture first. For panels whose page isn't open yet."),
+	ECVF_Scalability);
+
+bool URuinPanelComponent::IsDirect() const
+{
+	if (View) { return View->InWorld(); }
+	const UWorld* World = GetWorld();
+	return bDirect && CVarDirectPanels.GetValueOnGameThread() && Material == GetDefault<URuinPanelComponent>()->Material && World && World->IsGameWorld()
+		&& World->GetFeatureLevel() >= ERHIFeatureLevel::SM5 && FSceneInterface::GetShadingPath(World->GetFeatureLevel()) == EShadingPath::Deferred;
+}
+
 URuinView* URuinPanelComponent::GetView()
 {
 	if (IsTemplate())
@@ -113,8 +140,14 @@ URuinView* URuinPanelComponent::GetView()
 	}
 	if (!View)
 	{
+		const bool bStraight = IsDirect();
 		View = NewObject<URuinView>(this, NAME_None, RF_Transient);
 		View->SetMipmaps(true);
+		if (bStraight)
+		{
+			View->SetInWorld(true);
+			RuinWorldDraw::Start();
+		}
 	}
 	if (Opened != Page && !Page.IsEmpty())
 	{
@@ -153,6 +186,16 @@ void URuinPanelComponent::GetUsedMaterials(TArray<UMaterialInterface*>& OutMater
 
 void URuinPanelComponent::SetMaterialValues()
 {
+	if (IsDirect())
+	{
+		// The renderer has whether it can be hidden from when it was made.
+		if (bThrough != Ghost > 0)
+		{
+			bThrough = Ghost > 0;
+			MarkRenderStateDirty();
+		}
+		return;
+	}
 	UMaterialInstanceDynamic* To = GetPanelMaterial();
 	if (!To)
 	{
@@ -184,14 +227,22 @@ void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Pull(DeltaTime);
 	SetMaterialValues();
 	// A page nobody sees keeps its time, and isn't laid out or drawn. One that has never been drawn is, and one that's used.
-	if (Shown->GetTarget() && !WasRecentlyRendered(0.5f) && !bUsed)
+	if (Shown->GetFrameSize(0).X > 0 && !WasRecentlyRendered(0.5f) && !bUsed)
 	{
 		return;
 	}
 	bUsed = false;
 	const FIntPoint Pixels(FMath::Max(FMath::RoundToInt(PageSize.X * Resolution), 1), FMath::Max(FMath::RoundToInt(PageSize.Y * Resolution), 1));
 	Shown->TickView(Pixels.X, Pixels.Y, Resolution, Clock);
-	if (UMaterialInstanceDynamic* To = GetPanelMaterial())
+	const float Bent = GetCurve();
+	const TArray<float> Says = Shown->PageCurve();
+	PageCurve = Says.IsEmpty() ? TOptional<float>() : TOptional<float>(FMath::Clamp(Says[0], -350.f, 350.f));
+	if (Bent != GetCurve())
+	{
+		UpdateBounds();
+		MarkRenderStateDirty();
+	}
+	if (UMaterialInstanceDynamic* To = IsDirect() ? nullptr : GetPanelMaterial())
 	{
 		To->SetTextureParameterValue(TEXT("Page"), Shown->GetTarget());
 	}
@@ -201,7 +252,7 @@ void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 FVector URuinPanelComponent::Place(double U, double V, FVector* OutNormal) const
 {
 	const double Z = -V * GetHeight();
-	const double Angle = FMath::DegreesToRadians((double)Curve);
+	const double Angle = FMath::DegreesToRadians((double)GetCurve());
 	if (FMath::Abs(Angle) < 1e-3)
 	{
 		if (OutNormal) { *OutNormal = FVector::ForwardVector; }
@@ -221,7 +272,7 @@ FPrimitiveSceneProxy* URuinPanelComponent::CreateSceneProxy()
 	{
 		return nullptr;
 	}
-	const int32 Pieces = FMath::Clamp(FMath::CeilToInt(FMath::Abs(Curve) / 3), 1, 120);
+	const int32 Pieces = FMath::Clamp(FMath::CeilToInt(FMath::Abs(GetCurve()) / 3), 1, 120);
 	TArray<FDynamicMeshVertex> Vertices;
 	Vertices.Reserve((Pieces + 1) * 2);
 	for (int32 I = 0; I <= Pieces; ++I)
@@ -235,7 +286,7 @@ FPrimitiveSceneProxy* URuinPanelComponent::CreateSceneProxy()
 			Vertices.Emplace(FVector3f(At), FVector3f(Along), FVector3f(Normal), FVector2f(U, V), FColor::White);
 		}
 	}
-	return new FRuinPanelProxy(this, Used, MoveTemp(Vertices));
+	return new FRuinPanelProxy(this, Used, MoveTemp(Vertices), IsDirect() ? Seen : nullptr);
 }
 
 FBoxSphereBounds URuinPanelComponent::CalcBounds(const FTransform& LocalToWorld) const
@@ -246,7 +297,8 @@ FBoxSphereBounds URuinPanelComponent::CalcBounds(const FTransform& LocalToWorld)
 		Box += Place(I / 16.0 - 0.5, -0.5);
 		Box += Place(I / 16.0 - 0.5, 0.5);
 	}
-	return FBoxSphereBounds(Box.ExpandBy(1)).TransformBy(LocalToWorld);
+	// With room for what the page lifts.
+	return FBoxSphereBounds(Box.ExpandBy(1 + Width * 0.05)).TransformBy(LocalToWorld);
 }
 
 bool URuinPanelComponent::Trace(const FVector& Start, const FVector& Direction, FVector2D& OutPoint, float& OutDistance) const
@@ -255,7 +307,7 @@ bool URuinPanelComponent::Trace(const FVector& Start, const FVector& Direction, 
 	const FVector S = ToWorld.InverseTransformPosition(Start);
 	// Not made a unit again: a distance along it stays one of the world's.
 	const FVector D = ToWorld.InverseTransformVector(Direction.GetSafeNormal());
-	const double Angle = FMath::DegreesToRadians((double)Curve);
+	const double Angle = FMath::DegreesToRadians((double)GetCurve());
 	auto Meets = [&](double T)
 	{
 		if (!(T >= 0))
@@ -308,7 +360,7 @@ FVector URuinPanelComponent::PointInWorld(const FVector2D& Point) const
 FVector2D URuinPanelComponent::PagePoint(const FVector& Place) const
 {
 	const FVector P = GetComponentTransform().InverseTransformPosition(Place);
-	const double Angle = FMath::DegreesToRadians((double)Curve);
+	const double Angle = FMath::DegreesToRadians((double)GetCurve());
 	const double Radius = FMath::Abs(Angle) < 1e-3 ? 0 : Width / Angle;
 	const double U = Radius == 0 ? -P.Y / Width : FMath::Atan2(-P.Y / Radius, 1 - P.X / Radius) / Angle;
 	return FVector2D((U + 0.5) * PageSize.X, (-P.Z / GetHeight() + 0.5) * PageSize.Y);

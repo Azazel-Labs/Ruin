@@ -5,10 +5,12 @@ use godot::classes::image::Format;
 use godot::classes::{FileAccess, Image, ImageTexture, ProjectSettings, Texture2D};
 use godot::prelude::*;
 use ruin::document::SceneEvent;
+use ruin::render::WorldView;
 use ruin::view3d::scene::SceneNode;
 use ruin::{Damage, Document, EventCursor, EventKind, NodeId, ScreenDensity, Viewport};
 
 use crate::gpu::Gpu;
+use crate::gpu::world::Scene;
 use crate::input::GodotClipboard;
 use crate::sync::Synced;
 #[cfg(feature = "inspector")]
@@ -68,6 +70,8 @@ pub struct Page {
     /// The time drawn last, and whether something moved then: the inspector sets its document's clock before the frame.
     time: f64,
     moving: bool,
+    /// Whether it stands in the game's world: cameras draw it straight into the scene ([`Page::draw_in_world`]).
+    in_world: bool,
     /// The gamepad the page shows the buttons of, by Godot's number for it.
     pub pad: Option<i32>,
     /// The kind of damage the last frame's update had: "none", "paint", "splice" or "full".
@@ -119,6 +123,7 @@ impl Page {
             scale: 1.0,
             time: f64::NAN,
             moving: false,
+            in_world: false,
             pad: None,
             damage: "none",
         }
@@ -126,7 +131,7 @@ impl Page {
 
     pub fn input(&mut self, input: ruin::Input<'_>) -> crate::input::InputResult {
         #[cfg(feature = "inspector")]
-        {
+        if !self.in_world {
             let gpu = self.on_gpu();
             if self.inspector.input(&mut self.doc, input, gpu) {
                 return crate::input::InputResult {
@@ -142,11 +147,11 @@ impl Page {
         }
     }
 
-    /// Opens Ruin's inspector over the page, or closes it. A build without it does nothing.
+    /// Opens Ruin's inspector over the page, or closes it. A build without it does nothing, nor does a page in the world.
     #[cfg_attr(not(feature = "inspector"), allow(unused_variables, clippy::unused_self))]
     pub fn show_inspector(&mut self, open: bool) {
         #[cfg(feature = "inspector")]
-        {
+        if !self.in_world {
             let gpu = self.on_gpu();
             self.inspector.show(&mut self.doc, open, gpu);
         }
@@ -209,6 +214,42 @@ impl Page {
         }
     }
 
+    /// Stands the page in the game's world, or takes it back to the screen.
+    pub fn set_in_world(&mut self, on: bool) {
+        if self.in_world == on {
+            return;
+        }
+        self.in_world = on;
+        self.doc.set_in_world(on);
+        self.size = (0, 0);
+        match &mut self.renderer {
+            Renderer::Gpu { gpu, meanwhile, .. } => {
+                gpu.in_world = on;
+                *meanwhile = None;
+            }
+            Renderer::Cpu(picture) => *picture = Picture::default(),
+        }
+    }
+
+    /// Draws the page, which is in the world, into what a camera sees, where `view` says it is from there: it has the panel's
+    /// place for a page of the size given to it here, in pixels, with its pixels to a CSS pixel. Returns whether it could: not
+    /// before its first frame, on the CPU, or while the graphics driver compiles what it needs.
+    pub fn draw_in_world(&mut self, scene: Scene, view: impl FnOnce([f32; 2], f32) -> WorldView) -> bool {
+        let Renderer::Gpu { synced, gpu, .. } = &mut self.renderer else {
+            return false;
+        };
+        let mut view = view([self.size.0 as f32, self.size.1 as f32], self.scale);
+        view.time = (self.time % 1000.0) as f32;
+        match gpu.draw_in_world(&synced.core, scene, &view) {
+            Ok(drew) => drew,
+            Err(e) => {
+                godot_warn!("Ruin can't draw a page in the world: {e}");
+                self.renderer = Renderer::Cpu(Picture::default());
+                false
+            }
+        }
+    }
+
     /// Draws the last frame again, with the three shaders that stand in for the page's while it's compiled: for tests.
     #[cfg(feature = "selftest")]
     pub fn draw_in_parts(&mut self) {
@@ -249,6 +290,8 @@ impl Page {
                             *meanwhile = None;
                             true
                         }
+                        // The CPU has no part in a 3D scene.
+                        Ok(false) if self.in_world => false,
                         Ok(false) => meanwhile.get_or_insert_default().draw(&mut self.doc, scale, changed),
                         Err(e) => {
                             failed = Some((e, meanwhile.take().unwrap_or_default()));
@@ -259,11 +302,14 @@ impl Page {
                     false
                 }
             }
+            Renderer::Cpu(_) if self.in_world => false,
             Renderer::Cpu(picture) => picture.draw(&mut self.doc, scale, changed),
         };
         if let Some((e, mut picture)) = failed {
             godot_warn!("Ruin draws on the CPU instead: {e}");
-            picture.draw(&mut self.doc, scale, changed);
+            if !self.in_world {
+                picture.draw(&mut self.doc, scale, changed);
+            }
             self.renderer = Renderer::Cpu(picture);
         }
         self.damage = match damage {

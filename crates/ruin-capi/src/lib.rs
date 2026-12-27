@@ -144,6 +144,8 @@ pub mod frames;
 
 pub mod passes3d;
 
+pub mod world;
+
 pub mod shaders;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader

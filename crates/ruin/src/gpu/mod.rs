@@ -41,6 +41,7 @@ pub use pictures::wanted_limits;
 pub use view3d::{samples3d_supported, wanted_features};
 mod timing;
 mod uploads;
+mod world;
 mod zones;
 
 pub use crate::paint::Blend;
@@ -65,6 +66,7 @@ pub use timing::{GpuFrameTime, GpuPass, timing_features};
 pub use wgpu;
 #[cfg(not(feature = "wgpu"))]
 pub use wgpu_30 as wgpu;
+pub use world::{WorldPipelines, WorldScene};
 
 /// A 2D texture with one layer, one mip level and one sample, for either version of wgpu.
 pub(crate) fn texture_desc(
@@ -937,7 +939,7 @@ impl Renderer {
     /// [`Renderer::set_view`] moved it. The target is cleared to the page's canvas color first. Canvases show
     /// what's under them; [`Renderer::render_with`] lets the host draw into them.
     pub fn render(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
-        self.draw(encoder, target, None);
+        self.draw(encoder, target, None, None);
     }
 
     /// Records what [`Renderer::prepare`], [`Renderer::patch`] and [`Renderer::set_view`] staged into
@@ -958,11 +960,18 @@ impl Renderer {
         target: &wgpu::TextureView,
         mut host: impl FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder),
     ) {
-        self.draw(encoder, target, Some(&mut host));
+        self.draw(encoder, target, Some(&mut host), None);
     }
 
-    /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]).
-    fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, host: Option<&mut HostFn<'_>>) {
+    /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]), its root pass into the scene `world`
+    /// when there's one.
+    fn draw(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        host: Option<&mut HostFn<'_>>,
+        world: Option<&world::Panel<'_>>,
+    ) {
         profiling::scope!("ruin encode frame");
         self.core.set_page_parts(self.in_parts || self.shared.in_parts());
         self.frames += 1;
@@ -975,7 +984,7 @@ impl Renderer {
                 self.debug_name, self.frames, size.width, size.height
             ),
         ));
-        self.draw_frame(encoder, target, host, &mut names);
+        self.draw_frame(encoder, target, host, world, &mut names);
         encoder.pop_debug_group();
         self.names = names;
     }
@@ -985,6 +994,7 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         mut host: Option<&mut HostFn<'_>>,
+        world: Option<&world::Panel<'_>>,
         names: &mut [String; 3],
     ) {
         let [target_name, pass_name, item_name] = names;
@@ -1007,7 +1017,8 @@ impl Renderer {
             return;
         }
         // The root pass draws into the kept frame, when there is one.
-        let mut retained = match self.retained_for(target.texture()) {
+        let kept = world.is_none().then(|| self.retained_for(target.texture())).flatten();
+        let mut retained = match kept {
             Some(_) => self.retained.take(),
             None => None,
         };
@@ -1071,7 +1082,7 @@ impl Renderer {
         let mut runs = std::mem::take(&mut self.runs);
         // Deeper layers' targets come later: drawing from the last to the first, then the frame, finishes every
         // layer before the pass that composites it. A target is one render pass, whatever shares it.
-        for t in (0..=self.target_textures.len()).rev() {
+        for t in (usize::from(world.is_some())..=self.target_textures.len()).rev() {
             if let Some(k) = t.checked_sub(1) {
                 if self.kept[k] && !self.target_changed[k] {
                     continue;
@@ -1411,6 +1422,9 @@ impl Renderer {
                 }
             }
             close(&mut rp);
+        }
+        if let Some(world) = world {
+            self.draw_in_world(encoder, bind0, world, (&mut runs, item_name));
         }
         self.runs = runs;
         // The kept frame, into the target.

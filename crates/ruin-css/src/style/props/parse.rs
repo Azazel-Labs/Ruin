@@ -670,6 +670,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "appearance" => push(out, Decl::Appearance(appearance::parse(i)?)),
+        "-ruin-curve" => {
+            let v = if i.eat_ident("auto") {
+                None
+            } else {
+                // A panel that goes all the way around meets itself.
+                Some(i.angle().filter(|a| a.abs() < 360.0).ok_or(None)?)
+            };
+            push(out, Decl::Curve(v));
+        }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
         "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),
         "-webkit-text-stroke-width" => push(out, Decl::TextStrokeWidth(text_stroke_width(i).ok_or(None)?)),

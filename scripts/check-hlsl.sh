@@ -19,6 +19,17 @@ run() {
 echo 'float4 main() : SV_Target0 { return 0; }' >"$work/probe.hlsl"
 spirv=0
 "$dxc" -nologo -spirv -T ps_6_0 -E main "$work/probe.hlsl" -Fo "$work/probe.spv" >/dev/null 2>&1 && spirv=1
+# What draws a page into Lumina's world: each kind of run has an entry of its own.
+if command -v slangc >/dev/null; then
+    lumina=../../../examples/lumina/Source
+    { printf '#define RUIN_WORLD 1\n#define RUIN_LINEAR_BLEND 1\n'
+      cat ruin_paint.hlsl ruin_world.hlsl "$lumina/RuinPaint.slang" "$lumina/RuinWorld.slang"; } >"$work/lumina-world.slang"
+    for entry in vertex:world_vs vertex:mark_vs vertex:backdrop_vs fragment:world_plain fragment:world_plain_gradients \
+        fragment:world_boxes fragment:world_gradients fragment:world_pictures fragment:world_path fragment:world_whole \
+        fragment:mark_fs fragment:backdrop_fs; do
+        run slangc "$work/lumina-world.slang" -warnings-disable 39001 -target spirv -entry "${entry#*:}" -stage "${entry%:*}" -o "$work/lumina.spv"
+    done
+fi
 for shader in paint fx; do
     printf '#include "ruin_%s.hlsl"\n#include "ruin_%s_bindings.hlsl"\n' "$shader" "$shader" >"$work/$shader.hlsl"
     # Lumina's textures are one heap, bound as each kind: its own shader compiler turns off 39001, their overlap, too.
@@ -80,6 +91,23 @@ for shader in paint fx; do
         for version in 2021 2018; do
             run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unreal.hlsl" -Fo "$work/unreal.dxil"
         done
+    done
+done
+
+# Its panels in the world, with each part of the shader that a run draws with, and the passes of their own.
+{
+    echo '#define RUIN_LINEAR_BLEND 1'
+    cat ruin_paint.hlsl ruin_world.hlsl
+    sed '/^#include "\/Engine\/Public\/Platform.ush"$/d; /^#include "\/Plugin\/RuinUnreal\/Private\/Ruin.*Math.ush"$/d' \
+        ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinPaint.usf
+} >"$work/world.hlsl"
+for stage in "MainVS vs_6_0" "MainPS ps_6_0 RUIN_PART=0" "MainPS ps_6_0 RUIN_PART=1" "MainPS ps_6_0 RUIN_PART=2" \
+    "MainPS ps_6_0 RUIN_PART=3" "MainPS ps_6_0 RUIN_PART=4" "MainPS ps_6_0 RUIN_PART=5" "WorldVS vs_6_0" \
+    "WorldPS ps_6_0" "WorldVS vs_6_0 RUIN_MARK=1" "WorldPS ps_6_0 RUIN_MARK=1"; do
+    set -- $stage
+    for version in 2021 2018; do
+        run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" -D RUIN_WORLD=1 -D PIXELSHADER="$([ "$2" = ps_6_0 ] && echo 1 || echo 0)" \
+            ${3:+-D "$3"} "$work/world.hlsl" -Fo "$work/world.dxil"
     done
 done
 

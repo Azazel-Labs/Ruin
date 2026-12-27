@@ -20,11 +20,11 @@ use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::ffi::{Fail, Handle, RUIN_ERROR_STATE, RuinStatus, free, guard, handle, put, with, with_status};
 use crate::records::{
     RUIN_GLOBALS_STRIDE, RUIN_ITEM_BACKDROP, RUIN_ITEM_EFFECT, RUIN_ITEM_HOST, RUIN_ITEM_IMAGE, RUIN_ITEM_INSTANCES,
-    RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_CLIPPED,
-    RUIN_SHADING_CLIPPED_FILTER, RUIN_SHADING_FILTER, RUIN_SHADING_PAGE, RUIN_SHADING_PATH, RUIN_SHADING_PLAIN,
-    RUIN_SHADING_SHAPED, RUIN_TEXEL_BC1, RUIN_TEXEL_BC2, RUIN_TEXEL_BC3, RUIN_TEXEL_BC4, RUIN_TEXEL_BC5,
-    RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun, RuinTextureSource, RuinTrim,
-    buffer_number, buffer_of,
+    RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_BOXES, RUIN_SHADING_CLIPPED,
+    RUIN_SHADING_CLIPPED_FILTER, RUIN_SHADING_FILTER, RUIN_SHADING_GRADIENTS, RUIN_SHADING_PAGE, RUIN_SHADING_PATH,
+    RUIN_SHADING_PICTURES, RUIN_SHADING_PLAIN, RUIN_SHADING_PLAIN_GRADIENTS, RUIN_SHADING_SHAPED, RUIN_TEXEL_BC1,
+    RUIN_TEXEL_BC2, RUIN_TEXEL_BC3, RUIN_TEXEL_BC4, RUIN_TEXEL_BC5, RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RuinBuffer,
+    RuinImageSource, RuinPassItem, RuinRun, RuinTextureSource, RuinTrim, buffer_number, buffer_of,
 };
 
 /// The render core: the draw data of a document's frames, kept up to date by [`ruin_core_update`]. It owns no GPU
@@ -886,6 +886,18 @@ pub unsafe extern "C" fn ruin_core_runs(
     count: *mut usize,
 ) -> *const RuinRun {
     // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
+    unsafe { runs_of(core, first..end, count, false) }
+}
+
+/// [`ruin_core_runs`], or [`ruin_core_world_runs`](crate::world::ruin_core_world_runs) `in_world`.
+pub(crate) unsafe fn runs_of(
+    core: *mut RuinCore,
+    range: Range<u32>,
+    count: *mut usize,
+    in_world: bool,
+) -> *const RuinRun {
+    let Range { start: first, end } = range;
+    // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
     unsafe {
         put(count, 0);
         with(core, std::ptr::null(), |c| {
@@ -896,7 +908,10 @@ pub unsafe extern "C" fn ruin_core_runs(
                     "{first} to {end} aren't instances: there are {instances}"
                 )));
             }
-            core.runs(first..end, cut);
+            match in_world {
+                true => core.world_runs(first..end, cut),
+                false => core.runs(first..end, cut),
+            }
             runs.clear();
             runs.extend(cut.iter().map(|(run, shading)| RuinRun {
                 first: run.start,
@@ -904,8 +919,11 @@ pub unsafe extern "C" fn ruin_core_runs(
                 shading: match shading {
                     Shading::Plain => RUIN_SHADING_PLAIN,
                     Shading::Shaped => RUIN_SHADING_SHAPED,
-                    // The page shader's stand-ins come only to a renderer that asks for them, which this API can't.
-                    Shading::Page | Shading::Boxes | Shading::Gradients | Shading::Pictures => RUIN_SHADING_PAGE,
+                    Shading::Page => RUIN_SHADING_PAGE,
+                    Shading::Boxes => RUIN_SHADING_BOXES,
+                    Shading::Gradients => RUIN_SHADING_GRADIENTS,
+                    Shading::Pictures => RUIN_SHADING_PICTURES,
+                    Shading::PlainGradients => RUIN_SHADING_PLAIN_GRADIENTS,
                     Shading::Path => RUIN_SHADING_PATH,
                     Shading::Filter => RUIN_SHADING_FILTER,
                     Shading::Clipped => RUIN_SHADING_CLIPPED,

@@ -629,6 +629,8 @@ pub struct DisplayList {
     /// The canvas color under everything: the root's background, or the body's, or else transparent, so what the
     /// host drew under the page shows (a browser's white, an engine's frame).
     pub canvas: Color,
+    /// Whether it's drawn straight into a 3D scene ([`Media::in_world`]).
+    pub in_world: bool,
     pub cmds: Vec<Cmd>,
     /// The glyphs of every [`Cmd::Glyphs`] run, each run's in a [`GlyphRun`] of them; after a [`patch`], some
     /// may be in none.
@@ -652,6 +654,7 @@ impl Default for DisplayList {
         DisplayList {
             size: (0.0, 0.0),
             canvas: Color::TRANSPARENT,
+            in_world: false,
             cmds: Vec::new(),
             glyphs: Vec::new(),
             time: 0.0,
@@ -683,6 +686,7 @@ impl PartialEq for DisplayList {
         };
         self.size == other.size
             && self.canvas == other.canvas
+            && self.in_world == other.in_world
             && self.time == other.time
             && self.tracks == other.tracks
             && self.animated == other.animated
@@ -703,6 +707,7 @@ impl DisplayList {
         DisplayList {
             size: (self.size.0 * s, self.size.1 * s),
             canvas: self.canvas,
+            in_world: self.in_world,
             cmds: self.cmds.iter().map(|c| c.scaled(s)).collect(),
             glyphs: self.glyphs.iter().map(|&g| scaled_glyph(g, s)).collect(),
             time: self.time,
@@ -1008,6 +1013,7 @@ impl DisplayList {
         DisplayList {
             size: self.size,
             canvas: self.canvas,
+            in_world: self.in_world,
             cmds,
             glyphs: self.glyphs.clone(),
             time: self.time,

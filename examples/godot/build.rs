@@ -1,5 +1,5 @@
 //! Translates Ruin's shaders to SPIR-V for RenderingDevice as the extension builds, so a game never does: their math
-//! (the WGSL the wgpu renderer runs) with Godot's bindings (paint_godot.wgsl, fx_godot.wgsl, view3d_godot.wgsl). Each stage is a module
+//! (the WGSL the wgpu renderer runs) with Godot's bindings (paint_godot.wgsl and the others beside it). Each stage is a module
 //! of its own whose entry point is `main`, as RenderingDevice's drivers look it up. src/shader.rs has the result.
 
 use std::path::Path;
@@ -10,6 +10,8 @@ const PAINT: [&str; 2] = [
     "../../crates/ruin/src/render/paint.wgsl",
     "../../crates/ruin/src/render/paths.wgsl",
 ];
+/// The same, and what draws a page into a 3D scene: `ruin::render::SHADER_CORE` and `ruin::render::WORLD_CORE`.
+const IN_WORLD: [&str; 3] = [PAINT[0], PAINT[1], "../../crates/ruin/src/render/world.wgsl"];
 /// Its effects': `ruin::fx::SHADER_CORE`.
 const EFFECTS: [&str; 1] = ["../../crates/ruin-layout/src/fx/fx.wgsl"];
 
@@ -27,7 +29,7 @@ type Source = (
 
 /// Each entry point is a module, `<name>.vert.spv` or `.frag.spv`, with the rest of the entry point's name after the
 /// shader's when it has more than `vs` or `fs`.
-const SHADERS: [Source; 4] = [
+const SHADERS: [Source; 6] = [
     (
         "paint",
         &PAINT,
@@ -45,8 +47,26 @@ const SHADERS: [Source; 4] = [
             "fs_clipped_filter",
         ],
     ),
+    (
+        WORLD,
+        &IN_WORLD,
+        "src/world_godot.wgsl",
+        &["vs", "vs_mark", "vs_backdrop"],
+        &[
+            "fs",
+            "fs_boxes",
+            "fs_gradients",
+            "fs_pictures",
+            "fs_path",
+            "fs_plain",
+            "fs_plain_gradients",
+            "fs_mark",
+            "fs_backdrop",
+        ],
+    ),
     ("effects", &EFFECTS, "src/fx_godot.wgsl", &["vs"], &["fs"]),
     ("scene", &[], "src/scene_godot.wgsl", &["vs"], &["fs"]),
+    ("depth", &[], "src/depth_godot.wgsl", &["vs"], &["fs"]),
     (
         VIEWS,
         &VIEW3D,
@@ -59,6 +79,9 @@ const SHADERS: [Source; 4] = [
 /// The shader of 3D views, whose vertices are in a clip space with y up.
 const VIEWS: &str = "view3d";
 
+/// The shader of pages in the 3D scene, which has the page shader's bindings too.
+const WORLD: &str = "world";
+
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     let mut hash = FNV;
@@ -66,8 +89,13 @@ fn main() {
         let math: String = math.iter().map(|path| read(path)).collect();
         // src/shader.rs's tests compare it with the math of the `ruin` this is built with.
         write(&format!("{name}.math.wgsl"), math.as_bytes());
-        let math = if name == VIEWS { with_placements(&math) } else { math };
+        let math = match name {
+            VIEWS => with_placements(&math),
+            WORLD => math + &records(),
+            _ => math,
+        };
         let source = format!("{math}\n{}", read(bindings));
+        write(&format!("{name}.wgsl"), source.as_bytes());
         let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
         let vertices = vertices.iter().map(|&entry| {
             let file = format!("{name}{}.vert.spv", entry.trim_start_matches("vs"));
@@ -94,6 +122,23 @@ fn with_placements(shader: &str) -> String {
     shader
         .replace(uniforms, "")
         .replace("cam.", "placements[draw.placement].")
+}
+
+/// The page shader's bindings (src/paint_godot.wgsl), without its entry points, for the math that draws a page into a scene:
+/// that has transforms and clips of its own, made of the page's, and blends in linear light.
+fn records() -> String {
+    let bindings = read("src/paint_godot.wgsl");
+    let (bindings, _) = bindings.split_once("@vertex").expect("the bindings come first");
+    let mut out = bindings.to_owned();
+    for (was, is) in [
+        ("fn ruin_clip(", "fn ruin_clip_record("),
+        ("fn ruin_xform(", "fn ruin_xform_record("),
+        ("return false;", "return true;"),
+    ] {
+        assert!(out.matches(was).count() == 1, "the page's bindings have changed: {was}");
+        out = out.replace(was, is);
+    }
+    out
 }
 
 /// Entry point `name` of `module` alone, renamed `main`, as SPIR-V. With `y_up`, a vertex's position is turned from a clip

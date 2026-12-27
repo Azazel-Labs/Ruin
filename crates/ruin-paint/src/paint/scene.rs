@@ -82,7 +82,7 @@ const CUT_LINES: usize = cpu::MAX_EXACT_EDGES - 4;
 
 /// Box `node`'s own matrix in a 3D scene, in page pixels: its transform about its `transform-origin` (a running
 /// transition's value in its place, and the host's translate before it), seen through its holder's perspective.
-/// The identity for a box with no transform.
+/// The identity for a box with no transform whose holder has no perspective.
 pub fn scene_matrix(
     tree: &Tree,
     styles: &Styles,
@@ -97,7 +97,7 @@ pub fn scene_matrix(
     let rect = transform_rect(style, b);
     let ctx = style.length_ctx(styles.root, viewport);
     let translate = media.translate(node, rect.w, rect.h);
-    let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));
+    let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0), media.in_world);
     let motion = motion_transform(tree, styles, layout, viewport, media, node);
     if let Some(k) = media.track(node, Animatable::Transform)
         && let AnimatedValue::Transform(v) = media.tracks[k].at(media.time)
@@ -112,7 +112,9 @@ pub fn scene_matrix(
     if let Some(m) = box_matrix4(style, rect, &ctx, translate, eye, motion) {
         return m;
     }
-    element_transform(style, rect, &ctx, translate, motion).map_or(t3::IDENTITY, |t| t3::from_2d(&t))
+    // Seen through the eye with no 3D function of its own too: what it holds may stand off it.
+    let own = element_transform(style, rect, &ctx, translate, motion).map_or(t3::IDENTITY, |t| t3::from_2d(&t));
+    crate::style::transition::placed([0.0; 4], eye.unwrap_or_default(), &own)
 }
 
 /// The 3D scene box `root` starts (one whose style [preserves 3D](ComputedStyle::preserves_3d)), in page pixels.
@@ -586,16 +588,13 @@ fn flat_rows(m: &M4) -> [[f64; 3]; 3] {
 
 impl Scene {
     /// Piece `k`'s plane's matrix as drawn in coordinates starting at `origin` on the page: what the piece's
-    /// [`Cmd::PushTransform`] or [`Cmd::PushProjection`] holds.
-    pub fn drawn(&self, k: usize, origin: (f32, f32)) -> Placement {
+    /// [`Cmd::PushTransform`] or [`Cmd::PushProjection`] holds, on a page drawn into a 3D scene ([`Media::in_world`]) or
+    /// not.
+    pub fn drawn(&self, k: usize, origin: (f32, f32), in_world: bool) -> Placement {
         let m = &self.planes[self.pieces[k].plane as usize].m;
         let (ox, oy) = origin;
         let m = t3::mul(&t3::mul(&t3::translate(-ox, -oy, 0.0), m), &t3::translate(ox, oy, 0.0));
-        let p = t3::flatten(&m);
-        match t3::as_2d(&p) {
-            Some(t) => Placement::Flat(t),
-            None => Placement::Projected(p),
-        }
+        plane_placement(&m, in_world)
     }
 
     /// The clip piece `k` is drawn in where it was cut, in coordinates starting at `origin` on the page: `None`
@@ -810,7 +809,7 @@ impl Builder<'_> {
             let clip = scene.cut_clip(k, self.origin);
             let clipped = clip.is_some();
             self.cmds.extend(clip.map(Cmd::PushClipPath));
-            let flat = match scene.drawn(k, self.origin) {
+            let flat = match scene.drawn(k, self.origin, self.media.in_world) {
                 Placement::Flat(t) => {
                     self.cmds.push(Cmd::PushTransform(t));
                     true

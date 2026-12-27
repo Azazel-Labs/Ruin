@@ -19,12 +19,15 @@ use crate::elements;
 use crate::input;
 use crate::keyboard::Keyboard;
 use crate::page::{Happened, Page};
+use crate::panel::RuinPanel3D;
 use crate::scenes;
 use crate::surface::Surface;
 use crate::textures::Textures;
 
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
 /// gamepad input. Input the page doesn't take goes on to the rest of the scene.
+///
+/// As the child of a `RuinPanel3D` it's in the game's world instead, on that panel.
 ///
 /// Elements are named by their `id` attribute. A method that changes one returns whether the page has it.
 #[derive(GodotClass)]
@@ -73,6 +76,8 @@ pub struct RuinView {
     announce: bool,
     /// The control the page is on, when it isn't this one.
     host: Option<Gd<Control>>,
+    /// The panel it's on in the world, when the host is one's child.
+    panel: Option<Gd<RuinPanel3D>>,
     /// Whether the host's input is connected.
     connected: bool,
     surface: Surface,
@@ -103,6 +108,7 @@ impl IControl for RuinView {
             unopened: false,
             announce: false,
             host: None,
+            panel: None,
             connected: false,
             surface: Surface::new(),
             cursor: CursorShape::ARROW,
@@ -117,6 +123,7 @@ impl IControl for RuinView {
     fn on_notification(&mut self, what: ControlNotification) {
         match what {
             ControlNotification::ENTER_TREE => self.enter(),
+            ControlNotification::EXIT_TREE => self.leave_panel(),
             ControlNotification::INTERNAL_PROCESS => {
                 self.time += self.base().get_process_delta_time();
                 // Once every node's `_process` is done, so the frame has what they set wherever they are in the tree.
@@ -273,11 +280,18 @@ impl RuinView {
         if !host.is_inside_tree() || self.page_mut().is_none() {
             return;
         }
-        let size = host.get_size();
-        let pixels = (size.x.round().max(1.0) as u32, size.y.round().max(1.0) as u32);
-        let (scale, time) = (self.scale(), self.time);
+        // On a panel it's the panel's size, with as many pixels as it asks for.
+        let on = self.panel.as_ref().map(|panel| panel.bind().layout());
+        let (size, resolution) = on.unwrap_or_else(|| (host.get_size(), 1.0));
+        if on.is_some() && host.get_size() != size {
+            self.with_host(|host| host.set_size(size));
+        }
+        let pixels = (size * resolution).round();
+        let pixels = (pixels.x.max(1.0) as u32, pixels.y.max(1.0) as u32);
+        let (scale, time) = (self.scale() * resolution, self.time);
         let scene = self.scene_texture(pixels);
         let Some(page) = self.open.as_mut() else { return };
+        page.set_in_world(on.is_some());
         if let Some(gpu) = page.gpu() {
             gpu.scene = scene;
         }
@@ -293,6 +307,9 @@ impl RuinView {
         if self.cursor != cursor {
             self.cursor = cursor;
             self.with_host(|host| host.set_default_cursor_shape(cursor));
+            if let Some(panel) = &self.panel {
+                crate::panel::pointer::show_cursor(panel, cursor);
+            }
         }
         if std::mem::take(&mut self.announce) {
             self.emit("page_loaded", &[]);
@@ -303,7 +320,7 @@ impl RuinView {
     }
 
     #[func(rename = _host_input)]
-    fn host_input(&mut self, event: Gd<InputEvent>) {
+    pub(crate) fn host_input(&mut self, event: Gd<InputEvent>) {
         let scale = self.scale();
         let Some(page) = self.open.as_mut() else { return };
         if input::is_emulated(&event) {
@@ -362,7 +379,7 @@ impl RuinView {
     }
 
     #[func(rename = _host_left)]
-    fn host_left(&mut self) {
+    pub(crate) fn host_left(&mut self) {
         let (x, y) = self.mouse;
         if let Some(page) = self.open.as_mut() {
             page.input(Input::PointerLeave(Pointer::mouse(x, y)));
@@ -371,6 +388,46 @@ impl RuinView {
 }
 
 impl RuinView {
+    /// Sends the page the mouse at a point of the view. Returns whether it took it.
+    pub(crate) fn point(&mut self, at: Vector2, input: impl FnOnce(Pointer) -> Input<'static>) -> bool {
+        let at = at / self.scale();
+        self.mouse = (at.x, at.y);
+        let Some(page) = self.open.as_mut() else { return false };
+        let taken = page.input(input(Pointer::mouse(at.x, at.y))).taken;
+        let happened = page.happened();
+        self.tell(happened);
+        self.play_touch();
+        taken
+    }
+
+    /// The shape of the mouse over what it's on.
+    pub(crate) fn cursor(&self) -> CursorShape {
+        self.cursor
+    }
+
+    /// Takes in the panel the host is on now, if it's on one, which then has this page.
+    fn join_panel(&mut self) {
+        let parent = self.host().get_parent();
+        self.panel = parent.and_then(|p| p.try_cast::<RuinPanel3D>().ok());
+        let Some(mut panel) = self.panel.clone() else { return };
+        panel.bind_mut().view = Some(self.to_gd());
+        self.with_host(|host| {
+            // The mouse finds it in the world, and never where the control would be. The arrow keys go to controls on the
+            // screen alone.
+            host.set_mouse_filter(MouseFilter::IGNORE);
+            host.set_focus_mode(FocusMode::CLICK);
+        });
+    }
+
+    fn leave_panel(&mut self) {
+        let this = self.to_gd();
+        if let Some(mut panel) = self.panel.take()
+            && panel.is_instance_valid()
+        {
+            panel.bind_mut().view.take_if(|view| *view == this);
+        }
+    }
+
     /// The control the page is on.
     fn host(&self) -> Gd<Control> {
         self.host.clone().unwrap_or_else(|| self.to_gd().upcast())
@@ -498,6 +555,7 @@ impl RuinView {
         });
         self.surface.show_in(canvas);
         self.follow_window();
+        self.join_panel();
         self.base_mut().set_process_internal(true);
     }
 
@@ -512,6 +570,10 @@ impl RuinView {
     }
 
     fn show_page(&mut self, size: Vector2, modulate: Color, drew: bool) {
+        if self.panel.is_some() {
+            // Cameras draw it. Clearing what it draws on the screen makes a game in low processor mode show a frame.
+            return self.surface.draw(&[], size, modulate, drew);
+        }
         let Some(page) = self.open.as_ref() else { return };
         // On the GPU the scene is in the page's texture; the CPU's image goes over it.
         let scene = self

@@ -196,7 +196,8 @@ pub const PLAIN_RUN: u64 = 32 * 1024;
 /// The fragment shader a run of instances draws with ([`RenderCore::runs`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shading {
-    /// `ruin_plain_fragment`: plain items alone ([`RenderCore::plain`]).
+    /// `ruin_plain_fragment`: plain items alone ([`RenderCore::plain`]). In a 3D scene, `ruin_world_plain_fragment`
+    /// ([`RenderCore::plain_in_world`]).
     Plain,
     /// `ruin_plain_fragment` with the ring's vertices: plain radial gradients cut to the octagon around their
     /// ellipse or around their clear middle ([`RenderCore::shaped`]).
@@ -213,16 +214,28 @@ pub enum Shading {
     /// `ruin_clipped_filter_fragment`: a filter's passes, in clip paths covered from their edges too.
     ClippedFilter,
     /// `ruin_boxes_fragment`: what `ruin_page_fragment` draws but gradients and pictures. This and the next two
-    /// come in place of [`Shading::Page`] only when asked for ([`RenderCore::set_page_parts`]).
+    /// come in place of [`Shading::Page`] only when asked for ([`RenderCore::set_page_parts`]), or in a 3D scene.
     Boxes,
     /// `ruin_gradients_fragment`: gradients.
     Gradients,
     /// `ruin_pictures_fragment`: images, layers and what a mask masks.
     Pictures,
+    /// `ruin_world_plain_gradients_fragment`: in a 3D scene alone, gradients that aren't tiled or repeated, in no clip
+    /// that cuts them ([`RenderCore::plain_in_world`]).
+    PlainGradients,
+}
+
+/// The part of the page shader that draws items of `kind`.
+pub(crate) fn part_of(kind: u32) -> Shading {
+    match kind {
+        LINEAR | RADIAL | CONIC => Shading::Gradients,
+        IMAGE | LAYER | MASKED => Shading::Pictures,
+        _ => Shading::Boxes,
+    }
 }
 
 /// Appends `run` to `out`, joined to the last run when that draws the same way and ends where it starts.
-fn push_run(out: &mut Vec<(Range<u32>, Shading)>, run: Range<u32>, shading: Shading) {
+pub(crate) fn push_run(out: &mut Vec<(Range<u32>, Shading)>, run: Range<u32>, shading: Shading) {
     if let Some((last, s)) = out.last_mut()
         && *s == shading
         && last.end == run.start
@@ -796,11 +809,7 @@ impl RenderCore {
     /// instance's kind ([`RenderCore::set_page_parts`]).
     fn page_shading(&self, k: usize) -> Shading {
         match self.cpu_hot.get(k) {
-            Some(hot) if self.page_parts => match hot.kind & KIND {
-                LINEAR | RADIAL | CONIC => Shading::Gradients,
-                IMAGE | LAYER | MASKED => Shading::Pictures,
-                _ => Shading::Boxes,
-            },
+            Some(hot) if self.page_parts => part_of(hot.kind & KIND),
             _ => Shading::Page,
         }
     }
@@ -997,7 +1006,7 @@ impl RenderCore {
     }
 
     /// paint.wgsl `clip_holds`: whether clip `c` passes every pixel of `b` whole.
-    fn clip_holds(&self, c: &ClipRecord, b: [f32; 4]) -> bool {
+    pub(crate) fn clip_holds(&self, c: &ClipRecord, b: [f32; 4]) -> bool {
         clip_holds(c, &self.cpu_xforms, &self.cpu_stops, b)
     }
 }

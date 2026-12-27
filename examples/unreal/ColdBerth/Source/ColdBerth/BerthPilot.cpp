@@ -14,6 +14,8 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #include "BerthKiosk.h"
 #include "BerthLook.h"
@@ -64,6 +66,7 @@ ABerthPilot::ABerthPilot()
 	};
 	Spine = Worn(TEXT("Spine"), TEXT("Pages/spine.html"), FIntPoint(120, 560), 7, 0);
 	Coil = Worn(TEXT("Coil"), TEXT("Pages/coil.html"), FIntPoint(200, 200), 12, 0);
+	Coil->Brightness = 2.5f;
 
 	Ammo = CreateDefaultSubobject<URuinPanelComponent>(TEXT("Ammo"));
 	Ammo->SetupAttachment(Rifle);
@@ -467,6 +470,14 @@ void ABerthPilot::CalcCamera(float DeltaTime, FMinimalViewInfo& View)
 		View.Location = FMath::Lerp(View.Location, Eye.GetLocation(), By);
 		View.Rotation = FQuat::Slerp(View.Rotation.Quaternion(), Eye.GetRotation(), By).Rotator();
 		View.FOV = FMath::Lerp(View.FOV, 62.f, By);
+		// Leans from side to side, to see how the page's parts stand off each other.
+		static const bool bSway = FParse::Param(FCommandLine::Get(), TEXT("BerthSway"));
+		if (bSway)
+		{
+			const double Time = GetWorld()->GetTimeSeconds();
+			View.Location += Eye.GetRotation().RotateVector(FVector(0, 110 * FMath::Sin(Time * 1.1) - 25, 14 * FMath::Sin(Time * 0.7))) * By;
+			View.Rotation = FMath::Lerp(View.Rotation, (Last->Panel->GetComponentLocation() - View.Location).Rotation(), By);
+		}
 	}
 	View.Rotation.Pitch += Kick * 0.5f;
 }

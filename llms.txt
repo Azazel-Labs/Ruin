@@ -1,6 +1,6 @@
 # Ruin
 
-> Ruin is a Rust crate, `ruin`, that draws UI for games and apps from HTML and CSS, from immediate-mode Rust (like Dear ImGui) or from retained widgets. It runs in a window of its own or inside an engine (Bevy, Godot, Unity, Unreal, macroquad, or any other through a C API), on the GPU or the CPU. It is not a browser: it supports a subset of HTML and CSS, runs no JavaScript, and reports everything it can't use.
+> Ruin is a Rust crate, `ruin`, that draws UI for games and apps from HTML and CSS, from immediate-mode Rust (like Dear ImGui) or from retained widgets. It runs in a window of its own or inside an engine (Bevy, Godot, Unity, Unreal, Lumina, macroquad, or any other through a C API), on the GPU or the CPU. It is not a browser: it supports a subset of HTML and CSS, runs no JavaScript, and reports everything it can't use.
 
 This file is for coding agents building something with Ruin. To work on Ruin itself, read AGENTS.md in its repository instead.
 
@@ -62,6 +62,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Godot 4](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/godot/README.md): a `RuinView` node, and `RuinPage` for C#
 - [Unity 6](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unity/README.md): a component that shows a page over the game
 - [Unreal Engine 5](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unreal/README.md): a `URuinView`
+- [Lumina](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/lumina/README.md): a backend in C++ and Slang, for a page over the window or in the world
 - [Audio plugins](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/audio-plugin/README.md): a page as a VST3 or CLAP plugin's editor, with nice-plug
 - [macroquad](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/macroquad/README.md): a `RuinPage` to update and draw in your loop
 - [C and C++](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#embedding-from-c): one library and one header, [`ruin.h`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.h), with [a whole backend in C](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/main.c)
@@ -69,6 +70,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Lua](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/lua.md): for LuaJIT and LÖVE, a page that shows a plain Lua table, and the whole C API
 - [Python](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/python.md): a window or an image of a page that shows ordinary Python values
 - [Any other language](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/other-languages.md): the C API as JSON, [`ruin.abi.json`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.abi.json), to generate a wrapper from
+- [Pages in a 3D world](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/world.md): panels in a game's world, drawn straight into its frame, with widgets that stand off them, and curves
 - [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer, and [its 3D views](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/backend3d/README.md) on your own GPU
 - [Controls the engine draws](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#controls-your-app-draws): a lever or gauge that is a mesh in the game's world and a control of the page
 - [Small devices](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/small/README.md): pages compiled ahead for chips with too little memory for all of Ruin

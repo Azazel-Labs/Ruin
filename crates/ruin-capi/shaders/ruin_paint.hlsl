@@ -382,26 +382,50 @@ PixelFrame frame(Xform f_1, float2 c)
     return pixelframe_1;
 }
 
+Xform tangent(uint x_2, float2 c_1)
+{
+    const Xform _e2 = xform(x_2);
+    if (_e2.t.w != PROJECTIVE) {
+        const Xform xform_4 = _e2;
+        return xform_4;
+    }
+    const PixelFrame _e7 = frame(_e2, c_1);
+    float det = ((_e7.j.x * _e7.j.w) - (_e7.j.y * _e7.j.z));
+    if (_e7.w <= 0.0) {
+        const Xform xform_5 = ConstructXform((0.0).xxxx, float4(0.0, 0.0, 0.0, 1.0), (0.0).xxxx, (0.0).xxxx);
+        return xform_5;
+    }
+    if (det == 0.0) {
+        const Xform xform_6 = ConstructXform((0.0).xxxx, float4(0.0, 0.0, 0.0, 1.0), (0.0).xxxx, (0.0).xxxx);
+        return xform_6;
+    }
+    float4 m_7 = (float4(_e7.j.w, -(_e7.j.y), -(_e7.j.z), _e7.j.x) / (det).xxxx);
+    float2 t_18 = (c_1 - float2(((m_7.x * _e7.l.x) + (m_7.z * _e7.l.y)), ((m_7.y * _e7.l.x) + (m_7.w * _e7.l.y))));
+    float2 it = (_e7.l - float2(((_e7.j.x * c_1.x) + (_e7.j.z * c_1.y)), ((_e7.j.y * c_1.x) + (_e7.j.w * c_1.y))));
+    const Xform xform_7 = ConstructXform(m_7, float4(t_18, (1.0 / sqrt(abs(det))), 1.0), _e7.j, float4(it, 0.0, 0.0));
+    return xform_7;
+}
+
 Rows forward(Xform f_2)
 {
     Rows out_1 = (Rows)0;
 
     float a_17 = f_2.m.x;
     float b_29 = f_2.m.y;
-    float c_31 = f_2.m.z;
+    float c_32 = f_2.m.z;
     float d_5 = f_2.m.w;
     float e_10 = f_2.t.x;
     float ff = f_2.t.y;
     float g_3 = f_2.im.x;
     float h_4 = f_2.im.y;
     float i_31 = f_2.im.z;
-    float3 r0_ = float3(((d_5 * i_31) - (ff * h_4)), ((e_10 * h_4) - (c_31 * i_31)), ((c_31 * ff) - (e_10 * d_5)));
+    float3 r0_ = float3(((d_5 * i_31) - (ff * h_4)), ((e_10 * h_4) - (c_32 * i_31)), ((c_32 * ff) - (e_10 * d_5)));
     float3 r1_ = float3(((ff * g_3) - (b_29 * i_31)), ((a_17 * i_31) - (e_10 * g_3)), ((e_10 * b_29) - (a_17 * ff)));
-    float3 r2_ = float3(((b_29 * h_4) - (d_5 * g_3)), ((c_31 * g_3) - (a_17 * h_4)), ((a_17 * d_5) - (c_31 * b_29)));
-    float det = (((a_17 * r0_.x) + (c_31 * r1_.x)) + (e_10 * r2_.x));
-    float3 m_7 = max(max(abs(r0_), abs(r1_)), abs(r2_));
-    float big = max(max(m_7.x, m_7.y), m_7.z);
-    float k_24 = (big * float(sign(det)));
+    float3 r2_ = float3(((b_29 * h_4) - (d_5 * g_3)), ((c_32 * g_3) - (a_17 * h_4)), ((a_17 * d_5) - (c_32 * b_29)));
+    float det_1 = (((a_17 * r0_.x) + (c_32 * r1_.x)) + (e_10 * r2_.x));
+    float3 m_8 = max(max(abs(r0_), abs(r1_)), abs(r2_));
+    float big = max(max(m_8.x, m_8.y), m_8.z);
+    float k_24 = (big * float(sign(det_1)));
     out_1.r0_ = (r0_ / (k_24).xxx);
     out_1.r1_ = (r1_ / (k_24).xxx);
     out_1.r2_ = (r2_ / (k_24).xxx);
@@ -424,12 +448,12 @@ float corner_reach(Xform f_3, Rows m, float2 p_1)
     return 0.0;
 }
 
-float4 pixel_axes(uint x_2)
+float4 pixel_axes(uint x_3)
 {
-    if (x_2 == 0u) {
+    if (x_3 == 0u) {
         return float4(1.0, 0.0, 0.0, 1.0);
     }
-    const Xform _e8 = xform(x_2);
+    const Xform _e8 = xform(x_3);
     if (_e8.t.w == PROJECTIVE) {
         float2 _e14 = pixel_center;
         const PixelFrame _e15 = frame(_e8, _e14);
@@ -438,34 +462,34 @@ float4 pixel_axes(uint x_2)
     return _e8.im;
 }
 
-float pixel_scale(uint x_3)
+float pixel_scale(uint x_4)
 {
-    if (x_3 == 0u) {
+    if (x_4 == 0u) {
         return 1.0;
     }
-    const Xform _e4 = xform(x_3);
+    const Xform _e4 = xform(x_4);
     if (_e4.t.w != PROJECTIVE) {
         return _e4.t.z;
     }
-    const float4 _e11 = pixel_axes(x_3);
-    float det_1 = abs(((_e11.x * _e11.w) - (_e11.y * _e11.z)));
-    return ((det_1 > 0.0) ? (1.0 / sqrt(det_1)) : 0.0);
+    const float4 _e11 = pixel_axes(x_4);
+    float det_2 = abs(((_e11.x * _e11.w) - (_e11.y * _e11.z)));
+    return ((det_2 > 0.0) ? (1.0 / sqrt(det_2)) : 0.0);
 }
 
-float2 local(uint x_4, float2 c_1)
+float2 local(uint x_5, float2 c_2)
 {
-    if (x_4 == 0u) {
-        return c_1;
+    if (x_5 == 0u) {
+        return c_2;
     }
-    const Xform _e4 = xform(x_4);
+    const Xform _e4 = xform(x_5);
     if (_e4.t.w == 0.0) {
-        return (c_1 - _e4.t.xy);
+        return (c_2 - _e4.t.xy);
     }
     if (_e4.t.w == PROJECTIVE) {
-        const PixelFrame _e16 = frame(_e4, c_1);
+        const PixelFrame _e16 = frame(_e4, c_2);
         return ((_e16.w > 0.0) ? _e16.l : BEHIND);
     }
-    return float2((((_e4.im.x * c_1.x) + (_e4.im.z * c_1.y)) + _e4.it.x), (((_e4.im.y * c_1.x) + (_e4.im.w * c_1.y)) + _e4.it.y));
+    return float2((((_e4.im.x * c_2.x) + (_e4.im.z * c_2.y)) + _e4.it.x), (((_e4.im.y * c_2.x) + (_e4.im.w * c_2.y)) + _e4.it.y));
 }
 
 Cold ConstructCold(float4 arg0, float4 arg1, uint4 arg2, uint4 arg3) {
@@ -619,15 +643,15 @@ float ease(Track tr_1, float t0_, bool before_1)
     float hi_1 = 1.0;
     uint k_1 = 0u;
 
-    float t_18 = clamp(t0_, 0.0, 1.0);
+    float t_19 = clamp(t0_, 0.0, 1.0);
     if ((tr_1.head.x & 255u) == 2u) {
-        const float _e12 = linear_ease(tr_1, t_18, before_1);
+        const float _e12 = linear_ease(tr_1, t_19, before_1);
         return _e12;
     }
     if ((tr_1.head.x & 255u) == 1u) {
         float n_11 = float(max(tr_1.head.y, 1u));
         uint position_11 = ((tr_1.head.x >> 8u) & 3u);
-        step_ = floor((t_18 * n_11));
+        step_ = floor((t_19 * n_11));
         if (!((position_11 == 0u))) {
             local_3 = (position_11 == 3u);
         } else {
@@ -647,7 +671,7 @@ float ease(Track tr_1, float t0_, bool before_1)
             }
         }
         if (before_1) {
-            local_4 = (frac((t_18 * n_11)) == 0.0);
+            local_4 = (frac((t_19 * n_11)) == 0.0);
         } else {
             local_4 = false;
         }
@@ -669,19 +693,19 @@ float ease(Track tr_1, float t0_, bool before_1)
     }
     bool _e83 = local_5;
     if (!(_e83)) {
-        local_6 = (t_18 == 0.0);
+        local_6 = (t_19 == 0.0);
     } else {
         local_6 = true;
     }
     bool _e90 = local_6;
     if (!(_e90)) {
-        local_7 = (t_18 == 1.0);
+        local_7 = (t_19 == 1.0);
     } else {
         local_7 = true;
     }
     bool _e97 = local_7;
     if (_e97) {
-        return t_18;
+        return t_19;
     }
     uint2 loop_bound_1 = uint2(4294967295u, 4294967295u);
     bool loop_init = true;
@@ -703,7 +727,7 @@ float ease(Track tr_1, float t0_, bool before_1)
             float _e108 = hi_1;
             float mid_1 = (0.5 * (_e107 + _e108));
             const float _e114 = bezier(p_40.x, p_40.z, mid_1);
-            if (_e114 < t_18) {
+            if (_e114 < t_19) {
                 lo_1 = mid_1;
             } else {
                 hi_1 = mid_1;
@@ -736,8 +760,8 @@ float progress(Track tr_2)
     if (_e22) {
         return 1.0;
     }
-    float t_19 = ((time - start_7) / duration);
-    const float _e27 = ease(tr_2, t_19, false);
+    float t_20 = ((time - start_7) / duration);
+    const float _e27 = ease(tr_2, t_20, false);
     return _e27;
 }
 
@@ -838,8 +862,8 @@ float animation_progress(Track tr_3)
         return _e106;
     }
     float _e107 = elapsed;
-    float it = (_e107 / duration_1);
-    const float _e111 = directed(d_7, floor(it), frac(it));
+    float it_1 = (_e107 / duration_1);
+    const float _e111 = directed(d_7, floor(it_1), frac(it_1));
     return _e111;
 }
 
@@ -988,21 +1012,21 @@ Mix track_mix(uint k_3)
     return mix_2;
 }
 
-float4 premul(uint c_2)
+float4 premul(uint c_3)
 {
-    float4 v_50 = (float4(c_2 & 0xFF, c_2 >> 8 & 0xFF, c_2 >> 16 & 0xFF, c_2 >> 24) / 255.0);
-    return float4((v_50.xyz * v_50.w), v_50.w);
+    float4 v_51 = (float4(c_3 & 0xFF, c_3 >> 8 & 0xFF, c_3 >> 16 & 0xFF, c_3 >> 24) / 255.0);
+    return float4((v_51.xyz * v_51.w), v_51.w);
 }
 
 uint mix_color(uint a_1, uint b_2, float e_1)
 {
     const float4 _e3 = premul(a_1);
     const float4 _e4 = premul(b_2);
-    float4 m_8 = clamp((_e3 + ((_e4 - _e3) * e_1)), (0.0).xxxx, (1.0).xxxx);
-    if (m_8.w <= 0.0) {
+    float4 m_9 = clamp((_e3 + ((_e4 - _e3) * e_1)), (0.0).xxxx, (1.0).xxxx);
+    if (m_9.w <= 0.0) {
         return 0u;
     }
-    float4 _e25 = float4(min((m_8.xyz / (m_8.w).xxx), (1.0).xxx), m_8.w);
+    float4 _e25 = float4(min((m_9.xyz / (m_9.w).xxx), (1.0).xxx), m_9.w);
     return (uint(round(clamp(_e25[0], 0.0, 1.0) * 255.0)) | uint(round(clamp(_e25[1], 0.0, 1.0) * 255.0)) << 8 | uint(round(clamp(_e25[2], 0.0, 1.0) * 255.0)) << 16 | uint(round(clamp(_e25[3], 0.0, 1.0) * 255.0)) << 24);
 }
 
@@ -1052,24 +1076,24 @@ uint4 naga_f2u32(float4 value) {
     return uint4(clamp(value, 0.0, 4294967000.0));
 }
 
-float4 corner_pairs(float4 x_5, float4 y)
+float4 corner_pairs(float4 x_6, float4 y)
 {
-    float4 need = max((x_5 / (32511.0).xxxx), (y / (16383.0).xxxx));
+    float4 need = max((x_6 / (32511.0).xxxx), (y / (16383.0).xxxx));
     float4 s_12 = step((0.015625).xxxx, need);
-    float4 t_20 = step((0.0625).xxxx, need);
+    float4 t_21 = step((0.0625).xxxx, need);
     float4 u_2 = step((0.25).xxxx, need);
-    float4 unit = (RADIUS_UNIT * ((((1.0).xxxx + (3.0 * s_12)) + (12.0 * t_20)) + (48.0 * u_2)));
-    uint4 across_3 = (naga_f2u32(clamp(floor(((x_5 / unit) + (0.5).xxxx)), (1.0).xxxx, (32511.0).xxxx)) + (128u).xxxx);
+    float4 unit = (RADIUS_UNIT * ((((1.0).xxxx + (3.0 * s_12)) + (12.0 * t_21)) + (48.0 * u_2)));
+    uint4 across_3 = (naga_f2u32(clamp(floor(((x_6 / unit) + (0.5).xxxx)), (1.0).xxxx, (32511.0).xxxx)) + (128u).xxxx);
     uint4 down_1 = naga_f2u32(clamp(floor(((y / unit) + (0.5).xxxx)), (1.0).xxxx, (16383.0).xxxx));
-    return asfloat(((((2147483648u).xxxx | (across_3 << (16u).xxxx)) | (naga_f2u32(((s_12 + t_20) + u_2)) << (14u).xxxx)) | down_1));
+    return asfloat(((((2147483648u).xxxx | (across_3 << (16u).xxxx)) | (naga_f2u32(((s_12 + t_21) + u_2)) << (14u).xxxx)) | down_1));
 }
 
-float4 joined_corners(Corners c_3, float half_)
+float4 joined_corners(Corners c_4, float half_)
 {
-    float4 circle = (step(abs((c_3.x - c_3.y)), (0.0).xxxx) * step(c_3.x, ((half_ + RADIUS_SAME)).xxxx));
-    float4 round_ = ((1.0).xxxx - step(min(c_3.x, c_3.y), (0.015625).xxxx));
-    const float4 _e28 = corner_pairs(c_3.x, c_3.y);
-    return ((c_3.x * circle) + ((_e28 * round_) * ((1.0).xxxx - circle)));
+    float4 circle = (step(abs((c_4.x - c_4.y)), (0.0).xxxx) * step(c_4.x, ((half_ + RADIUS_SAME)).xxxx));
+    float4 round_ = ((1.0).xxxx - step(min(c_4.x, c_4.y), (0.015625).xxxx));
+    const float4 _e28 = corner_pairs(c_4.x, c_4.y);
+    return ((c_4.x * circle) + ((_e28 * round_) * ((1.0).xxxx - circle)));
 }
 
 float4 grown_radii(float4 r_4, float4 dx, float4 dy)
@@ -1091,12 +1115,12 @@ float4 grown_radii(float4 r_4, float4 dx, float4 dy)
         return circles;
     }
     const float4 _e26 = radii_x(r_4);
-    float4 x_25 = (_e26 + dx);
+    float4 x_26 = (_e26 + dx);
     const float4 _e28 = radii_y(r_4);
     float4 y_4 = (_e28 + dy);
-    float4 round_1 = (((1.0).xxxx - step(min(x_25, y_4), (0.015625).xxxx)) * abs(float4(sign(r_4))));
+    float4 round_1 = (((1.0).xxxx - step(min(x_26, y_4), (0.015625).xxxx)) * abs(float4(sign(r_4))));
     float4 circle_1 = (step(abs((dx - dy)), (0.0078125).xxxx) * step((0.0).xxxx, r_4));
-    const float4 _e50 = corner_pairs(x_25, y_4);
+    const float4 _e50 = corner_pairs(x_26, y_4);
     return ((circles * circle_1) + ((_e50 * round_1) * ((1.0).xxxx - circle_1)));
 }
 
@@ -1166,14 +1190,14 @@ Corners bound_radii(uint binding_index)
         }
         {
             uint _e14 = n_1;
-            uint c_32 = (_e14 - 1u);
+            uint c_33 = (_e14 - 1u);
             const Track _e17 = track(binding_index);
             k_5 = _e17.head.y;
             mask = (1.0).xxxx;
             uint _e24 = n_1;
             if (_e24 > 0u) {
-                k_5 = ((c_32 == 3u) ? corners_1.w : ((c_32 == 2u) ? corners_1.z : ((c_32 == 1u) ? corners_1.y : corners_1.x)));
-                mask = float4(float((c_32 == 0u)), float((c_32 == 1u)), float((c_32 == 2u)), float((c_32 == 3u)));
+                k_5 = ((c_33 == 3u) ? corners_1.w : ((c_33 == 2u) ? corners_1.z : ((c_33 == 1u) ? corners_1.y : corners_1.x)));
+                mask = float4(float((c_33 == 0u)), float((c_33 == 1u)), float((c_33 == 2u)), float((c_33 == 3u)));
             }
             uint _e53 = n_1;
             if (!((_e53 == 0u))) {
@@ -1376,11 +1400,11 @@ bool level(float4 m_1)
     return _e21;
 }
 
-float4 radial_box(Varyings v_13, uint x_6)
+float4 radial_box(Varyings v_13, uint x_7)
 {
     bool local_24 = (bool)0;
     bool local_25 = (bool)0;
-    float2 c_4 = (float2)0;
+    float2 c_5 = (float2)0;
     float2 e_2 = (float2)0;
     bool local_26 = (bool)0;
 
@@ -1405,13 +1429,13 @@ float4 radial_box(Varyings v_13, uint x_6)
     if (_e30) {
         return (0.0).xxxx;
     }
-    c_4 = v_13.aux0_.xy;
+    c_5 = v_13.aux0_.xy;
     e_2 = (v_13.aux0_.zw * hi_10);
-    if (x_6 != 0u) {
-        const Xform _e42 = xform(x_6);
+    if (x_7 != 0u) {
+        const Xform _e42 = xform(x_7);
         if (_e42.t.w == 0.0) {
-            float2 _e47 = c_4;
-            c_4 = (_e47 + _e42.t.xy);
+            float2 _e47 = c_5;
+            c_5 = (_e47 + _e42.t.xy);
         } else {
             if (_e42.t.w == 1.0) {
                 const bool _e58 = level(_e42.m);
@@ -1421,19 +1445,19 @@ float4 radial_box(Varyings v_13, uint x_6)
             }
             bool _e60 = local_26;
             if (_e60) {
-                float2 _e61 = c_4;
+                float2 _e61 = c_5;
                 const float2 _e62 = to_device(_e42, _e61);
-                float2 _e63 = c_4;
+                float2 _e63 = c_5;
                 float2 _e64 = e_2;
                 const float2 _e66 = to_device(_e42, (_e63 + _e64));
                 e_2 = abs((_e66 - _e62));
-                c_4 = _e62;
+                c_5 = _e62;
             } else {
                 return (0.0).xxxx;
             }
         }
     }
-    float2 _e71 = c_4;
+    float2 _e71 = c_5;
     float2 _e72 = e_2;
     return float4(_e71, (_e72 + (1.0).xx));
 }
@@ -1453,12 +1477,12 @@ bool even(float4 m_2)
     return _e24;
 }
 
-float4 round_box(Varyings v_14, uint x_7)
+float4 round_box(Varyings v_14, uint x_8)
 {
     bool local_28 = (bool)0;
     bool local_29 = (bool)0;
     bool local_30 = (bool)0;
-    float2 c_5 = (float2)0;
+    float2 c_6 = (float2)0;
     float2 e_3 = (float2)0;
     bool local_31 = (bool)0;
     bool local_32 = (bool)0;
@@ -1486,13 +1510,13 @@ float4 round_box(Varyings v_14, uint x_7)
     if (_e48) {
         return (0.0).xxxx;
     }
-    c_5 = (v_14.rect.xy + h_5);
+    c_6 = (v_14.rect.xy + h_5);
     e_3 = h_5;
-    if (x_7 != 0u) {
-        const Xform _e58 = xform(x_7);
+    if (x_8 != 0u) {
+        const Xform _e58 = xform(x_8);
         if (_e58.t.w == 0.0) {
-            float2 _e63 = c_5;
-            c_5 = (_e63 + _e58.t.xy);
+            float2 _e63 = c_6;
+            c_6 = (_e63 + _e58.t.xy);
         } else {
             if (_e58.t.w == 1.0) {
                 const bool _e74 = level(_e58.m);
@@ -1502,13 +1526,13 @@ float4 round_box(Varyings v_14, uint x_7)
             }
             bool _e76 = local_31;
             if (_e76) {
-                float2 _e77 = c_5;
+                float2 _e77 = c_6;
                 const float2 _e78 = to_device(_e58, _e77);
-                float2 _e79 = c_5;
+                float2 _e79 = c_6;
                 float2 _e80 = e_3;
                 const float2 _e82 = to_device(_e58, (_e79 + _e80));
                 e_3 = abs((_e82 - _e78));
-                c_5 = _e78;
+                c_6 = _e78;
             } else {
                 if (_e58.t.w == 1.0) {
                     const bool _e92 = even(_e58.m);
@@ -1518,9 +1542,9 @@ float4 round_box(Varyings v_14, uint x_7)
                 }
                 bool _e94 = local_32;
                 if (_e94) {
-                    float2 _e95 = c_5;
+                    float2 _e95 = c_6;
                     const float2 _e96 = to_device(_e58, _e95);
-                    c_5 = _e96;
+                    c_6 = _e96;
                     e_3 = (h_5 * length(_e58.m.xy));
                 } else {
                     return (0.0).xxxx;
@@ -1528,7 +1552,7 @@ float4 round_box(Varyings v_14, uint x_7)
             }
         }
     }
-    float2 _e103 = c_5;
+    float2 _e103 = c_6;
     float2 _e104 = e_3;
     return float4(_e103, (_e104 + (1.0).xx));
 }
@@ -1548,9 +1572,9 @@ float2 cut_point(float4 b_3, float4 e_4, uint j)
     }
     bool right_2 = local_33;
     bool down_3 = (corner_4 >= 2u);
-    float2 c_33 = float2((right_2 ? b_3.z : b_3.x), (down_3 ? b_3.w : b_3.y));
+    float2 c_34 = float2((right_2 ? b_3.z : b_3.x), (down_3 ? b_3.w : b_3.y));
     float2 s_13 = float2((right_2 ? 1.0 : -1.0), (down_3 ? 1.0 : -1.0));
-    float2 uv = ((c_33 - e_4.xy) / e_4.zw);
+    float2 uv = ((c_34 - e_4.xy) / e_4.zw);
     if (!((j == 0u))) {
         local_34 = (j == 1u);
     } else {
@@ -1571,10 +1595,10 @@ float2 cut_point(float4 b_3, float4 e_4, uint j)
     bool _e60 = local_36;
     if (_e60) {
         float u_3 = (s_13.x * (SQRT_2_ - (s_13.y * uv.y)));
-        return float2(clamp((e_4.x + (e_4.z * u_3)), b_3.x, b_3.z), c_33.y);
+        return float2(clamp((e_4.x + (e_4.z * u_3)), b_3.x, b_3.z), c_34.y);
     }
     float w_4 = (s_13.y * (SQRT_2_ - (s_13.x * uv.x)));
-    return float2(c_33.x, clamp((e_4.y + (e_4.w * w_4)), b_3.y, b_3.w));
+    return float2(c_34.x, clamp((e_4.y + (e_4.w * w_4)), b_3.y, b_3.w));
 }
 
 float cut_area(float4 b_4, float4 e_5)
@@ -1608,7 +1632,7 @@ float cut_area(float4 b_4, float4 e_5)
             }
             bool _e21 = local_37;
             uint _e25 = k_7;
-            float2 c_34 = float2((_e21 ? b_4.z : b_4.x), ((_e25 >= 2u) ? b_4.w : b_4.y));
+            float2 c_35 = float2((_e21 ? b_4.z : b_4.x), ((_e25 >= 2u) ? b_4.w : b_4.y));
             uint _e32 = k_7;
             uint _e38 = k_7;
             uint _e42 = k_7;
@@ -1618,7 +1642,7 @@ float cut_area(float4 b_4, float4 e_5)
             uint _e59 = k_7;
             const float2 _e63 = cut_point(b_4, e_5, ((_e59 < 2u) ? ((_e55 == 1u) ? 2u : 7u) : ((_e49 == 3u) ? 6u : 3u)));
             float _e64 = out_2;
-            out_2 = (_e64 + ((0.5 * abs((_e46.x - c_34.x))) * abs((_e63.y - c_34.y))));
+            out_2 = (_e64 + ((0.5 * abs((_e46.x - c_35.x))) * abs((_e63.y - c_35.y))));
         }
     }
     float _e80 = out_2;
@@ -1803,9 +1827,9 @@ float4 gradient_reach(Varyings v_15, uint kind_1, float4 b_5)
                     local_50 = true;
                 }
                 bool _e138 = local_50;
-                float2 c_35 = float2((_e124 ? b_5.z : b_5.x), (_e138 ? b_5.w : b_5.y));
+                float2 c_36 = float2((_e124 ? b_5.z : b_5.x), (_e138 ? b_5.w : b_5.y));
                 float ta_1 = (dot((a_21 - s_14), d_10) / len2_);
-                float tc = (dot((c_35 - s_14), d_10) / len2_);
+                float tc = (dot((c_36 - s_14), d_10) / len2_);
                 if (ta_1 >= lo_11) {
                     local_51 = (ta_1 <= hi_11);
                 } else {
@@ -1824,7 +1848,7 @@ float4 gradient_reach(Varyings v_15, uint kind_1, float4 b_5)
                 }
                 bool _e171 = local_52;
                 if (_e171) {
-                    float2 q_7 = (a_21 + ((c_35 - a_21) * ((lo_11 - ta_1) / (tc - ta_1))));
+                    float2 q_7 = (a_21 + ((c_36 - a_21) * ((lo_11 - ta_1) / (tc - ta_1))));
                     float4 _e178 = r_11;
                     float4 _e181 = r_11;
                     r_11 = float4(min(_e178.xy, q_7), max(_e181.zw, q_7));
@@ -1836,7 +1860,7 @@ float4 gradient_reach(Varyings v_15, uint kind_1, float4 b_5)
                 }
                 bool _e196 = local_53;
                 if (_e196) {
-                    float2 q_8 = (a_21 + ((c_35 - a_21) * ((hi_11 - ta_1) / (tc - ta_1))));
+                    float2 q_8 = (a_21 + ((c_36 - a_21) * ((hi_11 - ta_1) / (tc - ta_1))));
                     float4 _e203 = r_11;
                     float4 _e206 = r_11;
                     r_11 = float4(min(_e203.xy, q_8), max(_e206.zw, q_8));
@@ -1865,14 +1889,14 @@ Clip ConstructClip(float4 arg0, float4 arg1, float4 arg2, uint arg3, uint arg4, 
     return ret;
 }
 
-float fade_of(uint c_6)
+float fade_of(uint c_7)
 {
     float a_2 = 1.0;
     uint k_8 = (uint)0;
     bool local_54 = (bool)0;
     float o = (float)0;
 
-    const Clip _e3 = ruin_clip(c_6);
+    const Clip _e3 = ruin_clip(c_7);
     k_8 = _e3.alpha;
     uint2 loop_bound_6 = uint2(4294967295u, 4294967295u);
     while(true) {
@@ -1894,9 +1918,9 @@ float fade_of(uint c_6)
             uint _e16 = k_8;
             const Clip _e17 = ruin_clip(_e16);
             o = _e17.rect.x;
-            uint t_21 = (_e17.flags >> 16u);
-            if (t_21 != 0u) {
-                const Mix _e26 = track_mix(t_21);
+            uint t_22 = (_e17.flags >> 16u);
+            if (t_22 != 0u) {
+                const Mix _e26 = track_mix(t_22);
                 float start_8 = asfloat(_e26.a.x);
                 o = clamp((start_8 + ((asfloat(_e26.b.x) - start_8) * _e26.e)), 0.0, 1.0);
             }
@@ -2179,11 +2203,11 @@ float4 inscribed(Xform f_5, float4 h_2)
     if (_e74) {
         best = b_32;
     }
-    float det_2 = ((p_41.x * q_9.y) - (q_9.x * p_41.y));
-    if (det_2 != 0.0) {
-        float2 x_26 = (float2(((half_3.x * q_9.y) - (q_9.x * half_3.y)), ((p_41.x * half_3.y) - (half_3.x * p_41.y))) / (det_2).xx);
-        if (x_26.x >= 0.0) {
-            local_71 = (x_26.y >= 0.0);
+    float det_3 = ((p_41.x * q_9.y) - (q_9.x * p_41.y));
+    if (det_3 != 0.0) {
+        float2 x_27 = (float2(((half_3.x * q_9.y) - (q_9.x * half_3.y)), ((p_41.x * half_3.y) - (half_3.x * p_41.y))) / (det_3).xx);
+        if (x_27.x >= 0.0) {
+            local_71 = (x_27.y >= 0.0);
         } else {
             local_71 = false;
         }
@@ -2191,13 +2215,13 @@ float4 inscribed(Xform f_5, float4 h_2)
         if (_e110) {
             float _e117 = best.x;
             float _e119 = best.y;
-            local_72 = ((x_26.x * x_26.y) > (_e117 * _e119));
+            local_72 = ((x_27.x * x_27.y) > (_e117 * _e119));
         } else {
             local_72 = false;
         }
         bool _e123 = local_72;
         if (_e123) {
-            best = x_26;
+            best = x_27;
         }
     }
     float2 _e124 = best;
@@ -2386,9 +2410,9 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
                         const float4 _e227 = radii_x(_e171);
                         const float4 _e230 = radii_y(own);
                         const float4 _e231 = radii_y(_e171);
-                        Corners c_36 = ConstructCorners(max(_e226, (_e227 - dx_1)), max(_e230, (_e231 - dy_1)));
+                        Corners c_37 = ConstructCorners(max(_e226, (_e227 - dx_1)), max(_e230, (_e231 - dy_1)));
                         float4 _e237 = out_3.radii;
-                        const float4 _e240 = joined_corners(c_36, 1000000000.0);
+                        const float4 _e240 = joined_corners(c_37, 1000000000.0);
                         out_3.radii = ((_e237 * round_3) + (_e240 * ((1.0).xxxx - round_3)));
                     }
                     uint _e247 = k_11;
@@ -2451,8 +2475,8 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
                     local_80 = true;
                 }
                 bool use_b = local_80;
-                uint flags_6 = (use_b ? _e298.extra_b.y : _e298.extra_a.y);
-                bool inset_1 = ((flags_6 & 2u) != 0u);
+                uint flags_9 = (use_b ? _e298.extra_b.y : _e298.extra_a.y);
+                bool inset_1 = ((flags_9 & 2u) != 0u);
                 if (!(present_a)) {
                     local_82 = present_b;
                 } else {
@@ -2658,9 +2682,9 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
             float4 grown = (_e729 + float4(-(reach_3), -(reach_3), reach_3, reach_3));
             float2 lp = lerp(grown.xy, grown.zw, corner_5);
             float w_5 = (((_e711.r2_.x * lp.x) + (_e711.r2_.y * lp.y)) + _e711.r2_.z);
-            float x_27 = (((_e711.r0_.x * lp.x) + (_e711.r0_.y * lp.y)) + _e711.r0_.z);
+            float x_28 = (((_e711.r0_.x * lp.x) + (_e711.r0_.y * lp.y)) + _e711.r0_.z);
             float y_5 = (((_e711.r1_.x * lp.x) + (_e711.r1_.y * lp.y)) + _e711.r1_.z);
-            out_3.position = float4(((((x_27 - (_e698.origin.x * w_5)) / _e698.size.x) * 2.0) - w_5), -(((((y_5 - (_e698.origin.y * w_5)) / _e698.size.y) * 2.0) - w_5)), 0.0, w_5);
+            out_3.position = float4(((((x_28 - (_e698.origin.x * w_5)) / _e698.size.x) * 2.0) - w_5), -(((((y_5 - (_e698.origin.y * w_5)) / _e698.size.y) * 2.0) - w_5)), 0.0, w_5);
             if (!((_e681 <= 0.0))) {
                 local_89 = (_e706.t.z <= 0.0);
             } else {
@@ -2780,27 +2804,27 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
             float4 _e965 = b_8;
             float4 _e967 = e_6;
             float4 _e969 = e_6;
-            float4 t_22 = float4(max(_e956.xy, floor((_e958.xy - _e960.zw))), min(_e965.zw, ceil((_e967.xy + _e969.zw))));
+            float4 t_23 = float4(max(_e956.xy, floor((_e958.xy - _e960.zw))), min(_e965.zw, ceil((_e967.xy + _e969.zw))));
             float4 _e975 = b_8;
             float4 _e977 = b_8;
             float2 size_8 = max((_e975.zw - _e977.xy), (0.0).xx);
-            float2 kept_1 = max((t_22.zw - t_22.xy), (0.0).xx);
-            if (t_22.z > t_22.x) {
-                local_98 = (t_22.w > t_22.y);
+            float2 kept_1 = max((t_23.zw - t_23.xy), (0.0).xx);
+            if (t_23.z > t_23.x) {
+                local_98 = (t_23.w > t_23.y);
             } else {
                 local_98 = false;
             }
             bool _e998 = local_98;
             if (_e998) {
                 float4 _e1008 = e_6;
-                const float _e1009 = cut_area(t_22, _e1008);
+                const float _e1009 = cut_area(t_23, _e1008);
                 local_99 = ((((size_8.x * size_8.y) - (kept_1.x * kept_1.y)) + _e1009) >= CUT_AREA);
             } else {
                 local_99 = false;
             }
             bool _e1014 = local_99;
             if (_e1014) {
-                b_8 = t_22;
+                b_8 = t_23;
             } else {
                 e_6 = (0.0).xxxx;
             }
@@ -2929,14 +2953,14 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
             bool _e1204 = local_106;
             if (_e1204) {
                 uint j_6 = (vi_1 - 4u);
-                uint c_37 = ((j_6 >> 1u) & 3u);
-                if (!((c_37 == 1u))) {
-                    local_107 = (c_37 == 2u);
+                uint c_38 = ((j_6 >> 1u) & 3u);
+                if (!((c_38 == 1u))) {
+                    local_107 = (c_38 == 2u);
                 } else {
                     local_107 = true;
                 }
                 bool _e1219 = local_107;
-                float2 at_8 = float2(float(_e1219), float((c_37 >= 2u)));
+                float2 at_8 = float2(float(_e1219), float((c_38 >= 2u)));
                 if ((j_6 & 1u) != 0u) {
                     float4 _e1229 = h_3;
                     float4 _e1231 = h_3;
@@ -2973,45 +2997,45 @@ float channel_srgb(float v_17)
     return ((1.055 * pow(max(v_17, 0.0), 0.41666666)) - 0.055);
 }
 
-float4 ink(float4 c_7)
+float4 ink(float4 c_8)
 {
     const bool _e1 = ruin_linear_blend();
     if (!(_e1)) {
-        return c_7;
+        return c_8;
     }
-    float k_26 = max(max(c_7.w, c_7.x), max(c_7.y, c_7.z));
+    float k_26 = max(max(c_8.w, c_8.x), max(c_8.y, c_8.z));
     if (k_26 <= 0.0) {
-        return c_7;
+        return c_8;
     }
-    const float _e14 = channel_linear((c_7.x / k_26));
-    const float _e17 = channel_linear((c_7.y / k_26));
-    const float _e20 = channel_linear((c_7.z / k_26));
-    return float4((float3(_e14, _e17, _e20) * k_26), c_7.w);
+    const float _e14 = channel_linear((c_8.x / k_26));
+    const float _e17 = channel_linear((c_8.y / k_26));
+    const float _e20 = channel_linear((c_8.z / k_26));
+    return float4((float3(_e14, _e17, _e20) * k_26), c_8.w);
 }
 
-float4 encoded(float4 c_8)
+float4 encoded(float4 c_9)
 {
     bool local_108 = (bool)0;
 
     const bool _e1 = ruin_linear_blend();
     if (!(!(_e1))) {
-        local_108 = (c_8.w <= 0.0);
+        local_108 = (c_9.w <= 0.0);
     } else {
         local_108 = true;
     }
     bool _e10 = local_108;
     if (_e10) {
-        return c_8;
+        return c_9;
     }
-    const float _e14 = channel_srgb((c_8.x / c_8.w));
-    const float _e18 = channel_srgb((c_8.y / c_8.w));
-    const float _e22 = channel_srgb((c_8.z / c_8.w));
-    return float4((float3(_e14, _e18, _e22) * c_8.w), c_8.w);
+    const float _e14 = channel_srgb((c_9.x / c_9.w));
+    const float _e18 = channel_srgb((c_9.y / c_9.w));
+    const float _e22 = channel_srgb((c_9.z / c_9.w));
+    return float4((float3(_e14, _e18, _e22) * c_9.w), c_9.w);
 }
 
-float3 ellipse_edge(float2 c_9, float2 r_13, float2 p_3)
+float3 ellipse_edge(float2 c_10, float2 r_13, float2 p_3)
 {
-    float2 u_4 = ((p_3 - c_9) / r_13);
+    float2 u_4 = ((p_3 - c_10) / r_13);
     float2 g_4 = (u_4 / r_13);
     float k1_ = sqrt(((u_4.x * u_4.x) + (u_4.y * u_4.y)));
     float k2_ = sqrt(((g_4.x * g_4.x) + (g_4.y * g_4.y)));
@@ -3030,11 +3054,11 @@ float3 elliptical_edge(float4 rect_1, float4 radii, float2 p_4)
     bool local_111 = (bool)0;
 
     float2 h_6 = (rect_1.zw * 0.5);
-    float2 c_38 = (p_4 - (rect_1.xy + h_6));
-    float2 q_10 = (abs(c_38) - h_6);
-    out_4 = float3(q_10.y, 0.0, ((c_38.y < 0.0) ? -1.0 : 1.0));
+    float2 c_39 = (p_4 - (rect_1.xy + h_6));
+    float2 q_10 = (abs(c_39) - h_6);
+    out_4 = float3(q_10.y, 0.0, ((c_39.y < 0.0) ? -1.0 : 1.0));
     if (q_10.x > q_10.y) {
-        out_4 = float3(q_10.x, ((c_38.x < 0.0) ? -1.0 : 1.0), 0.0);
+        out_4 = float3(q_10.x, ((c_39.x < 0.0) ? -1.0 : 1.0), 0.0);
     }
     const float4 _e33 = radii_x(radii);
     const float4 _e34 = radii_y(radii);
@@ -3067,7 +3091,7 @@ float3 elliptical_edge(float4 rect_1, float4 radii, float2 p_4)
             bool _e55 = local_109;
             uint _e59 = k_12;
             float2 s_16 = float2((_e55 ? 1.0 : -1.0), ((_e59 >= 2u) ? 1.0 : -1.0));
-            float2 u_5 = (((s_16 * c_38) - h_6) + r_19);
+            float2 u_5 = (((s_16 * c_39) - h_6) + r_19);
             if (r_19.x > 0.0) {
                 local_110 = (u_5.x > 0.0);
             } else {
@@ -3138,17 +3162,17 @@ float edge_coverage(float d_1, float2 n_2)
 {
     float near = 1.0;
 
-    float2 m_9 = abs(n_2);
-    float a_27 = max(m_9.x, m_9.y);
-    float b_33 = min(m_9.x, m_9.y);
+    float2 m_10 = abs(n_2);
+    float a_27 = max(m_10.x, m_10.y);
+    float b_33 = min(m_10.x, m_10.y);
     float flat_1 = ((a_27 - b_33) * 0.5);
     float end_2 = ((a_27 + b_33) * 0.5);
-    float t_23 = abs(d_1);
-    if (t_23 <= flat_1) {
-        near = (0.5 + (t_23 / a_27));
+    float t_24 = abs(d_1);
+    if (t_24 <= flat_1) {
+        near = (0.5 + (t_24 / a_27));
     } else {
-        if (t_23 < end_2) {
-            float u_6 = (end_2 - t_23);
+        if (t_24 < end_2) {
+            float u_6 = (end_2 - t_24);
             near = (1.0 - ((u_6 * u_6) / ((2.0 * a_27) * b_33)));
         }
     }
@@ -3180,15 +3204,15 @@ float affine_edge_coverage(float d_2, float2 g)
     return _e17;
 }
 
-float coverage_x(float4 rect_4, float4 radii_3, uint x_8, float2 p_7)
+float coverage_x(float4 rect_4, float4 radii_3, uint x_9, float2 p_7)
 {
     float2 q = (float2)0;
     float2 l = (0.0).xx;
     float4 j_1 = (float4)0;
 
     q = p_7;
-    if (x_8 != 0u) {
-        const Xform _e7 = xform(x_8);
+    if (x_9 != 0u) {
+        const Xform _e7 = xform(x_9);
         if (_e7.t.w != 0.0) {
             j_1 = _e7.im;
             if (_e7.t.w == PROJECTIVE) {
@@ -3199,7 +3223,7 @@ float coverage_x(float4 rect_4, float4 radii_3, uint x_8, float2 p_7)
                 l = _e24.l;
                 j_1 = _e24.j;
             } else {
-                const float2 _e34 = local(x_8, (p_7 + (0.5).xx));
+                const float2 _e34 = local(x_9, (p_7 + (0.5).xx));
                 l = _e34;
             }
             float2 _e35 = l;
@@ -3218,25 +3242,42 @@ float coverage_x(float4 rect_4, float4 radii_3, uint x_8, float2 p_7)
     return _e62;
 }
 
-float joined_coverage(float4 rect_5, float4 radii_4, uint flags_1, uint x_9, float2 p_8, float2 lc)
+float4 joined_sides(uint flags_1)
 {
-    float4 j_7 = float4(min(((flags_1).xxxx & uint4(1u, 2u, 4u, 8u)), (1u).xxxx));
-    float4 inside_1 = float4(step(rect_5.y, lc.y), (1.0 - step((rect_5.x + rect_5.z), lc.x)), (1.0 - step((rect_5.y + rect_5.w), lc.y)), step(rect_5.x, lc.x));
-    float4 keep = lerp((1.0).xxxx, inside_1, j_7);
-    float4 g_5 = (j_7 * JOIN_PAST);
-    float4 grown_1 = float4((rect_5.x - g_5.w), (rect_5.y - g_5.x), ((rect_5.z + g_5.y) + g_5.w), ((rect_5.w + g_5.x) + g_5.z));
-    const float _e67 = coverage_x(grown_1, radii_4, x_9, p_8);
-    return ((((keep.x * keep.y) * keep.z) * keep.w) * _e67);
+    return float4(min(((flags_1).xxxx & uint4(1u, 2u, 4u, 8u)), (1u).xxxx));
 }
 
-float fill_coverage(float4 rect_6, float4 radii_5, uint flags_2, uint x_10, float2 p_9, float2 lc_1)
+float joined_side(float4 rect_5, uint flags_2, float2 lc)
 {
-    uint joins = (naga_div(flags_2, FILL_JOIN_TOP) & 15u);
+    float4 inside_1 = float4(step(rect_5.y, lc.y), (1.0 - step((rect_5.x + rect_5.z), lc.x)), (1.0 - step((rect_5.y + rect_5.w), lc.y)), step(rect_5.x, lc.x));
+    const float4 _e24 = joined_sides(flags_2);
+    float4 keep = lerp((1.0).xxxx, inside_1, _e24);
+    return (((keep.x * keep.y) * keep.z) * keep.w);
+}
+
+float4 joined_rect(float4 rect_6, uint flags_3)
+{
+    const float4 _e2 = joined_sides(flags_3);
+    float4 g_5 = (_e2 * JOIN_PAST);
+    return float4((rect_6.x - g_5.w), (rect_6.y - g_5.x), ((rect_6.z + g_5.y) + g_5.w), ((rect_6.w + g_5.x) + g_5.z));
+}
+
+float joined_coverage(float4 rect_7, float4 radii_4, uint flags_4, uint x_10, float2 p_8, float2 lc_1)
+{
+    const float _e6 = joined_side(rect_7, flags_4, lc_1);
+    const float4 _e7 = joined_rect(rect_7, flags_4);
+    const float _e8 = coverage_x(_e7, radii_4, x_10, p_8);
+    return (_e6 * _e8);
+}
+
+float fill_coverage(float4 rect_8, float4 radii_5, uint flags_5, uint x_11, float2 p_9, float2 lc_2)
+{
+    uint joins = (naga_div(flags_5, FILL_JOIN_TOP) & 15u);
     if (joins == 0u) {
-        const float _e12 = coverage_x(rect_6, radii_5, x_10, p_9);
+        const float _e12 = coverage_x(rect_8, radii_5, x_11, p_9);
         return _e12;
     }
-    const float _e13 = joined_coverage(rect_6, radii_5, joins, x_10, p_9, lc_1);
+    const float _e13 = joined_coverage(rect_8, radii_5, joins, x_11, p_9, lc_2);
     return _e13;
 }
 
@@ -3544,13 +3585,13 @@ Sd convex_distance(float2 p_11, float2 q0_, float2 q1_, float2 q2_, float2 q3_)
             float _e41 = a_6.y;
             float _e43 = b_12.y;
             float _e45 = a_6.y;
-            float2 c_39 = float2((_e32 + ((_e34 - _e36) * _e30)), (_e41 + ((_e43 - _e45) * _e30)));
-            float2 v_51 = (p_11 - c_39);
-            const float _e51 = path_dot(v_51, v_51);
+            float2 c_40 = float2((_e32 + ((_e34 - _e36) * _e30)), (_e41 + ((_e43 - _e45) * _e30)));
+            float2 v_52 = (p_11 - c_40);
+            const float _e51 = path_dot(v_52, v_52);
             float _e52 = best_1;
             if (_e51 < _e52) {
                 best_1 = _e51;
-                near_1 = c_39;
+                near_1 = c_40;
             }
             float2 _e54 = b_12;
             float2 _e55 = a_6;
@@ -3577,8 +3618,8 @@ Sd convex_distance(float2 p_11, float2 q0_, float2 q1_, float2 q2_, float2 q3_)
     float _e77 = best_1;
     float d_14 = sqrt(_e77);
     float2 _e79 = near_1;
-    float2 v_52 = (p_11 - _e79);
-    float2 n_13 = ((d_14 > 0.0) ? (v_52 / (d_14).xx) : float2(1.0, 0.0));
+    float2 v_53 = (p_11 - _e79);
+    float2 n_13 = ((d_14 > 0.0) ? (v_53 / (d_14).xx) : float2(1.0, 0.0));
     bool _e89 = pos;
     if (!(_e89)) {
         bool _e93 = neg;
@@ -3679,55 +3720,55 @@ Hit stroke_point(uint base_3, float2 p_12, uint e_7, float hw, float limit_1, ui
     return hit_9;
 }
 
-float2 quad_point(float2 a_7, float2 c_10, float2 b_13, float t_1)
+float2 quad_point(float2 a_7, float2 c_11, float2 b_13, float t_1)
 {
     float u_7 = (1.0 - t_1);
     float k0_ = (u_7 * u_7);
     float k1_1 = ((2.0 * u_7) * t_1);
     float k2_1 = (t_1 * t_1);
-    return float2((((a_7.x * k0_) + (c_10.x * k1_1)) + (b_13.x * k2_1)), (((a_7.y * k0_) + (c_10.y * k1_1)) + (b_13.y * k2_1)));
+    return float2((((a_7.x * k0_) + (c_11.x * k1_1)) + (b_13.x * k2_1)), (((a_7.y * k0_) + (c_11.y * k1_1)) + (b_13.y * k2_1)));
 }
 
-float2 quad_candidate(float2 p_13, float2 a_8, float2 c_11, float2 b_14, float t0_1, float2 best_2)
+float2 quad_candidate(float2 p_13, float2 a_8, float2 c_12, float2 b_14, float t0_1, float2 best_2)
 {
-    float t_24 = clamp(t0_1, 0.0, 1.0);
-    const float2 _e9 = quad_point(a_8, c_11, b_14, t_24);
+    float t_25 = clamp(t0_1, 0.0, 1.0);
+    const float2 _e9 = quad_point(a_8, c_12, b_14, t_25);
     float2 q_13 = (_e9 - p_13);
     const float _e11 = path_dot(q_13, q_13);
-    return ((_e11 < best_2.x) ? float2(_e11, t_24) : best_2);
+    return ((_e11 < best_2.x) ? float2(_e11, t_25) : best_2);
 }
 
-float cbrt_signed(float x_11)
+float cbrt_signed(float x_12)
 {
     float s_3 = 0.0;
 
-    if (x_11 < 0.0) {
+    if (x_12 < 0.0) {
         s_3 = -1.0;
     } else {
-        if (x_11 > 0.0) {
+        if (x_12 > 0.0) {
             s_3 = 1.0;
         }
     }
     float _e9 = s_3;
-    return (_e9 * pow(abs(x_11), 0.33333334));
+    return (_e9 * pow(abs(x_12), 0.33333334));
 }
 
-float2 quad_deriv(float2 a_9, float2 c_12, float2 b_15, float t_2)
+float2 quad_deriv(float2 a_9, float2 c_13, float2 b_15, float t_2)
 {
     float u_8 = (2.0 * (1.0 - t_2));
-    float v_53 = (2.0 * t_2);
-    return float2((((c_12.x - a_9.x) * u_8) + ((b_15.x - c_12.x) * v_53)), (((c_12.y - a_9.y) * u_8) + ((b_15.y - c_12.y) * v_53)));
+    float v_54 = (2.0 * t_2);
+    return float2((((c_13.x - a_9.x) * u_8) + ((b_15.x - c_13.x) * v_54)), (((c_13.y - a_9.y) * u_8) + ((b_15.y - c_13.y) * v_54)));
 }
 
-float quad_closest(float2 p_14, float2 a_10, float2 c_13, float2 b_16)
+float quad_closest(float2 p_14, float2 a_10, float2 c_14, float2 b_16)
 {
     float2 best_3 = float2(3.4028235e38, 0.0);
     float tl = 0.0;
     float v_19 = 0.0;
     int i_13 = int(0);
 
-    float2 e_14 = (c_13 - a_10);
-    float2 f_13 = float2(((a_10.x - (2.0 * c_13.x)) + b_16.x), ((a_10.y - (2.0 * c_13.y)) + b_16.y));
+    float2 e_14 = (c_14 - a_10);
+    float2 f_13 = float2(((a_10.x - (2.0 * c_14.x)) + b_16.x), ((a_10.y - (2.0 * c_14.y)) + b_16.y));
     float2 d_15 = (a_10 - p_14);
     const float _e21 = path_dot(e_14, e_14);
     const float _e22 = path_dot(f_13, f_13);
@@ -3735,10 +3776,10 @@ float quad_closest(float2 p_14, float2 a_10, float2 c_13, float2 b_16)
     const float _e24 = path_dot(ch, ch);
     float size2_ = max(_e21, _e24);
     float2 _e31 = best_3;
-    const float2 _e32 = quad_candidate(p_14, a_10, c_13, b_16, 0.0, _e31);
+    const float2 _e32 = quad_candidate(p_14, a_10, c_14, b_16, 0.0, _e31);
     best_3 = _e32;
     float2 _e34 = best_3;
-    const float2 _e35 = quad_candidate(p_14, a_10, c_13, b_16, 1.0, _e34);
+    const float2 _e35 = quad_candidate(p_14, a_10, c_14, b_16, 1.0, _e34);
     best_3 = _e35;
     if (_e22 <= (0.0001 * size2_)) {
         const float _e39 = path_dot(ch, ch);
@@ -3748,7 +3789,7 @@ float quad_closest(float2 p_14, float2 a_10, float2 c_13, float2 b_16)
         }
         float _e50 = tl;
         float2 _e51 = best_3;
-        const float2 _e52 = quad_candidate(p_14, a_10, c_13, b_16, _e50, _e51);
+        const float2 _e52 = quad_candidate(p_14, a_10, c_14, b_16, _e50, _e51);
         best_3 = _e52;
     } else {
         float kk = (1.0 / _e22);
@@ -3770,21 +3811,21 @@ float quad_closest(float2 p_14, float2 a_10, float2 c_13, float2 b_16)
             }
             float _e99 = v_19;
             float2 _e102 = best_3;
-            const float2 _e103 = quad_candidate(p_14, a_10, c_13, b_16, ((_e92 + _e99) - kx_1), _e102);
+            const float2 _e103 = quad_candidate(p_14, a_10, c_14, b_16, ((_e92 + _e99) - kx_1), _e102);
             best_3 = _e103;
         } else {
             float z = sqrt(-(pp));
             float ang = (acos(clamp((qq / ((pp * z) * 2.0)), -1.0, 1.0)) / 3.0);
-            float m_10 = cos(ang);
+            float m_11 = cos(ang);
             float k_28 = (sin(ang) * 1.7320508);
             float2 _e123 = best_3;
-            const float2 _e124 = quad_candidate(p_14, a_10, c_13, b_16, (((m_10 + m_10) * z) - kx_1), _e123);
+            const float2 _e124 = quad_candidate(p_14, a_10, c_14, b_16, (((m_11 + m_11) * z) - kx_1), _e123);
             best_3 = _e124;
             float2 _e129 = best_3;
-            const float2 _e130 = quad_candidate(p_14, a_10, c_13, b_16, (((-(k_28) - m_10) * z) - kx_1), _e129);
+            const float2 _e130 = quad_candidate(p_14, a_10, c_14, b_16, (((-(k_28) - m_11) * z) - kx_1), _e129);
             best_3 = _e130;
             float2 _e134 = best_3;
-            const float2 _e135 = quad_candidate(p_14, a_10, c_13, b_16, (((k_28 - m_10) * z) - kx_1), _e134);
+            const float2 _e135 = quad_candidate(p_14, a_10, c_14, b_16, (((k_28 - m_11) * z) - kx_1), _e134);
             best_3 = _e135;
         }
     }
@@ -3805,10 +3846,10 @@ float quad_closest(float2 p_14, float2 a_10, float2 c_13, float2 b_16)
         }
         {
             float _e142 = best_3.y;
-            const float2 _e143 = quad_point(a_10, c_13, b_16, _e142);
+            const float2 _e143 = quad_point(a_10, c_14, b_16, _e142);
             float2 q_14 = (_e143 - p_14);
             float _e146 = best_3.y;
-            const float2 _e147 = quad_deriv(a_10, c_13, b_16, _e146);
+            const float2 _e147 = quad_deriv(a_10, c_14, b_16, _e146);
             const float _e148 = path_dot(q_14, _e147);
             const float _e149 = path_dot(_e147, _e147);
             const float _e150 = path_dot(q_14, f_13);
@@ -3816,7 +3857,7 @@ float quad_closest(float2 p_14, float2 a_10, float2 c_13, float2 b_16)
             if (gp > 0.0) {
                 float _e157 = best_3.y;
                 float tn = clamp((_e157 - (_e148 / gp)), 0.0, 1.0);
-                const float2 _e163 = quad_point(a_10, c_13, b_16, tn);
+                const float2 _e163 = quad_point(a_10, c_14, b_16, tn);
                 float2 qn = (_e163 - p_14);
                 const float _e165 = path_dot(qn, qn);
                 float _e167 = best_3.x;
@@ -3870,14 +3911,14 @@ Sd join_cut(float2 p_15, float2 v_20, float2 d0_1, float2 d1_1, float hw_1, uint
 Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3, uint cap_1, uint join_1, float reach_1)
 {
     Hit hit_1 = (Hit)0;
-    float2 c_14 = (float2)0;
+    float2 c_15 = (float2)0;
     float2 b_17 = (float2)0;
     uint end = (uint)0;
     float2 ta = (float2)0;
     float2 tb = (float2)0;
     float t_3 = 0.0;
     float2 on = (0.0).xx;
-    float2 tangent = (0.0).xx;
+    float2 tangent_1 = (0.0).xx;
     float2 cn = (float2)0;
     bool start_cap = (bool)0;
     bool end_cap = (bool)0;
@@ -3907,27 +3948,27 @@ Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3
     uint at_10 = (base_4 + naga_div(e_8, ENTRY));
     bool quad_2 = ((e_8 & ENTRY_QUAD) != 0u);
     const float2 _e18 = stop_pair(at_10);
-    c_14 = _e18;
+    c_15 = _e18;
     const float2 _e22 = stop_pair((at_10 + 1u));
     b_17 = _e22;
     end = (at_10 + 1u);
     if (quad_2) {
         float2 _e27 = b_17;
-        c_14 = _e27;
+        c_15 = _e27;
         const float2 _e30 = stop_pair((at_10 + 2u));
         b_17 = _e30;
         end = (at_10 + 2u);
     }
     float2 _e33 = b_17;
-    float2 _e35 = c_14;
+    float2 _e35 = c_15;
     float2 lo_13 = min(min(_e18, _e33), _e35);
     float2 _e37 = b_17;
-    float2 _e39 = c_14;
+    float2 _e39 = c_15;
     float2 hi_13 = max(max(_e18, _e37), _e39);
     float2 q_15 = max(max((lo_13 - p_16), (p_16 - hi_13)), (0.0).xx);
-    float grown_2 = (reach_1 + (hw_2 * ((cap_1 == PATH_CAP_SQUARE) ? SQRT_2_ : 1.0)));
+    float grown_1 = (reach_1 + (hw_2 * ((cap_1 == PATH_CAP_SQUARE) ? SQRT_2_ : 1.0)));
     const float _e54 = path_dot(q_15, q_15);
-    if (_e54 >= (grown_2 * grown_2)) {
+    if (_e54 >= (grown_1 * grown_1)) {
         Hit _e57 = hit_1;
         const Hit hit_10 = _e57;
         return hit_10;
@@ -3937,27 +3978,27 @@ Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3
     ta = _e63;
     tb = _e63;
     if (quad_2) {
-        float2 _e74 = c_14;
+        float2 _e74 = c_15;
         const float2 _e76 = path_unit((_e74 - _e18), _e63);
         ta = _e76;
         float2 _e77 = b_17;
-        float2 _e78 = c_14;
+        float2 _e78 = c_15;
         const float2 _e80 = path_unit((_e77 - _e78), _e63);
         tb = _e80;
-        float2 _e81 = c_14;
+        float2 _e81 = c_15;
         float2 _e82 = b_17;
         const float _e83 = quad_closest(p_16, _e18, _e81, _e82);
         t_3 = _e83;
-        float2 _e84 = c_14;
+        float2 _e84 = c_15;
         float2 _e85 = b_17;
         float _e86 = t_3;
         const float2 _e87 = quad_point(_e18, _e84, _e85, _e86);
         on = _e87;
-        float2 _e88 = c_14;
+        float2 _e88 = c_15;
         float2 _e89 = b_17;
         float _e90 = t_3;
         const float2 _e91 = quad_deriv(_e18, _e88, _e89, _e90);
-        tangent = _e91;
+        tangent_1 = _e91;
     } else {
         float2 _e92 = b_17;
         const float _e93 = line_closest(p_16, _e18, _e92);
@@ -3967,18 +4008,18 @@ Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3
         float _e98 = t_3;
         float _e103 = t_3;
         on = float2((_e18.x + (d_16.x * _e98)), (_e18.y + (d_16.y * _e103)));
-        tangent = d_16;
+        tangent_1 = d_16;
     }
     float2 _e107 = on;
-    float2 v_54 = (p_16 - _e107);
-    const float _e109 = path_dot(v_54, v_54);
+    float2 v_55 = (p_16 - _e107);
+    const float _e109 = path_dot(v_55, v_55);
     float cd_1 = sqrt(_e109);
-    float2 _e111 = tangent;
+    float2 _e111 = tangent_1;
     const float2 _e112 = path_unit(_e111, _e63);
     const float2 _e113 = path_perp(_e112);
     cn = _e113;
     if (cd_1 > 0.0) {
-        cn = (v_54 / (cd_1).xx);
+        cn = (v_55 / (cd_1).xx);
     }
     start_cap = ((e_8 & ENTRY_START_CAP) != 0u);
     end_cap = ((e_8 & ENTRY_END_CAP) != 0u);
@@ -4136,10 +4177,10 @@ Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3
     if (_e318) {
         float4 _e319 = ends;
         float4 _e321 = next_to_ends;
-        float2 m_11 = (_e319.xy - _e321.xy);
-        const float _e324 = path_dot(m_11, m_11);
+        float2 m_12 = (_e319.xy - _e321.xy);
+        const float _e324 = path_dot(m_12, m_12);
         if (_e324 > 0.0) {
-            const float2 _e327 = path_unit(m_11, _e63);
+            const float2 _e327 = path_unit(m_12, _e63);
             float4 _e328 = ends;
             const float _e331 = path_dot((p_16 - _e328.xy), _e327);
             k_14 = ConstructSd(_e331, _e327);
@@ -4180,10 +4221,10 @@ Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3
     if (_e368) {
         float4 _e369 = ends;
         float4 _e371 = next_to_ends;
-        float2 m_12 = (_e369.zw - _e371.zw);
-        const float _e374 = path_dot(m_12, m_12);
+        float2 m_13 = (_e369.zw - _e371.zw);
+        const float _e374 = path_dot(m_13, m_13);
         if (_e374 > 0.0) {
-            const float2 _e377 = path_unit(m_12, _e63);
+            const float2 _e377 = path_unit(m_13, _e63);
             float4 _e378 = ends;
             const float _e381 = path_dot((p_16 - _e378.zw), _e377);
             k_15 = ConstructSd(_e381, _e377);
@@ -4246,8 +4287,8 @@ Hit stroke_segment(uint base_4, float2 p_16, uint e_8, float hw_2, float limit_3
 
 Nearest device_distance(PathFrame f_6, float len, float2 n_4)
 {
-    float4 j_8 = f_6.j;
-    float2 g_6 = float2(((j_8.x * n_4.x) + (j_8.y * n_4.y)), ((j_8.z * n_4.x) + (j_8.w * n_4.y)));
+    float4 j_7 = f_6.j;
+    float2 g_6 = float2(((j_7.x * n_4.x) + (j_7.y * n_4.y)), ((j_7.z * n_4.x) + (j_7.w * n_4.y)));
     const float _e19 = path_dot(g_6, g_6);
     float gl = sqrt(_e19);
     if (!((gl > 0.0))) {
@@ -4396,12 +4437,12 @@ float stroke_coverage(uint base_5, uint mode, PathFrame f_7, uint start, uint co
     return _e157;
 }
 
-float mono_root(float a_11, float c_15, float b_18, float y_1)
+float mono_root(float a_11, float c_16, float b_18, float y_1)
 {
     float t_4 = 0.0;
 
-    float qa = ((a_11 - (2.0 * c_15)) + b_18);
-    float qb = (2.0 * (c_15 - a_11));
+    float qa = ((a_11 - (2.0 * c_16)) + b_18);
+    float qb = (2.0 * (c_16 - a_11));
     float qc = (a_11 - y_1);
     if (abs(qa) <= (1e-7 * (abs(qb) + abs(qc)))) {
         if (qb != 0.0) {
@@ -4422,7 +4463,7 @@ float mono_root(float a_11, float c_15, float b_18, float y_1)
     return clamp(_e58, 0.0, 1.0);
 }
 
-int2 edge_crossing(float2 p_17, float2 a_12, float2 c_16, float2 b_19, bool quad_1)
+int2 edge_crossing(float2 p_17, float2 a_12, float2 c_17, float2 b_19, bool quad_1)
 {
     int dir = int(0);
     bool local_146 = (bool)0;
@@ -4430,7 +4471,7 @@ int2 edge_crossing(float2 p_17, float2 a_12, float2 c_16, float2 b_19, bool quad
     float lo_3 = (float)0;
     float hi_3 = (float)0;
     bool right = false;
-    float x_12 = 0.0;
+    float x_13 = 0.0;
 
     if (a_12.y <= p_17.y) {
         local_146 = (b_19.y > p_17.y);
@@ -4457,9 +4498,9 @@ int2 edge_crossing(float2 p_17, float2 a_12, float2 c_16, float2 b_19, bool quad
     hi_3 = max(a_12.x, b_19.x);
     if (quad_1) {
         float _e40 = lo_3;
-        lo_3 = min(_e40, c_16.x);
+        lo_3 = min(_e40, c_17.x);
         float _e43 = hi_3;
-        hi_3 = max(_e43, c_16.x);
+        hi_3 = max(_e43, c_17.x);
     }
     float _e49 = hi_3;
     if (p_17.x >= _e49) {
@@ -4470,13 +4511,13 @@ int2 edge_crossing(float2 p_17, float2 a_12, float2 c_16, float2 b_19, bool quad
             right = true;
         } else {
             if (quad_1) {
-                const float _e62 = mono_root(a_12.y, c_16.y, b_19.y, p_17.y);
+                const float _e62 = mono_root(a_12.y, c_17.y, b_19.y, p_17.y);
                 float u_9 = (1.0 - _e62);
-                x_12 = (((a_12.x * (u_9 * u_9)) + (c_16.x * ((2.0 * u_9) * _e62))) + (b_19.x * (_e62 * _e62)));
+                x_13 = (((a_12.x * (u_9 * u_9)) + (c_17.x * ((2.0 * u_9) * _e62))) + (b_19.x * (_e62 * _e62)));
             } else {
-                x_12 = (a_12.x + (((p_17.y - a_12.y) / (b_19.y - a_12.y)) * (b_19.x - a_12.x)));
+                x_13 = (a_12.x + (((p_17.y - a_12.y) / (b_19.y - a_12.y)) * (b_19.x - a_12.x)));
             }
-            float _e91 = x_12;
+            float _e91 = x_13;
             right = (_e91 > p_17.x);
         }
     }
@@ -4539,10 +4580,10 @@ float path_coverage(uint base_6, float2 l_1, float4 j_3)
     Nearest pos_1 = (Nearest)0;
     Nearest neg_1 = (Nearest)0;
     uint k_17 = 0u;
-    float2 c_17 = (float2)0;
+    float2 c_18 = (float2)0;
     float2 b_20 = (float2)0;
     float2 on_1 = (float2)0;
-    float2 tangent_1 = (float2)0;
+    float2 tangent_2 = (float2)0;
     float2 n_5 = (float2)0;
     bool on_left = (bool)0;
     bool inside = (bool)0;
@@ -4636,16 +4677,16 @@ float path_coverage(uint base_6, float2 l_1, float4 j_3)
             uint pt = (base_6 + naga_div(_e199, ENTRY));
             bool quad_3 = ((_e199 & ENTRY_QUAD) != 0u);
             const float2 _e207 = stop_pair(pt);
-            c_17 = _e207;
+            c_18 = _e207;
             const float2 _e211 = stop_pair((pt + 1u));
             b_20 = _e211;
             if (quad_3) {
                 float2 _e213 = b_20;
-                c_17 = _e213;
+                c_18 = _e213;
                 const float2 _e216 = stop_pair((pt + 2u));
                 b_20 = _e216;
             }
-            float2 _e217 = c_17;
+            float2 _e217 = c_18;
             float2 _e218 = b_20;
             const int2 _e219 = edge_crossing(p_43, _e207, _e217, _e218, quad_3);
             int _e220 = w;
@@ -4655,10 +4696,10 @@ float path_coverage(uint base_6, float2 l_1, float4 j_3)
                 continue;
             }
             float2 _e227 = b_20;
-            float2 _e229 = c_17;
+            float2 _e229 = c_18;
             float2 lo_14 = min(min(_e207, _e227), _e229);
             float2 _e231 = b_20;
-            float2 _e233 = c_17;
+            float2 _e233 = c_18;
             float2 hi_14 = max(max(_e207, _e231), _e233);
             float2 q_17 = max(max((lo_14 - p_43), (p_43 - hi_14)), (0.0).xx);
             const float _e241 = path_dot(q_17, q_17);
@@ -4666,48 +4707,48 @@ float path_coverage(uint base_6, float2 l_1, float4 j_3)
                 continue;
             }
             on_1 = (0.0).xx;
-            tangent_1 = (0.0).xx;
+            tangent_2 = (0.0).xx;
             if (quad_3) {
-                float2 _e250 = c_17;
+                float2 _e250 = c_18;
                 float2 _e251 = b_20;
                 const float _e252 = quad_closest(p_43, _e207, _e250, _e251);
-                float2 _e253 = c_17;
+                float2 _e253 = c_18;
                 float2 _e254 = b_20;
                 const float2 _e255 = quad_point(_e207, _e253, _e254, _e252);
                 on_1 = _e255;
-                float2 _e256 = c_17;
+                float2 _e256 = c_18;
                 float2 _e257 = b_20;
                 const float2 _e258 = quad_deriv(_e207, _e256, _e257, _e252);
-                tangent_1 = _e258;
+                tangent_2 = _e258;
             } else {
                 float2 _e259 = b_20;
                 const float _e260 = line_closest(p_43, _e207, _e259);
                 float2 _e261 = b_20;
                 float2 d_18 = (_e261 - _e207);
                 on_1 = float2((_e207.x + (d_18.x * _e260)), (_e207.y + (d_18.y * _e260)));
-                tangent_1 = d_18;
+                tangent_2 = d_18;
             }
             float2 _e272 = on_1;
-            float2 v_55 = (p_43 - _e272);
-            const float _e274 = path_dot(v_55, v_55);
+            float2 v_56 = (p_43 - _e272);
+            const float _e274 = path_dot(v_56, v_56);
             float len_3 = sqrt(_e274);
             n_5 = (0.0).xx;
             if (len_3 > 0.0) {
-                n_5 = (v_55 / (len_3).xx);
+                n_5 = (v_56 / (len_3).xx);
             } else {
-                float2 _e283 = tangent_1;
-                float2 _e284 = tangent_1;
+                float2 _e283 = tangent_2;
+                float2 _e284 = tangent_2;
                 const float _e285 = path_dot(_e283, _e284);
                 float tl_1 = max(sqrt(_e285), 1e-30);
-                float _e290 = tangent_1.y;
-                float _e294 = tangent_1.x;
+                float _e290 = tangent_2.y;
+                float _e294 = tangent_2.x;
                 n_5 = float2((-(_e290) / tl_1), (_e294 / tl_1));
             }
             float2 _e297 = n_5;
             const Nearest _e298 = device_distance(f_14, len_3, _e297);
-            float _e300 = tangent_1.x;
-            float _e304 = tangent_1.y;
-            on_left = (((_e300 * v_55.y) - (_e304 * v_55.x)) > 0.0);
+            float _e300 = tangent_2.x;
+            float _e304 = tangent_2.y;
+            on_left = (((_e300 * v_56.y) - (_e304 * v_56.x)) > 0.0);
             if (_e219.x != int(0)) {
                 on_left = ((_e219.y == int(1)) == (_e219.x > int(0)));
             }
@@ -4776,25 +4817,25 @@ float path_coverage(uint base_6, float2 l_1, float4 j_3)
     return _e392;
 }
 
-float clip_path_coverage(uint base_7, uint x_13, float2 c_18)
+float clip_path_coverage(uint base_7, uint x_14, float2 c_19)
 {
     float4 j_4 = float4(1.0, 0.0, 0.0, 1.0);
 
-    if (x_13 != 0u) {
-        const Xform _e11 = xform(x_13);
+    if (x_14 != 0u) {
+        const Xform _e11 = xform(x_14);
         j_4 = _e11.im;
         if (_e11.t.w == PROJECTIVE) {
-            const PixelFrame _e17 = frame(_e11, c_18);
+            const PixelFrame _e17 = frame(_e11, c_19);
             j_4 = ((_e17.w > 0.0) ? _e17.j : (0.0).xxxx);
         }
     }
-    const float2 _e25 = local(x_13, c_18);
+    const float2 _e25 = local(x_14, c_19);
     float4 _e26 = j_4;
     const float _e27 = path_coverage(base_7, _e25, _e26);
     return _e27;
 }
 
-float cut_coverage(uint at_1, uint n_6, uint edges, uint x_14, float2 p_18)
+float cut_coverage(uint at_1, uint n_6, uint edges, uint x_15, float2 p_18)
 {
     float area = 0.0;
     float2 a_13 = (float2)0;
@@ -4811,123 +4852,123 @@ float cut_coverage(uint at_1, uint n_6, uint edges, uint x_14, float2 p_18)
     if (n_6 < 3u) {
         return 0.0;
     }
-    const Xform _e8 = xform(x_14);
-    const float2 _e9 = stop_pair(at_1);
-    const float2 _e10 = to_device(_e8, _e9);
-    const float2 _e15 = stop_pair((at_1 + 1u));
-    const float2 _e16 = to_device(_e8, _e15);
-    a_13 = _e16;
+    const Xform _e11 = tangent(x_15, (p_18 + (0.5).xx));
+    const float2 _e12 = stop_pair(at_1);
+    const float2 _e13 = to_device(_e11, _e12);
+    const float2 _e18 = stop_pair((at_1 + 1u));
+    const float2 _e19 = to_device(_e11, _e18);
+    a_13 = _e19;
     uint2 loop_bound_15 = uint2(4294967295u, 4294967295u);
     bool loop_init_10 = true;
     while(true) {
         if (all(loop_bound_15 == uint2(0u, 0u))) { break; }
         loop_bound_15 -= uint2(loop_bound_15.y == 0u, 1u);
         if (!loop_init_10) {
-            uint _e46 = i_14;
-            i_14 = (_e46 + 1u);
+            uint _e49 = i_14;
+            i_14 = (_e49 + 1u);
         }
         loop_init_10 = false;
-        uint _e20 = i_14;
-        if (_e20 < n_6) {
+        uint _e23 = i_14;
+        if (_e23 < n_6) {
         } else {
             break;
         }
         {
-            uint _e22 = i_14;
-            const float2 _e24 = stop_pair((at_1 + _e22));
-            const float2 _e25 = to_device(_e8, _e24);
-            float _e26 = area;
-            float _e28 = a_13.x;
-            float _e39 = a_13.y;
-            area = (_e26 + (((_e28 - _e10.x) * (_e25.y - _e10.y)) - ((_e25.x - _e10.x) * (_e39 - _e10.y))));
-            a_13 = _e25;
+            uint _e25 = i_14;
+            const float2 _e27 = stop_pair((at_1 + _e25));
+            const float2 _e28 = to_device(_e11, _e27);
+            float _e29 = area;
+            float _e31 = a_13.x;
+            float _e42 = a_13.y;
+            area = (_e29 + (((_e31 - _e13.x) * (_e28.y - _e13.y)) - ((_e28.x - _e13.x) * (_e42 - _e13.y))));
+            a_13 = _e28;
         }
     }
-    float _e48 = area;
-    if (_e48 == 0.0) {
+    float _e51 = area;
+    if (_e51 == 0.0) {
         return 0.0;
     }
-    float _e52 = area;
-    float turn_1 = ((_e52 > 0.0) ? 1.0 : -1.0);
-    float2 c_40 = (p_18 + (0.5).xx);
-    prev = _e10;
+    float _e55 = area;
+    float turn_1 = ((_e55 > 0.0) ? 1.0 : -1.0);
+    float2 c_41 = (p_18 + (0.5).xx);
+    prev = _e13;
     uint2 loop_bound_16 = uint2(4294967295u, 4294967295u);
     bool loop_init_11 = true;
     while(true) {
         if (all(loop_bound_16 == uint2(0u, 0u))) { break; }
         loop_bound_16 -= uint2(loop_bound_16.y == 0u, 1u);
         if (!loop_init_11) {
-            uint _e169 = i_15;
-            i_15 = (_e169 + 1u);
+            uint _e172 = i_15;
+            i_15 = (_e172 + 1u);
         }
         loop_init_11 = false;
-        uint _e66 = i_15;
-        if (_e66 < n_6) {
+        uint _e69 = i_15;
+        if (_e69 < n_6) {
         } else {
             break;
         }
         {
-            uint _e68 = i_15;
-            const float2 _e73 = stop_pair((at_1 + naga_mod((_e68 + 1u), n_6)));
-            const float2 _e74 = to_device(_e8, _e73);
-            float2 _e75 = prev;
-            float2 e_15 = (_e74 - _e75);
+            uint _e71 = i_15;
+            const float2 _e76 = stop_pair((at_1 + naga_mod((_e71 + 1u), n_6)));
+            const float2 _e77 = to_device(_e11, _e76);
+            float2 _e78 = prev;
+            float2 e_15 = (_e77 - _e78);
             float len_4 = sqrt(((e_15.x * e_15.x) + (e_15.y * e_15.y)));
             if (len_4 > 0.0) {
-                float2 m_13 = float2(((-(e_15.y) * turn_1) / len_4), ((e_15.x * turn_1) / len_4));
-                float _e97 = prev.x;
-                float _e103 = prev.y;
-                float d_19 = (((c_40.x - _e97) * m_13.x) + ((c_40.y - _e103) * m_13.y));
-                uint _e109 = i_15;
-                uint mode_4 = ((edges >> (2u * _e109)) & 3u);
+                float2 m_14 = float2(((-(e_15.y) * turn_1) / len_4), ((e_15.x * turn_1) / len_4));
+                float _e100 = prev.x;
+                float _e106 = prev.y;
+                float d_19 = (((c_41.x - _e100) * m_14.x) + ((c_41.y - _e106) * m_14.y));
+                uint _e112 = i_15;
+                uint mode_4 = ((edges >> (2u * _e112)) & 3u);
                 edge_1 = 0.0;
                 if (mode_4 == 0u) {
                     if (!((d_19 > 0.0))) {
                         if (d_19 == 0.0) {
-                            if (!((m_13.x > 0.0))) {
-                                if (m_13.x == 0.0) {
-                                    local_157 = (m_13.y > 0.0);
+                            if (!((m_14.x > 0.0))) {
+                                if (m_14.x == 0.0) {
+                                    local_157 = (m_14.y > 0.0);
                                 } else {
                                     local_157 = false;
                                 }
-                                bool _e142 = local_157;
-                                local_156 = _e142;
+                                bool _e145 = local_157;
+                                local_156 = _e145;
                             } else {
                                 local_156 = true;
                             }
-                            bool _e144 = local_156;
-                            local_155 = _e144;
+                            bool _e147 = local_156;
+                            local_155 = _e147;
                         } else {
                             local_155 = false;
                         }
-                        bool _e146 = local_155;
-                        local_154 = _e146;
+                        bool _e149 = local_155;
+                        local_154 = _e149;
                     } else {
                         local_154 = true;
                     }
-                    bool _e148 = local_154;
-                    if (_e148) {
+                    bool _e151 = local_154;
+                    if (_e151) {
                         edge_1 = 1.0;
                     }
                 } else {
                     if (mode_4 == 1u) {
-                        if ((d_19 + (0.5 * (abs(m_13.x) + abs(m_13.y)))) > 0.0) {
+                        if ((d_19 + (0.5 * (abs(m_14.x) + abs(m_14.y)))) > 0.0) {
                             edge_1 = 1.0;
                         }
                     } else {
-                        const float _e164 = edge_coverage(-(d_19), m_13);
-                        edge_1 = _e164;
+                        const float _e167 = edge_coverage(-(d_19), m_14);
+                        edge_1 = _e167;
                     }
                 }
-                float _e165 = v_21;
-                float _e166 = edge_1;
-                v_21 = min(_e165, _e166);
+                float _e168 = v_21;
+                float _e169 = edge_1;
+                v_21 = min(_e168, _e169);
             }
-            prev = _e74;
+            prev = _e77;
         }
     }
-    float _e171 = v_21;
-    return _e171;
+    float _e174 = v_21;
+    return _e174;
 }
 
 float mean_clamped(float u0_, float u1_)
@@ -4990,7 +5031,7 @@ float naga_mod(float lhs, float rhs) {
     return lhs - rhs * trunc(lhs / rhs);
 }
 
-float polygon_coverage(uint at_2, uint n_7, bool even_odd, uint x_15, float2 p_20)
+float polygon_coverage(uint at_2, uint n_7, bool even_odd, uint x_16, float2 p_20)
 {
     float2 prev_1 = (float2)0;
     float a_15 = 0.0;
@@ -4999,46 +5040,46 @@ float polygon_coverage(uint at_2, uint n_7, bool even_odd, uint x_15, float2 p_2
     if (n_7 == 0u) {
         return 0.0;
     }
-    const Xform _e8 = xform(x_15);
-    const float2 _e12 = stop_pair(((at_2 + n_7) - 1u));
-    const float2 _e13 = to_device(_e8, _e12);
-    prev_1 = _e13;
+    const Xform _e11 = tangent(x_16, (p_20 + (0.5).xx));
+    const float2 _e15 = stop_pair(((at_2 + n_7) - 1u));
+    const float2 _e16 = to_device(_e11, _e15);
+    prev_1 = _e16;
     uint2 loop_bound_17 = uint2(4294967295u, 4294967295u);
     bool loop_init_12 = true;
     while(true) {
         if (all(loop_bound_17 == uint2(0u, 0u))) { break; }
         loop_bound_17 -= uint2(loop_bound_17.y == 0u, 1u);
         if (!loop_init_12) {
-            uint _e30 = i_16;
-            i_16 = (_e30 + 1u);
+            uint _e33 = i_16;
+            i_16 = (_e33 + 1u);
         }
         loop_init_12 = false;
-        uint _e19 = i_16;
-        if (_e19 < n_7) {
+        uint _e22 = i_16;
+        if (_e22 < n_7) {
         } else {
             break;
         }
         {
-            uint _e21 = i_16;
-            const float2 _e23 = stop_pair((at_2 + _e21));
-            const float2 _e24 = to_device(_e8, _e23);
-            float _e25 = a_15;
-            float2 _e26 = prev_1;
-            const float _e27 = edge_area(_e26, _e24, p_20);
-            a_15 = (_e25 + _e27);
-            prev_1 = _e24;
+            uint _e24 = i_16;
+            const float2 _e26 = stop_pair((at_2 + _e24));
+            const float2 _e27 = to_device(_e11, _e26);
+            float _e28 = a_15;
+            float2 _e29 = prev_1;
+            const float _e30 = edge_area(_e29, _e27, p_20);
+            a_15 = (_e28 + _e30);
+            prev_1 = _e27;
         }
     }
     if (!(even_odd)) {
-        float _e33 = a_15;
-        return min(abs(_e33), 1.0);
+        float _e36 = a_15;
+        return min(abs(_e36), 1.0);
     }
-    float _e37 = a_15;
-    float s_20 = naga_mod(abs(_e37), 2.0);
+    float _e40 = a_15;
+    float s_20 = naga_mod(abs(_e40), 2.0);
     return ((s_20 > 1.0) ? (2.0 - s_20) : s_20);
 }
 
-float shape_coverage(uint kind_3, uint at_3, bool matrix_, uint x_16, float2 p_21)
+float shape_coverage(uint kind_3, uint at_3, bool matrix_, uint x_17, float2 p_21)
 {
     float4 radii_7 = (0.0).xxxx;
     uint m_4 = (uint)0;
@@ -5050,7 +5091,7 @@ float shape_coverage(uint kind_3, uint at_3, bool matrix_, uint x_16, float2 p_2
 
     const float2 _e5 = stop_pair(at_3);
     const float2 _e8 = stop_pair((at_3 + 1u));
-    float4 rect_21 = float4(_e5, _e8);
+    float4 rect_23 = float4(_e5, _e8);
     m_4 = (at_3 + 2u);
     if (kind_3 == PART_ROUNDED) {
         const float2 _e20 = stop_pair((at_3 + 2u));
@@ -5059,81 +5100,83 @@ float shape_coverage(uint kind_3, uint at_3, bool matrix_, uint x_16, float2 p_2
         m_4 = (at_3 + 4u);
         if (!(matrix_)) {
             float4 _e28 = radii_7;
-            const float _e29 = coverage_x(rect_21, _e28, x_16, p_21);
+            const float _e29 = coverage_x(rect_23, _e28, x_17, p_21);
             return _e29;
         }
     }
-    const Xform _e30 = xform(x_16);
-    bool moves = (_e30.t.w == 0.0);
-    const float2 _e38 = local(x_16, (p_21 + (0.5).xx));
-    l_2 = _e38;
+    const Xform _e33 = tangent(x_17, (p_21 + (0.5).xx));
+    bool moves = (_e33.t.w == 0.0);
+    const float2 _e41 = local(x_17, (p_21 + (0.5).xx));
+    l_2 = _e41;
     if (moves) {
-        l_2 = ((p_21 - _e30.t.xy) + (0.5).xx);
+        l_2 = ((p_21 - _e33.t.xy) + (0.5).xx);
     }
     if (matrix_) {
-        uint _e52 = m_4;
-        const float2 _e53 = stop_pair(_e52);
-        uint _e54 = m_4;
-        const float2 _e57 = stop_pair((_e54 + 1u));
-        s_4 = float4(_e53, _e57);
-        uint _e59 = m_4;
-        const float2 _e62 = stop_pair((_e59 + 2u));
-        float _e64 = s_4.x;
-        float _e66 = l_2.x;
-        float _e69 = s_4.z;
-        float _e71 = l_2.y;
-        float _e77 = s_4.y;
-        float _e79 = l_2.x;
-        float _e82 = s_4.w;
-        float _e84 = l_2.y;
-        l_2 = float2((((_e64 * _e66) + (_e69 * _e71)) + _e62.x), (((_e77 * _e79) + (_e82 * _e84)) + _e62.y));
+        uint _e55 = m_4;
+        const float2 _e56 = stop_pair(_e55);
+        uint _e57 = m_4;
+        const float2 _e60 = stop_pair((_e57 + 1u));
+        s_4 = float4(_e56, _e60);
+        uint _e62 = m_4;
+        const float2 _e65 = stop_pair((_e62 + 2u));
+        float _e67 = s_4.x;
+        float _e69 = l_2.x;
+        float _e72 = s_4.z;
+        float _e74 = l_2.y;
+        float _e80 = s_4.y;
+        float _e82 = l_2.x;
+        float _e85 = s_4.w;
+        float _e87 = l_2.y;
+        l_2 = float2((((_e67 * _e69) + (_e72 * _e74)) + _e65.x), (((_e80 * _e82) + (_e85 * _e87)) + _e65.y));
     }
     if (kind_3 == PART_ROUNDED) {
-        float4 _e93 = radii_7;
-        float2 _e94 = l_2;
-        const float3 _e95 = edge(rect_21, _e93, _e94);
-        e_9 = _e95;
+        float4 _e96 = radii_7;
+        float2 _e97 = l_2;
+        const float3 _e98 = edge(rect_23, _e96, _e97);
+        e_9 = _e98;
     } else {
-        float2 _e96 = l_2;
-        const float3 _e97 = ellipse_edge(_e5, _e8, _e96);
-        e_9 = _e97;
+        float2 _e99 = l_2;
+        const float3 _e100 = ellipse_edge(_e5, _e8, _e99);
+        e_9 = _e100;
     }
     if (!(matrix_)) {
         local_158 = moves;
     } else {
         local_158 = false;
     }
-    bool _e102 = local_158;
-    if (_e102) {
-        float _e104 = e_9.x;
-        float3 _e105 = e_9;
-        const float _e107 = edge_coverage(_e104, _e105.yz);
-        return _e107;
+    bool _e105 = local_158;
+    if (_e105) {
+        float _e107 = e_9.x;
+        float3 _e108 = e_9;
+        const float _e110 = edge_coverage(_e107, _e108.yz);
+        return _e110;
     }
-    float _e109 = s_4.x;
-    float _e111 = e_9.y;
-    float _e114 = s_4.y;
-    float _e116 = e_9.z;
-    float _e120 = s_4.z;
-    float _e122 = e_9.y;
-    float _e125 = s_4.w;
-    float _e127 = e_9.z;
-    float2 n_14 = float2(((_e109 * _e111) + (_e114 * _e116)), ((_e120 * _e122) + (_e125 * _e127)));
+    float _e112 = s_4.x;
+    float _e114 = e_9.y;
+    float _e117 = s_4.y;
+    float _e119 = e_9.z;
+    float _e123 = s_4.z;
+    float _e125 = e_9.y;
+    float _e128 = s_4.w;
+    float _e130 = e_9.z;
+    float2 n_14 = float2(((_e112 * _e114) + (_e117 * _e119)), ((_e123 * _e125) + (_e128 * _e130)));
     g_1 = n_14;
     if (!(moves)) {
-        g_1 = float2(((_e30.im.x * n_14.x) + (_e30.im.y * n_14.y)), ((_e30.im.z * n_14.x) + (_e30.im.w * n_14.y)));
+        g_1 = float2(((_e33.im.x * n_14.x) + (_e33.im.y * n_14.y)), ((_e33.im.z * n_14.x) + (_e33.im.w * n_14.y)));
     }
-    float _e153 = e_9.x;
-    float2 _e154 = g_1;
-    const float _e155 = affine_edge_coverage(_e153, _e154);
-    return _e155;
+    float _e156 = e_9.x;
+    float2 _e157 = g_1;
+    const float _e158 = affine_edge_coverage(_e156, _e157);
+    return _e158;
 }
 
 float exact_clip(Clip k_18, float2 p_22, bool paths)
 {
     uint at_4 = (uint)0;
     bool local_159 = (bool)0;
-    float c_19 = 0.0;
+    bool local_160 = (bool)0;
+    bool local_161 = (bool)0;
+    float c_20 = 0.0;
     uint i_17 = 0u;
     float v_22 = (float)0;
     uint next = (uint)0;
@@ -5152,6 +5195,31 @@ float exact_clip(Clip k_18, float2 p_22, bool paths)
             const Stop _e27 = ruin_stop(_e26);
             return _e27.offset;
         }
+        if (k_18.xform != 0u) {
+            const Xform _e33 = xform(k_18.xform);
+            if (_e33.t.w == PROJECTIVE) {
+                const PixelFrame _e41 = frame(_e33, (p_22 + (0.5).xx));
+                float2 half_4 = (0.5 * (abs(_e41.j.xy) + abs(_e41.j.zw)));
+                const float4 _e51 = polygon_box(k_18);
+                if (_e41.w > 0.0) {
+                    local_160 = all(((_e41.l - half_4) >= _e51.xy));
+                } else {
+                    local_160 = false;
+                }
+                bool _e63 = local_160;
+                if (_e63) {
+                    local_161 = all(((_e41.l + half_4) <= _e51.zw));
+                } else {
+                    local_161 = false;
+                }
+                bool _e72 = local_161;
+                if (_e72) {
+                    uint _e73 = at_4;
+                    const Stop _e74 = ruin_stop(_e73);
+                    return _e74.offset;
+                }
+            }
+        }
     }
     uint parts = naga_f2u32(k_18.radii.y);
     uint2 loop_bound_18 = uint2(4294967295u, 4294967295u);
@@ -5160,94 +5228,94 @@ float exact_clip(Clip k_18, float2 p_22, bool paths)
         if (all(loop_bound_18 == uint2(0u, 0u))) { break; }
         loop_bound_18 -= uint2(loop_bound_18.y == 0u, 1u);
         if (!loop_init_13) {
-            uint _e161 = i_17;
-            i_17 = (_e161 + 1u);
+            uint _e208 = i_17;
+            i_17 = (_e208 + 1u);
         }
         loop_init_13 = false;
-        uint _e36 = i_17;
-        if (_e36 < parts) {
+        uint _e83 = i_17;
+        if (_e83 < parts) {
         } else {
             break;
         }
         {
-            uint _e38 = at_4;
-            const Stop _e39 = ruin_stop(_e38);
-            uint word_1 = _e39.color;
+            uint _e85 = at_4;
+            const Stop _e86 = ruin_stop(_e85);
+            uint word_1 = _e86.color;
             uint kind_8 = (word_1 & 3u);
             bool matrix_1 = ((word_1 & PART_MATRIX) != 0u);
             v_22 = 0.0;
-            uint _e49 = at_4;
-            next = (_e49 + 1u);
+            uint _e96 = at_4;
+            next = (_e96 + 1u);
             if ((word_1 & PART_PROGRAM) != 0u) {
                 if (paths) {
-                    uint _e57 = at_4;
-                    const float _e64 = clip_path_coverage((_e57 + 1u), k_18.xform, (p_22 + (0.5).xx));
-                    v_22 = _e64;
+                    uint _e104 = at_4;
+                    const float _e111 = clip_path_coverage((_e104 + 1u), k_18.xform, (p_22 + (0.5).xx));
+                    v_22 = _e111;
                 }
-                uint _e65 = at_4;
-                next = ((_e65 + 1u) + (word_1 >> 16u));
+                uint _e112 = at_4;
+                next = ((_e112 + 1u) + (word_1 >> 16u));
             } else {
                 if (kind_8 == PART_POLYGON) {
                     uint count_8 = (word_1 >> 16u);
                     if ((word_1 & PART_WHOLE) != 0u) {
-                        uint _e79 = at_4;
-                        uint _e82 = at_4;
-                        const Stop _e85 = ruin_stop((_e82 + 1u));
-                        const float _e88 = cut_coverage((_e79 + 2u), count_8, _e85.color, k_18.xform, p_22);
-                        v_22 = _e88;
-                        uint _e89 = at_4;
-                        next = ((_e89 + 2u) + count_8);
+                        uint _e126 = at_4;
+                        uint _e129 = at_4;
+                        const Stop _e132 = ruin_stop((_e129 + 1u));
+                        const float _e135 = cut_coverage((_e126 + 2u), count_8, _e132.color, k_18.xform, p_22);
+                        v_22 = _e135;
+                        uint _e136 = at_4;
+                        next = ((_e136 + 2u) + count_8);
                     } else {
-                        uint _e93 = at_4;
-                        const float _e101 = polygon_coverage((_e93 + 1u), count_8, ((word_1 & PART_EVEN_ODD) != 0u), k_18.xform, p_22);
-                        v_22 = _e101;
-                        uint _e102 = at_4;
-                        next = ((_e102 + 1u) + count_8);
+                        uint _e140 = at_4;
+                        const float _e148 = polygon_coverage((_e140 + 1u), count_8, ((word_1 & PART_EVEN_ODD) != 0u), k_18.xform, p_22);
+                        v_22 = _e148;
+                        uint _e149 = at_4;
+                        next = ((_e149 + 1u) + count_8);
                     }
                 } else {
                     if (kind_8 != 0u) {
-                        uint _e108 = at_4;
-                        const float _e112 = shape_coverage(kind_8, (_e108 + 1u), matrix_1, k_18.xform, p_22);
-                        v_22 = _e112;
-                        uint _e113 = at_4;
-                        next = ((_e113 + ((kind_8 == PART_ROUNDED) ? 5u : 3u)) + (matrix_1 ? 3u : 0u));
+                        uint _e155 = at_4;
+                        const float _e159 = shape_coverage(kind_8, (_e155 + 1u), matrix_1, k_18.xform, p_22);
+                        v_22 = _e159;
+                        uint _e160 = at_4;
+                        next = ((_e160 + ((kind_8 == PART_ROUNDED) ? 5u : 3u)) + (matrix_1 ? 3u : 0u));
                     }
                 }
             }
             if ((word_1 & PART_INVERTED) != 0u) {
-                float _e128 = v_22;
-                v_22 = (1.0 - _e128);
+                float _e175 = v_22;
+                v_22 = (1.0 - _e175);
             }
-            float _e131 = v_22;
-            v_22 = (_e131 * _e39.offset);
+            float _e178 = v_22;
+            v_22 = (_e178 * _e86.offset);
             uint op = ((word_1 >> 5u) & 3u);
             if (op == 0u) {
-                float _e140 = c_19;
-                float _e141 = v_22;
-                c_19 = max(_e140, _e141);
+                float _e187 = c_20;
+                float _e188 = v_22;
+                c_20 = max(_e187, _e188);
             } else {
                 if (op == 1u) {
-                    float _e145 = c_19;
-                    float _e146 = v_22;
-                    c_19 = (_e145 * (1.0 - _e146));
+                    float _e192 = c_20;
+                    float _e193 = v_22;
+                    c_20 = (_e192 * (1.0 - _e193));
                 } else {
                     if (op == 2u) {
-                        float _e152 = c_19;
-                        float _e153 = v_22;
-                        c_19 = min(_e152, _e153);
+                        float _e199 = c_20;
+                        float _e200 = v_22;
+                        c_20 = min(_e199, _e200);
                     } else {
-                        float _e155 = c_19;
-                        float _e156 = v_22;
-                        c_19 = abs((_e155 - _e156));
+                        float _e202 = c_20;
+                        float _e203 = v_22;
+                        c_20 = abs((_e202 - _e203));
                     }
                 }
             }
-            uint _e159 = next;
-            at_4 = _e159;
+            uint _e206 = next;
+            at_4 = _e206;
         }
     }
-    float _e163 = c_19;
-    return _e163;
+    float _e210 = c_20;
+    return _e210;
 }
 
 int2 naga_f2i32(float2 value) {
@@ -5256,14 +5324,14 @@ int2 naga_f2i32(float2 value) {
 
 float mask_texel(float2 base_8, float2 size, float2 i_18)
 {
-    bool local_160 = (bool)0;
+    bool local_162 = (bool)0;
 
     if (!(any((i_18 < (0.0).xx)))) {
-        local_160 = any((i_18 >= size));
+        local_162 = any((i_18 >= size));
     } else {
-        local_160 = true;
+        local_162 = true;
     }
-    bool _e13 = local_160;
+    bool _e13 = local_162;
     if (_e13) {
         return 0.0;
     }
@@ -5291,9 +5359,9 @@ float clip_mask(Clip k_19, float2 p_24)
 
 float clip_coverage(uint clip_2, float2 p_25, bool paths_1)
 {
-    float c_20 = 1.0;
+    float c_21 = 1.0;
     uint i_19 = (uint)0;
-    bool local_161 = (bool)0;
+    bool local_163 = (bool)0;
 
     i_19 = clip_2;
     uint2 loop_bound_19 = uint2(4294967295u, 4294967295u);
@@ -5302,12 +5370,12 @@ float clip_coverage(uint clip_2, float2 p_25, bool paths_1)
         loop_bound_19 -= uint2(loop_bound_19.y == 0u, 1u);
         uint _e6 = i_19;
         if (_e6 != 0u) {
-            float _e11 = c_20;
-            local_161 = (_e11 > 0.0);
+            float _e11 = c_21;
+            local_163 = (_e11 > 0.0);
         } else {
-            local_161 = false;
+            local_163 = false;
         }
-        bool _e15 = local_161;
+        bool _e15 = local_163;
         if (_e15) {
         } else {
             break;
@@ -5318,34 +5386,34 @@ float clip_coverage(uint clip_2, float2 p_25, bool paths_1)
             if ((_e17.flags & FADES) != 0u) {
             } else {
                 if (_e17.radii.w == EXACT_CLIP) {
-                    float _e27 = c_20;
+                    float _e27 = c_21;
                     const float _e28 = exact_clip(_e17, p_25, paths_1);
-                    c_20 = (_e27 * _e28);
+                    c_21 = (_e27 * _e28);
                 } else {
                     if (_e17.radii.w == MASK_CLIP) {
-                        float _e34 = c_20;
+                        float _e34 = c_21;
                         const float _e35 = clip_mask(_e17, p_25);
-                        c_20 = (_e34 * _e35);
+                        c_21 = (_e34 * _e35);
                     } else {
-                        float _e37 = c_20;
+                        float _e37 = c_21;
                         const float _e41 = coverage_x(_e17.rect, _e17.radii, _e17.xform, p_25);
-                        c_20 = (_e37 * _e41);
+                        c_21 = (_e37 * _e41);
                     }
                 }
             }
             i_19 = _e17.parent;
         }
     }
-    float _e44 = c_20;
+    float _e44 = c_21;
     return _e44;
 }
 
-float erf(float x_17)
+float erf(float x_18)
 {
     float t_5 = (float)0;
 
-    float s_22 = float(sign(x_17));
-    float a_29 = abs(x_17);
+    float s_22 = float(sign(x_18));
+    float a_29 = abs(x_18);
     t_5 = (1.0 + ((0.278393 + ((0.230389 + (0.078108 * (a_29 * a_29))) * a_29)) * a_29));
     float _e15 = t_5;
     float _e16 = t_5;
@@ -5355,30 +5423,30 @@ float erf(float x_17)
     return (s_22 - (s_22 / (_e18 * _e19)));
 }
 
-float gaussian(float x_18, float sigma_1)
+float gaussian(float x_19, float sigma_1)
 {
-    return (exp((-((x_18 * x_18)) / ((2.0 * sigma_1) * sigma_1))) / (2.5066283 * sigma_1));
+    return (exp((-((x_19 * x_19)) / ((2.0 * sigma_1) * sigma_1))) / (2.5066283 * sigma_1));
 }
 
-float rounded_box_shadow_x(float x_19, float y_2, float sigma_2, float3 corner, float2 half_1)
+float rounded_box_shadow_x(float x_20, float y_2, float sigma_2, float3 corner, float2 half_1)
 {
     float delta = min(((half_1.y - corner.y) - abs(y_2)), 0.0);
     float curved = ((half_1.x - corner.x) + (sqrt(max(((corner.y * corner.y) - (delta * delta)), 0.0)) * corner.z));
     float k_29 = (0.70710677 / sigma_2);
-    const float _e30 = erf(((x_19 - curved) * k_29));
+    const float _e30 = erf(((x_20 - curved) * k_29));
     float lo_16 = (0.5 + (0.5 * _e30));
-    const float _e37 = erf(((x_19 + curved) * k_29));
+    const float _e37 = erf(((x_20 + curved) * k_29));
     float hi_16 = (0.5 + (0.5 * _e37));
     return (hi_16 - lo_16);
 }
 
-float shadow_value(float4 rect_7, float4 radii_8, float sigma_3, uint x_20, float2 p_26)
+float shadow_value(float4 rect_9, float4 radii_8, float sigma_3, uint x_21, float2 p_26)
 {
     float2 most = (float2)0;
     float2 half_2 = (float2)0;
     float2 q_1 = (float2)0;
     float3 corner_1 = (float3)0;
-    bool local_162 = (bool)0;
+    bool local_164 = (bool)0;
     float y_3 = (float)0;
     float next_1 = 0.0;
     float ratio = 0.0;
@@ -5386,17 +5454,17 @@ float shadow_value(float4 rect_7, float4 radii_8, float sigma_3, uint x_20, floa
     float value = 0.0;
     float straight = 0.0;
     int i_20 = int(0);
-    bool local_163 = (bool)0;
+    bool local_165 = (bool)0;
     float weight = (float)0;
 
     if (sigma_3 < 0.05) {
-        const float _e7 = coverage_x(rect_7, radii_8, x_20, p_26);
+        const float _e7 = coverage_x(rect_9, radii_8, x_21, p_26);
         return _e7;
     }
     const float4 _e8 = radii_x(radii_8);
     const float4 _e9 = radii_y(radii_8);
     most = float2(max(max(_e8.x, _e8.y), max(_e8.z, _e8.w)), max(max(_e9.x, _e9.y), max(_e9.z, _e9.w)));
-    half_2 = (rect_7.zw * 0.5);
+    half_2 = (rect_9.zw * 0.5);
     const bool _e30 = elliptical(radii_8);
     if (_e30) {
         float2 _e31 = most;
@@ -5408,9 +5476,9 @@ float shadow_value(float4 rect_7, float4 radii_8, float sigma_3, uint x_20, floa
         float _e39 = half_2.y;
         most = (min(_e35, min(_e37, _e39))).xx;
     }
-    const float2 _e46 = local(x_20, (p_26 + (0.5).xx));
+    const float2 _e46 = local(x_21, (p_26 + (0.5).xx));
     float2 _e48 = half_2;
-    q_1 = (_e46 - (rect_7.xy + _e48));
+    q_1 = (_e46 - (rect_9.xy + _e48));
     float _e53 = half_2.x;
     float _e55 = half_2.y;
     if (_e53 > _e55) {
@@ -5443,11 +5511,11 @@ float shadow_value(float4 rect_7, float4 radii_8, float sigma_3, uint x_20, floa
     float _e100 = most.y;
     float flat_2 = (_e98 - _e100);
     if (start_10 == (-3.0 * sigma_3)) {
-        local_162 = (end_3 == (3.0 * sigma_3));
+        local_164 = (end_3 == (3.0 * sigma_3));
     } else {
-        local_162 = false;
+        local_164 = false;
     }
-    bool whole_1 = local_162;
+    bool whole_1 = local_164;
     y_3 = (start_10 + (step_1 * 0.5));
     if (!(whole_1)) {
         float k_30 = (0.5 / (sigma_3 * sigma_3));
@@ -5477,11 +5545,11 @@ float shadow_value(float4 rect_7, float4 radii_8, float sigma_3, uint x_20, floa
             int _e153 = i_20;
             if (!((_e153 == int(0)))) {
                 int _e159 = i_20;
-                local_163 = (_e159 == int(3));
+                local_165 = (_e159 == int(3));
             } else {
-                local_163 = true;
+                local_165 = true;
             }
-            bool _e163 = local_163;
+            bool _e163 = local_165;
             weight = (_e163 ? SHADOW_OUTER_WEIGHT : SHADOW_INNER_WEIGHT);
             if (!(whole_1)) {
                 float _e167 = next_1;
@@ -5530,14 +5598,14 @@ float shadow_value(float4 rect_7, float4 radii_8, float sigma_3, uint x_20, floa
 
 float piece_texel(float2 base_9, float2 lo_4, float2 hi_4, float2 i_21)
 {
-    bool local_164 = (bool)0;
+    bool local_166 = (bool)0;
 
     if (!(any((i_21 < lo_4)))) {
-        local_164 = any((i_21 >= hi_4));
+        local_166 = any((i_21 >= hi_4));
     } else {
-        local_164 = true;
+        local_166 = true;
     }
-    bool _e12 = local_164;
+    bool _e12 = local_166;
     if (_e12) {
         return 0.0;
     }
@@ -5545,94 +5613,94 @@ float piece_texel(float2 base_9, float2 lo_4, float2 hi_4, float2 i_21)
     return _e16;
 }
 
-float4 read_texel(float4 texel, uint flags_3)
+float4 read_texel(float4 texel, uint flags_6)
 {
-    float4 c_21 = (float4)0;
+    float4 c_22 = (float4)0;
     float k_20 = 1.0;
 
-    c_21 = texel;
-    if ((flags_3 & IMAGE_GRAY) != 0u) {
-        float _e8 = c_21.x;
-        float _e10 = c_21.x;
-        float _e12 = c_21.x;
-        float _e14 = c_21.w;
-        c_21 = float4(_e8, _e10, _e12, _e14);
+    c_22 = texel;
+    if ((flags_6 & IMAGE_GRAY) != 0u) {
+        float _e8 = c_22.x;
+        float _e10 = c_22.x;
+        float _e12 = c_22.x;
+        float _e14 = c_22.w;
+        c_22 = float4(_e8, _e10, _e12, _e14);
     }
-    if ((flags_3 & IMAGE_OPAQUE) != 0u) {
-        c_21.w = 1.0;
+    if ((flags_6 & IMAGE_OPAQUE) != 0u) {
+        c_22.w = 1.0;
     }
-    float _e24 = c_21.w;
-    c_21.w = clamp(_e24, 0.0, 1.0);
-    if ((flags_3 & IMAGE_LINEAR) != 0u) {
-        if ((flags_3 & IMAGE_STRAIGHT) == 0u) {
-            float _e39 = c_21.w;
+    float _e24 = c_22.w;
+    c_22.w = clamp(_e24, 0.0, 1.0);
+    if ((flags_6 & IMAGE_LINEAR) != 0u) {
+        if ((flags_6 & IMAGE_STRAIGHT) == 0u) {
+            float _e39 = c_22.w;
             k_20 = max(_e39, 1e-6);
         }
-        float4 _e42 = c_21;
+        float4 _e42 = c_22;
         float _e44 = k_20;
         float3 l_6 = clamp((_e42.xyz / (_e44).xxx), (0.0).xxx, (1.0).xxx);
         const float _e53 = channel_srgb(l_6.x);
         const float _e55 = channel_srgb(l_6.y);
         const float _e57 = channel_srgb(l_6.z);
         float _e59 = k_20;
-        float _e62 = c_21.w;
-        c_21 = float4((float3(_e53, _e55, _e57) * _e59), _e62);
+        float _e62 = c_22.w;
+        c_22 = float4((float3(_e53, _e55, _e57) * _e59), _e62);
     }
-    if ((flags_3 & IMAGE_STRAIGHT) != 0u) {
-        float4 _e68 = c_21;
-        float _e71 = c_21.w;
-        float _e74 = c_21.w;
-        c_21 = float4((_e68.xyz * _e71), _e74);
+    if ((flags_6 & IMAGE_STRAIGHT) != 0u) {
+        float4 _e68 = c_22;
+        float _e71 = c_22.w;
+        float _e74 = c_22.w;
+        c_22 = float4((_e68.xyz * _e71), _e74);
     }
-    float4 _e76 = c_21;
+    float4 _e76 = c_22;
     return _e76;
 }
 
-float4 image_texel(int2 base_10, int2 size_1, uint flags_4, int2 i_22, uint source_1)
+float4 image_texel(int2 base_10, int2 size_1, uint flags_7, int2 i_22, uint source_1)
 {
     int2 at_5 = (int2)0;
 
     at_5 = clamp(i_22, (int(0)).xx, asint(asuint(size_1) - asuint((int(1)).xx)));
-    if ((flags_4 & 6u) != 0u) {
+    if ((flags_7 & 6u) != 0u) {
         int2 wrapped = int2(naga_mod(asint(asuint(naga_mod(i_22.x, size_1.x)) + asuint(size_1.x)), size_1.x), naga_mod(asint(asuint(naga_mod(i_22.y, size_1.y)) + asuint(size_1.y)), size_1.y));
         int _e33 = at_5.x;
-        at_5.x = (((flags_4 & IMAGE_REPEAT_X) != 0u) ? wrapped.x : _e33);
+        at_5.x = (((flags_7 & IMAGE_REPEAT_X) != 0u) ? wrapped.x : _e33);
         int _e42 = at_5.y;
-        at_5.y = (((flags_4 & IMAGE_REPEAT_Y) != 0u) ? wrapped.y : _e42);
+        at_5.y = (((flags_7 & IMAGE_REPEAT_Y) != 0u) ? wrapped.y : _e42);
     }
     int2 _e49 = at_5;
     const float4 _e51 = ruin_image(asint(asuint(base_10) + asuint(_e49)), source_1);
-    if ((flags_4 & IMAGE_READ) == 0u) {
+    if ((flags_7 & IMAGE_READ) == 0u) {
         return _e51;
     }
-    const float4 _e56 = read_texel(_e51, flags_4);
+    const float4 _e56 = read_texel(_e51, flags_7);
     return _e56;
 }
 
 float4 layer_texel(float2 i_23, float2 size_2, float2 corner_2, uint source_3)
 {
-    bool local_165 = (bool)0;
-    bool local_166 = (bool)0;
     bool local_167 = (bool)0;
+    bool local_168 = (bool)0;
+    bool local_169 = (bool)0;
 
     if (!((i_23.x < 0.0))) {
-        local_165 = (i_23.y < 0.0);
-    } else {
-        local_165 = true;
-    }
-    bool _e14 = local_165;
-    if (!(_e14)) {
-        local_166 = (i_23.x >= size_2.x);
-    } else {
-        local_166 = true;
-    }
-    bool _e22 = local_166;
-    if (!(_e22)) {
-        local_167 = (i_23.y >= size_2.y);
+        local_167 = (i_23.y < 0.0);
     } else {
         local_167 = true;
     }
-    bool _e30 = local_167;
+    bool _e14 = local_167;
+    if (!(_e14)) {
+        local_168 = (i_23.x >= size_2.x);
+    } else {
+        local_168 = true;
+    }
+    bool _e22 = local_168;
+    if (!(_e22)) {
+        local_169 = (i_23.y >= size_2.y);
+    } else {
+        local_169 = true;
+    }
+    bool _e30 = local_169;
     if (_e30) {
         return (0.0).xxxx;
     }
@@ -5662,10 +5730,10 @@ float4 projected_layer(float2 p_29, float2 corner_3, uint record, uint source_4)
     return lerp(lerp(_e73, _e78, f_16.x), lerp(_e83, _e88, f_16.x), f_16.y);
 }
 
-float4 color_matrix(Cold m_5, float4 c_22)
+float4 color_matrix(Cold m_5, float4 c_23)
 {
-    float a_30 = clamp(dot(asfloat(m_5.tail), c_22), 0.0, 1.0);
-    float3 rgb = float3(dot(m_5.radii, c_22), dot(m_5.aux0_, c_22), dot(asfloat(m_5.aux1_), c_22));
+    float a_30 = clamp(dot(asfloat(m_5.tail), c_23), 0.0, 1.0);
+    float3 rgb = float3(dot(m_5.radii, c_23), dot(m_5.aux0_, c_23), dot(asfloat(m_5.aux1_), c_23));
     return float4(clamp(rgb, (0.0).xxx, (a_30).xxx), a_30);
 }
 
@@ -5717,19 +5785,19 @@ float blend_soft(float b_26, float s_9)
     return (b_26 + (((2.0 * s_9) - 1.0) * (_e29 - b_26)));
 }
 
-float blend_lum(float3 c_23)
+float blend_lum(float3 c_24)
 {
-    return dot(c_23, float3(0.3, 0.59, 0.11));
+    return dot(c_24, float3(0.3, 0.59, 0.11));
 }
 
-float3 blend_set_lum(float3 c_24, float l_3)
+float3 blend_set_lum(float3 c_25, float l_3)
 {
     float3 o_1 = (float3)0;
-    bool local_168 = (bool)0;
-    bool local_169 = (bool)0;
+    bool local_170 = (bool)0;
+    bool local_171 = (bool)0;
 
-    const float _e2 = blend_lum(c_24);
-    o_1 = (c_24 + ((l_3 - _e2)).xxx);
+    const float _e2 = blend_lum(c_25);
+    o_1 = (c_25 + ((l_3 - _e2)).xxx);
     float3 _e7 = o_1;
     const float _e8 = blend_lum(_e7);
     float _e10 = o_1.x;
@@ -5739,44 +5807,44 @@ float3 blend_set_lum(float3 c_24, float l_3)
     float _e18 = o_1.x;
     float _e20 = o_1.y;
     float _e23 = o_1.z;
-    float x_28 = max(max(_e18, _e20), _e23);
+    float x_29 = max(max(_e18, _e20), _e23);
     if (n_15 < 0.0) {
-        local_168 = ((_e8 - n_15) > 0.0);
+        local_170 = ((_e8 - n_15) > 0.0);
     } else {
-        local_168 = false;
+        local_170 = false;
     }
-    bool _e33 = local_168;
+    bool _e33 = local_170;
     if (_e33) {
         float3 _e34 = o_1;
         o_1 = ((_e8).xxx + (((_e34 - (_e8).xxx) * _e8) / ((_e8 - n_15)).xxx));
     }
-    if (x_28 > 1.0) {
-        local_169 = ((x_28 - _e8) > 0.0);
+    if (x_29 > 1.0) {
+        local_171 = ((x_29 - _e8) > 0.0);
     } else {
-        local_169 = false;
+        local_171 = false;
     }
-    bool _e51 = local_169;
+    bool _e51 = local_171;
     if (_e51) {
         float3 _e52 = o_1;
-        o_1 = ((_e8).xxx + (((_e52 - (_e8).xxx) * (1.0 - _e8)) / ((x_28 - _e8)).xxx));
+        o_1 = ((_e8).xxx + (((_e52 - (_e8).xxx) * (1.0 - _e8)) / ((x_29 - _e8)).xxx));
     }
     float3 _e63 = o_1;
     return _e63;
 }
 
-float3 blend_set_sat(float3 c_25, float s_10)
+float3 blend_set_sat(float3 c_26, float s_10)
 {
-    float n_16 = min(min(c_25.x, c_25.y), c_25.z);
-    float x_29 = max(max(c_25.x, c_25.y), c_25.z);
-    if (x_29 <= n_16) {
+    float n_16 = min(min(c_26.x, c_26.y), c_26.z);
+    float x_30 = max(max(c_26.x, c_26.y), c_26.z);
+    if (x_30 <= n_16) {
         return (0.0).xxx;
     }
-    return (((c_25 - (n_16).xxx) * s_10) / ((x_29 - n_16)).xxx);
+    return (((c_26 - (n_16).xxx) * s_10) / ((x_30 - n_16)).xxx);
 }
 
-float blend_sat(float3 c_26)
+float blend_sat(float3 c_27)
 {
-    return (max(max(c_26.x, c_26.y), c_26.z) - min(min(c_26.x, c_26.y), c_26.z));
+    return (max(max(c_27.x, c_27.y), c_27.z) - min(min(c_27.x, c_27.y), c_27.z));
 }
 
 float3 blended(uint mode_1, float3 cb, float3 cs)
@@ -5859,15 +5927,15 @@ float3 blended(uint mode_1, float3 cb, float3 cs)
 
 float4 blend_mixed(uint mode_2, float4 b_27, float4 s_11)
 {
-    bool local_170 = (bool)0;
+    bool local_172 = (bool)0;
     float3 cb_1 = (0.0).xxx;
 
     if (!((mode_2 == 0u))) {
-        local_170 = (s_11.w <= 0.0);
+        local_172 = (s_11.w <= 0.0);
     } else {
-        local_170 = true;
+        local_172 = true;
     }
-    bool _e12 = local_170;
+    bool _e12 = local_172;
     if (_e12) {
         return s_11;
     }
@@ -5881,39 +5949,39 @@ float4 blend_mixed(uint mode_2, float4 b_27, float4 s_11)
     return float4(((((1.0 - ab) * cs_1) + (ab * _e38)) * s_11.w), s_11.w);
 }
 
-float4 tritone(Cold t_6, float4 c_27)
+float4 tritone(Cold t_6, float4 c_28)
 {
     float3 tone = (float3)0;
 
-    if (c_27.w <= 0.0) {
+    if (c_28.w <= 0.0) {
         return (0.0).xxxx;
     }
-    float l_7 = clamp((dot(c_27.xyz, float3(0.2126, 0.7152, 0.0722)) / c_27.w), 0.0, 1.0);
+    float l_7 = clamp((dot(c_28.xyz, float3(0.2126, 0.7152, 0.0722)) / c_28.w), 0.0, 1.0);
     tone = lerp(t_6.radii.xyz, t_6.aux0_.xyz, (2.0 * l_7));
     if (l_7 >= 0.5) {
         tone = lerp(t_6.aux0_.xyz, asfloat(t_6.aux1_).xyz, ((2.0 * l_7) - 1.0));
     }
     float3 _e38 = tone;
-    float3 rgb_1 = lerp((_e38 * c_27.w), c_27.xyz, t_6.radii.w);
-    return float4(clamp(rgb_1, (0.0).xxx, (c_27.w).xxx), c_27.w);
+    float3 rgb_1 = lerp((_e38 * c_28.w), c_28.xyz, t_6.radii.w);
+    return float4(clamp(rgb_1, (0.0).xxx, (c_28.w).xxx), c_28.w);
 }
 
-float4 toned(Varyings v_23, float4 c_28)
+float4 toned(Varyings v_23, float4 c_29)
 {
-    bool local_171 = (bool)0;
+    bool local_173 = (bool)0;
     float4 src = (float4)0;
 
     const bool _e2 = ruin_linear_blend();
     if (_e2) {
-        local_171 = ((v_23.tail.w & 19u) == 0u);
+        local_173 = ((v_23.tail.w & 19u) == 0u);
     } else {
-        local_171 = false;
+        local_173 = false;
     }
-    bool _e12 = local_171;
+    bool _e12 = local_173;
     if (_e12) {
-        return c_28;
+        return c_29;
     }
-    const float4 _e13 = encoded(c_28);
+    const float4 _e13 = encoded(c_29);
     src = _e13;
     if ((v_23.tail.w & LAYER_TINT) != 0u) {
         const float4 _e23 = premul(v_23.head.x);
@@ -5946,69 +6014,62 @@ float pixelated(float u_1, uint k_21)
     float n_17 = float(k_21);
     float q_19 = ((u_1 * n_17) - 0.5);
     float i_34 = floor(q_19);
-    float t_25 = floor(((i_34 + 0.5) / n_17));
-    return (((i_34 + 1.0) == (n_17 * (t_25 + 1.0))) ? (t_25 + (q_19 - i_34)) : t_25);
-}
-
-uint2 NagaDimensions2D(Texture2D<float4> tex)
-{
-    uint4 ret;
-    tex.GetDimensions(0, ret.x, ret.y, ret.z);
-    return ret.xy;
+    float t_26 = floor(((i_34 + 0.5) / n_17));
+    return (((i_34 + 1.0) == (n_17 * (t_26 + 1.0))) ? (t_26 + (q_19 - i_34)) : t_26);
 }
 
 float4 image_color(Varyings v_24, float2 point_)
 {
-    uint flags_5 = (uint)0;
-    float2 c_29 = (float2)0;
+    uint flags_8 = (uint)0;
+    float2 c_30 = (float2)0;
     float2 q_2 = (float2)0;
-    bool local_172 = (bool)0;
+    bool local_174 = (bool)0;
 
     int2 base_12 = int2(uint2((v_24.aux1_.x & 65535u), (v_24.aux1_.x >> 16u)));
     int2 size_12 = int2(uint2((v_24.aux1_.y & 65535u), (v_24.aux1_.y >> 16u)));
-    flags_5 = v_24.aux1_.z;
-    c_29 = point_;
+    flags_8 = v_24.aux1_.z;
+    c_30 = point_;
     float2 tile_size = (float2(size_12) / v_24.aux0_.zw);
     if (v_24.tile_gap.x > 0.0) {
         float period = (tile_size.x + v_24.tile_gap.x);
-        float _e39 = c_29.x;
-        float _e41 = c_29.x;
-        c_29.x = (_e39 - (period * floor((((_e41 - v_24.aux0_.x) + (v_24.tile_gap.x * 0.5)) / period))));
-        uint _e54 = flags_5;
-        flags_5 = (_e54 & 4294967293u);
+        float _e39 = c_30.x;
+        float _e41 = c_30.x;
+        c_30.x = (_e39 - (period * floor((((_e41 - v_24.aux0_.x) + (v_24.tile_gap.x * 0.5)) / period))));
+        uint _e54 = flags_8;
+        flags_8 = (_e54 & 4294967293u);
     }
     if (v_24.tile_gap.y > 0.0) {
         float period_1 = (tile_size.y + v_24.tile_gap.y);
-        float _e66 = c_29.y;
-        float _e68 = c_29.y;
-        c_29.y = (_e66 - (period_1 * floor((((_e68 - v_24.aux0_.y) + (v_24.tile_gap.y * 0.5)) / period_1))));
-        uint _e81 = flags_5;
-        flags_5 = (_e81 & 4294967291u);
+        float _e66 = c_30.y;
+        float _e68 = c_30.y;
+        c_30.y = (_e66 - (period_1 * floor((((_e68 - v_24.aux0_.y) + (v_24.tile_gap.y * 0.5)) / period_1))));
+        uint _e81 = flags_8;
+        flags_8 = (_e81 & 4294967291u);
     }
-    float2 _e84 = c_29;
+    float2 _e84 = c_30;
     float2 u_11 = ((_e84 - v_24.aux0_.xy) * v_24.aux0_.zw);
-    uint _e91 = flags_5;
+    uint _e91 = flags_8;
     if ((_e91 & IMAGE_NEAREST) != 0u) {
-        uint _e96 = flags_5;
+        uint _e96 = flags_8;
         const float4 _e101 = image_texel(base_12, size_12, _e96, naga_f2i32(floor(u_11)), v_24.tail.z);
         return _e101;
     }
     q_2 = (u_11 - (0.5).xx);
-    uint _e106 = flags_5;
+    uint _e106 = flags_8;
     if ((_e106 & IMAGE_PIXELATED) != 0u) {
-        uint _e112 = flags_5;
+        uint _e112 = flags_8;
         const float _e117 = pixelated(u_11.x, ((_e112 >> 16u) & 255u));
-        uint _e119 = flags_5;
+        uint _e119 = flags_8;
         const float _e122 = pixelated(u_11.y, (_e119 >> 24u));
         q_2 = float2(_e117, _e122);
     }
     if (v_24.tail.z != 0u) {
-        uint _e130 = flags_5;
-        local_172 = ((_e130 & 30726u) == 0u);
+        uint _e130 = flags_8;
+        local_174 = ((_e130 & 30726u) == 0u);
     } else {
-        local_172 = false;
+        local_174 = false;
     }
-    bool _e136 = local_172;
+    bool _e136 = local_174;
     if (_e136) {
         float2 _e138 = q_2;
         const float4 _e152 = ruin_picture((float2(base_12) + clamp((_e138 + (0.5).xx), (0.5).xx, (float2(size_12) - (0.5).xx))), v_24.tail.z);
@@ -6019,14 +6080,14 @@ float4 image_color(Varyings v_24, float2 point_)
     float2 _e155 = q_2;
     float2 f_17 = (_e155 - i_35);
     int2 k_31 = naga_f2i32(i_35);
-    uint _e158 = flags_5;
+    uint _e158 = flags_8;
     const float4 _e161 = image_texel(base_12, size_12, _e158, k_31, v_24.tail.z);
-    uint _e162 = flags_5;
+    uint _e162 = flags_8;
     const float4 _e169 = image_texel(base_12, size_12, _e162, asint(asuint(k_31) + asuint(int2(int(1), int(0)))), v_24.tail.z);
     float4 top_1 = lerp(_e161, _e169, f_17.x);
-    uint _e172 = flags_5;
+    uint _e172 = flags_8;
     const float4 _e179 = image_texel(base_12, size_12, _e172, asint(asuint(k_31) + asuint(int2(int(0), int(1)))), v_24.tail.z);
-    uint _e180 = flags_5;
+    uint _e180 = flags_8;
     const float4 _e187 = image_texel(base_12, size_12, _e180, asint(asuint(k_31) + asuint(int2(int(1), int(1)))), v_24.tail.z);
     float4 bottom_1 = lerp(_e179, _e187, f_17.x);
     return lerp(top_1, bottom_1, f_17.y);
@@ -6078,13 +6139,13 @@ float4 sample_(uint start_1, uint count_1, float t_7)
     return _e49;
 }
 
-float4 path_paint(Varyings v_25, float2 c_30)
+float4 path_paint(Varyings v_25, float2 c_31)
 {
     float t_8 = (float)0;
-    bool local_173 = (bool)0;
+    bool local_175 = (bool)0;
 
-    float4 m_14 = v_25.radii;
-    float2 q_20 = float2((((m_14.x * c_30.x) + (m_14.z * c_30.y)) + v_25.aux0_.z), (((m_14.y * c_30.x) + (m_14.w * c_30.y)) + v_25.aux0_.w));
+    float4 m_15 = v_25.radii;
+    float2 q_20 = float2((((m_15.x * c_31.x) + (m_15.z * c_31.y)) + v_25.aux0_.z), (((m_15.y * c_31.x) + (m_15.w * c_31.y)) + v_25.aux0_.w));
     t_8 = q_20.x;
     if (v_25.aux1_.z != 0u) {
         float2 f_19 = asfloat(v_25.aux1_.xy);
@@ -6094,11 +6155,11 @@ float4 path_paint(Varyings v_25, float2 c_30)
         float cc = (dot(f_19, f_19) - 1.0);
         float s_24 = ((-(b_34) + sqrt(max(((b_34 * b_34) - (a_31 * cc)), 0.0))) / a_31);
         if (a_31 > 0.0) {
-            local_173 = (s_24 > 0.0);
+            local_175 = (s_24 > 0.0);
         } else {
-            local_173 = false;
+            local_175 = false;
         }
-        bool _e57 = local_173;
+        bool _e57 = local_175;
         t_8 = (_e57 ? (1.0 / s_24) : 0.0);
     }
     switch(v_25.aux1_.w) {
@@ -6124,86 +6185,86 @@ float4 path_paint(Varyings v_25, float2 c_30)
     return _e84;
 }
 
-float2 tiled(uint4 aux1_, float param, float2 gap, float2 lc_2)
+float2 tiled(uint4 aux1_, float param, float2 gap, float2 lc_3)
 {
     if ((aux1_.x & TILED) == 0u) {
-        return lc_2;
+        return lc_3;
     }
     float2 o_3 = asfloat(aux1_.yz);
     float2 s_25 = float2(asfloat(aux1_.w), param);
-    float2 d_22 = (lc_2 - o_3);
+    float2 d_22 = (lc_3 - o_3);
     float2 period_2 = (s_25 + gap);
     float2 w_11 = ((o_3 + d_22) - (period_2 * floor(((d_22 + (gap * 0.5)) / period_2))));
-    return float2((((aux1_.x & TILE_X) != 0u) ? w_11.x : lc_2.x), (((aux1_.x & TILE_Y) != 0u) ? w_11.y : lc_2.y));
+    return float2((((aux1_.x & TILE_X) != 0u) ? w_11.x : lc_3.x), (((aux1_.x & TILE_Y) != 0u) ? w_11.y : lc_3.y));
 }
 
-float tile_cut(uint4 aux1_1, float param_1, float4 rect_8, uint x_21, float2 p_31)
+float tile_cut(uint4 aux1_1, float param_1, float4 rect_10, uint x_22, float2 p_31)
 {
-    bool local_174 = (bool)0;
-    bool local_175 = (bool)0;
     bool local_176 = (bool)0;
     bool local_177 = (bool)0;
     bool local_178 = (bool)0;
     bool local_179 = (bool)0;
     bool local_180 = (bool)0;
+    bool local_181 = (bool)0;
+    bool local_182 = (bool)0;
 
     if ((aux1_1.x & TILED) == 0u) {
         return 1.0;
     }
     float2 o_4 = asfloat(aux1_1.yz);
     float2 e_16 = (o_4 + float2(asfloat(aux1_1.w), param_1));
-    float2 lo_17 = rect_8.xy;
-    float2 hi_17 = (rect_8.xy + rect_8.zw);
+    float2 lo_17 = rect_10.xy;
+    float2 hi_17 = (rect_10.xy + rect_10.zw);
     bool free_x = ((aux1_1.x & TILE_X) == 0u);
     bool free_y = ((aux1_1.x & TILE_Y) == 0u);
     if (free_x) {
-        local_174 = (o_4.x > (lo_17.x + 0.001));
-    } else {
-        local_174 = false;
-    }
-    bool cut_x0_ = local_174;
-    if (free_y) {
-        local_175 = (o_4.y > (lo_17.y + 0.001));
-    } else {
-        local_175 = false;
-    }
-    bool cut_y0_ = local_175;
-    if (free_x) {
-        local_176 = (e_16.x < (hi_17.x - 0.001));
+        local_176 = (o_4.x > (lo_17.x + 0.001));
     } else {
         local_176 = false;
     }
-    bool cut_x1_ = local_176;
+    bool cut_x0_ = local_176;
     if (free_y) {
-        local_177 = (e_16.y < (hi_17.y - 0.001));
+        local_177 = (o_4.y > (lo_17.y + 0.001));
     } else {
         local_177 = false;
     }
-    bool cut_y1_ = local_177;
+    bool cut_y0_ = local_177;
+    if (free_x) {
+        local_178 = (e_16.x < (hi_17.x - 0.001));
+    } else {
+        local_178 = false;
+    }
+    bool cut_x1_ = local_178;
+    if (free_y) {
+        local_179 = (e_16.y < (hi_17.y - 0.001));
+    } else {
+        local_179 = false;
+    }
+    bool cut_y1_ = local_179;
     if (!(cut_x0_)) {
-        local_178 = cut_y0_;
-    } else {
-        local_178 = true;
-    }
-    bool _e71 = local_178;
-    if (!(_e71)) {
-        local_179 = cut_x1_;
-    } else {
-        local_179 = true;
-    }
-    bool _e76 = local_179;
-    if (!(_e76)) {
-        local_180 = cut_y1_;
+        local_180 = cut_y0_;
     } else {
         local_180 = true;
     }
-    bool _e81 = local_180;
+    bool _e71 = local_180;
+    if (!(_e71)) {
+        local_181 = cut_x1_;
+    } else {
+        local_181 = true;
+    }
+    bool _e76 = local_181;
+    if (!(_e76)) {
+        local_182 = cut_y1_;
+    } else {
+        local_182 = true;
+    }
+    bool _e81 = local_182;
     if (!(_e81)) {
         return 1.0;
     }
     float2 a_32 = float2((cut_x0_ ? o_4.x : (lo_17.x - 2.0)), (cut_y0_ ? o_4.y : (lo_17.y - 2.0)));
     float2 b_35 = float2((cut_x1_ ? e_16.x : (hi_17.x + 2.0)), (cut_y1_ ? e_16.y : (hi_17.y + 2.0)));
-    const float _e113 = coverage_x(float4(a_32, max((b_35 - a_32), (0.0).xx)), (0.0).xxxx, x_21, p_31);
+    const float _e113 = coverage_x(float4(a_32, max((b_35 - a_32), (0.0).xx)), (0.0).xxxx, x_22, p_31);
     return _e113;
 }
 
@@ -6236,23 +6297,23 @@ float gap_axis(float origin, float size_4, float gap_2, float lo_5, float hi_5, 
     return clamp((1.0 - (empty / len_5)), 0.0, 1.0);
 }
 
-float tile_gaps(float2 origin_1, float2 size_5, float2 gap_3, float4 rect_9, uint x_22, float2 lc_3)
+float tile_gaps(float2 origin_1, float2 size_5, float2 gap_3, float4 rect_11, uint x_23, float2 lc_4)
 {
-    bool local_181 = (bool)0;
+    bool local_183 = (bool)0;
 
     if (gap_3.x <= 0.0) {
-        local_181 = (gap_3.y <= 0.0);
+        local_183 = (gap_3.y <= 0.0);
     } else {
-        local_181 = false;
+        local_183 = false;
     }
-    bool _e15 = local_181;
+    bool _e15 = local_183;
     if (_e15) {
         return 1.0;
     }
-    const float4 _e17 = pixel_axes(x_22);
+    const float4 _e17 = pixel_axes(x_23);
     float2 footprint_2 = (abs(_e17.xy) + abs(_e17.zw));
-    const float _e32 = gap_axis(origin_1.x, size_5.x, gap_3.x, rect_9.x, (rect_9.x + rect_9.z), lc_3.x, footprint_2.x);
-    const float _e42 = gap_axis(origin_1.y, size_5.y, gap_3.y, rect_9.y, (rect_9.y + rect_9.w), lc_3.y, footprint_2.y);
+    const float _e32 = gap_axis(origin_1.x, size_5.x, gap_3.x, rect_11.x, (rect_11.x + rect_11.z), lc_4.x, footprint_2.x);
+    const float _e42 = gap_axis(origin_1.y, size_5.y, gap_3.y, rect_11.y, (rect_11.y + rect_11.w), lc_4.y, footprint_2.y);
     return (_e32 * _e42);
 }
 
@@ -6341,16 +6402,16 @@ float wrapped_t(Varyings v_27, uint kind_5, float2 q_4)
 
 float4 gradient_segment(Stop a_16, Stop b_28, float lo_7, float hi_7)
 {
-    bool local_182 = (bool)0;
+    bool local_184 = (bool)0;
 
     float left_2 = max(lo_7, a_16.offset);
     float right_4 = min(hi_7, b_28.offset);
     if (!((right_4 <= left_2))) {
-        local_182 = (b_28.offset <= a_16.offset);
+        local_184 = (b_28.offset <= a_16.offset);
     } else {
-        local_182 = true;
+        local_184 = true;
     }
-    bool _e16 = local_182;
+    bool _e16 = local_184;
     if (_e16) {
         return (0.0).xxxx;
     }
@@ -6362,14 +6423,14 @@ float4 gradient_segment(Stop a_16, Stop b_28, float lo_7, float hi_7)
 
 float4 repeated_filtered(uint start_3, uint count_3, float t_11, float width)
 {
-    bool local_183 = (bool)0;
+    bool local_185 = (bool)0;
     float4 color = (0.0).xxxx;
     uint i_25 = 1u;
-    bool local_184 = (bool)0;
-    bool local_185 = (bool)0;
     bool local_186 = (bool)0;
     bool local_187 = (bool)0;
     bool local_188 = (bool)0;
+    bool local_189 = (bool)0;
+    bool local_190 = (bool)0;
 
     if (count_3 == 0u) {
         return (0.0).xxxx;
@@ -6380,11 +6441,11 @@ float4 repeated_filtered(uint start_3, uint count_3, float t_11, float width)
     float last_1 = _e13.offset;
     float span_4 = (last_1 - first_5);
     if (!((span_4 <= 0.0))) {
-        local_183 = (width <= 0.0);
+        local_185 = (width <= 0.0);
     } else {
-        local_183 = true;
+        local_185 = true;
     }
-    bool _e24 = local_183;
+    bool _e24 = local_185;
     if (_e24) {
         const float4 _e25 = sample_(start_3, count_3, t_11);
         return _e25;
@@ -6416,23 +6477,23 @@ float4 repeated_filtered(uint start_3, uint count_3, float t_11, float width)
             uint _e58 = i_25;
             const Stop _e60 = ruin_stop((start_3 + _e58));
             if (full_2 == 0.0) {
-                local_184 = (lo_18 >= _e57.offset);
-            } else {
-                local_184 = false;
-            }
-            bool _e68 = local_184;
-            if (_e68) {
-                local_185 = (hi_18 <= _e60.offset);
-            } else {
-                local_185 = false;
-            }
-            bool _e74 = local_185;
-            if (_e74) {
-                local_186 = (_e60.offset > _e57.offset);
+                local_186 = (lo_18 >= _e57.offset);
             } else {
                 local_186 = false;
             }
-            bool _e81 = local_186;
+            bool _e68 = local_186;
+            if (_e68) {
+                local_187 = (hi_18 <= _e60.offset);
+            } else {
+                local_187 = false;
+            }
+            bool _e74 = local_187;
+            if (_e74) {
+                local_188 = (_e60.offset > _e57.offset);
+            } else {
+                local_188 = false;
+            }
+            bool _e81 = local_188;
             if (_e81) {
                 float mid_3 = (((lo_18 - _e57.offset) + (rest_1 * 0.5)) / (_e60.offset - _e57.offset));
                 const float4 _e92 = premul(_e57.color);
@@ -6449,17 +6510,17 @@ float4 repeated_filtered(uint start_3, uint count_3, float t_11, float width)
                 color = (_e104 + (full_2 * _e105));
             }
             if (full_2 == 0.0) {
-                local_187 = (end_5 == first_5);
+                local_189 = (end_5 == first_5);
             } else {
-                local_187 = false;
+                local_189 = false;
             }
-            bool _e114 = local_187;
+            bool _e114 = local_189;
             if (_e114) {
-                local_188 = (_e60.offset >= hi_18);
+                local_190 = (_e60.offset >= hi_18);
             } else {
-                local_188 = false;
+                local_190 = false;
             }
-            bool _e120 = local_188;
+            bool _e120 = local_190;
             if (_e120) {
                 break;
             }
@@ -6476,14 +6537,14 @@ float4 strip_color(uint start_4, uint count_4, float t_12)
 
     uint h_10 = (start_4 + count_4);
     const Stop _e6 = ruin_stop((h_10 + 1u));
-    float scale_1 = asfloat(_e6.color);
-    if (scale_1 == 0.0) {
+    float scale_2 = asfloat(_e6.color);
+    if (scale_2 == 0.0) {
         const float4 _e11 = sample_(start_4, count_4, t_12);
         return _e11;
     }
     const Stop _e14 = ruin_stop((h_10 + 2u));
     float n_19 = _e14.offset;
-    float u_12 = ((t_12 - _e6.offset) * scale_1);
+    float u_12 = ((t_12 - _e6.offset) * scale_2);
     k_22 = (n_19 + 1.0);
     if (u_12 < n_19) {
         float i_36 = max(floor(u_12), -1.0);
@@ -6512,7 +6573,7 @@ float4 strip_color(uint start_4, uint count_4, float t_12)
 
 float4 ramp(uint start_5, uint count_5, bool has, float t_13)
 {
-    bool local_189 = (bool)0;
+    bool local_191 = (bool)0;
 
     if (!(has)) {
         const float4 _e5 = sample_(start_5, count_5, t_13);
@@ -6520,11 +6581,11 @@ float4 ramp(uint start_5, uint count_5, bool has, float t_13)
     }
     const Stop _e7 = ruin_stop((start_5 + count_5));
     if (!((t_13 < _e7.offset))) {
-        local_189 = (t_13 > asfloat(_e7.color));
+        local_191 = (t_13 > asfloat(_e7.color));
     } else {
-        local_189 = true;
+        local_191 = true;
     }
-    bool _e17 = local_189;
+    bool _e17 = local_191;
     if (_e17) {
         return (0.0).xxxx;
     }
@@ -6534,14 +6595,14 @@ float4 ramp(uint start_5, uint count_5, bool has, float t_13)
 
 float4 gradient_color(Varyings v_28, uint kind_6, float2 q_5, float width_1)
 {
-    bool local_190 = (bool)0;
+    bool local_192 = (bool)0;
 
     if (kind_6 == LINEAR) {
-        local_190 = (width_1 > 0.0);
+        local_192 = (width_1 > 0.0);
     } else {
-        local_190 = false;
+        local_192 = false;
     }
-    bool _e11 = local_190;
+    bool _e11 = local_192;
     if (_e11) {
         const float _e16 = gradient_t(v_28, kind_6, q_5);
         const float4 _e17 = repeated_filtered(v_28.tail.y, v_28.tail.w, _e16, width_1);
@@ -6557,9 +6618,9 @@ float pick3_(float3 v_29, uint i_26)
     return ((i_26 == 2u) ? v_29.z : ((i_26 == 1u) ? v_29.y : v_29.x));
 }
 
-float3 put3_(float3 v_30, uint i_27, float x_23)
+float3 put3_(float3 v_30, uint i_27, float x_24)
 {
-    return float3(((i_27 == 0u) ? x_23 : v_30.x), ((i_27 == 1u) ? x_23 : v_30.y), ((i_27 == 2u) ? x_23 : v_30.z));
+    return float3(((i_27 == 0u) ? x_24 : v_30.x), ((i_27 == 1u) ? x_24 : v_30.y), ((i_27 == 2u) ? x_24 : v_30.z));
 }
 
 float4 sample_at(uint start_6, uint count_6, float t_14, uint at_7)
@@ -6583,11 +6644,11 @@ float4 sample_at(uint start_6, uint count_6, float t_14, uint at_7)
     return lerp(_e33, _e35, f_20);
 }
 
-float4 gradient_filtered(Varyings v_31, uint kind_7, float param_2, uint x_24, float2 lc_4)
+float4 gradient_filtered(Varyings v_31, uint kind_7, float param_2, uint x_25, float2 lc_5)
 {
-    bool local_191 = (bool)0;
+    bool local_193 = (bool)0;
     float width_2 = 0.0;
-    bool local_192 = (bool)0;
+    bool local_194 = (bool)0;
     float3 t0_2 = (0.0).xxx;
     float3 t1_ = (0.0).xxx;
     float3 t2_ = (0.0).xxx;
@@ -6599,24 +6660,24 @@ float4 gradient_filtered(Varyings v_31, uint kind_7, float param_2, uint x_24, f
     float4 color_1 = (0.0).xxxx;
     uint n_9 = 0u;
 
-    const float2 _e7 = tiled(v_31.aux1_, param_2, v_31.tile_gap, lc_4);
+    const float2 _e7 = tiled(v_31.aux1_, param_2, v_31.tile_gap, lc_5);
     if (v_31.tile_gap.x <= 0.0) {
-        local_191 = (v_31.tile_gap.y <= 0.0);
+        local_193 = (v_31.tile_gap.y <= 0.0);
     } else {
-        local_191 = false;
+        local_193 = false;
     }
-    bool _e19 = local_191;
+    bool _e19 = local_193;
     if (_e19) {
         if (kind_7 == LINEAR) {
-            local_192 = ((v_31.aux1_.x & REPEATING) != 0u);
+            local_194 = ((v_31.aux1_.x & REPEATING) != 0u);
         } else {
-            local_192 = false;
+            local_194 = false;
         }
-        bool _e33 = local_192;
+        bool _e33 = local_194;
         if (_e33) {
             float2 d_27 = (v_31.aux0_.zw - v_31.aux0_.xy);
             float len2_3 = dot(d_27, d_27);
-            const float4 _e40 = pixel_axes(x_24);
+            const float4 _e40 = pixel_axes(x_25);
             if (len2_3 > 0.0) {
                 width_2 = ((abs(dot(d_27, _e40.xy)) + abs(dot(d_27, _e40.zw))) / len2_3);
             }
@@ -6625,12 +6686,12 @@ float4 gradient_filtered(Varyings v_31, uint kind_7, float param_2, uint x_24, f
         const float4 _e52 = gradient_color(v_31, kind_7, _e7, _e51);
         return _e52;
     }
-    const float4 _e53 = pixel_axes(x_24);
+    const float4 _e53 = pixel_axes(x_25);
     float2 footprint_3 = (abs(_e53.xy) + abs(_e53.zw));
     float2 origin_4 = asfloat(v_31.aux1_.yz);
     float2 size_13 = float2(asfloat(v_31.aux1_.w), param_2);
-    const TileSamples _e80 = tile_samples(origin_4.x, size_13.x, v_31.tile_gap.x, v_31.rect.x, (v_31.rect.x + v_31.rect.z), lc_4.x, footprint_3.x, _e7.x);
-    const TileSamples _e95 = tile_samples(origin_4.y, size_13.y, v_31.tile_gap.y, v_31.rect.y, (v_31.rect.y + v_31.rect.w), lc_4.y, footprint_3.y, _e7.y);
+    const TileSamples _e80 = tile_samples(origin_4.x, size_13.x, v_31.tile_gap.x, v_31.rect.x, (v_31.rect.x + v_31.rect.z), lc_5.x, footprint_3.x, _e7.x);
+    const TileSamples _e95 = tile_samples(origin_4.y, size_13.y, v_31.tile_gap.y, v_31.rect.y, (v_31.rect.y + v_31.rect.w), lc_5.y, footprint_3.y, _e7.y);
     if (v_31.tail.w == 0u) {
         return (0.0).xxxx;
     }
@@ -6653,22 +6714,22 @@ float4 gradient_filtered(Varyings v_31, uint kind_7, float param_2, uint x_24, f
             uint _e116 = n_8;
             uint i_37 = naga_div(_e116, 3u);
             uint _e119 = n_8;
-            uint j_9 = (_e119 - (i_37 * 3u));
+            uint j_8 = (_e119 - (i_37 * 3u));
             const float _e124 = pick3_(_e80.points, i_37);
-            const float _e126 = pick3_(_e95.points, j_9);
+            const float _e126 = pick3_(_e95.points, j_8);
             const float _e128 = wrapped_t(v_31, kind_7, float2(_e124, _e126));
             if (i_37 == 0u) {
                 float3 _e131 = t0_2;
-                const float3 _e132 = put3_(_e131, j_9, _e128);
+                const float3 _e132 = put3_(_e131, j_8, _e128);
                 t0_2 = _e132;
             } else {
                 if (i_37 == 1u) {
                     float3 _e135 = t1_;
-                    const float3 _e136 = put3_(_e135, j_9, _e128);
+                    const float3 _e136 = put3_(_e135, j_8, _e128);
                     t1_ = _e136;
                 } else {
                     float3 _e137 = t2_;
-                    const float3 _e138 = put3_(_e137, j_9, _e128);
+                    const float3 _e138 = put3_(_e137, j_8, _e128);
                     t2_ = _e138;
                 }
             }
@@ -6723,19 +6784,19 @@ float4 gradient_filtered(Varyings v_31, uint kind_7, float param_2, uint x_24, f
             uint _e199 = n_9;
             uint i_38 = naga_div(_e199, 3u);
             uint _e202 = n_9;
-            uint j_10 = (_e202 - (i_38 * 3u));
+            uint j_9 = (_e202 - (i_38 * 3u));
             const float _e207 = pick3_(_e80.weights, i_38);
-            const float _e209 = pick3_(_e95.weights, j_10);
+            const float _e209 = pick3_(_e95.weights, j_9);
             float weight_1 = (_e207 * _e209);
             if (weight_1 > 0.0) {
                 float3 _e213 = t0_2;
                 float3 _e214 = t1_;
                 float3 _e218 = t2_;
-                const float _e222 = pick3_(((i_38 == 2u) ? _e218 : ((i_38 == 1u) ? _e214 : _e213)), j_10);
+                const float _e222 = pick3_(((i_38 == 2u) ? _e218 : ((i_38 == 1u) ? _e214 : _e213)), j_9);
                 float3 _e223 = at0_;
                 float3 _e224 = at1_;
                 float3 _e228 = at2_;
-                const float _e232 = pick3_(((i_38 == 2u) ? _e228 : ((i_38 == 1u) ? _e224 : _e223)), j_10);
+                const float _e232 = pick3_(((i_38 == 2u) ? _e228 : ((i_38 == 1u) ? _e224 : _e223)), j_9);
                 float4 _e233 = color_1;
                 const float4 _e239 = sample_at(v_31.tail.y, v_31.tail.w, _e222, naga_f2u32(_e232));
                 color_1 = (_e233 + (_e239 * weight_1));
@@ -6765,28 +6826,28 @@ float dot_coverage(float along, float across, float w_1, float len_1, float scal
 
 float4 blur_texel(Varyings v_32, float2 q_6)
 {
-    bool local_193 = (bool)0;
-    bool local_194 = (bool)0;
     bool local_195 = (bool)0;
+    bool local_196 = (bool)0;
+    bool local_197 = (bool)0;
 
     if (q_6.x >= 0.0) {
-        local_193 = (q_6.y >= 0.0);
-    } else {
-        local_193 = false;
-    }
-    bool _e11 = local_193;
-    if (_e11) {
-        local_194 = (q_6.x < v_32.aux0_.z);
-    } else {
-        local_194 = false;
-    }
-    bool _e19 = local_194;
-    if (_e19) {
-        local_195 = (q_6.y < v_32.aux0_.w);
+        local_195 = (q_6.y >= 0.0);
     } else {
         local_195 = false;
     }
-    bool _e27 = local_195;
+    bool _e11 = local_195;
+    if (_e11) {
+        local_196 = (q_6.x < v_32.aux0_.z);
+    } else {
+        local_196 = false;
+    }
+    bool _e19 = local_196;
+    if (_e19) {
+        local_197 = (q_6.y < v_32.aux0_.w);
+    } else {
+        local_197 = false;
+    }
+    bool _e27 = local_197;
     if (_e27) {
         const float4 _e34 = ruin_layer(naga_f2i32((q_6 + v_32.radii.xy)), v_32.tail.z);
         return _e34;
@@ -6798,15 +6859,15 @@ float4 grown_texel(Varyings v_33, float2 p_34, float f_9)
 {
     float2 u_13 = (((p_34 + (0.5).xx) / (f_9).xx) - (0.5).xx);
     float2 k_32 = floor(u_13);
-    float2 t_26 = (u_13 - k_32);
+    float2 t_27 = (u_13 - k_32);
     float2 q_21 = (k_32 - v_33.aux0_.xy);
     const float4 _e16 = blur_texel(v_33, q_21);
     const float4 _e21 = blur_texel(v_33, (q_21 + float2(1.0, 0.0)));
-    float4 top_2 = lerp(_e16, _e21, t_26.x);
+    float4 top_2 = lerp(_e16, _e21, t_27.x);
     const float4 _e28 = blur_texel(v_33, (q_21 + float2(0.0, 1.0)));
     const float4 _e33 = blur_texel(v_33, (q_21 + float2(1.0, 1.0)));
-    float4 bottom_2 = lerp(_e28, _e33, t_26.x);
-    return lerp(top_2, bottom_2, t_26.y);
+    float4 bottom_2 = lerp(_e28, _e33, t_27.x);
+    return lerp(top_2, bottom_2, t_27.y);
 }
 
 int naga_f2i32(float value) {
@@ -6860,21 +6921,21 @@ float4 grown_layer(Varyings v_35, float2 p_36)
 
 bool ruin_filtered(Varyings v_36)
 {
-    bool local_196 = (bool)0;
-    bool local_197 = (bool)0;
+    bool local_198 = (bool)0;
+    bool local_199 = (bool)0;
 
     if (!((v_36.head.y == BLUR))) {
         if (v_36.head.y == LAYER) {
-            local_197 = ((v_36.tail.w & LAYER_GROW) != 0u);
+            local_199 = ((v_36.tail.w & LAYER_GROW) != 0u);
         } else {
-            local_197 = false;
+            local_199 = false;
         }
-        bool _e21 = local_197;
-        local_196 = _e21;
+        bool _e21 = local_199;
+        local_198 = _e21;
     } else {
-        local_196 = true;
+        local_198 = true;
     }
-    bool _e23 = local_196;
+    bool _e23 = local_198;
     return _e23;
 }
 
@@ -6904,12 +6965,12 @@ float4 gaussian_pass(Varyings v_37, float2 p_37, float sigma_4)
         }
         {
             int _e31 = i_29;
-            float x_30 = float(_e31);
-            float w_12 = exp((-((x_30 * x_30)) / max(((2.0 * sigma_4) * sigma_4), 1e-12)));
+            float x_31 = float(_e31);
+            float w_12 = exp((-((x_31 * x_31)) / max(((2.0 * sigma_4) * sigma_4), 1e-12)));
             float _e42 = total;
             total = (_e42 + w_12);
             float4 _e44 = sum_2;
-            const float4 _e50 = blur_texel(v_37, ((p_37 + (step_4 * x_30)) - v_37.aux0_.xy));
+            const float4 _e50 = blur_texel(v_37, ((p_37 + (step_4 * x_31)) - v_37.aux0_.xy));
             sum_2 = (_e44 + (w_12 * _e50));
         }
     }
@@ -6961,19 +7022,19 @@ float4 ruin_clipped_filter_fragment(Varyings v_40)
 
 float4 ruin_path_fragment(Varyings v_41)
 {
-    bool local_198 = (bool)0;
-    bool local_199 = (bool)0;
     bool local_200 = (bool)0;
     bool local_201 = (bool)0;
+    bool local_202 = (bool)0;
+    bool local_203 = (bool)0;
     float4 src_2 = (float4)0;
 
     const Globals _e4 = ruin_globals();
     float2 p_45 = (floor(v_41.position.xy) + _e4.origin);
     float2 center_2 = (p_45 + (0.5).xx);
     pixel_center = center_2;
-    uint x_31 = v_41.head.w;
-    if (x_31 != 0u) {
-        const Xform _e15 = xform(x_31);
+    uint x_32 = v_41.head.w;
+    if (x_32 != 0u) {
+        const Xform _e15 = xform(x_32);
         if (_e15.t.z <= 0.0) {
             return (0.0).xxxx;
         }
@@ -6981,11 +7042,11 @@ float4 ruin_path_fragment(Varyings v_41)
             const Clip _e28 = ruin_clip(v_41.head.z);
             float4 cb_4 = _e28.bounds;
             if (!(any(((p_45 + (1.0).xx) <= cb_4.xy)))) {
-                local_198 = any((p_45 >= cb_4.zw));
+                local_200 = any((p_45 >= cb_4.zw));
             } else {
-                local_198 = true;
+                local_200 = true;
             }
-            bool _e43 = local_198;
+            bool _e43 = local_200;
             if (_e43) {
                 return (0.0).xxxx;
             }
@@ -6994,29 +7055,29 @@ float4 ruin_path_fragment(Varyings v_41)
             }
         }
     }
-    const float2 _e62 = local(x_31, center_2);
+    const float2 _e62 = local(x_32, center_2);
     if (!((_e62.x < v_41.rect.x))) {
-        local_199 = (_e62.y < v_41.rect.y);
-    } else {
-        local_199 = true;
-    }
-    bool _e75 = local_199;
-    if (!(_e75)) {
-        local_200 = (_e62.x >= (v_41.rect.x + v_41.rect.z));
-    } else {
-        local_200 = true;
-    }
-    bool _e87 = local_200;
-    if (!(_e87)) {
-        local_201 = (_e62.y >= (v_41.rect.y + v_41.rect.w));
+        local_201 = (_e62.y < v_41.rect.y);
     } else {
         local_201 = true;
     }
-    bool _e99 = local_201;
+    bool _e75 = local_201;
+    if (!(_e75)) {
+        local_202 = (_e62.x >= (v_41.rect.x + v_41.rect.z));
+    } else {
+        local_202 = true;
+    }
+    bool _e87 = local_202;
+    if (!(_e87)) {
+        local_203 = (_e62.y >= (v_41.rect.y + v_41.rect.w));
+    } else {
+        local_203 = true;
+    }
+    bool _e99 = local_203;
     if (_e99) {
         return (0.0).xxxx;
     }
-    const float4 _e105 = pixel_axes(x_31);
+    const float4 _e105 = pixel_axes(x_32);
     const float _e106 = path_coverage(naga_f2u32(v_41.aux0_.x), _e62, _e105);
     const float _e112 = clip_coverage(v_41.head.z, p_45, true);
     float cov_4 = (max(_e106, 0.0) * _e112);
@@ -7031,36 +7092,53 @@ float4 ruin_path_fragment(Varyings v_41)
     return ((_e124 * cov_4) * v_41.alpha);
 }
 
-float4 shade(Varyings v_42, bool paths_3, uint part)
+float field_coverage(Varyings v_42, float2 lc_6, float scale_1)
 {
-    bool local_202 = (bool)0;
+    int2 base_13 = int2(uint2((v_42.aux1_.x & 65535u), (v_42.aux1_.x >> 16u)));
+    int2 size_14 = int2(uint2((v_42.aux1_.y & 65535u), (v_42.aux1_.y >> 16u)));
+    float2 q_22 = (((lc_6 - v_42.rect.xy) * v_42.aux0_.z) - (0.5).xx);
+    float2 i_39 = floor(q_22);
+    float2 f_21 = (q_22 - i_39);
+    int2 k_33 = naga_f2i32(i_39);
+    const float4 _e38 = image_texel(base_13, size_14, 0u, k_33, v_42.tail.z);
+    const float4 _e46 = image_texel(base_13, size_14, 0u, asint(asuint(k_33) + asuint(int2(int(1), int(0)))), v_42.tail.z);
+    float4 top_3 = lerp(_e38, _e46, f_21.x);
+    const float4 _e56 = image_texel(base_13, size_14, 0u, asint(asuint(k_33) + asuint(int2(int(0), int(1)))), v_42.tail.z);
+    const float4 _e64 = image_texel(base_13, size_14, 0u, asint(asuint(k_33) + asuint(int2(int(1), int(1)))), v_42.tail.z);
+    float4 bottom_3 = lerp(_e56, _e64, f_21.x);
+    float4 s_26 = lerp(top_3, bottom_3, f_21.y);
+    float d_28 = (max(min(s_26.x, s_26.y), min(max(s_26.x, s_26.y), s_26.z)) - 0.5);
+    return clamp(((d_28 * max(((FIELD_RANGE * scale_1) / v_42.aux0_.z), 1.0)) + 0.5), 0.0, 1.0);
+}
+
+float4 shade(Varyings v_43, bool paths_3, uint part)
+{
+    bool local_204 = (bool)0;
     float4 src_3 = (0.0).xxxx;
     float cov_2 = 0.0;
-    bool local_203 = (bool)0;
-    bool local_204 = (bool)0;
     bool local_205 = (bool)0;
     bool local_206 = (bool)0;
     bool local_207 = (bool)0;
     bool local_208 = (bool)0;
-    float t_15 = 0.0;
     bool local_209 = (bool)0;
     bool local_210 = (bool)0;
-    uint side_1 = 0u;
-    uint i_30 = 1u;
+    float t_15 = 0.0;
     bool local_211 = (bool)0;
     bool local_212 = (bool)0;
+    uint side_1 = 0u;
+    uint i_30 = 1u;
     bool local_213 = (bool)0;
+    bool local_214 = (bool)0;
+    bool local_215 = (bool)0;
     float along_1 = (float)0;
     float across_1 = (float)0;
     float len_2 = (float)0;
-    bool local_214 = (bool)0;
-    bool local_215 = (bool)0;
     bool local_216 = (bool)0;
+    bool local_217 = (bool)0;
+    bool local_218 = (bool)0;
     float2 lo_8 = (0.0).xx;
     float2 hi_8 = (float2)0;
     bool mine = true;
-    bool local_217 = (bool)0;
-    bool local_218 = (bool)0;
     bool local_219 = (bool)0;
     bool local_220 = (bool)0;
     bool local_221 = (bool)0;
@@ -7069,40 +7147,42 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
     bool local_224 = (bool)0;
     bool local_225 = (bool)0;
     bool local_226 = (bool)0;
-    float m_6 = 0.0;
     bool local_227 = (bool)0;
     bool local_228 = (bool)0;
+    float m_6 = 0.0;
     bool local_229 = (bool)0;
     bool local_230 = (bool)0;
-    float4 t_16 = (float4)0;
     bool local_231 = (bool)0;
     bool local_232 = (bool)0;
+    float4 t_16 = (float4)0;
     bool local_233 = (bool)0;
     bool local_234 = (bool)0;
     bool local_235 = (bool)0;
+    bool local_236 = (bool)0;
+    bool local_237 = (bool)0;
 
     const Globals _e6 = ruin_globals();
-    float2 p_46 = (floor(v_42.position.xy) + _e6.origin);
+    float2 p_46 = (floor(v_43.position.xy) + _e6.origin);
     float2 center_3 = (p_46 + (0.5).xx);
     pixel_center = center_3;
-    uint color_2 = v_42.head.x;
-    uint kind_9 = v_42.head.y;
-    float param_4 = asfloat(v_42.tail.x);
-    uint x_32 = v_42.head.w;
-    if (x_32 != 0u) {
-        const Xform _e24 = xform(x_32);
+    uint color_2 = v_43.head.x;
+    uint kind_9 = v_43.head.y;
+    float param_4 = asfloat(v_43.tail.x);
+    uint x_33 = v_43.head.w;
+    if (x_33 != 0u) {
+        const Xform _e24 = xform(x_33);
         if (_e24.t.z <= 0.0) {
             return (0.0).xxxx;
         }
         if (_e24.t.w == PROJECTIVE) {
-            const Clip _e37 = ruin_clip(v_42.head.z);
+            const Clip _e37 = ruin_clip(v_43.head.z);
             float4 cb_5 = _e37.bounds;
             if (!(any(((p_46 + (1.0).xx) <= cb_5.xy)))) {
-                local_202 = any((p_46 >= cb_5.zw));
+                local_204 = any((p_46 >= cb_5.zw));
             } else {
-                local_202 = true;
+                local_204 = true;
             }
-            bool _e52 = local_202;
+            bool _e52 = local_204;
             if (_e52) {
                 return (0.0).xxxx;
             }
@@ -7111,19 +7191,19 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
             }
         }
     }
-    const float2 _e71 = local(x_32, center_3);
+    const float2 _e71 = local(x_33, center_3);
     switch(kind_9) {
         case 0u: {
             if (part != WHOLE) {
-                local_203 = (part != BOXES);
+                local_205 = (part != BOXES);
             } else {
-                local_203 = false;
+                local_205 = false;
             }
-            bool _e84 = local_203;
+            bool _e84 = local_205;
             if (_e84) {
                 break;
             }
-            const float _e89 = fill_coverage(v_42.rect, v_42.radii, v_42.aux1_.x, x_32, p_46, _e71);
+            const float _e89 = fill_coverage(v_43.rect, v_43.radii, v_43.aux1_.x, x_33, p_46, _e71);
             cov_2 = _e89;
             const float4 _e90 = premul(color_2);
             src_3 = _e90;
@@ -7133,88 +7213,88 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
         case 2u:
         case 10u: {
             if (part != WHOLE) {
-                local_204 = (part != GRADIENTS);
-            } else {
-                local_204 = false;
-            }
-            bool _e98 = local_204;
-            if (_e98) {
-                break;
-            }
-            if ((v_42.aux1_.x & GRADIENT_RAMP) != 0u) {
-                local_205 = (v_42.tile_gap.x <= 0.0);
-            } else {
-                local_205 = false;
-            }
-            bool _e112 = local_205;
-            if (_e112) {
-                local_206 = (v_42.tile_gap.y <= 0.0);
+                local_206 = (part != GRADIENTS);
             } else {
                 local_206 = false;
             }
-            bool _e120 = local_206;
-            if (_e120) {
-                if (kind_9 == LINEAR) {
-                    local_208 = ((v_42.aux1_.x & REPEATING) != 0u);
-                } else {
-                    local_208 = false;
-                }
-                bool _e134 = local_208;
-                local_207 = !(_e134);
+            bool _e98 = local_206;
+            if (_e98) {
+                break;
+            }
+            if ((v_43.aux1_.x & GRADIENT_RAMP) != 0u) {
+                local_207 = (v_43.tile_gap.x <= 0.0);
             } else {
                 local_207 = false;
             }
-            bool once = local_207;
+            bool _e112 = local_207;
+            if (_e112) {
+                local_208 = (v_43.tile_gap.y <= 0.0);
+            } else {
+                local_208 = false;
+            }
+            bool _e120 = local_208;
+            if (_e120) {
+                if (kind_9 == LINEAR) {
+                    local_210 = ((v_43.aux1_.x & REPEATING) != 0u);
+                } else {
+                    local_210 = false;
+                }
+                bool _e134 = local_210;
+                local_209 = !(_e134);
+            } else {
+                local_209 = false;
+            }
+            bool once = local_209;
             if (once) {
-                const float2 _e142 = tiled(v_42.aux1_, param_4, v_42.tile_gap, _e71);
-                const float _e143 = wrapped_t(v_42, kind_9, _e142);
+                const float2 _e142 = tiled(v_43.aux1_, param_4, v_43.tile_gap, _e71);
+                const float _e143 = wrapped_t(v_43, kind_9, _e142);
                 t_15 = _e143;
-                const Stop _e149 = ruin_stop((v_42.tail.y + v_42.tail.w));
+                const Stop _e149 = ruin_stop((v_43.tail.y + v_43.tail.w));
                 float _e150 = t_15;
                 if (!((_e150 < _e149.offset))) {
                     float _e156 = t_15;
-                    local_209 = (_e156 > asfloat(_e149.color));
+                    local_211 = (_e156 > asfloat(_e149.color));
                 } else {
-                    local_209 = true;
+                    local_211 = true;
                 }
-                bool _e161 = local_209;
+                bool _e161 = local_211;
                 if (_e161) {
                     return (0.0).xxxx;
                 }
             }
-            const float _e168 = fill_coverage(v_42.rect, v_42.radii, v_42.aux1_.x, x_32, p_46, _e71);
+            const float _e168 = fill_coverage(v_43.rect, v_43.radii, v_43.aux1_.x, x_33, p_46, _e71);
             cov_2 = _e168;
-            const float _e171 = tile_cut(v_42.aux1_, param_4, v_42.rect, x_32, p_46);
-            const float _e181 = tile_gaps(asfloat(v_42.aux1_.yz), float2(asfloat(v_42.aux1_.w), param_4), v_42.tile_gap, v_42.rect, x_32, _e71);
+            const float _e171 = tile_cut(v_43.aux1_, param_4, v_43.rect, x_33, p_46);
+            const float _e181 = tile_gaps(asfloat(v_43.aux1_.yz), float2(asfloat(v_43.aux1_.w), param_4), v_43.tile_gap, v_43.rect, x_33, _e71);
             float cut = (_e171 * _e181);
             if (once) {
                 float _e187 = t_15;
-                const float4 _e188 = strip_color(v_42.tail.y, v_42.tail.w, _e187);
+                const float4 _e188 = strip_color(v_43.tail.y, v_43.tail.w, _e187);
                 src_3 = (_e188 * cut);
             } else {
-                const float4 _e190 = gradient_filtered(v_42, kind_9, param_4, x_32, _e71);
+                const float4 _e190 = gradient_filtered(v_43, kind_9, param_4, x_33, _e71);
                 src_3 = (_e190 * cut);
             }
             break;
         }
         case 3u: {
             if (part != WHOLE) {
-                local_210 = (part != BOXES);
+                local_212 = (part != BOXES);
             } else {
-                local_210 = false;
+                local_212 = false;
             }
-            bool _e199 = local_210;
+            bool _e199 = local_212;
             if (_e199) {
                 break;
             }
-            float4 ws = v_42.aux0_;
-            float4 inner_2 = float4((v_42.rect.xy + ws.wx), max(((v_42.rect.zw - ws.yz) - ws.wx), (0.0).xx));
-            const float _e217 = coverage_x(v_42.rect, v_42.radii, x_32, p_46);
-            const float4 _e219 = inset_radii(v_42.radii, ws);
-            const float _e220 = coverage_x(inner_2, _e219, x_32, p_46);
+            float4 ws = v_43.aux0_;
+            float4 inner_2 = float4((v_43.rect.xy + ws.wx), max(((v_43.rect.zw - ws.yz) - ws.wx), (0.0).xx));
+            const float _e217 = coverage_x(v_43.rect, v_43.radii, x_33, p_46);
+            const float4 _e219 = inset_radii(v_43.radii, ws);
+            const float _e220 = coverage_x(inner_2, _e219, x_33, p_46);
             cov_2 = (_e217 - _e220);
-            float4 r_24 = v_42.rect;
-            float4 d_28 = float4(((_e71.y - r_24.y) / ws.x), (((r_24.x + r_24.z) - _e71.x) / ws.y), (((r_24.y + r_24.w) - _e71.y) / ws.z), ((_e71.x - r_24.x) / ws.w));
+            float4 r_24 = v_43.rect;
+            float4 d_29 = float4(((_e71.y - r_24.y) / ws.x), (((r_24.x + r_24.z) - _e71.x) / ws.y), (((r_24.y + r_24.w) - _e71.y) / ws.z), ((_e71.x - r_24.x) / ws.w));
             uint2 loop_bound_28 = uint2(4294967295u, 4294967295u);
             bool loop_init_22 = true;
             while(true) {
@@ -7237,16 +7317,16 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
                         if (!((ws[min(uint(_e261), 3u)] <= 0.0))) {
                             uint _e268 = i_30;
                             uint _e270 = side_1;
-                            local_212 = (d_28[min(uint(_e268), 3u)] < d_28[min(uint(_e270), 3u)]);
+                            local_214 = (d_29[min(uint(_e268), 3u)] < d_29[min(uint(_e270), 3u)]);
                         } else {
-                            local_212 = true;
+                            local_214 = true;
                         }
-                        bool _e274 = local_212;
-                        local_211 = _e274;
+                        bool _e274 = local_214;
+                        local_213 = _e274;
                     } else {
-                        local_211 = false;
+                        local_213 = false;
                     }
-                    bool _e276 = local_211;
+                    bool _e276 = local_213;
                     if (_e276) {
                         uint _e277 = i_30;
                         side_1 = _e277;
@@ -7254,27 +7334,27 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
                 }
             }
             uint _e283 = side_1;
-            if (((v_42.tail.w >> _e283) & 1u) != 0u) {
+            if (((v_43.tail.w >> _e283) & 1u) != 0u) {
                 uint _e289 = side_1;
                 float dw = max(ws[min(uint(_e289), 3u)], 1.0);
                 float dash = (3.0 * dw);
                 uint _e301 = side_1;
-                float t_27 = ((naga_mod(_e301, 2u) == 0u) ? (_e71.x - r_24.x) : (_e71.y - r_24.y));
+                float t_28 = ((naga_mod(_e301, 2u) == 0u) ? (_e71.x - r_24.x) : (_e71.y - r_24.y));
                 uint _e309 = side_1;
                 float corner_6 = ((naga_mod(_e309, 2u) == 0u) ? ws.w : ws.x);
-                float m_15 = ((t_27 - corner_6) - (floor(((t_27 - corner_6) / (2.0 * dash))) * (2.0 * dash)));
-                if (t_27 > corner_6) {
-                    local_213 = (m_15 >= dash);
+                float m_16 = ((t_28 - corner_6) - (floor(((t_28 - corner_6) / (2.0 * dash))) * (2.0 * dash)));
+                if (t_28 > corner_6) {
+                    local_215 = (m_16 >= dash);
                 } else {
-                    local_213 = false;
+                    local_215 = false;
                 }
-                bool _e330 = local_213;
+                bool _e330 = local_215;
                 if (_e330) {
                     cov_2 = 0.0;
                 }
             }
             uint _e335 = side_1;
-            if (((v_42.tail.w >> (5u + _e335)) & 1u) != 0u) {
+            if (((v_43.tail.w >> (5u + _e335)) & 1u) != 0u) {
                 along_1 = (_e71.x - r_24.x);
                 across_1 = (_e71.y - r_24.y);
                 len_2 = r_24.z;
@@ -7301,29 +7381,29 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
                 float _e384 = across_1;
                 uint _e385 = side_1;
                 float _e387 = len_2;
-                const float _e388 = pixel_scale(x_32);
+                const float _e388 = pixel_scale(x_33);
                 const float _e389 = dot_coverage(_e383, _e384, ws[min(uint(_e385), 3u)], _e387, _e388);
                 cov_2 = min(_e382, _e389);
             }
             uint _e392 = side_1;
-            const float4 _e403 = premul((((v_42.tail.w & ONE_COLOR) != 0u) ? v_42.head.x : v_42.aux1_[min(uint(_e392), 3u)]));
+            const float4 _e403 = premul((((v_43.tail.w & ONE_COLOR) != 0u) ? v_43.head.x : v_43.aux1_[min(uint(_e392), 3u)]));
             src_3 = _e403;
             break;
         }
         case 4u: {
             if (part != WHOLE) {
-                local_214 = (part != BOXES);
+                local_216 = (part != BOXES);
             } else {
-                local_214 = false;
+                local_216 = false;
             }
-            bool _e411 = local_214;
+            bool _e411 = local_216;
             if (_e411) {
                 break;
             }
-            const float _e415 = coverage_x(v_42.aux0_, asfloat(v_42.aux1_), x_32, p_46);
+            const float _e415 = coverage_x(v_43.aux0_, asfloat(v_43.aux1_), x_33, p_46);
             float outside = (1.0 - _e415);
             if (outside > 0.0) {
-                const float _e422 = shadow_value(v_42.rect, v_42.radii, param_4, x_32, p_46);
+                const float _e422 = shadow_value(v_43.rect, v_43.radii, param_4, x_33, p_46);
                 cov_2 = (_e422 * outside);
             }
             const float4 _e424 = premul(color_2);
@@ -7332,17 +7412,17 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
         }
         case 5u: {
             if (part != WHOLE) {
-                local_215 = (part != BOXES);
+                local_217 = (part != BOXES);
             } else {
-                local_215 = false;
+                local_217 = false;
             }
-            bool _e432 = local_215;
+            bool _e432 = local_217;
             if (_e432) {
                 break;
             }
-            const float _e435 = coverage_x(v_42.rect, v_42.radii, x_32, p_46);
+            const float _e435 = coverage_x(v_43.rect, v_43.radii, x_33, p_46);
             if (_e435 > 0.0) {
-                const float _e441 = shadow_value(v_42.aux0_, asfloat(v_42.aux1_), param_4, x_32, p_46);
+                const float _e441 = shadow_value(v_43.aux0_, asfloat(v_43.aux1_), param_4, x_33, p_46);
                 float open_1 = (1.0 - _e441);
                 cov_2 = (((open_1 >= INSET_CLEAR) ? open_1 : 0.0) * _e435);
             }
@@ -7352,71 +7432,71 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
         }
         case 6u: {
             if (part != WHOLE) {
-                local_216 = (part != BOXES);
+                local_218 = (part != BOXES);
             } else {
-                local_216 = false;
+                local_218 = false;
             }
-            bool _e457 = local_216;
+            bool _e457 = local_218;
             if (_e457) {
                 break;
             }
-            if (x_32 == 0u) {
-                int2 texel_1 = naga_f2i32((v_42.aux0_.xy + (p_46 - v_42.rect.xy)));
+            if (x_33 == 0u) {
+                int2 texel_1 = naga_f2i32((v_43.aux0_.xy + (p_46 - v_43.rect.xy)));
                 const float _e467 = ruin_atlas(texel_1);
                 cov_2 = _e467;
             } else {
-                float2 u_14 = ((_e71 - v_42.rect.xy) - (0.5).xx);
-                float2 i_39 = floor(u_14);
-                float2 f_21 = (u_14 - i_39);
-                float2 base_13 = v_42.aux0_.xy;
-                hi_8 = v_42.rect.zw;
+                float2 u_14 = ((_e71 - v_43.rect.xy) - (0.5).xx);
+                float2 i_40 = floor(u_14);
+                float2 f_22 = (u_14 - i_40);
+                float2 base_14 = v_43.aux0_.xy;
+                hi_8 = v_43.rect.zw;
                 uint open_2 = naga_f2u32(param_4);
                 if (open_2 != 0u) {
                     float2 near_3 = float2(float((open_2 & 1u)), float(((open_2 >> 2u) & 1u)));
                     float2 far = float2(float(((open_2 >> 1u) & 1u)), float(((open_2 >> 3u) & 1u)));
-                    float2 end_6 = (v_42.rect.xy + v_42.rect.zw);
+                    float2 end_6 = (v_43.rect.xy + v_43.rect.zw);
                     if (near_3.x > 0.0) {
-                        local_217 = (_e71.x < v_42.rect.x);
+                        local_219 = (_e71.x < v_43.rect.x);
                     } else {
-                        local_217 = false;
+                        local_219 = false;
                     }
-                    bool _e524 = local_217;
+                    bool _e524 = local_219;
                     if (!(_e524)) {
                         if (near_3.y > 0.0) {
-                            local_219 = (_e71.y < v_42.rect.y);
-                        } else {
-                            local_219 = false;
-                        }
-                        bool _e538 = local_219;
-                        local_218 = _e538;
-                    } else {
-                        local_218 = true;
-                    }
-                    bool _e540 = local_218;
-                    if (!(_e540)) {
-                        if (far.x > 0.0) {
-                            local_221 = (_e71.x >= end_6.x);
+                            local_221 = (_e71.y < v_43.rect.y);
                         } else {
                             local_221 = false;
                         }
-                        bool _e553 = local_221;
-                        local_220 = _e553;
+                        bool _e538 = local_221;
+                        local_220 = _e538;
                     } else {
                         local_220 = true;
                     }
-                    bool _e555 = local_220;
-                    if (!(_e555)) {
-                        if (far.y > 0.0) {
-                            local_223 = (_e71.y >= end_6.y);
+                    bool _e540 = local_220;
+                    if (!(_e540)) {
+                        if (far.x > 0.0) {
+                            local_223 = (_e71.x >= end_6.x);
                         } else {
                             local_223 = false;
                         }
-                        bool _e568 = local_223;
-                        local_222 = _e568;
+                        bool _e553 = local_223;
+                        local_222 = _e553;
                     } else {
                         local_222 = true;
                     }
-                    bool _e570 = local_222;
+                    bool _e555 = local_222;
+                    if (!(_e555)) {
+                        if (far.y > 0.0) {
+                            local_225 = (_e71.y >= end_6.y);
+                        } else {
+                            local_225 = false;
+                        }
+                        bool _e568 = local_225;
+                        local_224 = _e568;
+                    } else {
+                        local_224 = true;
+                    }
+                    bool _e570 = local_224;
                     mine = !(_e570);
                     lo_8 = -(near_3);
                     float2 _e573 = hi_8;
@@ -7424,23 +7504,23 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
                 }
                 float2 _e575 = lo_8;
                 float2 _e576 = hi_8;
-                const float _e577 = piece_texel(base_13, _e575, _e576, i_39);
+                const float _e577 = piece_texel(base_14, _e575, _e576, i_40);
                 float2 _e578 = lo_8;
                 float2 _e579 = hi_8;
-                const float _e584 = piece_texel(base_13, _e578, _e579, (i_39 + float2(1.0, 0.0)));
-                float top_3 = lerp(_e577, _e584, f_21.x);
+                const float _e584 = piece_texel(base_14, _e578, _e579, (i_40 + float2(1.0, 0.0)));
+                float top_4 = lerp(_e577, _e584, f_22.x);
                 float2 _e587 = lo_8;
                 float2 _e588 = hi_8;
-                const float _e593 = piece_texel(base_13, _e587, _e588, (i_39 + float2(0.0, 1.0)));
+                const float _e593 = piece_texel(base_14, _e587, _e588, (i_40 + float2(0.0, 1.0)));
                 float2 _e594 = lo_8;
                 float2 _e595 = hi_8;
-                const float _e599 = piece_texel(base_13, _e594, _e595, (i_39 + (1.0).xx));
-                float bottom_3 = lerp(_e593, _e599, f_21.x);
+                const float _e599 = piece_texel(base_14, _e594, _e595, (i_40 + (1.0).xx));
+                float bottom_4 = lerp(_e593, _e599, f_22.x);
                 bool _e604 = mine;
-                cov_2 = (_e604 ? lerp(top_3, bottom_3, f_21.y) : 0.0);
+                cov_2 = (_e604 ? lerp(top_4, bottom_4, f_22.y) : 0.0);
             }
-            if (v_42.tail.w != 0u) {
-                const float4 _e611 = path_paint(v_42, _e71);
+            if (v_43.tail.w != 0u) {
+                const float4 _e611 = path_paint(v_43, _e71);
                 src_3 = _e611;
             } else {
                 const float4 _e612 = premul(color_2);
@@ -7450,56 +7530,43 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
         }
         case 13u: {
             if (part != WHOLE) {
-                local_224 = (part != BOXES);
+                local_226 = (part != BOXES);
             } else {
-                local_224 = false;
+                local_226 = false;
             }
-            bool _e620 = local_224;
+            bool _e620 = local_226;
             if (_e620) {
                 break;
             }
-            int2 base_14 = int2(uint2((v_42.aux1_.x & 65535u), (v_42.aux1_.x >> 16u)));
-            int2 size_14 = int2(uint2((v_42.aux1_.y & 65535u), (v_42.aux1_.y >> 16u)));
-            float2 q_22 = (((_e71 - v_42.rect.xy) * v_42.aux0_.z) - (0.5).xx);
-            float2 i_40 = floor(q_22);
-            float2 f_22 = (q_22 - i_40);
-            int2 k_33 = naga_f2i32(i_40);
-            const float4 _e656 = image_texel(base_14, size_14, 0u, k_33, v_42.tail.z);
-            const float4 _e664 = image_texel(base_14, size_14, 0u, asint(asuint(k_33) + asuint(int2(int(1), int(0)))), v_42.tail.z);
-            float4 top_4 = lerp(_e656, _e664, f_22.x);
-            const float4 _e674 = image_texel(base_14, size_14, 0u, asint(asuint(k_33) + asuint(int2(int(0), int(1)))), v_42.tail.z);
-            const float4 _e682 = image_texel(base_14, size_14, 0u, asint(asuint(k_33) + asuint(int2(int(1), int(1)))), v_42.tail.z);
-            float4 bottom_4 = lerp(_e674, _e682, f_22.x);
-            float4 s_26 = lerp(top_4, bottom_4, f_22.y);
-            float d_29 = (max(min(s_26.x, s_26.y), min(max(s_26.x, s_26.y), s_26.z)) - 0.5);
-            const float _e698 = pixel_scale(x_32);
-            cov_2 = clamp(((d_29 * max(((FIELD_RANGE * _e698) / v_42.aux0_.z), 1.0)) + 0.5), 0.0, 1.0);
-            const float4 _e712 = premul(color_2);
-            src_3 = _e712;
+            const float _e621 = pixel_scale(x_33);
+            const float _e622 = field_coverage(v_43, _e71, _e621);
+            cov_2 = _e622;
+            const float4 _e623 = premul(color_2);
+            src_3 = _e623;
             break;
         }
         case 7u: {
             if (part != WHOLE) {
-                local_225 = (part != PICTURES);
+                local_227 = (part != PICTURES);
             } else {
-                local_225 = false;
+                local_227 = false;
             }
-            bool _e720 = local_225;
-            if (_e720) {
+            bool _e631 = local_227;
+            if (_e631) {
                 break;
             }
-            int2 texel_2 = naga_f2i32(((p_46 - v_42.rect.xy) + v_42.radii.xy));
+            int2 texel_2 = naga_f2i32(((p_46 - v_43.rect.xy) + v_43.radii.xy));
             cov_2 = param_4;
-            if ((v_42.tail.w & LAYER_PROJECT) != 0u) {
-                const float4 _e740 = projected_layer(center_3, v_42.radii.xy, v_42.tail.y, v_42.tail.z);
-                src_3 = _e740;
+            if ((v_43.tail.w & LAYER_PROJECT) != 0u) {
+                const float4 _e651 = projected_layer(center_3, v_43.radii.xy, v_43.tail.y, v_43.tail.z);
+                src_3 = _e651;
             } else {
-                const float4 _e743 = ruin_layer(texel_2, v_42.tail.z);
-                src_3 = _e743;
+                const float4 _e654 = ruin_layer(texel_2, v_43.tail.z);
+                src_3 = _e654;
             }
-            float4 _e744 = src_3;
-            const float4 _e745 = toned(v_42, _e744);
-            src_3 = _e745;
+            float4 _e655 = src_3;
+            const float4 _e656 = toned(v_43, _e655);
+            src_3 = _e656;
             break;
         }
         case 12u: {
@@ -7507,130 +7574,130 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
                 break;
             }
             cov_2 = 1.0;
-            if ((v_42.tail.w & 6u) != 0u) {
-                const float4 _e755 = blur_resample(v_42, p_46, param_4);
-                src_3 = _e755;
+            if ((v_43.tail.w & 6u) != 0u) {
+                const float4 _e666 = blur_resample(v_43, p_46, param_4);
+                src_3 = _e666;
             } else {
-                const float4 _e756 = gaussian_pass(v_42, p_46, param_4);
-                src_3 = _e756;
+                const float4 _e667 = gaussian_pass(v_43, p_46, param_4);
+                src_3 = _e667;
             }
             break;
         }
         case 9u: {
             if (part != WHOLE) {
-                local_226 = (part != PICTURES);
+                local_228 = (part != PICTURES);
             } else {
-                local_226 = false;
+                local_228 = false;
             }
-            bool _e764 = local_226;
-            if (_e764) {
+            bool _e675 = local_228;
+            if (_e675) {
                 break;
             }
-            if ((v_42.tail.w & MASKED_BLEND) != 0u) {
-                float2 k_34 = (p_46 - v_42.rect.xy);
-                const float4 _e778 = ruin_mask_layer(naga_f2i32((k_34 + v_42.radii.zw)));
-                const float4 _e779 = encoded(_e778);
+            if ((v_43.tail.w & MASKED_BLEND) != 0u) {
+                float2 k_34 = (p_46 - v_43.rect.xy);
+                const float4 _e689 = ruin_mask_layer(naga_f2i32((k_34 + v_43.radii.zw)));
+                const float4 _e690 = encoded(_e689);
                 cov_2 = param_4;
-                const float4 _e786 = ruin_layer(naga_f2i32((k_34 + v_42.radii.xy)), v_42.tail.z);
-                const float4 _e787 = encoded(_e786);
-                const float4 _e792 = blend_mixed((v_42.tail.w >> MASKED_BLEND_SHIFT), _e779, _e787);
-                const float4 _e793 = ink(_e792);
-                src_3 = _e793;
+                const float4 _e697 = ruin_layer(naga_f2i32((k_34 + v_43.radii.xy)), v_43.tail.z);
+                const float4 _e698 = encoded(_e697);
+                const float4 _e703 = blend_mixed((v_43.tail.w >> MASKED_BLEND_SHIFT), _e690, _e698);
+                const float4 _e704 = ink(_e703);
+                src_3 = _e704;
             } else {
-                float2 mp = (p_46 - v_42.aux0_.xy);
+                float2 mp = (p_46 - v_43.aux0_.xy);
                 if (mp.x >= 0.0) {
-                    local_227 = (mp.y >= 0.0);
-                } else {
-                    local_227 = false;
-                }
-                bool _e808 = local_227;
-                if (_e808) {
-                    local_228 = (mp.x < v_42.aux0_.z);
-                } else {
-                    local_228 = false;
-                }
-                bool _e816 = local_228;
-                if (_e816) {
-                    local_229 = (mp.y < v_42.aux0_.w);
+                    local_229 = (mp.y >= 0.0);
                 } else {
                     local_229 = false;
                 }
-                bool _e824 = local_229;
-                if (_e824) {
-                    const float4 _e829 = ruin_mask_layer(naga_f2i32((mp + v_42.radii.zw)));
-                    const float4 _e830 = encoded(_e829);
-                    if ((v_42.tail.w & 1u) != 0u) {
-                        m_6 = (((0.2125 * _e830.x) + (0.7154 * _e830.y)) + (0.0721 * _e830.z));
+                bool _e719 = local_229;
+                if (_e719) {
+                    local_230 = (mp.x < v_43.aux0_.z);
+                } else {
+                    local_230 = false;
+                }
+                bool _e727 = local_230;
+                if (_e727) {
+                    local_231 = (mp.y < v_43.aux0_.w);
+                } else {
+                    local_231 = false;
+                }
+                bool _e735 = local_231;
+                if (_e735) {
+                    const float4 _e740 = ruin_mask_layer(naga_f2i32((mp + v_43.radii.zw)));
+                    const float4 _e741 = encoded(_e740);
+                    if ((v_43.tail.w & 1u) != 0u) {
+                        m_6 = (((0.2125 * _e741.x) + (0.7154 * _e741.y)) + (0.0721 * _e741.z));
                     } else {
-                        m_6 = _e830.w;
+                        m_6 = _e741.w;
                     }
-                    float _e849 = m_6;
-                    m_6 = clamp(_e849, 0.0, 1.0);
+                    float _e760 = m_6;
+                    m_6 = clamp(_e760, 0.0, 1.0);
                 }
-                if ((v_42.tail.w & 2u) != 0u) {
-                    float _e859 = m_6;
-                    m_6 = (1.0 - _e859);
+                if ((v_43.tail.w & 2u) != 0u) {
+                    float _e770 = m_6;
+                    m_6 = (1.0 - _e770);
                 }
-                float _e862 = m_6;
-                cov_2 = (param_4 * _e862);
-                const float4 _e873 = ruin_layer(naga_f2i32(((p_46 - v_42.rect.xy) + v_42.radii.xy)), v_42.tail.z);
-                src_3 = _e873;
+                float _e773 = m_6;
+                cov_2 = (param_4 * _e773);
+                const float4 _e784 = ruin_layer(naga_f2i32(((p_46 - v_43.rect.xy) + v_43.radii.xy)), v_43.tail.z);
+                src_3 = _e784;
             }
             break;
         }
         case 11u: {
             if (part != WHOLE) {
-                local_230 = (part != PICTURES);
+                local_232 = (part != PICTURES);
             } else {
-                local_230 = false;
+                local_232 = false;
             }
-            bool _e881 = local_230;
-            if (_e881) {
+            bool _e792 = local_232;
+            if (_e792) {
                 break;
             }
-            const float _e890 = joined_coverage(v_42.rect, v_42.radii, (naga_div(v_42.aux1_.z, IMAGE_JOIN_TOP) & 15u), x_32, p_46, _e71);
-            cov_2 = _e890;
-            if ((v_42.aux1_.z & IMAGE_CUT) != 0u) {
-                float2 size_15 = (float2(float((v_42.aux1_.y & 65535u)), float((v_42.aux1_.y >> 16u))) / v_42.aux0_.zw);
-                uint flags_7 = ((TILED | (((v_42.aux1_.z & IMAGE_REPEAT_X) != 0u) ? TILE_X : 0u)) | (((v_42.aux1_.z & IMAGE_REPEAT_Y) != 0u) ? TILE_Y : 0u));
-                float _e932 = cov_2;
-                const float _e944 = tile_cut(uint4(flags_7, asuint(v_42.aux0_.x), asuint(v_42.aux0_.y), asuint(size_15.x)), size_15.y, v_42.rect, x_32, p_46);
-                cov_2 = (_e932 * _e944);
+            const float _e801 = joined_coverage(v_43.rect, v_43.radii, (naga_div(v_43.aux1_.z, IMAGE_JOIN_TOP) & 15u), x_33, p_46, _e71);
+            cov_2 = _e801;
+            if ((v_43.aux1_.z & IMAGE_CUT) != 0u) {
+                float2 size_15 = (float2(float((v_43.aux1_.y & 65535u)), float((v_43.aux1_.y >> 16u))) / v_43.aux0_.zw);
+                uint flags_10 = ((TILED | (((v_43.aux1_.z & IMAGE_REPEAT_X) != 0u) ? TILE_X : 0u)) | (((v_43.aux1_.z & IMAGE_REPEAT_Y) != 0u) ? TILE_Y : 0u));
+                float _e843 = cov_2;
+                const float _e855 = tile_cut(uint4(flags_10, asuint(v_43.aux0_.x), asuint(v_43.aux0_.y), asuint(size_15.x)), size_15.y, v_43.rect, x_33, p_46);
+                cov_2 = (_e843 * _e855);
             }
-            float2 tile_size_1 = (float2(float((v_42.aux1_.y & 65535u)), float((v_42.aux1_.y >> 16u))) / v_42.aux0_.zw);
-            float _e960 = cov_2;
-            const float _e965 = tile_gaps(v_42.aux0_.xy, tile_size_1, v_42.tile_gap, v_42.rect, x_32, _e71);
-            cov_2 = (_e960 * _e965);
-            t_16 = (float4(uint4((v_42.aux1_.w & 255u), ((v_42.aux1_.w >> 8u) & 255u), ((v_42.aux1_.w >> 16u) & 255u), (v_42.aux1_.w >> 24u))) / (255.0).xxxx);
-            if ((v_42.aux1_.z & IMAGE_GLYPH) != 0u) {
-                t_16.w = (float((v_42.head.x >> 24u)) / 255.0);
+            float2 tile_size_1 = (float2(float((v_43.aux1_.y & 65535u)), float((v_43.aux1_.y >> 16u))) / v_43.aux0_.zw);
+            float _e871 = cov_2;
+            const float _e876 = tile_gaps(v_43.aux0_.xy, tile_size_1, v_43.tile_gap, v_43.rect, x_33, _e71);
+            cov_2 = (_e871 * _e876);
+            t_16 = (float4(uint4((v_43.aux1_.w & 255u), ((v_43.aux1_.w >> 8u) & 255u), ((v_43.aux1_.w >> 16u) & 255u), (v_43.aux1_.w >> 24u))) / (255.0).xxxx);
+            if ((v_43.aux1_.z & IMAGE_GLYPH) != 0u) {
+                t_16.w = (float((v_43.head.x >> 24u)) / 255.0);
             }
-            const float4 _e1007 = image_color(v_42, _e71);
-            float4 _e1008 = t_16;
-            float _e1011 = t_16.w;
-            float _e1014 = t_16.w;
-            src_3 = (_e1007 * float4((_e1008.xyz * _e1011), _e1014));
+            const float4 _e918 = image_color(v_43, _e71);
+            float4 _e919 = t_16;
+            float _e922 = t_16.w;
+            float _e925 = t_16.w;
+            src_3 = (_e918 * float4((_e919.xyz * _e922), _e925));
             break;
         }
         case 8u: {
             if (part != WHOLE) {
-                local_231 = (part != BOXES);
+                local_233 = (part != BOXES);
             } else {
-                local_231 = false;
+                local_233 = false;
             }
-            bool _e1024 = local_231;
-            if (_e1024) {
+            bool _e935 = local_233;
+            if (_e935) {
                 break;
             }
-            int2 texel_3 = naga_f2i32((p_46 - v_42.aux0_.xy));
-            const float _e1031 = coverage(v_42.rect, v_42.radii, p_46);
-            cov_2 = _e1031;
-            const float4 _e1034 = ruin_layer(texel_3, v_42.tail.z);
-            src_3 = _e1034;
-            const bool _e1039 = host_masked(v_42.radii, v_42.alpha, v_42.head.z);
-            if (!(_e1039)) {
-                float4 _e1041 = src_3;
-                return _e1041;
+            int2 texel_3 = naga_f2i32((p_46 - v_43.aux0_.xy));
+            const float _e942 = coverage(v_43.rect, v_43.radii, p_46);
+            cov_2 = _e942;
+            const float4 _e945 = ruin_layer(texel_3, v_43.tail.z);
+            src_3 = _e945;
+            const bool _e950 = host_masked(v_43.radii, v_43.alpha, v_43.head.z);
+            if (!(_e950)) {
+                float4 _e952 = src_3;
+                return _e952;
             }
             break;
         }
@@ -7638,170 +7705,170 @@ float4 shade(Varyings v_42, bool paths_3, uint part)
             break;
         }
     }
-    const bool _e1042 = ruin_linear_blend();
-    if (_e1042) {
-        local_232 = (kind_9 != LAYER);
-    } else {
-        local_232 = false;
-    }
-    bool _e1048 = local_232;
-    if (_e1048) {
-        local_233 = (kind_9 != BLUR);
-    } else {
-        local_233 = false;
-    }
-    bool _e1054 = local_233;
-    if (_e1054) {
-        local_234 = (kind_9 != MASKED);
+    const bool _e953 = ruin_linear_blend();
+    if (_e953) {
+        local_234 = (kind_9 != LAYER);
     } else {
         local_234 = false;
     }
-    bool _e1060 = local_234;
-    if (_e1060) {
-        local_235 = (kind_9 != HOST);
+    bool _e959 = local_234;
+    if (_e959) {
+        local_235 = (kind_9 != BLUR);
     } else {
         local_235 = false;
     }
-    bool _e1066 = local_235;
-    if (_e1066) {
-        float4 _e1067 = src_3;
-        const float4 _e1068 = ink(_e1067);
-        src_3 = _e1068;
+    bool _e965 = local_235;
+    if (_e965) {
+        local_236 = (kind_9 != MASKED);
+    } else {
+        local_236 = false;
     }
-    float _e1069 = cov_2;
-    const float _e1074 = clip_coverage(v_42.head.z, p_46, paths_3);
-    cov_2 = (max(_e1069, 0.0) * _e1074);
-    float4 _e1076 = src_3;
-    float _e1077 = cov_2;
-    return (_e1076 * _e1077);
+    bool _e971 = local_236;
+    if (_e971) {
+        local_237 = (kind_9 != HOST);
+    } else {
+        local_237 = false;
+    }
+    bool _e977 = local_237;
+    if (_e977) {
+        float4 _e978 = src_3;
+        const float4 _e979 = ink(_e978);
+        src_3 = _e979;
+    }
+    float _e980 = cov_2;
+    const float _e985 = clip_coverage(v_43.head.z, p_46, paths_3);
+    cov_2 = (max(_e980, 0.0) * _e985);
+    float4 _e987 = src_3;
+    float _e988 = cov_2;
+    return (_e987 * _e988);
 }
 
-float4 ruin_clipped_fragment(Varyings v_43)
+float4 ruin_clipped_fragment(Varyings v_44)
 {
-    const float4 _e3 = shade(v_43, true, WHOLE);
-    return (_e3 * v_43.alpha);
+    const float4 _e3 = shade(v_44, true, WHOLE);
+    return (_e3 * v_44.alpha);
 }
 
-float4 ruin_fragment(Varyings v_44)
+float4 ruin_fragment(Varyings v_45)
 {
-    const bool _e1 = ruin_filtered(v_44);
+    const bool _e1 = ruin_filtered(v_45);
     if (_e1) {
-        const float4 _e2 = ruin_clipped_filter_fragment(v_44);
+        const float4 _e2 = ruin_clipped_filter_fragment(v_45);
         return _e2;
     }
-    if (v_44.head.y == PATH) {
-        const float4 _e7 = ruin_path_fragment(v_44);
+    if (v_45.head.y == PATH) {
+        const float4 _e7 = ruin_path_fragment(v_45);
         return _e7;
     }
-    const float4 _e8 = ruin_clipped_fragment(v_44);
+    const float4 _e8 = ruin_clipped_fragment(v_45);
     return _e8;
 }
 
-float4 ruin_page_fragment(Varyings v_45)
+float4 ruin_page_fragment(Varyings v_46)
 {
-    const float4 _e3 = shade(v_45, false, WHOLE);
-    return (_e3 * v_45.alpha);
-}
-
-float4 ruin_boxes_fragment(Varyings v_46)
-{
-    const float4 _e3 = shade(v_46, false, BOXES);
+    const float4 _e3 = shade(v_46, false, WHOLE);
     return (_e3 * v_46.alpha);
 }
 
-float4 ruin_gradients_fragment(Varyings v_47)
+float4 ruin_boxes_fragment(Varyings v_47)
 {
-    const float4 _e3 = shade(v_47, false, GRADIENTS);
+    const float4 _e3 = shade(v_47, false, BOXES);
     return (_e3 * v_47.alpha);
 }
 
-float4 ruin_pictures_fragment(Varyings v_48)
+float4 ruin_gradients_fragment(Varyings v_48)
 {
-    const float4 _e3 = shade(v_48, false, PICTURES);
+    const float4 _e3 = shade(v_48, false, GRADIENTS);
     return (_e3 * v_48.alpha);
 }
 
-float4 ruin_plain_fragment(Varyings v_49)
+float4 ruin_pictures_fragment(Varyings v_49)
+{
+    const float4 _e3 = shade(v_49, false, PICTURES);
+    return (_e3 * v_49.alpha);
+}
+
+float4 ruin_plain_fragment(Varyings v_50)
 {
     float2 p_39 = (float2)0;
     float2 center_1 = (float2)0;
-    bool local_236 = (bool)0;
-    bool local_237 = (bool)0;
-    float4 src_4 = (0.0).xxxx;
     bool local_238 = (bool)0;
+    bool local_239 = (bool)0;
+    float4 src_4 = (0.0).xxxx;
+    bool local_240 = (bool)0;
     float cov_3 = 0.0;
 
     const Globals _e4 = ruin_globals();
-    float2 page = (floor(v_49.position.xy) + _e4.origin);
+    float2 page = (floor(v_50.position.xy) + _e4.origin);
     pixel_center = (page + (0.5).xx);
     p_39 = page;
     float2 _e13 = pixel_center;
     center_1 = _e13;
-    if (v_49.head.w != 0u) {
-        const Xform _e21 = xform(v_49.head.w);
+    if (v_50.head.w != 0u) {
+        const Xform _e21 = xform(v_50.head.w);
         float2 d_30 = _e21.t.xy;
         p_39 = (page - d_30);
         float2 _e26 = pixel_center;
         center_1 = (_e26 - d_30);
     }
-    uint kind_10 = v_49.head.y;
+    uint kind_10 = v_50.head.y;
     if (!((kind_10 == LINEAR))) {
-        local_236 = (kind_10 == RADIAL);
+        local_238 = (kind_10 == RADIAL);
     } else {
-        local_236 = true;
+        local_238 = true;
     }
-    bool _e38 = local_236;
+    bool _e38 = local_238;
     if (!(_e38)) {
-        local_237 = (kind_10 == CONIC);
+        local_239 = (kind_10 == CONIC);
     } else {
-        local_237 = true;
+        local_239 = true;
     }
-    bool _e45 = local_237;
+    bool _e45 = local_239;
     if (_e45) {
-        float param_5 = asfloat(v_49.tail.x);
+        float param_5 = asfloat(v_50.tail.x);
         float2 _e52 = center_1;
-        const float2 _e53 = tiled(v_49.aux1_, param_5, (0.0).xx, _e52);
-        const float _e54 = wrapped_t(v_49, kind_10, _e53);
-        if ((v_49.aux1_.x & GRADIENT_RAMP) != 0u) {
-            const Stop _e69 = ruin_stop((v_49.tail.y + v_49.tail.w));
+        const float2 _e53 = tiled(v_50.aux1_, param_5, (0.0).xx, _e52);
+        const float _e54 = wrapped_t(v_50, kind_10, _e53);
+        if ((v_50.aux1_.x & GRADIENT_RAMP) != 0u) {
+            const Stop _e69 = ruin_stop((v_50.tail.y + v_50.tail.w));
             if (!((_e54 < _e69.offset))) {
-                local_238 = (_e54 > asfloat(_e69.color));
+                local_240 = (_e54 > asfloat(_e69.color));
             } else {
-                local_238 = true;
+                local_240 = true;
             }
-            bool _e79 = local_238;
+            bool _e79 = local_240;
             if (_e79) {
                 return (0.0).xxxx;
             }
-            const float4 _e86 = strip_color(v_49.tail.y, v_49.tail.w, _e54);
+            const float4 _e86 = strip_color(v_50.tail.y, v_50.tail.w, _e54);
             src_4 = _e86;
         } else {
-            const float4 _e91 = sample_(v_49.tail.y, v_49.tail.w, _e54);
+            const float4 _e91 = sample_(v_50.tail.y, v_50.tail.w, _e54);
             src_4 = _e91;
         }
         float2 _e97 = p_39;
         float2 _e98 = center_1;
-        const float _e99 = fill_coverage(v_49.rect, v_49.radii, v_49.aux1_.x, 0u, _e97, _e98);
+        const float _e99 = fill_coverage(v_50.rect, v_50.radii, v_50.aux1_.x, 0u, _e97, _e98);
         float4 _e100 = src_4;
         const float4 _e101 = ink(_e100);
         float2 _e105 = p_39;
-        const float _e106 = tile_cut(v_49.aux1_, param_5, v_49.rect, 0u, _e105);
-        return ((_e101 * _e106) * (max(_e99, 0.0) * v_49.alpha));
+        const float _e106 = tile_cut(v_50.aux1_, param_5, v_50.rect, 0u, _e105);
+        return ((_e101 * _e106) * (max(_e99, 0.0) * v_50.alpha));
     }
     if (kind_10 == GLYPH) {
         float2 _e119 = p_39;
-        const float _e125 = ruin_atlas(naga_f2i32((v_49.aux0_.xy + (_e119 - v_49.rect.xy))));
+        const float _e125 = ruin_atlas(naga_f2i32((v_50.aux0_.xy + (_e119 - v_50.rect.xy))));
         cov_3 = _e125;
     } else {
         float2 _e131 = p_39;
         float2 _e132 = center_1;
-        const float _e133 = fill_coverage(v_49.rect, v_49.radii, v_49.aux1_.x, 0u, _e131, _e132);
+        const float _e133 = fill_coverage(v_50.rect, v_50.radii, v_50.aux1_.x, 0u, _e131, _e132);
         cov_3 = _e133;
     }
-    const float4 _e136 = premul(v_49.head.x);
+    const float4 _e136 = premul(v_50.head.x);
     const float4 _e137 = ink(_e136);
     float _e138 = cov_3;
-    return (_e137 * (max(_e138, 0.0) * v_49.alpha));
+    return (_e137 * (max(_e138, 0.0) * v_50.alpha));
 }
 
 // The picture that source names at p, in texels, blended between the four around: made of ruin_image, unless the bindings

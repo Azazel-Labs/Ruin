@@ -1,6 +1,8 @@
 //! Backdrop filters: a copy of what a pass's target holds under the box, filtered in passes of its own. The
 //! reference is `ruin::gpu`'s `backdrop.rs`.
 
+use std::ops::Range;
+
 use godot::prelude::*;
 use ruin::render::{GLOBALS_STRIDE, PassItem, RenderCore};
 
@@ -49,6 +51,11 @@ impl Gpu {
                 0,
             );
         }
+        self.draw_late(core, passes);
+    }
+
+    /// Draws `passes`, a backdrop's that come after its copy, each into its own texture.
+    pub(super) fn draw_late(&mut self, core: &RenderCore, passes: Range<usize>) {
         for i in passes {
             let Some(target) = self.pass_target(core, i) else {
                 continue;

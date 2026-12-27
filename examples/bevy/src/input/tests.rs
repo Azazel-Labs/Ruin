@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorMoved, PrimaryWindow, WindowPlugin, WindowResolution};
 
 use super::*;
-use crate::{EventKind, RuinEvent, RuinPlugin};
+use crate::{EventKind, RuinEvent, RuinPanel, RuinPlugin};
 
 const PAGE: &str = "<style>body { margin: 0 } button, input { display: block; box-sizing: border-box; margin: 0; \
      width: 100px; height: 40px; cursor: pointer }</style><button id='go'>Go</button><input id='name'>";
@@ -147,6 +147,64 @@ fn positions_are_the_pages_at_any_scale_and_zoom() {
     g.click(210.0, 70.0);
     g.app.update();
     assert_eq!(g.activated(), 1, "that's beside the button");
+}
+
+/// A panel in the world has the mouse where the camera sees it, under what's over the view, and as it moves too.
+#[test]
+fn the_mouse_finds_a_panel_in_the_world() {
+    let mut g = game(
+        1.5,
+        RuinPlugin::default(),
+        RuinPage::from_html(
+            "over",
+            "<button style='position: absolute; left: 700px; top: 0'>Menu</button>",
+        ),
+    );
+    let world = g.app.world_mut();
+    let camera = world
+        .query_filtered::<Entity, With<Camera>>()
+        .single(world)
+        .expect("a camera");
+    let mut entity = world.entity_mut(camera);
+    entity.insert((Camera3d::default(), GlobalTransform::from_xyz(0.0, 0.0, 3.0)));
+    entity.get_mut::<Camera>().expect("a camera").computed.clip_from_view =
+        bevy::math::proj::perspective_infinite_reverse(2.0 * 0.5_f32.atan(), 800.0 / 600.0, 0.1);
+    let panel = RuinPanel {
+        size: Vec2::new(200.0, 80.0),
+        width: 1.0,
+        ..default()
+    };
+    // Bevy fills these in from its transforms, which this app doesn't have.
+    let seen = |at: Vec3| (GlobalTransform::from_translation(at), InheritedVisibility::VISIBLE);
+    let there = (RuinPage::from_html("panel", PAGE), panel, seen(Vec3::ZERO));
+    let page = world.spawn(there).id();
+    g.app.update();
+    g.app.update();
+
+    // The camera sees 3 units of height there, 200 logical pixels each, which is as many as the page has: the button's middle
+    // is 50 of them left of the view's middle, and 20 up.
+    g.click(350.0, 280.0);
+    g.app.update();
+    assert_eq!(g.activated(), 1);
+    assert!(g.ui().pointer);
+    // Beside the panel, and on it but on nothing: there's still the one, till Bevy forgets it.
+    for (x, y) in [(290.0, 280.0), (450.0, 280.0)] {
+        g.click(x, y);
+        g.app.update();
+        assert!(g.activated() <= 1, "{x}, {y}");
+        assert!(!g.ui().pointer);
+    }
+
+    // It moves under the mouse, which is still.
+    let to = seen(Vec3::X * 0.5);
+    g.app.world_mut().entity_mut(page).insert(to);
+    g.app.update();
+    g.app.update();
+    assert!(g.ui().pointer, "the button is under the mouse now");
+    g.app.world_mut().entity_mut(page).insert(InheritedVisibility::HIDDEN);
+    g.app.update();
+    g.app.update();
+    assert!(!g.ui().pointer);
 }
 
 #[test]

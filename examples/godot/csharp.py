@@ -110,7 +110,7 @@ def read(path):
             elif any(a.startswith(("#[func", "#[signal")) for a in attributes):
                 signal = any(a.startswith("#[signal") for a in attributes)
                 text = " ".join(l.strip() for l in lines[i : i + 12])
-                m = re.match(r"(pub )?fn (\w+)\((.*?)\)(?: -> ([^{;]+?))?\s*[{;]", text)
+                m = re.match(r"(pub )?(?:pub\(crate\) )?fn (\w+)\((.*?)\)(?: -> ([^{;]+?))?\s*[{;]", text)
                 m = m or fail(f"can't read the function {line}")
                 if signal or m[1]:
                     kind = "signal" if signal else "method"

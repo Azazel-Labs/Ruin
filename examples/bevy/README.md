@@ -60,6 +60,17 @@ cake and counts down to when it goes stale, and the game over screen. The rules 
 [examples](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/showcase/alien_cake_addict.rs) (MIT or Apache-2.0),
 and its models are [Kenney](https://kenney.nl)'s (CC0). `RUIN_FILM=folder` recorded the clip.
 
+### A board in the world
+
+<img src="panel.webp" width="100%" alt="A ticket board that curves around its reader at night, with a lamp post in front of it">
+
+```sh
+cargo run --example panel
+```
+
+A page that [stands in the scene](#pages-in-the-world), curved around its reader: click a trip to buy it, and drag to walk
+around the board. The lamp post in front hides it, but for the ghost of its text.
+
 This crate is a workspace of its own, like the [Godot extension](../godot/README.md), because Bevy needs a newer Rust
 than Ruin does. It isn't on crates.io yet: depend on it by path or git.
 
@@ -97,6 +108,54 @@ page.set_image("minimap", target.clone()); // <img src="minimap">, or url(minima
 The page draws from the image's texture itself, which is never copied, so what the camera draws shows each frame, with the page's
 corners, fits, masks and filters. Give the camera an `order` before the page's. For a target whose alpha counts, give a `PageImage` with
 `transparent`. It stays when the page's files change, and `remove_image` takes it back.
+
+## Pages in the world
+
+Give the page's entity a `RuinPanel`, and it stands where the entity is instead of over a camera's view:
+
+```rust
+commands.spawn((
+    RuinPage::load(assets.load("shop.html")),
+    RuinPanel { size: Vec2::new(1280.0, 720.0), width: 1.8, curve: 40.0, ..default() },
+    Transform::from_xyz(0.0, 1.5, 0.0),
+));
+```
+
+Each 3D camera that sees it draws it straight into its picture, with no texture of the page between. So it's as sharp as the
+screen from any distance, what's in front hides it, and what the page lifts with `translateZ` stands off it.
+[Pages in a 3D world](../../docs/world.md) says how to write one.
+
+| Field | Meaning |
+|---|---|
+| `size` | The size the page is laid out at, in CSS pixels. |
+| `width` | How wide the panel is in the world, along its curve. Its height follows from `size`. |
+| `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-curve` comes first. |
+| `brightness` | How bright its white is. Over 1, bright parts glow through the camera's bloom. |
+| `opacity` | How much of it shows. |
+| `ghost` | How much of its text shows through what's in front. |
+| `behind` | How much shows from behind, mirrored. |
+| `scan_lines`, `fade` | Scan lines over it, and how far behind something it fades rather than ends. |
+| `resolution` | Pixels to a CSS pixel in its blurs, masks and faded groups. The rest needs none. |
+| `pointer` | A mark where the player points, when they do it with something that has no cursor. |
+
+It faces along the entity's z axis, as Bevy's `Text2d` does. `Visibility`, `RenderLayers` and the page's `camera` say who
+sees it.
+
+The mouse and touches find panels by themselves, under any page that's over the view. For a crosshair or a hand,
+`page.trace(&panel, &transform, ray)` says which point of the page a ray meets, and how far along:
+
+```rust
+if let Some((point, _)) = page.trace(&panel, &transform, ray) {
+    panel.pointer = Some(WorldPointer { at: point.to_array(), pressed: false, color: [1.0; 4] });
+    if let Some(doc) = page.doc_mut() {
+        doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(point.x, point.y)));
+    }
+}
+```
+
+Panels are lit by nothing: they glow as a screen does. They're drawn in the `DrawPanels` set, after temporal anti-aliasing
+and before motion blur, bloom and tonemapping, from the farthest. Fog and anything see-through that's in front of them don't
+cover them. A camera needs a perspective, and `Hdr` or an sRGB target, which it has unless you chose otherwise.
 
 ## Events
 
@@ -197,7 +256,7 @@ first such page compiles Ruin's shaders once more, for that format, and they sho
 
 The first page appears once Ruin's shaders have compiled, on another thread, and the log says how long that took. It can
 take tens of seconds the first time a graphics driver sees them, and next to nothing after that where the driver keeps them,
-as with Vulkan. On Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature, or `WGPU_DX12_COMPILER=dxc` with
+as with Vulkan. Pages in the world have shaders of their own, which take as long again. On Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature, or `WGPU_DX12_COMPILER=dxc` with
 `dxcompiler.dll` on the path): the old compiler, FXC, which Bevy falls back to, took 7 minutes on
 the laptop this was tried on. Or turn on this crate's `precompiled` feature, which compiles Ruin's shaders as the game
 builds: building then needs the Windows SDK, and the game needs no compiler for them.
@@ -223,14 +282,15 @@ Leave the feature out of the game you ship.
 
 ## Tests
 
-`cargo test` runs the input tests and one that loads the example's page without a window, and `tests/draws.rs`, which
-draws pages over a camera's picture and checks the colors. That one needs a GPU.
+`cargo test` runs the input tests and one that loads the example's page without a window, and two that need a GPU:
+`tests/draws.rs` draws pages over a camera's picture and checks the colors, and `tests/world.rs` pages in the world.
 
 ## Not done yet
 
 - Screen readers: Ruin and Bevy 0.20 use different versions of AccessKit.
 - WebGL2, which has no storage buffers. Bevy on the web needs its `webgpu` feature.
-- Pages on objects in the world. A camera that draws to an image can have a page, but nothing maps the mouse onto it:
-  call `doc_mut()?.input(...)` with positions of your own.
+- A page over a camera that draws to an image doesn't get the mouse, as nothing says where that image is: call
+  `doc_mut()?.input(...)` with positions of your own.
+- The `precompiled` feature has no shaders for pages in the world yet, so wgpu compiles those as the game runs.
 - `bevy_picking` doesn't know about pages: gate its systems with `pointer_free`.
 - Files dropped on the window.

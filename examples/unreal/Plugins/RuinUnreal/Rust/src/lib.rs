@@ -66,6 +66,8 @@ pub trait ViewBase {
     fn drop_pictures(&self, ids: &[u32]);
     /// Whether the graphics card reads BC1 to BC7, so that pictures made of them stay as they are.
     fn reads_blocks(&self) -> bool;
+    /// Whether the page is drawn straight into the scene, as a panel in it.
+    fn in_world(&self) -> bool;
     /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
     /// of them: see [`textures::flush`].
     fn image_textures(&self, all: bool) -> String;
@@ -275,6 +277,13 @@ impl RuinView {
             .map_or_else(Vec::new, |p| controls::custom(&p.doc, id, name))
     }
 
+    /// How far the page has its panel go around the reader, in degrees, as it is this frame of a transition: its root
+    /// element's `-ruin-curve`. Empty when it leaves that to the game.
+    #[uoverride]
+    fn page_curve(&self) -> Vec<f32> {
+        self.page.as_ref().and_then(|p| p.doc.curve()).into_iter().collect()
+    }
+
     /// The pointer on an element the game draws, as the game's own trace has it: `across` and `down` it, each from 0 to
     /// 1. `phase` 0 moved, 1 a button down, 2 a button up, 3 gone; no `id` is on nothing. `button` is as in
     /// `pointer_input`. Returns whether the page took it.
@@ -345,6 +354,7 @@ impl RuinView {
         page.size = size;
         page.scale = scale;
         page.doc.set_time(time);
+        page.doc.set_in_world(self.in_world());
         for (name, args) in self.data.take_events(&page.doc) {
             self.handler_called(&name, &args);
         }

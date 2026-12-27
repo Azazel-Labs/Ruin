@@ -13,12 +13,13 @@ public class RuinRender : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "RenderCore", "RHI" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "CoreUObject", "Projects" });
 		CopyShaderMath("paint", "Paint");
+		CopyShaderMath("world", "World");
 		CopyShaderMath("fx", "Fx");
 	}
 
 	/// <summary>
-	/// Copies generated paint/effect math from crates/ruin-capi/shaders into RuinPaintMath.ush or RuinFxMath.ush.
-	/// Both come from the WGSL the wgpu renderer runs through ruin-capi-gen. Unreal compiles only
+	/// Copies generated math from crates/ruin-capi/shaders into RuinPaintMath.ush, RuinWorldMath.ush or RuinFxMath.ush.
+	/// They come from the WGSL the wgpu renderer runs through ruin-capi-gen. Unreal compiles only
 	/// .usf and .ush files from a mapped folder. The copy is rewritten only when the math changed. Outside Ruin's
 	/// repository (the plugin copied elsewhere), the copy already there is used.
 	/// </summary>

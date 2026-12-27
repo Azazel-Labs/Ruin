@@ -6,10 +6,7 @@
 // (RuinPicture.cs).
 
 using System;
-using System.Collections;
-using System.IO;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Ruin.Unity
 {
@@ -115,42 +112,7 @@ namespace Ruin.Unity
             // OnGUI lays nothing out, so Unity needn't call it twice.
             useGUILayout = false;
             StartInput();
-            string path = Path.Combine(Application.streamingAssetsPath, page);
-            if (path.Contains("://"))
-            {
-                // Android and WebGL keep StreamingAssets in the package, not as files: read the page's text. Style
-                // sheets it links aren't read from there; keep its style in its own <style> elements.
-                StartCoroutine(LoadText(path));
-            }
-            else
-            {
-                Opened(Document.Open(path));
-            }
-        }
-
-        IEnumerator LoadText(string url)
-        {
-            using (var request = UnityWebRequest.Get(url))
-            {
-                yield return request.SendWebRequest();
-                if (request.result != UnityWebRequest.Result.Success)
-                {
-                    Debug.LogError($"Ruin: can't read {url}: {request.error}");
-                    yield break;
-                }
-                Opened(Document.FromHtml(request.downloadHandler.text));
-            }
-        }
-
-        void Opened(Document doc)
-        {
-            Document = doc;
-            string diagnostics = doc.Diagnostics;
-            if (diagnostics.Length > 0)
-            {
-                Debug.LogWarning("Ruin: " + page + "\n" + diagnostics);
-            }
-            doc.SetEventLog(true);
+            RuinPages.Open(this, page, doc => Document = doc);
         }
 
         void OnDestroy()
@@ -214,7 +176,7 @@ namespace Ruin.Unity
             {
                 PageEvent?.Invoke(e);
             }
-            FlushModel();
+            RuinPages.Flush(model, page);
             textures.Update(doc);
             var damage = doc.Update(width, height, Scale);
             // A running transition can move with the clock alone.
@@ -223,36 +185,6 @@ namespace Ruin.Unity
             drawnWidth = width;
             drawnHeight = height;
             DrawInspector(doc);
-        }
-
-        // Writes the model's changes to the page, binding it to the page the first time.
-        void FlushModel()
-        {
-            if (model == null)
-            {
-                return;
-            }
-            if (model.IsBound)
-            {
-                model.Flush();
-            }
-            else
-            {
-                try
-                {
-                    model.Bind();
-                }
-                catch (RuinException e)
-                {
-                    // The rest of the page is bound.
-                    Debug.LogError($"Ruin: {page}: {e.Message}");
-                }
-            }
-            string problems = model.TakeProblems();
-            if (problems.Length > 0)
-            {
-                Debug.LogError($"Ruin: {problems}");
-            }
         }
 
         void OnGUI()

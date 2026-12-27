@@ -28,6 +28,7 @@ body:
         - Unity
         - Godot
         - Bevy
+        - Lumina
         - A custom engine, through the C API
         - Embedded Linux device
     validations:

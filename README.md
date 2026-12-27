@@ -71,7 +71,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🖥️ **Computers** | Windows, macOS and Linux, and [Linux with no desktop at all](examples/installer/README.md), for kiosks and installers |
 | 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size |
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
-| 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
+| 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
@@ -95,8 +95,10 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
 - 🎮 **Built for games.** Ruin's own window [reads gamepads](docs/guide.md#gamepads-in-the-window), and pages show
   [the buttons](docs/input.md#pictures-of-the-buttons) of the one in the player's hands. Each split-screen player gets a
   text caret and an on-screen keyboard, and `ruin check --deck` finds text too small for a Steam Deck. In your engine, Ruin
-  can use your job system and your renderer. In Unreal, a page can hang [in the 3D
-  world](examples/unreal/README.md#pages-in-the-world), and its lever or gauge can be
+  can use your job system and your renderer.
+- 🛰️ **UI that stands in the world.** In [every engine above but macroquad](docs/world.md), a page can hang in the 3D scene,
+  drawn straight into its frame with no texture between: sharp from any distance, bent around its reader, with its layers
+  standing off it and the game's things in front of it. In Unreal its lever or gauge can be
   [a real one there](examples/unreal/README.md#controls-the-game-draws): [Cold Berth](examples/unreal/README.md#cold-berth) is
   a game with no other HUD.
 - 🏠 **At home on every system.** One style, `ruin:native`, looks like Windows 11, macOS, GNOME, KDE, iOS or Android,
@@ -296,6 +298,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   ([example](examples/bevy/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
   Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
+- **Lumina 0.1:** a page over the window or standing in a world, drawn by a C++ engine's own Vulkan renderer through the C
+  API, with its shaders in Slang ([example](examples/lumina/README.md)).
 - **macroquad 0.4:** a `RuinPage` you update and draw in your game loop, on computers, in browsers and on phones
   ([example](examples/macroquad/README.md)).
 - **Audio plugins:** a page as the editor of a VST3 or CLAP plugin, in the music app's own window, with knobs tied to
@@ -338,7 +342,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 [`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
 [`docs/input.md`](docs/input.md) wiring up its input.
 
-In four engines, each with a page over one of its own demos. Ruin draws the page, and the game does the rest:
+In five engines. Ruin draws the page, and the game does the rest:
 
 <table>
 <tr><td width="50%"><a href="examples/unreal/README.md"><img src="examples/unreal/fight.webp" width="100%" alt="Manny fights three rivals at once: health bars drain, hits count up to a combo, and K.O. is stamped over the screen"></a><br>
@@ -349,9 +353,12 @@ In four engines, each with a page over one of its own demos. Ruin draws the page
 <b>Godot 4</b>, over the Third Person Shooter demo</td>
 <td width="50%"><a href="examples/bevy/README.md"><img src="examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
 <b>Bevy</b>, over Alien Cake Addict</td></tr>
+<tr><td colspan="2"><a href="examples/lumina/README.md#a-page-in-a-world"><img src="examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>, with the page standing in the world, behind the orrery it follows</td></tr>
 </table>
 
-The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
+The first four demos are their makers' own: each example's README says whose, under which license, and how to put the page
+over it.
 
 ## Skeuomorphic controls, made of your game's meshes
 
@@ -455,6 +462,7 @@ Tests can say that Ruin works somewhere, but not whether it's any good there. So
 | Unity | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Unity&amp;place=Unity"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/unity-dark.svg"><img alt="Rating for Unity" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/unity.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Unity&place=Unity) |
 | Godot | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Godot&amp;place=Godot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/godot-dark.svg"><img alt="Rating for Godot" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/godot.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Godot&place=Godot) |
 | Bevy | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Bevy&amp;place=Bevy"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/bevy-dark.svg"><img alt="Rating for Bevy" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/bevy.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Bevy&place=Bevy) |
+| Lumina | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Lumina&amp;place=Lumina"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/lumina-dark.svg"><img alt="Rating for Lumina" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/lumina.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Lumina&place=Lumina) |
 | A custom engine, through the C API | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20A%20custom%20engine%2C%20through%20the%20C%20API&amp;place=A%20custom%20engine%2C%20through%20the%20C%20API"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/c-api-dark.svg"><img alt="Rating for A custom engine, through the C API" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/c-api.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20A%20custom%20engine%2C%20through%20the%20C%20API&place=A%20custom%20engine%2C%20through%20the%20C%20API) |
 | Embedded Linux device | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Embedded%20Linux%20device&place=Embedded%20Linux%20device) |
 
@@ -501,7 +509,7 @@ it.
 - [Using Ruin](docs/guide.md): the Rust API, immediate mode, widgets, data binding, effects, embedding from C,
   and the development tools.
 - [Design](docs/design.md): the plan, the CSS subset and what differs from a browser today.
-- [Engines](docs/engines.md), [input](docs/input.md), [threads and jobs](docs/jobs.md),
+- [Engines](docs/engines.md), [pages in a 3D world](docs/world.md), [input](docs/input.md), [threads and jobs](docs/jobs.md),
   [the inspector](docs/inspector.md) and [localization](docs/localization.md).
 - [Changelog](CHANGELOG.md).
 - [Contributing](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md) privately.

@@ -63,7 +63,7 @@ impl Build {
         let from_page = (xf.scale > 0.0)
             .then(|| vector::projection_from_page(&xf.fwd, &xf.inv, h))
             .flatten();
-        let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent = self.pass_bounds();
         let e = parent.map(|v| v as f32);
         let outer = self.clip;
         self.clips.push(ClipRecord {

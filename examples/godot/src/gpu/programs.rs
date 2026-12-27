@@ -31,6 +31,8 @@ pub struct Program {
     pub pipeline: Rid,
     /// The same for a 3D view's faded shapes, which blend with what's behind them. Invalid where nothing is ever drawn so.
     pub faded: Rid,
+    /// Whether it reads the page's records (group 0).
+    pub records: bool,
     /// Whether it reads the layer and mask textures (group 1).
     pub layers: bool,
     /// Whether it reads a picture's texture (group 2).
@@ -81,6 +83,8 @@ pub(super) struct Programs<const N: usize> {
     shaders: &'static [Shader; N],
     /// How many of them, from the first, are made before the others.
     first: usize,
+    /// Whether the others are made too.
+    pub(super) rest: bool,
     link: Box<Link>,
     key: Option<Key>,
     started: Instant,
@@ -99,7 +103,7 @@ pub fn start(rd: &Gd<RenderingDevice>, format: i64) {
         programs.borrow_mut().get_or_insert_with(|| {
             let link = move |rd: &Gd<RenderingDevice>, i: usize, shader: Rid| {
                 let triangles = Kind::Effects as usize == i || Kind::Scene as usize == i;
-                (link(rd, format, triangles, shader), None)
+                (link(rd, format, (triangles, true), shader), None)
             };
             Programs::new(rd, &SHADERS, FIRST, link)
         });
@@ -140,6 +144,8 @@ pub fn stop() {
         programs.free();
     }
     super::views::programs::stop();
+    super::world::stop();
+    super::samples::stop();
 }
 
 /// The RID `job` returned: invalid when it failed.
@@ -158,6 +164,7 @@ impl<const N: usize> Programs<N> {
             rd: rd.clone(),
             shaders,
             first,
+            rest: true,
             link: Box::new(link),
             key: Key::of_this_run(),
             started: Instant::now(),
@@ -213,7 +220,7 @@ impl<const N: usize> Programs<N> {
     pub(super) fn go_on(&mut self) {
         for i in 0..N {
             // The first ones have the processor to themselves.
-            if i >= self.first && !self.made()[..self.first].iter().all(Option::is_some) {
+            if i >= self.first && !(self.rest && self.made()[..self.first].iter().all(Option::is_some)) {
                 return;
             }
             while self.failed.is_none() {
@@ -280,6 +287,7 @@ impl<const N: usize> Programs<N> {
                     shader: rid,
                     pipeline,
                     faded,
+                    records: shader.binds(0),
                     layers: shader.binds(1),
                     pictures: shader.binds(2),
                 })
@@ -312,8 +320,9 @@ impl<const N: usize> Programs<N> {
     }
 }
 
-/// Compiles `shader`'s pipeline for framebuffers of `format`: premultiplied alpha over what's there, no depth.
-fn link(rd: &Gd<RenderingDevice>, format: i64, triangles: bool, shader: Rid) -> Job {
+/// Compiles `shader`'s pipeline for framebuffers of `format`: premultiplied alpha `over` what's there or in place of it, no
+/// depth.
+pub(super) fn link(rd: &Gd<RenderingDevice>, format: i64, (triangles, over): (bool, bool), shader: Rid) -> Job {
     let primitive = if triangles {
         RenderPrimitive::TRIANGLES
     } else {
@@ -327,7 +336,7 @@ fn link(rd: &Gd<RenderingDevice>, format: i64, triangles: bool, shader: Rid) -> 
         RdPipelineRasterizationState::new_gd().to_variant(),
         RdPipelineMultisampleState::new_gd().to_variant(),
         RdPipelineDepthStencilState::new_gd().to_variant(),
-        blending(true).to_variant(),
+        blending(over).to_variant(),
     ];
     Job::start(rd, "render_pipeline_create", &args)
 }

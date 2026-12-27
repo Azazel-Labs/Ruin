@@ -422,6 +422,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("backdrop-filter", "paint", "none | <filter-function>+"),
     p("effect", "paint", "none | <custom-ident>#"),
     p("appearance", "paint", "auto | host(<custom-ident>)"),
+    // How far the panel an app shows the page on goes around its reader. The app bends it: a page in a window is flat.
+    p("-ruin-curve", "paint", "auto | <angle>"),
     p(
         "transform",
         "paint",

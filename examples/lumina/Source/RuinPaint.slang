@@ -1,9 +1,11 @@
-// Ruin's paint shader for Lumina: the bindings. The math is Ruin's own, from the C API: RuinDemo.cpp compiles
+// Ruin's paint shader for Lumina: the bindings. The math is Ruin's own, from the C API: RuinBackend.h compiles
 // ruin_shader_hlsl() (ruin_paint.hlsl, naga's translation of paint.wgsl) followed by this file. The math reads
 // records through the ruin_* functions it declares; this file defines them in Lumina's binding model, which has
 // no vertex buffers or per-draw bind groups. Draws refer to immutable root data (FRuinArgs) through the push
 // constant: device addresses of Ruin's buffers and bindless heap slots of its textures. Repeated complete
 // tuples can share one block within a backend Draw invocation.
+//
+// With RUIN_WORLD defined, RuinWorld.slang follows it: the bindings and entries of a page in a world.
 //
 // The bindings are Lumina's ABI, written out rather than imported (`import RHI;` needs the engine's virtual file
 // system mounted, which a bare host like this one doesn't have): the push constant is FRootConstants, the sampled
@@ -22,7 +24,7 @@ struct FRootConstants
 };
 [[vk::push_constant]] FRootConstants Root;
 
-// One draw's root data. Mirrors FRuinArgs in RuinDemo.cpp.
+// One draw's root data. Mirrors PaintArgs in DrawRoots.h.
 struct FRuinArgs
 {
     uint64_t Instances;   // RUIN_BUFFER_INSTANCES: RuinInstance, 32 bytes each
@@ -51,9 +53,15 @@ struct FRuinInstance
 };
 
 Globals ruin_globals() { return *((Globals*)Args().Globals); }
-Clip ruin_clip(uint i) { return ((Clip*)Args().Clips)[i]; }
 Stop ruin_stop(uint i) { return ((Stop*)Args().Stops)[i]; }
+#ifdef RUIN_WORLD
+// The world's math has ruin_xform and ruin_clip of its own, over these: what each pixel sees of a panel.
+Clip ruin_clip_record(uint i) { return ((Clip*)Args().Clips)[i]; }
+Xform ruin_xform_record(uint i) { return ((Xform*)Args().Xforms)[i]; }
+#else
+Clip ruin_clip(uint i) { return ((Clip*)Args().Clips)[i]; }
 Xform ruin_xform(uint i) { return ((Xform*)Args().Xforms)[i]; }
+#endif
 Cold ruin_cold(uint i) { return ((Cold*)Args().Colds)[i]; }
 // 4096 rows of p.y are a layer (RUIN_ATLAS_LAYER_ROWS).
 float ruin_atlas(int2 p) { return TextureArrayHeap[Args().Atlas].Load(int4(p.x, p.y & 4095, p.y >> 12, 0)).r; }
@@ -75,14 +83,21 @@ float4 ruin_layer(int2 p, uint source)
 }
 float4 ruin_mask_layer(int2 p) { return TextureHeap[Args().MaskLayer].Load(int3(p, 0)); }
 
-[shader("vertex")]
-Varyings vs(uint vi : SV_VulkanVertexID, uint ii : SV_VulkanInstanceID)
+Instance RuinInstanceAt(uint ii)
 {
     FRuinInstance Record = ((FRuinInstance*)Args().Instances)[ii];
     Instance inst;
     inst.rect = Record.Rect;
     inst.head = Record.Head;
     inst.color = ((uint*)Args().Colors)[ii];
+    return inst;
+}
+
+#ifndef RUIN_WORLD
+[shader("vertex")]
+Varyings vs(uint vi : SV_VulkanVertexID, uint ii : SV_VulkanInstanceID)
+{
+    Instance inst = RuinInstanceAt(ii);
     Varyings v = ruin_vertex(vi, inst);
 #ifdef RUIN_BINDLESS_TEXTURES
     // tail.z is reserved by the portable math. Flat interpolation carries the
@@ -106,3 +121,4 @@ float4 fs(Varyings v) : SV_Target0
 {
     return ruin_fragment(v);
 }
+#endif

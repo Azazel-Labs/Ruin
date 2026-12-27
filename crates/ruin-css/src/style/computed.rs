@@ -712,6 +712,9 @@ pub struct ComputedStyle {
     /// `appearance: host(<name>)`: the look the app draws the element in; `None` for one Ruin draws (not
     /// inherited). See [`ComputedStyle::look`].
     pub host_look: Option<Arc<HostLook>>,
+    /// `-ruin-curve`: how far the panel an app shows the page on goes around its reader, in degrees; `None` for `auto`,
+    /// which is as the app says (not inherited; the root element's is the page's).
+    pub curve: Option<f32>,
     /// Empty for `none`.
     pub transform: Arc<[TransformFn]>,
     /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
@@ -1071,6 +1074,7 @@ impl ComputedStyle {
             effect: None,
             custom_layout: None,
             host_look: None,
+            curve: None,
             transform: Arc::from([]),
             individual_transforms: None,
             motion: None,

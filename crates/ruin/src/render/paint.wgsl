@@ -275,6 +275,28 @@ fn frame(f: Xform, c: vec2<f32>) -> PixelFrame {
     return out;
 }
 
+// Transform record x as it is right around device point c: itself, or for one seen in perspective the affine map that
+// goes the way it does there, which keeps straight edges straight and is right to a small part of a pixel within one.
+// Behind the eye, what puts everything in one place.
+fn tangent(x: u32, c: vec2<f32>) -> Xform {
+    let f = xform(x);
+    if f.t.w != PROJECTIVE {
+        return f;
+    }
+    let fr = frame(f, c);
+    let det = fr.j.x * fr.j.w - fr.j.y * fr.j.z;
+    if fr.w <= 0.0 {
+        return Xform(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0), vec4(0.0));
+    }
+    if det == 0.0 {
+        return Xform(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0), vec4(0.0));
+    }
+    let m = vec4(fr.j.w, -fr.j.y, -fr.j.z, fr.j.x) / det;
+    let t = c - vec2(m.x * fr.l.x + m.z * fr.l.y, m.y * fr.l.x + m.w * fr.l.y);
+    let it = fr.l - vec2(fr.j.x * c.x + fr.j.z * c.y, fr.j.y * c.x + fr.j.w * c.y);
+    return Xform(m, vec4(t, 1.0 / sqrt(abs(det)), 1.0), fr.j, vec4(it, 0.0, 0.0));
+}
+
 // The forward map of a record seen in perspective, as rows: its inverse inverted again, scaled so its largest entry
 // is 1 and a point in front of the eye keeps w > 0 (vector.rs `invert_projective`).
 struct Rows {
@@ -1477,19 +1499,31 @@ fn affine_edge_coverage(d: f32, g: vec2<f32>) -> f32 {
 // sides and before the right and bottom ones, so two that meet split it between them (cpu.rs `joined_coverage`).
 // flags is the low four join bits, top/right/bottom/left.
 fn joined_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<f32>, lc: vec2<f32>) -> f32 {
-    // In arithmetic, the joined sides 0 or 1 and the tests steps: FXC, the Direct3D compiler wgpu may use, dropped
-    // every text draw from this shader when they were comparisons and selects.
-    let j = vec4<f32>(min(vec4(flags) & vec4(1u, 2u, 4u, 8u), vec4(1u)));
+    return joined_side(rect, flags, lc) * coverage_x(joined_rect(rect, flags), radii, x, p);
+}
+
+// Both in arithmetic, the joined sides 0 or 1 and the tests steps: FXC, the Direct3D compiler wgpu may use, dropped
+// every text draw from this shader when they were comparisons and selects.
+fn joined_sides(flags: u32) -> vec4<f32> {
+    return vec4<f32>(min(vec4(flags) & vec4(1u, 2u, 4u, 8u), vec4(1u)));
+}
+
+// 1 where lc is on the rectangle's side of the sides it's joined at, 0 past one.
+fn joined_side(rect: vec4<f32>, flags: u32, lc: vec2<f32>) -> f32 {
     let inside = vec4(
         step(rect.y, lc.y),
         1.0 - step(rect.x + rect.z, lc.x),
         1.0 - step(rect.y + rect.w, lc.y),
         step(rect.x, lc.x),
     );
-    let keep = mix(vec4(1.0), inside, j);
-    let g = j * JOIN_PAST;
-    let grown = vec4(rect.x - g.w, rect.y - g.x, rect.z + g.y + g.w, rect.w + g.x + g.z);
-    return keep.x * keep.y * keep.z * keep.w * coverage_x(grown, radii, x, p);
+    let keep = mix(vec4(1.0), inside, joined_sides(flags));
+    return keep.x * keep.y * keep.z * keep.w;
+}
+
+// The rectangle grown past the sides it's joined at, so that none of them is an edge.
+fn joined_rect(rect: vec4<f32>, flags: u32) -> vec4<f32> {
+    let g = joined_sides(flags) * JOIN_PAST;
+    return vec4(rect.x - g.w, rect.y - g.x, rect.z + g.y + g.w, rect.w + g.x + g.z);
 }
 
 // Fill joins occupy aux1.x bits 5..8; ordinary fills take their existing coverage path.
@@ -1676,6 +1710,18 @@ fn exact_clip(k: Clip, p: vec2<f32>, paths: bool) -> f32 {
         if all(p >= r.xy) && all(p + 1.0 <= r.zw) {
             return ruin_stop(at).offset;
         }
+        if k.xform != 0u {
+            let f = xform(k.xform);
+            if f.t.w == PROJECTIVE {
+                // As far as the pixel's square reaches along the box's own axes.
+                let fr = frame(f, p + 0.5);
+                let half = 0.5 * (abs(fr.j.xy) + abs(fr.j.zw));
+                let box = polygon_box(k);
+                if fr.w > 0.0 && all(fr.l - half >= box.xy) && all(fr.l + half <= box.zw) {
+                    return ruin_stop(at).offset;
+                }
+            }
+        }
     }
     let parts = u32(k.radii.y);
     var c = 0.0;
@@ -1730,7 +1776,7 @@ fn polygon_coverage(at: u32, n: u32, even_odd: bool, x: u32, p: vec2<f32>) -> f3
     if n == 0u {
         return 0.0;
     }
-    let f = xform(x);
+    let f = tangent(x, p + 0.5);
     var prev = to_device(f, stop_pair(at + n - 1u));
     var a = 0.0;
     for (var i = 0u; i < n; i++) {
@@ -1753,7 +1799,7 @@ fn cut_coverage(at: u32, n: u32, edges: u32, x: u32, p: vec2<f32>) -> f32 {
     if n < 3u {
         return 0.0;
     }
-    let f = xform(x);
+    let f = tangent(x, p + 0.5);
     let o = to_device(f, stop_pair(at));
     var area = 0.0;
     var a = to_device(f, stop_pair(at + 1u));
@@ -1855,7 +1901,7 @@ fn shape_coverage(kind: u32, at: u32, matrix: bool, x: u32, p: vec2<f32>) -> f32
             return coverage_x(rect, radii, x, p);
         }
     }
-    let f = xform(x);
+    let f = tangent(x, p + 0.5);
     let moves = f.t.w == 0.0;
     var l = local(x, p + 0.5);
     if moves {
@@ -2959,6 +3005,25 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
     return ink(src) * cov * v.alpha;
 }
 
+// How much of a pixel, its center at local point lc and a unit there `scale` pixels, glyph v covers, drawn from its
+// multi-channel distance field in the image atlas (`ruin::text` `field_coverage`): the field's top-left texel in aux1.x
+// and size in aux1.y (16 bits each), its texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the
+// median of red, green and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels, softened over a pixel or
+// over the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box.
+fn field_coverage(v: Varyings, lc: vec2<f32>, scale: f32) -> f32 {
+    let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
+    let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
+    let q = (lc - v.rect.xy) * v.aux0.z - 0.5;
+    let i = floor(q);
+    let f = q - i;
+    let k = vec2<i32>(i);
+    let top = mix(image_texel(base, size, 0u, k, v.tail.z), image_texel(base, size, 0u, k + vec2(1, 0), v.tail.z), f.x);
+    let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
+    let s = mix(top, bottom, f.y);
+    let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
+    return clamp(d * max(FIELD_RANGE * scale / v.aux0.z, 1.0) + 0.5, 0.0, 1.0);
+}
+
 // The premultiplied color of the fragment v covers, before the fades it's in (a path's is `ruin_path_fragment`);
 // clip paths' parts covered from their edges only when `paths` is, and only the kinds of item in `part` of the page
 // (both constants at each call, so each entry point has only the code it uses).
@@ -3132,23 +3197,7 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
         }
         case FIELD: {
             if part != WHOLE && part != BOXES { break; }
-            // A glyph drawn from its multi-channel distance field in the image atlas (`ruin::text`
-            // `field_coverage`): the field's top-left texel in aux1.x and size in aux1.y (16 bits each), its
-            // texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the median of red, green
-            // and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels, softened over a pixel or over
-            // the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box.
-            let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
-            let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
-            let q = (lc - v.rect.xy) * v.aux0.z - 0.5;
-            let i = floor(q);
-            let f = q - i;
-            let k = vec2<i32>(i);
-            let top = mix(image_texel(base, size, 0u, k, v.tail.z), image_texel(base, size, 0u, k + vec2(1, 0), v.tail.z), f.x);
-            let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
-            let s = mix(top, bottom, f.y);
-            let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
-            let scale = pixel_scale(x);
-            cov = clamp(d * max(FIELD_RANGE * scale / v.aux0.z, 1.0) + 0.5, 0.0, 1.0);
+            cov = field_coverage(v, lc, pixel_scale(x));
             src = premul(color);
         }
         case LAYER: {

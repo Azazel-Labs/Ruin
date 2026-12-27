@@ -17,10 +17,12 @@
 #include "TextureResource.h"
 #include "Widgets/SWeakWidget.h"
 
+#include "ProfilingDebugging/RealtimeGPUProfiler.h"
 #include "RuinRenderer.h"
 #include "SRuinView.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRuin, Log, All);
+DECLARE_GPU_STAT(RuinPage);
 
 URuinViewBase::URuinViewBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -294,6 +296,7 @@ void URuinViewBase::SubmitFrame()
 			Renderer->Upload(GraphBuilder, MoveTemp(Frame));
 			if (Resource)
 			{
+				RDG_EVENT_SCOPE_STAT(GraphBuilder, RuinPage, "RuinPage");
 				FRDGTextureRef Into = RegisterExternalTexture(GraphBuilder, Resource->GetRenderTargetTexture(), TEXT("Ruin.Target"));
 				Renderer->Draw(GraphBuilder, Into, {});
 				if (Into->Desc.NumMips > 1)

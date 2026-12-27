@@ -361,7 +361,7 @@ impl RenderCore {
         for (p, pass) in self.passes.iter().enumerate() {
             for (at, item) in pass.items.iter().enumerate() {
                 let PassItem::Backdrop(b) = *item else { continue };
-                let Some(&BackdropPasses { copy, end }) = self.backdrops.get(b) else {
+                let Some(&BackdropPasses { copy, end, .. }) = self.backdrops.get(b) else {
                     continue;
                 };
                 // Looked at whatever the target starts as, so the next look knows how it was.

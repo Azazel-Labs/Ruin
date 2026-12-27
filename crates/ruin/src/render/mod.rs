@@ -88,11 +88,14 @@ mod report;
 mod reuse;
 mod saves;
 pub mod shaders;
+mod sheet;
 mod stats;
 mod strip;
 mod textures;
 mod tracks;
 mod view3d;
+mod world;
+mod world_panel;
 
 pub use atlas::*;
 pub use buffers::*;
@@ -124,6 +127,8 @@ pub use stats::*;
 pub use textures::{ImageStats, TEXTURES_AT_ONCE, TextureInfo, TextureWrite};
 pub(crate) use textures::{Sources, Textures};
 pub use view3d::*;
+pub use world::*;
+pub use world_panel::*;
 
 use crate::hash::{FastHasher, FastMap};
 use std::hash::{Hash, Hasher};
@@ -185,6 +190,30 @@ pub const SHADER_BINDLESS_LINEAR: &str = concat!(
 /// The paint math alone, without bindings or entry points: [`SHADER`] is it and the wgpu renderer's bindings.
 /// It reads its records through `ruin_*` accessors that whoever binds them defines (see paint_wgpu.wgsl).
 pub const SHADER_CORE: &str = concat!(include_str!("paint.wgsl"), include_str!("paths.wgsl"));
+/// The math that draws a page straight into a 3D scene (`Document::set_in_world`), after [`SHADER_CORE`]: it answers
+/// `ruin_xform` and `ruin_clip` itself, and reads its records through `ruin_xform_record`, `ruin_clip_record`, `ruin_world`
+/// ([`WorldView::record`]) and `ruin_world_depths` instead (docs/world.md). A scene is linear light, so `ruin_linear_blend`
+/// says so.
+pub const WORLD_CORE: &str = include_str!("world.wgsl");
+/// [`SHADER_CORE`] and [`WORLD_CORE`] with the wgpu renderer's bindings.
+pub const WORLD_SHADER: &str = concat!(
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("world.wgsl"),
+    include_str!("world_wgpu.wgsl"),
+    include_str!("picture_one.wgsl"),
+    include_str!("blend_linear.wgsl")
+);
+/// [`WORLD_SHADER`] for a GPU that binds many pictures' textures at once, as [`SHADER_BINDLESS`] is.
+pub const WORLD_SHADER_BINDLESS: &str = concat!(
+    "enable wgpu_binding_array;\n",
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("world.wgsl"),
+    include_str!("world_wgpu.wgsl"),
+    include_str!("picture_many.wgsl"),
+    include_str!("blend_linear.wgsl")
+);
 
 /// The bytes of one instance in [`Buffer::Instances`].
 pub const INSTANCE_STRIDE: u64 = size_of::<Hot>() as u64;

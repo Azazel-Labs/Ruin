@@ -809,6 +809,16 @@ pub const RUIN_SHADING_FILTER: u32 = 4;
 pub const RUIN_SHADING_CLIPPED: u32 = 5;
 /// `ruin_clipped_filter_fragment`: a filter's passes, in a `clip-path` that curves.
 pub const RUIN_SHADING_CLIPPED_FILTER: u32 = 6;
+/// `ruin_boxes_fragment`: boxes, borders, shadows and text, of what `ruin_page_fragment` draws, once
+/// its page goes into a 3D scene (`ruin_core_world_runs`).
+pub const RUIN_SHADING_BOXES: u32 = 7;
+/// `ruin_gradients_fragment`: its gradients.
+pub const RUIN_SHADING_GRADIENTS: u32 = 8;
+/// `ruin_pictures_fragment`: its pictures, layers and masks.
+pub const RUIN_SHADING_PICTURES: u32 = 9;
+/// `ruin_world_plain_gradients_fragment`: gradients of a page in a 3D scene that aren't tiled or repeated, in no clip
+/// that cuts them (`ruin_core_world_runs` alone).
+pub const RUIN_SHADING_PLAIN_GRADIENTS: u32 = 10;
 
 /// A run of instances and the fragment function to draw it with (`ruin_core_runs`).
 #[repr(C)]

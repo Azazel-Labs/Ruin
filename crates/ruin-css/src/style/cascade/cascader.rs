@@ -879,6 +879,21 @@ impl<'a> Cascader<'a> {
                 );
             }
         }
+        // The panel a page is on bends as one: only the root element says how.
+        if style.curve.is_some() && tree.node(node).parent() != Some(tree.root()) {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Curve(Some(_))));
+            if let Some((src, d, _, _)) = declared {
+                ctx.report(
+                    Diagnostic::warning(
+                        "unsupported-value",
+                        src,
+                        d.span,
+                        "`-ruin-curve` bends the whole page, so only the root element's is used",
+                    )
+                    .with_help("set it on `:root`"),
+                );
+            }
+        }
         // A plain inline element (laid out in its parent's text, no box of its own) says what it doesn't use.
         if !in_svg
             && inline_checks::plain_inline(&style, parent_style)

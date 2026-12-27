@@ -151,7 +151,7 @@ fn a_card_with_a_backdrop_resized_patches_while_its_passes_hold_it() {
     replay.apply(&mut core, "first");
     assert_eq!(core.backdrops_through.len(), 1, "the backdrop is placed to move");
     let size = |c: &RenderCore| {
-        let BackdropPasses { copy, end } = c.backdrops[c.backdrops_through[0].backdrop as usize];
+        let BackdropPasses { copy, end, .. } = c.backdrops[c.backdrops_through[0].backdrop as usize];
         c.passes[copy..end]
             .iter()
             .map(|p| [p.bounds[2] - p.bounds[0], p.bounds[3] - p.bounds[1]])

@@ -1,5 +1,6 @@
 //! Ruin in Godot 4, as a GDExtension: [`view::RuinView`], a Control that shows an HTML/CSS page drawn with
-//! Godot's RenderingDevice and takes the control's input, and [`selftest::RuinSelftest`], which checks the GPU
+//! Godot's RenderingDevice and takes the control's input, [`panel::RuinPanel3D`], which stands one in the 3D scene, and
+//! [`selftest::RuinSelftest`], which checks the GPU
 //! frames against Ruin's CPU renderer.
 
 use godot::init::InitStage;
@@ -16,6 +17,7 @@ mod inspector;
 mod jobs;
 mod keyboard;
 mod page;
+mod panel;
 mod scenes;
 #[cfg(feature = "selftest")]
 mod selftest;

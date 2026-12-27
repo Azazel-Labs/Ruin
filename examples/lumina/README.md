@@ -1,5 +1,7 @@
 # Ruin in Lumina
 
+<img src="orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list">
+
 Ruin drawn by a C++ engine's own renderer: [Lumina](https://github.com/MrDrElliot/LuminaEngine) (Vulkan, Slang,
 a bindless "no graphics API" RHI). No wgpu: the host takes Ruin's draw data through the C API (`ruin.h`),
 uploads it with `RHI::Malloc` and draws it with Ruin's own paint math (`ruin_shader_hlsl`, HLSL that Slang
@@ -12,7 +14,45 @@ drawn through a separate instance of the same backend. Closing releases its CPU 
 handles are fetched each frame. The self-test opens, closes and reopens it and compares its GPU output against
 the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
 
-What it shows:
+There are two samples. [`World`](#a-page-in-a-world), above, is a Lumina project with a page standing in its world. `RuinDemo`
+is a program with a page over its window, which checks itself against Ruin's CPU renderer. Both draw with
+[`Source/RuinBackend.h`](Source/RuinBackend.h), the one file a Lumina game needs to show pages, with `RuinPaint.slang`.
+
+## A page in a world
+
+[`World`](World) is an orrery in a dark room, made of Lumina's own meshes and lit by the lamp in its middle, with a page bent
+around the back of it: [`almanac.html`](World/Source/almanac.html). The planets hide what's behind them on the page, and
+their shadows go around the room. The page's dial and bars follow them, and the planet that crosses the sun, as its reader
+sees it, steps out of its list. Pick a planet with the mouse, and its arm lights up in the room.
+
+No texture of the page is made. [`RuinWorldPanel.h`](Source/RuinWorldPanel.h) and `RuinWorld.slang` draw it straight into the
+frame, after the scene's light and before bloom and the tone mapper, so it's sharp from anywhere and what `translateZ` lifts
+stands off it ([how](../../docs/world.md)):
+
+```cpp
+Handle = World->AddRenderCallback(ERenderStage::AfterTranslucency, [this](FRenderContext& Context)
+{
+    RuinWorldView View = PanelView(Context, Place, WidthInMeters, PageWidth, PageHeight);
+    ruin_document_curve(Page, &View.curve);
+    Panel.DrawInWorld(Context, Core, Page, View);
+});
+```
+
+`PanelPoint`, over `ruin_world_trace`, says which point of the page the mouse is over, however it bends.
+
+1. In Ruin, build the C library: `cargo build --release -p ruin-capi`.
+2. In a Lumina checkout that `Setup.bat` has set up, build the project and Lumina's player with it:
+   `LuminaBuild.bat Build RuinWorld -Project=C:\path\to\Ruin\examples\lumina\World\RuinWorld.lproject -TargetType=Game -Configuration=Development`
+3. Run `Binaries\Windows64\Lumina-Development.exe --Project=C:\path\to\Ruin\examples\lumina\World\RuinWorld.lproject`.
+
+The page and the shaders are read from this folder, so an edit shows on the next start.
+
+The sun's light flickers a little each frame for a reason: Lumina (December 2026) sends a light to the GPU when it changes,
+and drops what a frame with nothing to draw yet was to send. A light that never changes can then stay dark.
+
+## A page over the window
+
+What `RuinDemo` shows:
 
 - A page laid out and animated by Ruin, drawn over the engine's frame (a backdrop and a spinning triangle).
 - The page's `<canvas>` with Lumina drawing inside it, between Ruin's passes, clipped to its rounded corners.
@@ -94,12 +134,12 @@ and runs the fallback shader without requiring non-uniform indexing. That path d
 selector tables. The normal capability check reads the feature actually
 enabled on the Vulkan device. Borrowed slots/textures and selector allocations must live until GPU completion.
 
-## Building
+### Building it
 
 1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector`.
 2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
    if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
-3. Copy this folder to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set up.
+3. Copy this folder, without `World`, to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set up.
 4. Set `RUIN_ROOT` to the Ruin checkout. Without it, the build looks for Ruin beside the engine's folder.
 5. Run `LuminaBuild.bat Build RuinDemo -Configuration=Development`, then
    `Binaries\Windows64\RuinDemo-Editor-Development.exe [-selftest]`.

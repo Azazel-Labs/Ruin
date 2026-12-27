@@ -239,7 +239,8 @@ impl Pages<'_, '_, '_> {
         let query = &mut *self.query;
         let listed = self.order.iter().copied().filter(|&e| {
             let place = query.get_mut(e).ok().and_then(|(_, mut p)| p.live_mut()?.place);
-            place.is_some_and(|p| p.window == Some(window))
+            // It isn't drawn on a page in the world.
+            place.is_some_and(|p| p.window == Some(window) && p.standing.is_none())
         });
         listed.collect()
     }
@@ -460,6 +461,10 @@ impl Pages<'_, '_, '_> {
 /// The gamepads players hold: not the pages' own touch controls.
 type Pads<'w, 's> = Query<'w, 's, (Entity, &'static Gamepad, Option<&'static Name>), Without<RuinTouchPad>>;
 
+/// What decides which page is over another: its camera's order and its camera, whether it's over the view rather than in the
+/// world, its own order, and how near it is.
+type Rank = (isize, Entity, bool, i32, std::cmp::Reverse<u32>);
+
 /// Gives this frame's input to the pages.
 #[expect(clippy::too_many_arguments, reason = "a system's parameters are what it reads")]
 pub(crate) fn route_input(
@@ -479,11 +484,19 @@ pub(crate) fn route_input(
     #[cfg(feature = "inspector")] mut inspectors: NonSendMut<crate::inspect::Inspectors>,
 ) {
     let router = &mut *router;
-    let mut order: Vec<((isize, Entity, i32), Entity)> = Vec::new();
+    let mut order: Vec<(Rank, Entity)> = Vec::new();
+    let mut standing = false;
     for (entity, mut page) in &mut query {
         let rank = page.order;
         if let Some(place) = page.live_mut().and_then(|l| l.place) {
-            order.push(((place.camera_order, place.camera, rank), entity));
+            let far = place.standing.map_or(0.0, |s| s.distance);
+            standing |= place.standing.is_some();
+            // Floats above zero are in the order of their bits.
+            let far = std::cmp::Reverse(far.to_bits());
+            order.push((
+                (place.camera_order, place.camera, place.standing.is_none(), rank, far),
+                entity,
+            ));
         }
     }
     order.sort_by(|a, b| b.cmp(a));
@@ -510,14 +523,16 @@ pub(crate) fn route_input(
 
     let mut keys_taken = false;
     let mut pointer_taken = false;
+    let mut moved = false;
     for event in events.read() {
+        moved |= matches!(event, WindowEvent::CursorMoved(_));
         router.playing[0].follow(event);
         match event {
             WindowEvent::CursorMoved(e) => {
                 router.mouse = Some((e.window, e.position));
                 let now = pages.now;
-                let moved = |p: Vec2, _| Input::PointerMove(Pointer::mouse(p.x, p.y).at_time(now));
-                if pages.inspect_at(e.window, e.position, moved) {
+                let to = |p: Vec2, _| Input::PointerMove(Pointer::mouse(p.x, p.y).at_time(now));
+                if pages.inspect_at(e.window, e.position, to) {
                     // What's under an inspector's panel has no mouse on it.
                     for page in pages.within(Some(e.window), |i| i.pointer) {
                         pages.leave_mouse(page);
@@ -616,6 +631,14 @@ pub(crate) fn route_input(
             WindowEvent::WindowFocused(e) if !e.focused => blur(&mut pages, router),
             WindowEvent::KeyboardFocusLost(_) => blur(&mut pages, router),
             _ => {}
+        }
+    }
+
+    // A panel moves under a mouse that's still, as its camera does.
+    if standing && let Some((window, at)) = router.mouse {
+        let (inspecting, _) = pages.inspecting();
+        if !inspecting && !moved {
+            pages.move_mouse(window, at, router.press);
         }
     }
 

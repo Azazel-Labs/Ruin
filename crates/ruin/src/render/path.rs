@@ -78,21 +78,14 @@ impl Build {
         let (at, room) = self.program(&prog.stops);
         inst.aux0[0] = at as f32;
         inst.aux0[1] = room as f32;
-        let pieces = match brush {
-            // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't
-            // carry the gradient, and the gradient is the same at a pixel in any piece.
-            _ if xf.persp.is_some() => None,
-            b => {
-                // A straight line's fill is antialiased by the pixel along each axis: only through a transform that
-                // keeps its sides level and upright.
-                let [_, tb, tc, ..] = vector::concat(&xf.fwd, transform);
-                // One the clock scales may turn too.
-                let solid = matches!(b, Brush::Solid(_));
-                let level = tb == 0.0 && tc == 0.0 && !matches!(units, edges::Units::Motion(_));
-                program_pieces(&prog, unit, solid, solid && level)
-            }
-        };
-        let Some(pieces) = pieces else {
+        // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't carry the
+        // gradient, and the gradient is the same at a pixel in any piece.
+        let solid = matches!(brush, Brush::Solid(_));
+        // A straight line's fill is antialiased by the pixel along each axis: only through a transform that keeps its
+        // sides level and upright. One the clock scales may turn too.
+        let [_, tb, tc, ..] = vector::concat(&xf.fwd, transform);
+        let level = tb == 0.0 && tc == 0.0 && xf.persp.is_none() && !matches!(units, edges::Units::Motion(_));
+        let Some(pieces) = program_pieces(&prog, unit, solid, solid && level) else {
             self.push(inst, prog.bounds);
             return true;
         };

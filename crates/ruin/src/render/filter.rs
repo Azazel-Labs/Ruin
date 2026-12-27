@@ -438,7 +438,7 @@ impl Build {
         let scale = self.xf().scale;
         let room = if self.roomy { FILTER_ROOM } else { 1.0 };
         let reach = roomy_reach(steps, scale, room) as f32;
-        let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent = self.pass_bounds();
         let c = intersect(self.clip_bounds(), parent.map(|v| v as f32));
         let e = [c[0] - reach, c[1] - reach, c[2] + reach, c[3] + reach];
         let outer = self.clip;
@@ -545,15 +545,17 @@ impl Build {
             .as_ref()
             .map_or_else(|| steps_reach(steps, scale), |a| a.reach(scale));
         let unit = backdrop_unit(steps, scale);
-        let placed = (self.xform != 0 && !self.loose() && self.flat() && animation.is_none())
-            .then(|| {
-                let (c, shown) = mask_clip_box(&self.clips, &self.xf_info, self.clip);
-                let inside = |v: &[i32; 4]| inside_px(grow(*v, reach), self.passes[parent].bounds);
-                let tight = backdrop_view(c, shown, unit)?;
-                let roomy = self.roomy.then(|| backdrop_room(tight, unit)).filter(inside);
-                roomy.or_else(|| Some(tight).filter(inside))
-            })
-            .flatten();
+        let within = self.pass_bounds();
+        let placed =
+            (self.xform != 0 && !self.loose() && self.flat() && animation.is_none() && self.sheet_here().is_none())
+                .then(|| {
+                    let (c, shown) = mask_clip_box(&self.clips, &self.xf_info, self.clip);
+                    let inside = |v: &[i32; 4]| inside_px(grow(*v, reach), within);
+                    let tight = backdrop_view(c, shown, unit)?;
+                    let roomy = self.roomy.then(|| backdrop_room(tight, unit)).filter(inside);
+                    roomy.or_else(|| Some(tight).filter(inside))
+                })
+                .flatten();
         if self.loose() || placed.is_some() {
             self.keep_same_scale();
         } else {
@@ -562,7 +564,7 @@ impl Build {
         let Some(view) = placed.or_else(|| self.clip_pass_bounds()) else {
             return;
         };
-        let b = intersect_px(grow(view, reach), self.passes[parent].bounds);
+        let b = intersect_px(grow(view, reach), within);
         if empty_px(b) {
             return;
         }
@@ -580,7 +582,12 @@ impl Build {
         });
         let backdrop = self.backdrops.len();
         self.passes[parent].items.push(PassItem::Backdrop(backdrop));
-        self.backdrops.push(BackdropPasses { copy, end: copy + 1 });
+        let through = self.sheet_here().map_or(0, |s| s.composite);
+        self.backdrops.push(BackdropPasses {
+            copy,
+            end: copy + 1,
+            through,
+        });
         if let Some(animation) = animation {
             self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
         } else {
@@ -616,7 +623,7 @@ impl Build {
     /// draws, the result composites into its pass, and every instance they drew is composited where a move can
     /// find it; or else bounds the backdrop through the transforms around it, as one not placed is.
     fn place_backdrop(&mut self, place: BackdropPlace) {
-        let BackdropPasses { copy, end } = self.backdrops[place.backdrop as usize];
+        let BackdropPasses { copy, end, .. } = self.backdrops[place.backdrop as usize];
         let ours = |items: &[PassItem]| {
             items
                 .iter()

@@ -29,6 +29,9 @@
 //! from any system ([`RuinPage::doc_mut`]), what the player does to it comes back as [`RuinEvent`]s, and
 //! [`UiInput`] says when a click or a key was the page's and not the game's.
 //!
+//! With a [`RuinPanel`] beside it, a page stands in the world instead: a screen on a wall, or a hologram that curves around
+//! the player.
+//!
 //! With feature `inspector`, Ctrl+Shift+W opens Ruin's inspector over the page under the mouse: what each element is,
 //! where its styles come from, what frames cost and why, and what one draws. Leave the feature out of a game you ship.
 
@@ -38,11 +41,13 @@ mod input;
 #[cfg(feature = "inspector")]
 mod inspect;
 mod page;
+mod panel;
 mod picture;
 mod render;
 mod window;
 
 use bevy::camera::CameraUpdateSystems;
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::clipboard::{Clipboard, ClipboardPlugin};
 use bevy::input::InputSystems;
 use bevy::prelude::*;
@@ -53,9 +58,11 @@ pub use asset::{RuinHtml, RuinHtmlLoader};
 pub use event::RuinEvent;
 pub use input::{PageInput, RuinPlayer, RuinTouchPad, UiInput, gamepad_free, keyboard_free, pointer_free};
 pub use page::{RuinPage, RuinReady};
+pub use panel::RuinPanel;
 pub use picture::PageImage;
-pub use render::DrawPages;
+pub use render::{DrawPages, DrawPanels};
 pub use ruin::paint::Blend;
+pub use ruin::render::WorldPointer;
 pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};
 
 /// Adds Ruin pages to an app. Add it after `DefaultPlugins`.
@@ -109,6 +116,9 @@ impl Plugin for RuinPlugin {
                 PostUpdate,
                 RuinSystems::Update
                     .after(CameraUpdateSystems)
+                    // The mouse finds panels where they and their cameras are now.
+                    .after(TransformSystems::Propagate)
+                    .after(VisibilitySystems::VisibilityPropagate)
                     .before(CursorSystems::Update),
             )
             .add_systems(

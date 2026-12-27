@@ -482,6 +482,10 @@ impl RenderCore {
     /// fades it, its transform and theirs only move them, where only a patch moves them, and that's big enough. `moving` is for
     /// [`RenderCore::moved_by_clock`].
     fn covers(&self, i: u32, moving: &mut Vec<u8>) -> Option<[i32; 4]> {
+        // In a 3D scene, what's behind it as the page has it shows past it from the side.
+        if self.in_world() {
+            return None;
+        }
         let hot = &self.cpu_hot[i as usize];
         let mut c = hot.clip as usize;
         if self.cpu_clips[c].alpha != 0 {

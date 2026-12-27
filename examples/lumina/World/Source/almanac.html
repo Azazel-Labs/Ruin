@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Almanac of a small sun</title>
+<style>
+/* A page that stands behind the orrery, bent around it. What's in `translateZ` stands off the page, toward the reader. */
+:root { -ruin-curve: 84deg; --brass: #ffc978; --ink: #f8ecd8; --dim: #c9b18c; --line: #ffc97859 }
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  height: 100%;
+  perspective: 1400px;
+  font: 400 22px/1.3 Inter, sans-serif;
+  color: var(--ink);
+}
+main {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 400px 1fr 430px;
+  align-items: center;
+  transform-style: preserve-3d;
+}
+section { transform-style: preserve-3d }
+.slab {
+  padding: 34px 36px;
+  background: #0c0a10ec;
+  border: 1.5px solid var(--line);
+  border-radius: 22px;
+}
+
+h1 { margin: 0; font-size: 46px; font-weight: 700; line-height: 1.08; letter-spacing: -0.02em; transform: translateZ(26px) }
+.dim { color: var(--dim) }
+#day { display: block; margin-top: 30px; font-size: 92px; font-weight: 200; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--brass); transform: translateZ(46px); text-shadow: 0 0 26px #ffa64780 }
+#says { margin: 30px 0 0; padding-top: 22px; border-top: 1.5px solid var(--line); font-size: 25px; transform: translateZ(26px) }
+
+/* The dial has the planets where the orrery has them, seen from above. Each of its rings stands a little nearer. */
+#dial { position: relative; width: 560px; height: 560px; justify-self: center }
+#dial svg { position: absolute; inset: 0; width: 560px; height: 560px; fill: none; stroke: var(--brass) }
+#dial .ticks { transform: translateZ(-30px) }
+.arm { position: absolute; left: 280px; top: 280px; width: 0; height: 0; transform: translateZ(var(--z)) rotate(var(--at, 0deg)); transform-style: preserve-3d }
+.arm b { position: absolute; border-radius: 50%; background: var(--c); box-shadow: 0 0 22px var(--c) }
+.arm::before { content: ""; position: absolute; height: 1.5px; top: -0.75px; left: 0; width: var(--r); background: linear-gradient(90deg, transparent, var(--c)) }
+
+.ember { --c: #ff7a4d; --r: 70px; --z: 64px }
+.tamsin { --c: #ffd27a; --r: 104px; --z: 48px }
+.oriel { --c: #7fd6c2; --r: 142px; --z: 32px }
+.bract { --c: #8fb0ff; --r: 186px; --z: 16px }
+.marrow { --c: #d79bff; --r: 230px; --z: 0px }
+
+/* The planets' list. The one that crosses the sun, as its reader sees it, steps out of the page. */
+#planets { display: flex; flex-direction: column; gap: 10px; transform-style: preserve-3d }
+button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 0 18px;
+  padding: 15px 22px 20px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: #0c0a10ec;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2), background-color 0.3s, border-color 0.3s;
+}
+button i { width: 20px; height: 20px; border-radius: 50%; background: var(--c) }
+button span { font-size: 28px; font-weight: 600 }
+button em { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums }
+button u { position: absolute; left: 22px; right: 22px; bottom: 10px; height: 3px; border-radius: 2px; background: #ffffff1f }
+button u s { display: block; height: 100%; border-radius: 2px; background: var(--c) }
+button:hover, button:focus-visible { transform: translateZ(24px); border-color: var(--brass) }
+button.now { transform: translateZ(64px); background: #2a1d12f4; border-color: var(--c) }
+button.kept { border-color: var(--c) }
+</style>
+</head>
+<body>
+<main>
+  <section class="slab">
+    <h1>Almanac of a small sun</h1>
+    <span id="day">0.0</span>
+    <span class="dim">days since it was wound</span>
+    <p id="says">Nothing crosses the sun</p>
+  </section>
+  <section id="dial">
+    <svg class="ticks" viewBox="0 0 560 560"><circle cx="280" cy="280" r="268" stroke-width="18" stroke-dasharray="1.5 7.853"/><circle cx="280" cy="280" r="252" stroke-width="1.5"/></svg>
+    <svg style="transform: translateZ(0px)" viewBox="0 0 560 560"><circle cx="280" cy="280" r="230" stroke-width="1.5" opacity="0.5"/></svg>
+    <svg style="transform: translateZ(16px)" viewBox="0 0 560 560"><circle cx="280" cy="280" r="186" stroke-width="1.5" opacity="0.6"/></svg>
+    <svg style="transform: translateZ(32px)" viewBox="0 0 560 560"><circle cx="280" cy="280" r="142" stroke-width="1.5" opacity="0.7"/></svg>
+    <svg style="transform: translateZ(48px)" viewBox="0 0 560 560"><circle cx="280" cy="280" r="104" stroke-width="1.5" opacity="0.8"/></svg>
+    <svg style="transform: translateZ(64px)" viewBox="0 0 560 560"><circle cx="280" cy="280" r="70" stroke-width="1.5" opacity="0.9"/></svg>
+    <div class="arm marrow" id="arm-marrow"><b style="left: 213px; top: -17px; width: 34px; height: 34px"></b></div>
+    <div class="arm bract" id="arm-bract"><b style="left: 173px; top: -13px; width: 26px; height: 26px"></b></div>
+    <div class="arm oriel" id="arm-oriel"><b style="left: 131px; top: -11px; width: 22px; height: 22px"></b></div>
+    <div class="arm tamsin" id="arm-tamsin"><b style="left: 95px; top: -9px; width: 18px; height: 18px"></b></div>
+    <div class="arm ember" id="arm-ember"><b style="left: 63px; top: -7px; width: 14px; height: 14px"></b></div>
+  </section>
+  <section id="planets">
+    <button class="ember" id="ember"><i></i><span>Ember</span><em>41 days</em><u><s id="year-ember"></s></u></button>
+    <button class="tamsin" id="tamsin"><i></i><span>Tamsin</span><em>97 days</em><u><s id="year-tamsin"></s></u></button>
+    <button class="oriel" id="oriel"><i></i><span>Oriel</span><em>188 days</em><u><s id="year-oriel"></s></u></button>
+    <button class="bract" id="bract"><i></i><span>Bract</span><em>402 days</em><u><s id="year-bract"></s></u></button>
+    <button class="marrow" id="marrow"><i></i><span>Low Marrow</span><em>911 days</em><u><s id="year-marrow"></s></u></button>
+  </section>
+</main>
+</body>
+</html>

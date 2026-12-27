@@ -149,13 +149,20 @@ fn comment(text: &str) -> String {
 /// The math of the shader made of `core` and `prelude` (WGSL), as HLSL: see the module docs. `header` heads it, as
 /// lines of a comment, and `guard` names its include guard.
 pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result<String, String> {
-    let whole = hlsl(&format!("{core}{prelude}"))?;
-    let defined = wgsl_functions(prelude);
-    let entries = entry_points(prelude);
-    // The top-level items, as naga writes them: separated by blank lines outside any braces.
+    math_hlsl(None, core, prelude, header, guard)
+}
+
+/// What the shader made of `core` and `prelude` (WGSL) has that `base`, the HLSL [`core_hlsl`] made of the start of
+/// `core`, hasn't: an add-on to compile after it. It may define accessors `base` only declares.
+pub fn add_on_hlsl(base: &str, core: &str, prelude: &str, header: &str, guard: &str) -> Result<String, String> {
+    math_hlsl(Some(base), core, prelude, header, guard)
+}
+
+/// The top-level items of `hlsl`, as naga writes them: separated by blank lines outside any braces.
+fn items(hlsl: &str) -> Vec<Vec<&str>> {
     let mut items: Vec<Vec<&str>> = vec![Vec::new()];
     let mut depth = 0i32;
-    for line in whole.lines() {
+    for line in hlsl.lines() {
         if line.trim().is_empty() && depth == 0 {
             if items.last().is_some_and(|i| !i.is_empty()) {
                 items.push(Vec::new());
@@ -167,32 +174,81 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
             item.push(line);
         }
     }
+    items.retain(|i| !i.is_empty());
+    items
+}
+
+/// Whether the top-level item whose first line is `first` is a function with its body.
+fn is_function(first: &str) -> bool {
+    !first.starts_with("struct ") && !first.starts_with("//") && first.contains('(') && !first.trim_end().ends_with(';')
+}
+
+/// The name of the constant or variable a top-level line declares.
+fn variable_name(line: &str) -> Option<&str> {
+    line.strip_prefix("static ")?.split_once(" =")?.0.rsplit(' ').next()
+}
+
+/// What `hlsl` defines, by name: functions, structs, constants and variables.
+fn defined_names(hlsl: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    for item in items(hlsl) {
+        if item[0].starts_with("struct ") || is_function(item[0]) {
+            names.extend(item_name(item[0]));
+        } else {
+            names.extend(item.iter().filter_map(|l| variable_name(l)));
+        }
+    }
+    names
+}
+
+/// [`core_hlsl`], and with `base` [`add_on_hlsl`].
+fn math_hlsl(base: Option<&str>, core: &str, prelude: &str, header: &str, guard: &str) -> Result<String, String> {
+    let whole = hlsl(&format!("{core}{prelude}"))?;
+    let defined = wgsl_functions(prelude);
+    let entries = entry_points(prelude);
+    let had = base.map(defined_names).unwrap_or_default();
+    let items = items(&whole);
+    // naga numbers the names inside a function by what came before it, so what both have is told by name, not text.
+    let all = defined_names(&whole);
+    if let Some(gone) = had.iter().find(|n| !all.contains(n)) {
+        let new: Vec<&&str> = all.iter().filter(|n| !had.contains(n)).collect();
+        return Err(format!(
+            "the add-on's HLSL has no `{gone}`, which it's added to: did naga rename it? It has these more: {new:?}"
+        ));
+    }
     let mut kept: Vec<String> = Vec::new();
     let mut prototypes: Vec<(&str, String)> = Vec::new();
     let mut found: Vec<&str> = Vec::new();
     let mut first_function = None;
-    for item in items.iter().filter(|i| !i.is_empty()) {
+    for item in &items {
         let first = item[0];
         let name = item_name(first);
         let is_struct = first.starts_with("struct ");
         if is_struct && name.is_some_and(|n| n.starts_with("VertexOutput_") || n.starts_with("FragmentInput_")) {
             continue;
         }
-        let is_function = !is_struct && first.contains('(') && !first.trim_end().ends_with(';');
-        if is_function {
-            if let Some(n) = name.filter(|n| defined.contains(n)) {
-                found.push(n);
-                if !entries.contains(&n) && n != LINEAR_BLEND {
-                    prototypes.push((n, prototype(first)));
-                }
-                continue;
+        let is_function = is_function(first);
+        if is_function && let Some(n) = name.filter(|n| defined.contains(n)) {
+            found.push(n);
+            let declared = base.is_some_and(|b| b.contains(&format!(" {n}(")));
+            if !entries.contains(&n) && n != LINEAR_BLEND && !declared {
+                prototypes.push((n, prototype(first)));
             }
+            continue;
+        }
+        // What naga writes to ask a texture its size is the prelude's too, as the textures are.
+        let asks = name.is_some_and(|n| n.starts_with("Naga") && n.contains("Dimensions"));
+        if asks || ((is_struct || is_function) && name.is_some_and(|n| had.contains(&n))) {
+            continue;
+        }
+        if is_function {
             first_function.get_or_insert(kept.len());
         }
         // Resources are the prelude's: a line at the top level with a register, or a sampler from the heap of them.
         let lines: Vec<String> = item
             .iter()
             .filter(|l| !l.contains(" register(") && !l.contains(" nagaSamplerHeap["))
+            .filter(|l| is_struct || is_function || !variable_name(l).is_some_and(|n| had.contains(&n)))
             .map(|l| single_parens(l))
             .collect();
         if !lines.is_empty() {
@@ -219,10 +275,10 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
         prototypes.join("\n")
     );
     kept.insert(at, declared);
-    if defined.contains(&LINEAR_BLEND) {
+    if base.is_none() && defined.contains(&LINEAR_BLEND) {
         kept.insert(at + 1, LINEAR_BLEND_HLSL.to_owned());
     }
-    if defined.contains(&PICTURE) {
+    if base.is_none() && defined.contains(&PICTURE) {
         kept.push(PICTURE_HLSL.to_owned());
     }
     let mut out = comment(header);
@@ -234,7 +290,39 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::core_hlsl;
+    use super::{add_on_hlsl, core_hlsl};
+
+    #[test]
+    fn an_add_on_has_only_what_its_base_has_not() {
+        let math = "const UP: f32 = 2.0;\nfn twice(x: f32) -> f32 { let y = x * UP; return y + ruin_read(x); }\n";
+        let base = core_hlsl(
+            math,
+            "fn ruin_read(x: f32) -> f32 {\n    return x;\n}\n",
+            "Test.",
+            "TEST_H",
+        )
+        .expect("it translates");
+        let more = "const MORE: f32 = 3.0;\nfn ruin_read(x: f32) -> f32 { let y = ruin_raw(x); return y * MORE; }\n\
+                    fn four(x: f32) -> f32 { return twice(twice(x)); }\n";
+        let added = add_on_hlsl(
+            &base,
+            &format!("{math}{more}"),
+            "fn ruin_raw(x: f32) -> f32 {\n    return x;\n}\n",
+            "More.",
+            "MORE_H",
+        )
+        .expect("it translates");
+        for (item, there) in [
+            ("float four(", true),
+            ("float ruin_read(", true),
+            ("float ruin_raw(float x);", true),
+            ("static const float MORE", true),
+            ("float twice(", false),
+            ("static const float UP", false),
+        ] {
+            assert_eq!(added.contains(item), there, "{item} in\n{added}");
+        }
+    }
 
     #[test]
     fn the_linear_blending_switch_is_a_macro_engines_may_leave_alone() {
