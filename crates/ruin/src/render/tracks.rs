@@ -42,6 +42,8 @@ impl RenderCore {
         self.track_bindings.clone_from(&list.animated);
         self.track_base = list.time;
         self.track_time = list.time;
+        // Counted from now: a splice after this writes the time again.
+        self.time = 0;
         self.track_records.clear();
         if list.tracks.is_empty() {
             return 0;

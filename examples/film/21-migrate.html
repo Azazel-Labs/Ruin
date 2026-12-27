@@ -41,7 +41,7 @@
   .date .face { background: #b9b4a4; color: var(--ink); }
 
   /* The surprise. Each part of the scene shows its name, as an inspector would, and its style sheet changes its sun. */
-  .sun { animation: sun-1 .12s linear 16.6s both, sun-2 .12s linear 17.55s forwards; } @keyframes sun-1 { to { background-color: #1fc58e; } } @keyframes sun-2 { to { background-color: #2348ff; } }
+  .sun { animation: sun-1 .12s linear 16.6s both, sun-2 .12s linear 17.55s forwards; } @keyframes sun-1 { to { background-color: #1fc58e; } } @keyframes sun-2 { from { background-color: #1fc58e; } to { background-color: #2348ff; } }
   .late { position: absolute; left: 500px; top: 236px; width: 200px; height: 146px; z-index: 82; animation: stops 1.9s cubic-bezier(.2, .7, .3, 1) 8.7s both; }
   @keyframes stops { 0% { translate: -1120px 90px; rotate: 0deg; } 72% { translate: 24px 0; rotate: -9deg; } 100% { translate: 0 0; rotate: 0deg; } }
   .late .goose { left: 0; top: 0; width: 200px; height: 146px; }
