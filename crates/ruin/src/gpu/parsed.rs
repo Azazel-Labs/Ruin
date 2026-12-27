@@ -1,6 +1,9 @@
 //! Shaders parsed once in the process. Every renderer's device takes the same module, so the first renderer
 //! parses the text and the rest are handed the module it made (native only: on the web, the browser is handed
 //! the text, which it compiles itself).
+//!
+//! The text is put together from its parts here. Each constant in [`crate::render`] has all of it, 200 KB, and with those a
+//! program would carry it six times over.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{
@@ -9,38 +12,61 @@ use std::sync::{
 };
 
 use crate::paint::Blend;
-use crate::render::shaders;
 
-/// The paint shader ([`crate::render::SHADER`]) for a target that blends as `blend` says, and the one that chooses among
-/// many pictures' textures when `bindless` is.
-pub(crate) fn paint(blend: Blend, bindless: bool) -> &'static Parsed {
-    static SRGB: Parsed = Parsed::new(shaders::PAINT.wgsl);
-    static LINEAR: Parsed = Parsed::new(crate::render::SHADER_LINEAR);
-    static MANY: Parsed = Parsed::new(crate::render::SHADER_BINDLESS);
-    static MANY_LINEAR: Parsed = Parsed::new(crate::render::SHADER_BINDLESS_LINEAR);
-    match (blend, bindless) {
-        (Blend::Srgb, false) => &SRGB,
-        (Blend::Linear, false) => &LINEAR,
-        (Blend::Srgb, true) => &MANY,
-        (Blend::Linear, true) => &MANY_LINEAR,
+const PAINT: &str = include_str!("../render/paint.wgsl");
+const PATHS: &str = include_str!("../render/paths.wgsl");
+const PAINT_WGPU: &str = include_str!("../render/paint_wgpu.wgsl");
+const WORLD: &str = include_str!("../render/world.wgsl");
+const WORLD_WGPU: &str = include_str!("../render/world_wgpu.wgsl");
+const ENABLE: &str = "enable wgpu_binding_array;\n";
+const ONE: &str = include_str!("../render/picture_one.wgsl");
+const MANY: &str = include_str!("../render/picture_many.wgsl");
+const IN_SRGB: &str = include_str!("../render/blend_srgb.wgsl");
+const IN_LINEAR: &str = include_str!("../render/blend_linear.wgsl");
+
+/// A shader the renderer compiles. With `bindless`, it chooses among many pictures' textures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shader {
+    /// Draws pages ([`crate::render::SHADER`]).
+    Paint { bindless: bool },
+    /// Draws a page straight into a 3D scene ([`crate::render::WORLD_SHADER`]), which is linear light.
+    World { bindless: bool },
+    /// Draws effects ([`crate::fx::SHADER`]).
+    Fx,
+}
+
+impl Shader {
+    /// What [`crate::render::shaders`] calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Shader::Paint { bindless: false } => "paint",
+            Shader::Paint { bindless: true } => "paint_bindless",
+            Shader::World { bindless: false } => "world",
+            Shader::World { bindless: true } => "world_bindless",
+            Shader::Fx => "fx",
+        }
     }
-}
 
-/// The shader that draws a page straight into a 3D scene ([`crate::render::WORLD_SHADER`]), and the one that chooses among
-/// many pictures' textures when `bindless` is.
-pub(crate) fn world(bindless: bool) -> &'static Parsed {
-    static ONE: Parsed = Parsed::new(shaders::WORLD.wgsl);
-    static MANY: Parsed = Parsed::new(shaders::WORLD_BINDLESS.wgsl);
-    if bindless { &MANY } else { &ONE }
-}
-
-/// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.
-pub(crate) fn fx(blend: Blend) -> &'static Parsed {
-    static SRGB: Parsed = Parsed::new(shaders::FX.wgsl);
-    static LINEAR: Parsed = Parsed::new(crate::fx::SHADER_LINEAR);
-    match blend {
-        Blend::Srgb => &SRGB,
-        Blend::Linear => &LINEAR,
+    /// It for a target that blends as `blend` says.
+    pub fn parsed(self, blend: Blend) -> &'static Parsed {
+        static PAINT_ONE: Parsed = Parsed::new(&[PAINT, PATHS, PAINT_WGPU, ONE, IN_SRGB]);
+        static PAINT_ONE_LINEAR: Parsed = Parsed::new(&[PAINT, PATHS, PAINT_WGPU, ONE, IN_LINEAR]);
+        static PAINT_MANY: Parsed = Parsed::new(&[ENABLE, PAINT, PATHS, PAINT_WGPU, MANY, IN_SRGB]);
+        static PAINT_MANY_LINEAR: Parsed = Parsed::new(&[ENABLE, PAINT, PATHS, PAINT_WGPU, MANY, IN_LINEAR]);
+        static WORLD_ONE: Parsed = Parsed::new(&[PAINT, PATHS, WORLD, WORLD_WGPU, ONE, IN_LINEAR]);
+        static WORLD_MANY: Parsed = Parsed::new(&[ENABLE, PAINT, PATHS, WORLD, WORLD_WGPU, MANY, IN_LINEAR]);
+        static FX: Parsed = Parsed::new(&[crate::fx::SHADER]);
+        static FX_LINEAR: Parsed = Parsed::new(&[crate::fx::SHADER_LINEAR]);
+        match (self, blend) {
+            (Shader::Paint { bindless: false }, Blend::Srgb) => &PAINT_ONE,
+            (Shader::Paint { bindless: false }, Blend::Linear) => &PAINT_ONE_LINEAR,
+            (Shader::Paint { bindless: true }, Blend::Srgb) => &PAINT_MANY,
+            (Shader::Paint { bindless: true }, Blend::Linear) => &PAINT_MANY_LINEAR,
+            (Shader::World { bindless: false }, _) => &WORLD_ONE,
+            (Shader::World { bindless: true }, _) => &WORLD_MANY,
+            (Shader::Fx, Blend::Srgb) => &FX,
+            (Shader::Fx, Blend::Linear) => &FX_LINEAR,
+        }
     }
 }
 
@@ -48,21 +74,26 @@ pub(crate) fn fx(blend: Blend) -> &'static Parsed {
 #[cfg(not(target_arch = "wasm32"))]
 static PARSES: AtomicUsize = AtomicUsize::new(0);
 
-/// A shader's WGSL, and the module parsed from it the first time it's asked for.
+/// A shader's WGSL, in parts, and the module parsed from it the first time it's asked for.
 pub(crate) struct Parsed {
-    wgsl: &'static str,
+    parts: &'static [&'static str],
     /// The module, or `None` when the text doesn't parse.
     #[cfg(not(target_arch = "wasm32"))]
     module: OnceLock<Option<wgpu::naga::Module>>,
 }
 
 impl Parsed {
-    const fn new(wgsl: &'static str) -> Parsed {
+    const fn new(parts: &'static [&'static str]) -> Parsed {
         Parsed {
-            wgsl,
+            parts,
             #[cfg(not(target_arch = "wasm32"))]
             module: OnceLock::new(),
         }
+    }
+
+    /// Its WGSL, whole.
+    pub(crate) fn wgsl(&self) -> String {
+        self.parts.concat()
     }
 
     /// The shader as a module's source: the module parsed the first time, or the text when it doesn't parse, for
@@ -71,18 +102,18 @@ impl Parsed {
     pub(crate) fn source(&'static self) -> wgpu::ShaderSource<'static> {
         let module = self.module.get_or_init(|| {
             PARSES.fetch_add(1, Ordering::Relaxed);
-            wgpu::naga::front::wgsl::parse_str(self.wgsl).ok()
+            wgpu::naga::front::wgsl::parse_str(&self.wgsl()).ok()
         });
         match module {
             Some(module) => wgpu::ShaderSource::Naga(std::borrow::Cow::Borrowed(module)),
-            None => wgpu::ShaderSource::Wgsl(self.wgsl.into()),
+            None => wgpu::ShaderSource::Wgsl(self.wgsl().into()),
         }
     }
 
     /// The shader as a module's source: its text.
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn source(&'static self) -> wgpu::ShaderSource<'static> {
-        wgpu::ShaderSource::Wgsl(self.wgsl.into())
+        wgpu::ShaderSource::Wgsl(self.wgsl().into())
     }
 }
 
@@ -91,6 +122,19 @@ mod tests {
     use super::*;
     use crate::render::shaders::{SHADERS, Stage};
     use wgpu::naga;
+
+    /// Each is the shader of its name in the list, part by part.
+    #[test]
+    fn the_parts_make_the_listed_shaders() {
+        let paint = [false, true].map(|bindless| Shader::Paint { bindless });
+        let world = [false, true].map(|bindless| Shader::World { bindless });
+        for shader in paint.into_iter().chain(world).chain([Shader::Fx]) {
+            let set = SHADERS.iter().find(|set| set.name == shader.name()).unwrap();
+            for blend in [Blend::Srgb, Blend::Linear] {
+                assert!(shader.parsed(blend).wgsl() == set.source(blend), "{shader:?} {blend:?}");
+            }
+        }
+    }
 
     /// The list of shaders names every entry point their WGSL has for Ruin's renderer, each at its stage, in both
     /// blends: one left out would never be compiled ahead.

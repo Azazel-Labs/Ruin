@@ -4,8 +4,8 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use crate::gpu::parsed::Shader;
 use crate::paint::Blend;
-use crate::render::shaders::{PAINT_BINDLESS, ShaderSet};
 
 /// How many times this process compiled the paint shader.
 static COMPILES: AtomicUsize = AtomicUsize::new(0);
@@ -16,9 +16,9 @@ const MANY_COMPILES: usize = 8;
 /// The modules of the paint or the effects shader on a device.
 pub(crate) struct Shaders {
     device: wgpu::Device,
-    set: &'static ShaderSet,
+    shader: Shader,
     blend: Blend,
-    /// The whole set from its WGSL, which wgpu compiles: made for the first pipeline that needs it.
+    /// The whole shader from its WGSL, which wgpu compiles: made for the first pipeline that needs it.
     whole: OnceLock<wgpu::ShaderModule>,
     /// Set when it is.
     wgsl: Arc<AtomicBool>,
@@ -27,16 +27,16 @@ pub(crate) struct Shaders {
 }
 
 impl Shaders {
-    /// `set`'s modules for targets that blend as `blend` says. `wgsl` is set when wgpu has to compile any.
-    pub fn new(device: &wgpu::Device, set: &'static ShaderSet, blend: Blend, wgsl: &Arc<AtomicBool>) -> Shaders {
+    /// `shader`'s modules for targets that blend as `blend` says. `wgsl` is set when wgpu has to compile any.
+    pub fn new(device: &wgpu::Device, shader: Shader, blend: Blend, wgsl: &Arc<AtomicBool>) -> Shaders {
         Shaders {
             device: device.clone(),
-            set,
+            shader,
             blend,
             whole: OnceLock::new(),
             wgsl: wgsl.clone(),
             #[cfg(all(feature = "precompiled", windows))]
-            ahead: ruin_precompiled::Compiled::of(device, set.source(blend)),
+            ahead: ruin_precompiled::Compiled::of(device, &shader.parsed(blend).wgsl()),
         }
     }
 
@@ -51,7 +51,8 @@ impl Shaders {
         }
         let whole = self.whole.get_or_init(|| {
             self.wgsl.store(true, Ordering::Relaxed);
-            if self.set.name.starts_with("paint") && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
+            let paint = matches!(self.shader, Shader::Paint { .. });
+            if paint && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
                 eprintln!(
                     "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
                      some drivers; make further renderers with Renderer::sibling (or crate::gpu::headless_renderer) to share \
@@ -59,15 +60,9 @@ impl Shaders {
                 );
             }
             self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(&format!("ruin {}", self.set.name)),
+                label: Some(&format!("ruin {}", self.shader.name())),
                 // Parsed by the first renderer in the process; translated and compiled for each device.
-                source: match self.set.name {
-                    "fx" => crate::gpu::parsed::fx(self.blend),
-                    "world" => crate::gpu::parsed::world(false),
-                    "world_bindless" => crate::gpu::parsed::world(true),
-                    name => crate::gpu::parsed::paint(self.blend, name == PAINT_BINDLESS.name),
-                }
-                .source(),
+                source: self.shader.parsed(self.blend).source(),
             })
         });
         make(whole, whole)

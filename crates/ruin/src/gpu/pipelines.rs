@@ -11,6 +11,7 @@ use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::{fx_layout, fx_pipeline};
 use crate::gpu::modules::Shaders;
+use crate::gpu::parsed::Shader;
 use crate::gpu::pictures;
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
@@ -268,16 +269,15 @@ impl Pipelines {
             bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1), Some(&self.pictures.layout)],
             immediate_size: 0,
         });
-        let set = match self.pictures.many {
-            true => &crate::render::shaders::PAINT_BINDLESS,
-            false => &crate::render::shaders::PAINT,
+        let shader = Shader::Paint {
+            bindless: self.pictures.many,
         };
         Paint {
             #[cfg(not(target_arch = "wasm32"))]
             threads: on_threads(device),
             device: device.clone(),
             format,
-            shaders: Shaders::new(device, set, self.blend, &self.wgsl),
+            shaders: Shaders::new(device, shader, self.blend, &self.wgsl),
             layout,
         }
     }

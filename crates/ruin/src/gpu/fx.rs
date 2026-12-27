@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use crate::gpu::modules::Shaders;
+use crate::gpu::parsed::Shader;
 
 /// The bytes of an effect draw's uniforms ([`ruin::fx::SHADER`]'s `Globals`).
 pub(crate) const FX_GLOBALS_SIZE: u64 = 32;
@@ -33,7 +34,7 @@ pub(crate) fn fx_pipeline(
     blend: crate::paint::Blend,
     (layout, wgsl): (&wgpu::BindGroupLayout, &Arc<AtomicBool>),
 ) -> wgpu::RenderPipeline {
-    let shaders = Shaders::new(device, &crate::render::shaders::FX, blend, wgsl);
+    let shaders = Shaders::new(device, Shader::Fx, blend, wgsl);
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("ruin fx"),
         bind_group_layouts: &[Some(layout)],

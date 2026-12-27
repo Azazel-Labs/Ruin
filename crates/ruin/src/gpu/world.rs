@@ -2,15 +2,16 @@
 //! camera's view. Its other passes are a flat page's, drawn as ever (sheet.rs in the core).
 
 use std::ops::Range;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use crate::gpu::modules::Shaders;
+use crate::gpu::parsed::Shader;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::gpu::pipelines::on_threads;
 use crate::gpu::{HostDraw, HostFn, Renderer, holds_light, texture_desc};
 use crate::paint::Blend;
-use crate::render::shaders::{WORLD, WORLD_BINDLESS};
 use crate::render::{GLOBALS_STRIDE, INSTANCE_STRIDE, PassItem, Shading, WORLD_ROWS, WORLD_VERTICES, WorldView};
 
 const VERTICES: Range<u32> = 0..WORLD_VERTICES;
@@ -44,6 +45,7 @@ const PARTS: [&str; 6] = [
 struct Whole {
     maker: Arc<Maker>,
     made: Arc<OnceLock<wgpu::RenderPipeline>>,
+    #[cfg(not(target_arch = "wasm32"))]
     asked: AtomicBool,
 }
 
@@ -238,13 +240,12 @@ impl WorldPipelines {
             ],
             immediate_size: 0,
         });
-        let set = match shared.pictures.many {
-            true => &WORLD_BINDLESS,
-            false => &WORLD,
+        let shader = Shader::World {
+            bindless: shared.pictures.many,
         };
         let maker = Arc::new(Maker {
             device: device.clone(),
-            shaders: Shaders::new(device, set, Blend::Linear, &Arc::default()),
+            shaders: Shaders::new(device, shader, Blend::Linear, &Arc::default()),
             layout: pipeline_layout,
             format,
         });
@@ -269,6 +270,7 @@ impl WorldPipelines {
             whole: Whole {
                 maker,
                 made: Arc::default(),
+                #[cfg(not(target_arch = "wasm32"))]
                 asked: AtomicBool::new(false),
             },
             mark,
