@@ -103,6 +103,7 @@ constants, and `page.doc` the page's `RuinDocument`:
 ```lua
 local C, K = ruin.C, ruin.K
 C.ruin_document_set_class(page.doc, page:element "menu", "open", #"open", true)
+C.ruin_document_set_style(page.doc, page:element "health", "width", #"width", "40%", #"40%")
 ```
 
 LuaJIT has limits of its own there:

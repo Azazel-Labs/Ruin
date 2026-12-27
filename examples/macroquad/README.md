@@ -74,7 +74,7 @@ adds 5 MB, to a web build's download too, and leaves with `default-features = fa
 | `visible` | Off, it isn't drawn and takes no input, keeps its state, and its animations stand still. |
 | `input` | What it takes: `PageInput::ALL`, `POINTER` for a HUD, `NONE`. |
 
-`set_text`, `set_class` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
+`set_text`, `set_class`, `set_style` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
 [`Document`](../../docs/guide.md). A change made before `draw` shows in the same frame. After a reload `reloaded()` is
 true for one frame: say again what your code set, and look up any `NodeId`s you kept.
 

@@ -185,7 +185,7 @@ impl RuinView {
             .map_or(0, |n| n.to_bits())
     }
 
-    /// Sets the text of the element with `id`. Returns whether the page has one, as the next two do.
+    /// Sets the text of the element with `id`. Returns whether the page has one, as the next three do.
     #[uoverride]
     fn set_element_text(&mut self, id: &str, text: &str) -> bool {
         self.change(id, |doc, node| {
@@ -201,7 +201,20 @@ impl RuinView {
         })
     }
 
-    /// Sets an attribute of the element with `id`, `style` say. What it shows changes with the view's next frame.
+    /// Sets one CSS property of the element with `id`, a bar's `width` say, and leaves the rest of its `style`. An empty
+    /// value takes it away. False too for one that Ruin doesn't take, with the reason in the log.
+    #[uoverride]
+    fn set_element_style(&mut self, id: &str, property: &str, value: &str) -> bool {
+        let mut taken = true;
+        self.change(id, |doc, node| {
+            if let Err(why) = doc.set_style(node, property, Some(value)) {
+                ferreal::error!("Ruin: {why}");
+                taken = false;
+            }
+        }) && taken
+    }
+
+    /// Sets an attribute of the element with `id`. What it shows changes with the view's next frame.
     #[uoverride]
     fn set_element_attribute(&mut self, id: &str, name: &str, value: &str) -> bool {
         self.change(id, |doc, node| {

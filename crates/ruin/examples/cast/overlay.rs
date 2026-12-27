@@ -39,7 +39,7 @@ impl Overlay {
         let (bar, count, alerts) = (id(doc, "bar"), id(doc, "count"), id(doc, "alerts"));
         let text = doc.tree().children(count).next().expect("the count's text");
         doc.set_text(text, &format!("{} of 100", self.bowls.min(100)));
-        doc.set_attr(bar, "style", Some(&format!("width: {}%", self.bowls.min(100))));
+        let _ = doc.set_style(bar, "width", Some(&format!("{}%", self.bowls.min(100))));
         let first = doc.tree().children(alerts).next();
         let alert = doc.create_element(alerts, first, "li", &[])?;
         let who = NAMES[self.bowls % NAMES.len()];

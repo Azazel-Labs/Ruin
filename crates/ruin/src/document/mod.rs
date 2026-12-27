@@ -5,7 +5,7 @@
 //! list. Every problem along the way is a [`Diagnostic`] with a code, a source span and usually a fix.
 //!
 //! A live page keeps its frame. Changes go through the document ([`Document::set_class`],
-//! [`Document::set_state`], [`Document::set_attr`], [`Document::set_text`]) and [`Document::update`] brings
+//! [`Document::set_state`], [`Document::set_style`], [`Document::set_attr`], [`Document::set_text`]) and [`Document::update`] brings
 //! the frame up to date doing only the work they need: it restyles the elements a change can reach, skips
 //! layout when no geometry changed, patches the display list in place, and returns the [`Damage`] a renderer
 //! needs to know about.
@@ -72,6 +72,7 @@ pub use events::{
 };
 pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
+pub use inline_style::StyleError;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
     TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
@@ -141,6 +142,7 @@ pub use crate::style::cascade::inspect::{
 };
 mod geometry;
 mod hit;
+mod inline_style;
 mod input;
 mod keep;
 mod layouts;

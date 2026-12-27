@@ -969,19 +969,25 @@ let image = doc.render(&frame, 2.0); // RGBA8, 2 device pixels per CSS pixel
 doc.set_stylesheet("theme.css", "body { background: #fff }");
 ```
 
-A live document keeps its frame and updates it in place. Change it (`set_class`, `set_attr`, `set_text`,
-`set_hovered`, `set_state`), then call `update`, which redoes only what the changes reach and says what changed
+A live document keeps its frame and updates it in place. Change it (`set_class`, `set_style`, `set_attr`,
+`set_text`, `set_hovered`, `set_state`), then call `update`, which redoes only what the changes reach and says what changed
 in the display list:
 
 ```rust
 let card = doc.element_by_id("card").unwrap();
 doc.set_class(card, "selected", true);
+doc.set_style(card, "opacity", Some("0.5"))?; // one CSS property of its own; the rest of its `style` stays
 let damage = doc.update(viewport); // Damage::None, Damage::Paint(command ranges), Damage::Splice or Damage::Full
 let frame = doc.current().unwrap(); // the live frame
 
 if let Some(n) = doc.scroller_at(x, y, (0.0, wheel_dy)) { doc.scroll_by(n, (0.0, wheel_dy)); } // or scroll_to
 let damage = doc.update(viewport); // Damage::Paint: the scroll container's one transform
 ```
+
+`set_style` is for what a game moves each frame: a bar's `width`, a marker's `translate`, a custom property that the
+page's CSS reads. The same value again does nothing, `None` takes it away, and a property or a value that Ruin doesn't
+take is an error that says why. It's `ruin_document_set_style` in C, `SetStyle` in C#, `set_element_style` in Godot,
+`SetElementStyle` in Unreal and `ui.setStyle` in a page's JavaScript.
 
 For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;
 `set_class_id` and `has_class_id` use it directly. The C API exposes the same operations through `RuinClass`.

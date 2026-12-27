@@ -108,15 +108,20 @@ impl RuinView {
     }
 
     /// Sets a CSS property in an element's `style` attribute, such as a bar's `width`. An empty value takes the
-    /// property away.
+    /// property away. False too for one that Ruin doesn't take, with the reason in Godot's output.
     #[func]
     pub fn set_element_style(&mut self, id: GString, property: GString, value: GString) -> bool {
-        self.element(&id, |doc, node| {
-            let style = attribute(doc, node, "style").unwrap_or_default().to_owned();
-            let style = with_declaration(&style, &property.to_string(), &value.to_string());
-            doc.set_attr(node, "style", Some(&style))
-        })
-        .is_some()
+        let set = self.element(&id, |doc, node| {
+            doc.set_style(node, &property.to_string(), Some(&value.to_string()))
+        });
+        match set {
+            Some(Ok(_)) => true,
+            Some(Err(e)) => {
+                godot_warn!("Ruin: {e}");
+                false
+            }
+            None => false,
+        }
     }
 
     /// Sets what a form control holds, as `get_element_value` returns it. It isn't the user's change, so there's no
@@ -418,86 +423,9 @@ fn empty(doc: &mut Document, node: NodeId) {
     }
 }
 
-/// `style`, a `style` attribute, with `property` declared as `value` (or not at all, when that's empty), after its
-/// other declarations.
-fn with_declaration(style: &str, property: &str, value: &str) -> String {
-    let property = property.trim();
-    let mut out = String::new();
-    let mut push = |declaration: &str| {
-        if !out.is_empty() {
-            out.push_str("; ");
-        }
-        out.push_str(declaration);
-    };
-    for declaration in declarations(style) {
-        let name = declaration.split(':').next().unwrap_or_default().trim();
-        // A custom property's name has case.
-        let same = if property.starts_with("--") {
-            name == property
-        } else {
-            name.eq_ignore_ascii_case(property)
-        };
-        if !same && !declaration.is_empty() {
-            push(declaration);
-        }
-    }
-    let value = value.trim();
-    if !value.is_empty() {
-        push(&format!("{property}: {value}"));
-    }
-    out
-}
-
-/// A `style` attribute's declarations: split at its semicolons, but those in strings and parentheses
-/// (`url(data:image/png;base64,...)`).
-fn declarations(style: &str) -> Vec<&str> {
-    let (mut out, mut from) = (Vec::new(), 0);
-    let (mut quote, mut depth, mut escaped) = (None, 0u32, false);
-    for (i, c) in style.char_indices() {
-        if std::mem::take(&mut escaped) {
-            continue;
-        }
-        match (c, quote) {
-            ('\\', _) => escaped = true,
-            (c, Some(q)) => {
-                if c == q {
-                    quote = None;
-                }
-            }
-            ('"' | '\'', None) => quote = Some(c),
-            ('(', None) => depth += 1,
-            (')', None) => depth = depth.saturating_sub(1),
-            (';', None) if depth == 0 => {
-                out.push(style[from..i].trim());
-                from = i + 1;
-            }
-            _ => {}
-        }
-    }
-    out.push(style[from..].trim());
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_style_declaration_is_set_among_the_others() {
-        assert_eq!(with_declaration("", "width", "40%"), "width: 40%");
-        assert_eq!(
-            with_declaration("color: red;", "width", "40%"),
-            "color: red; width: 40%"
-        );
-        assert_eq!(
-            with_declaration("Width: 1px; color: red", "width", "2px"),
-            "color: red; width: 2px"
-        );
-        assert_eq!(with_declaration("width: 1px; color: red", "width", ""), "color: red");
-        assert_eq!(with_declaration("--Hp: 1; --hp: 2", "--hp", "3"), "--Hp: 1; --hp: 3");
-        let data = "background: url(data:image/png;base64,AA==); content: 'a;b'";
-        assert_eq!(with_declaration(data, "top", "0"), format!("{data}; top: 0"));
-    }
 
     #[test]
     fn text_goes_into_an_element_that_had_none() {

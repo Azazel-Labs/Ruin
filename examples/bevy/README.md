@@ -101,7 +101,7 @@ adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SI
 | `visible` | Off, it isn't drawn or updated and takes no input, and keeps its state. |
 | `input` | Which of the pointer, keyboard and gamepads it takes: `PageInput::ALL`, `POINTER` for a HUD, `NONE`. |
 
-`set_text`, `set_class` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
+`set_text`, `set_class`, `set_style` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
 [`Document`](../../docs/guide.md). A change made in `Update` shows in the same frame. `doc_mut()` is `None` until an
 asset has loaded; `RuinReady` is triggered on the page's entity when it has, and again after a reload, whose elements
 have new `NodeId`s.

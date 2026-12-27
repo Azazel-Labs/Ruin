@@ -116,7 +116,8 @@ impl Show {
             self.level = level;
         }
         if let Some(needle) = self.needle {
-            doc.set_attr(needle, "style", Some(&format!("rotate: {:.2}deg", angle(self.level))));
+            let turn = format!("{:.2}deg", angle(self.level));
+            doc.set_style(needle, "rotate", Some(&turn)).expect("an angle");
         }
         sounding > 0 || self.level > REST
     }

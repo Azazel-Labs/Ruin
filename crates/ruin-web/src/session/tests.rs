@@ -147,7 +147,7 @@ fn edits_change_the_page_and_answer_when_asked() {
     );
     assert_eq!(
         style_of(page(&mut s), "bar").as_deref(),
-        Some("height: 4px; background: url('a;b.png'); WIDTH: 55%")
+        Some("height: 4px; background: url('a;b.png'); width: 55%")
     );
     edit(
         &mut s,
@@ -375,18 +375,6 @@ fn input_messages_answer_for_the_browser() {
         None
     );
     assert_eq!(page(&mut s).doc.screen_density(), screen_density(150.0, "guessed"));
-}
-
-#[test]
-fn declarations_set_one_property() {
-    assert_eq!(set_declaration("", "color", "red"), "color: red");
-    assert_eq!(set_declaration("color: red;", "color", "blue"), "color: blue");
-    assert_eq!(
-        set_declaration("a: 1; --x: 2; b: \"x;y\"", "--x", "3"),
-        "a: 1; b: \"x;y\"; --x: 3"
-    );
-    assert_eq!(set_declaration("--X: 1", "--x", "2"), "--X: 1; --x: 2");
-    assert_eq!(set_declaration("a: 1; a: 2", "a", ""), "");
 }
 
 #[test]

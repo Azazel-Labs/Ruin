@@ -11,6 +11,7 @@ use ruin_capi::document::*;
 use ruin_capi::drag::*;
 use ruin_capi::ffi::*;
 use ruin_capi::input::*;
+use ruin_capi::markup::ruin_document_attr;
 use ruin_capi::records::*;
 use ruin_capi::render::*;
 use ruin_capi::shaders::*;
@@ -801,6 +802,25 @@ fn edits_from_the_host_redraw() {
             ruin_document_set_attr(doc, go, c"title".as_ptr(), RUIN_NUL, std::ptr::null(), 0),
             RUIN_OK
         );
+        assert_eq!(
+            ruin_document_set_style(doc, go, c"width".as_ptr(), RUIN_NUL, c"77px".as_ptr(), RUIN_NUL),
+            RUIN_OK
+        );
+        assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
+        assert_eq!(
+            text(ruin_document_attr(doc, go, c"style".as_ptr(), RUIN_NUL)),
+            "width: 77px"
+        );
+        assert_eq!(
+            ruin_document_set_style(doc, go, c"widht".as_ptr(), RUIN_NUL, c"77px".as_ptr(), RUIN_NUL),
+            RUIN_ERROR_FORMAT
+        );
+        assert!(text(ruin_last_error()).contains("did you mean `width`"));
+        assert_eq!(
+            ruin_document_set_style(doc, go, c"width".as_ptr(), RUIN_NUL, std::ptr::null(), 0),
+            RUIN_OK
+        );
+        assert_eq!(text(ruin_document_attr(doc, go, c"style".as_ptr(), RUIN_NUL)), "");
         let css = "#go { background: #123456; }";
         let name = "host.css";
         let status =

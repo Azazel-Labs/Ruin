@@ -309,7 +309,7 @@ public partial class RuinPage
 
     /// <summary>
     /// Sets a CSS property in an element's <c>style</c> attribute, such as a bar's <c>width</c>. An empty value takes the
-    /// property away.
+    /// property away. False too for one that Ruin doesn't take, with the reason in Godot's output.
     /// </summary>
     public bool SetElementStyle(string id, string property, string value) =>
         CallView(Native.SetElementStyle, id, property, value).AsBool();

@@ -123,6 +123,7 @@ public:
 	virtual uint64 FindElement(const FString& Id) { return 0; }
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
+	virtual bool SetElementStyle(const FString& Id, const FString& Property, const FString& Value) { return false; }
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
 	virtual bool SetData(const FString& Name, const FString& Json) { return false; }
 	virtual FString GetData(const FString& Name) { return FString(); }

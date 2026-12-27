@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 
 use ruin::atomic::AtomicU64;
 use ruin::dom::NodeKind;
-use ruin::{Damage, Document, Input, KeyOutcome, NodeId, Response, Template, User, Viewport};
+use ruin::{Damage, Document, Input, KeyOutcome, NodeId, Response, StyleError, Template, User, Viewport};
 
 use crate::ffi::{
     Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_STATE, RuinStatus, RuinStr, free, guard, handle, keep,
@@ -756,6 +756,46 @@ pub unsafe extern "C" fn ruin_document_set_attr(
             };
             let n = d.node(node)?;
             d.doc.set_attr(n, name, value);
+            Ok(())
+        })
+    }
+}
+
+/// Sets one CSS property of an element, `width` say, in its `style` attribute, and leaves what else is in there.
+/// A null or empty `value` takes the property away. `value` is as CSS writes it: `40%`, or `40% !important`.
+/// Fails with [`RUIN_ERROR_FORMAT`] when that isn't one declaration Ruin takes, a misspelled property say, and
+/// [`RUIN_ERROR_STATE`] for a node that isn't an element; `ruin_last_error` says why, and the element
+/// stays as it was.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `property` and `value` (when not null) point to as many readable bytes as their
+/// lengths say.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(value))]
+pub unsafe extern "C" fn ruin_document_set_style(
+    doc: *mut RuinDocument,
+    node: RuinNode,
+    property: *const c_char,
+    property_len: usize,
+    value: *const c_char,
+    value_len: usize,
+) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live, and the strings readable.
+    unsafe {
+        with_status(doc, |d| {
+            let property = utf8(property, property_len, "property")?;
+            let value = if value.is_null() {
+                None
+            } else {
+                Some(utf8(value, value_len, "value")?)
+            };
+            let n = d.node(node)?;
+            d.doc.set_style(n, property, value).map_err(|e| match e {
+                StyleError::StaleNode => Fail::range(e.to_string()),
+                StyleError::NotAnElement => Fail::new(RUIN_ERROR_STATE, e.to_string()),
+                StyleError::Invalid(why) => Fail::new(RUIN_ERROR_FORMAT, why),
+            })?;
             Ok(())
         })
     }

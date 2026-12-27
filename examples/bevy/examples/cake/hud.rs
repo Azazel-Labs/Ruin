@@ -49,7 +49,7 @@ fn scores(
         page.set_text("eaten", &game.cake_eaten.to_string());
         page.set_text("streak", &streak.to_string());
         page.set_class("score-card", "low", game.score < 0);
-        page.set_attr("rush", "style", Some(&format!("width: {}%", rush(game.score))));
+        page.set_style("rush", "width", Some(&format!("{}%", rush(game.score))));
         page.set_text("mood", mood(game.score));
 
         let (pop, last) = (format!("pop-{}", *pops % 2), format!("pop-{}", (*pops + 1) % 2));
@@ -107,7 +107,7 @@ fn tag(
     page.set_class("tag", "stale", timer.0.remaining_secs() < 1.5);
     page.set_text("left", &format!("{:.1}", timer.0.remaining_secs()));
     let fresh = timer.0.fraction_remaining() * 100.0;
-    page.set_attr("fresh", "style", Some(&format!("width: {fresh:.1}%")));
+    page.set_style("fresh", "width", Some(&format!("{fresh:.1}%")));
 }
 
 fn keys(mut page: Single<&mut RuinPage>, keys: Res<ButtonInput<KeyCode>>) {
@@ -135,7 +135,7 @@ fn new_game(mut page: Single<&mut RuinPage>) {
     page.set_text("streak", "0");
     page.set_text("mood", mood(0));
     page.set_class("score-card", "low", false);
-    page.set_attr("rush", "style", None);
+    page.set_style("rush", "width", None);
 }
 
 fn again(mut events: MessageReader<RuinEvent>, mut next: ResMut<NextState<GameState>>) {

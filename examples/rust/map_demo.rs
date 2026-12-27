@@ -284,7 +284,7 @@ impl MapDemo {
             doc.set_text(n, &format!("{explored}%"));
         }
         if let Some(n) = id(doc, "explored-bar") {
-            doc.set_attr(n, "style", Some(&format!("width: {explored}%")));
+            let _ = doc.set_style(n, "width", Some(&format!("{explored}%")));
         }
         if let Some(n) = id(doc, "log-count") {
             doc.set_text(n, &format!("{} / 25", QUESTS.len()));
@@ -652,7 +652,7 @@ impl MapDemo {
             }
         }
         if let Some(n) = doc.element_by_id("card-bar") {
-            doc.set_attr(n, "style", Some(&format!("width: {}%", z.explored)));
+            let _ = doc.set_style(n, "width", Some(&format!("{}%", z.explored)));
         }
     }
 }

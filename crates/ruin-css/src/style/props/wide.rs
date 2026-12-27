@@ -284,6 +284,29 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
     }
 }
 
+/// The longhands a property sets, itself when it is one. None for a name Ruin doesn't know.
+pub(crate) fn longhands(name: &str) -> Vec<&'static str> {
+    let Ok(property) = lookup(name) else {
+        return Vec::new();
+    };
+    let mut expanded = Vec::new();
+    expand(property.name, CssWide::Initial, &mut expanded);
+    expanded
+        .iter()
+        .filter_map(|d| match d {
+            Decl::Wide(name, _) => Some(identity::canonical(name)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether two longhands may set the same thing: they're one, one is a part of the other
+/// (`background-position-x`), or one is flow-relative, so that the element's flow says which side it's for.
+pub(crate) fn may_overlap(a: &str, b: &str) -> bool {
+    let part = |whole: &str, name: &str| name.strip_prefix(whole).is_some_and(|rest| rest.starts_with('-'));
+    a == b || part(a, b) || part(b, a) || [a, b].iter().any(|n| logical::physical(n, None).is_some())
+}
+
 pub(crate) fn inherits(name: &str, keyword: CssWide) -> bool {
     keyword == CssWide::Inherit
         || matches!(keyword, CssWide::Unset | CssWide::Revert | CssWide::RevertLayer)

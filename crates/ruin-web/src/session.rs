@@ -368,16 +368,7 @@ impl Page {
                 value,
             } => {
                 let n = node(doc, target)?;
-                let style_name = doc.atoms().get("style");
-                let element = doc
-                    .tree()
-                    .element(n)
-                    .ok_or_else(|| format!("{target} isn't an element"))?;
-                let style = style_name
-                    .and_then(|a| element.attr(a))
-                    .map_or("", |a| a.value.as_str());
-                let style = set_declaration(style, property, value);
-                doc.set_attr(n, "style", (!style.is_empty()).then_some(style.as_str()));
+                doc.set_style(n, property, Some(value)).map_err(|e| e.to_string())?;
             }
             Edit::Insert { parent, html } => {
                 let parent = node(doc, parent)?;
@@ -538,58 +529,6 @@ pub fn edit_json(seq: u32, result: &Result<Option<NodeId>, String>) -> String {
 
 fn error_json(message: &str) -> String {
     format!("{{\"error\":{}}}", crate::samples::json_string(message))
-}
-
-/// `style`, a `style` attribute's declarations, with `property` set to `value`, or taken out when `value` is
-/// empty. The property's other declarations go; the rest stay as they are, in order.
-pub fn set_declaration(style: &str, property: &str, value: &str) -> String {
-    let property = property.trim();
-    let same = |name: &str| {
-        let name = name.trim();
-        if property.starts_with("--") {
-            name == property
-        } else {
-            name.eq_ignore_ascii_case(property)
-        }
-    };
-    let mut out: Vec<String> = declarations(style)
-        .into_iter()
-        .map(str::trim)
-        .filter(|d| !d.is_empty() && !d.split_once(':').is_some_and(|(name, _)| same(name)))
-        .map(str::to_string)
-        .collect();
-    let value = value.trim();
-    if !value.is_empty() {
-        out.push(format!("{property}: {value}"));
-    }
-    out.join("; ")
-}
-
-/// A declaration list split at its semicolons, but those in strings, parentheses and brackets.
-fn declarations(style: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let (mut depth, mut quote, mut escaped, mut start) = (0i32, None, false, 0);
-    for (i, c) in style.char_indices() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        match (c, quote) {
-            ('\\', _) => escaped = true,
-            (q, Some(open)) if q == open => quote = None,
-            (_, Some(_)) => {}
-            ('"' | '\'', None) => quote = Some(c),
-            ('(' | '[' | '{', None) => depth += 1,
-            (')' | ']' | '}', None) => depth = (depth - 1).max(0),
-            (';', None) if depth == 0 => {
-                out.push(&style[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    out.push(&style[start..]);
-    out
 }
 
 #[cfg(all(test, feature = "samples"))]

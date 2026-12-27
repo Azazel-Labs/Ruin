@@ -3,12 +3,15 @@
 use std::sync::Arc;
 
 pub(crate) mod components;
+mod inline;
 mod layers;
 mod nesting;
 mod pseudo;
 mod shared;
 mod supports;
 
+#[doc(hidden)]
+pub use inline::with_declaration;
 pub use shared::{SharedSheet, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
@@ -913,21 +916,24 @@ fn parse_block_into(
 ) {
     let mut i = 0;
     while i < toks.len() {
-        // One declaration: up to the next top-level `;`.
-        let mut depth = 0i32;
-        let mut end = i;
-        while end < toks.len() {
-            match toks[end].tok {
-                Tok::LParen | Tok::Function(_) | Tok::LBrace | Tok::LBracket => depth += 1,
-                Tok::RParen | Tok::RBrace | Tok::RBracket => depth -= 1,
-                Tok::Semicolon if depth <= 0 => break,
-                _ => {}
-            }
-            end += 1;
-        }
+        let end = declaration_end(toks, i);
         declaration(text, &toks[i..end], source, base, diags, decls, out);
         i = end + 1;
     }
+}
+
+/// Where the declaration from token `start` ends: at the next top-level `;`, or with the tokens.
+fn declaration_end(toks: &[Token<'_>], start: usize) -> usize {
+    let mut depth = 0i32;
+    for (k, t) in toks.iter().enumerate().skip(start) {
+        match t.tok {
+            Tok::LParen | Tok::Function(_) | Tok::LBrace | Tok::LBracket => depth += 1,
+            Tok::RParen | Tok::RBrace | Tok::RBracket => depth -= 1,
+            Tok::Semicolon if depth <= 0 => return k,
+            _ => {}
+        }
+    }
+    toks.len()
 }
 
 fn declaration(

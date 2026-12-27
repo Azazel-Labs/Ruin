@@ -34,8 +34,8 @@ struct Follows {
 }
 
 enum How {
-    /// By its `--value`, after what its own `style` says.
-    Value(String),
+    /// By its `--value`.
+    Value,
     Text,
     /// In a field, where a value can be typed.
     Field,
@@ -79,9 +79,9 @@ impl<P> Shown<P> {
             }
             f.value = Some(value);
             match &f.how {
-                How::Value(style) => {
-                    let style = format!("{style}--value: {value}");
-                    self.doc.set_attr(f.node, "style", Some(&style));
+                How::Value => {
+                    // A number is always a custom property's value.
+                    let _ = self.doc.set_style(f.node, "--value", Some(&value.to_string()));
                 }
                 How::Text => {
                     self.doc.set_text(f.node, &control.text());
@@ -170,8 +170,7 @@ fn follows(doc: &Document, controls: &Controls) -> Vec<Follows> {
             None => eprintln!("{}: the editor has no parameter `{name}`", doc.selector(node)),
         };
         if let Some(name) = doc.attr(node, "data-param") {
-            let own = doc.attr(node, "style").map(|s| format!("{s}; "));
-            follow(name, How::Value(own.unwrap_or_default()));
+            follow(name, How::Value);
         }
         if let Some(name) = doc.attr(node, "data-param-text") {
             let name = if name.is_empty() {

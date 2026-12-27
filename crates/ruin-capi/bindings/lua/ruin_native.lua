@@ -281,6 +281,7 @@ RuinNode ruin_document_element(RuinDocument *doc, const char *id, size_t len);
 RuinStatus ruin_document_set_text(RuinDocument *doc, RuinNode node, const char *text, size_t len);
 RuinStatus ruin_document_set_class(RuinDocument *doc, RuinNode node, const char *name, size_t len, bool on);
 RuinStatus ruin_document_set_attr(RuinDocument *doc, RuinNode node, const char *name, size_t name_len, const char *value, size_t value_len);
+RuinStatus ruin_document_set_style(RuinDocument *doc, RuinNode node, const char *property, size_t property_len, const char *value, size_t value_len);
 RuinStr ruin_document_value(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_document_element_rect(RuinDocument *doc, RuinNode node, RuinRect *out);
 RuinStr ruin_document_copied(RuinDocument *doc);

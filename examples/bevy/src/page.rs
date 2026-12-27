@@ -210,7 +210,17 @@ impl RuinPage {
         })
     }
 
-    /// Sets an attribute (`style`, say) of the element with `id`, or removes it. Returns whether there is one.
+    /// Sets one CSS property of the element with `id`, a bar's `width` say, and leaves the rest of its `style`; `None`
+    /// takes it away. Returns whether there is one. One that Ruin doesn't take is a warning in the log.
+    pub fn set_style(&mut self, id: &str, property: &str, value: Option<&str>) -> bool {
+        self.with_element(id, |doc, node| {
+            if let Err(e) = doc.set_style(node, property, value) {
+                warn!("{e}");
+            }
+        })
+    }
+
+    /// Sets an attribute of the element with `id`, or removes it. Returns whether there is one.
     pub fn set_attr(&mut self, id: &str, name: &str, value: Option<&str>) -> bool {
         self.with_element(id, |doc, node| {
             doc.set_attr(node, name, value);

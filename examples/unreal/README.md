@@ -282,8 +282,8 @@ It names Ruin's plugin in the project and adds the page and [`RuinFightHud`](Thi
 subsystem that reads the template's characters; the template's own code stays as it is, but for the modules in its
 `Build.cs`. Build the project, open `Lvl_Combat` and press Play. `--film` adds the class that fought for the clip.
 
-The game changes the page with `SetElementText`, `SetElementClass` and `SetElementAttribute`, each on an element found by
-its `id`. The template, its level and Manny are Epic Games', under the
+The game changes the page with `SetElementText`, `SetElementClass`, `SetElementStyle` and `SetElementAttribute`, each on
+an element found by its `id`. The template, its level and Manny are Epic Games', under the
 [Unreal Engine EULA](https://www.unrealengine.com/eula).
 
 ## Custom effects

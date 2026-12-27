@@ -119,6 +119,10 @@ func play() -> void:
 	check("no attribute", view.has_element_attribute("count", "data-n"), false)
 	view.set_element_style("bar", "width", "120px")
 	check("style", view.get_element_attribute("bar", "style"), "color: red; width: 120px")
+	check("style again", view.set_element_style("bar", "width", "120px"), true)
+	view.set_element_style("bar", "width", "")
+	check("a style taken away", view.get_element_attribute("bar", "style"), "color: red")
+	view.set_element_style("bar", "width", "120px")
 
 	var ball := "<scene><camera eye='0 0 6'/><group name='pair'><sphere name='ball' center='0 0 0' radius='1' fill='red'/>" \
 			+ "<sphere center='5 0 0' radius='0.4' fill='white'/></group></scene>"

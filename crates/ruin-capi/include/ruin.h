@@ -1338,6 +1338,23 @@ RuinStatus ruin_document_set_attr(
     const char *value,
     size_t value_len);
 
+// Sets one CSS property of an element, `width` say, in its `style` attribute, and leaves what else is in there.
+// A null or empty `value` takes the property away. `value` is as CSS writes it: `40%`, or `40% !important`.
+// Fails with `RUIN_ERROR_FORMAT` when that isn't one declaration Ruin takes, a misspelled property say, and
+// `RUIN_ERROR_STATE` for a node that isn't an element; `ruin_last_error` says why, and the element
+// stays as it was.
+//
+// Safety:
+// `doc` is null or a live document; `property` and `value` (when not null) point to as many readable bytes as their
+// lengths say.
+RuinStatus ruin_document_set_style(
+    RuinDocument *doc,
+    RuinNode node,
+    const char *property,
+    size_t property_len,
+    const char *value,
+    size_t value_len);
+
 // A text field's value, as typed (a textarea's with its line breaks); a range input's number, as text; a checkbox's or radio button's `value` (`on`
 // without one); a select's chosen option's `value` (or its text). Empty for a node that's none of these. Valid until the next call on the document.
 //

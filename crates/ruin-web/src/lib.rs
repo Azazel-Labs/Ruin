@@ -36,7 +36,7 @@ pub mod start;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
-pub use session::{Pane, Session, edit_json, reply_json, set_declaration};
+pub use session::{Pane, Session, edit_json, reply_json};
 
 /// The largest image side the CPU draws, in device pixels.
 pub const CPU_MAX_SIDE: u32 = 8192;

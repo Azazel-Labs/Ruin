@@ -294,6 +294,22 @@ namespace Ruin
         }
 
         /// <summary>
+        /// Sets one CSS property of an element, a bar's <c>width</c> say, and leaves the rest of its <c>style</c>. A null or
+        /// empty value takes it away. One that isn't a declaration Ruin takes throws, with what's wrong with it.
+        /// </summary>
+        public void SetStyle(ulong node, string property, string value)
+        {
+            var names = Utf8.Bytes(property);
+            var values = value == null ? null : Utf8.Bytes(value);
+            fixed (byte* n = names, v = values)
+            {
+                var length = values == null ? 0 : (nuint)(values.Length - 1);
+                var status = RuinNative.ruin_document_set_style(Raw, node, n, (nuint)(names.Length - 1), v, length);
+                RuinException.Check(Keep(status), "ruin_document_set_style");
+            }
+        }
+
+        /// <summary>
         /// Has the picture <paramref name="src"/>, an <c>img</c>'s or a <c>url()</c>'s, draw from a texture of the host's own,
         /// which its renderer knows by <paramref name="key"/>: see <c>ruin_document_set_image_texture_as</c>.
         /// </summary>

@@ -88,7 +88,7 @@ fn page_events(
                 at.scale = Vec3::splat(0.8);
                 let health = 100 - cube.hits % 11 * 10;
                 page.set_text("count", &format!("Hit {} times", cube.hits));
-                page.set_attr("health", "style", Some(&format!("width: {health}%")));
+                page.set_style("health", "width", Some(&format!("{health}%")));
             }
             Some("spin") => {
                 cube.spinning = !cube.spinning;

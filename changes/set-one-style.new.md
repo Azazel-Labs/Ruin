@@ -1,0 +1,1 @@
+`Document::set_style(element, "width", Some("40%"))` changes one CSS property of an element and leaves the rest of its `style` alone. It's `ruin_document_set_style` in C and Lua, `SetStyle` in C#, `set_style` in Bevy and macroquad, and `SetElementStyle` in Unreal. The same value again does nothing, and a misspelled property is an error that says what you may have meant.

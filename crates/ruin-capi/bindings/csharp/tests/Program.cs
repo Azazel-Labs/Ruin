@@ -263,6 +263,24 @@ input { width: 200px; }
         doc.SetAttribute(label, "style", null);
         doc.Update(400, 300, 1.0f);
         Check(doc.ElementRect(label).width != 123, "the attribute is gone");
+        doc.SetStyle(label, "height", "50px");
+        doc.SetStyle(label, "width", "124px");
+        doc.Update(400, 300, 1.0f);
+        var styled = doc.ElementRect(label);
+        Check(styled.width == 124 && styled.height == 50, "each property set styles the element");
+        doc.SetStyle(label, "width", null);
+        doc.Update(400, 300, 1.0f);
+        styled = doc.ElementRect(label);
+        Check(styled.width != 124 && styled.height == 50, "only the one taken away is gone");
+        try
+        {
+            doc.SetStyle(label, "widht", "1px");
+            throw new Exception("a property that isn't one is set");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorFormat, e.ToString());
+        }
         try
         {
             doc.SetText(ulong.MaxValue, "x");

@@ -147,8 +147,8 @@ var damage = doc.Update(width, height, scale);
 if (damage != RuinDamage.None) pixels = doc.RenderCpu(out _, out _, pixels);
 ```
 
-A game changes what the page shows with `SetText`, `SetClass` and `SetAttribute`, on an element that `Element` finds
-by its id: `doc.SetAttribute(bar, "style", "transform: scaleX(0.4)")` moves a health bar. Send only what changed.
+A game changes what the page shows with `SetText`, `SetClass`, `SetStyle` and `SetAttribute`, on an element that
+`Element` finds by its id: `doc.SetStyle(bar, "scale", "0.4 1")` moves a health bar. The same again costs next to nothing.
 
 Each input returns a `RuinResponse`: `taken` is 1 when the page used it, so a game passes on what wasn't taken.
 Strings in and out are UTF-8: `Document`'s methods take and return `string`, a `RuinStr` from Ruin becomes one with

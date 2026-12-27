@@ -75,7 +75,7 @@ impl CarouselDemo {
     /// Writes the turn to the ring.
     fn show(&self, doc: &mut Document) {
         if let Some(ring) = self.ring {
-            doc.set_attr(ring, "style", Some(&format!("--turn: {:.2}deg", self.turn)));
+            let _ = doc.set_style(ring, "--turn", Some(&format!("{:.2}deg", self.turn)));
         }
     }
 
