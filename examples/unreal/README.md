@@ -110,6 +110,11 @@ The page can bend its panel itself, over `Curve`, and animate it: `:root { -ruin
 
 It faces along its X axis.
 
+**A panel nobody sees** keeps its page's time, but the page isn't laid out or drawn: what you set shows, and where its
+elements and shapes are is up to date, once the panel is seen again. Call `Panel->KeepUp()` each frame if you use its page
+without looking at it: for its shapes, say, or in a test with `-nullrhi`, where no panel is ever seen. A panel's first
+frame and any that has input are always drawn.
+
 **Through a texture.** With `bDirect` off, the page is drawn into a texture that the panel shows with a material. That's
 flat and less sharp, and costs the same on any screen, so it can suit a panel that fills a 4K screen on a slow graphics
 card. The console variable `ruin.DirectPanels 0` turns it on for every panel, and a device profile or a scalability level
