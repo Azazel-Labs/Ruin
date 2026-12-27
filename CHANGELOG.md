@@ -49,10 +49,11 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
   for them, or a `_`: a renderer never sees a `Hidden` border, and can take `Collapse` as `Hidden`. `Decl` has the
   table properties and `text-align` as a heading's (`Decl::BorderCollapse`, `Decl::TextAlignHeading` and the rest), so
   a `match` on it needs arms for those or a `_` too.
-- Breaking: `Media` and `DisplayList` gain `in_world`, for a page drawn straight into a 3D scene, `ComputedStyle`
-  gains `curve`, and `Persp` gains `depth`. Code that names every field of one needs it: `false`, `None` and `1.0`.
+- Breaking: `Media` and `DisplayList` gain `in_world`, for a page drawn straight into a 3D scene, `ComputedStyle` and
+  `AnimatedValues` gain `bend`, and `Persp` gains `depth`. Code that names every field of one needs it: `false`,
+  `None` and `1.0`.
 - Breaking: `Scene::drawn`, `placement_of`, `holder_eye` and `projection_layers` take `in_world` last. Pass the page's
-  own `Media::in_world`, or `false`. `Decl`, `AnimatedValue` and `Animatable` gain `Curve`, for `-ruin-curve`, so a
+  own `Media::in_world`, or `false`. `Decl`, `AnimatedValue` and `Animatable` gain `Bend`, for `-ruin-bend`, so a
   `match` on every one of them needs an arm for it. `Shading` gains `PlainGradients`, which only a page in a 3D scene
   draws with: draw it as `Gradients` elsewhere.
 - [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has thirteen more scenes. Nine are on the finer
@@ -74,7 +75,9 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - `word-break: keep-all` keeps Korean words whole, breaking lines at spaces only, and `line-break: strict`, `normal`
   and `loose` say how strictly Chinese and Japanese lines break around punctuation and small kana (`lang="ja"` or
   `lang="zh"` on the text lets more start a line). Both can change within a paragraph, as can `word-break: break-all`.
-- `:root { -ruin-curve: 40deg }` has a page bend the panel it's on, and it transitions and animates.
+- `:root { -ruin-bend: y 40deg }` has a page bend the panel it's on, and it transitions and animates.
+- Pages restyle faster: a rule whose selector has only an attribute, such as `[lang]` or `[hidden]`, is tested on
+  elements that have that attribute, not on all of them.
 - An absolutely positioned box in a line of text no longer ends the line: it goes where it is in the text unless its insets place it, under the line if it was a block, and an inline element with `position: relative` around it is its containing block, as in browsers.
 - `position: relative` moves inline boxes, buttons and checkboxes in a line of text. It used to leave them where the line put them.
 - A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
@@ -82,6 +85,8 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - A shape in an svg is hit where it is drawn when the svg shares its box with other boxes or text, and so is a box with a `clip-path` or `mask` there: the pointer used to find them as far off as that box was from the top-left of the page. `Document::drawn_rect` of a shape there is right too.
 - A box that shrinks to fit (absolutely positioned, floated, an inline block, a flex item) is never narrower than its longest word, which may overflow the room it has, as CSS says: it used to be squeezed to the room, as narrow as nothing, its text spilling out of it. An absolutely positioned box in its text no longer squeezes it either.
 - A line breaks between two pictures or inline blocks side by side when a box is measured at its narrowest, as it does when laid out, so a row of pictures in a flex item or a box that shrinks to fit wraps instead of overflowing.
+- What waits for its `animation-delay` stays hidden when something else on the page changes size. Drawn on the GPU, a
+  page whose animations had been running for a while could show, for one frame, everything still to come in it.
 - When several inline elements in one text animate their background or border color, each one plays its own animation,
   on every line it's on. Before, those of one color all played on the first of them, and one that wrapped changed only
   on its first line.
