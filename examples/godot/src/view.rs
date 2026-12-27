@@ -70,6 +70,8 @@ pub struct RuinView {
     pub(crate) data: PageData,
     textures: Textures,
     pub(crate) open: Option<Page>,
+    /// What the last `get_shapes` told of.
+    pub(crate) shapes: Vec<ruin::shapes::Shape>,
     /// `page` or `markup` is to be opened before the page is next used.
     unopened: bool,
     /// A page opened since the last frame: that frame says so.
@@ -105,6 +107,7 @@ impl IControl for RuinView {
             data: PageData::default(),
             textures: Textures::default(),
             open: None,
+            shapes: Vec::new(),
             unopened: false,
             announce: false,
             host: None,

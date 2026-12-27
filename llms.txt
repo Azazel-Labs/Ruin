@@ -76,6 +76,7 @@ Each release has the plugins for Unreal, Unity, Godot, Bevy, macroquad and Lumin
 - [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer, and [its 3D views](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/backend3d/README.md) on your own GPU
 - [Consoles](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/consoles.md): for a licensed studio, what the C library needs of a platform and [what to run there first](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/first.c); no console has been tested
 - [Controls the engine draws](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#controls-your-app-draws): a lever or gauge that is a mesh in the game's world and a control of the page
+- [A page's shapes](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-pages-shapes): its letters, boxes and paths as curves with their place and color, to make meshes, particles or splines of
 - [Small devices](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/small/README.md): pages compiled ahead for chips with too little memory for all of Ruin
 
 ## Samples

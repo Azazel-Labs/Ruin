@@ -193,7 +193,9 @@ for (const FRuinShape& Shape : Page->GetShapes())
 }
 ```
 
-Shadows, pictures, gradient boxes and what's drawn in perspective aren't among them.
+Blueprints have the same: *Get Shapes*, *Get Outline*, and *Point on Page*, which says where a point of an outline is on the page.
+`Clip` is where a shape shows when a list that scrolls cuts it off. Shadows, pictures, emoji, effects and what's drawn in
+perspective aren't among them.
 
 ## The game's textures on the page
 

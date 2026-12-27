@@ -123,6 +123,7 @@ Its methods read and change the page's elements, by `id`:
 - Forms: `set_element_value` and `get_element_value`: text, a number, or a bool, by the control.
 - Focus and place: `focus_element`, `get_focused_element`, `activate_element`, `scroll_to_element`,
   `get_element_rect`, `get_element_at`.
+- What the page drew, as curves: `get_shapes` and `get_shape_outline` ([below](#a-pages-letters-and-lines)).
 - What the page's markup reads and calls: `set_data`, `get_data`, `set_function` and `set_handler` ([below](#a-page-that-shows-the-games-values)).
 - The game's textures as pictures on the page: `set_image_texture` ([below](#the-games-textures-on-a-page)).
 - 3D scenes in elements: `set_element_scene`, `set_element_camera`, `set_scene_property`, `set_scene_transform` and
@@ -132,6 +133,28 @@ Its methods read and change the page's elements, by `id`:
 
 Those that change an element return whether the page has it. Godot's help (F1) has them all. See
 [demo.gd](project/demo.gd) for a game's side.
+
+### A page's letters and lines
+
+`get_shapes` says what the page drew in its last frame as shapes, not pixels: each letter, box, border and vector path, with its
+element's `id`, its place and its color at that moment of a transition. `get_shape_outline` has the curves around one, as
+`Curve2D`s. So nodes, particles and paths can be made of a page, and follow it:
+
+```gdscript
+var shapes := $Hud.get_shapes()
+for i in shapes.size():
+	var shape: Dictionary = shapes[i]
+	if shape.id == "title" and shape.kind == "letter":
+		# Shapes with the same key have the same outline: keep what you make of one by it.
+		for curve: Curve2D in $Hud.get_shape_outline(i).curves:
+			var line := Line2D.new()
+			line.points = shape.transform * curve.tessellate()
+			line.default_color = shape.color
+			line.width = 2
+			$Hud.add_child(line)
+```
+
+Shadows, pictures, emoji, effects and what's drawn in perspective aren't among them.
 
 ### The game's textures on a page
 

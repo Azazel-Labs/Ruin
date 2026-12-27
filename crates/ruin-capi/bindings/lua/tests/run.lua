@@ -59,6 +59,31 @@ test("a page with nothing bound updates and draws", function()
     equal(image:bytes(), ("\255\0\0\255"):rep(32))
 end)
 
+test("a page's letters and boxes are shapes", function()
+    local page = ruin.page "<div id=box style='width: 40px; height: 20px; background: #00f; color: #f00'>o</div>"
+    page:update(200, 100, 2)
+    local shapes = page:shapes()
+    equal(#shapes, 2)
+    local box, o = shapes[1], shapes[2]
+    equal(box.kind, K.RUIN_SHAPE_BOX)
+    assert(box.element == page:element "box")
+    equal(box.color[2], 1)
+    equal(o.kind, K.RUIN_SHAPE_LETTER)
+    equal(o.color[0], 1)
+    local x, y = page:rect "box"
+    equal(box.to_target[4], x)
+    equal(box.to_target[5], y)
+    equal(box.to_target[0], 2)
+    local square = page:outline(1)
+    equal(#square, 1)
+    equal(square.stroke, 0)
+    equal(square.even_odd, false)
+    equal(square[1].closed, true)
+    equal(#square[1], 2 * 13) -- four sides, each a curve
+    equal(#page:outline(2), 2) -- around the o, and around its hole
+    raises("there's no shape 2", page.outline, page, 3)
+end)
+
 test("the page follows the state: values, records and lists", function()
     local state = { gold = 3, on = true, hero = { name = "Ada", level = 2 }, bag = { "rope" }, shop = {}, skip = print }
     local page = ruin.page [[

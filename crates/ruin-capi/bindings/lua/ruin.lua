@@ -456,6 +456,51 @@ function Page:rect(id)
     return r.x, r.y, r.width, r.height
 end
 
+---------------------------------------------------------------------------------------------------------- shapes
+
+--- What the page drew when it was last updated, as shapes: each letter, box, border and vector path, from the first
+--- drawn to the last, as it is at this moment of its transitions. Each is a `RuinShape`, which `ruin.h` describes.
+---@return ffi.cdata*[] shapes
+function Page:shapes()
+    local count = ffi.new "size_t[1]"
+    local all = C.ruin_document_shapes(self.doc, count)
+    local shapes = {}
+    for i = 1, tonumber(count[0]) do
+        shapes[i] = ffi.new("RuinShape", all[i - 1])
+    end
+    return shapes
+end
+
+---@class ruin.Outline
+---@field stroke number the width of the line drawn along the contours, or 0 when they're filled
+---@field even_odd boolean whether only what they wind around an odd number of times is inside
+---@field [integer] ruin.Contour
+
+---@class ruin.Contour
+---@field closed boolean
+---@field [integer] number x and y of where it starts, then of each cubic curve's two middle points and its end
+
+--- The curves around a shape, by its place in the last `page:shapes()`. Shapes with the same `key` have the same ones.
+---@param shape integer
+---@return ruin.Outline
+function Page:outline(shape)
+    local from = ffi.new "RuinShapeOutline"
+    if C.ruin_document_shape_outline(self.doc, shape - 1, from) ~= K.RUIN_OK then
+        fail()
+    end
+    local outline = { stroke = from.stroke, even_odd = from.even_odd }
+    for i = 1, tonumber(from.contour_count) do
+        local c = from.contours[i - 1]
+        local contour = { closed = c.closed }
+        for p = c.first, c.first + c.count - 1 do
+            contour[#contour + 1] = from.points[p].x
+            contour[#contour + 1] = from.points[p].y
+        end
+        outline[i] = contour
+    end
+    return outline
+end
+
 ------------------------------------------------------------------------------------------------------------- input
 -- Each returns whether the page took it, so that the game under it doesn't: a click on a button, a key for a field.
 

@@ -1,8 +1,11 @@
 //! `RuinView`'s methods on the page's elements, by their `id`.
 
+use godot::classes::Curve2D;
 use godot::classes::control::FocusMode;
 use godot::prelude::*;
 use ruin::dom::NodeKind;
+use ruin::paint::vector::FillRule;
+use ruin::shapes::ShapeKind;
 use ruin::{Diagnostic, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, User};
 
 use crate::page::Happened;
@@ -149,6 +152,85 @@ impl RuinView {
         rect.map_or(Rect2::default(), |r| {
             Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale)
         })
+    }
+
+    /// What the page drew in its last frame, as shapes and not as pixels: each letter, box, border and vector path, from the
+    /// first drawn to the last, as it is at this moment of a transition. Nodes of the game's can be made of them, or
+    /// follow them. Each is a dictionary: `id`, its element's or the nearest one's around it that has one; `kind`,
+    /// "letter", "box", "border" or "path"; `key`, the same for shapes with the same outline; `transform`, from its outline's
+    /// units to the view's; `color`, its color now; and `clip`, the Rect2 it shows in when a list that scrolls, say, cuts it
+    /// off, or null. Shadows, pictures, emoji, effects and what's drawn in perspective aren't among them.
+    #[func]
+    pub fn get_shapes(&mut self) -> Array<VarDictionary> {
+        let scale = self.scale();
+        let Some(page) = self.page_mut() else {
+            return Array::new();
+        };
+        let shapes = page.doc.shapes();
+        let mut out = Array::new();
+        for s in &shapes {
+            let mut node = Some(s.element);
+            let mut id = GString::new();
+            while let Some(n) = node.filter(|_| id.is_empty()) {
+                id = id_of(&page.doc, n);
+                node = page.doc.tree().get(n).and_then(|n| n.parent());
+            }
+            let kind = match s.kind {
+                ShapeKind::Letter => "letter",
+                ShapeKind::Box => "box",
+                ShapeKind::Border => "border",
+                ShapeKind::Path => "path",
+            };
+            let [a, b, c, d, e, f] = s.to_page.map(|v| v * scale);
+            let transform = Transform2D::from_cols(Vector2::new(a, b), Vector2::new(c, d), Vector2::new(e, f));
+            let clip = s.clip.map_or(Variant::nil(), |r| {
+                Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale).to_variant()
+            });
+            let mut shape = VarDictionary::new();
+            shape.set("id", &id);
+            shape.set("kind", kind);
+            shape.set("key", s.key as i64);
+            shape.set("transform", transform);
+            shape.set("color", Color::from_rgba(s.color.r, s.color.g, s.color.b, s.color.a));
+            shape.set("clip", &clip);
+            out.push(&shape);
+        }
+        self.shapes = shapes;
+        out
+    }
+
+    /// The curves around a shape, by its place in the last `get_shapes`: `curves`, an Array of Curve2D, each a line around
+    /// it or around a hole in it; `stroke`, the width of the line drawn along them, or 0 when they're filled; and `even_odd`,
+    /// whether only what they wind around an odd number of times is inside. A letter's units are ems, with y up. Empty when
+    /// there's no such shape. Most frames change none: keep what you make of one by its `key`.
+    #[func]
+    pub fn get_shape_outline(&mut self, shape: i32) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(shape) = usize::try_from(shape).ok().and_then(|i| self.shapes.get(i)) else {
+            return out;
+        };
+        let outline = shape.outline();
+        let mut curves: Array<Gd<Curve2D>> = Array::new();
+        for contour in &outline.contours {
+            let at = |i: usize| contour.points.get(i).map(|p| Vector2::new(p[0], p[1]));
+            let mut curve = Curve2D::new_gd();
+            if shape.kind == ShapeKind::Letter {
+                // Godot measures along a curve in steps of 5 units, and a letter is about one.
+                curve.set_bake_interval(1.0 / 64.0);
+            }
+            // Every third point is on the line. What comes before and after it is where it's drawn to, from there.
+            for i in (0..contour.points.len()).step_by(3) {
+                let on = at(i).unwrap_or_default();
+                let before = i.checked_sub(1).and_then(at).unwrap_or(on) - on;
+                let after = at(i + 1).unwrap_or(on) - on;
+                curve.add_point_ex(on).in_(before).out(after).done();
+            }
+            curves.push(&curve);
+        }
+        out.set("curves", &curves);
+        out.set("stroke", outline.stroke);
+        out.set("even_odd", outline.rule == FillRule::EvenOdd);
+        out
     }
 
     /// The `id` of the element drawn at a place in the view, or of the nearest one around it that has an `id`. Empty

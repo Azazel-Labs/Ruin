@@ -7632,6 +7632,110 @@ bool ruin_world_trace(
     float *point,
     float *distance);
 
+// shapes --------------------------------------------------------------------------------------------------------------
+//
+// ## A page's shapes
+//
+// What a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its
+// place and its color at that moment of a transition, and the curves around it. An engine makes something else of them
+// than a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,
+// after `ruin_document_update`:
+//
+//     size_t count;
+//     const RuinShape *shapes = ruin_document_shapes(doc, &count);
+//     for (size_t i = 0; i < count; i++) {
+//         // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
+//         Mesh *mesh = find_mesh(shapes[i].key);
+//         RuinShapeOutline outline;
+//         if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)
+//             mesh = make_mesh(shapes[i].key, &outline);
+//         draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
+//     }
+
+// A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
+#define RUIN_SHAPE_LETTER 0u
+
+// A box's background, an underline, a caret. Its units are CSS pixels, from its top left corner.
+#define RUIN_SHAPE_BOX 1u
+
+// The ring between a box and its padding, in the same units: solid, also where it's drawn dashed.
+#define RUIN_SHAPE_BORDER 2u
+
+// A vector path, an svg's or a Lottie animation's, in its own units.
+#define RUIN_SHAPE_PATH 3u
+
+// Something a page drew (`ruin_document_shapes`).
+typedef struct RuinShape {
+    // The element it's of.
+    RuinNode element;
+    // Shapes with the same key have the same outline, for as long as the document lives.
+    uint64_t key;
+    // `RUIN_SHAPE_LETTER` and the rest.
+    uint32_t kind;
+    // Whether something it's in cuts it off (a list that scrolls), at `clip`. What's all cut off isn't among the shapes.
+    bool clipped;
+    // From its outline's units to the target's pixels: a, b, c, d, e and f, as CSS' `matrix()` has them. A point's x
+    // there is `a * x + c * y + e`, and its y `b * x + d * y + f`.
+    float to_target[6];
+    // Its color now, red, green, blue and alpha: sRGB-encoded with straight alpha, the opacity of what it's in included.
+    // One with a gradient has the average of its stops.
+    float color[4];
+    // The rectangle it shows in when it's `clipped`, in target pixels.
+    RuinRect clip;
+} RuinShape;
+
+// One of a `RuinShapeOutline`'s lines: cubic curves, end to end.
+typedef struct RuinContour {
+    // Its first point, in the outline's `points`.
+    uint32_t first;
+    // How many it has: where it starts, then for each curve its two middle points and its end. A straight line has its
+    // middle points on it, a third of the way from each end.
+    uint32_t count;
+    // Whether it ends where it starts. What's filled is as good as closed.
+    bool closed;
+} RuinContour;
+
+// A point of an outline, in its shape's own units (`RUIN_SHAPE_LETTER` and the rest).
+typedef struct RuinShapePoint {
+    float x;
+    float y;
+} RuinShapePoint;
+
+// The curves around a shape (`ruin_document_shape_outline`). The arrays stay valid until the document's next outline,
+// or until it's freed.
+typedef struct RuinShapeOutline {
+    // Its lines, `contour_count` of them.
+    const RuinContour *contours;
+    size_t contour_count;
+    // The points of them all, `point_count` of them.
+    const RuinShapePoint *points;
+    size_t point_count;
+    // The width of the line drawn along them, or 0 when they're filled: every point they wind around is inside.
+    float stroke;
+    // Whether only those they wind around an odd number of times are.
+    bool even_odd;
+} RuinShapeOutline;
+
+// What the page drew in its last update, from the first drawn to the last, as it is at this moment of its transitions and
+// animations, and how many there are at `count`: none before the first update. The array stays valid until this is called
+// again or the document is freed.
+//
+// Text whose background shows through it (`background-clip: text`) is letters in that background's color. Shadows,
+// blurred text, pictures and emoji, effects and what's drawn in perspective aren't among them, and a `filter` or a
+// `mask` doesn't change what is.
+//
+// Safety:
+// `doc` is null or a live document; `count` is null or writable.
+const RuinShape *ruin_document_shapes(RuinDocument *doc, size_t *count);
+
+// Writes the curves around shape `shape` of the last `ruin_document_shapes` to `out`. Most frames change no shape's:
+// keep what you make of one by its `key`. Fails with `RUIN_ERROR_STATE` before the first `ruin_document_shapes`, and
+// with `RUIN_ERROR_RANGE` when there's no such shape.
+//
+// Safety:
+// `doc` is null or a live document; `out` is null or writable.
+RuinStatus ruin_document_shape_outline(RuinDocument *doc, size_t shape, RuinShapeOutline *out);
+
 // shaders -------------------------------------------------------------------------------------------------------------
 //
 // ## Shaders

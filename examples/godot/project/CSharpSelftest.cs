@@ -124,7 +124,8 @@ public partial class CSharpSelftest : Node
         Same("methods",
             typeof(RuinPage).GetMethods(declared)
                 .Where(m => !m.IsSpecialName && !m.IsGenericMethod)
-                .Select(m => Signature(m.ReturnType.Name, m.Name, m.GetParameters().Select(p => p.ParameterType.Name)))
+                // An Array<Dictionary> is Array`1 by name.
+                .Select(m => Signature(m.ReturnType.Name.Split('`')[0], m.Name, m.GetParameters().Select(p => p.ParameterType.Name)))
                 .Order(StringComparer.Ordinal),
             methods
                 .Select(m => Signature(Typed(m["return"].AsGodotDictionary()), Pascal(m["name"].AsString()),
@@ -204,6 +205,9 @@ public partial class CSharpSelftest : Node
         Check("not a checkbox", page["name"].Checked, false);
         Check("a slider", page.GetElementValue<double>("volume"), 7.5);
         Check("no value", page["count"].Value.VariantType, Variant.Type.Nil);
+        var shapes = page.GetShapes();
+        Check("a letter", shapes.Any(s => s["id"].AsString() == "count" && s["kind"].AsString() == "letter"), true);
+        Check("its curves", page.GetShapeOutline(0)["curves"].AsGodotArray<Curve2D>().Count > 0, true);
         await Frames();
         Check("style", page["bar"].Rect.Size.X, 120f);
         page["stage"].SetScene("<scene><sphere name='ball' center='0 0 0' radius='1' fill='red'/></scene>");

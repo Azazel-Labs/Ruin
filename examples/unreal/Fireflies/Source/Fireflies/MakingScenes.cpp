@@ -117,7 +117,7 @@ void AMaking::Play04()
 	Shapes(TEXT("M_Solid"), [&](const FRuinShape& Shape, FMakingPiece& Piece)
 	{
 		const FLinearColor Color = Linear(Shape.Color);
-		Piece.Deep = 0.25f + Thick * (Shape.Kind == ERuinShape::Letter ? 0.04f * Shape.X.Size() : 1.5f);
+		Piece.Deep = 0.25f + Thick * (Shape.Kind == ERuinShapeKind::Letter ? 0.04f * Shape.X.Size() : 1.5f);
 		Piece.Off = Layer(Shape) * 26 * Apart;
 		Piece.Look->SetVectorParameterValue(TEXT("Color"), Color * (0.5f - 0.44f * Curves));
 		Piece.Look->SetVectorParameterValue(TEXT("Shine"), Color);
@@ -262,7 +262,7 @@ void AMaking::Play08()
 		const float Pour = Ease(Starts(0) + 1.2, Starts(1) + 0.9);
 		Shapes(TEXT("M_Solid"), [&](const FRuinShape& Shape, FMakingPiece& Piece)
 		{
-			Piece.Deep = FMath::Lerp(0.2f, Shape.Kind == ERuinShape::Letter ? 0.04f * Shape.X.Size() : 1.6f, Pour);
+			Piece.Deep = FMath::Lerp(0.2f, Shape.Kind == ERuinShapeKind::Letter ? 0.04f * Shape.X.Size() : 1.6f, Pour);
 			Piece.Look->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Linear(Shape.Color), FLinearColor(0.86f, 0.53f, 0.19f), Pour));
 			Piece.Look->SetVectorParameterValue(TEXT("Shine"), Linear(Shape.Color));
 			Piece.Look->SetScalarParameterValue(TEXT("Glow"), FMath::Lerp(0.6f, IsEmber(Shape.Color) ? 0.35f : 0.0f, Pour));
@@ -284,7 +284,7 @@ void AMaking::Play08()
 		float Deep = 0;
 		for (int32 S = 0; S < Menu->GetHomes().Lit().Num(); ++S)
 		{
-			if (Menu->GetHomes().Lit()[S].Id == Ids[I] && Menu->GetHomes().Lit()[S].Kind == ERuinShape::Letter) { Deep = LiftOf(S); break; }
+			if (Menu->GetHomes().Lit()[S].Id == Ids[I] && Menu->GetHomes().Lit()[S].Kind == ERuinShapeKind::Letter) { Deep = LiftOf(S); break; }
 		}
 		Frame(Ids[I], 0, Deep > 0.3f ? Seen * 0.8f : 0, Teal, FMath::Max(Deep, 0.01f));
 	}
@@ -378,12 +378,12 @@ void AMaking::Play11()
 	Shapes(TEXT("M_Solid"), [&](const FRuinShape& Shape, FMakingPiece& Piece)
 	{
 		const bool bOwn = Shape.Id == B->Id;
-		if (Near > 0.5f && Shape.Kind != ERuinShape::Letter) { return false; }
+		if (Near > 0.5f && Shape.Kind != ERuinShapeKind::Letter) { return false; }
 		const FLinearColor Color = Linear(Shape.Color) * (bOwn ? 1 : 1 - 0.88f * Near);
 		// Each lights up as it's asked for, down the page.
 		const double When = Starts(2) + 1.6 + (Shape.At.Y / 720 + Shape.At.X / 1280 * 0.25) * 1.4;
 		const float Asked = Ease(When, When + 0.15) * (1 - Ease(When + 0.3, When + 1));
-		Piece.Deep = Shape.Kind == ERuinShape::Letter ? 0.04f * Shape.X.Size() : 1;
+		Piece.Deep = Shape.Kind == ERuinShapeKind::Letter ? 0.04f * Shape.X.Size() : 1;
 		Piece.Look->SetVectorParameterValue(TEXT("Color"), Color * 0.4f);
 		Piece.Look->SetVectorParameterValue(TEXT("Shine"), Color);
 		Piece.Look->SetScalarParameterValue(TEXT("Rough"), 0.4f);

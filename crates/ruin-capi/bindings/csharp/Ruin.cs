@@ -3,6 +3,7 @@
 // `Document.Raw`. C# 9 and .NET Standard 2.1, so it compiles in Unity too.
 
 using System;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -13,6 +14,50 @@ namespace Ruin
         /// <summary>The view's text, copied: Ruin's views are valid only for as long as each function says.</summary>
         public override string ToString() =>
             ptr == null || len == 0 ? string.Empty : Encoding.UTF8.GetString(ptr, checked((int)len));
+    }
+
+    public unsafe partial struct RuinShape
+    {
+        /// <summary>From its outline's units to the target's pixels: <c>Vector2.Transform(point, shape.ToTarget)</c>.</summary>
+        public Matrix3x2 ToTarget =>
+            new Matrix3x2(to_target[0], to_target[1], to_target[2], to_target[3], to_target[4], to_target[5]);
+
+        /// <summary>Its color now, red, green, blue and alpha, sRGB-encoded with straight alpha.</summary>
+        public Vector4 Color => new Vector4(color[0], color[1], color[2], color[3]);
+    }
+
+    /// <summary>The curves around a shape, in its own units: see <see cref="Document.Outline"/>.</summary>
+    public sealed class ShapeOutline
+    {
+        public ShapeOutline(ShapeContour[] contours, float stroke, bool evenOdd)
+        {
+            Contours = contours;
+            Stroke = stroke;
+            EvenOdd = evenOdd;
+        }
+
+        public ShapeContour[] Contours { get; }
+
+        /// <summary>The width of the line drawn along them, or 0 when they're filled.</summary>
+        public float Stroke { get; }
+
+        /// <summary>Whether only what they wind around an odd number of times is inside, rather than all of it.</summary>
+        public bool EvenOdd { get; }
+    }
+
+    /// <summary>One of an outline's lines: cubic curves, end to end.</summary>
+    public readonly struct ShapeContour
+    {
+        public ShapeContour(Vector2[] points, bool closed)
+        {
+            Points = points;
+            Closed = closed;
+        }
+
+        /// <summary>Where it starts, then for each curve its two middle points and its end.</summary>
+        public Vector2[] Points { get; }
+
+        public bool Closed { get; }
     }
 
     /// <summary>UTF-8 for Ruin's strings, which are a pointer and a length in bytes.</summary>
@@ -178,6 +223,39 @@ namespace Ruin
             RuinRect rect;
             RuinException.Check(Keep(RuinNative.ruin_document_element_rect(Raw, node, &rect)), "ruin_document_element_rect");
             return rect;
+        }
+
+        /// <summary>
+        /// What the page drew in its last update, as shapes rather than pixels: each letter, box, border and vector path,
+        /// from the first drawn to the last, as it is at this moment of its transitions.
+        /// <c>ruin_document_shapes</c> says what isn't among them.
+        /// </summary>
+        public RuinShape[] Shapes()
+        {
+            nuint count;
+            var shapes = RuinNative.ruin_document_shapes(Raw, &count);
+            var copy = new ReadOnlySpan<RuinShape>(shapes, checked((int)count)).ToArray();
+            GC.KeepAlive(this);
+            return copy;
+        }
+
+        /// <summary>
+        /// The curves around a shape, by its place in the last <see cref="Shapes"/>. Shapes with the same <c>key</c> have the
+        /// same ones, so keep what you make of them by it.
+        /// </summary>
+        public ShapeOutline Outline(int shape)
+        {
+            RuinShapeOutline outline;
+            RuinException.Check(RuinNative.ruin_document_shape_outline(Raw, checked((nuint)shape), &outline), "ruin_document_shape_outline");
+            var points = new ReadOnlySpan<Vector2>(outline.points, checked((int)outline.point_count));
+            var contours = new ShapeContour[checked((int)outline.contour_count)];
+            for (int i = 0; i < contours.Length; i++)
+            {
+                RuinContour c = outline.contours[i];
+                contours[i] = new ShapeContour(points.Slice((int)c.first, (int)c.count).ToArray(), c.closed != 0);
+            }
+            GC.KeepAlive(this);
+            return new ShapeOutline(contours, outline.stroke, outline.even_odd != 0);
         }
 
         /// <summary>Replaces a text node's text, or an element's first text child's.</summary>

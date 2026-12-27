@@ -335,6 +335,26 @@ public partial class RuinPage
         CallView(Native.GetElementRect, id).AsRect2();
 
     /// <summary>
+    /// What the page drew in its last frame, as shapes and not as pixels: each letter, box, border and vector path, from the
+    /// first drawn to the last, as it is at this moment of a transition. Nodes of the game's can be made of them, or
+    /// follow them. Each is a dictionary: <c>id</c>, its element's or the nearest one's around it that has one; <c>kind</c>,
+    /// "letter", "box", "border" or "path"; <c>key</c>, the same for shapes with the same outline; <c>transform</c>, from its outline's
+    /// units to the view's; <c>color</c>, its color now; and <c>clip</c>, the Rect2 it shows in when a list that scrolls, say, cuts it
+    /// off, or null. Shadows, pictures, emoji, effects and what's drawn in perspective aren't among them.
+    /// </summary>
+    public Godot.Collections.Array<Godot.Collections.Dictionary> GetShapes() =>
+        CallView(Native.GetShapes).AsGodotArray<Godot.Collections.Dictionary>();
+
+    /// <summary>
+    /// The curves around a shape, by its place in the last <see cref="GetShapes"/>: <c>curves</c>, an Array of Curve2D, each a line around
+    /// it or around a hole in it; <c>stroke</c>, the width of the line drawn along them, or 0 when they're filled; and <c>even_odd</c>,
+    /// whether only what they wind around an odd number of times is inside. A letter's units are ems, with y up. Empty when
+    /// there's no such shape. Most frames change none: keep what you make of one by its <c>key</c>.
+    /// </summary>
+    public Godot.Collections.Dictionary GetShapeOutline(int shape) =>
+        CallView(Native.GetShapeOutline, shape).AsGodotDictionary();
+
+    /// <summary>
     /// The <c>id</c> of the element drawn at a place in the view, or of the nearest one around it that has an <c>id</c>. Empty
     /// for none.
     /// </summary>
@@ -492,6 +512,8 @@ public partial class RuinPage
         public static readonly StringName SetElementValue = "set_element_value";
         public static readonly StringName GetElementValue = "get_element_value";
         public static readonly StringName GetElementRect = "get_element_rect";
+        public static readonly StringName GetShapes = "get_shapes";
+        public static readonly StringName GetShapeOutline = "get_shape_outline";
         public static readonly StringName GetElementAt = "get_element_at";
         public static readonly StringName ActivateElement = "activate_element";
         public static readonly StringName FocusElement = "focus_element";

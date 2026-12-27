@@ -21,6 +21,8 @@
 //!   wgpu.
 //! - Or read the [`DisplayList`] yourself: a short list of drawing commands, patched in place, with the ranges a
 //!   change touched.
+//! - Or make something else of the page than a picture: [`Document::shapes`] has each letter, box, border and path it
+//!   draws, as curves with their place and color ([`shapes`]).
 //! - [`window`] (feature `window`, on the GPU with the CPU renderer as fallback, or `window-software`, on the CPU
 //!   alone) opens a live-reloading window, with the page and renderer each on a thread of their own, or together on
 //!   the window thread. With `linux-console-kms` it needs no window system on Linux: the page goes straight on the
@@ -81,6 +83,7 @@ pub use ruin_layout::jobs;
 #[doc(inline)]
 pub use ruin_layout::layout;
 pub mod render;
+pub mod shapes;
 #[doc(inline)]
 pub use ruin_css::style;
 #[cfg(feature = "surface")]

@@ -45,7 +45,7 @@ public:
 	int32 ShapeOf(int32 Firefly, FVector2D& OnPage) const;
 
 	/** The curves of a contour as short lines. */
-	static TArray<FVector2D> Flat(const FRuinOutline::FContour& Contour, int32 Steps = 8);
+	static TArray<FVector2D> Flat(const FRuinContour& Contour, int32 Steps = 8);
 	static FFireflyPerches PerchesOf(const FRuinOutline& Outline);
 
 private:
@@ -57,7 +57,7 @@ private:
 	TArray<FString> Names;
 	TArray<float> Lifts;
 	TArray<const FFireflyPerches*> Perches;
-	TMap<uint32, TUniquePtr<FFireflyPerches>> Known;
+	TMap<int64, TUniquePtr<FFireflyPerches>> Known;
 	TArray<FHome> Of;
 	/** Everyone in an order of no meaning, so that no part of a word is given up first. */
 	TArray<int32> Order;

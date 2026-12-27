@@ -130,6 +130,10 @@ typedef struct RuinCall3d RuinCall3d;
 typedef struct RuinBufferWrite3d RuinBufferWrite3d;
 typedef struct RuinWorldView RuinWorldView;
 typedef struct RuinWorldPanel RuinWorldPanel;
+typedef struct RuinShape RuinShape;
+typedef struct RuinContour RuinContour;
+typedef struct RuinShapePoint RuinShapePoint;
+typedef struct RuinShapeOutline RuinShapeOutline;
 typedef struct RuinBrowser RuinBrowser;
 typedef uint32_t RuinRequestKind;
 typedef struct RuinRequest RuinRequest;
@@ -1377,6 +1381,35 @@ const RuinRun *ruin_core_world_runs(RuinCore *core, uint32_t first, uint32_t end
 RuinStr ruin_world_shader_hlsl(void);
 bool ruin_world_trace(const RuinWorldPanel *panel, const float *from, const float *along, float *point, float *distance);
 
+struct RuinShape {
+    RuinNode element;
+    uint64_t key;
+    uint32_t kind;
+    bool clipped;
+    float to_target[6];
+    float color[4];
+    RuinRect clip;
+};
+struct RuinContour {
+    uint32_t first;
+    uint32_t count;
+    bool closed;
+};
+struct RuinShapePoint {
+    float x;
+    float y;
+};
+struct RuinShapeOutline {
+    const RuinContour *contours;
+    size_t contour_count;
+    const RuinShapePoint *points;
+    size_t point_count;
+    float stroke;
+    bool even_odd;
+};
+const RuinShape *ruin_document_shapes(RuinDocument *doc, size_t *count);
+RuinStatus ruin_document_shape_outline(RuinDocument *doc, size_t shape, RuinShapeOutline *out);
+
 RuinStr ruin_shader_wgsl(void);
 RuinStr ruin_shader_wgsl_core(void);
 RuinStr ruin_shader_hlsl(void);
@@ -1867,6 +1900,10 @@ return {
     RUIN_PIPELINE3D_HIDDEN = 7,
     RUIN_WORLD_FLOATS = 56,
     RUIN_WORLD_VERTICES = 10,
+    RUIN_SHAPE_LETTER = 0,
+    RUIN_SHAPE_BOX = 1,
+    RUIN_SHAPE_BORDER = 2,
+    RUIN_SHAPE_PATH = 3,
     RUIN_REQUEST_PAGE = 0,
     RUIN_REQUEST_STYLE_SHEET = 1,
     RUIN_REQUEST_IMAGE = 2,
@@ -1974,6 +2011,10 @@ return {
         RuinBufferWrite3d = { 40, 32 },
         RuinWorldView = { 180, 180 },
         RuinWorldPanel = { 16, 16 },
+        RuinShape = { 80, 80 },
+        RuinContour = { 12, 12 },
+        RuinShapePoint = { 8, 8 },
+        RuinShapeOutline = { 40, 24 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
     },

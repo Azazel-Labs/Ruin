@@ -29,6 +29,11 @@ TYPES = {
     "Vector2": ("Vector2", ".AsVector2()"),
     "Vector3": ("Vector3", ".AsVector3()"),
     "Rect2": ("Rect2", ".AsRect2()"),
+    "VarDictionary": ("Godot.Collections.Dictionary", ".AsGodotDictionary()"),
+    "Array<VarDictionary>": (
+        "Godot.Collections.Array<Godot.Collections.Dictionary>",
+        ".AsGodotArray<Godot.Collections.Dictionary>()",
+    ),
     "Transform3D": ("Transform3D", ".AsTransform3D()"),
     "Option<Gd<Texture2D>>": ("Texture2D?", ".As<Texture2D>()"),
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),

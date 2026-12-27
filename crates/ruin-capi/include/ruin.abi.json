@@ -13146,6 +13146,207 @@
    ]
   },
   {
+   "name": "shapes",
+   "docs": "## A page's shapes\n\nWhat a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its\nplace and its color at that moment of a transition, and the curves around it. An engine makes something else of them\nthan a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,\nafter `ruin_document_update`:\n\n```c\nsize_t count;\nconst RuinShape *shapes = ruin_document_shapes(doc, &count);\nfor (size_t i = 0; i < count; i++) {\n    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.\n    Mesh *mesh = find_mesh(shapes[i].key);\n    RuinShapeOutline outline;\n    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)\n        mesh = make_mesh(shapes[i].key, &outline);\n    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);\n}\n```",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_SHAPE_LETTER",
+     "type": "u32",
+     "value": 0,
+     "docs": "A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SHAPE_BOX",
+     "type": "u32",
+     "value": 1,
+     "docs": "A box's background, an underline, a caret. Its units are CSS pixels, from its top left corner."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SHAPE_BORDER",
+     "type": "u32",
+     "value": 2,
+     "docs": "The ring between a box and its padding, in the same units: solid, also where it's drawn dashed."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SHAPE_PATH",
+     "type": "u32",
+     "value": 3,
+     "docs": "A vector path, an svg's or a Lottie animation's, in its own units."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinShape",
+     "docs": "Something a page drew (`ruin_document_shapes`).",
+     "size": {"64": 80, "32": 80},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "element", "type": "RuinNode", "offset": {"64": 0, "32": 0}, "docs": "The element it's of."},
+      {
+       "name": "key",
+       "type": "u64",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Shapes with the same key have the same outline, for as long as the document lives."
+      },
+      {
+       "name": "kind",
+       "type": "u32",
+       "values": "RuinShapeKind",
+       "offset": {"64": 16, "32": 16},
+       "docs": "`RUIN_SHAPE_LETTER` and the rest."
+      },
+      {
+       "name": "clipped",
+       "type": "bool",
+       "offset": {"64": 20, "32": 20},
+       "docs": "Whether something it's in cuts it off (a list that scrolls), at `clip`. What's all cut off isn't among the shapes."
+      },
+      {
+       "name": "to_target",
+       "type": {"array": "f32", "length": 6},
+       "offset": {"64": 24, "32": 24},
+       "docs": "From its outline's units to the target's pixels: a, b, c, d, e and f, as CSS' `matrix()` has them. A point's x\nthere is `a * x + c * y + e`, and its y `b * x + d * y + f`."
+      },
+      {
+       "name": "color",
+       "type": {"array": "f32", "length": 4},
+       "offset": {"64": 48, "32": 48},
+       "docs": "Its color now, red, green, blue and alpha: sRGB-encoded with straight alpha, the opacity of what it's in included.\nOne with a gradient has the average of its stops."
+      },
+      {
+       "name": "clip",
+       "type": "RuinRect",
+       "offset": {"64": 64, "32": 64},
+       "docs": "The rectangle it shows in when it's `clipped`, in target pixels."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinContour",
+     "docs": "One of a `RuinShapeOutline`'s lines: cubic curves, end to end.",
+     "size": {"64": 12, "32": 12},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {
+       "name": "first",
+       "type": "u32",
+       "offset": {"64": 0, "32": 0},
+       "docs": "Its first point, in the outline's `points`."
+      },
+      {
+       "name": "count",
+       "type": "u32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "How many it has: where it starts, then for each curve its two middle points and its end. A straight line has its\nmiddle points on it, a third of the way from each end."
+      },
+      {
+       "name": "closed",
+       "type": "bool",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Whether it ends where it starts. What's filled is as good as closed."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinShapePoint",
+     "docs": "A point of an outline, in its shape's own units (`RUIN_SHAPE_LETTER` and the rest).",
+     "size": {"64": 8, "32": 8},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "x", "type": "f32", "offset": {"64": 0, "32": 0}},
+      {"name": "y", "type": "f32", "offset": {"64": 4, "32": 4}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinShapeOutline",
+     "docs": "The curves around a shape (`ruin_document_shape_outline`). The arrays stay valid until the document's next outline,\nor until it's freed.",
+     "size": {"64": 40, "32": 24},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "contours",
+       "type": {"pointer": "RuinContour", "const": true},
+       "is": "array",
+       "count": "contour_count",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0},
+       "docs": "Its lines, `contour_count` of them."
+      },
+      {"name": "contour_count", "type": "usize", "is": "count", "of": ["contours"], "offset": {"64": 8, "32": 4}},
+      {
+       "name": "points",
+       "type": {"pointer": "RuinShapePoint", "const": true},
+       "is": "array",
+       "count": "point_count",
+       "null": "empty",
+       "offset": {"64": 16, "32": 8},
+       "docs": "The points of them all, `point_count` of them."
+      },
+      {"name": "point_count", "type": "usize", "is": "count", "of": ["points"], "offset": {"64": 24, "32": 12}},
+      {
+       "name": "stroke",
+       "type": "f32",
+       "offset": {"64": 32, "32": 16},
+       "docs": "The width of the line drawn along them, or 0 when they're filled: every point they wind around is inside."
+      },
+      {
+       "name": "even_odd",
+       "type": "bool",
+       "offset": {"64": 36, "32": 20},
+       "docs": "Whether only those they wind around an odd number of times are."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_shapes",
+     "docs": "What the page drew in its last update, from the first drawn to the last, as it is at this moment of its transitions and\nanimations, and how many there are at `count`: none before the first update. The array stays valid until this is called\nagain or the document is freed.\n\nText whose background shows through it (`background-clip: text`) is letters in that background's color. Shadows,\nblurred text, pictures and emoji, effects and what's drawn in perspective aren't among them, and a `filter` or a\n`mask` doesn't change what is.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinShape", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_shape_outline",
+     "docs": "Writes the curves around shape `shape` of the last `ruin_document_shapes` to `out`. Most frames change no shape's:\nkeep what you make of one by its `key`. Fails with `RUIN_ERROR_STATE` before the first `ruin_document_shapes`, and\nwith `RUIN_ERROR_RANGE` when there's no such shape.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "shape", "type": "usize"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinShapeOutline"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "valid": {"until": "next_call", "on": "doc"}
+      }
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinShapeKind",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_SHAPE_LETTER", "RUIN_SHAPE_BOX", "RUIN_SHAPE_BORDER", "RUIN_SHAPE_PATH"]
+    }
+   ]
+  },
+  {
    "name": "shaders",
    "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
    "items": [

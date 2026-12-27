@@ -38,7 +38,7 @@ struct FMakingPiece
 {
 	UStaticMeshComponent* Body = nullptr;
 	UMaterialInstanceDynamic* Look = nullptr;
-	uint32 Key = 0;
+	int64 Key = 0;
 	/** How thick it is, and how far in front of the page, in centimeters. */
 	float Deep = 1;
 	float Off = 0;
@@ -150,7 +150,7 @@ private:
 	const FRuinShape* LetterOf(const FString& Id, int32 Nth = 0) const;
 
 	TMap<FString, FMakingPiece> Pieces;
-	TMap<uint32, UStaticMesh*> Solids;
+	TMap<int64, UStaticMesh*> Solids;
 	TMap<FString, TArray<UStaticMeshComponent*>> Frames;
 	TMap<FString, FMakingString> Strings;
 	/** Each flower's letter, by name. */

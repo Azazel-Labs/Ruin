@@ -59,7 +59,7 @@ UStaticMesh* AMaking::Solidify(const FRuinOutline& Outline, float Bevel)
 	FMakingMesh Made;
 	if (Outline.Stroke > 0)
 	{
-		for (const FRuinOutline::FContour& Contour : Outline.Contours)
+		for (const FRuinContour& Contour : Outline.Contours)
 		{
 			Pipe(Made, FFireflyHomes::Flat(Contour, 14), Contour.bClosed, Outline.Stroke / 2, 0.5);
 		}
@@ -67,7 +67,7 @@ UStaticMesh* AMaking::Solidify(const FRuinOutline& Outline, float Bevel)
 	}
 	TArray<TArray<FVector2D>> Rims;
 	double Area = 0;
-	for (const FRuinOutline::FContour& Contour : Outline.Contours)
+	for (const FRuinContour& Contour : Outline.Contours)
 	{
 		TArray<FVector2D> Line = FFireflyHomes::Flat(Contour, 10);
 		for (int32 I = Line.Num() - 1; I > 0; --I) { if (Line[I].Equals(Line[I - 1], 1e-6)) { Line.RemoveAt(I); } }
@@ -139,7 +139,7 @@ UStaticMesh* AMaking::Handles(const FRuinOutline& Outline, float Size)
 			Made.Tri(Rim(Side, 1, 1), Rim(Side + 1, 1, 1), Rim(Side, 1.2, 0));
 		}
 	};
-	for (const FRuinOutline::FContour& Contour : Outline.Contours)
+	for (const FRuinContour& Contour : Outline.Contours)
 	{
 		for (int32 I = 0; I + 3 < Contour.Points.Num(); I += 3)
 		{
@@ -170,7 +170,7 @@ const FRuinShape* AMaking::LetterOf(const FString& Id, int32 Nth) const
 {
 	for (const FRuinShape& Shape : Menu->GetHomes().Lit())
 	{
-		if (Shape.Kind == ERuinShape::Letter && Shape.Id == Id && Nth-- == 0) { return &Shape; }
+		if (Shape.Kind == ERuinShapeKind::Letter && Shape.Id == Id && Nth-- == 0) { return &Shape; }
 	}
 	return nullptr;
 }
@@ -201,7 +201,7 @@ void AMaking::Shapes(const TCHAR* Material, TFunctionRef<bool(const FRuinShape& 
 			UStaticMesh*& Made = Solids.FindOrAdd(Shape.Key);
 			if (!Made)
 			{
-				const bool bLetter = Shape.Kind == ERuinShape::Letter;
+				const bool bLetter = Shape.Kind == ERuinShapeKind::Letter;
 				Made = Solidify(Menu->GetPanel()->GetView()->GetOutline(Shape.Index), bLetter ? (Shape.X.Size() > 100 ? 0.011f : 0.006f) : 0.4f);
 				Kept.Add(Made);
 			}
@@ -284,7 +284,7 @@ void AMaking::Beads(bool bSeen)
 	for (int32 I = 0; I < Homes.Lit().Num(); ++I)
 	{
 		const FRuinShape& Shape = Homes.Lit()[I];
-		if (Shape.Kind != ERuinShape::Letter) { continue; }
+		if (Shape.Kind != ERuinShapeKind::Letter) { continue; }
 		TObjectPtr<ACEEffectorActor>& Effector = Effectors.FindOrAdd(Shape.Id);
 		if (!Effector)
 		{
@@ -310,7 +310,7 @@ void AMaking::Beads(bool bSeen)
 	for (int32 I = 0; I < Homes.Lit().Num(); ++I)
 	{
 		const FRuinShape& Shape = Homes.Lit()[I];
-		if (Shape.Kind != ERuinShape::Letter) { continue; }
+		if (Shape.Kind != ERuinShapeKind::Letter) { continue; }
 		// Niagara can't sample a spline that's mirrored or much scaled: it's made at its size, and moves from there.
 		FTransform Place = PlaceOf(Shape, Shape.X.Size() * Scale);
 		Place.SetScale3D(Place.GetScale3D().GetAbs());
@@ -415,7 +415,7 @@ void AMaking::Flowers()
 	for (int32 I = 0; I < Homes.Lit().Num(); ++I)
 	{
 		const FRuinShape& Shape = Homes.Lit()[I];
-		if (Shape.Kind != ERuinShape::Letter) { continue; }
+		if (Shape.Kind != ERuinShapeKind::Letter) { continue; }
 		const FFireflyPerches& Has = Homes.PerchesOf(I);
 		// Small letters are of small flowers, and more of them.
 		const bool bSmall = Shape.X.Size() < 100;

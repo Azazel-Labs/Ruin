@@ -411,7 +411,7 @@ TArray<FRuinShape> URuinViewBase::GetShapes()
 	const TArray<float> Numbers = ShapeNumbers();
 	TArray<FString> Elements;
 	ShapeElements().ParseIntoArray(Elements, TEXT("\n"));
-	const int32 Each = 14;
+	const int32 Each = 21;
 	TArray<FRuinShape> Shapes;
 	Shapes.Reserve(Numbers.Num() / Each);
 	for (int32 I = 0; I + Each <= Numbers.Num(); I += Each)
@@ -422,13 +422,14 @@ TArray<FRuinShape> URuinViewBase::GetShapes()
 		{
 			Elements[(int32)N[0]].Split(TEXT("\t"), &Shape.Id, &Shape.Element);
 		}
-		Shape.Kind = (ERuinShape)(uint8)N[1];
+		Shape.Kind = (ERuinShapeKind)(uint8)N[1];
 		Shape.Index = I / Each;
-		Shape.Key = (uint32)N[2] << 16 | (uint32)N[3];
-		Shape.X = FVector2D(N[4], N[5]);
-		Shape.Y = FVector2D(N[6], N[7]);
-		Shape.At = FVector2D(N[8], N[9]);
-		Shape.Color = FLinearColor(N[10], N[11], N[12], N[13]);
+		Shape.Key = (int64)((uint64)N[2] << 48 | (uint64)N[3] << 32 | (uint64)N[4] << 16 | (uint64)N[5]);
+		Shape.X = FVector2D(N[6], N[7]);
+		Shape.Y = FVector2D(N[8], N[9]);
+		Shape.At = FVector2D(N[10], N[11]);
+		Shape.Color = FLinearColor(N[12], N[13], N[14], N[15]);
+		if (N[16] > 0) { Shape.Clip = FBox2D(FVector2D(N[17], N[18]), FVector2D(N[19], N[20])); }
 	}
 	return Shapes;
 }
@@ -437,14 +438,16 @@ FRuinOutline URuinViewBase::GetOutline(int32 Shape)
 {
 	const TArray<float> N = ShapeOutline(Shape);
 	FRuinOutline Made;
-	Made.Stroke = N.Num() ? N[0] : 0;
-	for (int32 I = 1; I + 4 <= N.Num();)
+	if (N.Num() < 2) { return Made; }
+	Made.Stroke = N[0];
+	Made.bEvenOdd = N[1] > 0;
+	for (int32 I = 2; I + 2 <= N.Num();)
 	{
-		FRuinOutline::FContour& Contour = Made.Contours.AddDefaulted_GetRef();
-		const int32 Points = (int32)N[I] * 3;
+		FRuinContour& Contour = Made.Contours.AddDefaulted_GetRef();
+		const int32 Points = (int32)N[I];
 		Contour.bClosed = N[I + 1] > 0;
-		Contour.Points.Add(FVector2D(N[I + 2], N[I + 3]));
-		I += 4;
+		Contour.Points.Reserve(Points);
+		I += 2;
 		for (int32 P = 0; P < Points && I + 2 <= N.Num(); ++P, I += 2)
 		{
 			Contour.Points.Add(FVector2D(N[I], N[I + 1]));

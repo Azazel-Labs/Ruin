@@ -255,7 +255,7 @@ impl RuinView {
             .map_or_else(Vec::new, |r| vec![r.x, r.y, r.w, r.h])
     }
 
-    /// What the last frame drew, as shapes: 14 numbers for each letter, box, border and path, from the first drawn to the
+    /// What the last frame drew, as shapes: 21 numbers for each letter, box, border and path, from the first drawn to the
     /// last (see `FRuinShape`, which `GetShapes` makes of them).
     #[uoverride]
     fn shape_numbers(&mut self) -> Vec<f32> {

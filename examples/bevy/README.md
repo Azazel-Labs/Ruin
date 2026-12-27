@@ -106,6 +106,9 @@ adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SI
 asset has loaded; `RuinReady` is triggered on the page's entity when it has, and again after a reload, whose elements
 have new `NodeId`s.
 
+`doc_mut()?.shapes()` lists each letter, box, border and vector path the page drew, with its place, its color and the curves
+around it: make meshes, particles or splines of them that [follow the page](../../docs/guide.md#a-pages-shapes).
+
 ### The game's images on a page
 
 A Bevy `Image` can be a picture on the page, one a camera draws into among them:

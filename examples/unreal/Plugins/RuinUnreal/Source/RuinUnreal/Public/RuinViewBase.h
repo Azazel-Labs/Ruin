@@ -30,42 +30,83 @@ struct FRuinFrame;
 DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
 
 /** What a shape on a page is. */
-enum class ERuinShape : uint8 { Letter, Box, Border, Path };
+UENUM(BlueprintType)
+enum class ERuinShapeKind : uint8
+{
+	/** A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline. */
+	Letter,
+	/** A box's background, an underline, a caret. Its units are CSS pixels, from its top left corner. */
+	Box,
+	/** The ring between a box and its padding, in the same units. */
+	Border,
+	/** A vector path, an svg's or a Lottie animation's, in its own units. */
+	Path
+};
 
 /** Something the page drew, as a shape and not as pixels: a letter, say. */
+USTRUCT(BlueprintType)
 struct FRuinShape
 {
+	GENERATED_BODY()
+
 	/** The element it's in: the nearest `id`, and `tag#id.class`. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	FString Id;
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	FString Element;
-	ERuinShape Kind = ERuinShape::Letter;
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	ERuinShapeKind Kind = ERuinShapeKind::Letter;
 	/** Its place among the page's shapes: what GetOutline takes. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	int32 Index = 0;
 	/** Shapes with the same key have the same outline. */
-	uint32 Key = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	int64 Key = 0;
 	/** From its outline's units to the page's CSS pixels: X and Y are where the outline's x and y go, and At is where its
 	 * origin is. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	FVector2D X = FVector2D(1, 0);
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	FVector2D Y = FVector2D(0, 1);
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	FVector2D At = FVector2D::ZeroVector;
-	/** Its color this frame, sRGB-encoded, with straight alpha. */
+	/** Its color this frame, sRGB-encoded, with straight alpha. One with a gradient has the average of its stops. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	FLinearColor Color = FLinearColor::White;
+	/** The part of the page it shows in, when something it's in cuts it off (a list that scrolls). Not valid otherwise. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	FBox2D Clip = FBox2D(ForceInit);
 
 	FVector2D OnPage(const FVector2D& Point) const { return At + X * Point.X + Y * Point.Y; }
 };
 
+/** One of an outline's lines: cubic curves, end to end. */
+USTRUCT(BlueprintType)
+struct FRuinContour
+{
+	GENERATED_BODY()
+
+	/** Where it starts, then each curve's two middle points and its end. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<FVector2D> Points;
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	bool bClosed = false;
+};
+
 /** The curves around a shape, in its own units: a letter's are ems, with y up. */
+USTRUCT(BlueprintType)
 struct FRuinOutline
 {
-	struct FContour
-	{
-		/** Where it starts, then each cubic curve's two middle points and its end. */
-		TArray<FVector2D> Points;
-		bool bClosed = false;
-	};
-	TArray<FContour> Contours;
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<FRuinContour> Contours;
 	/** The width of the line drawn along them, or 0 when they're filled: a point is inside where they wind around it. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
 	float Stroke = 0;
+	/** Whether a point is inside only where they wind around it an odd number of times. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	bool bEvenOdd = false;
 };
 
 UCLASS(Abstract, BlueprintType)
@@ -183,11 +224,16 @@ public:
 	bool GetElementRect(const FString& Id, FBox2D& OutRect);
 
 	/** What the page drew in the last frame, as shapes: every letter, box, border and vector path, in order, as they are at
-	 * this moment of a transition. Things in the world can be made of them, or follow them. Shadows, pictures, gradient
-	 * boxes and what's drawn in perspective aren't among them. */
+	 * this moment of a transition. Things in the world can be made of them, or follow them. Shadows, pictures, effects and
+	 * what's drawn in perspective aren't among them. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	TArray<FRuinShape> GetShapes();
 	/** The curves around a shape, by its Index in the last GetShapes. Keep them by its Key: most frames change none. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	FRuinOutline GetOutline(int32 Shape);
+	/** Where a point of a shape's outline is on the page, in CSS pixels. */
+	UFUNCTION(BlueprintPure, Category = "Ruin")
+	static FVector2D PointOnPage(const FRuinShape& Shape, const FVector2D& Point) { return Shape.OnPage(Point); }
 
 	/** For a page on something in the world: its texture has mipmaps and is filtered. Choose before the first frame. */
 	void SetMipmaps(bool bEnabled) { bMipmaps = bEnabled; }

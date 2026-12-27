@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -30,6 +31,7 @@ static unsafe class Program
         Run("a click on a button activates it", Click);
         Run("touch controls are a gamepad", Touches);
         Run("text set is read back", Text);
+        Run("a page's letters and boxes are shapes", Shapes);
         Run("typing edits a text field", Typing);
         Run("markup shows a model's values and lists", Markup);
         Run("markup calls C# functions and handlers", MarkupCalls);
@@ -205,6 +207,36 @@ input { width: 200px; }
         Check(!doc.TouchAway, "shown");
         doc.SetPlayingWith(1, RUIN_PAD_XBOX);
         Check(doc.TouchAway, "put away for a gamepad");
+    }
+
+    static void Shapes()
+    {
+        using var doc = Document.FromHtml(
+            "<div id=box style='width: 40px; height: 20px; background: #00f; color: #f00'>o</div>");
+        Check(doc.Shapes().Length == 0, "nothing is drawn before the first update");
+        doc.Update(200, 100, 2);
+        var shapes = doc.Shapes();
+        Check(shapes.Length == 2, $"{shapes.Length} shapes");
+        var (box, o) = (shapes[0], shapes[1]);
+        Check(box.kind == RuinNative.RUIN_SHAPE_BOX && o.kind == RuinNative.RUIN_SHAPE_LETTER, $"{box.kind}, {o.kind}");
+        Check(box.element == doc.Element("box") && box.clipped == 0, "the box is the div's");
+        Check(box.Color == new Vector4(0, 0, 1, 1) && o.Color == new Vector4(1, 0, 0, 1), $"{box.Color}, {o.Color}");
+        var rect = doc.ElementRect(box.element);
+        var end = Vector2.Transform(new Vector2(40, 20), box.ToTarget);
+        Check(end == new Vector2(rect.x + rect.width, rect.y + rect.height), $"{end}");
+        var square = doc.Outline(0);
+        Check(square.Contours.Length == 1 && square.Contours[0].Closed && square.Stroke == 0 && !square.EvenOdd, "one line");
+        Check(square.Contours[0].Points.Length == 13, "four sides, each a curve");
+        Check(doc.Outline(1).Contours.Length == 2, "around the o, and around its hole");
+        try
+        {
+            doc.Outline(2);
+            Check(false, "there's no third shape");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorRange, e.Message);
+        }
     }
 
     static void Text()

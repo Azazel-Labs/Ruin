@@ -50,6 +50,8 @@ pub struct RuinDocument {
     pub(crate) perf: Option<Box<crate::perf::Perf>>,
     /// A 3D view's frame being recorded (`ruin_view3d_begin`).
     pub(crate) drawing3d: Option<Box<crate::views3d::Drawing3d>>,
+    /// What the page drew, when the host last asked.
+    pub(crate) shapes: crate::shapes::Shapes,
     poisoned: bool,
 }
 
@@ -84,6 +86,7 @@ impl RuinDocument {
             look_changes: Default::default(),
             perf: None,
             drawing3d: None,
+            shapes: Default::default(),
             poisoned: false,
         }
     }
@@ -134,6 +137,7 @@ impl RuinDocument {
         self.refused = Default::default();
         self.item_out = Default::default();
         self.look_changes.clear();
+        self.shapes = Default::default();
         // A shown perf overlay starts over on the new page.
         if let Some(perf) = self.perf.as_mut() {
             perf.restart();

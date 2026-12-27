@@ -71,6 +71,7 @@ from the same release: `require "ruin"` stops if the library's version is anothe
 | `page:key(key, down, options)`, `page:type(text)` | The keyboard, with a browser's names for keys: `"Enter"`, `"ArrowLeft"` |
 | `page:pad_button(index, down)`, `page:pad_axis(index, value)` | A gamepad |
 | `page:click(id)`, `page:text(id)`, `page:rect(id)` | An element, by its `id`: handy in tests |
+| `page:shapes()`, `page:outline(i)` | Each letter, box, border and path it drew, and [the curves around one](guide.md#a-pages-shapes) |
 | `page:diagnostics()` | What's wrong with the page's HTML and CSS |
 | `page:problems()` | What went wrong in your functions |
 | `page:is_animating()` | Whether it changes by itself as time goes on |

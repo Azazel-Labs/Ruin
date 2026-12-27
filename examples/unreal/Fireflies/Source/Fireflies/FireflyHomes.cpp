@@ -53,7 +53,7 @@ FFireflyHomes::FFireflyHomes()
 	Shapes.Reset(Numbers(4, MostShapes));
 }
 
-TArray<FVector2D> FFireflyHomes::Flat(const FRuinOutline::FContour& Contour, int32 Steps)
+TArray<FVector2D> FFireflyHomes::Flat(const FRuinContour& Contour, int32 Steps)
 {
 	TArray<FVector2D> Line;
 	if (Contour.Points.Num()) { Line.Add(Contour.Points[0]); }
@@ -78,7 +78,7 @@ FFireflyPerches FFireflyHomes::PerchesOf(const FRuinOutline& Outline)
 	TArray<TArray<FVector2D>> Lines;
 	FBox2D Around(ForceInit);
 	double Long = 0, Area = 0;
-	for (const FRuinOutline::FContour& Contour : Outline.Contours)
+	for (const FRuinContour& Contour : Outline.Contours)
 	{
 		TArray<FVector2D> Line = Flat(Contour);
 		if (Line.Num() < 2) { continue; }
@@ -227,7 +227,7 @@ void FFireflyHomes::Follow(URuinViewBase& Page, float DeltaTime)
 	if (Known.Num() > 2000)
 	{
 		// Outlines of a bar at every width it had: only those in use are worth keeping.
-		TSet<uint32> Used;
+		TSet<int64> Used;
 		for (const FRuinShape& Shape : Now) { Used.Add(Shape.Key); }
 		for (auto It = Known.CreateIterator(); It; ++It) { if (!Used.Contains(It.Key())) { It.RemoveCurrent(); } }
 	}

@@ -365,6 +365,26 @@ lever, clicks a button and reads a gauge, and is tested in CI.
 
 In Unreal, `URuinControlComponent` does all of it from an actor's meshes: [Controls the game draws](../examples/unreal/README.md#controls-the-game-draws).
 
+### A page's shapes
+
+`ruin_document_shapes` lists what the page drew in its last update as shapes: each letter, box, border and vector path, with its
+element, its place and its color at that moment of a transition. `ruin_document_shape_outline` has the curves around one. An
+engine makes meshes, particles or splines of them that follow the page ([the guide](guide.md#a-pages-shapes) says what's in
+them):
+
+```c
+size_t count;
+const RuinShape *shapes = ruin_document_shapes(doc, &count);
+for (size_t i = 0; i < count; i++) {
+    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
+    Mesh *mesh = find_mesh(shapes[i].key);
+    RuinShapeOutline outline;
+    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)
+        mesh = make_mesh(shapes[i].key, &outline);
+    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
+}
+```
+
 ### Engine textures as images
 
 `ruin_document_set_image_texture` associates an image address with a nonzero 64-bit host key and dimensions.

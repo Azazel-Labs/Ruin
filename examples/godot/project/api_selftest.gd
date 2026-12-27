@@ -196,6 +196,29 @@ func play() -> void:
 	await frames()
 	check("style sheet", view.get_element_rect("bar").size.y, 25.0)
 
+	# What the page drew, as shapes.
+	var shapes := view.get_shapes()
+	var bar := -1
+	var letter := -1
+	for i in shapes.size():
+		if shapes[i].id == "bar" and shapes[i].kind == "box":
+			bar = i
+		if letter < 0 and shapes[i].id == "go" and shapes[i].kind == "letter":
+			letter = i
+	check("a box and a letter", [bar >= 0, letter >= 0], [true, true])
+	var square: Array = view.get_shape_outline(bar).curves
+	check("a box's outline", [square.size(), square[0].point_count, square[0].get_baked_length()], [1, 5, 290.0])
+	check("on the page", shapes[bar].transform * square[0].get_point_position(0), view.get_element_rect("bar").position)
+	check("its color", shapes[bar].color.to_html(), "cc3333ff")
+	check("isn't cut off", shapes[bar].clip, null)
+	var g: Dictionary = view.get_shape_outline(letter)
+	check("filled", [g.stroke, g.even_odd], [0.0, false])
+	var inside := true
+	for point in shapes[letter].transform * g.curves[0].tessellate():
+		inside = inside and view.get_element_rect("go").has_point(point)
+	check("a letter is in its button", inside, true)
+	check("no such shape", view.get_shape_outline(shapes.size()), {})
+
 	# What the page's markup reads.
 	view.load_html(BOUND)
 	check("a name no page can read", view.set_data("no good", 1), false)

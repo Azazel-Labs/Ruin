@@ -115,6 +115,10 @@ The page draws from the texture itself, which is never copied, so what the camer
 fits, masks and filters. Say `transparent: true` for a render texture whose alpha counts. It stays for the pages opened after this one, and
 `null` takes it back. For a document of your own, a `RuinTextures` does the same.
 
+`overlay.Document.Shapes()` lists each letter, box, border and vector path the page drew, with its place and color, and
+`Outline(i)` the curves around one: make meshes, particles or splines of them that
+[follow the page](../../docs/csharp.md#a-pages-shapes).
+
 Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
 
 ## Pages in the world

@@ -3209,6 +3209,115 @@ namespace Ruin
         public float curve;
     }
 
+    // shapes ------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Something a page drew (`ruin_document_shapes`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinShape
+    {
+        /// <summary>
+        /// The element it's of.
+        /// </summary>
+        public ulong element;
+
+        /// <summary>
+        /// Shapes with the same key have the same outline, for as long as the document lives.
+        /// </summary>
+        public ulong key;
+
+        /// <summary>
+        /// `RUIN_SHAPE_LETTER` and the rest.
+        /// </summary>
+        public uint kind;
+
+        /// <summary>
+        /// Whether something it's in cuts it off (a list that scrolls), at `clip`. What's all cut off isn't among the shapes.
+        /// </summary>
+        public byte clipped;
+
+        /// <summary>
+        /// From its outline's units to the target's pixels: a, b, c, d, e and f, as CSS' `matrix()` has them. A point's x
+        /// there is `a * x + c * y + e`, and its y `b * x + d * y + f`.
+        /// </summary>
+        public fixed float to_target[6];
+
+        /// <summary>
+        /// Its color now, red, green, blue and alpha: sRGB-encoded with straight alpha, the opacity of what it's in included.
+        /// One with a gradient has the average of its stops.
+        /// </summary>
+        public fixed float color[4];
+
+        /// <summary>
+        /// The rectangle it shows in when it's `clipped`, in target pixels.
+        /// </summary>
+        public RuinRect clip;
+    }
+
+    /// <summary>
+    /// One of a `RuinShapeOutline`'s lines: cubic curves, end to end.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinContour
+    {
+        /// <summary>
+        /// Its first point, in the outline's `points`.
+        /// </summary>
+        public uint first;
+
+        /// <summary>
+        /// How many it has: where it starts, then for each curve its two middle points and its end. A straight line has its
+        /// middle points on it, a third of the way from each end.
+        /// </summary>
+        public uint count;
+
+        /// <summary>
+        /// Whether it ends where it starts. What's filled is as good as closed.
+        /// </summary>
+        public byte closed;
+    }
+
+    /// <summary>
+    /// A point of an outline, in its shape's own units (`RUIN_SHAPE_LETTER` and the rest).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinShapePoint
+    {
+        public float x;
+        public float y;
+    }
+
+    /// <summary>
+    /// The curves around a shape (`ruin_document_shape_outline`). The arrays stay valid until the document's next outline,
+    /// or until it's freed.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinShapeOutline
+    {
+        /// <summary>
+        /// Its lines, `contour_count` of them.
+        /// </summary>
+        public RuinContour* contours;
+        public nuint contour_count;
+
+        /// <summary>
+        /// The points of them all, `point_count` of them.
+        /// </summary>
+        public RuinShapePoint* points;
+        public nuint point_count;
+
+        /// <summary>
+        /// The width of the line drawn along them, or 0 when they're filled: every point they wind around is inside.
+        /// </summary>
+        public float stroke;
+
+        /// <summary>
+        /// Whether only those they wind around an odd number of times are.
+        /// </summary>
+        public byte even_odd;
+    }
+
     /// <summary>
     /// Ruin's C API: every constant and function ruin.h declares, under its C name.
     /// </summary>
@@ -11346,6 +11455,72 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_world_trace(RuinWorldPanel* panel, float* from, float* along, float* point, float* distance);
+
+        // shapes --------------------------------------------------------------------------------------------------
+        //
+        // ## A page's shapes
+        //
+        // What a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its
+        // place and its color at that moment of a transition, and the curves around it. An engine makes something else of them
+        // than a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,
+        // after `ruin_document_update`:
+        //
+        //     size_t count;
+        //     const RuinShape *shapes = ruin_document_shapes(doc, &count);
+        //     for (size_t i = 0; i < count; i++) {
+        //         // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
+        //         Mesh *mesh = find_mesh(shapes[i].key);
+        //         RuinShapeOutline outline;
+        //         if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)
+        //             mesh = make_mesh(shapes[i].key, &outline);
+        //         draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
+        //     }
+
+        /// <summary>
+        /// A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
+        /// </summary>
+        public const uint RUIN_SHAPE_LETTER = 0;
+
+        /// <summary>
+        /// A box's background, an underline, a caret. Its units are CSS pixels, from its top left corner.
+        /// </summary>
+        public const uint RUIN_SHAPE_BOX = 1;
+
+        /// <summary>
+        /// The ring between a box and its padding, in the same units: solid, also where it's drawn dashed.
+        /// </summary>
+        public const uint RUIN_SHAPE_BORDER = 2;
+
+        /// <summary>
+        /// A vector path, an svg's or a Lottie animation's, in its own units.
+        /// </summary>
+        public const uint RUIN_SHAPE_PATH = 3;
+
+        /// <summary>
+        /// What the page drew in its last update, from the first drawn to the last, as it is at this moment of its transitions and
+        /// animations, and how many there are at `count`: none before the first update. The array stays valid until this is called
+        /// again or the document is freed.
+        ///
+        /// Text whose background shows through it (`background-clip: text`) is letters in that background's color. Shadows,
+        /// blurred text, pictures and emoji, effects and what's drawn in perspective aren't among them, and a `filter` or a
+        /// `mask` doesn't change what is.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinShape* ruin_document_shapes(RuinDocument* doc, nuint* count);
+
+        /// <summary>
+        /// Writes the curves around shape `shape` of the last `ruin_document_shapes` to `out`. Most frames change no shape's:
+        /// keep what you make of one by its `key`. Fails with `RUIN_ERROR_STATE` before the first `ruin_document_shapes`, and
+        /// with `RUIN_ERROR_RANGE` when there's no such shape.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_shape_outline(RuinDocument* doc, nuint shape, RuinShapeOutline* @out);
 
         // shaders -------------------------------------------------------------------------------------------------
         //

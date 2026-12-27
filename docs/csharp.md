@@ -79,6 +79,26 @@ Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transfor
 wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
 models and voxels are for.
 
+## A page's shapes
+
+`Shapes()` lists each letter, box, border and vector path the page drew, and `Outline(i)` the curves around one, to make
+something else of them than a picture ([the guide](guide.md#a-pages-shapes) says what's in them):
+
+```csharp
+var shapes = doc.Shapes(); // after the update
+for (int i = 0; i < shapes.Length; i++)
+{
+    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
+    if (!meshes.TryGetValue(shapes[i].key, out var mesh))
+    {
+        meshes[shapes[i].key] = mesh = Solid(doc.Outline(i));
+    }
+    Draw(mesh, shapes[i].ToTarget, shapes[i].Color);
+}
+```
+
+Points, places and colors are `System.Numerics`' `Vector2`, `Matrix3x2` and `Vector4`.
+
 ## The library
 
 Build it with `cargo build -p ruin-capi` (`--release` for a game): `target/debug/ruin_capi.dll` on Windows,
