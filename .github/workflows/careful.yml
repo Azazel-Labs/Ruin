@@ -130,6 +130,31 @@ jobs:
           chmod +x "$RUNNER_TEMP"/both/*
           xvfb-run -a python3 -B scripts/careful/long_run.py --new "$RUNNER_TEMP/both/new"
 
+  # Live pages after thousands of random changes, each drawn as a fresh page draws it (random_changes.rs in ruin's tests).
+  # A test run tries 40 of them. They're the same ones each time: a new one that fails came with the release.
+  live-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Change them at random
+        env:
+          # Most of the time goes to drawing.
+          CARGO_PROFILE_DEV_OPT_LEVEL: 2
+        run: |
+          cargo test --locked -p ruin --lib --no-run
+          running=()
+          for from in 0 3000 6000 9000; do
+            RUIN_SEEDS=$from..$((from + 3000)) cargo test -q --locked -p ruin --lib random_changes &
+            running+=($!)
+          done
+          failed=0
+          for one in "${running[@]}"; do wait "$one" || failed=1; done
+          exit $failed
+
   # Code written for the last release, built with this one (scripts/careful/upgrade.py).
   upgrade:
     runs-on: ubuntu-latest
@@ -291,7 +316,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [build, pictures, damage, long-run, upgrade, first-use, plugins, sizes, speed]
+    needs: [build, pictures, damage, long-run, live-pages, upgrade, first-use, plugins, sizes, speed]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

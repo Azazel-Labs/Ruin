@@ -55,7 +55,8 @@ The careful checks run none of the tests again. They compare the commit with the
 - **First use.** What the README tells someone new to do, with the crates as crates.io will hand them out.
 - **Plugins.** Each engine's [bundle](#the-engines-plugins) set up in a new game, as its readme says.
 - **Cost.** Download and web sizes, dependencies, allocations, memory, and speed, timed by turns on one machine.
-- **Damage and time.** Pages with mistakes in them, and windows left open for a while.
+- **Damage and time.** Pages with mistakes in them, live pages after thousands of random changes, and windows left open for a
+  while.
 
 When a change is worth what it costs, its note says so and the check lets it through (`<!-- allow: web -->`, see
 [changes/README.md](changes/README.md)).
