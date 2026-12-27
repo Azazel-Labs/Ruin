@@ -110,6 +110,7 @@ mod quiet_removal;
 mod quotes;
 mod radio_tab;
 mod radius_content;
+mod random_changes;
 mod recolor;
 mod redraw;
 mod registered;
