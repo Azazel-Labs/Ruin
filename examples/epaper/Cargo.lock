@@ -1142,11 +1142,11 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pixelsmelt"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f841c838ae45dffe327883ab6931624cdb888ddf975f5bf1f3228760873eee89"
+checksum = "92dfc918000f28cbec1a533291b9d00dd40c5331a9a9bf36aeffde916c43780c"
 dependencies = [
- "flate2",
+ "fdeflate",
  "image-webp",
  "png",
  "ruzstd",
