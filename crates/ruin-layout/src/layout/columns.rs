@@ -127,41 +127,19 @@ impl Walk<'_> {
     }
 
     /// Starts reading out multi-column box `n`'s content into its columns, if it is one, its border box at
-    /// `rect` (its `index`) and its content box `top` below that, and records the rules between them. What's in
-    /// it doesn't reach the page's bottom: the box is as tall as its columns.
-    pub(crate) fn enter_columns(&mut self, n: crate::flow::NodeId, rect: Rect, top: f32, index: usize) {
+    /// `rect` and its content box `top` below that. What's in it doesn't reach the page's bottom: the box is as
+    /// tall as its columns.
+    pub(crate) fn enter_columns(&mut self, n: crate::flow::NodeId, rect: Rect, top: f32) {
         let boxes = self.boxes;
         let Some((dom, _)) = boxes.multicol(n) else { return };
         let Some(plan) = boxes.plans().iter().position(|p| p.dom == dom) else {
             return;
         };
         self.clipped = true;
-        let from = self.out.rules.len() as u32;
-        self.out.rules.extend(
-            boxes.plans()[plan]
-                .rules
-                .iter()
-                .map(|r| Rect::new(rect.x + r.x, rect.y + r.y, 0.0, r.h)),
-        );
-        if self.out.rules.len() as u32 > from {
-            self.out.columns.push((index as u32, from..self.out.rules.len() as u32));
-        }
         self.cols = Some(Cols {
             plan,
             root: n,
             y: rect.y + top,
         });
-    }
-}
-
-impl LayoutResult {
-    /// The rules between multi-column box `b`'s columns (`column-rule`), each a line down the middle of a gap: `x`
-    /// across the page and from `y` down `h` (`w` is 0).
-    pub fn column_rules(&self, b: usize) -> &[Rect] {
-        let i = self.columns.partition_point(|(at, _)| (*at as usize) < b);
-        match self.columns.get(i) {
-            Some((at, r)) if *at as usize == b => &self.rules[r.start as usize..r.end as usize],
-            _ => &[],
-        }
     }
 }

@@ -32,6 +32,7 @@ pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
 
 /// [`parse`], appending to `out`, which an error leaves as it was.
 pub fn parse_onto(name: &str, toks: &[Token<'_>], out: &mut Vec<Decl>) -> Result<(), DeclError> {
+    let name = identity::canonical(name);
     let spec = lookup(name)?;
     if let Some(keyword) = CssWide::parse(toks) {
         wide::expand(spec.name, keyword, out);
@@ -277,11 +278,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             Decl::RowGap(multicol::gap(i).ok_or(None)?.unwrap_or(Length::Px(0.0))),
         ),
         "column-gap" => push(out, Decl::ColumnGap(multicol::gap(i).ok_or(None)?)),
-        "columns" | "column-count" | "column-width" | "column-fill" | "column-span" | "column-rule"
-        | "column-rule-width" | "column-rule-style" | "column-rule-color" | "break-before" | "break-after"
-        | "break-inside" | "page-break-before" | "page-break-after" | "page-break-inside" | "orphans" | "widows" => {
-            multicol::parse(name, i, out)?
-        }
+        "columns" | "column-count" | "column-width" | "column-fill" | "column-span" | "break-before"
+        | "break-after" | "break-inside" | "page-break-before" | "page-break-after" | "page-break-inside"
+        | "orphans" | "widows" => multicol::parse(name, i, out)?,
         "flex" => {
             let (g, s, b) = if i.eat_ident("none") {
                 (0.0, 0.0, Size::Auto)
@@ -1447,7 +1446,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::ScrollbarColor(colors))
         }
-        _ => return Err(None),
+        // Gap decorations, or nothing that's parsed here.
+        _ => rules::parse(name, i, out)?,
     }
     Ok(())
 }

@@ -401,12 +401,17 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   scrolls in a container it isn't in, and `position-visibility` hides it when its anchor is missing or scrolled out
   of sight, or when it doesn't fit anywhere; see
   [Anchor positioning](anchor.md)), multi-column layout (`columns`, `column-count` and `column-width` lay a
-  block's content out in columns side by side, `column-gap` 1em apart when `normal`, with `column-rule` and its
-  longhands drawn down the gaps; columns are balanced, or with `column-fill: auto` in a box of a set height filled
+  block's content out in columns side by side, `column-gap` 1em apart when `normal`; columns are balanced, or with `column-fill: auto` in a box of a set height filled
   one after another, and what doesn't fit a box of a set height goes on in more columns past its side; lines of
   text and the blocks holding them break between columns, as `break-before`, `break-after`, `break-inside`,
   `orphans` and `widows` say, while images, flex and grid containers, scroll containers and floats move whole;
-  `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
+  `column-span: all` sets a child across all the columns, between those before and after it), lines in the gaps of
+  grids, flex boxes and columns (`column-rule` and `row-rule`, or `rule` for both, as a border's side is written;
+  a list gives each gap its own, and `repeat()` fills one in: `row-rule: 2px solid gold, repeat(auto, 1px solid
+  #444)`; `rule-break` says whether a line goes on past the gaps it meets and the items over it, `rule-inset` and its
+  longhands how far short of its ends it stops, or how far it reaches to join another's (`overlap-join`),
+  `rule-visibility-items` whether it's drawn where there's no item beside it, and `rule-overlap` which are on top; a
+  line takes no room, and scrolls with what it's between), `overflow`
   (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and

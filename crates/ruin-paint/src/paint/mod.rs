@@ -39,6 +39,7 @@ mod recolor;
 mod redraw;
 mod repaint;
 mod resize;
+mod rules;
 mod scene;
 mod scrollbar;
 mod seam;
@@ -100,6 +101,7 @@ use recolor::*;
 pub use repaint::*;
 #[doc(inline)]
 pub use ruin_layout::blend::Blend;
+use rules::rules_scroll;
 pub use scene::*;
 pub use scrollbar::*;
 pub use seam::SeamUnderlay;

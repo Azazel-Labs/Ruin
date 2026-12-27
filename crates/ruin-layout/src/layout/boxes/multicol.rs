@@ -39,6 +39,8 @@ pub(crate) struct Frag {
     pub(crate) avoid_inside: bool,
     pub(crate) orphans: u32,
     pub(crate) widows: u32,
+    /// Whether it has lines in its gaps, so where they are is asked for as it's read out (see [`Boxes::gaps`]).
+    pub(crate) rules: bool,
 }
 
 impl Default for Frag {
@@ -51,6 +53,7 @@ impl Default for Frag {
             avoid_inside: false,
             orphans: 2,
             widows: 2,
+            rules: false,
         }
     }
 }
@@ -80,6 +83,7 @@ impl Frag {
             avoid_inside: c.break_inside == BreakInside::Avoid,
             orphans: c.orphans,
             widows: c.widows,
+            rules: style.has_gap_rules(),
         }
     }
 }
@@ -145,9 +149,8 @@ pub(crate) struct Plan {
     pub(crate) columns: Vec<Col>,
     /// Its `column-span: all` children's elements, which are where they're laid out.
     pub(crate) spanners: Vec<crate::dom::NodeId>,
-    /// The rules between its columns: each the line down the middle of a gap, `x` across and from `y` down
-    /// `h`, from the box's border box top left (`w` is 0).
-    pub(crate) rules: Vec<crate::layout::Rect>,
+    /// The gaps between its columns, if it has lines in them.
+    pub(crate) gaps: crate::layout::ColumnGaps,
 }
 
 impl Plan {
@@ -443,8 +446,9 @@ impl<M: Measure> View<'_, M> {
             dom,
             columns: Vec::new(),
             spanners: Vec::new(),
-            rules: Vec::new(),
+            gaps: Default::default(),
         };
+        let ruled = self.boxes.frag(n).rules;
         // The content's height so far, set by set.
         let mut y = 0.0f32;
         let mut gathered = Pieces::default();
@@ -488,15 +492,20 @@ impl<M: Measure> View<'_, M> {
                     dx: x_of(j),
                     dy: y - start,
                 });
-                if j + 1 < runs.len() {
-                    let x = if rtl {
-                        x_of(j) - 0.5 * gap
-                    } else {
-                        x_of(j) + column + 0.5 * gap
-                    };
-                    plan.rules
-                        .push(crate::layout::Rect::new(inset.left + x, inset.top + y, 0.0, height));
-                }
+            }
+            // Between every two columns, those past what the content fills too.
+            let between = (count as usize).max(runs.len()) - 1;
+            if ruled && height > 0.0 {
+                let top = inset.top + y;
+                plan.gaps
+                    .between_columns(between, [top, top + height], runs.len(), |j| {
+                        let x = if rtl {
+                            x_of(j) - 0.5 * gap
+                        } else {
+                            x_of(j) + column + 0.5 * gap
+                        };
+                        (inset.left + x, gap)
+                    });
             }
             y += height;
             gathered.pieces.clear();

@@ -42,6 +42,7 @@ mod convert;
 pub mod custom;
 mod font_features;
 mod frame;
+mod gaps;
 mod lanes;
 mod layouter;
 mod leaf;
@@ -53,6 +54,9 @@ mod text_box;
 mod vertical;
 mod walk;
 
+pub(crate) use gaps::ColumnGaps;
+#[doc(hidden)]
+pub use gaps::{Gap, GapKind, GapSegment, Gaps, Joint};
 #[doc(hidden)]
 pub use table::{TableLine, TableLines, TableMark};
 
@@ -582,10 +586,8 @@ pub struct LayoutResult {
     /// The page size: the viewport, grown to fit the content when the height is automatic.
     pub size: (f32, f32),
     by_node: Vec<Option<u32>>,
-    /// The rules between multi-column boxes' columns, and which are each box's, by box index (see
-    /// [`LayoutResult::column_rules`]).
-    rules: Vec<Rect>,
-    columns: Vec<(u32, Range<u32>)>,
+    /// Where the gaps of each box with lines in them are, by box index (see [`LayoutResult::gaps`]).
+    gaps: Vec<(u32, Gaps)>,
     /// Out-of-flow boxes, each with a box that it's in and may fade with, though it isn't drawn in it: in order (see
     /// [`LayoutResult::faded_with`]).
     faded: Vec<(NodeId, NodeId)>,

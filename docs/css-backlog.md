@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 91% of the 432 every major browser ships are supported, 89% of the 460 most of them ship, 74% of the 552 at least half of them ship, and 54% of all 774.
+Properties: 91% of the 432 every major browser ships are supported, 89% of the 460 most of them ship, 81% of the 552 at least half of them ship, and 59% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -77,7 +77,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Position:** `overlay`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Color hdr:** `dynamic-range-limit-mix()`
-- **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
 - **Mixins:** `type()`, `@function`, `result` (@function)
@@ -542,51 +541,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `ruby-overhang`: property, **most** (not Firefox)
 
-### Gaps (42, 0 everywhere, 0 most, 38 half)
-
-- `column-rule-break`: property, **half** (Chrome and Edge)
-- `column-rule-inset`: property, **half** (Chrome and Edge)
-- `column-rule-inset-cap`: property, **half** (Chrome and Edge)
-- `column-rule-inset-cap-end`: property, **half** (Chrome and Edge)
-- `column-rule-inset-cap-start`: property, **half** (Chrome and Edge)
-- `column-rule-inset-end`: property, **half** (Chrome and Edge)
-- `column-rule-inset-junction`: property, **half** (Chrome and Edge)
-- `column-rule-inset-junction-end`: property, **half** (Chrome and Edge)
-- `column-rule-inset-junction-start`: property, **half** (Chrome and Edge)
-- `column-rule-inset-start`: property, **half** (Chrome and Edge)
-- `column-rule-visibility-items`: property, **half** (Chrome and Edge)
-- `row-rule`: property, **half** (Chrome and Edge)
-- `row-rule-break`: property, **half** (Chrome and Edge)
-- `row-rule-color`: property, **half** (Chrome and Edge)
-- `row-rule-inset`: property, **half** (Chrome and Edge)
-- `row-rule-inset-cap`: property, **half** (Chrome and Edge)
-- `row-rule-inset-cap-end`: property, **half** (Chrome and Edge)
-- `row-rule-inset-cap-start`: property, **half** (Chrome and Edge)
-- `row-rule-inset-end`: property, **half** (Chrome and Edge)
-- `row-rule-inset-junction`: property, **half** (Chrome and Edge)
-- `row-rule-inset-junction-end`: property, **half** (Chrome and Edge)
-- `row-rule-inset-junction-start`: property, **half** (Chrome and Edge)
-- `row-rule-inset-start`: property, **half** (Chrome and Edge)
-- `row-rule-style`: property, **half** (Chrome and Edge)
-- `row-rule-visibility-items`: property, **half** (Chrome and Edge)
-- `row-rule-width`: property, **half** (Chrome and Edge)
-- `rule`: property, **half** (Chrome and Edge)
-- `rule-break`: property, **half** (Chrome and Edge)
-- `rule-color`: property, **half** (Chrome and Edge)
-- `rule-inset`: property, **half** (Chrome and Edge)
-- `rule-inset-cap`: property, **half** (Chrome and Edge)
-- `rule-inset-end`: property, **half** (Chrome and Edge)
-- `rule-inset-junction`: property, **half** (Chrome and Edge)
-- `rule-inset-start`: property, **half** (Chrome and Edge)
-- `rule-overlap`: property, **half** (Chrome and Edge)
-- `rule-style`: property, **half** (Chrome and Edge)
-- `rule-visibility-items`: property, **half** (Chrome and Edge)
-- `rule-width`: property, **half** (Chrome and Edge)
-- `grid-column-gap`: property
-- `grid-gap`: property
-- `grid-row-gap`: property
-- `repeat()`: function
-
 ### Borders (61, 0 everywhere, 0 most, 19 half)
 
 - `border-shape`: property, **half** (Chrome and Edge)
@@ -948,6 +902,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Extensions (1, 0 everywhere, 0 most, 0 half)
 
 - `@custom-selector`: at-rule
+
+### Gaps (1, 0 everywhere, 0 most, 0 half)
+
+- `repeat()`: function
 
 ### Lists (1, 0 everywhere, 0 most, 0 half)
 

@@ -342,6 +342,8 @@ pub enum Decl {
     ScrollMargin(usize, Length),
     /// A multi-column or break longhand.
     Column(ColumnDecl),
+    /// A gap decoration longhand.
+    Rule(RuleDecl),
     /// `vector-effect`: whether it's `non-scaling-stroke`.
     VectorEffect(bool),
     /// `--name: value`.

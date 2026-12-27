@@ -45,19 +45,21 @@ const BLOCKS: &str = r#"<div id="m"><div id="a"></div><div id="b"></div><div id=
 fn blocks_are_balanced_across_the_columns() {
     let p = multicol(
         BLOCKS,
-        "#m { column-count: 3; column-gap: 30px; width: 330px } #m > div { height: 50px }",
+        "#m { column-count: 3; column-gap: 30px; width: 330px; column-rule: 1px solid } #m > div { height: 50px }",
     );
     // Columns 90 wide, 30 apart, each holding a block.
     assert!(at(p.by_id("m").rect, 0.0, 0.0, 330.0, 50.0), "{:?}", p.by_id("m").rect);
     assert!(at(p.by_id("a").rect, 0.0, 0.0, 90.0, 50.0), "{:?}", p.by_id("a").rect);
     assert!(at(p.by_id("b").rect, 120.0, 0.0, 90.0, 50.0), "{:?}", p.by_id("b").rect);
     assert!(at(p.by_id("c").rect, 240.0, 0.0, 90.0, 50.0), "{:?}", p.by_id("c").rect);
-    // A rule down the middle of each gap, as tall as the columns.
+    // A gap between each two, as tall as the columns.
     let m = p.result.box_index(p.by_id("m").node).unwrap();
-    let rules = p.result.column_rules(m);
-    assert_eq!(rules.len(), 2);
-    assert!(at(rules[0], 105.0, 0.0, 0.0, 50.0), "{rules:?}");
-    assert!(at(rules[1], 225.0, 0.0, 0.0, 50.0), "{rules:?}");
+    let gaps = p.result.gaps(m).unwrap().axis(crate::style::computed::RuleAxis::Column);
+    let of = |g: &Gap| (g.middle, g.segments[0].start, g.segments[0].end);
+    assert_eq!(
+        gaps.iter().map(of).collect::<Vec<_>>(),
+        [(105.0, 0.0, 50.0), (225.0, 0.0, 50.0)]
+    );
 }
 
 #[test]

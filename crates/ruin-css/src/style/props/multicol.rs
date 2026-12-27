@@ -12,9 +12,6 @@ pub enum ColumnDecl {
     Fill(ColumnFill),
     /// `column-span`: whether it's `all`.
     Span(bool),
-    RuleWidth(Length),
-    RuleStyle(BorderStyle),
-    RuleColor(ColorValue),
     BreakBefore(Break),
     BreakAfter(Break),
     BreakInside(BreakInside),
@@ -29,9 +26,6 @@ impl ColumnDecl {
             Self::Width(_) => "column-width",
             Self::Fill(_) => "column-fill",
             Self::Span(_) => "column-span",
-            Self::RuleWidth(_) => "column-rule-width",
-            Self::RuleStyle(_) => "column-rule-style",
-            Self::RuleColor(_) => "column-rule-color",
             Self::BreakBefore(_) => "break-before",
             Self::BreakAfter(_) => "break-after",
             Self::BreakInside(_) => "break-inside",
@@ -46,9 +40,6 @@ impl ColumnDecl {
             Self::Width(v) => c.width = v,
             Self::Fill(v) => c.fill = v,
             Self::Span(v) => c.span = v,
-            Self::RuleWidth(v) => c.rule_width = v,
-            Self::RuleStyle(v) => c.rule_style = v,
-            Self::RuleColor(v) => c.rule_color = v,
             Self::BreakBefore(v) => c.break_before = v,
             Self::BreakAfter(v) => c.break_after = v,
             Self::BreakInside(v) => c.break_inside = v,
@@ -62,7 +53,6 @@ impl ColumnDecl {
 pub(super) fn longhands(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "columns" => &["column-width", "column-count"],
-        "column-rule" => &["column-rule-width", "column-rule-style", "column-rule-color"],
         "page-break-before" => &["break-before"],
         "page-break-after" => &["break-after"],
         "page-break-inside" => &["break-inside"],
@@ -71,23 +61,14 @@ pub(super) fn longhands(name: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Copies multi-column or break longhand `name` from `p` into `s` (for `inherit` and `initial`); `false` if it
-/// isn't one. `width` and `color` freeze a relative length and `currentcolor` as `p` computes them.
-pub(super) fn copy(
-    s: &mut ComputedStyle,
-    name: &str,
-    p: &ComputedStyle,
-    width: impl Fn(Length) -> Length,
-    color: impl Fn(ColorValue) -> ColorValue,
-) -> bool {
+/// isn't one. `width` freezes a relative length as `p` computes it.
+pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle, width: impl Fn(Length) -> Length) -> bool {
     let c = p.columns();
     let decl = match name {
         "column-count" => ColumnDecl::Count(c.count),
         "column-width" => ColumnDecl::Width(c.width.map(&width)),
         "column-fill" => ColumnDecl::Fill(c.fill),
         "column-span" => ColumnDecl::Span(c.span),
-        "column-rule-width" => ColumnDecl::RuleWidth(width(c.rule_width)),
-        "column-rule-style" => ColumnDecl::RuleStyle(c.rule_style),
-        "column-rule-color" => ColumnDecl::RuleColor(color(c.rule_color)),
         "break-before" => ColumnDecl::BreakBefore(c.break_before),
         "break-after" => ColumnDecl::BreakAfter(c.break_after),
         "break-inside" => ColumnDecl::BreakInside(c.break_inside),
@@ -140,33 +121,6 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             "all" => true,
             _ => return Err(None),
         })),
-        "column-rule-width" => push(ColumnDecl::RuleWidth(line_width(i).ok_or(None)?)),
-        "column-rule-style" => push(ColumnDecl::RuleStyle(rule_style(i)?.ok_or(None)?)),
-        "column-rule-color" => push(ColumnDecl::RuleColor(i.color().ok_or(None)?)),
-        "column-rule" => {
-            let (mut width, mut style, mut color) = (None, None, None);
-            while !i.at_end() {
-                if width.is_none()
-                    && let Some(l) = line_width(i)
-                {
-                    width = Some(l);
-                } else if style.is_none()
-                    && let Some(s) = rule_style(i)?
-                {
-                    style = Some(s);
-                } else if color.is_none()
-                    && let Some(c) = i.color()
-                {
-                    color = Some(c);
-                } else {
-                    return Err(None);
-                }
-            }
-            let initial = Columns::default();
-            push(ColumnDecl::RuleWidth(width.unwrap_or(initial.rule_width)));
-            push(ColumnDecl::RuleStyle(style.unwrap_or(initial.rule_style)));
-            push(ColumnDecl::RuleColor(color.unwrap_or(initial.rule_color)));
-        }
         "break-before" | "break-after" => {
             let b = match lowercase(i.ident().ok_or(None)?).as_ref() {
                 "auto" => Break::Auto,
@@ -252,12 +206,4 @@ pub(super) fn gap(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
         return Some(None);
     }
     non_negative(i).map(Some)
-}
-
-/// A rule's style keyword, consumed, if one is next: a border's, `hidden` being `none`.
-fn rule_style(i: &mut Input<'_, '_>) -> Result<Option<BorderStyle>, Option<DeclError>> {
-    Ok(border_style_opt(i)?.map(|s| match s {
-        BorderStyle::Hidden => BorderStyle::None,
-        s => s,
-    }))
 }

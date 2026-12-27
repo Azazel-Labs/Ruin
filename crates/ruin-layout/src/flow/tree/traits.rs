@@ -34,6 +34,7 @@ use crate::flow::style::{FlexboxContainerStyle, FlexboxItemStyle};
 use crate::flow::style::{GridContainerStyle, GridItemStyle};
 use crate::flow::{BlockContainerStyle, BlockContext, BlockItemStyle};
 
+use crate::flow::compute::flexbox::FlexLines;
 use crate::flow::compute::grid::DetailedGridInfo;
 
 /// the abstraction for downward tree traversal.
@@ -254,6 +255,16 @@ pub trait LayoutFlexboxContainer: LayoutPartialTree {
     ///
     /// Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn get_flexbox_child_style(&self, child_node_id: NodeId) -> Self::FlexboxItemStyle<'_>;
+
+    /// Whether where the node's lines and items went is to be told to [`LayoutFlexboxContainer::set_flex_lines`]
+    fn notes_flex_lines(&self, _node_id: NodeId) -> bool {
+        false
+    }
+
+    /// Set where the node's lines and items went
+    ///
+    /// Called when a flex container that asks for it is laid out.
+    fn set_flex_lines(&mut self, _node_id: NodeId, _lines: FlexLines) {}
 }
 
 /// Extends [`LayoutPartialTree`] with getters for the styles required for CSS Grid layout

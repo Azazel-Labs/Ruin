@@ -52,7 +52,6 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "y"
             | "outline-width"
             | "column-width"
-            | "column-rule-width"
             | "outline-offset"
             | "border-image-source"
             | "border-image-width"
@@ -64,6 +63,7 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
     ) || name.starts_with("margin-")
         || name.starts_with("padding-")
         || name.starts_with("border-") && (name.ends_with("-width") || name.ends_with("-radius"))
+        || rules::part(name).is_some()
 }
 
 /// Expand the registry once, so new supported longhands participate automatically. Aliases and
@@ -103,10 +103,15 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         out.extend(all_longhands().iter().map(|&name| Decl::Wide(name, keyword)));
         return;
     }
+    let name = identity::canonical(name);
     if let Some(names) = logical::expand(name).or_else(|| multicol::longhands(name)) {
         for &name in names {
             expand(name, keyword, out);
         }
+        return;
+    }
+    if let Some(names) = rules::longhands(name) {
+        out.extend(names.into_iter().map(|name| Decl::Wide(name, keyword)));
         return;
     }
     let names: &[&'static str] = match name {
@@ -336,7 +341,7 @@ pub(super) fn apply(
             }
         }};
     }
-    if multicol::copy(s, name, p, |l| value!(l), |c| value!(c)) {
+    if multicol::copy(s, name, p, |l| value!(l)) {
         return;
     }
     match name {
@@ -725,6 +730,7 @@ pub(super) fn apply(
             }
         }
         _ if text_spacing::copy(name, s, p) => {}
+        _ if rules::copy(s, name, p, |l| value!(l)) => {}
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }
 }

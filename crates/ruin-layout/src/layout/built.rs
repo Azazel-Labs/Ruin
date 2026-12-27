@@ -765,8 +765,7 @@ impl Built {
         out.items.reserve(self.boxes.len() + self.leaves.len());
         out.by_node.clear();
         out.by_node.resize(tree.capacity(), None);
-        out.rules.clear();
-        out.columns.clear();
+        out.gaps.clear();
         out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();

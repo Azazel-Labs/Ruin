@@ -325,7 +325,10 @@ impl Walk<'_> {
                     let back = self.enter(dom);
                     self.clipped |= fixed;
                     self.cols = placed.cols;
-                    self.enter_columns(child, rect, border[0] + padding[0], index);
+                    self.enter_columns(child, rect, border[0] + padding[0]);
+                    if let Some(gaps) = boxes.gaps(child) {
+                        self.out.gaps.push((index as u32, gaps));
+                    }
                     #[cfg(feature = "math")]
                     if let Some(marks) = boxes.math_marks(child) {
                         self.out.math.push((index as u32, marks.clone()));
@@ -632,6 +635,18 @@ impl Walk<'_> {
                         } else if let new = new.on_page(frame, boxes.own_size(node))
                             && *old != new
                         {
+                            *old = new;
+                            if moved.last() != Some(&dom) {
+                                moved.push(dom);
+                            }
+                        }
+                    }
+                    (None, None) => {}
+                    _ => return false,
+                }
+                match (boxes.gaps(node), self.out.gaps_mut(index)) {
+                    (Some(new), Some(old)) => {
+                        if !check && *old != new {
                             *old = new;
                             if moved.last() != Some(&dom) {
                                 moved.push(dom);

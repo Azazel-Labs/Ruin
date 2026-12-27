@@ -39,32 +39,6 @@ fn columns_takes_a_width_and_a_count_in_either_order() {
 }
 
 #[test]
-fn column_rule_takes_a_width_style_and_color_in_any_order() {
-    use ColumnDecl::{RuleColor, RuleStyle, RuleWidth};
-    let red = ColorValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0));
-    assert_eq!(
-        column("column-rule", "red dotted 2px"),
-        [
-            RuleWidth(Length::Px(2.0)),
-            RuleStyle(BorderStyle::Dotted),
-            RuleColor(red)
-        ]
-    );
-    assert_eq!(
-        column("column-rule", "solid"),
-        [
-            RuleWidth(Length::Px(3.0)),
-            RuleStyle(BorderStyle::Solid),
-            RuleColor(ColorValue::CurrentColor)
-        ]
-    );
-    assert_eq!(column("column-rule-width", "thick"), [RuleWidth(Length::Px(5.0))]);
-    assert_eq!(column("column-rule-width", "thin"), [RuleWidth(Length::Px(1.0))]);
-    assert!(invalid("column-rule", "solid dashed"));
-    assert!(invalid("column-rule-width", "10%"));
-}
-
-#[test]
 fn fill_span_and_breaks_take_their_keywords() {
     use ColumnDecl as C;
     assert_eq!(column("column-fill", "auto"), [C::Fill(ColumnFill::Auto)]);
@@ -111,6 +85,18 @@ fn column_gap_takes_normal() {
         [Decl::RowGap(Length::Px(0.0)), Decl::ColumnGap(Some(Length::Px(4.0)))]
     );
     assert_eq!(parse_str("row-gap", "normal").unwrap(), [Decl::RowGap(Length::Px(0.0))]);
+}
+
+#[test]
+fn gaps_are_read_by_their_old_names_too() {
+    for (old, now, value) in [
+        ("grid-gap", "gap", "4px 8px"),
+        ("grid-row-gap", "row-gap", "4px"),
+        ("grid-column-gap", "column-gap", "8px"),
+        ("grid-gap", "gap", "inherit"),
+    ] {
+        assert_eq!(parse_str(old, value).unwrap(), parse_str(now, value).unwrap());
+    }
 }
 
 #[test]

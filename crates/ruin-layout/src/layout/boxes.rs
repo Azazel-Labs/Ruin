@@ -34,7 +34,7 @@ pub(crate) use view::Measure;
 
 use crate::flow::{
     AlignContentKeyword, AlignItemsKeyword, AvailableSpace, Baselines, BlockContext, Cache, CacheSpill, CacheTree,
-    CollapsibleMarginSet, CompactLength, DetailedGridInfo, DetailedLayoutInfo, Layout, LayoutBlockContainer,
+    CollapsibleMarginSet, CompactLength, DetailedGridInfo, DetailedLayoutInfo, FlexLines, Layout, LayoutBlockContainer,
     LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput, LayoutOutput, LayoutPartialTree,
     NodeId, Point, RunMode, Size, Style, TraversePartialTree, TraverseTree,
 };
@@ -425,6 +425,8 @@ pub(crate) struct Boxes {
     frags: Vec<Frag>,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
+    /// Where the lines and items of each flex box with lines in its gaps went.
+    flex_lines: FastMap<NodeId, FlexLines>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -510,6 +512,7 @@ impl Default for Boxes {
             baselines: FastMap::default(),
             frags: Vec::new(),
             plans: Vec::new(),
+            flex_lines: FastMap::default(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),
@@ -665,6 +668,7 @@ impl Boxes {
         self.baselines.clear();
         self.frags.clear();
         self.plans.clear();
+        self.flex_lines.clear();
     }
 
     /// How many boxes there are, the document's included.
@@ -1055,6 +1059,11 @@ impl Boxes {
             Uniform::No => &node.detailed,
             _ => &NO_DETAIL,
         }
+    }
+
+    /// Where flex box `n`'s lines and items went, if it has lines in its gaps.
+    pub(crate) fn flex_lines(&self, n: NodeId) -> Option<&FlexLines> {
+        self.flex_lines.get(&n)
     }
 
     /// The width of grid `n`'s columns, when [`View::uniform_grid`] laid it out last and they're fr shares.

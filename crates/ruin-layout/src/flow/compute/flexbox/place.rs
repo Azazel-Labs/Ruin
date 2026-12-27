@@ -11,6 +11,7 @@ pub(crate) fn calculate_flex_item(
     total_offset_cross: f32,
     line_offset_cross: f32,
     constants: &AlgoConstants,
+    noted: Option<&mut FlexLines>,
 ) {
     let container_size = constants.container_size;
     let node_inner_size = constants.node_inner_size;
@@ -106,10 +107,19 @@ pub(crate) fn calculate_flex_item(
         item.oof_candidates.translate(location);
     }
 
+    // The margin edge nearer where the line starts.
+    let near = if is_rtl_row {
+        *total_offset_main - item.offset_main
+    } else {
+        *total_offset_main + item.offset_main
+    };
     if is_rtl_row {
         *total_offset_main -= item.offset_main + item.margin.main_axis_sum(direction) + size.main(direction);
     } else {
         *total_offset_main += item.offset_main + item.margin.main_axis_sum(direction) + size.main(direction);
+    }
+    if let Some(noted) = noted {
+        noted.item(near, *total_offset_main);
     }
 }
 
@@ -120,6 +130,7 @@ pub(crate) fn calculate_layout_line(
     line: &mut FlexLine<'_>,
     total_offset_cross: &mut f32,
     constants: &AlgoConstants,
+    mut noted: Option<&mut FlexLines>,
 ) {
     let container_size = constants.container_size;
     let padding_border = constants.content_box_inset;
@@ -136,6 +147,20 @@ pub(crate) fn calculate_layout_line(
     if is_rtl_column {
         *total_offset_cross -= line_offset_cross + line.cross_size;
     }
+    if let Some(noted) = noted.as_deref_mut() {
+        let start = if is_rtl_column {
+            *total_offset_cross
+        } else {
+            *total_offset_cross + line_offset_cross
+        };
+        noted.start(
+            Line {
+                start,
+                end: start + line.cross_size,
+            },
+            line.items.len(),
+        );
+    }
 
     if direction.is_reverse() {
         for item in line.items.iter_mut().rev() {
@@ -146,6 +171,7 @@ pub(crate) fn calculate_layout_line(
                 *total_offset_cross,
                 line_offset_cross,
                 constants,
+                noted.as_deref_mut(),
             );
         }
     } else {
@@ -157,6 +183,7 @@ pub(crate) fn calculate_layout_line(
                 *total_offset_cross,
                 line_offset_cross,
                 constants,
+                noted.as_deref_mut(),
             );
         }
     }
@@ -172,6 +199,7 @@ pub(crate) fn final_layout_pass(
     tree: &mut impl LayoutFlexboxContainer,
     flex_lines: &mut [FlexLine<'_>],
     constants: &AlgoConstants,
+    mut noted: Option<&mut FlexLines>,
 ) {
     let mut total_offset_cross = if constants.is_column && constants.layout_direction.is_rtl() {
         constants.container_size.width - constants.content_box_inset.cross_end(constants.dir)
@@ -181,11 +209,11 @@ pub(crate) fn final_layout_pass(
 
     if constants.is_wrap_reverse {
         for line in flex_lines.iter_mut().rev() {
-            calculate_layout_line(tree, line, &mut total_offset_cross, constants);
+            calculate_layout_line(tree, line, &mut total_offset_cross, constants, noted.as_deref_mut());
         }
     } else {
         for line in flex_lines.iter_mut() {
-            calculate_layout_line(tree, line, &mut total_offset_cross, constants);
+            calculate_layout_line(tree, line, &mut total_offset_cross, constants, noted.as_deref_mut());
         }
     }
 }

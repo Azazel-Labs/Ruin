@@ -41,7 +41,7 @@ pub use self::block::{
 };
 pub use self::float::{BfcSlot, ContentSlot, FloatBand, FloatContext, FloatIntrinsicWidthCalculator};
 
-pub use self::flexbox::compute_flexbox_layout;
+pub use self::flexbox::{FlexLineItems, FlexLines, compute_flexbox_layout};
 
 pub use self::grid::compute_grid_layout;
 

@@ -143,7 +143,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.math != b.math
         || a.spacing != b.spacing
         || a.text_box != b.text_box
-        || a.multicol != b.multicol
+        || !a.same_columns(b)
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.image_orientation != b.image_orientation

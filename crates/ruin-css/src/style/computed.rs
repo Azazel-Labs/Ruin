@@ -13,6 +13,7 @@ mod mask;
 mod math;
 mod multicol;
 mod ruby;
+mod rules;
 mod snap;
 mod svg;
 mod table;
@@ -34,6 +35,7 @@ pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
+pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
 pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
@@ -782,8 +784,8 @@ pub struct ComputedStyle {
     pub scroll_snap: Option<Arc<ScrollSnap>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
     pub timelines: Option<Arc<crate::style::animation::Timelines>>,
-    /// CSS Multi-column Layout's and CSS Fragmentation's properties; `None` when all are initial. See
-    /// [`ComputedStyle::columns`].
+    /// CSS Multi-column Layout's, CSS Fragmentation's and CSS Gap Decorations' properties; `None` when all are
+    /// initial. See [`ComputedStyle::columns`] and [`ComputedStyle::gap_rules`].
     pub multicol: Option<Arc<Columns>>,
     pub transform_origin: (Length, Length),
     /// `perspective`: the length in front of the box its transformed children are seen from; `None` for `none`.

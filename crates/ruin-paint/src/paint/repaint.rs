@@ -276,9 +276,13 @@ fn scroll_in_place(
         let bc = index.boxes[layout.box_index(node).ok_or(not)?];
         let i = bc.scroll().ok_or(not)?;
         let cmd = scroll_transform(media.scroll_offset(node));
-        if list.cmds[i] != cmd {
-            list.cmds[i] = cmd;
-            changed.push(i..i + 1);
+        // The lines in its gaps have one of their own.
+        let lines = styles.get(node).is_some_and(rules_scroll);
+        for i in lines.then(|| bc.content().start as usize).into_iter().chain([i]) {
+            if list.cmds[i] != cmd {
+                list.cmds[i] = cmd.clone();
+                changed.push(i..i + 1);
+            }
         }
         if let Some(at) = bc.bars() {
             let mut end = at;

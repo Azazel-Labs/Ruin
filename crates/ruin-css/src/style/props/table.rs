@@ -51,6 +51,15 @@ pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length
 pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
 
+/// A list of values for the gaps of an axis, one after another.
+const RULES: &str = "<rules># where <rules> = <rule> | repeat([<integer [1,∞]> | auto], <rule>#), and <rule> = [thin | medium | thick | <length>] || <border-style> || <color>";
+const RULE_WIDTHS: &str = "<widths># where <widths> = <width> | repeat([<integer [1,∞]> | auto], <width>#), and <width> = thin | medium | thick | <length>";
+const RULE_STYLES: &str =
+    "<styles># where <styles> = <border-style> | repeat([<integer [1,∞]> | auto], <border-style>#)";
+const RULE_COLORS: &str = "<colors># where <colors> = <color> | repeat([<integer [1,∞]> | auto], <color>#)";
+const RULE_INSET: &str = "<length> | <percentage> | overlap-join";
+const RULE_INSETS: &str = "<inset>{1,2} [/ <inset>{1,2}]? where <inset> = <length> | <percentage> | overlap-join";
+
 /// Every property Ruin knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
     p("all", "cascade", "initial | inherit | unset | revert | revert-layer"),
@@ -163,20 +172,16 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("gap", "spacing", "<row-gap> <column-gap>?"),
     p("row-gap", "spacing", "normal | <length> | <percentage>"),
     p("column-gap", "spacing", "normal | <length> | <percentage>"),
+    // Their names before flex boxes had them.
+    p("grid-gap", "spacing", "<row-gap> <column-gap>?"),
+    p("grid-row-gap", "spacing", "normal | <length> | <percentage>"),
+    p("grid-column-gap", "spacing", "normal | <length> | <percentage>"),
     // Multi-column layout and breaks.
     p("columns", "multicol", "<column-width> || <column-count>"),
     p("column-count", "multicol", "auto | <integer [1,∞]>"),
     p("column-width", "multicol", "auto | <length [0,∞]>"),
     p("column-fill", "multicol", "balance | auto | balance-all"),
     p("column-span", "multicol", "none | all"),
-    p(
-        "column-rule",
-        "multicol",
-        "<column-rule-width> || <column-rule-style> || <color>",
-    ),
-    p("column-rule-width", "multicol", LINE_WIDTH),
-    p("column-rule-style", "multicol", BORDER_STYLE),
-    p("column-rule-color", "multicol", "<color>"),
     p("break-before", "multicol", BREAK),
     p("break-after", "multicol", BREAK),
     p("break-inside", "multicol", "auto | avoid | avoid-column | avoid-page"),
@@ -185,6 +190,77 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("page-break-inside", "multicol", "auto | avoid"),
     inh("orphans", "multicol", "<integer [1,∞]>"),
     inh("widows", "multicol", "<integer [1,∞]>"),
+    // Lines in the gaps of grids, flex boxes and columns.
+    p("column-rule", "gaps", RULES),
+    p("column-rule-width", "gaps", RULE_WIDTHS),
+    p("column-rule-style", "gaps", RULE_STYLES),
+    p("column-rule-color", "gaps", RULE_COLORS),
+    p("column-rule-break", "gaps", "normal | none | intersection"),
+    p(
+        "column-rule-visibility-items",
+        "gaps",
+        "normal | all | around | between",
+    ),
+    p("column-rule-inset", "gaps", RULE_INSETS),
+    p(
+        "column-rule-inset-cap",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("column-rule-inset-cap-start", "gaps", RULE_INSET),
+    p("column-rule-inset-cap-end", "gaps", RULE_INSET),
+    p(
+        "column-rule-inset-junction",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("column-rule-inset-junction-start", "gaps", RULE_INSET),
+    p("column-rule-inset-junction-end", "gaps", RULE_INSET),
+    p("column-rule-inset-start", "gaps", RULE_INSET),
+    p("column-rule-inset-end", "gaps", RULE_INSET),
+    p("row-rule", "gaps", RULES),
+    p("row-rule-width", "gaps", RULE_WIDTHS),
+    p("row-rule-style", "gaps", RULE_STYLES),
+    p("row-rule-color", "gaps", RULE_COLORS),
+    p("row-rule-break", "gaps", "normal | none | intersection"),
+    p("row-rule-visibility-items", "gaps", "normal | all | around | between"),
+    p("row-rule-inset", "gaps", RULE_INSETS),
+    p(
+        "row-rule-inset-cap",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("row-rule-inset-cap-start", "gaps", RULE_INSET),
+    p("row-rule-inset-cap-end", "gaps", RULE_INSET),
+    p(
+        "row-rule-inset-junction",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("row-rule-inset-junction-start", "gaps", RULE_INSET),
+    p("row-rule-inset-junction-end", "gaps", RULE_INSET),
+    p("row-rule-inset-start", "gaps", RULE_INSET),
+    p("row-rule-inset-end", "gaps", RULE_INSET),
+    p("rule", "gaps", RULES),
+    p("rule-width", "gaps", RULE_WIDTHS),
+    p("rule-style", "gaps", RULE_STYLES),
+    p("rule-color", "gaps", RULE_COLORS),
+    p("rule-break", "gaps", "normal | none | intersection"),
+    p("rule-visibility-items", "gaps", "normal | all | around | between"),
+    p("rule-inset", "gaps", RULE_INSETS),
+    p(
+        "rule-inset-cap",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p(
+        "rule-inset-junction",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("rule-inset-start", "gaps", RULE_INSET),
+    p("rule-inset-end", "gaps", RULE_INSET),
+    p("rule-overlap", "gaps", "row-over-column | column-over-row"),
     // Flex.
     p(
         "flex",

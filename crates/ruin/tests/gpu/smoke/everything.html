@@ -727,5 +727,16 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="chosen"><input id="chosen-field" value="mmmm"><input id="empty-field" placeholder="mmmm"></div>
 <div class="t" id="come-in" data-color="c #00aa00"></div>
 <!-- fields' text and what an element comes in from: end -->
+<!-- lines in gaps: start -->
+<style>
+#grid-lines { display: grid; grid-template: 44px 44px / 52px 52px; grid-gap: 8px; background: #f00;
+              row-rule: 8px solid #00aa00; column-rule: 8px solid #00aa00; }
+#grid-lines i:first-child { grid-column: span 2; }
+#flex-lines { display: flex; flex-wrap: wrap; gap: 8px; column-rule: 2px solid #0000ff; row-rule: 4px solid; color: #00aa00; }
+#flex-lines i { width: 52px; height: 44px; }
+</style>
+<div class="t" id="grid-lines" data-color="56 72 #00aa00; 56 48 #00aa00; 56 20 #0000ff"><i class="u"></i><i class="u"></i><i class="u"></i></div>
+<div class="t" id="flex-lines" data-color="56 20 #0000ff; 53 20 #ffffff; 20 48 #00aa00; 56 72 #ffffff"><i class="y"></i><i class="y"></i><i class="y"></i></div>
+<!-- lines in gaps: end -->
 </body>
 </html>

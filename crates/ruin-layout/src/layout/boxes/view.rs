@@ -486,6 +486,8 @@ where
     /// min-content than a max-content height. The numbers come out as `ruin::flow`'s do, worked out in the same order.
     pub(crate) fn uniform_grid(&mut self, n: NodeId, inputs: LayoutInput) -> Option<LayoutOutput> {
         if self.boxes.plain_grid
+            // Where its tracks are is asked for.
+            || self.boxes.frag(n).rules
             || (inputs.known_dimensions.height.is_some() && inputs.run_mode == RunMode::ComputeSize)
             || (inputs.run_mode == RunMode::ComputeSize && inputs.axis == crate::flow::RequestedAxis::Horizontal)
         {
@@ -999,6 +1001,18 @@ where
     fn get_flexbox_child_style(&self, n: NodeId) -> &Style {
         self.boxes.style_at(n)
     }
+
+    fn notes_flex_lines(&self, n: NodeId) -> bool {
+        self.boxes.frag(n).rules
+    }
+
+    fn set_flex_lines(&mut self, n: NodeId, lines: FlexLines) {
+        // The gaps may have moved in a box that's where it was.
+        if self.boxes.track && self.boxes.flex_lines(n) != Some(&lines) {
+            self.boxes.changed.push(n);
+        }
+        self.boxes.flex_lines.insert(n, lines);
+    }
 }
 
 impl<M> LayoutGridContainer for View<'_, M>
@@ -1024,6 +1038,13 @@ where
 
     fn set_detailed_grid_info(&mut self, n: NodeId, info: DetailedGridInfo) {
         self.boxes.nodes[index(n)].uniform = Uniform::No;
+        // The gaps may have moved in a box that's where it was.
+        if self.boxes.track
+            && self.boxes.frag(n).rules
+            && !matches!(&self.boxes.nodes[index(n)].detailed, DetailedLayoutInfo::Grid(b) if **b == info)
+        {
+            self.boxes.changed.push(n);
+        }
         // Into the box it had, when it had one.
         match &mut self.boxes.nodes[index(n)].detailed {
             DetailedLayoutInfo::Grid(b) => **b = info,

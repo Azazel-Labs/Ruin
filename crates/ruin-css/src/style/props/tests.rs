@@ -10,6 +10,7 @@ mod mathml;
 mod motion;
 mod multicol;
 mod ruby;
+mod rules;
 mod standard;
 mod text;
 mod text_box;
@@ -146,6 +147,10 @@ fn every_supported_property_parses_something() {
         ("border-collapse", "collapse"),
         ("caption-side", "bottom"),
         ("empty-cells", "hide"),
+        ("rule-overlap", "column-over-row"),
+        ("column-rule-style", "solid, repeat(auto, dashed), double"),
+        ("row-rule", "1px solid red, repeat(2, blue)"),
+        ("rule-inset", "1px 10% / overlap-join"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);

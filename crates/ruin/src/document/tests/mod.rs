@@ -56,6 +56,7 @@ mod font_features;
 mod font_features_rendering;
 mod font_size_animation;
 mod form_states;
+mod gap_rules;
 mod generated;
 mod geometry;
 mod has;

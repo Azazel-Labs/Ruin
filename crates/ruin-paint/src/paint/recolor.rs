@@ -34,6 +34,7 @@ impl Builder<'_> {
             || !style.filter.is_empty()
             || style.effect.is_some()
             || self.table_mark(b.node).is_some()
+            || style.has_gap_rules()
             || !matches!(style.mask, MaskValue::None)
             || bc.transform().is_some()
             || self.media.translated(b.node)

@@ -19,7 +19,7 @@ use crate::flow::tree::{
 use crate::flow::util::MaybeMath;
 use crate::flow::util::debug::debug_log;
 use crate::flow::util::pool::{Pool, Scratch, give_back};
-use crate::flow::util::sys::{Vec, f32_max};
+use crate::flow::util::sys::{Vec, f32_max, f32_min};
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{BoxGenerationMode, BoxSizing, Dimension, Direction, RequestedAxis};
 
@@ -29,8 +29,11 @@ use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyw
 mod balance;
 mod cross_axis;
 mod items;
+mod lines;
 mod main_axis;
 mod place;
+
+pub use lines::{FlexLineItems, FlexLines};
 
 use cross_axis::*;
 use items::*;
@@ -600,7 +603,15 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
 
     // Do a final layout pass and gather the resulting layouts
     debug_log!("final_layout_pass");
-    final_layout_pass(tree, &mut flex_lines, &constants);
+    let mut noted = tree.notes_flex_lines(node).then(|| FlexLines {
+        is_column: constants.is_column,
+        lines: Vec::new(),
+    });
+    final_layout_pass(tree, &mut flex_lines, &constants, noted.as_mut());
+    if let Some(mut noted) = noted {
+        noted.finish(&constants);
+        tree.set_flex_lines(node, noted);
+    }
 
     // Collect out-of-flow candidates in document order (direct out-of-flow children interleaved
     // with candidates bubbled from in-flow children's subtrees). These are laid out by the

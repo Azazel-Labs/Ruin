@@ -287,7 +287,7 @@ impl<'a> Builder<'a> {
 
     /// What a replaced element draws in its content box: an svg's shapes, or a lottie's animation.
     pub(crate) fn content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        self.column_rules(b, style);
+        self.gap_rules(b, style);
         #[cfg(feature = "math")]
         self.math_marks(b, style);
         self.svg_content(b, style);
@@ -608,7 +608,7 @@ impl<'a> Builder<'a> {
         }
         !by_kind
             && self.table_mark(node).is_none()
-            && column_rule(style, &self.ctx(style)).is_none()
+            && !style.has_gap_rules()
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
             && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
             && (self.media.views.is_empty() || !self.media.views.contains_key(&node))
@@ -707,6 +707,13 @@ impl<'a> Builder<'a> {
                     self.ink_outset(style).max(self.effect_reach(b.node, style)),
                     &mut out,
                 );
+                // What's clipped in the box doesn't clip these.
+                if !clips {
+                    for line in self.rule_lines(b.node, style) {
+                        let r = line.rect;
+                        grow(Rect::new(b.rect.x + r.x, b.rect.y + r.y, r.w, r.h), 0.0, &mut out);
+                    }
+                }
                 if !clips {
                     for &child in self.layout.children(b) {
                         let r = self.reach(child)?;
