@@ -4,9 +4,10 @@ name: Pages
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
 # the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
 # index.html) beside the browser's own drawing of the same markup, the web standards report at conform/,
-# the film about how Ruin works at film/ (one file that needs no other), the performance history at history/ (a static
-# page that reads the bench-data branch as it loads), the press kit at press/ (the logo and credit lines, with a zip of
-# it all), and llms.txt, the index a coding agent reads, with `ruin spec` as spec.json.
+# the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
+# the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
+# press/ (the logo and credit lines, with a zip of it all), and llms.txt, the index a coding agent reads, with `ruin spec`
+# as spec.json.
 
 on:
   push:
@@ -71,6 +72,13 @@ jobs:
         run: |
           git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/film
           git show FETCH_HEAD:the-secret-life-of-a-button.mp4 > site/film/the-secret-life-of-a-button.mp4
+      # The film about the Fireflies sample, at fireflies/: its page, and from a reference like that one its video and poster.
+      - name: Add the fireflies film
+        run: |
+          mkdir -p site/fireflies
+          cp examples/unreal/Fireflies/Film/index.html site/fireflies/index.html
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" refs/media/fireflies
+          for file in le-firefly-making-of.mp4 poster.jpg; do git show "FETCH_HEAD:$file" > "site/fireflies/$file"; done
       # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
       - name: Get the web standards' tests
         run: |

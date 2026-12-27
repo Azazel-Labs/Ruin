@@ -230,6 +230,8 @@ shown, not even as a picture: Unreal asks it for its [letters and lines](#a-page
 fireflies has a place on one, flies there and glows in its color. Hover, focus, transitions and sliders are the page's own,
 and the swarm follows them. `--lift: 70px` in [`menu.css`](Fireflies/Pages/menu.css) has a focused button come out of the page.
 
+[**▶ Watch how it works**](https://azazel-labs.github.io/Ruin/fireflies/): three minutes, narrated, made inside Unreal.
+
 Build `FirefliesEditor` with `Fireflies/Fireflies.uproject`, as [above](#building). Then make the particle system, once and
 after each change to `Swarm.hlsl`, and run the project with `-game`:
 
@@ -243,7 +245,7 @@ UnrealEditor-Cmd Fireflies.uproject -run=pythonscript -script=Scripts/make_look.
   its input.
 - [`SwarmMaker.cpp`](Fireflies/Source/FirefliesEditor/SwarmMaker.cpp) makes the Niagara module and system in code.
 - [`MakingShapes.cpp`](Fireflies/Source/Fireflies/MakingShapes.cpp) makes the same menu of brass, of beads on Motion Design's
-  cloners and of flowers, for a film about how it works.
+  cloners and of flowers, for [the film](https://azazel-labs.github.io/Ruin/fireflies/).
 
 On a laptop's built-in graphics (Intel Arc) it runs at 32 frames a second at 1080p with Unreal's highest
 settings, and at about 65 with a lower internal resolution and lighter shadows, fog and anti-aliasing. The fireflies are less
