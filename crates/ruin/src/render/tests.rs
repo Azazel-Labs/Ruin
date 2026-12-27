@@ -33,6 +33,7 @@ mod recorder;
 mod scenes;
 mod spliced_groups;
 mod spliced_scenes;
+mod spliced_tracks;
 mod text_stroke;
 mod wgsl_literals;
 mod zoomed_map;
