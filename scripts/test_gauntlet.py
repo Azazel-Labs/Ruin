@@ -23,6 +23,7 @@ class Pretend:
         self.marks = {}
         self.hours = 1
         self.alarms = 0
+        self.why = None
 
     def alarm(self, sha, why=None):
         self.alarms += 1
@@ -68,6 +69,9 @@ class Pretend:
 
     def mark(self, name):
         return self.marks.get(name)
+
+    def paused(self):
+        return self.why
 
     def age(self, sha):
         return datetime.timedelta(hours=self.hours)
@@ -238,6 +242,23 @@ class Steps(unittest.TestCase):
         self.assertEqual(repo.steps(2), [])
         del repo.marks["faulty"]
         self.assertEqual(repo.steps()[0], "main=release1 next=release1")
+
+    def test_a_pause_keeps_the_next_from_starting_and_lets_the_one_under_way_go_on(self):
+        repo = self.started()
+        repo.why = "The lost speed comes back first"
+        repo.ends("release1", PASSED, "ci.yml", "nightly.yml")
+        self.assertIn("release=release1", repo.steps())
+        repo.ends("release1", FAILED, "careful.yml")
+        repo.fixed("release1b")
+        self.assertEqual(repo.steps()[0], "next=release1b")
+        repo.ends("release1b", PASSED, "ci.yml", "nightly.yml")
+        repo.steps()
+        repo.ends("release1b", PASSED, "careful.yml")
+        self.assertIn("publish 0.6.0 release1b", repo.steps())
+        repo.land("c")
+        self.assertEqual(repo.steps(2), [])
+        repo.why = None
+        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
 
     def test_a_review_stops_one_that_is_still_in_the_suite(self):
         repo = self.started()

@@ -112,7 +112,10 @@ on your own word, which counts over any review:
 python scripts/gauntlet.py verdict pass "Looked at it myself"
 ```
 
-**To hold every release,** disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
+**To pause releases,** add `scripts/PAUSED` to main, a file that says why. The one under way still goes out, and work goes
+on landing, but no other starts until the file is gone.
+
+**To hold every release,** the one under way too, disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
 
 **A Mac GitHub didn't have isn't a failure.** When every job that didn't pass was dropped by GitHub (no runner free, or
 one that hung), the Gauntlet runs those again: once, or up to seven times while no runner is free. The Nightly retry

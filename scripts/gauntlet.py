@@ -225,6 +225,13 @@ class GitHub:
             self.git("fetch", "--quiet", "origin", ref)
         return found[0] if found else None
 
+    def paused(self):
+        """Why no release may start (RELEASING.md, To pause releases), or None."""
+        sha = self.tip("main")
+        if not self.git("ls-tree", sha, "scripts/PAUSED"):
+            return None
+        return self.git("show", f"{sha}:scripts/PAUSED") or "it doesn't say why"
+
     def set_mark(self, name, sha):
         """Moves it to `sha`, or takes it away."""
         self.git("push", "--quiet", "--force", "origin", f"{sha or ''}:refs/review/{self.prefix}{name}")
@@ -479,6 +486,9 @@ def step(repo, say=print, reviewed=REVIEWED):
         return
     if faulty := repo.mark("faulty"):
         say(f"Nothing starts until what a review found in {faulty[:8]} is fixed on main, and someone says so: gauntlet.py fixed COMMIT...")
+        return
+    if why := repo.paused():
+        say(f"No release starts while scripts/PAUSED is on main: {why}")
         return
     # Start the next one, from main's newest.
     sha = repo.tip("main")
