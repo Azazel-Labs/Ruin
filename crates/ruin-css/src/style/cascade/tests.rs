@@ -9,6 +9,7 @@ mod contextual;
 mod environment;
 mod escapes;
 mod important;
+mod kinds;
 mod language;
 mod layers;
 mod logical;

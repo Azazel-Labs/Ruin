@@ -213,6 +213,25 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
 }
 
 impl Pseudo {
+    /// Whether it matches no element that's in no [`ElementState`].
+    pub(crate) fn needs_state(&self) -> bool {
+        matches!(
+            self,
+            Pseudo::Hover
+                | Pseudo::Active
+                | Pseudo::Focus
+                | Pseudo::FocusVisible
+                | Pseudo::FocusWithin
+                | Pseudo::Checked
+                | Pseudo::Open
+                | Pseudo::PlaceholderShown
+                | Pseudo::Dragging
+                | Pseudo::Drop
+                | Pseudo::DropActive
+                | Pseudo::NavBlocked(_)
+        )
+    }
+
     /// Whether it reads an interaction or control state, or attributes that say one, which change without the
     /// tree changing; or, for `:empty`, children, whose changes restyle their parent as a state's do.
     pub fn is_state(self) -> bool {
@@ -398,6 +417,26 @@ pub struct Selector {
     pub specificity: u32,
     /// What it styles: the subject itself or one of its supported generated pseudo-elements.
     pub element: PseudoElement,
+}
+
+impl Compound {
+    /// Whether an element with `element`'s tag and classes may match, whatever else is so of it.
+    pub(crate) fn may_match(&self, element: &crate::dom::Element) -> bool {
+        !self.impossible
+            && self.tag.is_none_or(|t| t == element.tag)
+            && self.classes.iter().all(|&c| element.has_class(c))
+    }
+
+    /// Whether it tests nothing but an element's tag and classes.
+    pub(crate) fn names_only(&self) -> bool {
+        self.id.is_none()
+            && self.attrs.is_empty()
+            && self.pseudos.is_empty()
+            && self.logical.is_empty()
+            && self.filtered_nth.is_empty()
+            && self.languages.is_empty()
+            && self.has.is_empty()
+    }
 }
 
 impl Selector {

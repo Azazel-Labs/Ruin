@@ -4,6 +4,7 @@ pub(crate) mod functions;
 mod has;
 mod highlight;
 mod inline_checks;
+mod kinds;
 mod siblings;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
@@ -445,6 +446,8 @@ struct Scratch {
     /// The different sets of matched rules elements have had, each once, and the index of each.
     matched_sets: Vec<Box<[(u32, u32)]>>,
     matched_ids: FastMap<Box<[(u32, u32)]>, u32>,
+    /// What elements of the same tag and classes may match.
+    kinds: kinds::Kinds,
     resolved: Vec<rollback::ScopedDecl>,
     /// An element's inline declarations, and the lists parsing them reuses.
     inline: Vec<Declaration>,
@@ -855,6 +858,7 @@ fn compute_with(
     scratch.matched_of.clear();
     scratch.matched_sets.clear();
     scratch.matched_ids.clear();
+    scratch.kinds.forget_sets();
     let mut c = Cascader::new(input, scratch);
     let start: Vec<(NodeId, bool)> = c.tree.children(root).map(|n| (n, true)).collect();
     c.run(&mut styles, &start, diags, None);

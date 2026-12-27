@@ -1,9 +1,47 @@
 //! The cascader: matching rules to elements, sharing styles between alike elements, and diffing restyles.
 
+use super::kinds::When;
 use super::rollback::Scope;
 use super::*;
 use crate::style::layers::Placement;
 use crate::style::only_colors_differ;
+
+/// Whether `e`'s selector matches `node`, in the container its rule is for.
+fn selected(
+    tree: &Tree,
+    sheets: &[StyleSheet],
+    index: &RuleIndex,
+    ma: &MatchAtoms,
+    truths: &mut Vec<crate::style::media::Truth>,
+    node: NodeId,
+    e: &Entry,
+) -> bool {
+    let sheet = &sheets[e.sheet as usize];
+    let rule = &sheet.rules[e.rule as usize];
+    let sel: &Selector = &rule.selectors[e.selector as usize];
+    matches_indexed(sel, tree, node, ma, [e.sheet, e.rule, e.selector])
+        && rule.container.is_none_or(|group| {
+            let own = sel.element.kind() != 0;
+            crate::style::container::holds(&sheet.containers, group, tree, node, own, &index.containers, truths)
+        })
+}
+
+impl Scratch {
+    /// The set in `matched_sets` that `matched` is, kept there now if it wasn't; `None` when there's no more room.
+    fn set_of_matched(&mut self) -> Option<u32> {
+        match self.matched_ids.get(&self.matched[..]) {
+            Some(&set) => Some(set),
+            None if self.matched_sets.len() < MATCHED_SETS => {
+                let set = self.matched_sets.len() as u32;
+                let rules: Box<[(u32, u32)]> = self.matched.as_slice().into();
+                self.matched_ids.insert(rules.clone(), set);
+                self.matched_sets.push(rules);
+                Some(set)
+            }
+            None => None,
+        }
+    }
+}
 
 /// Matches and cascades one element at a time.
 pub(crate) struct Cascader<'a> {
@@ -375,9 +413,9 @@ impl<'a> Cascader<'a> {
         let (own, set, copied) = match reuse {
             Some(m) => (m.own, m.set, false),
             None => {
-                let own = self.match_rules(node);
+                let (own, copied) = self.match_rules(node);
                 let set = self.scratch.matched_of[node.index()].map_or(NO_SET, |m| m.set);
-                (own, set, true)
+                (own, set, copied)
             }
         };
         self.styled(node, parent, own, set, copied, styles, diags)
@@ -426,10 +464,17 @@ impl<'a> Cascader<'a> {
 
     /// Matches an element's rules into `matched`, in cascade order: with those of `@starting-style` when `starting`.
     /// Returns whether it has declarations of its own.
-    fn gather(&mut self, node: NodeId, starting: bool) -> bool {
-        let index = self.index;
+    pub(super) fn gather(&mut self, node: NodeId, starting: bool) -> bool {
         let element = self.tree.element(node).expect("an element");
-        let own = self.own_declarations(node, element);
+        self.candidates(element, starting);
+        self.match_candidates(node);
+        self.own_declarations(node, element)
+    }
+
+    /// Finds the rules that `element` may match, in cascade order, into `candidates`: with those of `@starting-style`
+    /// when `starting`.
+    pub(super) fn candidates(&mut self, element: &crate::dom::Element, starting: bool) {
+        let index = self.index;
         let s = &mut self.scratch;
         s.candidates.clear();
         if let Some(id) = element.id
@@ -456,8 +501,6 @@ impl<'a> Cascader<'a> {
         }
         s.candidates.sort_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
-        self.match_candidates(node);
-        own
     }
 
     /// Those of `candidates`' rules that `node` matches, into `matched`.
@@ -470,7 +513,6 @@ impl<'a> Cascader<'a> {
             let sheet = &sheets[e.sheet as usize];
             let rule = &sheet.rules[e.rule as usize];
             let sel: &Selector = &rule.selectors[e.selector as usize];
-            let container = rule.container;
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
@@ -485,20 +527,7 @@ impl<'a> Cascader<'a> {
                 #[cfg(not(feature = "inspect"))]
                 continue;
             }
-            if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
-                && container.is_none_or(|group| {
-                    let own = kind != 0;
-                    crate::style::container::holds(
-                        &sheet.containers,
-                        group,
-                        tree,
-                        node,
-                        own,
-                        &index.containers,
-                        &mut s.truths,
-                    )
-                })
-            {
+            if selected(tree, sheets, index, &self.ma, &mut s.truths, node, e) {
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = self.trace.as_mut() {
                     trace.matched(e.sheet, e.rule, kind, sel.specificity);
@@ -511,28 +540,59 @@ impl<'a> Cascader<'a> {
         }
     }
 
-    /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
-    /// whether it has declarations of its own.
-    pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
-        let own = self.gather(node, false);
+    /// Those of the rules that kind `at` of `Scratch::kinds` may match that `node`, one of them, does, into `matched`.
+    /// `idle` says that it's in no state.
+    fn match_kind(&mut self, node: NodeId, at: usize, idle: bool) {
+        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
+        let s = &mut self.scratch;
+        s.matched.clear();
+        for r in &s.kinds.kind(at).rules {
+            // As in `match_candidates`: once for a rule, by the first of its selectors that matches.
+            let rule = (r.entry.sheet, r.rule);
+            if s.matched.last() == Some(&rule) {
+                continue;
+            }
+            let matches = match r.when {
+                When::Always => true,
+                When::InState if idle => false,
+                _ => selected(tree, sheets, index, &self.ma, &mut s.truths, node, &r.entry),
+            };
+            if matches {
+                s.matched.push(rule);
+            }
+        }
+    }
+
+    /// Matches an element's rules, in cascade order, and keeps them for the next restyle. Returns whether it has
+    /// declarations of its own, and whether the rules are in `matched` and not only in their set.
+    pub(crate) fn match_rules(&mut self, node: NodeId) -> (bool, bool) {
+        let element = self.tree.element(node).expect("an element");
+        let kind = self.kind_of(element);
+        let idle = self.tree.node(node).state == crate::dom::ElementState::default();
+        let known = kind.filter(|_| idle).and_then(|k| self.scratch.kinds.kind(k).set);
+        let own = match kind {
+            Some(k) => {
+                if known.is_none() {
+                    self.match_kind(node, k, idle);
+                }
+                self.own_declarations(node, element)
+            }
+            None => self.gather(node, false),
+        };
         let (tree, s) = (self.tree, &mut self.scratch);
         // As one of the sets elements have.
-        let set = match s.matched_ids.get(&s.matched[..]) {
-            Some(&set) => Some(set),
-            None if s.matched_sets.len() < MATCHED_SETS => {
-                let set = s.matched_sets.len() as u32;
-                let rules: Box<[(u32, u32)]> = s.matched.as_slice().into();
-                s.matched_ids.insert(rules.clone(), set);
-                s.matched_sets.push(rules);
-                Some(set)
-            }
-            None => None,
+        let set = match known {
+            Some(set) => Some(set),
+            None => s.set_of_matched(),
         };
+        if let Some(k) = kind.filter(|_| idle) {
+            s.kinds.keep_set(k, set);
+        }
         if s.matched_of.len() <= node.index() {
             s.matched_of.resize(tree.capacity().max(node.index() + 1), None);
         }
         s.matched_of[node.index()] = set.map(|set| Matched { node, set, own });
-        own
+        (own, known.is_none())
     }
 
     /// The style of one element, given its parent's, its matched rules (set `set` of `matched_sets`, or
