@@ -284,7 +284,9 @@ impl Walk<'_> {
                     self.cols = outer;
                 }
                 Kind::Text(i) => {
-                    self.leaves[i as usize].room = room;
+                    if let Some(rare) = &mut self.leaves[i as usize].rare {
+                        rare.room = room;
+                    }
                     // Its lines go into the columns they're in, and its inline boxes into theirs.
                     let rect = if outer.is_some() { flow_rect } else { rect };
                     let index = self.text(i as usize, rect, false, None);

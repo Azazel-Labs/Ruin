@@ -80,13 +80,10 @@ pub(crate) struct Leaf {
     pub(crate) base_rtl: bool,
     /// Its owner's `line-clamp`: the most lines it keeps.
     pub(crate) max_lines: Option<u16>,
-    /// Its owner's `text-fit`: how its lines are scaled to their width.
-    pub(crate) fit: Option<crate::text::TextFit>,
     /// Its owner's `text-wrap-style`.
     pub(crate) wrap_style: crate::text::WrapStyle,
-    /// The height text fitted to its box fits, when that isn't its own (an anonymous text alone in a box that
-    /// clips: the box's content height), as the last walk found it.
-    pub(crate) room: Option<f32>,
+    /// What few leaves have (see [`Rare`]).
+    pub(crate) rare: Option<Box<Rare>>,
     pub(crate) min_content: Option<f32>,
     /// Its paragraph laid out unwrapped, with its key in the engine's cache (`None` when made afresh), once
     /// asked (see [`TextEngine::unwrapped`]): what it measures and lays out as wherever it fits unbroken, without
@@ -94,7 +91,7 @@ pub(crate) struct Leaf {
     pub(crate) unwrapped: Option<Option<(Option<u64>, Arc<Paragraph>)>>,
     /// The unwrapped paragraph's content width, height and lines, kept beside it when it's found (it doesn't
     /// change while it's held): each walk asks them of every text, which needn't read the paragraph to tell.
-    pub(crate) unwrapped_size: (f32, f32, usize),
+    pub(crate) unwrapped_size: (f32, f32, u32),
     /// Whether its content changed since the tree was built: text that changes lays out afresh, out of the
     /// engine's cache (see [`TextEngine::unwrapped_fresh`]).
     pub(crate) fresh: bool,
@@ -112,16 +109,45 @@ pub(crate) struct Leaf {
     pub(crate) read: u32,
     /// Whether its nodes were removed (see [`Built::splice`]): nothing reaches it.
     pub(crate) dead: bool,
-    /// See [`LeafContent::floats`].
-    pub(crate) floats: Option<Arc<[u32]>>,
-    /// See [`LeafContent::held`].
-    pub(crate) held: Option<Arc<[u32]>>,
-    /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
-    /// what's kept of it, each time.
-    pub(crate) bands: Option<Arc<[Band]>>,
     /// Whether `unwrapped` is its character drawn at another size, as a formula stretches an operator.
     #[cfg(feature = "math")]
     pub(crate) stretched: bool,
+}
+
+/// What few leaves have, apart from them: a page has thousands, and each pass reads every one.
+#[derive(Default)]
+pub(crate) struct Rare {
+    /// Its owner's `text-fit`: how its lines are scaled to their width.
+    fit: Option<crate::text::TextFit>,
+    /// The height text fitted to its box fits, when that isn't its own (an anonymous text alone in a box that
+    /// clips: the box's content height), as the last walk found it. Only of text with a `fit`.
+    pub(crate) room: Option<f32>,
+    /// See [`LeafContent::floats`].
+    floats: Option<Arc<[u32]>>,
+    /// See [`LeafContent::held`].
+    held: Option<Arc<[u32]>>,
+    /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
+    /// what's kept of it, each time.
+    bands: Option<Arc<[Band]>>,
+}
+
+impl Rare {
+    /// What's rare of a new leaf's content, if anything is.
+    pub(crate) fn of(
+        fit: Option<crate::text::TextFit>,
+        floats: Option<Arc<[u32]>>,
+        held: Option<Arc<[u32]>>,
+    ) -> Option<Box<Rare>> {
+        let any = fit.is_some() || floats.is_some() || held.is_some();
+        any.then(|| {
+            Box::new(Rare {
+                fit,
+                floats,
+                held,
+                ..Rare::default()
+            })
+        })
+    }
 }
 
 /// Where a pass put a leaf's text: at `index` in its texts, laid out in `rect`. [`Walked::NONE`] for text placed by
@@ -268,6 +294,26 @@ pub(crate) struct LeafContent {
 }
 
 impl Leaf {
+    /// Its owner's `text-fit`: how its lines are scaled to their width.
+    pub(crate) fn fit(&self) -> Option<crate::text::TextFit> {
+        self.rare.as_ref()?.fit
+    }
+
+    /// See [`LeafContent::floats`].
+    pub(crate) fn floats(&self) -> Option<&Arc<[u32]>> {
+        self.rare.as_ref()?.floats.as_ref()
+    }
+
+    /// See [`LeafContent::held`].
+    pub(crate) fn held(&self) -> Option<&Arc<[u32]>> {
+        self.rare.as_ref()?.held.as_ref()
+    }
+
+    /// Where floats beside it narrow its lines, as the last pass laid it out.
+    pub(crate) fn bands(&self) -> Option<&Arc<[Band]>> {
+        self.rare.as_ref()?.bands.as_ref()
+    }
+
     pub(crate) fn params(&self, width: Option<f32>, align: crate::text::TextAlign) -> ParagraphParams {
         ParagraphParams {
             width,
@@ -277,7 +323,7 @@ impl Leaf {
             metrics: self.metrics,
             base_rtl: Some(self.base_rtl),
             max_lines: self.max_lines,
-            fit: self.fit,
+            fit: self.fit(),
             wrap_style: self.wrap_style,
         }
     }
@@ -290,7 +336,7 @@ impl Leaf {
         rect: Rect,
     ) -> (Arc<Paragraph>, crate::text::TextAlign) {
         let width = rect.w + 1e-3;
-        if let Some(bands) = &self.bands {
+        if let Some(bands) = self.bands() {
             let params = self.params(Some(width), self.align);
             let p = engine.layout_around(&self.content.text, &self.content.runs, &params, bands);
             return (p, crate::text::TextAlign::Left);
@@ -309,7 +355,11 @@ impl Leaf {
         let laid = engine.layout_unaligned(&self.content.text, &self.content.runs, &params);
         // Text fitted to its box is as it's measured (fitted to the width alone) unless that's taller than the
         // box: then it's fitted to the box's height too. (Not with inline boxes, placed as it's measured.)
-        let room = if rect.h > 0.0 { self.room.unwrap_or(rect.h) } else { 0.0 };
+        let room = if rect.h > 0.0 {
+            self.rare.as_ref().and_then(|r| r.room).unwrap_or(rect.h)
+        } else {
+            0.0
+        };
         if let Some(fit) = &mut params.fit
             && fit.lines == crate::text::FitLines::Box
             && room > 0.0
@@ -326,7 +376,7 @@ impl Leaf {
     /// fits unbroken, as [`TextEngine`] has it.
     pub(crate) fn fitting(&mut self, engine: &mut TextEngine, limit: Option<f32>) -> Option<&Arc<Paragraph>> {
         // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are.
-        if self.bands.is_some() && limit.is_some() {
+        if self.bands().is_some() && limit.is_some() {
             return None;
         }
         if self.unwrapped.is_none() {
@@ -347,7 +397,7 @@ impl Leaf {
                     .map(|(key, p)| (Some(key), p))
             });
             if let Some(Some((_, p))) = &self.unwrapped {
-                self.unwrapped_size = (p.content_width, p.height, p.lines.len());
+                self.unwrapped_size = (p.content_width, p.height, p.lines.len() as u32);
             }
         }
         let p = &self.unwrapped.as_ref()?.as_ref()?.1;
@@ -355,8 +405,8 @@ impl Leaf {
         let fits = !self.wrap || limit.is_none_or(|l| crate::text::fits_unbroken(l, width));
         // More lines than its clamp keeps (lines it breaks itself) are laid out clamped instead, and lines
         // fitted to a width are as that width has them.
-        let kept = self.max_lines.is_none_or(|m| lines <= usize::from(m));
-        let fitted = self.fit.is_some() && limit.is_some();
+        let kept = self.max_lines.is_none_or(|m| lines <= u32::from(m));
+        let fitted = self.fit().is_some() && limit.is_some();
         (fits && kept && !fitted).then_some(p)
     }
 
@@ -395,10 +445,16 @@ impl Leaf {
         self.metrics = c.metrics;
         self.base_rtl = c.base_rtl;
         self.max_lines = c.max_lines;
-        self.fit = c.fit;
         self.wrap_style = c.wrap_style;
-        self.floats = c.floats;
-        self.held = c.held;
+        // Where its box had room for it and where floats left it stay until it's laid out again.
+        let old = self.rare.take();
+        self.rare = Rare::of(c.fit, c.floats, c.held);
+        if let Some(old) = old
+            && (old.room.is_some() || old.bands.is_some())
+        {
+            let rare = self.rare.get_or_insert_default();
+            (rare.room, rare.bands) = (old.room, old.bands);
+        }
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -415,10 +471,16 @@ impl Leaf {
 
     /// Takes where floats narrow its lines (see [`Leaf::bands`]), and says whether that's elsewhere than before.
     pub(crate) fn set_bands(&mut self, bands: &[Band]) -> bool {
-        if self.bands.as_deref().unwrap_or_default() == bands {
+        if self.bands().map_or(&[][..], |b| b) == bands {
             return false;
         }
-        self.bands = (!bands.is_empty()).then(|| bands.into());
+        if bands.is_empty() {
+            if let Some(rare) = &mut self.rare {
+                rare.bands = None;
+            }
+        } else {
+            self.rare.get_or_insert_default().bands = Some(bands.into());
+        }
         true
     }
 
@@ -643,7 +705,7 @@ impl Leaf {
             };
         }
         // Text that doesn't wrap is measured unwrapped, unless its line is fitted to the width.
-        let limit = if !self.wrap && self.fit.is_none() {
+        let limit = if !self.wrap && self.fit().is_none() {
             None
         } else {
             match (known.width, avail.width) {
@@ -807,7 +869,7 @@ impl Leaf {
 
     /// Lays its text out unwrapped as `p`, made for it alone.
     fn hold(&mut self, p: Arc<Paragraph>) {
-        self.unwrapped_size = (p.content_width, p.height, p.lines.len());
+        self.unwrapped_size = (p.content_width, p.height, p.lines.len() as u32);
         self.unwrapped = Some(Some((None, p)));
     }
 }

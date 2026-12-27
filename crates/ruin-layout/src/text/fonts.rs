@@ -158,6 +158,7 @@ impl TextEngine {
     pub(super) fn forget_shaped(&mut self) {
         self.chosen.clear();
         self.shaped.clear();
+        self.boxed.clear();
         self.entries.clear();
         self.marks.clear();
         self.free_entries.clear();

@@ -191,6 +191,8 @@ impl TextEngine {
     /// [`TextEngine::unwrapped`]'s paragraph made afresh and kept out of the cache, for text that changes (a
     /// number counting, a clock): no key to hash, no entry to make and forget, laid out into `reuse` when
     /// nothing else holds it. `None` with no runs, or with right-to-left lines.
+    ///
+    /// A line that is one inline box is shared by the next ones alike: a page has a button or an icon in every row.
     pub fn unwrapped_fresh(
         &mut self,
         text: &str,
@@ -203,10 +205,28 @@ impl TextEngine {
         if runs.is_empty() {
             return None;
         }
+        let boxed = match runs {
+            [run] if run.inline_box.is_some() && run.range == (0..text.len()) => Some(run),
+            _ => None,
+        };
+        if let Some(run) = boxed
+            && let Some(at) = self
+                .boxed
+                .iter()
+                .rposition(|b| b.0 == *run && b.1 == metrics && b.2 == base_rtl)
+        {
+            return Some(self.boxed[at].3.clone());
+        }
         let mut p = reuse
             .filter(|p| Arc::strong_count(p) == 1 && Arc::weak_count(p) == 0)
             .unwrap_or_default();
         let laid = self.unwrapped_into(text, runs, metrics, base_rtl, Arc::get_mut(&mut p).expect("not shared"));
+        if let Some(run) = boxed.filter(|_| laid) {
+            if self.boxed.len() == BOXED {
+                self.boxed.remove(0);
+            }
+            self.boxed.push((run.clone(), metrics, base_rtl, p.clone()));
+        }
         laid.then_some(p)
     }
 

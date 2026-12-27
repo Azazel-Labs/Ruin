@@ -264,9 +264,14 @@ impl<'a> Builder<'a> {
     ) -> BgPlan<'s> {
         let layers = style.background_layers.as_deref();
         let count = style.background_image.as_ref().map_or(1, |l| l.len()).max(1);
+        // Only a layer that says so is placed in the content box, or ends there.
+        let content_shape = match layers {
+            Some(_) => padding_shape.inset(edges.padding),
+            None => padding_shape,
+        };
         let mut plan = BgPlan {
             layers,
-            shapes: [shape, padding_shape, padding_shape.inset(edges.padding)],
+            shapes: [shape, padding_shape, content_shape],
             placed: edges.placed,
             viewport: None,
             scrolled: None,

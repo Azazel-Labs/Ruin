@@ -61,12 +61,18 @@ impl Built {
         // and the text engine's for as many paragraphs. The boxes that don't hold a text mostly hold others, and
         // take a cache (a few more for those that hold both).
         let (boxes_at_most, texts) = (tree.elements() + 1, tree.len().saturating_sub(tree.elements() + 1));
+        // But for the lines that hold inline boxes and no text, such as a button's under a paragraph.
+        let lines = if leaves.capacity() == 0 {
+            lines_of_boxes(tree, styles)
+        } else {
+            0
+        };
         boxes.reserve(
-            boxes_at_most,
-            boxes_at_most.saturating_sub(texts) + boxes_at_most / 32 + 8,
+            boxes_at_most + lines,
+            boxes_at_most.saturating_sub(texts) + lines + boxes_at_most / 32 + 8,
         );
         if leaves.capacity() == 0 {
-            leaves.reserve(texts);
+            leaves.reserve(texts + lines);
             engine.reserve(texts);
         }
         // The document node is the initial containing block.
@@ -595,7 +601,7 @@ impl Built {
         let node = leaves[l].node;
         // Text around inline boxes places them, and text beside floats is set by where they are: it's laid out
         // again with them.
-        if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() {
+        if !boxes.kids_of(node).is_empty() || leaves[l].bands().is_some() {
             return false;
         }
         // Its line may sit on another baseline of a box in a line with a height of its own, which its size doesn't tell.
@@ -899,7 +905,7 @@ impl boxes::Measure for Measurer<'_> {
             [run] if run.range.len() == leaf.content.text.len() => run,
             _ => return None,
         };
-        let alone = run.inline_box.is_some() && leaf.fit.is_none() && leaf.place.is_none();
+        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.place.is_none();
         alone.then_some(run.edges[0] + run.edges[1])
     }
 
@@ -911,7 +917,7 @@ impl boxes::Measure for Measurer<'_> {
     ) -> f32 {
         // Lines aligned anywhere but the left move their boxes with the width.
         match self.of(kind) {
-            Some((leaf, _)) if leaf.bands.is_none() && leaf.align == crate::text::TextAlign::Left => {
+            Some((leaf, _)) if leaf.bands().is_none() && leaf.align == crate::text::TextAlign::Left => {
                 stretch_from(self.leaves, self.engine, inputs, kind, style)
             }
             _ => f32::INFINITY,
@@ -936,7 +942,7 @@ impl boxes::Measure for Measurer<'_> {
     }
 
     fn floats(&mut self, kind: Kind) -> Option<Arc<[u32]>> {
-        self.of(kind)?.0.floats.clone()
+        self.of(kind)?.0.floats().cloned()
     }
 
     fn line_at(
@@ -961,7 +967,7 @@ impl boxes::Measure for Measurer<'_> {
         i: usize,
     ) -> Option<crate::flow::Rect<f32>> {
         let (leaf, engine) = self.of(kind)?;
-        let span = *leaf.held.as_ref()?.get(i)?;
+        let span = *leaf.held()?.get(i)?;
         if span == u32::MAX {
             return None;
         }
@@ -984,7 +990,7 @@ impl boxes::Measure for Measurer<'_> {
         let (leaf, engine) = self.of(kind)?;
         // With no floats beside it now or as it's painted, its lines are the ones it keeps.
         if let Some(bands) = bands
-            && !(bands.is_empty() && leaf.bands.is_none())
+            && !(bands.is_empty() && leaf.bands().is_none())
         {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
@@ -1043,4 +1049,28 @@ impl boxes::Measure for Measurer<'_> {
     fn math_radical(&mut self, font: FontId, size: f32, target: f32) -> crate::text::MathShape {
         self.engine.math_sign(font, '\u{221a}', size, target)
     }
+}
+
+/// About how many lines hold inline boxes, for [`Built::new`] to make room for: one for each element that lays its
+/// children out as blocks and lines and has an inline box among them.
+fn lines_of_boxes(tree: &Tree, styles: &Styles) -> usize {
+    if !styles.any(|s| s.display.is_inline_box()) {
+        return 0;
+    }
+    let (mut lines, mut last) = (0, None);
+    for n in tree.descendants(tree.root()) {
+        if !styles.get(n).is_some_and(|s| s.display.is_inline_box()) {
+            continue;
+        }
+        let holder = tree.get(n).and_then(|n| n.parent());
+        let flows = |s: &ComputedStyle| {
+            use crate::style::computed::Display::{Flex, Grid, InlineFlex, InlineGrid};
+            !matches!(s.display, Flex | InlineFlex | Grid | InlineGrid)
+        };
+        if holder != last && holder.and_then(|h| styles.get(h)).is_some_and(flows) {
+            lines += 1;
+        }
+        last = holder;
+    }
+    lines
 }

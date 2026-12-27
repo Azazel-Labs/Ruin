@@ -1012,3 +1012,32 @@ fn the_engine_caches_where_its_glyphs_ink_crosses_a_band() {
     assert!(Arc::ptr_eq(&under, &e.ink_crossings(font, g, -0.15, -0.1)));
     assert!(e.ink_crossings(font, x, -0.15, -0.1).is_empty());
 }
+
+/// Lines of one inline box, alike, are one paragraph; one of another size, or with text beside it, is its own.
+#[test]
+fn lines_of_one_box_alike_share_their_layout() {
+    let mut e = TextEngine::new();
+    let boxed = |e: &mut TextEngine, text: &str, width: f32| {
+        let mut runs = run(e, text, 16.0);
+        runs[0].range = 0..'\u{fffc}'.len_utf8();
+        runs[0].inline_box = Some(Box::new(InlineBox {
+            width,
+            ascent: 20.0,
+            descent: 6.0,
+        }));
+        e.unwrapped_fresh(text, &runs, None, Some(false), None).expect("a line")
+    };
+    let first = boxed(&mut e, "\u{fffc}", 80.0);
+    assert!(Arc::ptr_eq(&first, &boxed(&mut e, "\u{fffc}", 80.0)));
+    let wider = boxed(&mut e, "\u{fffc}", 90.0);
+    assert_eq!((first.content_width, wider.content_width), (80.0, 90.0));
+    assert!(!Arc::ptr_eq(&first, &boxed(&mut e, "\u{fffc} ", 80.0)));
+    // The first is still kept beside the second, until enough others come.
+    assert!(Arc::ptr_eq(&first, &boxed(&mut e, "\u{fffc}", 80.0)));
+    for k in 0..BOXED {
+        boxed(&mut e, "\u{fffc}", 100.0 + k as f32);
+    }
+    let again = boxed(&mut e, "\u{fffc}", 80.0);
+    assert!(!Arc::ptr_eq(&first, &again));
+    assert_eq!(first.glyphs, again.glyphs);
+}

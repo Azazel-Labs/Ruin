@@ -1,0 +1,1 @@
+A page with a button or another inline box on most of its lines takes less memory: its lists of boxes no longer double to fit those lines, lines alike share their layout, and each text takes less room.

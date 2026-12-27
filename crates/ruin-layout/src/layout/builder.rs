@@ -632,6 +632,7 @@ impl Builder<'_> {
             Styled::Own(style) => self.built.boxes.leaf(style, kind(leaf as u32)),
             Styled::Like(like) => self.built.boxes.leaf_like(like, kind(leaf as u32)),
         };
+        boxes::grow(&mut self.built.leaves);
         self.built.leaves.push(Leaf {
             owner,
             node: n,
@@ -644,11 +645,8 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
-            fit: c.fit,
+            rare: Rare::of(c.fit, c.floats, c.held),
             wrap_style: c.wrap_style,
-            floats: c.floats,
-            held: c.held,
-            room: None,
             min_content: None,
             unwrapped: None,
             unwrapped_size: (0.0, 0.0, 0),
@@ -660,7 +658,6 @@ impl Builder<'_> {
             walked: Walked::NONE,
             read: NO_TEXT,
             dead: false,
-            bands: None,
             #[cfg(feature = "math")]
             stretched: false,
         });
@@ -896,10 +893,10 @@ impl Builder<'_> {
             leaf.metrics,
             leaf.base_rtl,
             leaf.max_lines,
-            leaf.fit,
+            leaf.fit(),
             leaf.wrap_style,
         );
-        let floats = leaf.floats.clone();
+        let floats = leaf.floats().cloned();
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         c.text.clear();

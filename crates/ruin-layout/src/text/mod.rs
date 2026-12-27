@@ -985,6 +985,9 @@ pub struct TextEngine {
     /// Paragraphs let go of, to lay out into again once nothing else holds them (see
     /// [`TextEngine::spare_paragraph`]).
     paragraphs: Vec<Arc<Paragraph>>,
+    /// The last few lines of one inline box and nothing else, each with what it was laid out from, the newest last:
+    /// alike buttons, each alone on its line, share one (see [`TextEngine::unwrapped_fresh`]).
+    boxed: Vec<Boxed>,
     /// A paragraph to lay out into when only its size is kept, and text to set it from.
     scratch: Paragraph,
     /// What [`TextEngine::layout_around`] sets lines beside while it lays out.
@@ -1323,6 +1326,13 @@ type Wrapped = Vec<((u128, u32), Arc<Paragraph>)>;
 /// [`Shaped::metrics`] for no line height.
 const NO_LINE_HEIGHT: u32 = u32::MAX;
 
+/// A line that is one inline box: its run, its metrics, its base direction and the line laid out.
+type Boxed = (TextRun, LineMetrics, Option<bool>, Arc<Paragraph>);
+
+/// How many lines of one inline box [`TextEngine::unwrapped_fresh`] keeps to share: rows with a few kinds of button
+/// ask for each kind in turn.
+const BOXED: usize = 4;
+
 /// A line height as a cache key has it: its bits, every NaN alike (so none is [`NO_LINE_HEIGHT`]), or
 /// [`NO_LINE_HEIGHT`] for none.
 fn line_bits(line_height: Option<f32>) -> u32 {
@@ -1519,6 +1529,7 @@ impl TextEngine {
             spans: Vec::new(),
             laid: Paragraphs::default(),
             paragraphs: Vec::new(),
+            boxed: Vec::new(),
             scratch: Paragraph::default(),
             bands: Vec::new(),
             system_fonts: false,

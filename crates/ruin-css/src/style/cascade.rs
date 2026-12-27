@@ -606,6 +606,11 @@ impl Styles {
         self.id(node).map(|id| self.style(id))
     }
 
+    /// Whether `is` holds for the style of any element, or for one that no element has any more.
+    pub fn any(&self, is: impl FnMut(&ComputedStyle) -> bool) -> bool {
+        self.slab.iter().any(is)
+    }
+
     /// Whether an element may ask the app for a look (`appearance: host(<name>)`): false when none does.
     pub fn any_look(&self) -> bool {
         self.slab.iter().any(|s| s.host_look.is_some())

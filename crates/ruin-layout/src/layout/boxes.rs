@@ -348,6 +348,15 @@ impl Answer {
     }
 }
 
+/// Makes room in `list`, when it's full, for a quarter more than it has, where a push would double it: what
+/// [`Boxes::reserve`] set aside for a page is nearly enough, and a big page's boxes are megabytes.
+#[inline]
+pub(crate) fn grow<T>(list: &mut Vec<T>) {
+    if list.len() == list.capacity() {
+        list.reserve_exact((list.len() / 4).max(64));
+    }
+}
+
 /// The tree of boxes for `ruin::flow`, by index.
 pub(crate) struct Boxes {
     nodes: Vec<Node>,
@@ -820,8 +829,11 @@ impl Boxes {
                 inner: NONE,
             },
         };
+        grow(&mut self.nodes);
         self.nodes.push(node);
+        grow(&mut self.style_of);
         self.style_of.push(s);
+        grow(&mut self.layouts);
         self.layouts.push(Layout::new());
         id
     }
@@ -1134,6 +1146,7 @@ impl Boxes {
         let mut c = self.nodes[i].cache;
         if c == NONE {
             c = self.caches.len() as u32;
+            grow(&mut self.caches);
             self.caches.push(Cache::new());
             self.nodes[i].cache = c;
         }
