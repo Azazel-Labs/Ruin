@@ -244,6 +244,17 @@ impl Boxes {
         })
     }
 
+    /// Whether box `n`'s height, or a limit of it, is a share of the height of the box it's in.
+    pub(crate) fn shares_height(&self, n: NodeId) -> bool {
+        let s = self.style_at(n);
+        let raw = [
+            s.size.height.into_raw(),
+            s.min_size.height.into_raw(),
+            s.max_size.height.into_raw(),
+        ];
+        !raw.iter().all(|&h| matches!(tag(h), LENGTH | AUTO))
+    }
+
     /// Lets go of leaf node `i`'s records.
     pub(crate) fn forget_asked(&mut self, i: usize) {
         let node = &mut self.nodes[i];

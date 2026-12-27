@@ -518,6 +518,12 @@ impl Cache {
         ClearState::Cleared
     }
 
+    /// Drops the final layout alone, keeping the measurements: the node is laid out again when next asked. It isn't
+    /// empty for that, as what's marked dirty goes by (see [`Cache::clear`]).
+    pub fn forget_layout(&mut self) {
+        self.final_layout_entry = None;
+    }
+
     /// Returns true if all cache entries are None, else false
     pub fn is_empty(&self, spill: &CacheSpill) -> bool {
         self.final_layout_entry.is_none() && !self.entries(spill).any(|entry| entry.is_some())

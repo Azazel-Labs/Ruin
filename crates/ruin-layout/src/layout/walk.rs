@@ -582,10 +582,7 @@ impl Walk<'_> {
                     self.was = self.was.max(old.rect.bottom() + margin);
                 }
                 self.retext_at(t, i, check, texts, |w| w.text(i, rect, false, Some(t)))
-                    && boxes
-                        .kids_of(node)
-                        .iter()
-                        .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
+                    && self.reread_kids(node, rect, check, moved, texts)
             }
             Kind::Element(dom) | Kind::TextBox(dom, _) => {
                 if self.info[dom.index()].marker.is_some()
@@ -660,21 +657,31 @@ impl Walk<'_> {
                     self.retext_at(t, leaf, check, texts, |w| match place {
                         None => w.text(leaf, content, true, Some(t)),
                         Some(p) => w.flex_text(leaf, content, p, Some(t)),
-                    }) && boxes
-                        .kids_of(node)
-                        .iter()
-                        .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
+                    }) && self.reread_kids(node, rect, check, moved, texts)
                 } else {
-                    // As [`Walk::collect`] reads them: the in-flow children, then the boxes it holds.
-                    let kids = boxes.kids_of(node).iter().filter(|&&k| !boxes.out_of_flow(k));
-                    kids.chain(boxes.hoisted_of(node))
-                        .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
+                    self.reread_kids(node, rect, check, moved, texts)
                 };
                 (self.depth, self.clipped) = back;
                 self.carried = carried;
                 ok
             }
         }
+    }
+
+    /// [`Walk::reread`]s the boxes in `node`, whose border box is `rect`, as [`Walk::collect`] reads them: those in
+    /// flow, then those it holds, which are placed against it. One out of flow that's held further out is read there.
+    fn reread_kids(
+        &mut self,
+        node: crate::flow::NodeId,
+        rect: Rect,
+        check: bool,
+        moved: &mut Vec<NodeId>,
+        texts: &mut Vec<usize>,
+    ) -> bool {
+        let boxes = self.boxes;
+        let kids = boxes.kids_of(node).iter().filter(|&&k| !boxes.out_of_flow(k));
+        kids.chain(boxes.hoisted_of(node))
+            .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
     }
 
     /// Lays text `t`, leaf `leaf`'s, out again with `lay`, putting it in `texts` if it changed; with `check`, only

@@ -108,3 +108,102 @@ fn boxes_in_a_cells_line_that_change_position_or_float_draw_as_a_fresh_frame() {
         to(&mut doc, id, None);
     }
 }
+
+/// Checks a page made of `css` and `body`, then its live frame after each of `changes`: new text for an element, or a
+/// class to give it and take away again.
+fn stays(css: &str, body: &str, changes: &[(&str, &str)]) {
+    let html = format!("<style>.wide {{ letter-spacing: 2px }} {css}</style>{body}");
+    let mut doc = Document::from_html("line.html", &html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for (id, to) in changes {
+        // For a failure to say where.
+        println!("{body}: {id} to {to}");
+        let el = doc.element_by_id(id).unwrap();
+        if let Some(class) = to.strip_prefix('.') {
+            step(&mut doc, |doc| {
+                doc.set_class(el, class, true);
+            });
+            step(&mut doc, |doc| {
+                doc.set_class(el, class, false);
+            });
+        } else {
+            step(&mut doc, |doc| {
+                doc.set_text(el, to);
+            });
+        }
+    }
+}
+
+/// An absolutely positioned box with no insets stays where it is in its line as text beside it, before it and in it
+/// changes: in a text box and in an anonymous line, in a flex box, a grid and a block, and in one that holds it.
+#[test]
+fn a_positioned_box_in_a_line_stays_in_place_as_text_changes() {
+    for outer in [
+        "display:flex",
+        "display:grid;grid-template-columns:auto auto",
+        "position:relative;display:flex",
+        "",
+    ] {
+        for b in [
+            r#"<b class="abs" id="b">q</b>"#,
+            r#"<span class="abs" id="b">q</span>"#,
+            r#"<div class="abs" id="b">q</div>"#,
+            r#"<b class="abs" id="b" style="width:9px;height:9px;background:red"></b>"#,
+            r#"<svg class="abs" id="b" width="9" height="9"><rect width="9" height="9" fill="red"/></svg>"#,
+        ] {
+            for item in [
+                format!(r#"<div><u id="w">word</u>{b} after</div>"#),
+                format!(r#"<div style="padding:3px"><u id="w">word</u>{b}<p>below</p></div>"#),
+                format!(r#"<div style="position:relative;left:5px"><u id="w">word</u>{b}</div>"#),
+                format!(r#"<div>a <i style="position:relative"><u id="w">word</u>{b}</i> c</div>"#),
+                format!(r#"<div>a <i style="display:inline-block"><u id="w">word</u>{b}</i> c</div>"#),
+            ] {
+                stays(
+                    ".abs { position: absolute }",
+                    &format!(r#"<div style="{outer}"><div id="x">one</div>{item}</div>"#),
+                    &[
+                        ("x", "two"),
+                        ("x", ".wide"),
+                        ("w", "words"),
+                        ("w", ".wide"),
+                        ("b", ".wide"),
+                    ],
+                );
+            }
+        }
+    }
+}
+
+/// A box in a line whose height is a share of its block's keeps the text beside it in place as something else in the
+/// flex box or grid changes size, though measuring the block again first makes the box as tall as its content.
+#[test]
+fn text_beside_a_box_with_a_percent_height_stays_in_place_as_a_sibling_changes() {
+    for outer in ["display:flex", "display:grid;grid-template-columns:auto auto"] {
+        for height in ["100%", "60%"] {
+            for inline in [
+                format!(
+                    r##"<svg width="20" viewBox="0 0 2 1" style="width:20px;height:{height}"><rect width="2" height="1" fill="#00c"/></svg>"##
+                ),
+                format!(r#"<canvas width="20" height="9" style="width:20px;height:{height};background:red"></canvas>"#),
+                format!(
+                    r#"<b style="display:inline-block;width:20px;height:{height};background:red"><i style="display:block;height:50%;background:blue"></i></b>"#
+                ),
+                format!(r#"<b style="display:inline-block;height:{height};background:red">in<br>it</b>"#),
+            ] {
+                for item in [
+                    format!("<div>one {inline}</div>"),
+                    format!("<div>one {inline}<p>two</p></div>"),
+                    format!(r#"<div><div style="height:100%">one {inline}</div></div>"#),
+                    format!(r#"<div style="display:flex"><div>one {inline}</div></div>"#),
+                ] {
+                    stays(
+                        "",
+                        &format!(r#"<div style="{outer}">{item}<div id="b">two<br>lines</div></div>"#),
+                        &[("b", ".wide"), ("b", "one line"), ("b", ".wide")],
+                    );
+                }
+            }
+        }
+    }
+}

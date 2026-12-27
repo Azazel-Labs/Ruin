@@ -60,6 +60,21 @@ impl Boxes {
         }
     }
 
+    /// Drops the layouts that leaf `n` and the boxes holding it keep, but not what was measured of them, as the leaf's
+    /// inline boxes were laid out unlike they are in those: measuring a box lays them out too, and what a box keeps
+    /// from its last layout would then leave them as they were measured. They're laid out again when they next are.
+    pub(crate) fn forget_layouts(&mut self, n: NodeId) {
+        let mut next = Some(n);
+        while let Some(n) = next {
+            self.unstretch(index(n));
+            let node = &self.nodes[index(n)];
+            next = node.parent;
+            if let Some(c) = self.caches.get_mut(node.cache as usize) {
+                c.forget_layout();
+            }
+        }
+    }
+
     /// Starts or stops keeping the boxes [`Boxes::compute`] lays out differently (see [`Boxes::changed`]); starting
     /// forgets those kept before.
     pub(crate) fn track_changes(&mut self, on: bool) {
