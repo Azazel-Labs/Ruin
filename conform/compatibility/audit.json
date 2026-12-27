@@ -1665,8 +1665,8 @@
   "additions": [
     {
       "kind": "property",
-      "name": "-ruin-curve",
-      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice) or an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it.",
+      "name": "-ruin-bend",
+      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or y and an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it.",
       "evidence": "crates/ruin/src/document/tests/curve.rs"
     },
     {

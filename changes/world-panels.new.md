@@ -10,4 +10,4 @@ an almanac bent around it. With wgpu, `Renderer::render_in_world` draws any page
 renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, finds the point of a page that a ray meets
 ([docs/world.md](docs/world.md)).
 
-`:root { -ruin-curve: 40deg }` has a page bend the panel it's on, and it transitions and animates.
+`:root { -ruin-bend: y 40deg }` has a page bend the panel it's on, and it transitions and animates.

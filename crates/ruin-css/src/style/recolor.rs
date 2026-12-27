@@ -80,7 +80,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         custom_layout,
         host_look,
         // The app's to read: nothing of the page is painted by it.
-        curve: _,
+        bend: _,
         transform,
         individual_transforms,
         motion,

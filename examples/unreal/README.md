@@ -105,7 +105,7 @@ Panel->ScanLines = 0;                    // and Brightness, Opacity, Flicker, Be
 Panel->Ghost = 0.2;                      // how much of its text shows through what hides it
 ```
 
-The page can bend its panel itself, over `Curve`, and animate it: `:root { -ruin-curve: 40deg; transition: -ruin-curve .5s }`.
+The page can bend its panel itself, over `Curve`, and animate it: `:root { -ruin-bend: y 40deg; transition: -ruin-bend .5s }`.
 `GetCurve()` says how it's bent now.
 
 It faces along its X axis.

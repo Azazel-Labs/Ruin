@@ -31,7 +31,7 @@ namespace Ruin.Unity
 
         [Range(-350, 350)]
         [Tooltip("How far the panel goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. " +
-            "A page with a curve of its own (:root { -ruin-curve: 40deg }) is bent as it says.")]
+            "A page with a curve of its own (:root { -ruin-bend: y 40deg }) is bent as it says.")]
         public float curve;
 
         [Tooltip("Pixels for each CSS pixel of what's drawn into textures first: blurs, masks and faded groups. The rest is as " +

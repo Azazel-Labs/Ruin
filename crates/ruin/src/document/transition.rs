@@ -249,7 +249,7 @@ pub(crate) fn transition(
                         (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => a.interpolates(b),
                         (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => a.interpolates(b),
                         // `auto` is the app's own, which isn't known here.
-                        (AnimatedValue::Curve(a), AnimatedValue::Curve(b)) => a.is_some() && b.is_some(),
+                        (AnimatedValue::Bend(a), AnimatedValue::Bend(b)) => a.is_some() && b.is_some(),
                         _ => true,
                     }
             });

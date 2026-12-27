@@ -296,7 +296,7 @@ impl RuinView {
     }
 
     /// How far the page has its panel go around the reader, in degrees, as it is this frame of a transition: its root
-    /// element's `-ruin-curve`. Empty when it leaves that to the game.
+    /// element's `-ruin-bend`. Empty when it leaves that to the game.
     #[uoverride]
     fn page_curve(&self) -> Vec<f32> {
         self.page.as_ref().and_then(|p| p.doc.curve()).into_iter().collect()

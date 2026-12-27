@@ -672,14 +672,20 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "appearance" => push(out, Decl::Appearance(appearance::parse(i)?)),
-        "-ruin-curve" => {
+        "-ruin-bend" => {
             let v = if i.eat_ident("auto") {
                 None
             } else {
+                // The axis and the angle in either order, as in `rotate`. A page bends about its upright axis only.
+                let named = i.eat_ident("y");
                 // A panel that goes all the way around meets itself.
-                Some(i.angle().filter(|a| a.abs() < 360.0).ok_or(None)?)
+                let angle = i.angle().filter(|a| a.abs() < 360.0).ok_or(None)?;
+                if !named && !i.eat_ident("y") {
+                    return Err(None);
+                }
+                Some(angle)
             };
-            push(out, Decl::Curve(v));
+            push(out, Decl::Bend(v));
         }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
         "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),

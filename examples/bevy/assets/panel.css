@@ -1,5 +1,5 @@
 /* The panel bends around its reader, and the parts in `translateZ` stand off it. */
-:root { -ruin-curve: 50deg }
+:root { -ruin-bend: y 50deg }
 
 body {
   margin: 0;

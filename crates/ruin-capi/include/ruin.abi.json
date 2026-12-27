@@ -13070,7 +13070,7 @@
     {
      "kind": "function",
      "name": "ruin_document_curve",
-     "docs": "Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-curve` has it\nnow, transitions included: false, writing nothing, when it leaves that to the app.\n\n# Safety\n\n`doc` is null or a live document; `degrees` is null or writable.",
+     "docs": "Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-bend` has it\nnow, transitions included: false, writing nothing, when it leaves that to the app.\n\n# Safety\n\n`doc` is null or a live document; `degrees` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "degrees", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"}
