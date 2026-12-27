@@ -130,6 +130,13 @@ impl Builder<'_> {
         (opacity, fades, boxed)
     }
 
+    /// Whether box `node`'s element has a parent with a box of its own, or no parent: what
+    /// [`BoxCmds::BOXED_PARENT`] says of it as it was drawn.
+    pub(crate) fn parent_boxed(&self, node: NodeId) -> bool {
+        let parent = self.tree.get(node).and_then(|n| n.parent());
+        parent.is_none_or(|p| self.layout.box_index(p).is_some())
+    }
+
     /// [`Builder::box_fade`] for a box drawn as `bc`, with `fades` its own [`Builder::fades`]: its own opacity
     /// when its parent had a box as it was drawn, without walking up. Debug builds walk up anyway, to check that
     /// whatever gives a parent a box or takes it away draws the box again.
