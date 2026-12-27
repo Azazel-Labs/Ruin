@@ -75,6 +75,7 @@ impl Page {
                     self.printed = 0;
                     self.started = Instant::now();
                     self.reloaded = true;
+                    self.app.reloaded = true;
                     self.redraw = true;
                 } else {
                     eprintln!("still showing the last version without errors");

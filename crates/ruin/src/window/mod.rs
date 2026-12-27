@@ -38,6 +38,8 @@
 //! texture the page shows ([`AppFrame::set_texture`]). The window's look is the options' ([`Options::title`],
 //! [`Options::icon`], [`Options::decorations`], [`Options::transparent`] and the rest).
 //!
+//! With feature `derive`, `run_game` is the least to write: a page, and a struct of yours that has what it shows and calls.
+//!
 //! With feature `inspector`, Ctrl+Shift+W opens the widget reflector over the page; Escape closes it first.
 //! Omit the feature to compile out the overlay, shortcut and its dependency. The inspected document and the
 //! inspector have separate trees, styles, focus and renderers, in either threading mode.
@@ -62,6 +64,8 @@ pub use app::{AppFrame, AppInput, CursorGrab, FrameFn, MakeApp, TouchPhase as Ap
 pub use canvas::{CanvasDraw, CanvasFrame};
 pub use canvas::{Canvases, SharedCanvases};
 pub use clipboard::SharedClipboard;
+#[cfg(feature = "derive")]
+pub use game::run_game;
 pub use icon::Icon;
 #[cfg(feature = "linux-console-kms")]
 pub use kms::{KeyboardNames, Kms, KmsHost, ScreenMode};
@@ -652,6 +656,7 @@ impl Page {
                 app(&mut self.doc, &mut frame);
             }
             self.app.input.clear();
+            self.app.reloaded = false;
             if std::mem::take(&mut self.app.close) {
                 self.exit = true;
             }
@@ -1379,6 +1384,8 @@ mod density;
 mod dial;
 mod files;
 mod fps;
+#[cfg(feature = "derive")]
+mod game;
 mod gfx;
 #[cfg(feature = "window")]
 mod gpu;

@@ -53,6 +53,12 @@ pub use model::{
     TranslationArg, Use, Used, Value,
 };
 
+#[cfg(feature = "derive")]
+pub use page_of::{Bind, Game, PageOf, calls};
+#[cfg(feature = "derive")]
+#[doc(hidden)]
+pub use page_of::{Call, CallRun, HasCalls, is_record, probe, record, wrong};
+
 /// Makes a binding's closure: clones each [`Var`] named before `=>` into it, then evaluates the expression after
 /// each time it runs. For a binding that's given something ([`Bindings::effect`] the document,
 /// [`Bindings::text_with`] the text to write), name it after `=>` as a closure's argument:
@@ -689,6 +695,8 @@ fn text_node(doc: &mut Document, node: NodeId) -> Option<NodeId> {
 }
 
 mod model;
+#[cfg(feature = "derive")]
+mod page_of;
 
 #[cfg(test)]
 mod tests;

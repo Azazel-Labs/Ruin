@@ -84,6 +84,9 @@ access = ["dep:accesskit", "dep:accesskit_winit", "dep:winit"]
 im = ["components"]
 # Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
 bind = []
+# A struct of your own as its page's values and handlers, by name: `#[derive(Bind)]`, `#[calls]` and
+# `ruin::bind::PageOf`.
+derive = ["bind", "dep:ruin-macros"]
 # Script blocks in any language: `<script type="...">` run by runtimes the host registers, reloaded live
 # (`ruin::script`), which can give the page's markup its values.
 script = ["bind"]
@@ -283,7 +286,7 @@ required-features = ["im", "wgpu"]
 [[example]]
 name = "bind_shop"
 path = "examples/bind/shop.rs"
-required-features = ["bind"]
+required-features = ["derive"]
 test = true
 
 [[example]]

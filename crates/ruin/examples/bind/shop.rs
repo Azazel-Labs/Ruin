@@ -1,23 +1,33 @@
 //! A page of markup bindings, its values from Rust: the Rust of docs/binding.md, whose C is examples/c/binding.c and
-//! whose script is examples/rhai/page/shop.rhai. `cargo run -p ruin --features bind --example bind_shop` prints what
+//! whose script is examples/rhai/page/shop.rhai. `cargo run -p ruin --features derive --example bind_shop` prints what
 //! the page shows.
 
-use ruin::bind::{Bindings, Model, Record, Value};
+use ruin::bind::{Bind, PageOf, calls};
 use ruin::document::{Document, Input, Key, User, Viewport};
 
-// What `data-for="item in shop"` makes a row for, and the fields markup reads of it.
+#[derive(Bind)]
+struct Shop {
+    name: String,
+    gold: u32,
+    shop: Vec<Item>,
+}
+
+#[derive(Bind)]
 struct Item {
     name: String,
     price: u32,
 }
 
-impl Record for Item {
-    fn field(&self, name: &str) -> Option<Value> {
-        match name {
-            "name" => Some(self.name.as_str().into()),
-            "price" => Some(f64::from(self.price).into()),
-            _ => None,
-        }
+#[calls]
+impl Shop {
+    // {{money(gold)}} shows what this returns.
+    fn money(gold: u32) -> String {
+        format!("{gold} g")
+    }
+
+    // data-on-activated="buy(i)" calls this.
+    fn buy(&mut self, i: usize) {
+        self.gold -= self.shop.remove(i).price;
     }
 }
 
@@ -29,48 +39,43 @@ fn item(name: &str, price: u32) -> Item {
 }
 
 fn main() {
-    let mut shop = Shop::open();
-    println!("{}", text(&shop.doc, "gold")); // You have 25 g
-    shop.press_buy();
-    println!("{}", text(&shop.doc, "gold")); // You have 13 g
+    let mut open = Open::new();
+    println!("{}", text(&open.doc, "gold")); // You have 25 g
+    open.press_buy();
+    println!("{}", text(&open.doc, "gold")); // You have 13 g
 }
 
-struct Shop {
+struct Open {
     doc: Document,
-    binds: Bindings,
+    shop: Shop,
+    page: PageOf<Shop>,
 }
 
-impl Shop {
-    fn open() -> Shop {
+impl Open {
+    fn new() -> Open {
         let html = include_str!("../../../../examples/binding/shop.html");
         let mut doc = Document::from_html("shop.html", html);
 
-        // Once: the values, every name the page uses, and the page bound to them.
-        let mut binds = Bindings::new();
-        let name = binds.var("Ada".to_owned());
-        let gold = binds.var(25);
-        let shop = binds.var(vec![item("Lamp", 12), item("Map", 40)]);
-        let model = Model::new(&binds);
-        model.value("name", &name).value("gold", &gold).list("shop", &shop);
-        model.function("money", |n: u32| format!("{n} g"));
-        model.handler("buy", move |i: usize| {
-            let bought = shop.update(|items| items.remove(i));
-            gold.update(|gold| *gold -= bought.price);
-        });
-        let root = doc.tree().root();
-        for problem in model.bind(&mut binds, &mut doc, root).errors {
-            eprintln!("{problem}");
-        }
+        // Once:
+        let shop = Shop {
+            name: "Ada".into(),
+            gold: 25,
+            shop: vec![item("Lamp", 12), item("Map", 40)],
+        };
+        let page = PageOf::new(&mut doc, &shop);
 
-        let mut shop = Shop { doc, binds };
-        shop.frame();
-        shop
+        let mut open = Open { doc, shop, page };
+        open.frame();
+        open
     }
 
     /// Each frame, after its input.
     fn frame(&mut self) {
-        self.binds.take_events(&self.doc, self.doc.events()); // what was typed goes to `name`, and `buy` is called
-        self.binds.flush(&mut self.doc); // only what reads a value that changed runs again
+        self.page.take_events(&self.doc, &mut self.shop); // what was typed goes to `name`, and `buy` is called
+        self.page.flush(&mut self.doc, &self.shop); // the page is given what changed
+        for problem in self.page.take_problems() {
+            eprintln!("{problem}");
+        }
         self.doc.update(Viewport {
             width: 400.0,
             height: 300.0,
@@ -137,7 +142,7 @@ mod tests {
 
     #[test]
     fn the_page_shows_the_values_and_buys() {
-        let mut shop = super::Shop::open();
+        let mut shop = super::Open::new();
         assert_eq!(super::text(&shop.doc, "title"), "Ada's shop");
         assert_eq!(super::text(&shop.doc, "gold"), "You have 25 g");
         assert_eq!(super::text(&shop.doc, "shop"), "1. Lamp 12 g Buy 2. Map 40 g Buy");

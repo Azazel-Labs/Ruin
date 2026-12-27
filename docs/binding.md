@@ -50,51 +50,76 @@ The page, [examples/binding/shop.html](../examples/binding/shop.html):
 
 ### Rust
 
-With the feature `bind`. [The whole program](../crates/ruin/examples/bind/shop.rs) runs with
-`cargo run -p ruin --features bind --example bind_shop`.
+With the feature `derive`. [The whole program](../crates/ruin/examples/bind/shop.rs) runs with
+`cargo run -p ruin --features derive --example bind_shop`.
 
 <!-- crates/ruin/examples/bind/shop.rs -->
 ```rust
-// What `data-for="item in shop"` makes a row for, and the fields markup reads of it.
+#[derive(Bind)]
+struct Shop {
+    name: String,
+    gold: u32,
+    shop: Vec<Item>,
+}
+
+#[derive(Bind)]
 struct Item {
     name: String,
     price: u32,
 }
 
-impl Record for Item {
-    fn field(&self, name: &str) -> Option<Value> {
-        match name {
-            "name" => Some(self.name.as_str().into()),
-            "price" => Some(f64::from(self.price).into()),
-            _ => None,
-        }
+#[calls]
+impl Shop {
+    // {{money(gold)}} shows what this returns.
+    fn money(gold: u32) -> String {
+        format!("{gold} g")
     }
-}
-...
-// Once: the values, every name the page uses, and the page bound to them.
-let mut binds = Bindings::new();
-let name = binds.var("Ada".to_owned());
-let gold = binds.var(25);
-let shop = binds.var(vec![item("Lamp", 12), item("Map", 40)]);
-let model = Model::new(&binds);
-model.value("name", &name).value("gold", &gold).list("shop", &shop);
-model.function("money", |n: u32| format!("{n} g"));
-model.handler("buy", move |i: usize| {
-    let bought = shop.update(|items| items.remove(i));
-    gold.update(|gold| *gold -= bought.price);
-});
-let root = doc.tree().root();
-for problem in model.bind(&mut binds, &mut doc, root).errors {
-    eprintln!("{problem}");
+
+    // data-on-activated="buy(i)" calls this.
+    fn buy(&mut self, i: usize) {
+        self.gold -= self.shop.remove(i).price;
+    }
 }
 ```
 
-`binds.var` makes a `Var`: a shared value that remembers who read it. `set` and `update` change it. Each frame:
+The page finds what it names in the struct, so there's nothing to register, and nothing to call when a value changes.
+With the feature `window` too, `ruin::window::run_game(path, options, shop, |shop, frame| {})` is the rest of the
+program. In Bevy, the struct is [a component beside the page](../examples/bevy/README.md#your-component-is-the-page). Anywhere
+else, a `PageOf` goes between the two:
 
 <!-- crates/ruin/examples/bind/shop.rs -->
 ```rust
-self.binds.take_events(&self.doc, self.doc.events()); // what was typed goes to `name`, and `buy` is called
-self.binds.flush(&mut self.doc); // only what reads a value that changed runs again
+let page = PageOf::new(&mut doc, &shop);
+```
+
+<!-- crates/ruin/examples/bind/shop.rs -->
+```rust
+self.page.take_events(&self.doc, &mut self.shop); // what was typed goes to `name`, and `buy` is called
+self.page.flush(&mut self.doc, &self.shop); // the page is given what changed
+```
+
+- **A field is a value:** a number, text, `bool`, `Option`, `Vec`, or a type of yours with `#[derive(Bind)]`. An enum of plain
+  names is its text. `{{maxHealth}}` and `{{max_health}}` are both `max_health`.
+- **A field of another type** is fine, as long as the page doesn't ask for it.
+- **`fn total(&self) -> u32` is a value too,** `{{total}}`. It runs each frame, but only if the page shows it.
+- **A method without `self` is a function,** `{{money(gold)}}`, and any other is a handler. One that returns an `Err` is a
+  problem in `take_problems`.
+- **`buy(item)` gives the item's row** in its list, as a `usize`.
+- **`data-value="name"`** goes both ways: what's typed is in the field before the handlers run.
+- **A wrong name is a problem** with its line: ``hud.html:3:4: `helth`: Hud has no `helth`. Did you mean `health`?``
+
+Each frame, the fields the page uses are compared with what it shows, which copies nothing. For a list of many thousands,
+or a program that has no one struct for a page, there's a table to fill yourself, with the feature `bind`:
+
+```rust
+let mut binds = Bindings::new();
+let gold = binds.var(25); // a shared value that remembers who read it
+let model = Model::new(&binds);
+model.value("gold", &gold).handler("spend", {
+    let gold = gold.clone();
+    move |price: u32| gold.update(|g| *g -= price)
+});
+model.bind(&mut binds, &mut doc, root); // then binds.take_events and binds.flush each frame
 ```
 
 `Bindings` also binds a page without any names in its markup, to closures: see [the guide](guide.md).
@@ -207,10 +232,9 @@ A runtime for another language gives the page its values with `Cx::set`, and nam
 ### C# and Godot
 
 C# has a `Model` with the same calls as C's, except that a handler is a delegate `TakeEvents` calls:
-[csharp.md](csharp.md#values-in-markup). It can also [follow a view model](csharp.md#a-view-model). In Unity, the overlay component has one:
-[examples/unity](../examples/unity/README.md). In Godot, a C# class that inherits
-`RuinPage` has the page's values and handlers as its own properties and methods, with nothing to set up
-([how](../examples/godot/README.md#your-class-is-the-page)), and GDScript gives the node its values with `set_data`,
+[csharp.md](csharp.md#values-in-markup). It can also [follow a view model](csharp.md#a-view-model). `Model.Of(doc, shop)` needs no names given: it finds the page's values and handlers in your
+object. In Unity and Godot, a class that inherits `RuinPage` is all of it, with nothing to set up
+([Unity](../examples/unity/README.md#your-class-is-the-page), [Godot](../examples/godot/README.md#your-class-is-the-page)), and GDScript gives the node its values with `set_data`,
 `set_function` and `set_handler`: [examples/godot](../examples/godot/README.md).
 
 ## What markup can say
@@ -302,8 +326,8 @@ Ruin's own functions:
 `data-for` copies its element for each record of a list. Inside the element, `item` is the record and `item.price` a field
 of it. The copies stand where the element stood, in the list's order.
 
-- In Rust, a list is a `Var<Vec<T>>`, `T` a `Record`, and `Model::list` names it. A list of plain values,
-  `Vec<String>` say, needs no `Record`: markup reads `{{item}}`.
+- In Rust, a list is a field `Vec<T>`, `T` with `#[derive(Bind)]`. With a `Model`, it's a `Var<Vec<T>>`, `T` a `Record`,
+  and `Model::list` names it. A list of plain values, `Vec<String>` say, needs neither: markup reads `{{item}}`.
 - In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. With no
   fields it's a list of plain values. `ruin_model_set_list_value` changes a single value.
 - In a script, it's whatever the language calls an array, of maps or plain values.

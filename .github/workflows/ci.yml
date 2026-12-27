@@ -96,7 +96,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu wgpu-30 wgpu-30,precompiled window window-software gamepads system-clipboard math screen im bind components browser web \
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled window window-software gamepads system-clipboard math screen im bind derive components browser web \
             widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
@@ -265,7 +265,7 @@ jobs:
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       # And the Rust of docs/binding.md, whose C is the c-api job's.
-      - run: cargo test -p ruin --features wgpu,im,bind --test gpu_smoke --example bind_shop --locked -- --test-threads=1
+      - run: cargo test -p ruin --features wgpu,im,derive --test gpu_smoke --example bind_shop --locked -- --test-threads=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:

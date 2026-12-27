@@ -951,7 +951,8 @@ cargo add ruin --features wgpu-30     # or on wgpu 30, for an engine that still 
 cargo add ruin --features wgpu,precompiled # and its shaders compiled as you build, for Direct3D 12
 cargo add ruin --features window      # and a live-reloading window (on a phone, see An Android app and An iOS app)
 cargo add ruin --features im          # and immediate mode
-cargo add ruin --features bind        # and data binding
+cargo add ruin --features derive      # and a struct of yours as what its page shows and calls
+cargo add ruin --features bind        # or just its values, set one by one
 cargo add ruin --features components  # and the default components and theme
 cargo add ruin --features widgets     # and retained widgets, with the ui! macro
 cargo add ruin --features reflector   # and the inspector

@@ -109,6 +109,45 @@ have new `NodeId`s.
 `doc_mut()?.shapes()` lists each letter, box, border and vector path the page drew, with its place, its color and the curves
 around it: make meshes, particles or splines of them that [follow the page](../../docs/guide.md#a-pages-shapes).
 
+### Your component is the page
+
+A page can say what it shows and calls ([docs/binding.md](../../docs/binding.md)), and a component of yours beside it has
+those, by their names:
+
+```html
+<h1>{{gold}} gold</h1>
+<div data-for="item in items">{{item.name}} <button data-on-activated="buy(item)">Buy</button></div>
+```
+```rust
+use bevy_ruin::bind::{Bind, calls};
+
+#[derive(Component, Bind)]
+struct Shop {
+    gold: i32,
+    items: Vec<Item>,
+}
+
+#[derive(Bind)]
+struct Item {
+    name: String,
+    price: i32,
+}
+
+#[calls]
+impl Shop {
+    fn buy(&mut self, i: usize) {
+        self.gold -= self.items.remove(i).price;
+    }
+}
+
+app.add_plugins(RuinPageOf::<Shop>::new());
+commands.spawn((RuinPage::load(assets.load("shop.html")), Shop { gold: 25, items }));
+```
+
+Change the component from any system, and the page shows it in the same frame. What the player types and presses is in it
+before `Update`, where `Changed<Shop>` finds it. A name that isn't there is an error in the log, with its line.
+[docs/binding.md](../../docs/binding.md#rust) says what a field and a method can be.
+
 ### The game's images on a page
 
 A Bevy `Image` can be a picture on the page, one a camera draws into among them:

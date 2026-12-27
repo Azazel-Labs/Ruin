@@ -1,0 +1,102 @@
+//! A component that is what its page shows and calls.
+
+use bevy::prelude::*;
+use bevy_ruin::bind::{Bind, calls};
+use bevy_ruin::ruin::document::{Input, Key};
+use bevy_ruin::{RuinPage, RuinPageOf, RuinPanel, RuinPlugin, User};
+
+#[derive(Component, Bind)]
+struct Shop {
+    gold: i32,
+    items: Vec<Item>,
+}
+
+#[derive(Bind)]
+struct Item {
+    name: String,
+    price: i32,
+}
+
+#[calls]
+impl Shop {
+    fn buy(&mut self, i: usize) {
+        self.gold -= self.items.remove(i).price;
+    }
+}
+
+/// How often the game's systems saw the shop change.
+#[derive(Resource, Default)]
+struct Changes(usize);
+
+const PAGE: &str = "<body><p id='gold'>{{gold}} gold</p>\
+    <p id='items'><span data-for='item in items'>{{item.name}} <button data-on-activated='buy(item)'>Buy</button></span></p></body>";
+
+#[test]
+fn a_component_is_what_its_page_shows_and_calls() {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        RuinPlugin::default(),
+        RuinPageOf::<Shop>::new(),
+    ));
+    app.init_resource::<Changes>();
+    app.add_systems(Update, |shops: Query<(), Changed<Shop>>, mut seen: ResMut<Changes>| {
+        seen.0 += shops.iter().count();
+    });
+    let items = [("Lamp", 12), ("Rope", 3)].map(|(name, price)| Item {
+        name: name.into(),
+        price,
+    });
+    // On a panel, a page is laid out without a camera.
+    let page = app
+        .world_mut()
+        .spawn((
+            RuinPage::from_html("shop.html", PAGE),
+            RuinPanel::default(),
+            Shop {
+                gold: 25,
+                items: items.into(),
+            },
+        ))
+        .id();
+    app.update();
+    assert_eq!(text(&mut app, page), "25 gold Lamp Buy Rope Buy", "in its first frame");
+
+    app.world_mut().get_mut::<Shop>(page).unwrap().gold = 20;
+    app.update();
+    assert_eq!(text(&mut app, page), "20 gold Lamp Buy Rope Buy");
+
+    // Nothing changes while nothing happens.
+    app.update();
+    let before = app.world().resource::<Changes>().0;
+    app.update();
+    app.update();
+    assert_eq!(app.world().resource::<Changes>().0, before);
+
+    let mut there = app.world_mut().get_mut::<RuinPage>(page).unwrap();
+    let doc = there.doc_mut().unwrap();
+    for key in [Key::Tab, Key::Enter] {
+        for down in [true, false] {
+            doc.input(
+                User::FIRST,
+                Input::Nav {
+                    key,
+                    down,
+                    shift: false,
+                },
+            );
+        }
+    }
+    app.update();
+    assert_eq!(app.world().get::<Shop>(page).unwrap().gold, 8);
+    assert_eq!(text(&mut app, page), "8 gold Rope Buy");
+    assert_eq!(app.world().resource::<Changes>().0, before + 1);
+}
+
+fn text(app: &mut App, page: Entity) -> String {
+    let mut page = app.world_mut().get_mut::<RuinPage>(page).unwrap();
+    let tree = page.doc_mut().unwrap().tree();
+    let texts = tree.descendants(tree.root()).filter_map(|n| tree.get(n)?.text());
+    texts.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ")
+}

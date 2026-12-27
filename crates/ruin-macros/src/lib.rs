@@ -1,5 +1,5 @@
-//! The `ui!` macro of `ruin::widgets`, `css!` and `#[derive(Inspect)]`: use them from there (`ruin::widgets::ui!`,
-//! `ruin::css!`, `ruin::im::Inspect`),
+//! The `ui!` macro of `ruin::widgets`, `css!`, `#[derive(Inspect)]`, `#[derive(Bind)]` and `#[calls]`: use them from
+//! there (`ruin::widgets::ui!`, `ruin::css!`, `ruin::im::Inspect`, `ruin::bind::Bind`),
 //! which tells `ui!` where the crate is.
 //!
 //! It turns markup-like Rust into the calls that build a tree of widgets, checking at compile time what it can:
@@ -15,6 +15,7 @@ use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{Expr, Ident, LitStr, Token, braced, bracketed, parenthesized};
 
+mod bind;
 mod css;
 mod inspect;
 mod scene;
@@ -104,6 +105,18 @@ pub fn css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro_derive(Inspect, attributes(inspect))]
 pub fn inspect(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     inspect::expand(input)
+}
+
+/// Lets a page read a type's values by name: see `ruin::bind::Bind`.
+#[proc_macro_derive(Bind)]
+pub fn bind(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    bind::expand(input)
+}
+
+/// Lets a page call the methods of an `impl` by name: see `ruin::bind::calls`.
+#[proc_macro_attribute]
+pub fn calls(args: proc_macro::TokenStream, input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    bind::calls(args, input)
 }
 
 /// Builds nodes of a 3D view's scene: see `ruin::widgets::scene!`.

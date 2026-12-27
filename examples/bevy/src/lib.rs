@@ -36,6 +36,7 @@
 //! where its styles come from, what frames cost and why, and what one draws. Leave the feature out of a game you ship.
 
 mod asset;
+mod bound;
 mod event;
 mod input;
 #[cfg(feature = "inspector")]
@@ -55,12 +56,14 @@ use bevy::render::RenderApp;
 use bevy::window::{CursorSystems, WindowEvent};
 
 pub use asset::{RuinHtml, RuinHtmlLoader};
+pub use bound::RuinPageOf;
 pub use event::RuinEvent;
 pub use input::{PageInput, RuinPlayer, RuinTouchPad, UiInput, gamepad_free, keyboard_free, pointer_free};
 pub use page::{RuinPage, RuinReady};
 pub use panel::RuinPanel;
 pub use picture::PageImage;
 pub use render::{DrawPages, DrawPanels};
+pub use ruin::bind;
 pub use ruin::paint::Blend;
 pub use ruin::render::WorldPointer;
 pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};

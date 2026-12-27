@@ -174,6 +174,8 @@ pub(crate) struct AppState {
     pub(crate) cursor_hidden: bool,
     /// The app asked for the window to close.
     pub(crate) close: bool,
+    /// The page was read again from its file since the app's last frame.
+    pub(crate) reloaded: bool,
     /// The keyboard the app picked, until a host with no window system hears of it.
     #[cfg(feature = "linux-console-kms")]
     pub(crate) keyboard: Option<crate::window::KeyboardNames>,
@@ -376,6 +378,11 @@ impl AppFrame<'_> {
     /// The page's clock, in seconds.
     pub fn time(&self) -> f64 {
         self.time
+    }
+
+    /// The page was read again from its file since the last frame: nodes of the one before are no longer there.
+    pub fn page_reloaded(&self) -> bool {
+        self.state.reloaded
     }
 
     /// The perf overlay over the page ([`crate::render::PerfOverlay`]): `show(true)` turns it on, as a game's own
