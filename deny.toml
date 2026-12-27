@@ -11,7 +11,13 @@ all-features = true
 # A crate nobody maintains is worth knowing about when Ruin depends on it itself, not when something else does.
 unmaintained = "workspace"
 yanked = "warn"
-ignore = []
+# One that's here no longer than it has to be: this fails once nothing in Cargo.lock has the hole any more.
+unused-ignored-advisory = "deny"
+ignore = [
+    # The feature `access` has zbus 5 through accesskit_unix, whose newest release (0.24.2) can't take 6.9, the first
+    # without the hole. Nick said yes to this one on 2026-12-27, until AccessKit has moved.
+    { id = "RUSTSEC-2026-0724", reason = "Another program in the same user's session can cut an app off from the screen reader until it restarts, and can't read or change anything" },
+]
 
 # Ruin is MIT-0, for use in anything, so what it's built from must be as easy to use: no copyleft. Ask before adding
 # one here.
