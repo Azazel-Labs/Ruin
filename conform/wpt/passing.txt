@@ -188,6 +188,9 @@ css/CSS2/backgrounds/background-image-applies-to-012.xht
 css/CSS2/backgrounds/background-image-applies-to-013.xht
 css/CSS2/backgrounds/background-image-applies-to-014.xht
 css/CSS2/backgrounds/background-image-applies-to-015.xht
+css/CSS2/backgrounds/background-image-cover-002.xht
+css/CSS2/backgrounds/background-image-cover-004.xht
+css/CSS2/backgrounds/background-image-cover-attachment-001.xht
 css/CSS2/backgrounds/background-image-transparency-001.xht
 css/CSS2/backgrounds/background-intrinsic-001.xht
 css/CSS2/backgrounds/background-intrinsic-004.xht
@@ -309,6 +312,7 @@ css/CSS2/backgrounds/background-position-applies-to-014.xht
 css/CSS2/backgrounds/background-position-applies-to-015.xht
 css/CSS2/backgrounds/background-repeat-001.xht
 css/CSS2/backgrounds/background-repeat-002.xht
+css/CSS2/backgrounds/background-repeat-003.xht
 css/CSS2/backgrounds/background-repeat-004.xht
 css/CSS2/backgrounds/background-repeat-005.xht
 css/CSS2/backgrounds/background-repeat-applies-to-001.xht
@@ -1720,6 +1724,8 @@ css/CSS2/generated-content/quotes-applies-to-013.xht
 css/CSS2/generated-content/quotes-applies-to-014.xht
 css/CSS2/generated-content/quotes-applies-to-015.xht
 css/CSS2/inline-svg-100-percent-in-body.html
+css/CSS2/inline-svg-intrinsic-size-100-percent-1.html
+css/CSS2/inline-svg-intrinsic-size-100-percent-2.html
 css/CSS2/inline-svg-margin-padding-border.html
 css/CSS2/linebox/baseline-block-with-overflow-001.html
 css/CSS2/linebox/empty-inline-001.xht
@@ -2969,6 +2975,7 @@ css/CSS2/normal-flow/max-height-applies-to-013.xht
 css/CSS2/normal-flow/max-height-applies-to-014.xht
 css/CSS2/normal-flow/max-height-applies-to-015.xht
 css/CSS2/normal-flow/max-height-applies-to-016.xht
+css/CSS2/normal-flow/max-height-applies-to-017.html
 css/CSS2/normal-flow/max-height-applies-to-018.html
 css/CSS2/normal-flow/max-height-percentage-001.xht
 css/CSS2/normal-flow/max-height-percentage-002.xht
@@ -4585,6 +4592,7 @@ css/CSS2/visudet/line-height-203.html
 css/CSS2/visudet/line-height-206.html
 css/CSS2/visufx/visibility-block-001.xht
 css/CSS2/visufx/visibility-descendants-002.html
+css/CSS2/visuren/anonymous-boxes-001a.xht
 css/CSS2/visuren/anonymous-boxes-001b.xht
 css/CSS2/visuren/box-offsets-rel-pos-002.xht
 css/CSS2/visuren/clear-applies-to-016.xht
@@ -6449,6 +6457,7 @@ css/css-flexbox/flex-minimum-height-flex-items-027.html
 css/css-flexbox/flex-minimum-height-flex-items-028.html
 css/css-flexbox/flex-minimum-height-flex-items-030.html
 css/css-flexbox/flex-minimum-width-flex-items-002.xht
+css/css-flexbox/flex-minimum-width-flex-items-016.html
 css/css-flexbox/flex-order-wrap-reverse-baseline.html
 css/css-flexbox/flex-order.html
 css/css-flexbox/flex-shrink-001.html
@@ -6580,6 +6589,7 @@ css/css-flexbox/flexbox-sizing-vert-001.xhtml
 css/css-flexbox/flexbox-sizing-vert-002.xhtml
 css/css-flexbox/flexbox-table-fixup-001.xhtml
 css/css-flexbox/flexbox-vert-lr-with-img.html
+css/css-flexbox/flexbox-whitespace-handling-001b.xhtml
 css/css-flexbox/flexbox-whitespace-handling-002.xhtml
 css/css-flexbox/flexbox-with-multi-column-property.html
 css/css-flexbox/flexbox-with-pseudo-elements-001.html
@@ -6896,6 +6906,7 @@ css/css-flexbox/order/order-with-row-reverse.html
 css/css-flexbox/ortho-table-item-001.html
 css/css-flexbox/overflow-top-left.html
 css/css-flexbox/padding-overflow.html
+css/css-flexbox/percentage-descendant-of-anonymous-flex-item.html
 css/css-flexbox/percentage-heights-002.html
 css/css-flexbox/percentage-heights-004.html
 css/css-flexbox/percentage-heights-005.html
@@ -8788,7 +8799,16 @@ css/css-sizing/intrinsic-height-abspos-stretch-percentage-child.html
 css/css-sizing/intrinsic-height-fixedpos-percentage-child.html
 css/css-sizing/intrinsic-percent-non-replaced-001.html
 css/css-sizing/intrinsic-percent-non-replaced-004.html
+css/css-sizing/intrinsic-percent-replaced-009.html
+css/css-sizing/intrinsic-percent-replaced-010.html
+css/css-sizing/intrinsic-percent-replaced-011.html
+css/css-sizing/intrinsic-percent-replaced-015.html
+css/css-sizing/intrinsic-percent-replaced-016.html
 css/css-sizing/intrinsic-percent-replaced-021.html
+css/css-sizing/intrinsic-percent-replaced-022.html
+css/css-sizing/intrinsic-percent-replaced-023.html
+css/css-sizing/intrinsic-percent-replaced-024.html
+css/css-sizing/intrinsic-percent-replaced-026.html
 css/css-sizing/intrinsic-size-min-content-box-sizing.html
 css/css-sizing/margin-collapse-with-indefinite-block-size-001.html
 css/css-sizing/margin-collapse-with-indefinite-block-size-002.html
@@ -10002,6 +10022,7 @@ css/css-transforms/preserve3d-and-flattening-z-order-003.html
 css/css-transforms/preserve3d-and-flattening-z-order-004.html
 css/css-transforms/preserve3d-and-flattening-z-order-006.html
 css/css-transforms/preserve3d-and-flattening-z-order-007.html
+css/css-transforms/preserve3d-button.html
 css/css-transforms/preserve3d-nested-perspective.html
 css/css-transforms/preserve3d-overflow-percent.html
 css/css-transforms/preserve3d-pseudo-element.html
@@ -10489,6 +10510,7 @@ css/css-values/q-unit-case-insensitivity-001.html
 css/css-values/q-unit-case-insensitivity-002.html
 css/css-values/resolution-with-percentage-without-context.html
 css/css-values/rlh-unit-001.html
+css/css-values/tree-counting/sibling-count-rule-cache.html
 css/css-values/urls/integrity/url-font-integrity-same-origin-negative.html
 css/css-values/urls/integrity/url-image-integrity-same-origin-negative.html
 css/css-values/vh-calc-support-pct.html
