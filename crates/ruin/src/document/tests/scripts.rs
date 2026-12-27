@@ -108,3 +108,31 @@ fn a_line_read_from_the_right_is_cut_at_its_left() {
     step(&mut doc, |d| assert!(d.set_class(a, "cut", false)));
     assert_eq!(drawn(&doc, "a").len(), whole.len());
 }
+
+/// What a font has for all languages is found once, not for each on the page, and the edges letters join up to are
+/// looked up, not looked for among all of a paragraph's.
+#[test]
+fn many_languages_and_many_padded_letters_are_laid_out_in_good_time() {
+    let letter = |i: usize| char::from(b'a' + (i % 26) as u8);
+    let languages: String = (0..500)
+        .map(|i| {
+            format!(
+                "<span lang={}{}{}>word </span>",
+                letter(i),
+                letter(i / 26),
+                letter(i / 676)
+            )
+        })
+        .collect();
+    let padded = "<b>ب</b>a ".repeat(5_000);
+    for text in [languages, padded] {
+        let mut doc = Document::from_html(
+            "many.html",
+            &format!("<style>b {{ padding: 0 1px }}</style><p>{text}</p>"),
+        );
+        let began = std::time::Instant::now();
+        doc.update(viewport());
+        let took = began.elapsed();
+        assert!(took.as_secs() < 20, "{took:?}");
+    }
+}
