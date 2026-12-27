@@ -29,22 +29,28 @@ impl AtlasSlot {
 }
 
 /// A glyph's distance field as an image for the image atlas (none for a glyph without an outline), and its
-/// top-left corner in texels from the glyph's origin (see [`ruin::text::GlyphField`]).
+/// top-left corner in texels from the glyph's origin (see [`ruin::text::GlyphField`]), `em` of them to the em.
 pub(crate) struct FieldImage {
     pub(crate) image: Option<Arc<Image>>,
     pub(crate) x: i32,
     pub(crate) y: i32,
+    pub(crate) em: f32,
 }
 
 /// Where a glyph's distance field is in the image atlas: its top-left texel (u in the low half, v in the high),
-/// its size in texels, width in the low half, and its corner from the glyph's origin, in texels.
+/// its size in texels, width in the low half, and its corner from the glyph's origin, in texels, `em` of them to
+/// the em.
 #[derive(Clone, Copy)]
 pub(crate) struct FieldSlot {
     pub(crate) uv: u32,
     pub(crate) size: u32,
     pub(crate) x: i32,
     pub(crate) y: i32,
+    pub(crate) em: f32,
 }
+
+/// The bytes of glyphs' fields an [`Atlas`] keeps, to put in the image atlas again: thousands of plain letters'.
+const FIELD_ROOM: usize = 64 << 20;
 
 /// A glyph mask's font, glyph, size, subpixel offset, skew, blur and centered stroke width.
 pub(crate) type GlyphKey = (FontId, u32, u32, u8, u32, u32, u32);
@@ -823,6 +829,10 @@ pub(crate) struct Atlas {
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
     pub(crate) fields: FastMap<(FontId, u32, u32, u32), FieldImage>,
+    /// How many bytes `fields` hold, and how many they may before they're made again as they're drawn: a stroke
+    /// whose width animates has another field for every width.
+    pub(crate) field_bytes: usize,
+    pub(crate) field_room: usize,
     /// Color glyphs' images, drawn from the image atlas too.
     pub(crate) emojis: Emojis,
 }
@@ -867,6 +877,8 @@ impl Atlas {
             images: ImageAtlas::new(atlas_side(textures.sheet_bytes() / 4, max)),
             textures,
             fields: FastMap::default(),
+            field_bytes: 0,
+            field_room: FIELD_ROOM,
             emojis: Emojis::default(),
         }
     }
@@ -1252,18 +1264,21 @@ impl Atlas {
         glyph: u32,
         [skew, stroke_em]: [f32; 2],
     ) -> Result<Option<FieldSlot>, ()> {
+        if self.field_bytes > self.field_room {
+            self.fields.clear();
+            self.field_bytes = 0;
+        }
+        let bytes = &mut self.field_bytes;
         let f = self
             .fields
             .entry((font, glyph, skew.to_bits(), stroke_em.to_bits()))
             .or_insert_with(|| {
                 profiling::scope!("ruin glyph distance field");
-                let f = if stroke_em > 0.0 {
-                    crate::paint::cpu::glyph_stroke_field(engine, font, glyph, skew, stroke_em)
-                } else {
-                    crate::text::glyph_field(engine, font, glyph, skew)
-                };
+                let (f, em) = crate::text::sized_field(&engine.outline(font, glyph), skew, stroke_em);
                 let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
-                FieldImage { image, x: f.x, y: f.y }
+                let (x, y) = (f.x, f.y);
+                *bytes += (f.w * f.h * 4) as usize;
+                FieldImage { image, x, y, em }
             });
         let Some(image) = &f.image else {
             return Ok(None);
@@ -1274,6 +1289,7 @@ impl Atlas {
             size: image.width() | image.height() << 16,
             x: f.x,
             y: f.y,
+            em: f.em,
         }))
     }
 

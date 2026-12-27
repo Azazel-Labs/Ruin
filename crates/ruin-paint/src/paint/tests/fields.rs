@@ -1,7 +1,62 @@
 //! Big and scaled text, drawn from glyphs' distance fields.
 
 use super::*;
-use crate::text::{FIELD_EM, FIELD_FROM, field_coverage, glyph_field};
+use crate::text::{FIELD_EM, FIELD_FROM, OutlineSegment, field_coverage, glyph_field, sized_field, stroke_field};
+
+/// A wide stroke's field has fewer texels to the em, not more of them, and is where the whole field is.
+#[test]
+fn fields_of_wide_strokes_stay_small() {
+    let square = |side: f32| {
+        let p = [[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]];
+        vec![
+            (0..4)
+                .map(|i| OutlineSegment::Line([p[i], p[(i + 1) % 4]]))
+                .collect::<Vec<_>>(),
+        ]
+    };
+    let (field, em) = sized_field(&square(1.0), 0.0, 0.5);
+    assert_eq!((field, em), (stroke_field(&square(1.0), 0.0, 0.5), FIELD_EM));
+    for (side, stroke) in [(1.0, 40.0), (1.0, 240.0), (1.0, 1e30), (2000.0, 0.0), (2000.0, 3.0)] {
+        let (field, em) = sized_field(&square(side), 0.0, stroke);
+        assert!(em > 0.0 && em < FIELD_EM, "{side} {stroke}: {em}");
+        assert!(
+            field.w <= 1024 && field.h <= 1024,
+            "{side} {stroke}: {} {}",
+            field.w,
+            field.h
+        );
+        // Half a texel inside its edges and out, in ems from the middle of the square.
+        let (middle, reach) = (side / 2.0, side / 2.0 + stroke / 2.0);
+        let covers = |x: f32| {
+            let (u, v) = ((middle + x) * em - field.x as f32, -middle * em - field.y as f32);
+            field_coverage(field.sample(u - 0.5, v - 0.5), 1.0)
+        };
+        assert!(covers(reach - 0.75 / em) > 0.9, "{side} {stroke}: inside");
+        assert!(covers(reach + 0.75 / em) < 0.1, "{side} {stroke}: outside");
+    }
+    assert_eq!(sized_field(&square(1.0), 0.0, f32::INFINITY).0.w, 0);
+}
+
+/// A letter's mask is cut off where a path's is, and what's left of it is what it was.
+#[test]
+fn masks_of_huge_letters_are_cut_off() {
+    let (list, _, mut engine) = draw_with_engine("<p>H</p>", BASE, 200.0, 50.0);
+    let (font, _, glyphs) = first_run(&list);
+    let glyph = glyphs[0].glyph;
+    let whole = cpu::glyph_mask(&mut engine, font, glyph, 2000.0, 0.0, 0);
+    let cut = cpu::glyph_mask(&mut engine, font, glyph, 9000.0, 0.0, 0);
+    assert!(whole.w < cpu::MAX_PATH_MASK && whole.h < cpu::MAX_PATH_MASK);
+    assert_eq!((cut.w, cut.h), (cpu::MAX_PATH_MASK, cpu::MAX_PATH_MASK));
+    // The left stem fills its rows from one side to the other, with nothing before it.
+    for row in cut.cov.chunks_exact(cut.w) {
+        assert!(row[0] == 0.0 && row.iter().all(|c| (0.0..=1.0).contains(c)));
+    }
+    let last = &cut.cov[cut.w * (cut.h - 1)..];
+    assert!(
+        last[600] == 1.0 && last[cut.w - 1] == 0.0,
+        "the stem, then the gap after it"
+    );
+}
 
 /// The font and glyphs of the first glyph run in `list`.
 fn first_run(list: &DisplayList) -> (FontId, f32, Vec<GlyphPos>) {

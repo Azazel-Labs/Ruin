@@ -239,7 +239,7 @@ impl Near {
 type Masks = (
     Arc<FastMap<GlyphMaskKey, GlyphMask>>,
     Arc<FastMap<vector::MaskKey, GlyphMask>>,
-    Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+    Arc<Fields>,
     Arc<Emojis>,
 );
 

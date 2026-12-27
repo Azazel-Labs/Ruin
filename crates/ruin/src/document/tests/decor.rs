@@ -835,6 +835,68 @@ fn text_overflow_ends_lines_in_an_ellipsis() {
     step(&mut doc, |d| _ = d.set_text(first, "A "));
 }
 
+/// A big letter's shadow, or a wide one, is a filter over the letter, drawn as the smaller ones' masks are: in the
+/// same place, however the text is turned, and live as afresh when it crosses from one to the other.
+#[test]
+fn shadows_of_big_letters_are_filters() {
+    let page = |css: &str| {
+        let html = format!(
+            "<html><head><style>body {{ margin: 0; background: #fff; color: transparent }} \
+             p {{ margin: 0; width: 300px; height: 300px; line-height: 300px; {css} }} \
+             </style></head><body><p id='p'>H</p></body></html>"
+        );
+        let mut doc = Document::from_html("big.html", &html);
+        doc.update(viewport());
+        doc
+    };
+    let filters = |doc: &Document| {
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        cmds.iter().filter(|c| matches!(c, Cmd::PushFilter(_))).count()
+    };
+    let image = |doc: &mut Document, side: f32| {
+        let frame = doc.frame(Viewport {
+            width: side,
+            height: side,
+            auto_height: false,
+        });
+        doc.render(&frame, 1.0)
+    };
+    // On either side of the limit, 512 pixels of letter and blur: the two look alike.
+    for turn in ["none", "rotate(90deg)"] {
+        let css = |blur: f32| format!("font-size: 300px; transform: {turn}; text-shadow: 40px 10px {blur}px #f00");
+        let (mut mask, mut filter) = (page(&css(70.0)), page(&css(71.0)));
+        assert_eq!((filters(&mask), filters(&filter)), (0, 1));
+        let (a, b) = (image(&mut mask, 300.0), image(&mut filter, 300.0));
+        let worst = a.pixels.iter().zip(&b.pixels).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(worst.unwrap() <= 6, "{turn}: {worst:?}");
+    }
+    // Sizes whose masks would take gigabytes.
+    for css in [
+        "font-size: 40000px; text-shadow: 0 0 1px red",
+        "font-size: 40000px; text-shadow: 1px 1px red, 3px 0 9px blue",
+        "font-size: 60px; -webkit-text-stroke: 1e6px red",
+    ] {
+        let image = image(&mut page(css), 24.0);
+        assert_eq!((image.width, image.height), (24, 24), "{css}");
+    }
+    assert_eq!(filters(&page("font-size: 20px; text-shadow: 0 0 1e30px red")), 1);
+    let mut doc = page("font-size: 100px; text-shadow: 2px 2px 3px red");
+    let p = doc.element_by_id("p").unwrap();
+    for (style, n) in [
+        ("font-size: 600px", 1),
+        ("font-size: 600px; text-shadow: 2px 2px 3px blue", 1),
+        ("font-size: 600px; text-shadow: 2px 2px blue, 0 0 5px red", 2),
+        ("text-shadow: 0 0 200px red", 1),
+        ("text-shadow: none", 0),
+        ("", 0),
+    ] {
+        step(&mut doc, |d| _ = d.set_attr(p, "style", Some(style)));
+        assert_eq!(filters(&doc), n, "{style}");
+        step(&mut doc, |d| _ = d.set_text(p, "Hi"));
+        step(&mut doc, |d| _ = d.set_text(p, "H"));
+    }
+}
+
 /// Text shadows draw under all of the text, each run's last shadow first, offset and blurred, in pixels as the
 /// declaring element computed them; they stay where the text is transparent, and changes repaint as a fresh
 /// frame draws. Svg text reports them.

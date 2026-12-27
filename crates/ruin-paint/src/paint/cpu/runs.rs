@@ -66,7 +66,7 @@ impl Raster {
                 blur,
             );
             self.mask(&mask, ox as i32 + mask.x, oy as i32 + mask.y, c, None);
-            if !self.shared {
+            if !self.shared && self.keeps(size_of_val(&*mask.cov)) {
                 // Kept with the cache held only here, so it isn't copied.
                 drop(cache);
                 Arc::make_mut(&mut self.glyphs).insert(key, mask);
@@ -76,7 +76,7 @@ impl Raster {
     }
 
     /// [`Raster::glyph_run`] for a run drawn from its glyphs' distance fields ([`draws_from_fields`]): each at its
-    /// own place, not snapped to pixels, a field texel [`FIELD_EM`]th of an em.
+    /// own place, not snapped to pixels.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn field_run(
         &mut self,
@@ -88,41 +88,42 @@ impl Raster {
         origin: [f32; 2],
         glyphs: &[GlyphPos],
     ) {
-        let k = size / FIELD_EM;
         let mut cache = Arc::clone(&self.fields);
         for g in glyphs {
             let key = (font, g.glyph, skew.to_bits(), stroke_em.to_bits());
-            if let Some(field) = cache.get(&key) {
+            if let Some((field, em)) = cache.get(&key) {
                 if field.w > 0 {
-                    self.field(field, field_corner(origin, g, field, k), size, c);
+                    self.field(field, field_corner(origin, g, field, size / em), size / em, c);
                 }
                 continue;
             }
-            let field = if stroke_em > 0.0 {
-                glyph_stroke_field(engine, font, g.glyph, skew, stroke_em)
-            } else {
-                glyph_field(engine, font, g.glyph, skew)
-            };
+            let (field, em) = sized_field(&engine.outline(font, g.glyph), skew, stroke_em);
             if field.w > 0 {
-                self.field(&field, field_corner(origin, g, &field, k), size, c);
+                self.field(&field, field_corner(origin, g, &field, size / em), size / em, c);
             }
-            if !self.shared {
+            if !self.shared && self.keeps(field.rgba.len()) {
                 drop(cache);
-                Arc::make_mut(&mut self.fields).insert(key, field);
+                Arc::make_mut(&mut self.fields).insert(key, (field, em));
                 cache = Arc::clone(&self.fields);
             }
         }
     }
 
-    /// Blends `c` through a glyph's distance field whose top-left corner is at `at`, drawn `size` pixels to the em.
-    pub(crate) fn field(&mut self, field: &GlyphField, at: [f32; 2], size: f32, c: [f32; 4]) {
-        let k = size / FIELD_EM;
+    /// Whether a letter's mask or field of `bytes` is kept for the next time it's drawn: until the page's letters
+    /// have [`KEPT_BYTES`], past which each is made again where it's drawn.
+    fn keeps(&mut self, bytes: usize) -> bool {
+        self.kept = self.kept.saturating_add(bytes);
+        self.kept <= KEPT_BYTES
+    }
+
+    /// Blends `c` through a glyph's distance field whose top-left corner is at `at`, a texel `k` pixels wide.
+    pub(crate) fn field(&mut self, field: &GlyphField, at: [f32; 2], k: f32, c: [f32; 4]) {
         let (w, h) = (field.w as f32 * k, field.h as f32 * k);
         let Some(reg) = self.region([at[0], at[1], at[0] + w, at[1] + h]) else {
             return;
         };
         let xf = self.xf();
-        let texels = FIELD_EM / size;
+        let texels = 1.0 / k;
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let [lx, ly] = local(&xf, x, y);

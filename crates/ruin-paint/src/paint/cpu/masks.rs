@@ -3,7 +3,7 @@
 use super::*;
 
 /// Fills a glyph outline at `size` pixels per em, sheared by `skew`, shifted right by `sub` quarter pixels; for a
-/// color glyph, the coverage of its colors.
+/// color glyph, the coverage of its colors. Cut off past [`MAX_PATH_MASK`] pixels, as a path's mask is.
 pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: f32, skew: f32, sub: u8) -> GlyphMask {
     if let Some(mask) = emoji::emoji_mask(engine, font, glyph, size, skew, sub) {
         return mask;
@@ -81,22 +81,29 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
         }
     }
     let (mx, my) = (x0.floor() as i32 - 1, y0.floor() as i32 - 1);
-    let w = (x1.ceil() as i32 - mx + 2) as usize;
-    let h = (y1.ceil() as i32 - my + 1) as usize;
-    let mut acc = vec![0.0f32; w * h + 2];
+    let side = |from: i32, to: f32, more: i32| {
+        let n = (to.ceil() as i32).saturating_sub(from).saturating_add(more);
+        (n.max(0) as usize).min(MAX_PATH_MASK)
+    };
+    let (w, h) = (side(mx, x1, 2), side(my, y1, 1));
+    // One cut off has two spare columns, so what's past the right still ends each row's sum within the row.
+    let aw = w + if w == MAX_PATH_MASK { 2 } else { 0 };
+    let right = w as f32;
+    let mut acc = vec![0.0f32; aw * h + 2];
     for (a, b) in &lines {
-        let a = [a[0] - mx as f32, a[1] - my as f32];
-        let b = [b[0] - mx as f32, b[1] - my as f32];
-        accumulate_line(&mut acc, w, h, a, b);
+        let a = [(a[0] - mx as f32).min(right), a[1] - my as f32];
+        let b = [(b[0] - mx as f32).min(right), b[1] - my as f32];
+        accumulate_line(&mut acc, aw, h, a, b);
     }
     let mut sum = 0.0;
-    let cov = acc[..w * h]
-        .iter()
-        .map(|&d| {
+    let mut cov = Vec::with_capacity(w * h);
+    for row in acc[..aw * h].chunks_exact(aw) {
+        cov.extend(row[..w].iter().map(|&d| {
             sum += d;
             sum.abs().min(1.0)
-        })
-        .collect();
+        }));
+        row[w..].iter().for_each(|&d| sum += d);
+    }
     GlyphMask {
         x: mx,
         y: my,

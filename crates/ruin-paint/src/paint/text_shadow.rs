@@ -3,6 +3,10 @@
 use super::*;
 use crate::style::transition::{AnimatedValue, filter::FilterValue, shadow};
 
+/// The most CSS pixels a letter and its blur may take, across, for its shadow to be a mask of its own: past it, the
+/// run's shadow is a filter over its letters, which is worked out where it shows, however big they are.
+const MOST_MASK: f32 = 512.0;
+
 impl Builder<'_> {
     fn shadow_count(&self, node: NodeId, style: &ComputedStyle) -> usize {
         self.text_shadow_track(node).map_or(style.text_shadow.len(), |k| {
@@ -16,6 +20,7 @@ impl Builder<'_> {
         style: &ComputedStyle,
         slot: usize,
         first_cmd: usize,
+        size: f32,
     ) -> Option<(Color, [f32; 2], f32, bool)> {
         if let Some(k) = self.text_shadow_track(node) {
             let track = lower(&self.media.tracks[k], slot, [1.0, 0.0, 0.0, 1.0]);
@@ -36,12 +41,17 @@ impl Builder<'_> {
                 return None;
             }
             let ctx = self.ctx(style);
-            Some((
+            let (offset, sigma) = ([px(s.x, &ctx), px(s.y, &ctx)], px(s.blur, &ctx).max(0.0) / 2.0);
+            if size + 6.0 * sigma <= MOST_MASK {
+                return Some((color, offset, sigma, false));
+            }
+            // The letters are where their shadow goes: a filter's own offset isn't turned with the text.
+            self.cmds.push(Cmd::PushFilter(Arc::from([FilterStep::ShadowOnly {
+                offset: [0.0; 2],
+                sigma,
                 color,
-                [px(s.x, &ctx), px(s.y, &ctx)],
-                px(s.blur, &ctx).max(0.0) / 2.0,
-                false,
-            ))
+            }])));
+            Some((Color::rgba(1.0, 1.0, 1.0, 1.0), offset, 0.0, true))
         }
     }
     /// The shadows of text `t`, under all of it: each glyph run's shadows, the last first since the first is on
@@ -84,8 +94,9 @@ impl Builder<'_> {
             let node = t.content.run_styles[first.style as usize].node;
             self.fade_to(t, fades, Some(node), first_cmd);
             let from = (line, shift);
+            let size = first.size * self.engine.drawn(first.font).1;
             for slot in (0..self.shadow_count(node, style)).rev() {
-                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd) else {
+                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd, size) else {
                     continue;
                 };
                 (line, shift) = from;
@@ -103,7 +114,8 @@ impl Builder<'_> {
                 let origin = [ox + offset[0], oy + offset[1]];
                 self.push_glyphs(first.font, first.size, color, [skew, blur], origin, positions);
                 if let Some(Cmd::Glyphs { mask, .. }) = self.cmds.last_mut() {
-                    *mask = true;
+                    // Big ones are drawn as the text is, from their fields and pictures: the filter colors them.
+                    *mask = !filtered || size <= MOST_MASK;
                 }
                 if filtered {
                     self.cmds.push(Cmd::PopFilter);
@@ -120,14 +132,17 @@ impl Builder<'_> {
             let Some(&crate::text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                 continue;
             };
+            let drawn = size * self.engine.drawn(font).1;
             for slot in (0..self.shadow_count(node, style)).rev() {
-                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd) else {
+                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd, drawn)
+                else {
                     continue;
                 };
                 let origin = [ox + offset[0], oy + offset[1]];
                 self.push_glyphs(font, size, color, [skew, blur], origin, c.glyphs());
                 if let Some(Cmd::Glyphs { mask, .. }) = self.cmds.last_mut() {
-                    *mask = true;
+                    // Big ones are drawn as the text is, from their fields and pictures: the filter colors them.
+                    *mask = !filtered || drawn <= MOST_MASK;
                 }
                 if filtered {
                     self.cmds.push(Cmd::PopFilter);

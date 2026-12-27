@@ -243,6 +243,9 @@ impl ClipShape {
     }
 }
 
+/// Glyphs' distance fields and how many of their texels an em is, by font, glyph, skew and stroke width/em.
+pub(crate) type Fields = FastMap<(FontId, u32, u32, u32), (GlyphField, f32)>;
+
 #[derive(Default)]
 pub(crate) struct Raster {
     /// How its pixels blend: they hold colors as [`Blend::ink`] makes them.
@@ -256,8 +259,10 @@ pub(crate) struct Raster {
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
     pub(crate) glyphs: Arc<FastMap<GlyphMaskKey, GlyphMask>>,
     pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
-    /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: big and scaled text.
-    pub(crate) fields: Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+    /// Glyphs' distance fields: big and scaled text.
+    pub(crate) fields: Arc<Fields>,
+    /// The bytes `glyphs` and `fields` have, with those of what they had no room for ([`KEPT_BYTES`]).
+    pub(crate) kept: usize,
     /// Color glyphs' images.
     pub(crate) emojis: Arc<Emojis>,
     /// A band's raster: it reads the masks drawn before, and keeps none it draws.

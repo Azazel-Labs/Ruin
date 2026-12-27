@@ -669,8 +669,6 @@ impl Build {
         glyphs: &[GlyphPos],
         color: u32,
     ) {
-        let k = size / crate::text::FIELD_EM;
-        let texels = crate::text::FIELD_EM / size;
         for g in glyphs {
             let mut got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
             while got.is_err() && atlas.images.evict() {
@@ -684,6 +682,7 @@ impl Build {
                     return;
                 }
             };
+            let (k, texels) = (size / slot.em, slot.em / size);
             let (x, y) = (origin[0] + g.x + slot.x as f32 * k, origin[1] + g.y + slot.y as f32 * k);
             let (w, h) = ((slot.size & 0xffff) as f32 * k, (slot.size >> 16) as f32 * k);
             self.push(

@@ -35,6 +35,11 @@ fn blurred_masks_keep_their_coverage() {
         at(6, 5) > at(3, 5) && at(3, 5) > at(0, 5),
         "it falls off away from the glyph"
     );
+    // No wider than a filter's blur, however big its deviation.
+    for sigma in [1e6, 1e30, f32::MAX] {
+        let b = cpu::blur_mask(mask.clone(), sigma);
+        assert_eq!((b.x, b.w), (-1 - 512, 3 + 1024), "{sigma}");
+    }
 }
 
 #[test]

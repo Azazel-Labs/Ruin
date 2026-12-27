@@ -48,7 +48,7 @@ pub use cells::{CellChar, cells_of};
 pub use features::FontFeatures;
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
-    merged_outline, outline_field, stroke_field,
+    merged_outline, outline_field, sized_field, stroke_field,
 };
 pub use glyphs::{ColorArt, ColorPicture, GlyphFont, GlyphSource, Glyphs};
 pub use glyphux_gpu::paragraph::{

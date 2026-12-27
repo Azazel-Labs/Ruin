@@ -14,6 +14,9 @@ pub const FIELD_EM: f32 = 64.0;
 /// the nearest end of the range.
 pub const FIELD_RANGE: f32 = 8.0;
 
+/// The most texels a side of a field [`sized_field`] makes has: 16 ems of letter and stroke at [`FIELD_EM`].
+const MOST_TEXELS: f64 = 1024.0;
+
 /// A glyph's multi-channel signed distance field: the median of a texel's red, green and blue is how far it is
 /// from the outline, 0.5 on it and more inside, over [`FIELD_RANGE`] texels (so 0 and 1 are half of that out and
 /// in). Its texels are [`FIELD_EM`] to an em, and it reaches past the outline by half the range and a texel.
@@ -58,7 +61,7 @@ pub fn glyph_field(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, skew:
 /// A distance field of an outline in em units, with the same orientation and padding as [`glyph_field`].
 /// Hosts can use this for derived glyph outlines while retaining the normal field sampling contract.
 pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
-    field_of(outline, skew, 0.0)
+    field_of(outline, skew, 0.0, f64::INFINITY).0
 }
 
 /// The field of the stroke `width_em` wide (in ems) centered on `outline` (as `-webkit-text-stroke` has it), skewed
@@ -69,11 +72,21 @@ pub fn stroke_field(outline: &[Vec<OutlineSegment>], skew: f32, width_em: f32) -
     if !(width_em > 0.0 && width_em.is_finite()) {
         return GlyphField::default();
     }
-    field_of(outline, skew, width_em)
+    field_of(outline, skew, width_em, f64::INFINITY).0
 }
 
-/// [`outline_field`] with no stroke (`stroke` 0), else [`stroke_field`].
-fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32) -> GlyphField {
+/// [`outline_field`] with no stroke (`stroke_em` 0), else [`stroke_field`], and how many of its texels an em is:
+/// [`FIELD_EM`], or fewer where the letter and its stroke are so many ems wide that the field would be too big.
+#[doc(hidden)]
+pub fn sized_field(outline: &[Vec<OutlineSegment>], skew: f32, stroke_em: f32) -> (GlyphField, f32) {
+    if !stroke_em.is_finite() {
+        return (GlyphField::default(), FIELD_EM);
+    }
+    field_of(outline, skew, stroke_em.max(0.0), MOST_TEXELS)
+}
+
+/// [`sized_field`], with at most `most` texels a side.
+fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32, most: f64) -> (GlyphField, f32) {
     let skew = f64::from(skew);
     let p = |q: [f32; 2]| {
         let (x, y) = (f64::from(q[0]), f64::from(q[1]));
@@ -95,7 +108,7 @@ fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32) -> GlyphFie
     }
     let bounds = shape.bounds();
     if shape.contours.is_empty() || bounds.is_empty() {
-        return GlyphField::default();
+        return (GlyphField::default(), FIELD_EM);
     }
     shape.normalize();
     // Fonts overlap strokes (A's apex, M's notch); a field of overlapping
@@ -105,7 +118,12 @@ fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32) -> GlyphFie
     }
     shape.orient_contours(FillRule::NonZero);
     edge_coloring(&mut shape, ColoringStrategy::InkTrap, DEFAULT_ANGLE_THRESHOLD, 0);
-    let em = f64::from(FIELD_EM);
+    // Around the letter and its stroke: half the range and a texel each side, and what whole texels round up.
+    let around = f64::from(FIELD_RANGE) + 4.0;
+    let across = (bounds.right - bounds.left).max(bounds.top - bounds.bottom) + f64::from(stroke);
+    // As the caller has it, in single precision.
+    let texels = f64::from(FIELD_EM).min((most - around) / across) as f32;
+    let em = f64::from(texels);
     // Half the stroke in texels; the field reaches past the stroke's edge as a glyph's reaches past its outline.
     let half = f64::from(stroke) * em / 2.0;
     let pad = half + f64::from(FIELD_RANGE) / 2.0 + 1.0;
@@ -141,13 +159,14 @@ fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32) -> GlyphFie
             rgba.extend_from_slice(&[float_to_byte(t[0]), float_to_byte(t[1]), float_to_byte(t[2]), 255]);
         }
     }
-    GlyphField {
+    let field = GlyphField {
         x: left as i32,
         y: -(top as i32),
         w,
         h,
         rgba,
-    }
+    };
+    (field, texels)
 }
 
 /// The outline of the region `outline`'s contours fill (nonzero), where they overlap: a variable font keeps a

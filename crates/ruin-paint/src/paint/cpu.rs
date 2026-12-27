@@ -45,9 +45,7 @@ use crate::hash::FastMap;
 use crate::style::computed::BlendMode;
 use crate::style::corner;
 use crate::style::values::Color;
-use crate::text::{
-    FIELD_EM, FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, glyph_field,
-};
+use crate::text::{FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, sized_field};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -267,6 +265,10 @@ fn disjoint(rects: &mut Vec<Region>) {
 /// How many glyph and path masks a [`Renderer`] keeps from drawing to drawing before starting over.
 const KEPT_MASKS: usize = 8192;
 
+/// How much memory a [`Renderer`]'s glyph masks and fields may take, in bytes: a page's own letters take a few
+/// megabytes, and hundreds of them with wide shadows many times that.
+const KEPT_BYTES: usize = 128 << 20;
+
 impl Renderer {
     pub fn new() -> Renderer {
         Renderer::default()
@@ -370,14 +372,11 @@ impl Renderer {
         self.written.clear();
         // What transforms move is noted only where they're all drawn as the list has them ([`scroll`]).
         let bandable = !self.kinds.any(kinds::UNBANDABLE);
-        if r.glyphs.len() > KEPT_MASKS {
-            r.glyphs = Arc::default();
+        if r.glyphs.len() > KEPT_MASKS || r.fields.len() > KEPT_MASKS || r.kept > KEPT_BYTES {
+            (r.glyphs, r.fields, r.kept) = Default::default();
         }
         if r.paths.len() > KEPT_MASKS {
             r.paths = Arc::default();
-        }
-        if r.fields.len() > KEPT_MASKS {
-            r.fields = Arc::default();
         }
         // What's drawn other than in bands may move what's drawn, without working the groups out again.
         let grouped = std::mem::take(&mut self.grouped);

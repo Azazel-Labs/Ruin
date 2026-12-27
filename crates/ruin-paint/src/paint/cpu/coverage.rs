@@ -766,12 +766,12 @@ pub(crate) fn sample(stops: &[Stop], t: f32) -> [f32; 4] {
 }
 
 /// `mask` blurred by a Gaussian of standard deviation `sigma` pixels, grown by three of them on each side (a
-/// text shadow's glyph). Unchanged when `sigma` isn't positive.
+/// text shadow's glyph), up to a filter's own reach ([`blur_reach`](crate::paint::blur_reach)). Unchanged when `sigma` isn't positive.
 pub fn blur_mask(mask: GlyphMask, sigma: f32) -> GlyphMask {
     if sigma.is_nan() || sigma <= 0.0 || mask.w == 0 || mask.h == 0 {
         return mask;
     }
-    let r = (3.0 * sigma).ceil() as usize;
+    let r = crate::paint::blur_reach(sigma) as usize;
     let mut kernel: Vec<f32> = (0..=2 * r)
         .map(|i| {
             let d = i as f32 - r as f32;

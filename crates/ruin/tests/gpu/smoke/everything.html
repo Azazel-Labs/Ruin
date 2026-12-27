@@ -683,6 +683,15 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="pad"><img src="pad:xbox/east" data-size="48 48" data-at="0 0" data-color="24 6 #24272d"><img src="pad:left-bumper" data-ink></div>
 <!-- gamepad buttons: end -->
+<!-- effects on big letters: start (inside the stem of an I its shadow covers all; the tile's bottom half is under a wide stroke) -->
+<style>
+#big-effects { overflow: hidden; background: #f00; color: transparent; font: 800 4000px/4000px inter; }
+#big-effects span { position: absolute; left: -500px; top: -2000px; }
+#big-effects .shade { text-shadow: 0 0 2px #00aa00; }
+#big-effects .line { top: 52px; left: 0; width: 112px; height: 44px; overflow: hidden; font: 60px/44px inter; -webkit-text-stroke: 1200px #0000ff; }
+</style>
+<div class="t" id="big-effects" data-color="56 24 #00aa00; 10 10 #00aa00; 100 40 #00aa00; 56 74 #0000ff; 4 90 #0000ff"><span class="shade">I</span><span class="line">I</span></div>
+<!-- effects on big letters: end -->
 <!-- a checkbox takes no padding: start -->
 <style>
 #check-pad input { width: 40px; height: 40px; margin: 4px; padding: 10px 12px; border: none; border-radius: 0; background: #f00; }
