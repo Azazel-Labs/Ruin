@@ -9,9 +9,6 @@
 //! names into the UI Events names Ruin takes, and [`selftest`] checks the GPU's pixels against Ruin's CPU
 //! renderer.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-
 use ferreal::prelude::*;
 use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
@@ -24,7 +21,10 @@ use ruin::{
 mod controls;
 pub mod data;
 pub mod effects;
+mod files;
 pub mod frame;
+#[cfg(test)]
+mod host;
 #[cfg(feature = "inspector")]
 mod inspector;
 pub mod keys;
@@ -34,6 +34,7 @@ mod textures;
 
 use controls::Controls;
 use data::PageData;
+use files::Files;
 use frame::Surface;
 
 ferreal::module!();
@@ -90,6 +91,14 @@ pub trait ViewBase {
     /// An element's `data-on-...` called a handler, with its arguments as a JSON array: the C++ runs it once the view
     /// is let go of.
     fn handler_called(&self, name: &str, args: &str);
+    /// What's in the file at `path`, wherever Unreal finds it, or nothing.
+    fn read_file(&self, path: &str) -> Vec<u8>;
+    /// When the file at `path` was last changed, in Unreal's ticks, or 0 when there's none.
+    fn file_time(&self, path: &str) -> u64;
+    /// Whether pages open again when their files change: not in a game that ships.
+    fn watches_files(&self) -> bool;
+    /// The page opened again, as its files changed: the C++ tells the game once the view is let go of.
+    fn page_reloaded(&self);
 }
 
 /// The slot the view shows.
@@ -115,10 +124,8 @@ pub struct RuinView {
 /// An open page and what draws it.
 struct Page {
     doc: Document,
-    /// The folder its file is in, the images that couldn't be read, and whether the game changed the page since the
-    /// last frame.
-    dir: PathBuf,
-    missing: HashSet<String>,
+    files: Files,
+    /// Whether the game changed the page since the last frame, and may have named another file.
     changed: bool,
     surface: Surface,
     #[cfg(feature = "inspector")]
@@ -140,40 +147,7 @@ impl RuinView {
     /// opened; the reason it didn't goes to the log.
     #[uoverride]
     fn open_page(&mut self, path: &str) -> bool {
-        match Document::open(path) {
-            Ok(mut doc) => {
-                crate::effects::register(&mut doc);
-                #[cfg(feature = "emoji")]
-                ruin_emoji::add_to(&mut doc);
-                #[cfg(feature = "inspector")]
-                if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
-                    self.release_slot(inspector::SLOT);
-                }
-                self.data.close();
-                let mut surface = Surface::new();
-                surface.core.set_blocks(self.reads_blocks());
-                self.page = Some(Box::new(Page {
-                    doc,
-                    dir: Path::new(path).parent().unwrap_or(Path::new("")).to_owned(),
-                    missing: HashSet::new(),
-                    changed: false,
-                    surface,
-                    #[cfg(feature = "inspector")]
-                    inspector: Default::default(),
-                    size: (0, 0),
-                    scale: 1.0,
-                    clicks: 0,
-                    told: false,
-                    shapes: Default::default(),
-                }));
-                ferreal::info!("Ruin: opened {path}");
-                true
-            }
-            Err(e) => {
-                ferreal::error!("Ruin: can't open {path}: {e}");
-                false
-            }
-        }
+        self.open(path).is_some()
     }
 
     /// Resolves a markup ID in the current page; zero means missing. IDs must be resolved again after reload.
@@ -392,6 +366,7 @@ impl RuinView {
     /// it. `width` and `height` are pixels; `scale` is pixels per CSS pixel (Slate's DPI scale).
     #[uoverride]
     fn tick_view(&mut self, width: i32, height: i32, scale: f32, time: f64) {
+        self.follow_files();
         let Some(mut page) = self.page.take() else { return };
         let size = (width.max(1) as u32, height.max(1) as u32);
         let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
@@ -409,7 +384,7 @@ impl RuinView {
         let all = !std::mem::replace(&mut page.told, true);
         textures::flush(self, &mut page.doc, &mut page.surface.game, all);
         if std::mem::take(&mut page.changed) || wrote {
-            page.load_images();
+            page.files.load(self, &mut page.doc);
         }
         let viewport = Viewport {
             width: size.0 as f32 / scale,
@@ -566,7 +541,63 @@ impl RuinView {
     }
 }
 
+/// Sets a page's document up, before its files are read.
+fn prepare(doc: &mut Document) {
+    crate::effects::register(doc);
+    #[cfg(feature = "emoji")]
+    ruin_emoji::add_to(doc);
+}
+
 impl RuinView {
+    /// Opens the page at `path`, and returns the one there was. `None` when it can't, which leaves that where it is.
+    #[allow(clippy::option_option)]
+    fn open(&mut self, path: &str) -> Option<Option<Box<Page>>> {
+        match Files::open(self, path, prepare) {
+            Ok((doc, files)) => {
+                #[cfg(feature = "inspector")]
+                if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
+                    self.release_slot(inspector::SLOT);
+                }
+                self.data.close();
+                let mut surface = Surface::new();
+                surface.core.set_blocks(self.reads_blocks());
+                let page = Box::new(Page {
+                    doc,
+                    files,
+                    changed: false,
+                    surface,
+                    #[cfg(feature = "inspector")]
+                    inspector: Default::default(),
+                    size: (0, 0),
+                    scale: 1.0,
+                    clicks: 0,
+                    told: false,
+                    shapes: Default::default(),
+                });
+                ferreal::info!("Ruin: opened {path}");
+                Some(self.page.replace(page))
+            }
+            Err(e) => {
+                ferreal::error!("Ruin: can't open {path}: {e}");
+                None
+            }
+        }
+    }
+
+    /// Opens the page again if its files changed, with what the player did on it.
+    fn follow_files(&mut self) {
+        let Some(mut page) = self.page.take() else { return };
+        let changed = page.files.changed(self).then(|| page.files.page().to_owned());
+        self.page = Some(page);
+        if let Some(path) = changed
+            && let Some(Some(old)) = self.open(&path)
+            && let Some(page) = &mut self.page
+        {
+            page.doc.keep_state_from(&old.doc);
+            self.page_reloaded();
+        }
+    }
+
     fn change(&mut self, id: &str, change: impl FnOnce(&mut Document, NodeId)) -> bool {
         let Some(page) = &mut self.page else { return false };
         let Some(node) = page.doc.element_by_id(id) else {
@@ -615,22 +646,6 @@ fn fill(doc: &mut Document, node: NodeId, text: &str) {
 }
 
 impl Page {
-    /// Loads the images that values and changes from the game have named since the page opened, each once.
-    fn load_images(&mut self) {
-        for src in self.doc.wanted_images() {
-            if self.missing.contains(&src) {
-                continue;
-            }
-            let loaded = std::fs::read(self.dir.join(&src))
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| self.doc.load_image(&src, &bytes).map_err(|e| e.to_string()));
-            if let Err(why) = loaded {
-                ferreal::warn!("Ruin: can't load the image {src}: {why}");
-                self.missing.insert(src);
-            }
-        }
-    }
-
     /// None means the inspector consumed the event; it never exposes overlay nodes as page outcomes.
     fn input(&mut self, _base: &impl ViewBase, input: Input<'_>) -> Option<Response> {
         #[cfg(feature = "inspector")]

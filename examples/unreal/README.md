@@ -36,6 +36,7 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - `src/frame.rs` keeps a `RenderCore` up to date with `Damage`: it patches, splices or rebuilds as needed. It
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
+    - `src/files.rs` reads a page and what it links to through Unreal's file system, and says when one changed.
     - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
     - `src/controls.rs` has the elements the game draws itself, and `src/textures.rs` the game's textures.
     - `src/keys.rs` maps `FKey` names to UI Events names.
@@ -79,6 +80,13 @@ While the view has the keyboard's focus, a gamepad moves the page's focus, activ
 `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its
 key for the keyboard and mouse. A panel in the world shows them too. When your game keeps some buttons for itself, the shoulder
 buttons say, the page isn't sent those: call the view's `UseGamepad()` when the player takes up the gamepad.
+
+While you make the game, a page opens again when you save one of its files, with what the player did on it and the values
+from `SetData`, `SetNumber` and the like. Set its elements' texts and classes again when the view's `OnReloaded` is
+broadcast. A shipping build never looks.
+
+Pages are read through Unreal's file system, so they can be in a packaged game's `.pak`: add their folder to "Additional
+Non-Asset Directories to Package" in the project's packaging settings.
 
 ## Pages in the world
 

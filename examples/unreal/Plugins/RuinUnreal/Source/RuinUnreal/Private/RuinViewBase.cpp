@@ -7,8 +7,10 @@
 #include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/InputSettings.h"
 #include "GenerateMips.h"
+#include "HAL/FileManager.h"
 #include "JsonObjectConverter.h"
 #include "MaterialValueType.h"
+#include "Misc/FileHelper.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderingThread.h"
@@ -394,6 +396,18 @@ void URuinViewBase::HandlerCalled(const FString& Name, const FString& Args)
 	Called.Emplace(Name, Args);
 }
 
+TArray<uint8> URuinViewBase::ReadFile(const FString& Path)
+{
+	TArray<uint8> Bytes;
+	FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent);
+	return Bytes;
+}
+
+uint64 URuinViewBase::FileTime(const FString& Path)
+{
+	return (uint64)FMath::Max<int64>(IFileManager::Get().GetTimeStamp(*Path).GetTicks(), 0);
+}
+
 bool URuinViewBase::GetElementRect(const FString& Id, FBox2D& OutRect)
 {
 	const TArray<float> Rect = DrawnRect(Id);
@@ -465,6 +479,11 @@ bool URuinViewBase::SetHandler(const FString& Name, FRuinHandler Handler)
 
 void URuinViewBase::RunHandlers()
 {
+	if (bReloaded)
+	{
+		bReloaded = false;
+		OnReloaded.Broadcast();
+	}
 	// A handler can do what calls more.
 	TArray<TPair<FString, FString>> Now = MoveTemp(Called);
 	for (const TPair<FString, FString>& Call : Now)

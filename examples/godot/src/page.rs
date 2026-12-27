@@ -2,13 +2,14 @@
 //! [`Gpu`]) or by Ruin's CPU renderer into an [`ImageTexture`].
 
 use godot::classes::image::Format;
-use godot::classes::{FileAccess, Image, ImageTexture, ProjectSettings, Texture2D};
+use godot::classes::{Image, ImageTexture, ProjectSettings, Texture2D};
 use godot::prelude::*;
 use ruin::document::SceneEvent;
 use ruin::render::WorldView;
 use ruin::view3d::scene::SceneNode;
-use ruin::{Damage, Document, EventCursor, EventKind, NodeId, ScreenDensity, Viewport};
+use ruin::{Damage, Document, EventCursor, EventKind, NodeId, PageFiles, ScreenDensity, Viewport};
 
+use crate::files::{self, Watched};
 use crate::gpu::Gpu;
 use crate::gpu::world::Scene;
 use crate::input::GodotClipboard;
@@ -59,6 +60,8 @@ pub enum Happened {
 
 pub struct Page {
     pub doc: Document,
+    /// Its files, while they're watched.
+    pub files: Option<Watched>,
     /// Where [`Page::happened`] got to in the document's event log.
     seen: EventCursor,
     #[cfg(feature = "inspector")]
@@ -83,8 +86,8 @@ impl Page {
     /// Opens the HTML file at `path` (`res://` or a file path) with its style sheets, images and animations,
     /// to draw on the GPU when `gpu` is on and the device has a RenderingDevice, else on the CPU.
     pub fn open(path: &str, gpu: bool) -> Result<Page, String> {
-        let doc = open_document(path)?;
-        Ok(Self::from_document(doc, gpu))
+        let html = String::from_utf8(files::read(path)?).map_err(|_| format!("{path} isn't UTF-8"))?;
+        Ok(Self::with_files(path, path, &html, gpu))
     }
 
     /// Opens `html` as [`Page::open`] does a file's, with what it links to read from folder `base`.
@@ -94,8 +97,27 @@ impl Page {
         } else {
             "/"
         };
-        let doc = open_markup("markup", html, &format!("{base}{slash}"));
-        Self::from_document(doc, gpu)
+        Self::with_files("markup", &format!("{base}{slash}"), html, gpu)
+    }
+
+    /// The page of `html`, which diagnostics call `name`, with what it links to read from beside `path`.
+    fn with_files(name: &str, path: &str, html: &str, gpu: bool) -> Page {
+        let mut doc = Document::from_html(name, html);
+        #[cfg(feature = "emoji")]
+        ruin_emoji::add_to(&mut doc);
+        let mut files = PageFiles::new(path, &doc);
+        files.load(&mut doc, files::read);
+        doc.set_clipboard(Some(Box::new(GodotClipboard)));
+        doc.set_event_log(true);
+        // Godot's DPI is the system's guess, as Ruin's density API calls it.
+        let dpi = godot::classes::DisplayServer::singleton().screen_get_dpi();
+        if dpi > 0 {
+            doc.set_screen_density(ScreenDensity::guessed(dpi as f32));
+        }
+        Page {
+            files: Watched::new(files),
+            ..Self::from_document(doc, gpu)
+        }
     }
 
     pub fn from_document(mut doc: Document, gpu: bool) -> Page {
@@ -117,6 +139,7 @@ impl Page {
             #[cfg(feature = "inspector")]
             inspector: Default::default(),
             doc,
+            files: None,
             seen: EventCursor::default(),
             renderer,
             size: (0, 0),
@@ -385,51 +408,4 @@ fn draw_image(texture: &mut Option<Gd<ImageTexture>>, mut image: ruin::Image) {
         Some(t) if t.get_width() == w && t.get_height() == h => t.update(&img),
         _ => *texture = ImageTexture::create_from_image(&img),
     }
-}
-
-/// The document of the HTML file at `path`, with what it links to read from beside it.
-pub fn open_document(path: &str) -> Result<Document, String> {
-    let html = read_text(path)?;
-    Ok(open_markup(path, &html, path.rfind('/').map_or("", |i| &path[..=i])))
-}
-
-/// The document of `html`, which diagnostics call `name`, with what it links to read from folder `dir` (with its
-/// slash).
-fn open_markup(name: &str, html: &str, dir: &str) -> Document {
-    let mut doc = Document::from_html(name, html);
-    #[cfg(feature = "emoji")]
-    ruin_emoji::add_to(&mut doc);
-    let near = |href: &str| {
-        if href.contains("://") || href.starts_with('/') {
-            href.to_owned()
-        } else {
-            format!("{dir}{href}")
-        }
-    };
-    doc.load_links_with(|href| {
-        let at = near(href);
-        read_text(&at).map(|css| (at, css))
-    });
-    doc.load_images_with(|src| read_bytes(&near(src)));
-    doc.load_fonts_with(|src| read_bytes(&near(src)));
-    doc.load_animations_with(|src| read_text(&near(src)));
-    doc.set_clipboard(Some(Box::new(GodotClipboard)));
-    doc.set_event_log(true);
-    // Godot's DPI is the system's guess, as Ruin's density API calls it.
-    let dpi = godot::classes::DisplayServer::singleton().screen_get_dpi();
-    if dpi > 0 {
-        doc.set_screen_density(ScreenDensity::guessed(dpi as f32));
-    }
-    doc
-}
-
-fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
-    if !FileAccess::file_exists(path) {
-        return Err(format!("no file at {path}"));
-    }
-    Ok(FileAccess::get_file_as_bytes(path).to_vec())
-}
-
-fn read_text(path: &str) -> Result<String, String> {
-    String::from_utf8(read_bytes(path)?).map_err(|_| format!("{path} isn't UTF-8"))
 }

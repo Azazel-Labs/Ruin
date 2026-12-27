@@ -2480,6 +2480,11 @@ Register effects on the new document before transferring their inputs. Arbitrary
 widget contexts and animation clocks are not preserved by this operation. Hosts using the C API can invoke
 `ruin_document_keep_state_from`; they own file watching and application-state restoration.
 
+[`PageFiles`](../crates/ruin/src/document/page_files.rs) is what the engine integrations and the playground load pages
+with. It resolves each file a page names to a path beside the page, asks for it once, takes the files in any order, and
+links the style sheets when all that are wanted are there, so no frame shows half of them. It keeps a hash of each
+file, not its bytes, to say whether one changed.
+
 ## Scripting
 
 `<script type="...">` blocks run in whatever language the host registers a runtime for (`ruin::script`, feature

@@ -78,6 +78,7 @@ pub use input::{
     TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
 };
 pub use pads::{PadKind, PlayingWith};
+pub use page_files::PageFiles;
 pub use players::PlayerInput;
 pub use property::PropertyError;
 pub use scaled::{ListChange, ScaledList};
@@ -155,6 +156,7 @@ pub use native::{NATIVE_STYLE, Platform};
 mod navigation;
 mod open;
 mod pads;
+mod page_files;
 mod playback;
 mod players;
 mod preferences;

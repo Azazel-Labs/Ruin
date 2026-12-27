@@ -92,7 +92,7 @@ impl Page {
             hosted: ruin::Image::default(),
             sent_diagnostics: None,
             templates: Vec::new(),
-            files: files::PageFiles::default(),
+            files: files::PageFiles::new(&doc),
             doc,
             cpu: on_white(),
             cpu_list: ScaledList::new(),

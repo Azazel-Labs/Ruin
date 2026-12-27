@@ -176,6 +176,11 @@ public:
 	void ReleaseSlot(int32 Slot);
 	void SetCursor(int32 Shape);
 	void HandlerCalled(const FString& Name, const FString& Args);
+	/** Through Unreal's file system, which has the game's packed files too. */
+	TArray<uint8> ReadFile(const FString& Path);
+	uint64 FileTime(const FString& Path);
+	bool WatchesFiles() const { return !UE_BUILD_SHIPPING; }
+	void PageReloaded() { bReloaded = true; }
 
 	// For the game.
 
@@ -208,6 +213,9 @@ public:
 	/** Runs Handler when an element calls it: `data-on-activated="buy(item.id)"`. It can change anything, the page too.
 	 * False for a name markup can't call. */
 	bool SetHandler(const FString& Name, FRuinHandler Handler);
+	/** While you make the game, a page opens again when you save one of its files, with what the player did on it and the
+	 * values from SetData and its kin. Set its elements' texts, classes and the like again here. */
+	FSimpleMulticastDelegate OnReloaded;
 	/** Runs the handlers called since the last time. What ticks the view does this, after each tick. */
 	void RunHandlers();
 
@@ -296,6 +304,7 @@ private:
 
 	TMap<FString, FRuinHandler> Handlers;
 	TArray<TPair<FString, FString>> Called;
+	bool bReloaded = false;
 
 	/** The frame being filled, between BeginFrame and SubmitFrame, and its slot. */
 	TSharedPtr<FRuinFrame> Pending;

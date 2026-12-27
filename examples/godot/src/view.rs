@@ -16,6 +16,7 @@ use ruin::{Input, KeyboardMode, Pointer, User};
 
 use crate::data::PageData;
 use crate::elements;
+use crate::files::Watched;
 use crate::input;
 use crate::keyboard::Keyboard;
 use crate::page::{Happened, Page};
@@ -74,6 +75,8 @@ pub struct RuinView {
     pub(crate) shapes: Vec<ruin::shapes::Shape>,
     /// `page` or `markup` is to be opened before the page is next used.
     unopened: bool,
+    /// It's to be opened because its files changed, and keeps what the player did on it.
+    edited: bool,
     /// A page opened since the last frame: that frame says so.
     announce: bool,
     /// The control the page is on, when it isn't this one.
@@ -109,6 +112,7 @@ impl IControl for RuinView {
             open: None,
             shapes: Vec::new(),
             unopened: false,
+            edited: false,
             announce: false,
             host: None,
             panel: None,
@@ -280,7 +284,18 @@ impl RuinView {
     #[func(rename = _frame)]
     fn frame(&mut self) {
         let host = self.host();
-        if !host.is_inside_tree() || self.page_mut().is_none() {
+        if !host.is_inside_tree() {
+            return;
+        }
+        if !self.unopened
+            && self
+                .open
+                .as_mut()
+                .is_some_and(|p| p.files.as_mut().is_some_and(Watched::changed))
+        {
+            (self.unopened, self.edited) = (true, true);
+        }
+        if self.page_mut().is_none() {
             return;
         }
         // On a panel it's the panel's size, with as many pixels as it asks for.
@@ -512,8 +527,9 @@ impl RuinView {
     /// The page, opened now if it's due.
     pub(crate) fn page_mut(&mut self) -> Option<&mut Page> {
         if std::mem::take(&mut self.unopened) {
-            // The old page's texture goes with it.
-            self.open = None;
+            // The old page's texture goes with it, but for one that its files bring back.
+            let edited = std::mem::take(&mut self.edited);
+            let old = self.open.take().filter(|_| edited);
             self.data.close();
             self.textures.close();
             self.surface.draw(&[], Vector2::ZERO, Color::WHITE, true);
@@ -526,10 +542,16 @@ impl RuinView {
                 Ok(mut page) => {
                     input::find_pad(&mut page);
                     page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
+                    if let Some(old) = &old {
+                        page.doc.keep_state_from(&old.doc);
+                    }
                     self.open = Some(page);
                     self.announce = true;
                 }
-                Err(e) => godot_error!("Ruin couldn't open {}: {e}", self.page),
+                Err(e) => {
+                    godot_error!("Ruin couldn't open {}: {e}", self.page);
+                    self.open = old;
+                }
             }
         }
         self.open.as_mut()

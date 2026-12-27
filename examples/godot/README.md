@@ -71,6 +71,10 @@ Without that, Godot up to 4.8 does the import and then crashes as it quits, with
 ([godotengine/godot#111048](https://github.com/godotengine/godot/issues/111048)). The setup does it for you on
 your own computer.
 
+While you make the game, a page opens again when you save it, its style sheet or a picture of it, with what the player
+typed and scrolled and the values from `set_data`. `page_loaded` comes again then, so set your texts and classes there. A
+release export never looks.
+
 ## Exporting your game
 
 Export as you do any Godot game. Two things to know:
@@ -442,7 +446,8 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [scenes.rs](src/scenes.rs) | Its methods on the 3D scenes in them |
 | [surface.rs](src/surface.rs) | The canvas item the page is drawn in, under the control's own drawing |
 | [jobs.rs](src/jobs.rs) | The threads big batches of work are split across, which end before Godot unloads the library |
-| [page.rs](src/page.rs) | Opens a document from Godot's file system, runs a frame, the CPU's drawing: the fallback, and while the shaders compile |
+| [files.rs](src/files.rs) | Reads a page's files from Godot's file system, and says when one changed |
+| [page.rs](src/page.rs) | Opens a document, runs a frame, the CPU's drawing: the fallback, and while the shaders compile |
 | [sync.rs](src/sync.rs) | Keeps a `RenderCore` in step with the document through `ruin::ScaledList`: a time step, a patch, a splice or a full build |
 | [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets and passes |
 | [gpu/programs.rs](src/gpu/programs.rs) | The shaders and their pipelines, made once for every page, in the background |

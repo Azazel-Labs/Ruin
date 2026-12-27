@@ -969,6 +969,26 @@ let image = doc.render(&frame, 2.0); // RGBA8, 2 device pixels per CSS pixel
 doc.set_stylesheet("theme.css", "body { background: #fff }");
 ```
 
+A game that keeps its files in an archive, or reads them through its engine, opens a page with `PageFiles` instead: it
+asks for each file the page links to by its path, beside the page. While you make the game, it says when one of them
+changed, and `keep_state_from` carries what the player did to the page made again:
+
+```rust
+use ruin::PageFiles;
+
+let read = |path: &str| my_archive.read(path).map_err(|e| e.to_string()); // the file's bytes, or why there are none
+let (mut doc, mut files) = PageFiles::open("ui/hud.html", read)?;
+if files.changed(read) { // now and then, in a debug build
+    let (mut again, its_files) = PageFiles::open("ui/hud.html", read)?;
+    again.keep_state_from(&doc);
+    (doc, files) = (again, its_files);
+}
+```
+
+A host that reads files in its own time asks `files.wanted(&mut doc)` which the page waits for, and gives each with
+`files.give(&mut doc, path, bytes)`, in any order; the page shows meanwhile. The Bevy, macroquad, Godot and Unreal
+integrations and the playground all load pages this way. C has [the same in functions](#embedding-from-c).
+
 A live document keeps its frame and updates it in place. Change it (`set_class`, `set_style`, `set_attr`,
 `set_text`, `set_hovered`, `set_state`), then call `update`, which redoes only what the changes reach and says what changed
 in the display list:

@@ -274,6 +274,23 @@ func play() -> void:
 	view.page = PAGE
 	check("the file again", view.has_element("go"), true)
 
+	# While the game is made, a page opens again when its style sheet is saved, with what the player typed.
+	var saved := func(file: String, text: String) -> void: FileAccess.open(file, FileAccess.WRITE).store_string(text)
+	saved.call("user://live.css", "#box { height: 10px }")
+	saved.call("user://live.html", "<link rel=stylesheet href=live.css><div id=box></div><input id=typed>")
+	view.page = "user://live.html"
+	view.set_element_value("typed", "Ada")
+	await frames()
+	check("a page of the player's folder", view.get_element_rect("box").size.y, 10.0)
+	heard.clear()
+	saved.call("user://live.css", "#box { height: 30px }")
+	await get_tree().create_timer(1.2).timeout
+	check("its style sheet saved", [view.get_element_rect("box").size.y, view.get_element_value("typed"), heard],
+		[30.0, "Ada", [["page_loaded"]]])
+	view.page = PAGE
+	await frames()
+	heard.clear()
+
 	# A console's keyboard, on the page under the field: a click on a key types, and the field keeps the focus.
 	view.on_screen_keyboard = true
 	await frames()

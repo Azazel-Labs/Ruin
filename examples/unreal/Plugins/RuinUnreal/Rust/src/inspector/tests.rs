@@ -1,56 +1,18 @@
 use super::*;
 use crate::Page;
+use crate::files::Files;
+use crate::host::Host;
 use ruin::{KeyEvent, Modifiers, User};
-use std::cell::RefCell;
-
-#[derive(Default)]
-struct Host {
-    slots: RefCell<Vec<i32>>,
-}
-impl ViewBase for Host {
-    fn begin_frame(&self, slot: i32, _: i32, _: i32, _: &[u32], _: i32, _: i32, _: i32, _: &[u32]) {
-        let mut slots = self.slots.borrow_mut();
-        if !slots.contains(&slot) {
-            slots.push(slot);
-        }
-    }
-    fn write_buffer(&self, _: i32, _: u32, _: &[u8]) {}
-    fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
-    fn write_picture(&self, _: u32, _: i32, _: i32, _: i32, _: u64, _: &[u8]) {}
-    fn drop_pictures(&self, _: &[u32]) {}
-    fn in_world(&self) -> bool {
-        false
-    }
-    fn reads_blocks(&self) -> bool {
-        false
-    }
-    fn image_textures(&self, _: bool) -> String {
-        String::new()
-    }
-    fn test_texture(&self, _: &str, _: i32, _: i32, _: i32, _: &[u8]) {}
-    fn set_passes(&self, _: &[u32]) {}
-    fn submit_frame(&self) {}
-    fn read_pixels(&self, _: i32) -> Vec<u8> {
-        Vec::new()
-    }
-    fn check_surface(&self, _: i32) -> bool {
-        true
-    }
-    fn release_slot(&self, slot: i32) {
-        self.slots.borrow_mut().retain(|v| *v != slot);
-    }
-    fn set_cursor(&self, _: i32) {}
-    fn handler_called(&self, _: &str, _: &str) {}
-}
 
 #[test]
 fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
     let base = Host::default();
     base.slots.borrow_mut().push(crate::SHOWN);
+    base.write("test.html", "<body><input id='field' value='seed'></body>");
+    let (doc, files) = Files::open(&base, "test.html", |_| {}).unwrap();
     let mut page = Page {
-        doc: Document::from_html("test", "<body><input id='field' value='seed'></body>"),
-        dir: Default::default(),
-        missing: Default::default(),
+        doc,
+        files,
         changed: false,
         surface: Surface::new(),
         inspector: Inspector::default(),

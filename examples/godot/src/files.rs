@@ -1,0 +1,57 @@
+//! A page's files, read from Godot's file system, and looked at again while the game is made.
+
+use std::time::{Duration, Instant};
+
+use godot::classes::{FileAccess, Os};
+use godot::obj::Singleton;
+use ruin::PageFiles;
+
+/// The time between two looks at a page's files.
+const LOOK_EVERY: Duration = Duration::from_millis(500);
+
+/// The files of a page on screen, to open it again when one changes.
+pub struct Watched {
+    files: PageFiles,
+    /// When each was last changed, in Godot's seconds: 0 for one that isn't there.
+    times: Vec<u64>,
+    next: Instant,
+}
+
+impl Watched {
+    /// `files`, to be watched in a debug build, which the editor runs a game in: a game that players have never looks.
+    pub fn new(files: PageFiles) -> Option<Watched> {
+        Os::singleton().is_debug_build().then(|| Watched {
+            times: files.paths().map(modified).collect(),
+            files,
+            next: Instant::now() + LOOK_EVERY,
+        })
+    }
+
+    /// Whether one of them changed since the page read it. It looks twice a second.
+    pub fn changed(&mut self) -> bool {
+        let now = Instant::now();
+        if now < self.next {
+            return false;
+        }
+        self.next = now + LOOK_EVERY;
+        // By what's in it for a small one: Godot's times are whole seconds, and one can be saved twice in one.
+        let text = |path| read(path).is_ok_and(|bytes| self.files.differs(path, &bytes));
+        let newer = |(path, was): (&str, &u64)| ![0, *was].contains(&modified(path));
+        self.files.texts().any(text) || self.files.paths().zip(&self.times).skip(1).any(newer)
+    }
+}
+
+/// What's in the file at `path`: `res://`, `user://` or the system's.
+pub fn read(path: &str) -> Result<Vec<u8>, String> {
+    if !FileAccess::file_exists(path) {
+        return Err(format!("no file at {path}"));
+    }
+    Ok(FileAccess::get_file_as_bytes(path).to_vec())
+}
+
+fn modified(path: &str) -> u64 {
+    match FileAccess::file_exists(path) {
+        true => FileAccess::get_modified_time(path),
+        false => 0,
+    }
+}

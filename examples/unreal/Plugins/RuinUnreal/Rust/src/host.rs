@@ -1,0 +1,70 @@
+//! Unreal's part in the tests that run without it: files, and slots to draw in.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+
+use crate::ViewBase;
+
+#[derive(Default)]
+pub struct Host {
+    /// The slots something was drawn in and that weren't let go of.
+    pub slots: RefCell<Vec<i32>>,
+    /// What's in each file, and when it was last changed.
+    files: RefCell<HashMap<String, (Vec<u8>, u64)>>,
+    clock: Cell<u64>,
+}
+
+impl Host {
+    /// Writes a file, later than those before it.
+    pub fn write(&self, path: &str, text: &str) {
+        self.clock.set(self.clock.get() + 1);
+        let file = (text.as_bytes().to_vec(), self.clock.get());
+        self.files.borrow_mut().insert(path.to_owned(), file);
+    }
+}
+
+impl ViewBase for Host {
+    fn begin_frame(&self, slot: i32, _: i32, _: i32, _: &[u32], _: i32, _: i32, _: i32, _: &[u32]) {
+        let mut slots = self.slots.borrow_mut();
+        if !slots.contains(&slot) {
+            slots.push(slot);
+        }
+    }
+    fn write_buffer(&self, _: i32, _: u32, _: &[u8]) {}
+    fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
+    fn write_picture(&self, _: u32, _: i32, _: i32, _: i32, _: u64, _: &[u8]) {}
+    fn drop_pictures(&self, _: &[u32]) {}
+    fn in_world(&self) -> bool {
+        false
+    }
+    fn reads_blocks(&self) -> bool {
+        false
+    }
+    fn image_textures(&self, _: bool) -> String {
+        String::new()
+    }
+    fn test_texture(&self, _: &str, _: i32, _: i32, _: i32, _: &[u8]) {}
+    fn set_passes(&self, _: &[u32]) {}
+    fn submit_frame(&self) {}
+    fn read_pixels(&self, _: i32) -> Vec<u8> {
+        Vec::new()
+    }
+    fn check_surface(&self, _: i32) -> bool {
+        true
+    }
+    fn release_slot(&self, slot: i32) {
+        self.slots.borrow_mut().retain(|v| *v != slot);
+    }
+    fn set_cursor(&self, _: i32) {}
+    fn handler_called(&self, _: &str, _: &str) {}
+    fn read_file(&self, path: &str) -> Vec<u8> {
+        self.files.borrow().get(path).map(|f| f.0.clone()).unwrap_or_default()
+    }
+    fn file_time(&self, path: &str) -> u64 {
+        self.files.borrow().get(path).map_or(0, |f| f.1)
+    }
+    fn watches_files(&self) -> bool {
+        true
+    }
+    fn page_reloaded(&self) {}
+}
