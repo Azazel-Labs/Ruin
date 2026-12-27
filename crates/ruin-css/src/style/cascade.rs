@@ -58,6 +58,7 @@ pub struct RuleIndex {
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
+    by_attr: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
     /// The rules in `@starting-style`, which an element that starts being rendered matches too, for what it was
     /// before.
@@ -117,6 +118,7 @@ impl Default for RuleIndex {
             by_id: FastMap::default(),
             by_class: FastMap::default(),
             by_tag: FastMap::default(),
+            by_attr: FastMap::default(),
             universal: Vec::new(),
             starting: Vec::new(),
             selection: Vec::new(),
@@ -314,6 +316,7 @@ impl RuleIndex {
                                 SubjectKey::Id(id) => index.by_id.entry(id).or_default().push(e),
                                 SubjectKey::Class(c) => index.by_class.entry(c).or_default().push(e),
                                 SubjectKey::Tag(t) => index.by_tag.entry(t).or_default().push(e),
+                                SubjectKey::Attr(a) => index.by_attr.entry(a).or_default().push(e),
                             }
                         }
                     }

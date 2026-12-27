@@ -105,7 +105,17 @@ fn indexed_keys_cover_every_possible_match_without_indexing_negation() {
     let mut keys = Vec::new();
     assert!(s[0].subject().candidate_keys(&mut keys));
     assert_eq!(keys.len(), 3);
-    for src in [":not(.a)", ":is(.a, *)", ":where(.a, :not(.b))"] {
+    keys.clear();
+    let s = selectors("[lang|='ja' i]:is(.a, .b)", &mut atoms);
+    assert!(s[0].subject().candidate_keys(&mut keys));
+    assert_eq!(keys, [SubjectKey::Attr(atoms.get("lang").unwrap())]);
+    for src in [
+        ":not(.a)",
+        ":is(.a, *)",
+        ":where(.a, :not(.b))",
+        ":not([lang])",
+        ":is([lang], :hover)",
+    ] {
         keys.clear();
         assert!(
             !selectors(src, &mut atoms)[0].subject().candidate_keys(&mut keys),

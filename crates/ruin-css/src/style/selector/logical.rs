@@ -19,6 +19,8 @@ pub(crate) enum SubjectKey {
     Id(Atom),
     Class(Atom),
     Tag(Atom),
+    /// An attribute it has, whatever its value.
+    Attr(Atom),
 }
 
 impl Logical {
@@ -44,7 +46,8 @@ impl Compound {
             .id
             .map(SubjectKey::Id)
             .or_else(|| self.classes.first().copied().map(SubjectKey::Class))
-            .or_else(|| self.tag.map(SubjectKey::Tag));
+            .or_else(|| self.tag.map(SubjectKey::Tag))
+            .or_else(|| self.attrs.first().map(|a| SubjectKey::Attr(a.name)));
         if let Some(key) = key {
             if !out.contains(&key) {
                 out.push(key);
