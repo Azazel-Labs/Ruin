@@ -57,6 +57,7 @@ impl<M: Measure> View<'_, M> {
         bands: &mut Vec<crate::text::Band>,
         ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
+        let before = self.boxes.laid_out;
         let kind = self.boxes.nodes[index(n)].kind;
         // A text leaf's style is the default (see `sizing::measure_box`), which costs less than a copy of its own.
         let plain = matches!(kind, Kind::Text(_));
@@ -125,8 +126,19 @@ impl<M: Measure> View<'_, M> {
         if count > 0 && inputs.known_dimensions.width.is_none() {
             output.size.width = self.width_with_floats(n, count, &inputs, output.size.width);
         }
-        if sized && inputs.run_mode == RunMode::ComputeSize {
-            self.forget_unlike(n, &objects.laid);
+        if inputs.run_mode == RunMode::ComputeSize {
+            if sized {
+                self.forget_unlike(n, &objects.laid);
+            }
+            let unlike =
+                |(k, l, _): &(NodeId, Layout, _)| l.size != self.boxes.layout(*k).size || self.boxes.shares_height(*k);
+            if floated.iter().any(unlike) {
+                self.boxes.forget_layouts(n);
+            }
+            // That's all there is to forget for what was laid out here.
+            self.boxes.laid_out = before;
+        } else {
+            self.boxes.laid_out = before.wrapping_add(1);
         }
         if inputs.run_mode == RunMode::PerformLayout {
             // In a cell, its table moves them after.
@@ -147,8 +159,10 @@ impl<M: Measure> View<'_, M> {
             self.forget_unlike(n, &objects.laid);
             // Its boxes stay as they are at other widths while they and its text still fit, if nothing about them
             // is a share of its width (see `Boxes::stretches_from`).
-            let holds = count == 0 && objects.positioned.is_empty() && self.boxes.boxes_hold(n);
             let widest = objects.boxes.iter().fold(0.0f32, |w, b| w.max(b.width));
+            // One as wide as the room there is may have been held to it, and widen with it.
+            let held = widest + SAME >= width;
+            let holds = count == 0 && !held && objects.positioned.is_empty() && self.boxes.boxes_hold(n);
             let Objects {
                 boxes,
                 laid,
@@ -669,7 +683,7 @@ impl<M: Measure> View<'_, M> {
         let ks = self.boxes.style_at(k);
         let last = ks.display == crate::flow::Display::FlowRoot;
         let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
-        let leaf = self.node(k).len == 0 && matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
+        let own_lines = matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
         let size = out.size;
         let line = ks.line_baseline;
         if line == LineBaseline::BorderBottom {
@@ -684,7 +698,7 @@ impl<M: Measure> View<'_, M> {
             // A ruby sits on its bases' baseline, a table on its first row's and a formula on its own, which their
             // layouts give.
             out.baselines.first
-        } else if leaf {
+        } else if own_lines {
             // Text in the box: its lines' baselines, past the box's padding and border.
             let (padding, border) = self.edges(k, parent_size);
             let inner = size.width - padding.left - padding.right - border.left - border.right;

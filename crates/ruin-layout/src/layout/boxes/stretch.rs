@@ -237,6 +237,8 @@ impl Boxes {
             let (p, b) = (&ks.padding, &ks.border);
             let edges = [p.left, p.right, p.top, p.bottom, b.left, b.right, b.top, b.bottom];
             !ks.position.is_out_of_flow()
+                && unlimited(ks.inset.left.into_raw())
+                && unlimited(ks.inset.right.into_raw())
                 && edges.iter().all(|e| tag(e.into_raw()) == LENGTH)
                 && unlimited(ks.margin.left.into_raw())
                 && unlimited(ks.margin.right.into_raw())
@@ -257,6 +259,13 @@ impl Boxes {
             s.max_size.height.into_raw(),
         ];
         !raw.iter().all(|&h| matches!(tag(h), LENGTH | AUTO))
+    }
+
+    /// Whether box `n` measures by the height of the box it's in: it takes a share of it, or it's a text whose inline
+    /// boxes do, which are shares of the same box.
+    pub(crate) fn by_parents_height(&self, n: NodeId) -> bool {
+        self.shares_height(n)
+            || matches!(self.kind(n), Kind::Text(_)) && self.kids_of(n).iter().any(|&k| self.shares_height(k))
     }
 
     /// Lets go of leaf node `i`'s records.
