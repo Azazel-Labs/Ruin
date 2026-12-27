@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: a grid</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 26 seconds. A grid: columns of a set size and shares, one that spans, and named areas that a container query draws
+     anew. The grids are laid out live, at the width they have at each moment. */
+  body { background: #ffd3c4; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .2s linear var(--in) both, gone .2s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .gr { position: relative; display: grid; box-sizing: border-box; margin: 160px auto 0; gap: 14px; }
+  .c { position: relative; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; padding: 0 16px 8px; display: flex; align-items: flex-end; justify-content: flex-end; font-size: 40px; line-height: 1; font-weight: 900; }
+  .g1 .c { animation: pop-in .4s var(--boing) var(--at) both; }
+  .g1 { grid-template: 52px 140px 140px / 170px 1fr 2fr; width: 760px; animation: wide 9s linear both; }
+  @keyframes wide { 0%, 68.89% { width: 760px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.22%, 83.33% { width: 1060px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 96.67%, 100% { width: 640px } }
+
+  .h { position: relative; border: 5px solid var(--ink); border-bottom: 0; height: 14px; margin-top: 38px; animation: fade-in .2s linear var(--at) both; }
+  .h b { position: absolute; left: 0; right: 0; top: -44px; text-align: center; font-size: 28px; letter-spacing: -.02em; white-space: nowrap; }
+  .hl, .hr { position: absolute; top: 175px; width: 62px; height: 62px; animation: fade-in .2s linear 5.9s both, gone .2s linear 7.5s forwards; } .hl { left: -82px; } .hr { right: -82px; }
+  .hl path, .hr path { fill: var(--mustard); stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+  .g2 { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 122px; width: 820px; margin-top: 150px; }
+  .span { grid-column: span 2; grid-row: span 2; font-size: 96px; }
+  .settle .c { animation: settle .55s linear 11.2s both; } .settle .span { animation: swell .55s linear 11.2s both; transform-origin: 0 0; }
+  @keyframes settle { 0% { transform: scale(.7, 1.2); } 45% { transform: scale(1.08, .92); } 75% { transform: scale(.98, 1.02); } 100% { transform: scale(1, 1); } }
+  @keyframes swell { 0% { transform: scale(.48, .47); } 45% { transform: scale(1.06, 1.06); } 75% { transform: scale(.98, .98); } 100% { transform: scale(1, 1); } }
+  /* The game's menu asks how wide its box is, and picks a map of itself. */
+  .box { position: absolute; left: 440px; top: 96px; width: 780px; height: 500px; box-sizing: border-box; padding: 16px; container-type: inline-size; border: 6px solid var(--ink); border-radius: 30px; background: #171a2e; animation: narrow 1.4s cubic-bezier(.4, 0, .2, 1) 19.2s both; }
+  @keyframes narrow { from { left: 440px; width: 780px; } to { left: 500px; width: 330px; } }
+  .ui { display: grid; height: 456px; gap: 12px; grid-template: "map map bag" 1fr "map map bag" 1fr "bar bar bar" 82px / 1fr 1fr 1fr; }
+  @container (width < 440px) { .ui { grid-template: "map" 1.3fr "bar" 62px "bag" 1fr / 1fr; } .bag { grid-template-columns: repeat(4, 1fr); } .bar b { font-size: 17px; } }
+  .p { position: relative; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 16px; overflow: hidden; }
+  .map { grid-area: map; background: #9fd8ff; } .bag { grid-area: bag; background: #f3ede2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px; align-content: start; } .bar { grid-area: bar; background: #2a2f4d; display: flex; align-items: center; justify-content: space-evenly; gap: 6px; padding: 0 10px; }
+  .bag i { aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 10px; }
+  .bar b { flex: 1; height: 44px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 12px; text-align: center; font-size: 20px; line-height: 36px; font-weight: 900; letter-spacing: -.03em; }
+  .map svg { position: absolute; left: 50%; top: 50%; width: 520px; height: 340px; margin: -170px 0 0 -260px; }
+  .plan { position: absolute; left: 60px; top: 200px; width: 310px; box-sizing: border-box; padding: 18px 22px 20px; border: 4px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); }
+  .plan div { display: flex; gap: 8px; margin-top: 8px; } .plan div:first-child { margin-top: 0; }
+  .plan b { flex: 1; padding: 11px 0 13px; border-radius: 9px; text-align: center; font-size: 27px; line-height: 1; font-weight: 900; }
+  .m { background: #9fd8ff; } .a { background: #e3d9c6; } .r { background: #2a2f4d; color: #fff; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 9.4s"><div class="gr g1"><svg class="hl" viewBox="0 0 62 62"><path d="M58 20 L32 20 L32 6 L4 31 L32 56 L32 42 L58 42 Z"/></svg><svg class="hr" viewBox="0 0 62 62"><path d="M4 20 L30 20 L30 6 L58 31 L30 56 L30 42 L4 42 Z"/></svg>
+      <div class="h" style="--at: 5.1s"><b>170</b></div><div class="h" style="--at: 6.4s"><b>1 share</b></div><div class="h" style="--at: 6.8s"><b>2 shares</b></div>
+      <div class="c " style="background: #ff4f2b; color: #fffaf2; --at: 0.6s"><i class="e" style="left: 14px; top: 12px; --blink: -0.00s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.00s"></i>1</div><div class="c " style="background: #2348ff; color: #fffaf2; --at: 0.9s"><i class="e" style="left: 14px; top: 12px; --blink: -0.37s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.37s"></i>2</div><div class="c " style="background: #ffc531; color: #141414; --at: 1.2s"><i class="e" style="left: 14px; top: 12px; --blink: -0.74s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.74s"></i>3</div><div class="c " style="background: #1fc58e; color: #141414; --at: 2.5s"><i class="e" style="left: 14px; top: 12px; --blink: -1.11s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.11s"></i>4</div><div class="c " style="background: #b98cff; color: #141414; --at: 2.8s"><i class="e" style="left: 14px; top: 12px; --blink: -1.48s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.48s"></i>5</div><div class="c " style="background: #19b8d8; color: #141414; --at: 3.1s"><i class="e" style="left: 14px; top: 12px; --blink: -1.85s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.85s"></i>6</div></div></div>
+    <div class="act" style="--in: 9.4s; --end: 11.2s"><div class="gr g2"><div class="c " style="background: #ff4f2b; color: #fffaf2"><i class="e" style="left: 14px; top: 12px; --blink: -0.00s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.00s"></i>1</div><div class="c " style="background: #2348ff; color: #fffaf2"><i class="e" style="left: 14px; top: 12px; --blink: -0.37s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.37s"></i>2</div><div class="c " style="background: #ffc531; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -0.74s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.74s"></i>3</div><div class="c " style="background: #1fc58e; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -1.11s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.11s"></i>4</div><div class="c " style="background: #b98cff; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -1.48s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.48s"></i>5</div><div class="c " style="background: #19b8d8; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -1.85s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.85s"></i>6</div><div class="c " style="background: #ff8ac2; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -2.22s"></i><i class="e" style="left: 46px; top: 12px; --blink: -2.22s"></i>7</div><div class="c " style="background: #fffaf2; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -2.59s"></i><i class="e" style="left: 46px; top: 12px; --blink: -2.59s"></i>8</div></div></div>
+    <div class="act" style="--in: 11.2s; --end: 14.6s; animation: fade-in .01s linear 11.2s both, gone .2s linear 14.6s forwards"><div class="gr g2 settle"><div class="c span" style="background: #ff4f2b; color: #fffaf2"><i class="e" style="left: 14px; top: 12px; --blink: -0.00s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.00s"></i>1</div><div class="c " style="background: #2348ff; color: #fffaf2"><i class="e" style="left: 14px; top: 12px; --blink: -0.37s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.37s"></i>2</div><div class="c " style="background: #ffc531; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -0.74s"></i><i class="e" style="left: 46px; top: 12px; --blink: -0.74s"></i>3</div><div class="c " style="background: #1fc58e; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -1.11s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.11s"></i>4</div><div class="c " style="background: #b98cff; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -1.48s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.48s"></i>5</div><div class="c " style="background: #19b8d8; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -1.85s"></i><i class="e" style="left: 46px; top: 12px; --blink: -1.85s"></i>6</div><div class="c " style="background: #ff8ac2; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -2.22s"></i><i class="e" style="left: 46px; top: 12px; --blink: -2.22s"></i>7</div><div class="c " style="background: #fffaf2; color: #141414"><i class="e" style="left: 14px; top: 12px; --blink: -2.59s"></i><i class="e" style="left: 46px; top: 12px; --blink: -2.59s"></i>8</div></div></div>
+    <div class="act" style="--in: 14.6s; --end: 60s">
+      <div class="plan pop" style="--at: 15.2s; animation: pin .5s var(--boing) 15.2s both, gone .2s linear 19.8s forwards"><div><b class="m">map</b><b class="m">map</b><b class="a">bag</b></div><div><b class="m">map</b><b class="m">map</b><b class="a">bag</b></div><div><b class="r">bar</b><b class="r">bar</b><b class="r">bar</b></div></div>
+      <div class="plan pop" style="--at: 19.9s; left: 250px; width: 150px"><div><b class="m">map</b></div><div><b class="r">bar</b></div><div><b class="a">bag</b></div></div>
+      <div class="box"><div class="ui"><div class="p map"><svg viewBox="0 0 520 340"><path d="M60 180 C70 90 170 60 250 74 C340 40 470 90 462 190 C470 270 360 300 280 284 C190 310 60 280 60 180 Z" fill="#1fc58e" stroke="#141414" stroke-width="5"/><path d="M150 230 C200 180 260 230 300 180 C330 146 370 160 392 130" fill="none" stroke="#fffaf2" stroke-width="9" stroke-dasharray="4 18" stroke-linecap="round"/><path d="M380 84 V130 M380 84 L414 97 L380 110 Z" fill="#ff4f2b" stroke="#141414" stroke-width="5" stroke-linejoin="round"/><circle cx="222" cy="140" r="15" fill="#fff" stroke="#141414" stroke-width="4"/><circle cx="254" cy="140" r="15" fill="#fff" stroke="#141414" stroke-width="4"/><circle cx="227" cy="143" r="6" fill="#141414"/><circle cx="259" cy="143" r="6" fill="#141414"/></svg></div><div class="p bag"><i style="background: #ff4f2b"></i><i style="background: #ffc531"></i><i style="background: #1fc58e"></i><i style="background: #b98cff"></i><i style="background: #fffaf2"></i><i style="background: #fffaf2"></i></div><div class="p bar"><b style="background: var(--tomato); color: var(--paper)">Play</b><b style="background: var(--paper)">Settings</b><b style="background: var(--cobalt); color: var(--paper)">Quit</b></div></div></div></div>
+    <div class="note" style="--at: .5s"><b><i>3</i> A grid</b><p>rows and columns at once</p></div>
+    <div class="say" style="--at: .7s; --for: 3.7s"><span>A row goes one way. A grid goes both ways at once.</span></div>
+    <div class="say" style="--at: 4.9s; --for: 4.1s"><span>Some columns have a set size. The rest share what is left.</span></div>
+    <div class="say" style="--at: 9.7s; --for: 4.5s"><span>One thing can take several squares, and the others fill in around it.</span></div>
+    <div class="say" style="--at: 14.9s; --for: 3.6s"><span>Or give each piece a name, and draw a little plan.</span></div>
+    <div class="say" style="--at: 19s; --for: 2.9s"><span>If the box gets narrow, use another plan.</span></div>
+    <div class="say" style="--at: 22.4s; --for: 3s"><span>The same pieces, now arranged for a phone.</span></div>
+    <div class="wipe open" style="background: #ffd3c4"></div>
+    <div class="wipe shut" style="background: #9fd8ff; --at: 25.65s"></div>
+  </div>
+</body>
+</html>

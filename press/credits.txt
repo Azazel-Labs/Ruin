@@ -1,0 +1,22 @@
+Credit is welcome, never required. Ruin's license (MIT-0) asks for nothing.
+If you'd like to mention it, paste whichever of these fits.
+
+Short
+  Made with Ruin
+
+In a credits roll
+  User interface made with Ruin
+  github.com/Azazel-Labs/Ruin
+
+In a list of tools and middleware
+  Ruin by Azazel Labs
+
+On a page of licenses
+  Ruin, copyright 2026 Azazel Labs LLC, used under the MIT-0 license.
+  https://github.com/Azazel-Labs/Ruin
+
+In a README (Markdown)
+  Made with [Ruin](https://github.com/Azazel-Labs/Ruin)
+
+On a web page (HTML)
+  Made with <a href="https://github.com/Azazel-Labs/Ruin">Ruin</a>

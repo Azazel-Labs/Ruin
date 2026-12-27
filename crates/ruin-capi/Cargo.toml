@@ -1,0 +1,62 @@
+[package]
+name = "ruin-capi"
+description = "Ruin's C API: documents, input and the render core behind a C ABI, for engines and apps in any language, drawn with their own GPU code"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+# Built from source into the engine that links it: crates.io has `ruin` for Rust.
+publish = false
+
+[lib]
+# libruin_capi.a or ruin_capi.lib to link statically, a shared library to load, and the crate for Rust tests.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# What a desktop game wants. `--no-default-features` leaves all of it out, for a platform where Ruin may start no threads
+# and ask the system nothing about its screens; name those you keep (`--no-default-features --features threads`).
+default = ["math", "screen", "threads"]
+# MathML, with its font built in (400 KB).
+math = ["ruin/math"]
+# `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.
+screen = ["ruin/screen"]
+# Big batches of work are split across rayon's global pool, as a Rust user of Ruin gets them. Without it, a document works
+# on the thread that updates it, unless it's given the engine's own workers (`ruin_jobs_new`).
+threads = ["ruin/threads"]
+# Google's Noto Color Emoji in every page (5 MB, under the SIL Open Font License: crates/ruin-emoji/OFL.txt). The Unity and
+# Lumina integrations build with it.
+emoji = ["dep:ruin-emoji"]
+# Development-only overlay and Ctrl+Shift+W routing; omit from shipping builds.
+inspector = ["ruin/reflector"]
+# Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
+# in any release; ruin.h declares them when RUIN_FEATURE_BROWSER is defined.
+browser = ["ruin/browser"]
+# Ruin's stages in Tracy, on the engine's timeline (docs/profiling.md). Compiles Tracy's client into the library: an
+# engine with a Tracy client of its own would have two.
+tracy = ["ruin/tracy"]
+# The same for an engine on another device than Tracy's viewer: it listens on the network, not on its machine alone.
+tracy-lan = ["ruin/tracy-lan"]
+
+[dependencies]
+# Immediate mode and data binding are part of ruin.h, so the library always has them.
+ruin = { workspace = true, features = ["im", "bind"] }
+ruin-emoji = { path = "../ruin-emoji", optional = true }
+
+[dev-dependencies]
+# The header generator, so a test fails when include/ruin.h is stale.
+ruin-capi-gen = { path = "gen" }
+
+# The workspace's lints, but for unsafe code: the C boundary takes raw pointers, so this crate denies it rather than
+# forbidding it, and lib.rs allows it here alone. Every unsafe block says why it's sound.
+[lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+# `#[cfg_attr(abi, ...)]` is a note for ruin-capi-gen: nothing ever sets `abi`, so the compiler skips it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(abi)"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

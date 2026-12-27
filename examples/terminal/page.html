@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night Noodles</title>
+<style>
+/* Every length is a whole number of cells: 1ch across, 1lh down. */
+:root {
+  --night: #14121f;
+  --counter: #1e1b2e;
+  --line: #4a4468;
+  --dim: #8d86ad;
+  --paper: #f4ead8;
+  --lantern: #ff7a59;
+  --egg: #ffc857;
+  --leaf: #7bd389;
+}
+html { background: var(--night) }
+body { color: var(--paper); accent-color: var(--lantern); padding: 0 2ch 1lh; max-width: 104ch; margin: 0 auto }
+
+header { display: flex; align-items: flex-end; gap: 2ch; border-bottom: 1px solid var(--line) }
+header h1 { font-size: 64px; line-height: 64px; margin: 0; white-space: nowrap; color: var(--lantern) }
+header p { margin: 0; color: var(--dim); flex: 1; text-align: right }
+.open { color: var(--leaf) }
+
+main { display: flex; gap: 2ch; margin-top: 1lh }
+#left { width: 44ch; flex: none }
+#right { flex: 1; min-width: 40ch; display: flex; flex-direction: column; gap: 1lh }
+
+/* The bowl, as it's put together. */
+#bowl { display: block; width: 44ch; height: 16lh }
+#bowl g { transition: opacity 0.35s, transform 0.45s }
+.off { opacity: 0; transform: translateY(-40px) }
+#soup { fill: #d9a25f }
+#sheen { fill: #ecc286 }
+body:has(#miso:checked) #soup { fill: #b4703a }
+body:has(#miso:checked) #sheen { fill: #cd8d52 }
+body:has(#tonkotsu:checked) #soup { fill: #e9d8b4 }
+body:has(#tonkotsu:checked) #sheen { fill: #f8eccf }
+body:has(#spicy:checked) #soup { fill: #c23b22 }
+body:has(#spicy:checked) #sheen { fill: #e2603c }
+body:has(#egg:checked) #an-egg, body:has(#pork:checked) #some-pork, body:has(#nori:checked) #some-nori,
+body:has(#onion:checked) #some-onion, body:has(#cake:checked) #a-cake { opacity: 1; transform: none }
+#steam path { animation: rise 3.2s ease-in-out infinite; stroke: #cfc8e6; fill: none; stroke-width: 5; stroke-linecap: round }
+#steam path:nth-child(2) { animation-delay: -1.1s }
+#steam path:nth-child(3) { animation-delay: -2.2s }
+@keyframes rise {
+  0% { opacity: 0; transform: translateY(14px) }
+  45% { opacity: 0.55 }
+  100% { opacity: 0; transform: translateY(-16px) }
+}
+
+section { border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 0 1ch; min-width: 0 }
+/* On the border. */
+section h2 { font-size: 1em; font-weight: normal; color: var(--egg); background: var(--night); margin: -1lh 0 0 1ch; padding: 0 1ch; width: max-content }
+.choices { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2ch }
+label { display: flex; cursor: pointer }
+label:hover { color: #fff; background: #2b2742 }
+label i { flex: 1; text-align: right; font-style: normal; color: var(--dim) }
+input[type="range"] { flex: 1 }
+.slide { display: flex; gap: 1ch }
+.slide b { width: 9ch; font-weight: normal }
+.slide span { width: 6ch; color: var(--dim); text-align: right }
+#name { flex: 1; background: #2b2742; color: var(--paper) }
+#name:focus { background: #3a3558 }
+
+#ticket { display: flex; align-items: center; gap: 2ch; background: var(--counter); padding: 0 2ch; height: 3lh }
+#ticket p { margin: 0; flex: 1 }
+#total { font-weight: bold; color: var(--egg) }
+button { background: var(--lantern); color: #1b1016; font-weight: bold; padding: 0 3ch; height: 1lh }
+button:hover { background: #ff9a7f }
+button:focus-visible { background: var(--egg); color: #1b1016 }
+#cooking { width: 100%; background: #2b2742; height: 1lh }
+#cooking i { display: block; height: 1lh; width: 0; background: var(--leaf) }
+.making #cooking i { width: 100%; transition: width 6s linear }
+#ready { display: none; color: var(--leaf); margin: 0 }
+.done #ready { display: block }
+
+footer { color: var(--dim); margin-top: 1lh }
+kbd { color: var(--paper); font-weight: bold }
+
+@media (max-width: 720px) {
+  main { flex-direction: column }
+  #left, #bowl { width: 100% }
+  header p { display: none }
+}
+/* Where it isn't a terminal. */
+@media (grid: 0) {
+  body { padding-top: 12px }
+  section { padding: 8px 16px 6px }
+  section h2 { margin: -18px 0 4px -4px; padding: 0 6px }
+  label { align-items: center; padding: 1px 0 }
+  label input { margin-right: 8px }
+  .slide { align-items: center; margin: 2px 0 }
+  button { height: 28px; border-radius: 6px }
+  #ticket { border-radius: 8px; height: 48px }
+  #cooking, #cooking i { height: 6px; border-radius: 3px }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>NOODLES</h1>
+  <p><span class="open">● open</span> until late<br>counter 7, this terminal</p>
+</header>
+<main>
+  <div id="left">
+    <svg id="bowl" viewBox="0 0 352 256">
+      <g id="steam">
+        <path d="M120 78 q-12 -16 0 -32 q12 -16 0 -32"/>
+        <path d="M176 70 q-12 -16 0 -32 q12 -16 0 -32"/>
+        <path d="M232 78 q-12 -16 0 -32 q12 -16 0 -32"/>
+      </g>
+      <g id="some-nori" class="off">
+        <path fill="#1f4d3a" d="M246 52 l44 14 l-16 74 l-44 -10 z"/>
+        <path fill="#2a6a50" d="M222 46 l42 8 l-10 78 l-42 -6 z"/>
+      </g>
+      <ellipse cx="176" cy="132" rx="150" ry="40" fill="#7d2f2a"/>
+      <ellipse id="soup" cx="176" cy="134" rx="138" ry="33"/>
+      <ellipse id="sheen" cx="150" cy="126" rx="86" ry="14"/>
+      <g fill="none" stroke="#fff0c0" stroke-width="6" stroke-linecap="round">
+        <path d="M84 138 q30 -20 62 0 t62 0 t60 -2"/>
+        <path d="M100 150 q30 -18 58 0 t58 0 t48 -4"/>
+      </g>
+      <g id="some-pork" class="off">
+        <ellipse cx="108" cy="126" rx="38" ry="17" fill="#8a4530"/>
+        <ellipse cx="108" cy="124" rx="31" ry="12" fill="#e2a183"/>
+        <path d="M86 126 q20 -12 44 -2" stroke="#b96b4f" stroke-width="5" fill="none"/>
+      </g>
+      <g id="an-egg" class="off">
+        <ellipse cx="190" cy="120" rx="29" ry="18" fill="#fffaf0"/>
+        <ellipse cx="190" cy="121" rx="15" ry="10" fill="#ff9d1e"/>
+      </g>
+      <g id="a-cake" class="off">
+        <ellipse cx="238" cy="138" rx="22" ry="14" fill="#fff6f8"/>
+        <path d="M228 138 q4 -9 12 -6 q8 4 1 8 q-6 3 -7 -2" stroke="#ff6f9c" stroke-width="4" fill="none"/>
+      </g>
+      <g id="some-onion" class="off" fill="#7bd389">
+        <rect x="140" y="106" width="12" height="8" rx="2"/>
+        <rect x="150" y="146" width="12" height="8" rx="2"/>
+        <rect x="216" y="106" width="12" height="8" rx="2"/>
+        <rect x="70" y="142" width="12" height="8" rx="2"/>
+        <rect x="258" y="118" width="12" height="8" rx="2"/>
+      </g>
+      <path fill="#a5403a" d="M26 134 a150 40 0 0 0 300 0 q-4 74 -84 96 h-132 q-80 -22 -84 -96 z"/>
+      <path fill="#c9584c" d="M40 160 q18 48 74 66 h-8 q-62 -20 -66 -66 z"/>
+      <rect x="64" y="184" width="224" height="8" fill="#f4ead8"/>
+      <rect x="116" y="230" width="120" height="14" rx="4" fill="#7d2f2a"/>
+    </svg>
+  </div>
+  <div id="right">
+    <section>
+      <h2>Broth</h2>
+      <div class="choices">
+        <label><input type="radio" name="broth" id="shoyu" checked>Shoyu <i>9</i></label>
+        <label><input type="radio" name="broth" id="miso">Miso <i>9</i></label>
+        <label><input type="radio" name="broth" id="tonkotsu">Tonkotsu <i>11</i></label>
+        <label><input type="radio" name="broth" id="spicy">Dragon <i>10</i></label>
+      </div>
+    </section>
+    <section>
+      <h2>On top</h2>
+      <div class="choices">
+        <label><input type="checkbox" id="egg" checked>Egg <i>2</i></label>
+        <label><input type="checkbox" id="pork" checked>Chashu <i>3</i></label>
+        <label><input type="checkbox" id="nori">Nori <i>1</i></label>
+        <label><input type="checkbox" id="onion" checked>Scallion <i>1</i></label>
+        <label><input type="checkbox" id="cake">Fish cake <i>1</i></label>
+      </div>
+    </section>
+    <section>
+      <h2>To taste</h2>
+      <div class="slide"><b>Firmness</b><input type="range" id="firm" min="0" max="4" step="1" value="2"><span id="firm-is">right</span></div>
+      <div class="slide"><b>Name</b><input id="name" placeholder="who's it for?" maxlength="24"></div>
+    </section>
+    <div id="ticket">
+      <p>Total <span id="total">$15</span></p>
+      <button id="order">Order</button>
+    </div>
+    <div id="kitchen">
+      <div id="cooking"><i></i></div>
+      <p id="ready">Order up!</p>
+    </div>
+  </div>
+</main>
+<footer><kbd>Tab</kbd> move  <kbd>Space</kbd> pick  <kbd>Enter</kbd> order  <kbd>F2</kbd> pixels  <kbd>Ctrl+C</kbd> leave</footer>
+</body>
+</html>

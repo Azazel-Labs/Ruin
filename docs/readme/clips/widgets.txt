@@ -1,0 +1,23 @@
+# Retained widgets with the ui! macro: complete quests, post a new one, hide and clear what's done, pick a color.
+wait 0.4
+click "Complete" 0.6
+wait 0.4
+click 354 268 0.5
+wait 0.4
+click 126 320 0.6
+key Ctrl+A
+type "Slay the dragon" 0.06
+click "Post quest" 0.5
+wait 0.5
+click 50 136 0.5
+wait 0.6
+click "Clear finished" 0.5
+wait 0.6
+click 60 358 0.6
+wait 0.4
+click 230 254 0.5
+wait 0.3
+drag 120 254 0.8
+wait 0.3
+key Escape
+wait 0.8

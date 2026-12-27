@@ -1,0 +1,22 @@
+<scene light="1 0.8 0.6">
+  <camera eye="0 7 13" target="0 0 0" fov="38deg" />
+  <material name="orbit" stroke="var(--line, gray)" stroke-width="1.5px" />
+  <ring center="0 0 0" radius="4" material="orbit" />
+  <ring center="0 0 0" radius="6" material="orbit" stroke-dasharray="8px 5px" />
+  <group stroke="none">
+    <sphere name="Tessaly" center="0 0 0" radius="2" fill="#3f7fc4" hover:fill="#66a5ea" />
+    <ring center="0 0 0" radius="2.7" stroke="#d9c79a" stroke-width="0.35" opacity="0.7" hidden-line-opacity="0" />
+    <group name="inner">
+      <sphere name="Lumen" center="4 0 0" radius="0.45" fill="#f0e6cc" hover:fill="gold" />
+      <text at="4 0.75 0" size="15px" fill="white">Lumen</text>
+    </group>
+    <group name="outer">
+      <sphere name="Ferrum" center="6 0 0" radius="0.65" fill="#c06a45" hover:fill="#ef8f63" />
+      <text at="6 1 0" size="15px" fill="white">Ferrum</text>
+      <group translate="6 0 0">
+        <block center="1.3 0 0" size="0.35 0.35 0.7" fill="#b8c4d6" />
+        <block center="1.3 0 0" size="1.4 0.06 0.4" fill="#3558a8" />
+      </group>
+    </group>
+  </group>
+</scene>

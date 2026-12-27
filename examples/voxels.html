@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<head>
+<title>Voxel island</title>
+<style>
+  /* An island made of voxels, to dig into and build on. The stage is a 3D view, a box with a camera of its own, that a
+     small Rust app (voxels_demo.rs) draws the ground into: it keeps a grid of how deep each point is inside the ground
+     and what's there, and Ruin finds the surface by marching cubes. Drag on the ground to dig, build or smooth it, and on
+     the sky to turn it. The tools and the readout are markup and CSS over the view. */
+  :root {
+    --ink: oklch(97% 0.01 240);
+    --dim: oklch(88% 0.03 240);
+    --panel: oklch(26% 0.03 250 / 0.82);
+    --edge: oklch(100% 0 0 / 0.12);
+    --accent: oklch(84% 0.15 85);
+  }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; color: var(--ink); font-family: sans-serif; user-select: none;
+    background: linear-gradient(oklch(62% 0.09 240), oklch(80% 0.06 225) 55%, oklch(70% 0.06 225));
+  }
+  #stage { position: absolute; inset: 0; cursor: crosshair; touch-action: none; outline: none }
+  #stage.sky { cursor: grab }
+  #stage.turning { cursor: grabbing }
+
+  header { position: absolute; left: 24px; top: 20px; pointer-events: none; text-shadow: 0 1px 6px oklch(30% 0.05 240 / 0.6) }
+  h1 { margin: 0; font-size: 24px; font-weight: 600 }
+  header p { margin: 6px 0 0; font-size: 13px; color: var(--ink) }
+
+  #under {
+    position: absolute; right: 24px; top: 20px; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+    background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; font-size: 13px; pointer-events: none;
+    opacity: 0; transition: opacity 150ms;
+  }
+  #under.on { opacity: 1 }
+  #under i { width: 14px; height: 14px; border-radius: 4px }
+  #under b { font-weight: 600 }
+  #under span { color: var(--dim); font-variant-numeric: tabular-nums }
+
+  #bar {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+    padding: 10px 14px; background: var(--panel); border: 1px solid var(--edge); border-radius: 16px; font-size: 13px;
+    box-shadow: 0 8px 28px oklch(20% 0.04 250 / 0.35); white-space: nowrap;
+  }
+  #bar > div { display: flex; align-items: center; gap: 4px }
+  #bar hr { width: 1px; height: 26px; margin: 0; border: 0; background: var(--edge) }
+  #bar input[type="radio"] { position: absolute; opacity: 0; pointer-events: none }
+  .tool { padding: 9px 14px; border-radius: 10px; color: var(--dim); transition: background-color 120ms, color 120ms }
+  .tool:hover { color: var(--ink); background: oklch(100% 0 0 / 0.08) }
+  .tool:has(:checked) { color: oklch(24% 0.04 80); background: var(--accent) }
+  .tool:has(:focus-visible), .stuff:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px }
+  .stuff { width: 26px; height: 26px; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box }
+  .stuff:hover { border-color: oklch(100% 0 0 / 0.4) }
+  .stuff:has(:checked) { border-color: var(--ink) }
+  .grass { background-color: #6f9f45 }
+  .sand { background-color: #dcc48a }
+  .stone { background-color: #8b8f94 }
+  .gold { background-color: #f0b429 }
+  .soil { background-color: #86613f }
+  .slate { background-color: #5a6070 }
+  .snow { background-color: #f2f6fa }
+  .size { gap: 10px; color: var(--dim) }
+  .size input { width: 110px; accent-color: var(--accent) }
+  #new {
+    font: inherit; color: var(--ink); padding: 8px 14px; border-radius: 10px; border: 1px solid var(--edge);
+    background: oklch(100% 0 0 / 0.06);
+  }
+  #new:hover { background: oklch(100% 0 0 / 0.14) }
+
+  /* A phone upright: the tools in two rows, as wide as the screen. */
+  @media (max-width: 640px) {
+    header { left: 14px; top: 12px }
+    h1 { font-size: 19px }
+    header p { display: none }
+    #under { right: 12px; top: 10px; padding: 6px 10px; font-size: 12px }
+    #bar {
+      left: 10px; right: 10px; bottom: 10px; transform: none; flex-wrap: wrap; justify-content: space-between;
+      gap: 8px 6px; padding: 8px 10px;
+    }
+    #bar hr { display: none }
+    #bar .tools { width: 100%; justify-content: space-between }
+    .tool { flex: 1; text-align: center; padding: 10px 0 }
+    .size span { display: none }
+    .size input { width: 84px }
+    .stuff { width: 28px; height: 28px }
+    #new { padding: 8px 10px }
+  }
+  /* And on its side. */
+  @media (max-height: 400px) {
+    header p { display: none }
+    #bar { bottom: 8px; padding: 6px 10px; gap: 8px }
+  }
+</style>
+</head>
+<body>
+<div id="stage" tabindex="0" role="application" aria-label="The island: arrow keys turn it, Page Up and Page Down zoom"></div>
+<header>
+  <h1>Voxel island</h1>
+  <p>Drag on the ground to work it. Drag on the sky to turn, wheel to zoom.</p>
+</header>
+<div id="under"><i id="under-is" class="grass"></i><b id="under-name">Grass</b><span id="under-high">0 m</span></div>
+<div id="bar">
+  <div class="tools" role="radiogroup" aria-label="Tool">
+    <label class="tool"><input type="radio" name="tool" id="t-dig" checked>Dig</label>
+    <label class="tool"><input type="radio" name="tool" id="t-build">Build</label>
+    <label class="tool"><input type="radio" name="tool" id="t-smooth">Smooth</label>
+    <label class="tool"><input type="radio" name="tool" id="t-turn">Turn</label>
+  </div>
+  <hr>
+  <div role="radiogroup" aria-label="What to build with">
+    <label class="stuff grass" title="Grass"><input type="radio" name="stuff" id="s-grass" aria-label="Grass"></label>
+    <label class="stuff sand" title="Sand"><input type="radio" name="stuff" id="s-sand" aria-label="Sand"></label>
+    <label class="stuff stone" title="Stone"><input type="radio" name="stuff" id="s-stone" aria-label="Stone" checked></label>
+    <label class="stuff gold" title="Gold"><input type="radio" name="stuff" id="s-gold" aria-label="Gold"></label>
+  </div>
+  <hr>
+  <label class="size"><span>Size </span><input type="range" id="size" min="2" max="10" step="0.5" value="5" aria-label="Brush size"></label>
+  <button id="new">New island</button>
+</div>
+</body>
+</html>

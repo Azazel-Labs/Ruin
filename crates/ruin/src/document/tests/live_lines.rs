@@ -1,0 +1,209 @@
+//! Boxes in a line of text that change how they're placed on a live page (positioned, floated or back in the line,
+//! pictures and inline blocks among them, in a block or a table cell): each live frame draws what a fresh one does.
+
+use super::*;
+
+const PAGE: &str = r##"<html><head><style>
+    body { margin: 8px; width: 300px; font-size: 16px; background: white }
+    .abs { position: absolute }
+    .rel { position: relative; top: 4px; left: 6px }
+    .fl { float: left }
+    .fr { float: right }
+    .blk { display: block }
+    .ib { display: inline-block; width: 20px; height: 12px; background: #0a0 }
+    i { background: #c00 }
+    span { background: #ccf }
+    td { border: 1px solid #888 }
+</style></head><body>
+    <p>before <span id="x">one <i class="abs" id="xi">two</i> three</span> after</p>
+    <p>a <svg id="s" width="16" height="12"><rect width="16" height="12" fill="#00c"/></svg> b
+       <canvas id="c" width="14" height="10" style="background:#c80"></canvas> c <b class="ib" id="ib"></b> d</p>
+    <table><tr><td id="td">cell <span id="y">in <i id="yi">it</i></span> <b class="ib" id="tib"></b></td></tr></table>
+</body></html>"##;
+
+fn page() -> Document {
+    let mut doc = Document::from_html("live-lines.html", PAGE);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    doc
+}
+
+/// Sets `class` on element `id` alone among the classes this test moves boxes with, then checks the live frame.
+fn to(doc: &mut Document, id: &str, class: Option<&str>) {
+    let el = doc.element_by_id(id).unwrap();
+    step(doc, |doc| {
+        for c in ["abs", "rel", "fl", "fr", "blk"] {
+            doc.set_class(el, c, class == Some(c));
+        }
+    });
+}
+
+/// An inline element holding an absolutely positioned one, moved out of its line and back by every way there is,
+/// and from one to another without going back.
+#[test]
+fn an_inline_element_that_changes_position_or_float_draws_as_a_fresh_frame() {
+    let mut doc = page();
+    for (from, then) in [
+        (Some("abs"), None),
+        (Some("rel"), None),
+        (Some("fl"), None),
+        (Some("fr"), None),
+        (Some("blk"), None),
+        (Some("abs"), Some("rel")),
+        (Some("rel"), Some("abs")),
+        (Some("fl"), Some("abs")),
+        (Some("abs"), Some("fl")),
+        (Some("rel"), Some("fl")),
+        (Some("fl"), Some("rel")),
+        (Some("fl"), Some("fr")),
+    ] {
+        to(&mut doc, "x", from);
+        to(&mut doc, "x", then);
+        to(&mut doc, "x", None);
+    }
+    // The one it holds, too, and both at once.
+    for class in ["rel", "fl", "blk"] {
+        to(&mut doc, "xi", Some(class));
+        to(&mut doc, "x", Some("abs"));
+        to(&mut doc, "x", Some("fl"));
+        to(&mut doc, "x", None);
+        to(&mut doc, "xi", Some("abs"));
+    }
+}
+
+/// Pictures and an inline block in a line, each moved out of it and back the same ways.
+#[test]
+fn pictures_and_inline_blocks_that_change_position_or_float_draw_as_a_fresh_frame() {
+    let mut doc = page();
+    for id in ["s", "c", "ib"] {
+        for (from, then) in [
+            (Some("abs"), Some("rel")),
+            (Some("rel"), Some("abs")),
+            (Some("fl"), Some("abs")),
+            (Some("abs"), None),
+            (Some("rel"), None),
+            (Some("fl"), None),
+            (Some("blk"), None),
+            (Some("fl"), Some("rel")),
+        ] {
+            to(&mut doc, id, from);
+            to(&mut doc, id, then);
+            to(&mut doc, id, None);
+        }
+    }
+}
+
+/// The same in a table cell's line.
+#[test]
+fn boxes_in_a_cells_line_that_change_position_or_float_draw_as_a_fresh_frame() {
+    let mut doc = page();
+    for id in ["y", "yi", "tib"] {
+        for class in ["abs", "rel", "fl", "blk"] {
+            to(&mut doc, id, Some(class));
+            to(&mut doc, id, None);
+        }
+        to(&mut doc, id, Some("abs"));
+        to(&mut doc, id, Some("rel"));
+        to(&mut doc, id, Some("fl"));
+        to(&mut doc, id, None);
+    }
+}
+
+/// Checks a page made of `css` and `body`, then its live frame after each of `changes`: new text for an element, or a
+/// class to give it and take away again.
+fn stays(css: &str, body: &str, changes: &[(&str, &str)]) {
+    let html = format!("<style>.wide {{ letter-spacing: 2px }} {css}</style>{body}");
+    let mut doc = Document::from_html("line.html", &html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for (id, to) in changes {
+        // For a failure to say where.
+        println!("{body}: {id} to {to}");
+        let el = doc.element_by_id(id).unwrap();
+        if let Some(class) = to.strip_prefix('.') {
+            step(&mut doc, |doc| {
+                doc.set_class(el, class, true);
+            });
+            step(&mut doc, |doc| {
+                doc.set_class(el, class, false);
+            });
+        } else {
+            step(&mut doc, |doc| {
+                doc.set_text(el, to);
+            });
+        }
+    }
+}
+
+/// An absolutely positioned box with no insets stays where it is in its line as text beside it, before it and in it
+/// changes: in a text box and in an anonymous line, in a flex box, a grid and a block, and in one that holds it.
+#[test]
+fn a_positioned_box_in_a_line_stays_in_place_as_text_changes() {
+    for outer in [
+        "display:flex",
+        "display:grid;grid-template-columns:auto auto",
+        "position:relative;display:flex",
+        "",
+    ] {
+        for b in [
+            r#"<b class="abs" id="b">q</b>"#,
+            r#"<span class="abs" id="b">q</span>"#,
+            r#"<div class="abs" id="b">q</div>"#,
+            r#"<b class="abs" id="b" style="width:9px;height:9px;background:red"></b>"#,
+            r#"<svg class="abs" id="b" width="9" height="9"><rect width="9" height="9" fill="red"/></svg>"#,
+        ] {
+            for item in [
+                format!(r#"<div><u id="w">word</u>{b} after</div>"#),
+                format!(r#"<div style="padding:3px"><u id="w">word</u>{b}<p>below</p></div>"#),
+                format!(r#"<div style="position:relative;left:5px"><u id="w">word</u>{b}</div>"#),
+                format!(r#"<div>a <i style="position:relative"><u id="w">word</u>{b}</i> c</div>"#),
+                format!(r#"<div>a <i style="display:inline-block"><u id="w">word</u>{b}</i> c</div>"#),
+            ] {
+                stays(
+                    ".abs { position: absolute }",
+                    &format!(r#"<div style="{outer}"><div id="x">one</div>{item}</div>"#),
+                    &[
+                        ("x", "two"),
+                        ("x", ".wide"),
+                        ("w", "words"),
+                        ("w", ".wide"),
+                        ("b", ".wide"),
+                    ],
+                );
+            }
+        }
+    }
+}
+
+/// A box in a line whose height is a share of its block's keeps the text beside it in place as something else in the
+/// flex box or grid changes size, though measuring the block again first makes the box as tall as its content.
+#[test]
+fn text_beside_a_box_with_a_percent_height_stays_in_place_as_a_sibling_changes() {
+    for outer in ["display:flex", "display:grid;grid-template-columns:auto auto"] {
+        for height in ["100%", "60%"] {
+            for inline in [
+                format!(
+                    r##"<svg width="20" viewBox="0 0 2 1" style="width:20px;height:{height}"><rect width="2" height="1" fill="#00c"/></svg>"##
+                ),
+                format!(r#"<canvas width="20" height="9" style="width:20px;height:{height};background:red"></canvas>"#),
+                format!(
+                    r#"<b style="display:inline-block;width:20px;height:{height};background:red"><i style="display:block;height:50%;background:blue"></i></b>"#
+                ),
+                format!(r#"<b style="display:inline-block;height:{height};background:red">in<br>it</b>"#),
+            ] {
+                for item in [
+                    format!("<div>one {inline}</div>"),
+                    format!("<div>one {inline}<p>two</p></div>"),
+                    format!(r#"<div><div style="height:100%">one {inline}</div></div>"#),
+                    format!(r#"<div style="display:flex"><div>one {inline}</div></div>"#),
+                ] {
+                    stays(
+                        "",
+                        &format!(r#"<div style="{outer}">{item}<div id="b">two<br>lines</div></div>"#),
+                        &[("b", ".wide"), ("b", "one line"), ("b", ".wide")],
+                    );
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,475 @@
+"""Ruin: windows and images made of HTML and CSS, with their values and functions in Python.
+
+    import ruin
+
+    page = ruin.Page("<p>{{count}}</p><button data-on-activated='more()'>More</button>")
+    page["count"] = 0
+
+    @page.handler
+    def more():
+        page["count"] += 1
+
+    page.run("Counter")
+
+A page's values are ordinary ones: numbers, text, lists, dicts, dataclasses and objects of your own. Change them in place
+(`page["shop"].pop()`) and the page follows. See docs/python.md.
+"""
+
+from __future__ import annotations
+
+import enum
+import heapq
+import inspect
+import itertools
+import os
+import signal
+import struct
+import threading
+import time
+import warnings
+import zlib
+from collections.abc import Callable, Mapping, Set
+from dataclasses import dataclass
+from numbers import Real
+from typing import Any, TypeVar, overload
+
+try:
+    from . import ruin_app as _native
+except ImportError as e:
+    raise ImportError(
+        "Ruin's library isn't beside its Python package: run crates/ruin-app/bindings/python/build.py"
+    ) from e
+
+__all__ = ["Error", "Image", "NoElement", "Page", "PageWarning", "Rect", "open", "version"]
+
+_Value = _native.Value
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+class Error(Exception):
+    """Something a page can't do: its message says what, and why."""
+
+
+class NoElement(Error, LookupError):
+    """The page has no element with that id."""
+
+
+class PageWarning(UserWarning):
+    """What's wrong with a page's HTML, CSS or bindings, when the rest of it still works."""
+
+
+@dataclass(frozen=True)
+class Rect:
+    """Where an element is, in the target's pixels."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+@dataclass(frozen=True)
+class Image:
+    """A drawn page: four bytes a pixel (red, green, blue and alpha), rows from the top."""
+
+    width: int
+    height: int
+    pixels: bytes
+
+    def png(self) -> bytes:
+        """The image as a PNG file."""
+
+        def chunk(kind: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+        row = self.width * 4
+        rows = b"".join(b"\0" + self.pixels[i : i + row] for i in range(0, len(self.pixels), row))
+        header = struct.pack(">IIBBBBB", self.width, self.height, 8, 6, 0, 0, 0)
+        return (
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rows))
+            + chunk(b"IEND", b"")
+        )
+
+    def save(self, path: str | os.PathLike[str]) -> None:
+        """Writes the image to a PNG file."""
+        with _open(path, "wb") as file:
+            file.write(self.png())
+
+    def _repr_png_(self) -> bytes:
+        return self.png()
+
+    def __repr__(self) -> str:
+        return f"<ruin.Image {self.width}x{self.height}>"
+
+
+def version() -> str:
+    """Ruin's version."""
+    return _native.version()
+
+
+def _ask(method: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Calls Ruin, with its errors as Python's own."""
+    try:
+        return method(*args, **kwargs)
+    except _native.PageError.NoElement as e:
+        raise NoElement(f"the page has no element with the id {e.id!r}") from None
+    except _native.PageError as e:
+        raise Error(e.reason) from None
+
+
+def _to_page(value: Any) -> _Value:
+    """A Python value as markup sees it."""
+    if value is None:
+        return _Value.NOTHING()
+    if isinstance(value, enum.Enum):
+        return _to_page(value.value)
+    if isinstance(value, bool):
+        return _Value.BOOL(value)
+    if isinstance(value, str):
+        return _Value.TEXT(value)
+    if isinstance(value, Real):
+        return _Value.NUMBER(float(value))
+    if isinstance(value, Mapping):
+        return _Value.RECORD({str(k): _to_page(v) for k, v in value.items()})
+    if isinstance(value, tuple) and hasattr(value, "_fields"):
+        return _Value.RECORD({name: _to_page(getattr(value, name)) for name in value._fields})
+    if hasattr(value, "__iter__") and not isinstance(value, (bytes, bytearray, Set)):
+        return _Value.LIST([_to_page(v) for v in value])
+    names = _names(value)
+    if not names:
+        raise TypeError(f"a page can't show a {type(value).__name__}")
+    return _Value.RECORD({name: _to_page(getattr(value, name)) for name in names})
+
+
+def _names(value: Any) -> list[str]:
+    """What markup can read of an object: its public attributes and properties."""
+    names = dict.fromkeys(getattr(value, "__dict__", ()))
+    for kind in type(value).__mro__:
+        slots = kind.__dict__.get("__slots__", ())
+        names.update(dict.fromkeys((slots,) if isinstance(slots, str) else slots))
+        names.update(dict.fromkeys(n for n, v in kind.__dict__.items() if isinstance(v, property)))
+    return [n for n in names if not n.startswith("_") and hasattr(value, n)]
+
+
+def _from_page(value: _Value) -> Any:
+    """A value of the page's as Python's own. Whole numbers are ints, so that they can index a list."""
+    if value.is_number():
+        number = value.value
+        return int(number) if number.is_integer() else number
+    if value.is_nothing():
+        return None
+    if value.is_list():
+        return [_from_page(v) for v in value.items]
+    if value.is_record():
+        return {k: _from_page(v) for k, v in value.fields.items()}
+    return value.value
+
+
+def _arity(function: Callable[..., Any]) -> int | None:
+    """How many arguments a function takes, or None when it isn't always as many."""
+    try:
+        parameters = inspect.signature(function).parameters.values()
+    except (TypeError, ValueError):
+        return None
+    by_place = [p for p in parameters if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    if any(p.kind is p.VAR_POSITIONAL for p in parameters) or any(p.default is not p.empty for p in by_place):
+        return None
+    return len(by_place)
+
+
+class _Function(_native.Function):
+    """A function that the page's markup calls as it's shown. What it raises is kept for the page to raise."""
+
+    def __init__(self, function: Callable[..., Any], raised: list[Exception]) -> None:
+        self._function = function
+        self._raised = raised
+
+    def call(self, arguments: list[_Value]) -> _Value:
+        try:
+            return _to_page(self._function(*map(_from_page, arguments)))
+        except Exception as e:
+            self._raised.append(e)
+            raise _native.PageError.App(str(e)) from e
+
+
+class _Frame(_native.Frame):
+    """What the window calls before it's brought up to date. An exception closes it, and `Page.run` raises it."""
+
+    def __init__(self, page: Page) -> None:
+        self._page = page
+        self.raised: BaseException | None = None
+
+    def frame(self) -> bool:
+        try:
+            self._page._step()
+        except BaseException as e:
+            self.raised = e
+            return False
+        return not self._page._closing
+
+
+class Page:
+    """A page of HTML and CSS, with values and functions of yours.
+
+    Give it the values its markup reads (`page["gold"] = 25`), then name what the markup calls with `@page.function` and
+    `@page.handler`, and open it in a window with `page.run()`. All of it happens on the thread that made the page, but
+    for `page.after`.
+    """
+
+    def __init__(self, html: str) -> None:
+        self._start(_ask(_native.Page.from_html, html))
+
+    @classmethod
+    def open(cls, path: str | os.PathLike[str]) -> Page:
+        """Opens an HTML file, with the style sheets and pictures it links."""
+        page = cls.__new__(cls)
+        page._start(_ask(_native.Page.open, os.fspath(path)))
+        return page
+
+    def _start(self, page: _native.Page) -> None:
+        self._page = page
+        self._values: dict[str, Any] = {}
+        self._sent: dict[str, _Value] = {}
+        self._handlers: dict[str, Callable[..., Any]] = {}
+        self._raised: list[Exception] = []
+        self._timers: list[tuple[float, int, Callable[..., Any], tuple[Any, ...]]] = []
+        self._timers_lock = threading.Lock()
+        self._order = itertools.count()
+        self._closing = False
+        self._checked = False
+
+    # Its values
+
+    def __getitem__(self, name: str) -> Any:
+        """The value `name`: the one you gave, or what the user made it."""
+        return self._values[name]
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        """Names a value for the markup, `{{name}}`, or gives it another."""
+        sent = _to_page(value)
+        _ask(self._page.set, name, sent)
+        self._values[name] = value
+        self._sent[name] = sent
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._values
+
+    # What it calls
+
+    @overload
+    def function(self, function: _F, /) -> _F: ...
+    @overload
+    def function(self, name: str, /) -> Callable[[_F], _F]: ...
+    def function(self, function: Any, /) -> Any:
+        """Names a function for what the markup shows, `{{money(gold)}}`: `@page.function`, or `@page.function("name")`.
+
+        It's called again when an argument changes, so pass it all it goes by. It can't change the page.
+        """
+        if isinstance(function, str):
+            return lambda f: self._name_function(function, f)
+        return self._name_function(function.__name__, function)
+
+    def _name_function(self, name: str, function: _F) -> _F:
+        _ask(self._page.set_function, name, _arity(function), _Function(function, self._raised))
+        return function
+
+    @overload
+    def handler(self, function: _F, /) -> _F: ...
+    @overload
+    def handler(self, name: str, /) -> Callable[[_F], _F]: ...
+    def handler(self, function: Any, /) -> Any:
+        """Names a function for what the user does, `data-on-activated="buy(i)"`: `@page.handler`, or
+        `@page.handler("name")`. It may change anything."""
+        if isinstance(function, str):
+            return lambda f: self._name_handler(function, f)
+        return self._name_handler(function.__name__, function)
+
+    def _name_handler(self, name: str, function: _F) -> _F:
+        _ask(self._page.set_handler, name, _arity(function))
+        self._handlers[name] = function
+        return function
+
+    def after(self, seconds: float, function: Callable[..., Any], *args: Any) -> None:
+        """Calls `function(*args)` on the page's thread in this many seconds.
+
+        Any thread may ask, so one that has worked something out shows it with `page.after(0, show, result)`.
+        """
+        with self._timers_lock:
+            heapq.heappush(self._timers, (time.monotonic() + seconds, next(self._order), function, args))
+        self._page.wake(max(seconds, 0.0))
+
+    def _step(self) -> None:
+        """Takes what the user did, calls what that and the time ask for, and gives the page what changed."""
+        now = time.monotonic()
+        while True:
+            taken = _ask(self._page.take)
+            for name, value in taken.changed.items():
+                self._sent[name] = value
+                new = _from_page(value)
+                self._values[name] = float(new) if type(self._values[name]) is float and type(new) is int else new
+            for call in taken.calls:
+                self._handlers[call.name](*map(_from_page, call.arguments))
+            if (due := self._due(now)) is not None:
+                function, args = due
+                function(*args)
+            elif not taken.calls:
+                break
+        for name, value in self._values.items():
+            seen = _to_page(value)
+            if seen != self._sent[name]:
+                _ask(self._page.set, name, seen)
+                self._sent[name] = seen
+        _ask(self._page.flush)
+        self._check()
+
+    def _due(self, now: float) -> tuple[Callable[..., Any], tuple[Any, ...]] | None:
+        """The next function whose time has come. When none has, the window is woken for the one after."""
+        with self._timers_lock:
+            if not self._timers:
+                return None
+            at = self._timers[0][0]
+            if at <= now:
+                return heapq.heappop(self._timers)[2:]
+        self._page.wake(max(at - time.monotonic(), 0.0))
+        return None
+
+    def _check(self) -> None:
+        """Raises what the page's functions raised, and warns of what else went wrong."""
+        wrong = _ask(self._page.problems)
+        if self._raised:
+            raised = self._raised[0]
+            self._raised.clear()
+            raise raised
+        if wrong:
+            warnings.warn(wrong, PageWarning, stacklevel=4)
+
+    # A window
+
+    def run(self, title: str = "Ruin", size: tuple[float, float] = (480, 640)) -> None:
+        """Opens the page in a window this many CSS pixels big, and returns once it's closed.
+
+        The window sleeps while nothing happens. What a handler raises closes it, and is raised here. A program opens one
+        window in its life, and on macOS its main thread has to.
+        """
+        self._closing = False
+        self.update(*map(round, size))
+        frame = _Frame(self)
+        # The window waits in Ruin, where Python can't hear Ctrl+C: it ends the program meanwhile.
+        ours = threading.current_thread() is threading.main_thread()
+        ours = ours and signal.getsignal(signal.SIGINT) is signal.default_int_handler
+        if ours:
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
+        try:
+            _ask(self._page.run, title, *map(float, size), frame)
+        finally:
+            if ours:
+                signal.signal(signal.SIGINT, signal.default_int_handler)
+            if frame.raised is not None:
+                raise frame.raised
+
+    def close(self) -> None:
+        """Closes the page's window, from a handler or `after`."""
+        self._closing = True
+
+    # Without a window: for tests, images and windows of another library
+
+    def update(self, width: int, height: int, scale: float = 1.0, time: float | None = None) -> bool:
+        """Brings the page up to date for a target this many pixels big, after its input, and calls what that asks for.
+
+        `scale` is how many pixels a CSS pixel is, and `time` the page's clock in seconds, for its animations. Returns
+        whether the page looks different, and needs drawing again.
+        """
+        self._step()
+        if time is not None:
+            _ask(self._page.set_time, float(time))
+        changed = _ask(self._page.update, width, height, float(scale))
+        self._check()
+        if not self._checked:
+            self._checked = True
+            if wrong := _ask(self._page.diagnostics):
+                warnings.warn(wrong, PageWarning, stacklevel=2)
+        return changed
+
+    def draw(self) -> Image:
+        """Draws the page as it was last updated."""
+        image = _ask(self._page.draw)
+        return Image(image.width, image.height, image.pixels)
+
+    @property
+    def is_animating(self) -> bool:
+        """Whether an animation or a transition is running, so that the page needs another update as time goes on."""
+        return _ask(self._page.is_animating)
+
+    def text(self, id: str) -> str:
+        """The text inside the element whose `id` is `id`."""
+        return _ask(self._page.text, id)
+
+    def rect(self, id: str) -> Rect:
+        """Where the element whose `id` is `id` is."""
+        r = _ask(self._page.rect, id)
+        return Rect(r.x, r.y, r.width, r.height)
+
+    # Its input. Each returns whether the page took it, and `update` calls what it asks for.
+
+    def click(self, id: str) -> bool:
+        """Clicks the middle of an element."""
+        return _ask(self._page.click, id)
+
+    def type(self, text: str) -> bool:
+        """Types into the field that has the focus."""
+        return _ask(self._page.type_text, text)
+
+    def press(self, key: str, *, shift: bool = False, ctrl: bool = False, alt: bool = False, meta: bool = False) -> bool:
+        """Presses a key and lets it go. A browser's names: `"a"`, `"Enter"`, `"ArrowLeft"`."""
+        taken = self.key(key, True, shift=shift, ctrl=ctrl, alt=alt, meta=meta)
+        self.key(key, False, shift=shift, ctrl=ctrl, alt=alt, meta=meta)
+        return taken
+
+    def key(
+        self,
+        key: str,
+        down: bool,
+        *,
+        code: str = "",
+        repeating: bool = False,
+        shift: bool = False,
+        ctrl: bool = False,
+        alt: bool = False,
+        meta: bool = False,
+    ) -> bool:
+        """A key went down or up. `code` is where it is on the keyboard (`"KeyA"`). `type` what it types after it."""
+        return _ask(self._page.key, key, down, code, repeating, shift, ctrl, alt, meta)
+
+    def mouse_moved(self, x: float, y: float) -> bool:
+        """The mouse is at this point of the target."""
+        return _ask(self._page.mouse_moved, float(x), float(y))
+
+    def mouse_left(self) -> bool:
+        """The mouse left the window."""
+        return _ask(self._page.mouse_left)
+
+    def mouse_button(self, x: float, y: float, down: bool, button: str = "left") -> bool:
+        """The `"left"`, `"right"` or `"middle"` mouse button went down or up."""
+        return _ask(self._page.mouse_button, float(x), float(y), _native.MouseButton[button.upper()], down)
+
+    def wheel(self, dx: float, dy: float) -> bool:
+        """The wheel turned this many notches: a positive `dy` scrolls down."""
+        return _ask(self._page.wheel, float(dx), float(dy))
+
+    def pad_button(self, index: int, down: bool) -> bool:
+        """A gamepad's button went down or up, by its number on the standard layout: 0 is the bottom face button."""
+        return _ask(self._page.pad_button, index, down)
+
+    def pad_axis(self, index: int, value: float) -> bool:
+        """A gamepad's stick moved, from -1 to 1: axes 0 and 1 are the left stick's."""
+        return _ask(self._page.pad_axis, index, float(value))
+
+
+_open = open
+
+
+def open(path: str | os.PathLike[str]) -> Page:
+    """Opens an HTML file, with the style sheets and pictures it links."""
+    return Page.open(path)
