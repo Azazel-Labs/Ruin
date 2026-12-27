@@ -53,6 +53,7 @@ The careful checks run none of the tests again. They compare the commit with the
   side.
 - **Upgrading.** The last release's samples, for Rust, C, C# and each engine, built with this one.
 - **First use.** What the README tells someone new to do, with the crates as crates.io will hand them out.
+- **Plugins.** Each engine's [bundle](#the-engines-plugins) set up in a new game, as its readme says.
 - **Cost.** Download and web sizes, dependencies, allocations, memory, and speed, timed by turns on one machine.
 - **Damage and time.** Pages with mistakes in them, and windows left open for a while.
 
@@ -135,14 +136,35 @@ that people's code uses: CI fails a patch that does.
 ## What a release is
 
 The [Release workflow](.github/workflows/release.yml) publishes the tag the Gauntlet made: a GitHub release with the
-version's changelog section as its notes, and the crates. Then it installs Ruin from crates.io as the README says. If
-one of its jobs fails, run the failed jobs again: what's published already is left as it is. No built copies are
-attached, as Ruin is used from source. The [Bench](.github/workflows/bench.yml) then measures it for the [performance
+version's changelog section as its notes, and the crates. Then it installs Ruin from crates.io as the README says, and
+attaches the [engines' plugins](#the-engines-plugins). If one of its jobs fails, run the failed jobs again: what's
+published already is left as it is. No built copies are attached, as Ruin is used from source. The [Bench](.github/workflows/bench.yml) then measures it for the [performance
 history](https://azazel-labs.github.io/Ruin/history/).
 
 CHANGELOG.md holds the versions since 0.200. When it grows long, move a hundred versions to a file like
 [docs/changelog-0.1-0.199.md](docs/changelog-0.1-0.199.md), whose links are relative to `docs/`, and add it to the end
 of CHANGELOG.md.
+
+## The engines' plugins
+
+Each release has a zip for each engine: `ruin-unreal-X.Y.Z.zip`, and the same for Unity, Godot, Bevy, macroquad and
+Lumina. In it is the plugin's source, with `setup.bat` and `setup.sh`, which find Rust or install it, build what the
+engine loads, and put the plugin into a game or an engine. Ruin itself comes from crates.io, at the bundle's version.
+Nothing is compiled beforehand, since many studios build their engine themselves, and a built plugin fits one engine.
+
+The plugins are the ones in `examples/`, which take Ruin from crates.io too, but for a `.cargo/config.toml` beside each
+that gives them this repository's when they're built here. A copy of one elsewhere has no such file. Cutting a release
+moves the version they ask for.
+
+[`scripts/plugins.py`](scripts/plugins.py) makes the bundles. To try one before its Ruin is out:
+
+```sh
+python scripts/plugins.py godot --crates crates    # in target/plugins, with this checkout's Ruin
+python scripts/careful/plugins.py godot            # and set up in a new game, with Ruin as crates.io will have it
+```
+
+What the setup scripts do is [`plugins/setup`](plugins/setup/src/main.rs), and each bundle's readme is
+`plugins/<engine>.md`.
 
 ## crates.io
 

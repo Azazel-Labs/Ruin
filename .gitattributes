@@ -1,5 +1,7 @@
 # LF everywhere, whatever core.autocrlf says.
 * text=auto eol=lf
+# But for cmd.exe, which loses its place in a file without CRLF.
+*.bat text eol=crlf
 
 # Fixtures and rendered output stay byte-for-byte.
 *.png binary

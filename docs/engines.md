@@ -436,7 +436,7 @@ Each gap is what got in the way, and what Ruin does about it. The plan is G3 in 
 | Screen density | Ruin's OS density code (EDID and display APIs) is in Rust in `ruin::window`. A C host has to write its own (Lumina: `GetDeviceCaps`). | Done in 0.71.1 for Windows. `ruin_screen_density_for_window(HWND)` runs the same code, now in `ruin::screen`. Other systems give unknown for now. |
 | Keys and wheels | The host maps its key codes to UI Events names and guesses a wheel notch's pixels. | Done in 0.71.1. `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32`, and `ruin_document_wheel_lines` (`RUIN_WHEEL_LINE`, 40 CSS px a line). |
 | GLFW inside the engine | Lumina links GLFW statically inside its runtime DLL. A host calling GLFW directly gets a second, uninitialized copy. | Nothing for Ruin to fix, but a reason the density helper takes a native window handle, not a GLFW one. |
-| Building | The engine needs a Rust toolchain to build `ruin_capi.dll`. | Fine for now. Prebuilt libraries could come later. |
+| Building | The engine needs a Rust toolchain to build `ruin_capi.dll`. | It stays that way, as most studios build their engine themselves. Each release has the plugins as source, with a setup script that installs Rust and does the rest. |
 
 ## Development inspector
 

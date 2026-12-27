@@ -19,28 +19,35 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 runtime = root / "examples" / "unity" / "Packages" / "com.azazel-labs.ruin" / "Runtime"
-debug = "--debug" in sys.argv[1:]
+# What the package has of Ruin's C API besides the library: each folder under Runtime, where its files are in
+# crates/ruin-capi, and which. scripts/plugins.py puts the same in the bundle people download.
+MADE = {
+    "Bindings": ("bindings/csharp", ("Ruin.g.cs", "Ruin.cs", "Model.cs", "View3D.cs")),
+    "Shaders": ("shaders", ("ruin_paint.hlsl", "ruin_world.hlsl", "ruin_fx.hlsl")),
+}
 
-command = ["cargo", "build", "-p", "ruin-capi"] + ([] if debug else ["--release"])
-features = [f for f in ("emoji", "inspector") if f"--no-{f}" not in sys.argv[1:]]
-if features:
-    command += ["--features", ",".join(features)]
-subprocess.run(command, cwd=root, check=True)
 
-target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")
-library = {"Windows": "ruin_capi.dll", "Darwin": "libruin_capi.dylib"}.get(platform.system(), "libruin_capi.so")
-built = target / ("debug" if debug else "release") / library
+def main():
+    debug = "--debug" in sys.argv[1:]
+    command = ["cargo", "build", "-p", "ruin-capi"] + ([] if debug else ["--release"])
+    features = [f for f in ("emoji", "inspector") if f"--no-{f}" not in sys.argv[1:]]
+    if features:
+        command += ["--features", ",".join(features)]
+    subprocess.run(command, cwd=root, check=True)
 
-plugins = runtime / "Plugins"
-bindings = runtime / "Bindings"
-shaders = runtime / "Shaders"
-for folder in (plugins, bindings, shaders):
-    folder.mkdir(parents=True, exist_ok=True)
-shutil.copy2(built, plugins / library)
-if "emoji" in features:
-    shutil.copy2(root / "crates" / "ruin-emoji" / "OFL.txt", plugins / "NotoColorEmoji-OFL.txt")
-for name in ("Ruin.g.cs", "Ruin.cs", "Model.cs", "View3D.cs"):
-    shutil.copy2(root / "crates" / "ruin-capi" / "bindings" / "csharp" / name, bindings / name)
-for name in ("ruin_paint.hlsl", "ruin_world.hlsl", "ruin_fx.hlsl"):
-    shutil.copy2(root / "crates" / "ruin-capi" / "shaders" / name, shaders / name)
-print(f"copied {built.name}, the C# bindings and the shaders into {runtime}")
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")
+    library = {"Windows": "ruin_capi.dll", "Darwin": "libruin_capi.dylib"}.get(platform.system(), "libruin_capi.so")
+    built = target / ("debug" if debug else "release") / library
+    (runtime / "Plugins").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(built, runtime / "Plugins" / library)
+    if "emoji" in features:
+        shutil.copy2(root / "crates" / "ruin-emoji" / "OFL.txt", runtime / "Plugins" / "NotoColorEmoji-OFL.txt")
+    for folder, (source, names) in MADE.items():
+        (runtime / folder).mkdir(parents=True, exist_ok=True)
+        for name in names:
+            shutil.copy2(root / "crates" / "ruin-capi" / source / name, runtime / folder / name)
+    print(f"copied {built.name}, the C# bindings and the shaders into {runtime}")
+
+
+if __name__ == "__main__":
+    main()

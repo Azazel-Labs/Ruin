@@ -74,8 +74,11 @@ Boat Attack is © 2018 Unity Technologies ApS, under the
 
 ### In your own game
 
-To use it in a game of your own, copy `Packages/com.azazel-labs.ruin` (after `sync.py`) into its `Packages`, add a
-`RuinOverlay` to a GameObject, set its page (a path under `StreamingAssets`), and handle `PageEvent`:
+To use it in a game of your own, download `ruin-unity-X.Y.Z.zip` from [the newest
+release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, close Unity, and run its `setup.bat` (`setup.sh` on
+a Mac or Linux) with your project's folder. It installs Rust if you say so, builds Ruin's library with [Ruin from
+crates.io](https://crates.io/crates/ruin), and puts the package in the project's `Packages`. From a checkout of Ruin, copy
+`Packages/com.azazel-labs.ruin` there yourself, after `sync.py`. Then add a `RuinOverlay` to a GameObject, set its page (a path under `StreamingAssets`), and handle `PageEvent`:
 
 ```csharp
 overlay.PageEvent += e =>

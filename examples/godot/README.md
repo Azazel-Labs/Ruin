@@ -48,13 +48,14 @@ textures [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), with materia
 
 ## Adding it to your project
 
-```sh
-python examples/godot/install.py path/to/your/project
-```
+Download `ruin-godot-X.Y.Z.zip` from [the newest release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, close Godot, and
+run its `setup.bat` (`setup.sh` on a Mac or Linux) with your project's folder. It installs Rust if you say so, builds the
+extension for your computer with [Ruin from crates.io](https://crates.io/crates/ruin), and puts it in the project's
+`addons/ruin`, with the C# node. A newer release's does the update. For the other systems you ship on, run it there too:
+each adds its library to `addons/ruin/bin`. There's no NuGet package to add: Godot compiles the C# in `addons/ruin` with
+your own.
 
-It builds the extension for your computer and puts it in the project's `addons/ruin`, with the C# node. Run it again
-to update, with Godot closed. For the other systems you ship on, run it there too: each adds its library to
-`addons/ruin/bin`. There's no NuGet package to add: Godot compiles the C# in `addons/ruin` with your own.
+From a checkout of Ruin, `python examples/godot/install.py path/to/your/project` does the same with the Ruin that's in it.
 
 Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
 adds 5 MB, and `install.py --no-emoji` leaves it out. The font is under the SIL Open Font License: ship [its text](../../crates/ruin-emoji/OFL.txt) with your game
@@ -67,8 +68,8 @@ mkdir -p .godot && echo "res://addons/ruin/ruin.gdextension" > .godot/extension_
 ```
 
 Without that, Godot up to 4.8 does the import and then crashes as it quits, with any extension that adds a class
-([godotengine/godot#111048](https://github.com/godotengine/godot/issues/111048)). `install.py` does it for you on your own
-computer.
+([godotengine/godot#111048](https://github.com/godotengine/godot/issues/111048)). The setup does it for you on
+your own computer.
 
 ## Exporting your game
 
@@ -356,7 +357,7 @@ inspector widgets from a shipping extension with:
 cargo build --release --no-default-features --features emoji
 ```
 
-That leaves out the self-test nodes too (the `selftest` feature). `install.py` builds it that way.
+That leaves out the self-test nodes too (the `selftest` feature). The setup builds it that way.
 
 Features are additive: another dependency enabling `ruin/reflector` or `ruin/widgets` still includes those
 libraries. The feature-disabled sample itself requires neither.

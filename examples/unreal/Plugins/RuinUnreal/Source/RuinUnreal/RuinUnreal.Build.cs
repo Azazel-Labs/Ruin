@@ -18,10 +18,14 @@ public class RuinUnreal : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
 
 		BuildRust(Target, Path.Combine(ModuleDirectory, "..", "..", "Rust"), "ruin_unreal", "unreal");
-		// The license of the emoji font in it, beside the game's program.
-		RuntimeDependencies.Add("$(BinaryOutputDir)/NotoColorEmoji-OFL.txt",
-			Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", "..", "..", "..", "crates", "ruin-emoji", "OFL.txt")),
-			StagedFileType.NonUFS);
+		// The license of the emoji font in it, beside the game's program. The plugin people download has the font's crate in
+		// Rust, and Ruin's repository has it with the others.
+		string EmojiLicense = Path.Combine(ModuleDirectory, "..", "..", "Rust", "ruin-emoji", "OFL.txt");
+		if (!File.Exists(EmojiLicense))
+		{
+			EmojiLicense = Path.Combine(ModuleDirectory, "..", "..", "..", "..", "..", "..", "crates", "ruin-emoji", "OFL.txt");
+		}
+		RuntimeDependencies.Add("$(BinaryOutputDir)/NotoColorEmoji-OFL.txt", Path.GetFullPath(EmojiLicense), StagedFileType.NonUFS);
 	}
 
 	#region Rust

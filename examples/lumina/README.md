@@ -138,11 +138,16 @@ enabled on the Vulkan device. Borrowed slots/textures and selector allocations m
 
 ### Building it
 
+`ruin-lumina-X.Y.Z.zip` of [the newest release](https://github.com/Azazel-Labs/Ruin/releases/latest) has a `setup.bat` that does
+steps 1, 3 and 4 with Ruin from crates.io: run it with the engine's folder. From a checkout of Ruin:
+
 1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector,emoji`.
 2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
    if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
-3. Copy this folder, without `World`, to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set up.
-4. Set `RUIN_ROOT` to the Ruin checkout. Without it, the build looks for Ruin beside the engine's folder.
+3. Copy this folder, without `World`, to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set
+   up.
+4. Set `RUIN_ROOT` to the Ruin checkout. Without it, the build looks for a folder `Ruin` in the demo's own, then beside the
+   engine's.
 5. Run `LuminaBuild.bat Build RuinDemo -Configuration=Development`, then
    `Binaries\Windows64\RuinDemo-Editor-Development.exe [-selftest]`.
 

@@ -48,7 +48,12 @@ moves it. Edit [`assets/hud.html`](assets/hud.html) or [`assets/hud.css`](assets
 changes, keeping what you typed.
 
 This crate is a workspace of its own, like the [Godot extension](../godot/README.md), so macroquad never becomes a
-dependency of Ruin's. It isn't on crates.io yet: depend on it by path or git.
+dependency of Ruin's. Here it builds with the Ruin of this repository.
+
+To use it in your game, download `ruin-macroquad-X.Y.Z.zip` from [the newest
+release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, and run its `setup.bat` (`setup.sh` on a Mac or
+Linux) with your game's folder. It copies the crate to `crates/macroquad_ruin` there and adds it to your `Cargo.toml`, and Ruin
+comes from crates.io. The crate itself isn't there yet.
 
 ## Pages
 

@@ -40,9 +40,15 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
 
 ## Building
 
-You need Unreal Engine 5.8, Rust (stable, Ruin's MSRV or newer), and Ferreal checked out next to Ruin, as
-`../Ferreal` from the repository root. The plugin's `Build.cs` runs cargo, and cargo's build script writes the
-generated C++.
+To put the plugin in a game or an engine of your own, download `ruin-unreal-X.Y.Z.zip` from [the newest
+release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, and run its `setup.bat` (`setup.sh` on a Mac or
+Linux) with your project's folder, or your engine's when you build that from source. It installs Rust if you say so, and
+copies the plugin to where Unreal looks for it. Then build your editor as you always do.
+
+This sample project needs Unreal Engine 5.8 and Rust (stable, Ruin's MSRV or newer). The plugin's `Build.cs` runs cargo,
+which gets Ferreal from GitHub, and cargo's build script writes the generated C++. Here the plugin builds with the Ruin of
+this repository, by [`.cargo/config.toml`](.cargo/config.toml), which also says how to use a Ferreal of your own. Anywhere
+else it takes Ruin from crates.io.
 
 ```
 "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" RuinUnrealEditor Win64 Development -Project=%CD%\RuinUnreal.uproject

@@ -85,6 +85,12 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test `cargo xtask`, and that its list of SDKs has the versions used here
         run: cargo test -p xtask --locked
+      # What the engines' plugins are set up with, a workspace of its own, and that each still makes a bundle.
+      - name: Check the plugins' setup and bundles
+        run: |
+          (cd plugins/setup && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
+          sh -n plugins/setup.sh
+          python3 -B scripts/plugins.py --crates crates
       # Each of ruin's features must build on its own, and it must with none.
       - name: Build each of ruin's features alone
         run: |

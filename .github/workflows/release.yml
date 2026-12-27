@@ -1,9 +1,11 @@
 name: Release
 
 # Publishes a vX.Y.Z tag that matches Cargo.toml: a GitHub release with that version's CHANGELOG.md section as the notes,
-# and its crates on crates.io (scripts/publish.py), which Ruin is then installed from as the README says. No built copies are attached: Ruin is used from source. The Gauntlet calls this for a commit
-# that passed everything (RELEASING.md). If a job fails, run the failed jobs again, or this by hand with the tag
-# (Actions → Release → Run workflow): what's published already is left as it is.
+# its crates on crates.io (scripts/publish.py), which Ruin is then installed from as the README says, and the plugin for
+# each engine as a bundle of source, attached to the GitHub release (scripts/plugins.py). Nothing attached is compiled:
+# Ruin is used from source. The Gauntlet calls this for a commit that passed everything (RELEASING.md). If a job fails, run
+# the failed jobs again, or this by hand with the tag (Actions → Release → Run workflow): what's published already is left
+# as it is.
 on:
   workflow_dispatch:
     inputs:
@@ -126,3 +128,38 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: xvfb-run -a python3 -B scripts/careful/first_use.py --published "${TAG#v}"
+
+  # Ruin for each engine, as source with a setup script, attached to the GitHub release. They ask crates.io for this very
+  # version, so it's there first. The careful checks have put them into games.
+  plugins:
+    needs: [publish, crates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # An urgent fix is cut from the release before it, and this can run by hand for any tag.
+      - name: See whether the tag has them
+        id: has
+        run: |
+          if [ -f scripts/plugins.py ]; then
+            echo "plugins=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This tag is from before the engines' plugins had bundles, so there are none to attach."
+          fi
+      - if: steps.has.outputs.plugins
+        run: rustup toolchain install
+      - name: Make the bundles
+        if: steps.has.outputs.plugins
+        run: python3 -B scripts/plugins.py
+      - name: Attach them
+        if: steps.has.outputs.plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" target/plugins/*.zip --clobber

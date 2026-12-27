@@ -183,6 +183,39 @@ jobs:
           path: ${{ runner.temp }}/ruin-first-use/bin
           if-no-files-found: ignore
 
+  # The plugins people download for their engine, set up in a new game as their readmes say (scripts/careful/plugins.py).
+  plugins:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - name: Install what Bevy and macroquad build against
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Download Godot
+        shell: bash
+        run: |
+          cargo xtask sdks install godot --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - name: Set them up
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            python3 -B scripts/careful/plugins.py --without-rust macroquad godot unity unreal bevy lumina
+          else
+            python -B scripts/careful/plugins.py --without-rust macroquad godot unity unreal bevy lumina
+          fi
+
   # Sizes and dependencies (scripts/careful/costs.py).
   sizes:
     runs-on: ubuntu-latest
@@ -258,7 +291,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [build, pictures, damage, long-run, upgrade, first-use, sizes, speed]
+    needs: [build, pictures, damage, long-run, upgrade, first-use, plugins, sizes, speed]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

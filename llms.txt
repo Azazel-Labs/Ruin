@@ -58,6 +58,8 @@ The guide is long: fetch it once and search it by heading. The links to its part
 
 ## Engines
 
+Each release has the plugins for Unreal, Unity, Godot, Bevy, macroquad and Lumina as `ruin-<engine>-<version>.zip`, source with a script that puts it in a game: `setup.sh --yes path/to/game`, or `setup.bat`. By command: `gh release download --repo Azazel-Labs/Ruin --pattern "ruin-godot-*"`.
+
 - [Bevy](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/bevy/README.md): a plugin with a `RuinPage` component
 - [Godot 4](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/godot/README.md): a `RuinView` node, and `RuinPage` for C#
 - [Unity 6](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unity/README.md): a component that shows a page over the game

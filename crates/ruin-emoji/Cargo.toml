@@ -7,7 +7,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-# The integrations are built from this repository: crates.io has `ruin`, which has no emoji built in.
+# Each engine's bundle carries it (scripts/plugins.py): crates.io has `ruin`, which has no emoji built in.
 publish = false
 
 [dependencies]

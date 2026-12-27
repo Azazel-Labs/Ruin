@@ -1,0 +1,11 @@
+[package]
+name = "ruin-setup"
+description = "Puts Ruin's plugin for an engine into a game: what setup.bat and setup.sh of each plugin's bundle run"
+version = "0.0.0"
+# Older than Ruin's own, so that someone whose Rust is too old for Ruin is told so by this, rather than by Cargo.
+edition = "2021"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, with no dependencies: it's compiled on the computer of everyone who sets a plugin up.
+[workspace]

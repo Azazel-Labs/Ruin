@@ -72,7 +72,12 @@ A page that [stands in the scene](#pages-in-the-world), curved around its reader
 around the board. The lamp post in front hides it, but for the ghost of its text.
 
 This crate is a workspace of its own, like the [Godot extension](../godot/README.md), because Bevy needs a newer Rust
-than Ruin does. It isn't on crates.io yet: depend on it by path or git.
+than Ruin does. Here it builds with the Ruin of this repository.
+
+To use it in your game, download `ruin-bevy-X.Y.Z.zip` from [the newest
+release](https://github.com/Azazel-Labs/Ruin/releases/latest), unpack it, and run its `setup.bat` (`setup.sh` on a Mac or
+Linux) with your game's folder. It copies the crate to `crates/bevy_ruin` there and adds it to your `Cargo.toml`, and Ruin
+comes from crates.io. The crate itself isn't there yet.
 
 ## Pages
 

@@ -281,6 +281,10 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 
 ## Put it in your engine
 
+For Unreal, Unity, Godot, Bevy, macroquad and Lumina, [each release](https://github.com/Azazel-Labs/Ruin/releases/latest) has a
+plugin to download: unpack it and run its `setup.bat` or `setup.sh` with your game's folder. It installs Rust if you
+need it, builds from source, and puts the plugin where the engine looks.
+
 - **Rust:** one crate, `ruin`, with a window, the GPU renderer and each front end behind a feature. Without
   them it compiles no GPU or windowing code at all.
 - **Your own renderer:** read Ruin's display list or each frame's delta, and draw it your way.
