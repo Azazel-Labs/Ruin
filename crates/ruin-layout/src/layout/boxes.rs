@@ -9,6 +9,7 @@ mod custom;
 
 pub use anchored::Anchored;
 pub(crate) use anchors::Area;
+mod fits;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
 mod frames;
@@ -72,13 +73,17 @@ struct Node {
     envelope: Option<Envelope>,
     /// The narrowest it may be given and lay out as it last did at the width it was given, but for the widths
     /// of the boxes that stretch across it (all of them, see [`Boxes::stretches_from`]), or infinity when that's
-    /// not known; dropped with what it measured.
+    /// not known; dropped with what it measured. For a grid [`View::uniform_grid`] lays out, the fr share from which
+    /// all its items surely fit their columns, dropped alike (see [`View::fits_from`]).
     stretch_from: f32,
     /// Its [`Elastic`] record in [`Boxes::elastics`], or [`NONE`]: a block it holds for.
     elastic: u32,
     /// Whether to keep its records: set on a leaf once its content changes, as content that changed once
     /// likely changes again. (Most never do, and needn't pay for them.)
     watched: bool,
+    /// Whether each item of the grid it is was laid out once as its rows were sized (see [`View::alike_unstretched`]):
+    /// so it is again, until something in the grid changes (see [`Boxes::unstretch`]).
+    all_alike: bool,
     /// The [`Boxes::kept_answers_all`] call that last went up through it.
     kept: u32,
     /// The widths it was given since what it measured was last dropped.
@@ -794,6 +799,7 @@ impl Boxes {
                 n.stretch_from = f32::INFINITY;
                 n.elastic = NONE;
                 n.watched = false;
+                n.all_alike = false;
                 n.kept = 0;
                 n.widths = Widths::None;
                 n.input = NONE;
@@ -819,6 +825,7 @@ impl Boxes {
                 stretch_from: f32::INFINITY,
                 elastic: NONE,
                 watched: false,
+                all_alike: false,
                 kept: 0,
                 widths: Widths::None,
                 input: NONE,

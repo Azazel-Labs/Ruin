@@ -763,6 +763,27 @@ impl Leaf {
         }
     }
 
+    /// Its width unwrapped, when its min-content width is surely no more: `None` where a line it breaks into may be
+    /// wider than it was in the whole (one that ends with a hyphen, say, or beside a space drawn in), or isn't known.
+    pub(crate) fn unbroken(&mut self, engine: &mut TextEngine) -> Option<f32> {
+        let content = &self.content;
+        let grows = |r: &TextRun| {
+            r.spaces != crate::text::SpaceHandling::Hang
+                || r.spacing.nowrap
+                || r.letter_spacing < 0.0
+                || r.spacing.word < 0.0
+                || r.inline_box.is_some()
+        };
+        let plain = !self.wrap
+            || !content.runs.iter().any(grows)
+                && crate::text::breaks_as_one(&content.runs)
+                && (content.text.is_ascii() || !content.text.contains('\u{ad}'));
+        if !plain || self.fit().is_some() {
+            return None;
+        }
+        Some(self.fitting(engine, None)?.content_width)
+    }
+
     pub(crate) fn min_content(&mut self, engine: &mut TextEngine) -> f32 {
         if let Some(w) = self.min_content {
             return w;

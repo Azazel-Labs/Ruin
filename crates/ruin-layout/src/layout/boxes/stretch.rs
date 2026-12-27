@@ -34,10 +34,11 @@ impl Boxes {
         }
     }
 
-    /// Forgets how box `i` stretches.
+    /// Forgets how box `i` stretches, and how a grid's items fit and are laid out.
     pub(crate) fn unstretch(&mut self, i: usize) {
         let node = &mut self.nodes[i];
         node.stretch_from = f32::INFINITY;
+        node.all_alike = false;
         let e = std::mem::replace(&mut node.elastic, NONE);
         if e != NONE {
             self.free_elastics.push(e);
@@ -197,6 +198,9 @@ impl Boxes {
             }
             self.clear_cache(i);
             self.forget_asked(i);
+            // The boxes holding it keep what they measured of it: what it's asked from here on isn't all they were laid
+            // out from, so it keeps no records until it changes (see [`Boxes::asked`]).
+            self.nodes[i].full = self.nodes[i].watched;
             let e = std::mem::replace(&mut self.nodes[i].elastic, NONE);
             if e != NONE {
                 self.free_elastics.push(e);

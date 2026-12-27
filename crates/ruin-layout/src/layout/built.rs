@@ -915,6 +915,11 @@ impl boxes::Measure for Measurer<'_> {
         alone.then_some(run.edges[0] + run.edges[1])
     }
 
+    fn unbroken(&mut self, kind: Kind) -> Option<f32> {
+        let (leaf, engine) = self.of(kind)?;
+        leaf.unbroken(engine)
+    }
+
     fn inline_stretch_from(
         &mut self,
         kind: Kind,

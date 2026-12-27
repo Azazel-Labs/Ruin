@@ -253,6 +253,9 @@ pub(crate) trait Measure {
     /// decides the leaf's; `None` for any other leaf.
     fn box_alone(&mut self, kind: Kind) -> Option<f32>;
 
+    /// How wide leaf `kind`'s text is with its lines unbroken, when that's surely no less than its min-content width.
+    fn unbroken(&mut self, kind: Kind) -> Option<f32>;
+
     /// The narrowest leaf `kind`, which has inline boxes in its text and was just laid out from `inputs`, may be
     /// given and lay out alike, its boxes where they are: as [`Measure::leaf`]'s, while its lines start at the
     /// left. Infinity when that's not known.
@@ -611,9 +614,25 @@ where
         let column = match columns {
             Columns::Px(w) => w,
             Columns::Fr(factor) => {
+                let (mut gutters, mut factors) = (0.0f32, 0.0f32);
+                for c in 0..count {
+                    if c > 0 {
+                        gutters += column_gap;
+                    }
+                    factors += factor;
+                }
+                let share = factor * ((inner - gutters) / factors.max(1.0));
                 tracks.clear();
                 tracks.resize(count, 0.0);
-                for i in 0..len {
+                // Nothing is measured where the items fit at a share no wider, or surely fit at this one.
+                let measured = if share >= self.fits_from(n) { 0 } else { len };
+                for i in 0..measured {
+                    let k = kid(self, i);
+                    if let Some(most) = self.surely_within(k, share) {
+                        let t = &mut tracks[i % count];
+                        *t = t.max(most);
+                        continue;
+                    }
                     let input = LayoutInput {
                         run_mode: RunMode::ComputeSize,
                         sizing_mode: SizingMode::InherentSize,
@@ -627,26 +646,26 @@ where
                         },
                         vertical_margins_are_collapsible: Line::FALSE,
                     };
-                    let least = self.compute_child_layout(kid(self, i), input).size.width;
+                    let least = self.compute_child_layout(k, input).size.width;
                     let t = &mut tracks[i % count];
                     *t = t.max(least);
                 }
                 // The tracks in order, with the gutters (none at the edges).
-                let (mut used, mut gutters, mut factors) = (0.0f32, 0.0f32, 0.0f32);
+                let mut used = 0.0f32;
                 for (c, &base) in tracks.iter().enumerate() {
                     if c > 0 {
                         used += column_gap;
-                        gutters += column_gap;
                     }
                     used += base;
-                    factors += factor;
                 }
                 if inner - used <= 0.0 {
                     return None;
                 }
-                let share = factor * ((inner - gutters) / factors.max(1.0));
                 if tracks.iter().any(|&base| share < base) {
                     return None;
+                }
+                if measured > 0 {
+                    self.keep_fits_from(n, tracks.iter().fold(0.0, |w, &base| w.max(base)));
                 }
                 share
             }
@@ -673,6 +692,7 @@ where
         once.clear();
         once.resize(len, None);
         let perform = inputs.run_mode == RunMode::PerformLayout;
+        let all_alike = self.boxes.floaters == 0 && self.node(n).all_alike;
         for r in 0..rows {
             let (mut least, mut most) = (0.0f32, 0.0f32);
             for i in r * count..len.min((r + 1) * count) {
@@ -701,7 +721,7 @@ where
                     },
                     vertical_margins_are_collapsible: Line::FALSE,
                 };
-                if perform && self.alike_unstretched(k) {
+                if perform && (all_alike || self.alike_unstretched(k)) {
                     let [left, right] = edges[i % count];
                     let width = right - left;
                     input.run_mode = RunMode::PerformLayout;
@@ -727,6 +747,9 @@ where
                 return None;
             }
             tracks.push(least);
+        }
+        if perform {
+            self.boxes.nodes[index(n)].all_alike = once.iter().all(|o| o.is_some());
         }
         let mut sum = 0.0f32;
         for (r, &h) in tracks.iter().enumerate() {
