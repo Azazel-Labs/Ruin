@@ -1123,7 +1123,8 @@ requests). Each rule's `src` is tried in order, a file that can't be read or isn
 `format()` and `tech()` hints pass over files Ruin doesn't read without asking for them. A rule none of whose
 files loads is a `missing-font` error. TrueType and OpenType files are read as they are; WOFF2 files are
 decompressed (Brotli) and their `glyf`, `loca` and `hmtx` transforms rebuilt into the TrueType font they were
-made from; WOFF 1 is reported, not read. Until its file loads, a face's text is drawn in the next font of its
+made from. One that the standard says to refuse (a wrong length, parts that overlap or have something between them) is a
+broken file, whatever could be read of it. WOFF 1 is reported, not read. Until its file loads, a face's text is drawn in the next font of its
 `font-family`, then the page is laid out again. `font-weight` gives a weight or a range: a variable font is
 drawn across the range as far as its `wght` axis goes, a static one at its first weight. `font-width` and `font-style`
 do the same for its `wdth` and `slnt` axes. Each is `auto` when it isn't given: the face is picked as a regular one is,

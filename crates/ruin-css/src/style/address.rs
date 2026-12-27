@@ -102,6 +102,25 @@ pub fn resolve<'a>(sheet: &str, address: &'a str) -> Cow<'a, str> {
     out.into()
 }
 
+/// What to say where the sheet at `sheet` names a file that isn't at `address`, as the page would write it: how to write
+/// it if the sheet's author took it to be from the page. `None` where that's the same, or can't be told from the address.
+pub fn from_page_help(sheet: &str, address: &str) -> Option<String> {
+    let first = resolve(sheet, "a");
+    let folder = first.strip_suffix('a').filter(|f| !f.is_empty())?;
+    if scheme(folder).is_some() || folder.starts_with(['/', '\\']) || folder.starts_with("../") {
+        return None;
+    }
+    let meant = address.strip_prefix(folder).filter(|a| !a.is_empty())?;
+    let write = match meant.strip_prefix(folder) {
+        Some(beside) if !beside.is_empty() => beside.to_string(),
+        _ => "../".repeat(folder.matches('/').count()) + meant,
+    };
+    Some(format!(
+        "an address in a style sheet is from where the sheet is, `{folder}`: if the file is at `{meant}` from the page, \
+         write `url({write})`"
+    ))
+}
+
 /// `css`, the text of the sheet at `sheet`, with its addresses as the page would write them: for a copy of the sheet that
 /// is somewhere else.
 pub fn rewrite<'a>(css: &'a str, sheet: &str) -> Cow<'a, str> {
@@ -198,6 +217,29 @@ mod tests {
             ("asset:ui/style.css", "a.png", "asset:ui/a.png"),
         ] {
             assert_eq!(resolve(sheet, address), expected, "{address} in {sheet}");
+        }
+    }
+
+    #[test]
+    fn an_address_written_from_the_page_gets_the_one_to_write() {
+        for (sheet, written, write) in [
+            ("ui/style.css", "ui/dot.png", Some("url(dot.png)")),
+            ("ui/style.css", "img/dot.png", Some("url(../img/dot.png)")),
+            ("ui/dark/style.css", "ui/dark/a/dot.png", Some("url(a/dot.png)")),
+            ("ui/dark/style.css", "ui/dot.png", Some("url(../../ui/dot.png)")),
+            ("style.css", "dot.png", None),
+            ("ui/style.css", "../dot.png", None),
+            ("ui/style.css", "/dot.png", None),
+            ("../ui/style.css", "dot.png", None),
+            ("https://a.example/ui/style.css", "ui/dot.png", None),
+        ] {
+            let address = resolve(sheet, written);
+            let help = from_page_help(sheet, &address);
+            assert_eq!(help.is_some(), write.is_some(), "{written} in {sheet}: {help:?}");
+            if let (Some(help), Some(write)) = (help, write) {
+                assert!(help.contains(&format!("`{written}` from the page")), "{help}");
+                assert!(help.ends_with(&format!("write `{write}`")), "{help}");
+            }
         }
     }
 

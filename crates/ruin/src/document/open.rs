@@ -347,12 +347,24 @@ impl Document {
     }
 
     fn missing_image(&mut self, src: &str, source: SourceId, span: Span, why: &str) {
-        self.parse_diagnostics.push(Diagnostic::error(
+        let d = Diagnostic::error(
             "missing-image",
             source,
             span,
             format!("can't load the image `{src}`: {why}"),
-        ));
+        );
+        let d = match self.moved_file_help(source, src) {
+            Some(help) => d.with_help(help),
+            None => d,
+        };
+        self.parse_diagnostics.push(d);
+    }
+
+    /// Help for a file that isn't at `address`, when the sheet that names it, whose text is `source`, may have written that
+    /// from the page.
+    pub(super) fn moved_file_help(&self, source: SourceId, address: &str) -> Option<String> {
+        let sheet = self.sheets.iter().find(|s| s.source == source)?;
+        crate::style::address::from_page_help(sheet.address.as_deref()?, address)
     }
 
     /// The images [`Document::load_images_with`] would read now: those `img` elements' `src` and the sheets'

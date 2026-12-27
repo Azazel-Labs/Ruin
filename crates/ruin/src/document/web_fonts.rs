@@ -131,7 +131,15 @@ impl Document {
                 rule.family,
                 why.join("; ")
             );
-            found.push(Diagnostic::error("missing-font", rule.source, rule.span, message));
+            let d = Diagnostic::error("missing-font", rule.source, rule.span, message);
+            let help = rule.sources.iter().find_map(|s| match s {
+                FontSource::Url(u) => self.moved_file_help(rule.source, u),
+                FontSource::Local(_) => None,
+            });
+            found.push(match help {
+                Some(help) => d.with_help(help),
+                None => d,
+            });
         }
         self.parse_diagnostics.extend(found);
     }

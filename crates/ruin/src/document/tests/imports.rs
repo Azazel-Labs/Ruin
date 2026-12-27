@@ -261,3 +261,29 @@ fn addresses_are_from_the_sheet_that_uses_them() {
     }
     assert_eq!(doc.wanted_fonts(), ["ui/x.ttf"]);
 }
+
+#[test]
+fn a_file_named_from_the_page_is_missing_with_what_to_write() {
+    let css = "@font-face { font-family: F; src: url(ui/f.ttf) } #c { background: url(ui/dot.png) } \
+               a { background: url(gone.png) }";
+    let mut doc = page(
+        &format!("{LINK}<style>b {{ background: url(ui/none.png) }}</style>"),
+        &[("ui/main.css", css)],
+    );
+    assert_eq!(doc.wanted_images(), ["ui/ui/dot.png", "ui/gone.png", "ui/none.png"]);
+    for image in doc.wanted_images() {
+        doc.image_failed(&image, "there's no such file");
+    }
+    doc.font_failed("ui/ui/f.ttf", "there's no such file".into());
+    let found = doc.diagnostics();
+    let help: Vec<Option<&str>> = found.iter().map(|d| d.help.as_deref()).collect();
+    assert_eq!(help.len(), 4);
+    let written = |n: usize, write: &str| assert!(help[n].is_some_and(|h| h.ends_with(write)), "{:?}", help[n]);
+    written(0, "if the file is at `ui/dot.png` from the page, write `url(dot.png)`");
+    written(
+        1,
+        "if the file is at `gone.png` from the page, write `url(../gone.png)`",
+    );
+    assert_eq!(help[2], None, "the page's own addresses are from the page");
+    written(3, "if the file is at `ui/f.ttf` from the page, write `url(f.ttf)`");
+}

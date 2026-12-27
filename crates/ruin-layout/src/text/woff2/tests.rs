@@ -74,3 +74,72 @@ fn a_broken_woff2_file_is_reported_not_read() {
     // Whatever it decodes to, it doesn't panic.
     let _ = font_file(&flipped);
 }
+
+/// `WOFF2` with `blocks` after its tables, as metadata and private data, each with how far from where it should be the
+/// header says it is, and `after` at the end.
+fn with_blocks(blocks: [Option<(&[u8], i32)>; 2], after: &[u8]) -> Vec<u8> {
+    let mut file = WOFF2.to_vec();
+    for (block, header) in blocks.into_iter().zip([28, 40]) {
+        let Some((bytes, off)) = block else { continue };
+        file.resize(file.len().next_multiple_of(4), 0);
+        let at = file.len() as i32 + off;
+        file.resize(file.len() + off.max(0) as usize, 0);
+        file[header..header + 4].copy_from_slice(&at.to_be_bytes());
+        file[header + 4..header + 8].copy_from_slice(&(bytes.len() as u32).to_be_bytes());
+        file.extend_from_slice(bytes);
+    }
+    file.extend_from_slice(after);
+    let length = file.len() as u32;
+    file[8..12].copy_from_slice(&length.to_be_bytes());
+    file
+}
+
+#[test]
+fn a_woff2_files_parts_follow_each_other() {
+    let (meta, own) = (&b"metadata."[..], &b"private"[..]);
+    for blocks in [
+        [None, None],
+        [Some((meta, 0)), None],
+        [None, Some((own, 0))],
+        [Some((meta, 0)), Some((own, 0))],
+    ] {
+        assert!(font_file(&with_blocks(blocks, &[])).is_ok(), "{blocks:?}");
+        let stray = font_file(&with_blocks(blocks, &[0; 4])).unwrap_err();
+        assert!(stray.contains("something between"), "{stray}");
+    }
+    for blocks in [
+        [Some((meta, 4)), None],
+        [Some((meta, -4)), None],
+        [None, Some((own, 4))],
+        [None, Some((own, -4))],
+        [Some((meta, 0)), Some((own, 4))],
+        [Some((meta, 0)), Some((own, -4))],
+    ] {
+        assert!(font_file(&with_blocks(blocks, &[])).is_err(), "{blocks:?}");
+    }
+    // A length past any file's.
+    let mut long = with_blocks([Some((meta, 0)), None], &[]);
+    long[32..36].fill(0xFF);
+    assert!(font_file(&long).is_err());
+}
+
+#[test]
+fn a_woff2_file_is_as_long_as_it_says() {
+    for off in [-4i32, 4] {
+        let mut file = WOFF2.to_vec();
+        file[8..12].copy_from_slice(&(WOFF2.len() as i32 + off).to_be_bytes());
+        assert!(font_file(&file).unwrap_err().contains("as long as it says"), "{off}");
+    }
+}
+
+#[test]
+fn left_out_bearings_say_which() {
+    // Two glyphs, one with an advance of its own: advance 500, then the bearings that are there.
+    let made = |flags: u8, bearings: &[u8]| hmtx(&[&[flags, 1, 0xF4], bearings].concat(), 1, &[7, 9]);
+    let whole = Some(vec![1, 0xF4, 0, 7, 0, 9]);
+    assert_eq!(made(3, &[]), whole);
+    assert_eq!(made(1, &[0, 9]), whole);
+    assert_eq!(made(2, &[0, 7]), whole);
+    assert_eq!(made(0, &[0, 7, 0, 9]), None, "nothing is left out");
+    assert_eq!(made(0xFF, &[]), None, "bits that mean nothing yet");
+}
