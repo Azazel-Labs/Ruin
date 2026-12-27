@@ -43,6 +43,7 @@ see-through color => 비치는 색
 clipping and glass => 자르기와 유리
 pictures => 그림
 frames cut in nine => 아홉 조각 낸 테두리
+pictures that move => 움직이는 그림
 letters => 글자
 small text => 작은 글자
 big text => 큰 글자
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => 변을 되풀이할 수도 있�
 On the list, that is nine small records, at most, => 목록에서는 많아야 작은 기록 아홉 개입니다.
 and all nine read the same picture. => 그리고 아홉 개 모두 같은 그림을 읽습니다.
 Make the button as wide as a house, and it is still nine. => 버튼을 집만큼 넓혀도, 여전히 아홉입니다.
+
+# 12-moving
+Draw => 그리기
+Fly => 날기
+bird.gif => bird.gif
+next page in 0.1 s => 다음 장까지 0.1초
+out of sight => 화면 밖
+pictures that move => 움직이는 그림
+Not every picture sits still. => 모든 그림이 가만히 있지는 않습니다.
+A GIF is a flip book, in a single file. => GIF는 파일 하나에 담긴 플립북입니다.
+Each page says how long it stays. => 장마다 얼마나 머물지 적혀 있습니다.
+And a page can hold only what changed. => 바뀐 부분만 담은 장도 있습니다.
+Ruin does not open the whole book. One page at a time is enough. => Ruin은 책을 통째로 펼치지 않습니다. 한 번에 한 장이면 충분합니다.
+Each becomes a picture, like any other. => 한 장 한 장이 여느 그림과 같은 그림이 됩니다.
+Then everybody rests, until the next page is due. => 그러고는 다음 장이 될 때까지 모두 쉽니다.
+Out of sight, it stops, right where it was. => 화면 밖으로 나가면 있던 그대로 멈춥니다.
+And back in sight, on it flies. => 다시 보이면 이어서 날아갑니다.
 
 # 6-letters
 Document => 문서

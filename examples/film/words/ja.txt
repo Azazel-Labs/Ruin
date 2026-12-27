@@ -43,6 +43,7 @@ see-through color => 透ける色
 clipping and glass => 切り抜きとガラス
 pictures => 画像
 frames cut in nine => 九つに切った枠
+pictures that move => 動く画像
 letters => 文字
 small text => 小さな文字
 big text => 大きな文字
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => 辺を繰り返すこともで�
 On the list, that is nine small records, at most, => リストでは、多くても九つの小さな記録です。
 and all nine read the same picture. => 九つとも、同じ画像を読みます。
 Make the button as wide as a house, and it is still nine. => ボタンを家ほど広くしても、やっぱり九つ。
+
+# 12-moving
+Draw => 描画
+Fly => 飛ぶ
+bird.gif => bird.gif
+next page in 0.1 s => 次の1枚まで 0.1秒
+out of sight => 画面の外
+pictures that move => 動く画像
+Not every picture sits still. => じっとしていない画像もあります。
+A GIF is a flip book, in a single file. => GIFは、1つのファイルに入ったパラパラ漫画です。
+Each page says how long it stays. => どの1枚にも、見せておく時間が書いてあります。
+And a page can hold only what changed. => 変わったところだけの1枚でもかまいません。
+Ruin does not open the whole book. One page at a time is enough. => Ruinは全部をいちどに開きません。1枚ずつで足ります。
+Each becomes a picture, like any other. => 1枚1枚が、ほかと同じ画像になります。
+Then everybody rests, until the next page is due. => そして次の1枚まで、みんなひと休みします。
+Out of sight, it stops, right where it was. => 画面の外に出ると、そのままの姿で止まります。
+And back in sight, on it flies. => 戻ってくれば、続きから羽ばたきます。
 
 # 6-letters
 Document => 文書

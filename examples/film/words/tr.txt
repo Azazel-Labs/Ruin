@@ -43,6 +43,7 @@ see-through color => saydam renk
 clipping and glass => kırpma ve cam
 pictures => resimler
 frames cut in nine => dokuza kesilen çerçeveler
+pictures that move => hareket eden resimler
 letters => harfler
 small text => küçük yazı
 big text => büyük yazı
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => Ya da bir yan tekrarlanabilir, 
 On the list, that is nine small records, at most, => Listede bu, en çok dokuz küçük kayıttır
 and all nine read the same picture. => ve dokuzu da aynı resmi okur.
 Make the button as wide as a house, and it is still nine. => Düğmeyi bir ev kadar geniş yapın, yine dokuzdur.
+
+# 12-moving
+Draw => Çizim
+Fly => Uç
+bird.gif => kus.gif
+next page in 0.1 s => yeni yaprak: 0,1 sn
+out of sight => gözden uzak
+pictures that move => hareket eden resimler
+Not every picture sits still. => Her resim yerinde durmaz.
+A GIF is a flip book, in a single file. => GIF, tek dosyada bir çevirmeli kitapçıktır.
+Each page says how long it stays. => Her yaprak ne kadar kalacağını söyler.
+And a page can hold only what changed. => Bir yaprakta yalnızca değişen kısım da olabilir.
+Ruin does not open the whole book. One page at a time is enough. => Ruin kitabın tamamını açmaz. Her seferinde bir yaprak yeter.
+Each becomes a picture, like any other. => Her biri, ötekiler gibi bir resim olur.
+Then everybody rests, until the next page is due. => Sonra sıradaki yaprağın zamanı gelene dek herkes dinlenir.
+Out of sight, it stops, right where it was. => Gözden uzakken, tam olduğu yerde durur.
+And back in sight, on it flies. => Yeniden görününce de uçmayı sürdürür.
 
 # 6-letters
 Document => Belge

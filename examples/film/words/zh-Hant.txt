@@ -43,6 +43,7 @@ see-through color => 透明的顏色
 clipping and glass => 裁剪和玻璃
 pictures => 圖片
 frames cut in nine => 切成九塊的邊框
+pictures that move => 會動的圖片
 letters => 字母
 small text => 小字
 big text => 大字
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => 邊也可以重複，這樣繩�
 On the list, that is nine small records, at most, => 在清單上，這最多是九筆小記錄，
 and all nine read the same picture. => 九筆讀的都是同一張圖片。
 Make the button as wide as a house, and it is still nine. => 把按鈕做得像房子一樣寬，還是九筆。
+
+# 12-moving
+Draw => 上色
+Fly => 飛
+bird.gif => bird.gif
+next page in 0.1 s => 下一頁：0.1 秒
+out of sight => 看不見了
+pictures that move => 會動的圖片
+Not every picture sits still. => 不是每張圖片都肯安靜待著。
+A GIF is a flip book, in a single file. => GIF 就是一本手翻書，裝在一個檔案裡。
+Each page says how long it stays. => 每一頁都寫著自己停留多久。
+And a page can hold only what changed. => 有的頁上，只有變了的那一塊。
+Ruin does not open the whole book. One page at a time is enough. => Ruin 不會把整本書都翻開，一次一頁就夠了。
+Each becomes a picture, like any other. => 每一頁都成了一張圖片，和別的圖片一樣。
+Then everybody rests, until the next page is due. => 然後大家都休息，等下一頁到時間。
+Out of sight, it stops, right where it was. => 看不見的時候，它就停在原處。
+And back in sight, on it flies. => 一回到眼前，它又接著飛。
 
 # 6-letters
 Document => 文件

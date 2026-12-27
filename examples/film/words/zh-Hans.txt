@@ -43,6 +43,7 @@ see-through color => 透明的颜色
 clipping and glass => 裁剪和玻璃
 pictures => 图片
 frames cut in nine => 切成九块的边框
+pictures that move => 会动的图片
 letters => 字母
 small text => 小字
 big text => 大字
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => 边也可以重复，这样绳�
 On the list, that is nine small records, at most, => 在列表上，这最多是九条小记录，
 and all nine read the same picture. => 九条读的都是同一张图片。
 Make the button as wide as a house, and it is still nine. => 把按钮做得像房子一样宽，还是九条。
+
+# 12-moving
+Draw => 上色
+Fly => 飞
+bird.gif => bird.gif
+next page in 0.1 s => 下一页：0.1 秒
+out of sight => 看不见了
+pictures that move => 会动的图片
+Not every picture sits still. => 不是每张图片都肯安静待着。
+A GIF is a flip book, in a single file. => GIF 就是一本手翻书，装在一个文件里。
+Each page says how long it stays. => 每一页都写着自己停留多久。
+And a page can hold only what changed. => 有的页上，只有变了的那一块。
+Ruin does not open the whole book. One page at a time is enough. => Ruin 不会把整本书都翻开，一次一页就够了。
+Each becomes a picture, like any other. => 每一页都成了一张图片，和别的图片一样。
+Then everybody rests, until the next page is due. => 然后大家都休息，等下一页到时间。
+Out of sight, it stops, right where it was. => 看不见的时候，它就停在原处。
+And back in sight, on it flies. => 一回到眼前，它又接着飞。
 
 # 6-letters
 Document => 文档

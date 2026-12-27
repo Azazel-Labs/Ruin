@@ -43,6 +43,7 @@ see-through color => màu trong suốt
 clipping and glass => cắt xén và kính
 pictures => hình ảnh
 frames cut in nine => khung cắt làm chín
+pictures that move => những hình biết cử động
 letters => chữ cái
 small text => chữ nhỏ
 big text => chữ lớn
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => Hoặc một cạnh có thể l
 On the list, that is nine small records, at most, => Trong danh sách, đó là nhiều nhất chín bản ghi nhỏ,
 and all nine read the same picture. => và cả chín cùng đọc một bức hình.
 Make the button as wide as a house, and it is still nine. => Làm nút rộng bằng cả ngôi nhà, thì vẫn là chín.
+
+# 12-moving
+Draw => Vẽ
+Fly => Bay
+bird.gif => chim.gif
+next page in 0.1 s => tờ kế tiếp: 0,1 s
+out of sight => khuất tầm nhìn
+pictures that move => những hình biết cử động
+Not every picture sits still. => Không phải hình nào cũng đứng yên.
+A GIF is a flip book, in a single file. => GIF là một cuốn sách lật, gói trong một tệp.
+Each page says how long it stays. => Mỗi tờ cho biết nó ở lại bao lâu.
+And a page can hold only what changed. => Và một tờ có thể chỉ chứa phần đã thay đổi.
+Ruin does not open the whole book. One page at a time is enough. => Ruin không mở cả cuốn. Mỗi lần một tờ là đủ.
+Each becomes a picture, like any other. => Mỗi tờ trở thành một hình như mọi hình khác.
+Then everybody rests, until the next page is due. => Rồi tất cả nghỉ ngơi, cho đến lượt tờ kế tiếp.
+Out of sight, it stops, right where it was. => Khuất tầm nhìn, nó dừng lại, đúng chỗ đang dở.
+And back in sight, on it flies. => Và khi hiện ra, nó lại bay tiếp.
 
 # 6-letters
 Document => Tài liệu

@@ -43,6 +43,7 @@ see-through color => पारदर्शी रंग
 clipping and glass => क्लिप और काँच
 pictures => तस्वीरें
 frames cut in nine => नौ टुकड़ों में कटे फ़्रेम
+pictures that move => चलने वाली तस्वीरें
 letters => अक्षर
 small text => छोटा टेक्स्ट
 big text => बड़ा टेक्स्ट
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => या किनारा द�
 On the list, that is nine small records, at most, => सूची में ये ज़्यादा से ज़्यादा नौ छोटी प्रविष्टियाँ हैं,
 and all nine read the same picture. => और नौ की नौ एक ही तस्वीर पढ़ती हैं।
 Make the button as wide as a house, and it is still nine. => बटन को घर जितना चौड़ा कर दीजिए, तब भी नौ ही हैं।
+
+# 12-moving
+Draw => चित्रण
+Fly => उड़ो
+bird.gif => bird.gif
+next page in 0.1 s => अगला पन्ना: 0.1 से.
+out of sight => नज़र से बाहर
+pictures that move => चलने वाली तस्वीरें
+Not every picture sits still. => हर तस्वीर एक जगह टिकी नहीं रहती।
+A GIF is a flip book, in a single file. => GIF एक ही फ़ाइल में बंद फ़्लिपबुक है।
+Each page says how long it stays. => हर पन्ना बताता है कि वह कितनी देर रुकेगा।
+And a page can hold only what changed. => और किसी पन्ने में सिर्फ़ वही हो सकता है जो बदला है।
+Ruin does not open the whole book. One page at a time is enough. => Ruin पूरी किताब नहीं खोलता। एक बार में एक पन्ना काफ़ी है।
+Each becomes a picture, like any other. => हर पन्ना बाकी तस्वीरों जैसी ही एक तस्वीर बन जाता है।
+Then everybody rests, until the next page is due. => फिर अगले पन्ने की बारी आने तक सब आराम करते हैं।
+Out of sight, it stops, right where it was. => नज़र से बाहर होते ही वह ठीक वहीं रुक जाती है जहाँ थी।
+And back in sight, on it flies. => और नज़र में लौटते ही फिर उड़ने लगती है।
 
 # 6-letters
 Document => दस्तावेज़

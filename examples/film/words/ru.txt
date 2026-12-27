@@ -43,6 +43,7 @@ see-through color => прозрачный цвет
 clipping and glass => обрезка и стекло
 pictures => картинки
 frames cut in nine => рамки из девяти частей
+pictures that move => картинки, которые движутся
 letters => буквы
 small text => мелкий текст
 big text => крупный текст
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => Или сторона може�
 On the list, that is nine small records, at most, => В списке это не больше девяти маленьких записей,
 and all nine read the same picture. => и все девять читают одну и ту же картинку.
 Make the button as wide as a house, and it is still nine. => Сделайте кнопку шириной с дом, и их всё равно девять.
+
+# 12-moving
+Draw => Рисунок
+Fly => Лети
+bird.gif => птица.gif
+next page in 0.1 s => новый лист: 0,1 с
+out of sight => вне поля зрения
+pictures that move => картинки, которые движутся
+Not every picture sits still. => Не всякая картинка сидит на месте.
+A GIF is a flip book, in a single file. => GIF — это книжечка-мультик в одном файле.
+Each page says how long it stays. => На каждом листке сказано, сколько он остаётся.
+And a page can hold only what changed. => А на листке может быть только то, что изменилось.
+Ruin does not open the whole book. One page at a time is enough. => Ruin не открывает всю книжечку. Хватает одного листка за раз.
+Each becomes a picture, like any other. => Каждый становится картинкой, как любая другая.
+Then everybody rests, until the next page is due. => Потом все отдыхают, пока не придёт черёд следующего листка.
+Out of sight, it stops, right where it was. => Скрывшись из виду, она замирает там, где была.
+And back in sight, on it flies. => А показавшись снова, летит дальше.
 
 # 6-letters
 Document => Документ

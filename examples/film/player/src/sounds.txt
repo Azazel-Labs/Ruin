@@ -478,6 +478,20 @@
 12-nine @runs tick 0.35
 12-nine @house slide 0.5
 
+# 12-moving: a flip book is fanned out, and its pages keep only what changed. One at a time goes to the GPU, and all rest between.
+12-moving @fan slide 0.3
+12-moving @pop-in 7.8-9.2 tick 0.7
+12-moving @only slide 0.3
+12-moving @pop-in 11.8-12.7 pop 0.3
+12-moving @out whoosh 0.35
+12-moving 18.1 pop 0.5
+12-moving @over whoosh 0.4
+12-moving 21.8 ding 0.35
+12-moving 27.0 tick 0.8
+12-moving 28.0 ding 0.35
+12-moving @scrolls slide 0.45
+12-moving @scrolls2 slide 0.45
+
 # 18-switch: the CPU and the GPU take turns. The GPU falls over, gets up, falls again, and is asked for until it's back.
 18-switch 9.2 pop 0.5
 18-switch 12.7 ding 0.4

@@ -43,6 +43,7 @@ see-through color => warna tembus pandang
 clipping and glass => potongan dan kaca
 pictures => gambar
 frames cut in nine => bingkai yang dipotong sembilan
+pictures that move => gambar yang bergerak
 letters => huruf
 small text => teks kecil
 big text => teks besar
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => Atau sebuah sisi bisa berulang,
 On the list, that is nine small records, at most, => Di daftar, itu paling banyak sembilan catatan kecil,
 and all nine read the same picture. => dan kesembilannya membaca gambar yang sama.
 Make the button as wide as a house, and it is still nine. => Buat tombolnya selebar rumah, dan tetap sembilan.
+
+# 12-moving
+Draw => Gambar
+Fly => Terbang
+bird.gif => burung.gif
+next page in 0.1 s => lembar baru: 0,1 dtk
+out of sight => tak terlihat
+pictures that move => gambar yang bergerak
+Not every picture sits still. => Tidak semua gambar diam di tempat.
+A GIF is a flip book, in a single file. => GIF adalah buku lembar balik, dalam satu berkas.
+Each page says how long it stays. => Setiap lembar menyebutkan berapa lama ia tampil.
+And a page can hold only what changed. => Dan satu lembar bisa berisi yang berubah saja.
+Ruin does not open the whole book. One page at a time is enough. => Ruin tidak membuka seluruh buku. Satu lembar setiap kali sudah cukup.
+Each becomes a picture, like any other. => Masing-masing menjadi gambar, seperti gambar lain.
+Then everybody rests, until the next page is due. => Lalu semuanya beristirahat, sampai tiba giliran lembar berikutnya.
+Out of sight, it stops, right where it was. => Saat tak terlihat, ia berhenti, tepat di tempatnya tadi.
+And back in sight, on it flies. => Dan saat terlihat lagi, ia terus terbang.
 
 # 6-letters
 Document => Dokumen

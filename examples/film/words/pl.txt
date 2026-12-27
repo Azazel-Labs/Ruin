@@ -43,6 +43,7 @@ see-through color => przezroczysty kolor
 clipping and glass => przycinanie i szkło
 pictures => obrazy
 frames cut in nine => ramki cięte na dziewięć
+pictures that move => obrazki, które się ruszają
 letters => litery
 small text => mały tekst
 big text => duży tekst
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => Albo bok może się powtarzać 
 On the list, that is nine small records, at most, => Na liście to najwyżej dziewięć małych wpisów,
 and all nine read the same picture. => a wszystkie dziewięć czyta ten sam obraz.
 Make the button as wide as a house, and it is still nine. => Zrób przycisk szeroki jak dom, a nadal będzie ich dziewięć.
+
+# 12-moving
+Draw => Rysowanie
+Fly => Leć
+bird.gif => ptak.gif
+next page in 0.1 s => nowa kartka: 0,1 s
+out of sight => poza widokiem
+pictures that move => obrazki, które się ruszają
+Not every picture sits still. => Nie każdy obrazek stoi w miejscu.
+A GIF is a flip book, in a single file. => GIF to książeczka do kartkowania w jednym pliku.
+Each page says how long it stays. => Każda kartka mówi, jak długo zostaje.
+And a page can hold only what changed. => A kartka może mieć na sobie tylko to, co się zmieniło.
+Ruin does not open the whole book. One page at a time is enough. => Ruin nie otwiera całej książeczki. Wystarczy jedna kartka naraz.
+Each becomes a picture, like any other. => Każda staje się obrazkiem jak każdy inny.
+Then everybody rests, until the next page is due. => Potem wszyscy odpoczywają, aż przyjdzie pora na następną kartkę.
+Out of sight, it stops, right where it was. => Poza widokiem zatrzymuje się dokładnie tam, gdzie był.
+And back in sight, on it flies. => A gdy znów go widać, leci dalej.
 
 # 6-letters
 Document => Dokument

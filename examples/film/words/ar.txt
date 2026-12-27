@@ -43,6 +43,7 @@ see-through color => ⁧اللون الشفاف⁩
 clipping and glass => ⁧القص والزجاج⁩
 pictures => ⁧الصور⁩
 frames cut in nine => ⁧إطارات مقطعة إلى تسعة⁩
+pictures that move => ⁧صور تتحرك⁩
 letters => ⁧حروف⁩
 small text => ⁧النص الصغير⁩
 big text => ⁧النص الكبير⁩
@@ -703,6 +704,23 @@ Or a side can repeat, so a rope stays a rope. => ⁧أو يمكن للجانب �
 On the list, that is nine small records, at most, => ⁧في القائمة، هذه تسعة سجلات صغيرة على الأكثر،⁩
 and all nine read the same picture. => ⁧والتسعة كلها تقرأ الصورة نفسها.⁩
 Make the button as wide as a house, and it is still nine. => ⁧اجعل الزر بعرض بيت، وستبقى تسعة.⁩
+
+# 12-moving
+Draw => ⁧الرسم⁩
+Fly => ⁧طِر⁩
+bird.gif => bird.gif
+next page in 0.1 s => ⁧الورقة التالية: 0.1 ث⁩
+out of sight => ⁧خارج مجال الرؤية⁩
+pictures that move => ⁧صور تتحرك⁩
+Not every picture sits still. => ⁧ليست كل صورة تبقى ساكنة.⁩
+A GIF is a flip book, in a single file. => ⁧صورة GIF كتيّب رسوم يُقلَّب، في ملف واحد.⁩
+Each page says how long it stays. => ⁧كل ورقة تذكر كم من الوقت تبقى.⁩
+And a page can hold only what changed. => ⁧وقد لا تحمل الورقة إلا ما تغيّر.⁩
+Ruin does not open the whole book. One page at a time is enough. => ⁧لا يفتح Ruin الكتيّب كله. تكفي ورقة واحدة في كل مرة.⁩
+Each becomes a picture, like any other. => ⁧وتصير كل ورقة صورة كأي صورة أخرى.⁩
+Then everybody rests, until the next page is due. => ⁧ثم يستريح الجميع، حتى يحين دور الورقة التالية.⁩
+Out of sight, it stops, right where it was. => ⁧وحين تغيب عن النظر تتوقف، حيث كانت تمامًا.⁩
+And back in sight, on it flies. => ⁧وحين تعود إلى النظر، تواصل الطيران.⁩
 
 # 6-letters
 Document => ⁧المستند⁩

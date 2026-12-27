@@ -263,3 +263,6 @@ h1, #words { letter-spacing: 0; }
 
 /* == hi player == */
 h1, #words { letter-spacing: 0; line-height: 1.25; }
+
+/* == id 12-moving == */
+.btn > b { font-size: 50px; } .btn.mini > b { font-size: 34px; }
