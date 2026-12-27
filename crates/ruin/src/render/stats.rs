@@ -945,7 +945,7 @@ impl RenderCore {
     }
 
     /// The alpha the fades around clip record `clip` multiply by now, their transitions at the time last set
-    /// (paint.wgsl `fade_of`).
+    /// (paint.wgsl `ruin_vertex`).
     pub(crate) fn fade_now(&self, clip: u32) -> f32 {
         let clips = &self.cpu_clips;
         let mut a = 1.0;

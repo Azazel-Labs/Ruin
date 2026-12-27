@@ -217,7 +217,7 @@ struct Varyings {
     @location(3) @interpolate(flat) aux1: vec4<u32>,
     @location(4) @interpolate(flat) head: vec4<u32>,
     @location(5) @interpolate(flat) tail: vec4<u32>,
-    // What its alpha is multiplied by: the fades it's drawn in (see `fade_of`).
+    // What its alpha is multiplied by: the fades it's drawn in (see `ruin_vertex`).
     @location(6) @interpolate(flat) alpha: f32,
     @location(7) @interpolate(flat) tile_gap: vec2<f32>,
 }
@@ -484,17 +484,17 @@ fn ease(tr: Track, t0: f32, before: bool) -> f32 {
     return bezier(p.y, p.w, 0.5 * (lo + hi));
 }
 
-// How far along transition tr is now (transition.rs `Track::progress`): 0 before it starts.
-fn progress(tr: Track) -> f32 {
+// How far through its time transition tr is now, before easing (transition.rs `Track::progress`), and 1 where it's under
+// way: before its start and from its end on, it's 0 and 1, whatever its easing.
+fn transition_time(tr: Track) -> vec2<f32> {
     let time = bitcast<f32>(track(0u).head.z);
     let start = bitcast<f32>(tr.head.z);
     let duration = bitcast<f32>(tr.head.w);
     if time < start {
-        return 0.0;
+        return vec2(0.0, 0.0);
     }
-    if duration <= 0.0 || time >= start + duration { return 1.0; }
-    let t = (time - start) / duration;
-    return ease(tr, t, false);
+    if duration <= 0.0 || time >= start + duration { return vec2(1.0, 0.0); }
+    return vec2((time - start) / duration, 1.0);
 }
 
 // A keyframe animation's flag in a track's head.x (lib.rs `ANIMATION`).
@@ -582,48 +582,63 @@ fn animation_before(tr: Track) -> bool {
     return false;
 }
 
-// What track k draws now (transition.rs `Track::at`).
+// What track k draws now (transition.rs `Track::at`). One call to `ease` for a transition and an animation both: FXC
+// inlines every call, and the easing solvers are most of what the vertex shader takes to compile.
 fn track_mix(k: u32) -> Mix {
     let tr = track(k);
+    let shadow = (tr.head.x & (SHADOW_TRACK | FILTER_TINT)) != 0u;
     var xa = vec4(0u);
     var xb = vec4(0u);
-    let shadow = (tr.head.x & (SHADOW_TRACK | FILTER_TINT)) != 0u;
+    // The ends, the track whose easing is between them, and how far along before it.
+    var a = tr.a;
+    var b = tr.b;
+    var eased = tr;
+    var t = 0.0;
+    var under_way = false;
+    var before = false;
     if (tr.head.x & ANIMATION) == 0u {
         if shadow {
             let extra = track_extra(k);
             xa = bitcast<vec4<u32>>(extra.radii);
             xb = bitcast<vec4<u32>>(extra.aux0);
         }
-        return Mix(tr.a, tr.b, segment_ease(tr.head.x, progress(tr)), xa, xb);
-    }
-    let p = animation_progress(tr);
-    if p < 0.0 {
-        if shadow { xb = bitcast<vec4<u32>>(track_extra(k).aux0); }
-        return Mix(tr.b, tr.b, 0.0, xb, xb);
-    }
-    // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
-    let first = bitcast<u32>(tr.ease.z);
-    let n = (tr.head.y & 0xffu) | ((tr.head.y >> 13u) << 8u);
-    var at = 0u;
-    for (var i = 1u; i + 1u < n; i++) {
-        if bitcast<f32>(track(first + i).head.z) <= p {
-            at = i;
+        let now = transition_time(tr);
+        t = now.x;
+        under_way = now.y != 0.0;
+    } else {
+        let p = animation_progress(tr);
+        if p < 0.0 {
+            if shadow { xb = bitcast<vec4<u32>>(track_extra(k).aux0); }
+            return Mix(tr.b, tr.b, 0.0, xb, xb);
         }
+        // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
+        let first = bitcast<u32>(tr.ease.z);
+        let n = (tr.head.y & 0xffu) | ((tr.head.y >> 13u) << 8u);
+        var at = 0u;
+        for (var i = 1u; i + 1u < n; i++) {
+            if bitcast<f32>(track(first + i).head.z) <= p {
+                at = i;
+            }
+        }
+        eased = track(first + at);
+        let next = track(first + min(at + 1u, n - 1u));
+        let span = bitcast<f32>(next.head.z) - bitcast<f32>(eased.head.z);
+        t = 1.0;
+        if span > 0.0 {
+            t = (p - bitcast<f32>(eased.head.z)) / span;
+        }
+        a = eased.a;
+        b = next.a;
+        if shadow {
+            xa = bitcast<vec4<u32>>(track_extra(first + at).radii);
+            xb = bitcast<vec4<u32>>(track_extra(first + min(at + 1u, n - 1u)).radii);
+        }
+        if (eased.head.x & 0xffu) != 0u { before = animation_before(tr); }
+        under_way = true;
     }
-    let a = track(first + at);
-    let b = track(first + min(at + 1u, n - 1u));
-    let span = bitcast<f32>(b.head.z) - bitcast<f32>(a.head.z);
-    var t = 1.0;
-    if span > 0.0 {
-        t = (p - bitcast<f32>(a.head.z)) / span;
-    }
-    if shadow {
-        xa = bitcast<vec4<u32>>(track_extra(first + at).radii);
-        xb = bitcast<vec4<u32>>(track_extra(first + min(at + 1u, n - 1u)).radii);
-    }
-    var before = false;
-    if (a.head.x & 0xffu) != 0u { before = animation_before(tr); }
-    return Mix(a.a, b.a, segment_ease(a.head.x, ease(a, t, before)), xa, xb);
+    var e = t;
+    if under_way { e = ease(eased, t, before); }
+    return Mix(a, b, segment_ease(eased.head.x, e), xa, xb);
 }
 
 // a to b, e of the way, premultiplied, each channel kept within 0 to 1 (transition.rs `mix_color`).
@@ -730,38 +745,16 @@ fn scaled_radii(r: vec4<f32>, s: f32) -> vec4<f32> {
     return max(r, vec4(0.0)) * s + corner_pairs(radii_x(r) * s, radii_y(r) * s) * (vec4(1.0) - circle);
 }
 
-fn sampled_radii(k: u32) -> Corners {
-    let tr = track_mix(k);
-    let a = bitcast<vec4<f32>>(tr.a);
-    let b = bitcast<vec4<f32>>(tr.b);
-    let x = radii_x(a);
-    let y = radii_y(a);
-    return Corners(max(x + (radii_x(b) - x) * tr.e, vec4(0.0)), max(y + (radii_y(b) - y) * tr.e, vec4(0.0)));
-}
-
+// The corner radii track_mix has a radius track at.
+//
 // Radius interpolation happens before reducing overlapping corners (corner.rs `fit`). The binding's
 // base rectangle is the border box; backgrounds and clips may use an inset of it.
-// Step 0 samples the shared radius track; steps 1-4 replace one corner each from its own track when it has one.
-// One sampling call site in a loop, not five inlined ones: FXC inlines every call, and each sample carries the
-// easing solvers. The 0/1 mask keeps the merge exact (r * 1 + s * 0, never a vector-of-bool select or mix).
-fn bound_radii(binding_index: u32) -> Corners {
-    let corners = track_extra(binding_index).aux1;
-    var r = Corners(vec4(0.0), vec4(0.0));
-    for (var n = 0u; n < 5u; n++) {
-        let c = n - 1u;
-        var k = track(binding_index).head.y;
-        var mask = vec4(1.0);
-        if n > 0u {
-            k = select(select(select(corners.x, corners.y, c == 1u), corners.z, c == 2u), corners.w, c == 3u);
-            mask = vec4(f32(c == 0u), f32(c == 1u), f32(c == 2u), f32(c == 3u));
-        }
-        if n == 0u || k != 0u {
-            let now = sampled_radii(k);
-            r.x = r.x * (vec4(1.0) - mask) + now.x * mask;
-            r.y = r.y * (vec4(1.0) - mask) + now.y * mask;
-        }
-    }
-    return r;
+fn mixed_radii(now: Mix) -> Corners {
+    let a = bitcast<vec4<f32>>(now.a);
+    let b = bitcast<vec4<f32>>(now.b);
+    let x = radii_x(a);
+    let y = radii_y(a);
+    return Corners(max(x + (radii_x(b) - x) * now.e, vec4(0.0)), max(y + (radii_y(b) - y) * now.e, vec4(0.0)));
 }
 
 fn track_radii(k: u32, r: Corners, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
@@ -1028,22 +1021,62 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
         out.tile_gap = ruin_cold(more + 1u).radii.xy;
     }
     // A transition sets what it changes, from the time (paint `animated`): a layer's opacity, a border's
-    // colors, or the color of anything else.
+    // colors, or the color of anything else. After those it follows come the fades it's in, whose opacities multiply
+    // (lib.rs `ClipRecord::fade`), each its transition's now if it has one.
+    //
+    // All in one loop, so that `track_mix` is called in one place: FXC inlines every call, and takes twice as long over
+    // this shader with a call for each.
     var following = follows;
+    var fade = ruin_clip(inst.head.y).alpha;
+    var alpha = 1.0;
     loop {
-        if following == 0u { break; }
+        let fades = following == 0u;
+        if fades && (fade == 0u || alpha <= 0.0) { break; }
         let binding_index = following;
         let binding = track(binding_index);
         var k = following;
         var base = inst.rect;
         following = 0u;
-        if (binding.head.x & TRACK_BINDING) != 0u {
+        if fades {
+            let r = ruin_clip(fade);
+            fade = ruin_clip(r.parent).alpha;
+            k = r.flags >> 16u;
+            if k == 0u {
+                alpha *= r.rect.x;
+                continue;
+            }
+        } else if (binding.head.x & TRACK_BINDING) != 0u {
             k = binding.head.y;
             following = binding.head.z;
             base = bitcast<vec4<f32>>(binding.a);
         }
-        if (track(k).head.x & RADIUS_TRACK) != 0u {
-            let radii_now = bound_radii(binding_index);
+        // Radii have a track for all four corners, then one for each corner that has its own, which takes its place. The
+        // 0/1 mask keeps the merge exact (r * 1 + s * 0, never a vector-of-bool select or mix).
+        let rounds = !fades && (track(k).head.x & RADIUS_TRACK) != 0u;
+        var corners = vec4(0u);
+        if rounds { corners = track_extra(binding_index).aux1; }
+        var radii_now = Corners(vec4(0.0), vec4(0.0));
+        var tr: Mix;
+        for (var n = 0u; n < 5u; n++) {
+            let c = n - 1u;
+            var one = k;
+            var mask = vec4(1.0);
+            if n > 0u {
+                one = select(select(select(corners.x, corners.y, c == 1u), corners.z, c == 2u), corners.w, c == 3u);
+                mask = vec4(f32(c == 0u), f32(c == 1u), f32(c == 2u), f32(c == 3u));
+            }
+            if n == 0u || one != 0u {
+                tr = track_mix(one);
+                if !rounds { break; }
+                let now = mixed_radii(tr);
+                radii_now.x = radii_now.x * (vec4(1.0) - mask) + now.x * mask;
+                radii_now.y = radii_now.y * (vec4(1.0) - mask) + now.y * mask;
+            }
+        }
+        if fades {
+            let start = bitcast<f32>(tr.a.x);
+            alpha *= clamp(start + (bitcast<f32>(tr.b.x) - start) * tr.e, 0.0, 1.0);
+        } else if rounds {
             if kind == HOST {
                 out.radii = scaled_radii(track_radii(k, radii_now, base, bitcast<vec4<f32>>(binding.b)), bitcast<f32>(binding.head.w));
             } else if kind == SHADOW && (rest.tail.w & SEAM_UNDERLAY) != 0u {
@@ -1076,7 +1109,6 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                 }
             }
         } else {
-            let tr = track_mix(k);
             let e = tr.e;
             if (track(k).head.x & SHADOW_TRACK) != 0u {
                 let a = bitcast<vec4<f32>>(tr.a);
@@ -1165,7 +1197,6 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
         // its texels, which have no clear ones around them (atlas.rs `trimmed`).
         b += vec4(-0.5, -0.5, 0.5, 0.5);
     }
-    let alpha = fade_of(inst.head.y);
     var quad = vi;
     if vi >= 4u {
         quad = min(vi - 4u, 3u);
@@ -2814,26 +2845,6 @@ fn sample(start: u32, count: u32, t: f32) -> vec4<f32> {
         }
     }
     return premul(ruin_stop(start + count - 1u).color);
-}
-
-// How much what's drawn in clip c is faded (lib.rs `ClipRecord::fade`): the opacities of the fades it's in,
-// each its transition's now if it has one (paint `animated`), multiplied.
-fn fade_of(c: u32) -> f32 {
-    var a = 1.0;
-    var k = ruin_clip(c).alpha;
-    while k != 0u && a > 0.0 {
-        let r = ruin_clip(k);
-        var o = r.rect.x;
-        let t = r.flags >> 16u;
-        if t != 0u {
-            let tr = track_mix(t);
-            let start = bitcast<f32>(tr.a.x);
-            o = clamp(start + (bitcast<f32>(tr.b.x) - start) * tr.e, 0.0, 1.0);
-        }
-        a *= o;
-        k = ruin_clip(r.parent).alpha;
-    }
-    return a;
 }
 
 // The premultiplied color fragment v gives its pixel, to blend source-over (One, OneMinusSrcAlpha).

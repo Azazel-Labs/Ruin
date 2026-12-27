@@ -454,7 +454,7 @@ impl Build {
             Cmd::PopProjection => self.pop_projection(),
             Cmd::Backdrop { steps, .. } => self.backdrop(steps, None),
             Cmd::PushOpacity { opacity } => {
-                // A record of its own, that the shader multiplies the alpha of what's inside by (`fade_of` in
+                // A record of its own, that the shader multiplies the alpha of what's inside by (`ruin_vertex` in
                 // paint.wgsl): no pass. Its transition is the one tied to it, which `build` gives it.
                 let record = ClipRecord::fade(*opacity, 0, self.clip, &self.clips, self.xform);
                 self.clips.push(record);
