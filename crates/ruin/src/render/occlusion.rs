@@ -40,11 +40,15 @@ const QUIET_RUN: u32 = 256;
 /// The most rectangles what shows of an instance is cut into on the way: an occluder that would cut it into more
 /// is passed over, and what it covers drawn.
 const SHOWING_PIECES: usize = 16;
+/// The most occluders passed over so: they come the biggest first, and those after cover less yet.
+const PASSED_OVER: usize = 64;
 
 /// What a transform does to what's inside it, as [`RenderCore::drawn_at`] remembers it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Placed {
     Unknown,
+    /// A transition may move it ([`RenderCore::moved_by_clock`]).
+    ByClock,
     /// Only moves it, this far.
     Moves(f32, f32),
     Other,
@@ -59,11 +63,53 @@ struct Occluder {
     covers: [i32; 4],
 }
 
+/// `v` rounded up to a whole pixel, as `v.ceil()` is, held to what every rectangle here is: within a billion.
+/// Several of these run for every instance looked at, and `f32::ceil` is a call where the processor may lack the
+/// instruction.
+#[inline]
+fn up(v: f32) -> i32 {
+    let v = v.clamp(-1e9, 1e9);
+    let t = v as i32;
+    t + i32::from((t as f32) < v)
+}
+
+/// [`up`], down.
+#[inline]
+fn down(v: f32) -> i32 {
+    let v = v.clamp(-1e9, 1e9);
+    let t = v as i32;
+    t - i32::from((t as f32) > v)
+}
+
+/// Whether rectangle `a` holds all of `b`.
+#[inline]
+fn holds(a: [i32; 4], b: [i32; 4]) -> bool {
+    a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3]
+}
+
+/// Whether rectangles `a` and `b` overlap.
+#[inline]
+fn meets(a: [i32; 4], b: [i32; 4]) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// What sorts occluder `j`, which covers `r`, by how much it covers, the biggest first, and then by `j`.
+#[inline]
+fn biggest_first(r: [i32; 4], j: u32) -> u64 {
+    let area = i64::from(r[2] - r[0]) * i64::from(r[3] - r[1]);
+    let area = area.clamp(0, i64::from(u32::MAX)) as u32;
+    u64::from(!area) << 32 | u64::from(j)
+}
+
 /// Whether instance `i` is opaque wherever its rectangle covers a whole pixel, and big, whatever clips it: what
 /// a candidate occluder is, before its clips and its transform are looked at.
 fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> bool {
+    // Most of a page is glyphs: those are told apart first.
+    if !matches!(hot.kind, FILL | LINEAR | RADIAL | CONIC) || (hot.kind == FILL && color >> 24 != 255) {
+        return false;
+    }
     let [_, _, w, h] = hot.rect;
-    if hot.kind & !KIND != 0 || f64::from(w) * f64::from(h) < OCCLUDER_AREA as f64 {
+    if f64::from(w) * f64::from(h) < OCCLUDER_AREA as f64 {
         return false;
     }
     let cold = colds.get(hot.more as usize);
@@ -71,7 +117,7 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
     // Joined sides cover whole the pixels whose centers are inside them (a big path's pieces, path.rs `pieces`).
     let joined = |c: &Cold| c.radii == [0.0; 4] && c.aux1[0] & !(15 * FILL_JOIN_TOP) == 0;
     match hot.kind & KIND {
-        FILL => color >> 24 == 255 && cold.is_none_or(|c| plain(c) || joined(c)),
+        FILL => cold.is_none_or(|c| plain(c) || joined(c)),
         LINEAR | RADIAL | CONIC => {
             // Its stops may repeat, a ramp may follow them, and it may be tiled, but with no gaps between tiles:
             // every pixel inside its rectangle (and its tile, on an axis that doesn't repeat) takes a color
@@ -103,10 +149,9 @@ fn shows(
     out: &mut Vec<[i32; 4]>,
     spare: &mut Vec<[i32; 4]>,
 ) -> bool {
-    let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     out.clear();
     out.push(d);
-    let mut cut = false;
+    let (mut cut, mut passed) = (false, 0);
     for o in over {
         if !out.iter().any(|&r| meets(r, o)) {
             continue;
@@ -117,6 +162,9 @@ fn shows(
             if !meets(r, o) {
                 spare.push(r);
                 continue;
+            }
+            if spare.len() > SHOWING_PIECES {
+                break;
             }
             // Above it and below it the whole width; beside it, between.
             let (top, bottom) = (r[1].max(o[1]), r[3].min(o[3]));
@@ -132,6 +180,10 @@ fn shows(
             }
         }
         if spare.len() > SHOWING_PIECES {
+            passed += 1;
+            if passed == PASSED_OVER {
+                break;
+            }
             continue;
         }
         std::mem::swap(out, spare);
@@ -143,20 +195,22 @@ fn shows(
 }
 
 /// A pass's occluders by where they cover: a grid of square cells over the pass's target, each listing those
-/// that meet it, in paint order, so an instance looks only at the few near it.
+/// that meet it, the last drawn first, so an instance looks only at the few near it that are drawn after it.
 #[derive(Default)]
 struct Cells {
     origin: [i32; 2],
     shift: u32,
     cols: i32,
     rows: i32,
-    starts: Vec<u32>,
-    list: Vec<u32>,
+    /// Each cell's first in `listed` ([`NONE`] for none), and each of those's occluder and the next in its cell.
+    first: Vec<u32>,
+    listed: Vec<(u32, u32)>,
     /// Which query last took each occluder, so one in many cells is taken once.
     seen: Vec<u32>,
     query: u32,
 }
 
+const NONE: u32 = u32::MAX;
 /// The most cells a grid has: about 64 by 64 pixels each over a page 1600 wide and 12,000 tall, so that each lists
 /// only the few occluders over it.
 const CELLS: i64 = 8192;
@@ -173,47 +227,28 @@ impl Cells {
         self.origin = [within[0], within[1]];
         self.cols = ((w.max(1) - 1) >> self.shift) + 1;
         self.rows = ((h.max(1) - 1) >> self.shift) + 1;
-        let n = (self.cols * self.rows) as usize;
-        self.starts.clear();
-        self.starts.resize(n + 1, 0);
-        // Counted, then laid out, then filled in.
-        for pass in 0..2 {
-            for (j, o) in mine.iter().enumerate() {
-                let Some([c0, r0, c1, r1]) = self.span(o.covers) else {
-                    continue;
-                };
-                for r in r0..=r1 {
-                    for c in c0..=c1 {
-                        let cell = (r * self.cols + c) as usize;
-                        if pass == 0 {
-                            self.starts[cell + 1] += 1;
-                        } else {
-                            let at = self.starts[cell] as usize;
-                            self.list[at] = j as u32;
-                            self.starts[cell] += 1;
-                        }
-                    }
+        self.first.clear();
+        self.first.resize((self.cols * self.rows) as usize, NONE);
+        self.listed.clear();
+        for (j, o) in mine.iter().enumerate() {
+            let Some([c0, r0, c1, r1]) = self.span(o.covers) else {
+                continue;
+            };
+            for r in r0..=r1 {
+                let row = (r * self.cols) as usize;
+                for first in &mut self.first[row + c0 as usize..=row + c1 as usize] {
+                    self.listed.push((j as u32, *first));
+                    *first = self.listed.len() as u32 - 1;
                 }
             }
-            if pass == 0 {
-                for cell in 0..n {
-                    self.starts[cell + 1] += self.starts[cell];
-                }
-                self.list.clear();
-                self.list.resize(self.starts[n] as usize, 0);
-            }
         }
-        // Filling moved each start to its cell's end, where the next cell starts.
-        for cell in (0..n).rev() {
-            self.starts[cell + 1] = self.starts[cell];
-        }
-        self.starts[0] = 0;
         self.seen.clear();
-        self.seen.resize(mine.len(), u32::MAX);
+        self.seen.resize(mine.len(), 0);
         self.query = 0;
     }
 
     /// The cells (first and last column and row) rectangle `r` meets, if any.
+    #[inline]
     fn span(&self, r: [i32; 4]) -> Option<[i32; 4]> {
         let c0 = (r[0] - self.origin[0]).max(0) >> self.shift;
         let r0 = (r[1] - self.origin[1]).max(0) >> self.shift;
@@ -222,35 +257,70 @@ impl Cells {
         (r[2] > r[0] && r[3] > r[1] && c0 <= c1 && r0 <= r1).then_some([c0, r0, c1, r1])
     }
 
-    /// Into `out`, the occluders (indices into the pass's) from `from` on in paint order that meet rectangle `d`.
-    fn near(&mut self, mine: &[Occluder], from: usize, d: [i32; 4], out: &mut Vec<u32>) {
+    /// The occluders (indices into the pass's) listed from `at` on in a cell, from `from` on in paint order.
+    #[inline]
+    fn listed(&self, mut at: u32, from: usize) -> impl Iterator<Item = u32> + '_ {
+        std::iter::from_fn(move || {
+            let &(j, next) = self.listed.get(at as usize)?;
+            at = next;
+            (j as usize >= from).then_some(j)
+        })
+    }
+
+    /// Whether any occluder from `from` on in paint order meets rectangle `d`.
+    fn any(&self, mine: &[Occluder], from: usize, d: [i32; 4]) -> bool {
+        let Some([c0, r0, c1, r1]) = self.span(d) else {
+            return false;
+        };
+        (r0..=r1).any(|r| {
+            let row = (r * self.cols) as usize;
+            self.first[row + c0 as usize..=row + c1 as usize]
+                .iter()
+                .any(|&at| self.listed(at, from).any(|j| meets(mine[j as usize].covers, d)))
+        })
+    }
+
+    /// Into `out`, the occluders from `from` on in paint order that meet rectangle `d`: the biggest first, which
+    /// cut what shows into the fewest pieces, each as [`biggest_first`] has it.
+    fn near(&mut self, mine: &[Occluder], from: usize, d: [i32; 4], out: &mut Vec<u64>) {
         out.clear();
         let Some([c0, r0, c1, r1]) = self.span(d) else {
             return;
         };
-        self.query = self.query.wrapping_add(1);
-        let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        self.query += 1;
         for r in r0..=r1 {
             for c in c0..=c1 {
-                let cell = (r * self.cols + c) as usize;
-                // Each cell's are in paint order: those drawn before the instance are skipped at once.
-                let listed = &self.list[self.starts[cell] as usize..self.starts[cell + 1] as usize];
-                let after = listed.partition_point(|&j| (j as usize) < from);
-                for &j in &listed[after..] {
-                    if self.seen[j as usize] == self.query {
-                        continue;
+                let mut at = self.first[(r * self.cols + c) as usize];
+                while let Some(&(j, next)) = self.listed.get(at as usize)
+                    && j as usize >= from
+                {
+                    at = next;
+                    let (seen, covers) = (&mut self.seen[j as usize], mine[j as usize].covers);
+                    if *seen != self.query && meets(covers, d) {
+                        out.push(biggest_first(covers, j));
                     }
-                    self.seen[j as usize] = self.query;
-                    if meets(mine[j as usize].covers, d) {
-                        out.push(j);
-                    }
+                    *seen = self.query;
                 }
             }
         }
-        // The biggest first, which cut what shows into the fewest pieces.
-        let area = |o: &Occluder| i64::from(o.covers[2] - o.covers[0]) * i64::from(o.covers[3] - o.covers[1]);
-        out.sort_unstable_by(|&a, &b| area(&mine[b as usize]).cmp(&area(&mine[a as usize])).then(a.cmp(&b)));
+        out.sort_unstable();
     }
+}
+
+/// What working out what's hidden needs on the way, kept for the next time.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    occluders: Vec<Occluder>,
+    sizes: Vec<u64>,
+    cells: Cells,
+    near: Vec<u64>,
+    moving: Vec<u8>,
+    placed: Vec<Placed>,
+    showing: Vec<[i32; 4]>,
+    spare: Vec<[i32; 4]>,
+    /// Looks at each instance by itself against every occluder, as the tests do to check the quicker ways.
+    #[cfg(test)]
+    pub(crate) plainly: bool,
 }
 
 impl RenderCore {
@@ -316,9 +386,11 @@ impl RenderCore {
     pub(crate) fn find_occluders(&mut self, ranges: impl IntoIterator<Item = Range<u32>>) {
         for r in ranges {
             let end = (r.end as usize).min(self.cpu_hot.len());
-            for i in r.start as usize..end {
-                if opaque_rect(&self.cpu_hot[i], self.cpu_colors[i], &self.cpu_colds, &self.cpu_stops) {
-                    self.occluder_candidates.push(i as u32);
+            let start = (r.start as usize).min(end);
+            let written = self.cpu_hot[start..end].iter().zip(&self.cpu_colors[start..end]);
+            for (i, (hot, &color)) in (start as u32..).zip(written) {
+                if opaque_rect(hot, color, &self.cpu_colds, &self.cpu_stops) {
+                    self.occluder_candidates.push(i);
                 }
             }
         }
@@ -333,6 +405,12 @@ impl RenderCore {
         // A gradient recolored in place keeps its instance record, but may have turned opaque or translucent.
         let restopped = std::mem::take(&mut self.patch_restopped);
         let recolored = restopped.iter().map(|&i| i..i + 1);
+        // Those written are looked at again: left out here, the candidates stay in order when all are.
+        let mut written = writes.iter().peekable();
+        self.occluder_candidates.retain(|&i| {
+            while written.next_if(|r| r.end <= i).is_some() {}
+            written.peek().is_none_or(|r| i < r.start)
+        });
         self.find_occluders(writes.iter().chain(&colors).cloned().chain(recolored).chain([added]));
         self.patch_restopped = restopped;
         (self.patch_writes, self.patch_colors) = (writes, colors);
@@ -395,13 +473,18 @@ impl RenderCore {
                 && opaque_rect(&self.cpu_hot[i], self.cpu_colors[i], &self.cpu_colds, &self.cpu_stops)
         });
         if !candidates.is_empty() {
-            let mut occluders = self.place_occluders(&candidates);
-            // The biggest, a few of them; then in paint order.
-            let area = |o: &Occluder| i64::from(o.covers[2] - o.covers[0]) * i64::from(o.covers[3] - o.covers[1]);
-            occluders.sort_unstable_by(|a, b| area(b).cmp(&area(a)).then(a.index.cmp(&b.index)));
-            occluders.truncate(OCCLUDERS);
-            occluders.sort_unstable_by_key(|o| (o.pass, o.item, o.index));
-            self.hide_under(&occluders);
+            let mut scratch = std::mem::take(&mut self.occlusion);
+            self.place_occluders(&candidates, &mut scratch);
+            // The biggest, a few of them, still in paint order.
+            let Scratch { occluders, sizes, .. } = &mut *scratch;
+            if occluders.len() > OCCLUDERS {
+                sizes.clear();
+                sizes.extend(occluders.iter().map(|o| biggest_first(o.covers, o.index)));
+                let least = *sizes.select_nth_unstable(OCCLUDERS - 1).1;
+                occluders.retain(|o| biggest_first(o.covers, o.index) <= least);
+            }
+            self.hide_under(&mut scratch);
+            self.occlusion = scratch;
         }
         self.occluder_candidates = candidates;
     }
@@ -441,10 +524,14 @@ impl RenderCore {
         Some(([0, 1, 2, 3].map(|c| f64::from(bytes[c]) / 255.0), k))
     }
 
-    /// The candidates that occlude now (their clips plain, no fades, big enough), where they're drawn.
-    fn place_occluders(&self, candidates: &[u32]) -> Vec<Occluder> {
-        let mut out = Vec::new();
-        let mut moving = Vec::new();
+    /// Into `scratch`, the candidates that occlude now (their clips plain, no fades, big enough), where they're
+    /// drawn, in paint order.
+    fn place_occluders(&self, candidates: &[u32], scratch: &mut Scratch) {
+        let Scratch {
+            occluders: out, moving, ..
+        } = scratch;
+        out.clear();
+        moving.clear();
         for (p, pass) in self.passes.iter().enumerate() {
             // What's drawn before a backdrop or an effect may be read by it.
             if pass
@@ -460,7 +547,7 @@ impl RenderCore {
                 };
                 let from = candidates.partition_point(|&i| i < r.start);
                 for &i in candidates[from..].iter().take_while(|&&i| i < r.end) {
-                    if let Some(mut covers) = self.covers(i, &mut moving) {
+                    if let Some(mut covers) = self.covers(i, moving) {
                         // A view between page pixels shows a pixel at each edge only partly covered.
                         if p == 0 && !whole_origin(self.view) {
                             covers = [covers[0] + 1, covers[1] + 1, covers[2] - 1, covers[3] - 1];
@@ -475,7 +562,6 @@ impl RenderCore {
                 }
             }
         }
-        out
     }
 
     /// The whole device pixels candidate `i` covers with full alpha, if its clips are plain or rectangles, nothing
@@ -555,21 +641,30 @@ impl RenderCore {
         }
         let [x, y, x1, y1] = r;
         let b = self.cpu_clips[hot.clip as usize].bounds;
-        let covers = [
-            x.max(b[0]).ceil(),
-            y.max(b[1]).ceil(),
-            x1.min(b[2]).floor(),
-            y1.min(b[3]).floor(),
-        ];
-        // Past what an i32 holds (the canvas color reaches far), as far as one does.
-        let covers = covers.map(|v| v.clamp(-1e9, 1e9) as i32);
+        let covers = [up(x.max(b[0])), up(y.max(b[1])), down(x1.min(b[2])), down(y1.min(b[3]))];
         let area = i64::from(covers[2] - covers[0]).max(0) * i64::from(covers[3] - covers[1]).max(0);
         (area >= OCCLUDER_AREA).then_some(covers)
     }
 
-    /// Hides what `occluders` (in paint order) cover, drawn before them in their passes, and trims what they
-    /// cover in part.
-    fn hide_under(&mut self, occluders: &[Occluder]) {
+    /// Hides what the occluders in `scratch` (in paint order) cover, drawn before them in their passes, and trims
+    /// what they cover in part.
+    fn hide_under(&mut self, scratch: &mut Scratch) {
+        #[cfg(test)]
+        let plainly = scratch.plainly;
+        #[cfg(not(test))]
+        let plainly = false;
+        let Scratch {
+            occluders,
+            cells,
+            near,
+            moving,
+            placed,
+            showing,
+            spare,
+            ..
+        } = scratch;
+        placed.clear();
+        placed.resize(self.xf_info.len(), Placed::Unknown);
         if self.hidden.len() < self.passes.len() {
             self.hidden.resize_with(self.passes.len(), Vec::new);
         }
@@ -577,9 +672,6 @@ impl RenderCore {
             self.trims.resize_with(self.passes.len(), Vec::new);
         }
         let mut scanned = 0;
-        let (mut moving, mut placed) = (Vec::new(), Vec::new());
-        let (mut showing, mut spare) = (Vec::new(), Vec::new());
-        let (mut cells, mut near) = (Cells::default(), Vec::new());
         let mut at = 0;
         while at < occluders.len() {
             let p = occluders[at].pass;
@@ -600,15 +692,13 @@ impl RenderCore {
             };
             let [x0, y0] = if p == 0 { [0, 0] } else { self.passes[p].offset };
             let texels = [x0 as f32, y0 as f32, (x0 + w) as f32, (y0 + h) as f32];
-            let whole = [
-                visible[0].floor().clamp(-1e9, 1e9) as i32,
-                visible[1].floor().clamp(-1e9, 1e9) as i32,
-                visible[2].ceil().clamp(-1e9, 1e9) as i32,
-                visible[3].ceil().clamp(-1e9, 1e9) as i32,
-            ];
+            let whole = [down(visible[0]), down(visible[1]), up(visible[2]), up(visible[3])];
             cells.build(mine, whole);
             // The first of the pass's occluders drawn after the instance looked at.
             let mut after = 0;
+            // The last rectangle found that none drawn after it comes near, so none drawn after what's in it does
+            // either: a card's, for all that's inside the card.
+            let mut open = [0; 4];
             'items: for (k, item) in self.passes[p].items.iter().enumerate().take(last.item + 1) {
                 let PassItem::Instances(r) = item else {
                     continue;
@@ -625,16 +715,22 @@ impl RenderCore {
                     }
                     // A run of them up to the next occluder that none drawn after them comes near is passed over
                     // whole: a card's border and text, between its body and the next card's.
-                    if i >= loud {
+                    if i >= loud && !plainly {
                         let to = match mine.get(after) {
                             Some(o) if o.item == k => o.index.min(r.end),
                             _ => r.end,
                         };
                         let clear = |d: [i32; 4]| {
-                            cells.near(mine, after, d, &mut near);
-                            near.is_empty()
+                            if holds(open, d) {
+                                return true;
+                            }
+                            let clear = !cells.any(mine, after, d);
+                            if clear {
+                                open = d;
+                            }
+                            clear
                         };
-                        match self.quiet_run(i, to, visible, clear, &mut moving, &mut placed) {
+                        match self.quiet_run(i, to, visible, clear, moving, placed) {
                             Ok(end) => {
                                 scanned += (end - i) as usize;
                                 if scanned > HIDDEN_SCAN {
@@ -651,16 +747,33 @@ impl RenderCore {
                     if scanned > HIDDEN_SCAN {
                         break 'items;
                     }
-                    let Some(d) = self.drawn_at(i, visible, &mut moving, &mut placed) else {
+                    let Some(d) = self.drawn_at(i, visible, moving, placed) else {
                         continue;
                     };
                     // Under one drawn after it, or what those drawn after it leave showing.
-                    cells.near(mine, after, d, &mut near);
-                    let over = near.iter().map(|&j| mine[j as usize].covers);
-                    let under = over
-                        .clone()
-                        .any(|c| d[0] >= c[0] && d[1] >= c[1] && d[2] <= c[2] && d[3] <= c[3]);
-                    if !under && !shows(d, over, &mut showing, &mut spare) {
+                    if !plainly && holds(open, d) {
+                        continue;
+                    }
+                    if plainly {
+                        near.clear();
+                        let late = (after as u32..).zip(&mine[after..]).filter(|(_, o)| meets(o.covers, d));
+                        near.extend(late.map(|(j, o)| biggest_first(o.covers, j)));
+                        near.sort_unstable();
+                    } else {
+                        cells.near(mine, after, d, near);
+                    }
+                    if near.is_empty() {
+                        open = d;
+                        continue;
+                    }
+                    let over = near.iter().map(|&j| mine[j as u32 as usize].covers);
+                    // Those that may hold all of it are as big, and come first.
+                    let least = biggest_first(d, NONE);
+                    let under = near
+                        .iter()
+                        .take_while(|&&j| j <= least)
+                        .any(|&j| holds(mine[j as u32 as usize].covers, d));
+                    if !under && !shows(d, over, showing, spare) {
                         continue;
                     }
                     if under || showing.is_empty() {
@@ -677,7 +790,7 @@ impl RenderCore {
                     if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES {
                         continue;
                     }
-                    for &[a, b, c, e] in &showing {
+                    for &[a, b, c, e] in showing.iter() {
                         // Whole texels, out to any a pixel of what shows touches.
                         let t = [
                             (a as f32 - ox).floor().max(texels[0]),
@@ -707,7 +820,7 @@ impl RenderCore {
     /// wider each way through a transform, which the shader works out in its own arithmetic): `None` when a
     /// transition may move it, or it draws nothing. `moving` remembers which transforms transitions move, and
     /// `placed` which only move, and by how much: most of a page's instances are inside a few.
-    fn drawn_at(&self, i: u32, visible: [f32; 4], moving: &mut Vec<u8>, placed: &mut Vec<Placed>) -> Option<[i32; 4]> {
+    fn drawn_at(&self, i: u32, visible: [f32; 4], moving: &mut Vec<u8>, placed: &mut [Placed]) -> Option<[i32; 4]> {
         let hot = &self.cpu_hot[i as usize];
         if hot.kind & !KIND != 0 || hot_words(hot).iter().all(|&w| w == 0) {
             return None;
@@ -720,10 +833,8 @@ impl RenderCore {
         }
         let k = hot.transform as usize;
         if k != 0 {
-            if self.moved_by_clock(k, moving) {
-                return None;
-            }
-            let b = match self.placed(k, placed) {
+            let b = match self.placed(k, moving, placed) {
+                Placed::ByClock => return None,
                 Placed::Moves(e, f) => [r[0] + e, r[1] + f, r[2] + e, r[3] + f],
                 _ => xf_at(&self.xf_info, k).device_bounds(r),
             };
@@ -733,25 +844,22 @@ impl RenderCore {
         if is_empty(b) || b.iter().any(|v| !v.is_finite()) {
             return None;
         }
-        Some([
-            b[0].floor() as i32,
-            b[1].floor() as i32,
-            b[2].ceil() as i32,
-            b[3].ceil() as i32,
-        ])
+        Some([down(b[0]), down(b[1]), up(b[2]), up(b[3])])
     }
 
-    /// What transform `k` does, remembered in `placed`.
-    fn placed(&self, k: usize, placed: &mut Vec<Placed>) -> Placed {
-        if placed.len() < self.xf_info.len() {
-            placed.resize(self.xf_info.len(), Placed::Unknown);
-        }
+    /// What transform `k` does, remembered in `placed`, which has a place for each.
+    #[inline]
+    fn placed(&self, k: usize, moving: &mut Vec<u8>, placed: &mut [Placed]) -> Placed {
         if placed[k] == Placed::Unknown {
-            let xf = xf_at(&self.xf_info, k);
-            placed[k] = if xf.moves_only() {
-                Placed::Moves(xf.fwd[4], xf.fwd[5])
+            placed[k] = if self.moved_by_clock(k, moving) {
+                Placed::ByClock
             } else {
-                Placed::Other
+                let xf = xf_at(&self.xf_info, k);
+                if xf.moves_only() {
+                    Placed::Moves(xf.fwd[4], xf.fwd[5])
+                } else {
+                    Placed::Other
+                }
             };
         }
         placed[k]
@@ -760,7 +868,7 @@ impl RenderCore {
     /// The instances from `from` on, before `to`, through the same transform (one that only moves) and in the same
     /// clip, and no shadow: `Ok` and where they end when `clear` says nothing drawn after the first is near
     /// where any of them may draw ([`RenderCore::drawn_at`], which takes in each), or when none draws; `Err` and
-    /// where they end when it isn't, or `Err(from)` when there aren't two such.
+    /// where they end when it isn't, or `Err(from)` when there are none such.
     fn quiet_run(
         &self,
         from: u32,
@@ -768,47 +876,52 @@ impl RenderCore {
         visible: [f32; 4],
         clear: impl FnOnce([i32; 4]) -> bool,
         moving: &mut Vec<u8>,
-        placed: &mut Vec<Placed>,
+        placed: &mut [Placed],
     ) -> Result<u32, u32> {
-        let first = &self.cpu_hot[from as usize];
-        let (xform, clip) = (first.transform, first.clip);
-        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-        let mut end = from;
-        while end < to.min(from.saturating_add(QUIET_RUN)) {
-            let hot = &self.cpu_hot[end as usize];
+        // Glyphs, most of them, and every one on the page: little is done for each.
+        let run = &self.cpu_hot[from as usize..to.min(from.saturating_add(QUIET_RUN)) as usize];
+        let Some(&Hot {
+            transform: xform, clip, ..
+        }) = run.first()
+        else {
+            return Err(from);
+        };
+        // Around them all: how far left, up, right and down they reach, the first two negated, so that each takes the
+        // greater, four at once.
+        let mut reach = [f32::NEG_INFINITY; 4];
+        let mut len = 0;
+        for hot in run {
             if hot.transform != xform || hot.clip != clip || hot.kind & KIND == SHADOW {
                 break;
             }
+            len += 1;
             // Those [`RenderCore::drawn_at`] finds draw nothing are left out: one of another kind, or of no size.
             let [x, y, w, h] = hot.rect;
-            if hot.kind & !KIND == 0 && w > 0.0 && h > 0.0 {
-                b = [b[0].min(x), b[1].min(y), b[2].max(x + w), b[3].max(y + h)];
+            if hot.kind <= KIND && w > 0.0 && h > 0.0 {
+                let its = [-x, -y, x + w, y + h];
+                for (r, v) in reach.iter_mut().zip(its) {
+                    *r = if v > *r { v } else { *r };
+                }
             }
-            end += 1;
         }
-        if end < from + 2 {
+        let end = from + len;
+        if end == from {
             return Err(from);
         }
+        let mut b = [-reach[0], -reach[1], reach[2], reach[3]];
         let k = xform as usize;
         if k != 0 {
-            if self.moved_by_clock(k, moving) {
-                return Ok(end);
+            match self.placed(k, moving, placed) {
+                Placed::ByClock => return Ok(end),
+                Placed::Moves(e, f) => b = [b[0] + e - 1.0, b[1] + f - 1.0, b[2] + e + 1.0, b[3] + f + 1.0],
+                _ => return Err(from),
             }
-            let Placed::Moves(e, f) = self.placed(k, placed) else {
-                return Err(from);
-            };
-            b = [b[0] + e - 1.0, b[1] + f - 1.0, b[2] + e + 1.0, b[3] + f + 1.0];
         }
         let b = intersect(intersect(b, self.cpu_clips[clip as usize].bounds), visible);
         if is_empty(b) || b.iter().any(|v| !v.is_finite()) {
             return Ok(end);
         }
-        let d = [
-            b[0].floor() as i32,
-            b[1].floor() as i32,
-            b[2].ceil() as i32,
-            b[3].ceil() as i32,
-        ];
+        let d = [down(b[0]), down(b[1]), up(b[2]), up(b[3])];
         if clear(d) { Ok(end) } else { Err(end) }
     }
 

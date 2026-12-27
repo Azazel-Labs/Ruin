@@ -394,3 +394,64 @@ fn a_theme_switch_keeps_what_is_hidden() {
         assert_eq!(hidden_count(&core), hidden, "{name}");
     }
 }
+
+/// What's hidden and what shows of the rest, found by the grid, the runs passed over whole and what's known to be
+/// clear, is what looking at each instance against every occluder finds: on examples, on a grid of cards, and on
+/// boxes strewn over one another, more of them than are kept.
+#[test]
+fn what_is_hidden_is_what_looking_at_each_against_all_finds() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut pages: Vec<(String, Document)> = ["dashboard", "loadout", "settings"]
+        .map(|name| {
+            (
+                name.to_owned(),
+                Document::open(dir.join(name).with_extension("html")).unwrap(),
+            )
+        })
+        .into();
+    let head = "<html><head><style>body { margin: 0; background: #eee } b { background: #ddd }
+        .cards { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px }
+        .cards div { background: #fff; border: 1px solid #888; border-radius: 6px; padding: 8px; font-size: 11px }
+        .strewn div { position: absolute; background: #468 } .strewn .thin { background: #4688 }
+        </style></head><body>";
+    let cards = "<div>Orders <b>pending</b><br>1,204<br><button>Open</button></div>".repeat(150);
+    pages.push((
+        "cards".into(),
+        Document::from_html("cards.html", &format!("{head}<div class=cards>{cards}")),
+    ));
+    let (mut strewn, mut seed) = (String::new(), 7u32);
+    let mut next = |n: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 16) % n
+    };
+    for _ in 0..1500 {
+        let (x, y, w, h) = (next(980), next(730), 8 + next(90), 8 + next(90));
+        let class = if next(3) == 0 { " class=thin" } else { "" };
+        strewn += &format!("<div{class} style=\"left:{x}px;top:{y}px;width:{w}px;height:{h}px\"></div>");
+    }
+    pages.push((
+        "strewn".into(),
+        Document::from_html("strewn.html", &format!("{head}<div class=strewn>{strewn}")),
+    ));
+    let (mut hidden, mut trimmed) = (0, 0);
+    for (name, mut doc) in pages {
+        doc.update(Viewport {
+            width: 1000.0,
+            height: 750.0,
+            auto_height: false,
+        });
+        for scale in [1.0, 1.5] {
+            let list = doc.current().unwrap().display_list.scaled(scale);
+            let mut core = RenderCore::new(8192);
+            core.prepare(&list, doc.engine_mut());
+            let quick = (core.hidden.clone(), core.trims.clone());
+            core.occlusion.plainly = true;
+            core.occlude();
+            assert_eq!(quick.0, core.hidden, "{name} @{scale}x: hidden");
+            assert_eq!(quick.1, core.trims, "{name} @{scale}x: what shows");
+            hidden += hidden_count(&core);
+            trimmed += core.trims.iter().map(Vec::len).sum::<usize>();
+        }
+    }
+    assert!(hidden > 200 && trimmed > 100, "{hidden} hidden, {trimmed} trimmed");
+}

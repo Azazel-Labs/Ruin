@@ -140,6 +140,7 @@ pub struct RenderCore {
     pub(crate) occluder_candidates: Vec<u32>,
     pub(crate) hidden: Vec<Vec<Range<u32>>>,
     pub(crate) trims: Vec<Vec<(u32, [u32; 4])>>,
+    pub(crate) occlusion: Box<occlusion::Scratch>,
     /// What changed since a backend last looked at which passes did (see `reuse.rs`).
     pub(crate) reuse: Reuse,
     /// The transitions uploaded, their records (in the cold records' buffer, after them, from record
@@ -267,6 +268,7 @@ impl RenderCore {
             occluder_candidates: Vec::new(),
             hidden: Vec::new(),
             trims: Vec::new(),
+            occlusion: Box::default(),
             reuse: Reuse::default(),
             cpu_tracks: Vec::new(),
             track_bindings: Vec::new(),
