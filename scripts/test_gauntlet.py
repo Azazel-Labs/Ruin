@@ -1,5 +1,5 @@
 """Tests of scripts/gauntlet.py: a pretended GitHub, stepped through what happens to a release on its way."""
-import datetime, os, re, subprocess, tempfile, unittest, unittest.mock
+import contextlib, datetime, io, os, re, subprocess, tempfile, unittest, unittest.mock
 
 import gauntlet, retry
 from gauntlet import FAILED, MISSING, PASSED, RUNNING, step, together, verdict_of
@@ -20,10 +20,11 @@ class Pretend:
         self.cuts = 0
         self.behind = {}
         self.words = {}
+        self.marks = {}
         self.hours = 1
         self.alarms = 0
 
-    def alarm(self, sha):
+    def alarm(self, sha, why=None):
         self.alarms += 1
         return self.alarms == 1
 
@@ -54,7 +55,7 @@ class Pretend:
         return {w: self.runs.get((w, sha), MISSING) for w in workflows}
 
     def carried(self, workflow, sha):
-        """`words` names, for a commit, the one it differs from in words alone."""
+        """`words` has, for a commit, the one it differs from in words alone."""
         old = self.words.get(sha)
         return old if workflow != "ci.yml" and self.runs.get((workflow, old)) == PASSED else None
 
@@ -64,6 +65,12 @@ class Pretend:
                 return True
             new = self.behind.get(new)
         return False
+
+    def mark(self, name):
+        return self.marks.get(name)
+
+    def age(self, sha):
+        return datetime.timedelta(hours=self.hours)
 
     def review(self, sha):
         return self.reviews.get(sha, MISSING)
@@ -94,6 +101,11 @@ class Pretend:
         self.log.append(f"publish {version} {sha}")
 
     # What the test makes happen.
+    def fixed(self, name):
+        """What `gauntlet.py fixed` does: `name` is the one under way with its fixes."""
+        self.behind[name], self.versions[name] = self.branches["next"], self.versions[self.branches["next"]]
+        self.marks["retry"] = name
+
     def land(self, sha, ci=PASSED, notes=True):
         self.behind[sha] = self.branches["main"]
         self.versions[sha] = self.versions[self.branches["main"]]
@@ -179,17 +191,65 @@ class Steps(unittest.TestCase):
             repo.ends("release1", FAILED, stage)
             self.assertEqual(repo.steps(3), [])
             repo.land("fix", RUNNING)
+            repo.land("other")
+            self.assertEqual(repo.steps(3), [])
+            repo.fixed("release1-fixed")
+            self.assertEqual(repo.steps(), ["next=release1-fixed", "run ci.yml on next", "run nightly.yml on next"])
             self.assertEqual(repo.steps(), [])
-            repo.runs["ci.yml", "fix"] = PASSED
-            self.assertEqual(repo.steps()[0], "main=release2 next=release2")
-            self.assertEqual(repo.version("release2"), "0.6.0")
+            self.assertEqual(repo.version("release1-fixed"), "0.6.0")
             self.assertNotIn("0.6.0", repo.tags)
+
+    def test_one_with_its_fixes_goes_out_and_the_next_starts_from_main(self):
+        repo = self.started()
+        repo.ends("release1", FAILED, "nightly.yml")
+        repo.land("fix")
+        repo.fixed("release1-fixed")
+        repo.steps()
+        repo.ends("release1-fixed", PASSED, "ci.yml", "nightly.yml")
+        self.assertEqual(repo.steps(), ["release=release1-fixed", "run careful.yml on release"])
+        repo.ends("release1-fixed", PASSED, "careful.yml")
+        self.assertEqual(repo.steps(), ["publish 0.6.0 release1-fixed"])
+        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        self.assertEqual(repo.version("release2"), "0.7.0")
+
+    def test_one_can_start_again_from_all_of_main(self):
+        repo = self.started()
+        repo.ends("release1", FAILED, "nightly.yml")
+        repo.land("fix", RUNNING)
+        repo.marks["retry"] = "fix"
+        self.assertEqual(repo.steps(), [])
+        repo.runs["ci.yml", "fix"] = PASSED
+        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        self.assertEqual(repo.steps(), [])
+
+    def test_a_failure_nobody_looks_at_raises_the_alarm_once(self):
+        repo = self.started()
+        repo.ends("release1", FAILED, "nightly.yml")
+        self.assertEqual((repo.steps(), repo.alarms), ([], 0))
+        repo.hours = 9
+        with self.assertRaises(SystemExit):
+            repo.steps()
+        self.assertEqual(repo.steps(), [])
+
+    def test_a_mistake_in_what_landed_keeps_the_next_from_starting(self):
+        repo = Pretend()
+        repo.land("b")
+        repo.marks["faulty"] = "b"
+        self.assertEqual(repo.steps(2), [])
+        del repo.marks["faulty"]
+        self.assertEqual(repo.steps()[0], "main=release1 next=release1")
+
+    def test_a_review_stops_one_that_is_still_in_the_suite(self):
+        repo = self.started()
+        repo.reviews["release1"] = FAILED
+        repo.ends("release1", PASSED, "ci.yml", "nightly.yml")
+        self.assertEqual(repo.steps(2), [])
 
     def test_a_failure_doesnt_wait_for_the_stages_other_runs(self):
         repo = self.started()
         repo.ends("release1", FAILED, "ci.yml")
-        repo.land("fix")
-        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        repo.fixed("release1-fixed")
+        self.assertEqual(repo.steps()[0], "next=release1-fixed")
 
     def test_when_only_words_changed_ci_alone_runs_again(self):
         repo = self.started()
@@ -197,9 +257,9 @@ class Steps(unittest.TestCase):
         repo.steps()
         repo.ends("release1", PASSED, "careful.yml")
         repo.reviews["release1"] = FAILED
-        repo.land("c")
+        repo.fixed("release2")
         repo.words["release2"] = "release1"
-        self.assertEqual(repo.steps(reviewed=True), ["main=release2 next=release2", "run ci.yml on next"])
+        self.assertEqual(repo.steps(reviewed=True), ["next=release2", "run ci.yml on next"])
         self.assertEqual(repo.steps(reviewed=True), [])
         repo.ends("release2", PASSED, "ci.yml")
         self.assertEqual(repo.steps(reviewed=True), ["release=release2"])
@@ -327,6 +387,137 @@ class Claims(unittest.TestCase):
         one, _ = self.reviewers
         self.said[gauntlet.VERDICT] = "success"
         self.assertIsNone(one.claim(self.sha))
+
+
+class Fixes(unittest.TestCase):
+    """A stopped release that gets its fixes, and reviews of what lands, in real git repositories."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        origin, self.root = os.path.join(folder.name, "origin"), os.path.join(folder.name, "one")
+        subprocess.run(["git", "init", "--quiet", "--bare", origin], check=True)
+        subprocess.run(["git", "clone", "--quiet", origin, self.root], check=True, stderr=subprocess.DEVNULL)
+        self.repo = gauntlet.GitHub(self.root)
+        self.repo.git("config", "core.autocrlf", "false")
+        self.said, self.failed = {}, set()
+        self.repo.status = lambda sha, context: self.said.get((sha, context))
+        self.repo.say_status = lambda sha, context, state, why: self.said.__setitem__((sha, context), state)
+        self.repo.api = lambda path: {"statuses": [{"context": c, "state": s, "description": "why"} for (sha, c), s in self.said.items() if sha in path]}
+        self.repo.checks = lambda workflows, sha: {w: FAILED if sha in self.failed else PASSED for w in workflows}
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.5.0\n\n- Five.")
+        self.write("Cargo.lock", "")
+        self.write("Cargo.toml", '[workspace.package]\nversion = "0.5.0"')
+        self.repo.git("tag", "v0.5.0")
+        self.write("a.rs", "1\n2\n3")
+        self.write("changes/a.new.md", "A.")
+        self.release, _ = self.repo.cut(self.repo.git("rev-parse", "HEAD"))
+        self.repo.git("reset", "--quiet", "--hard", self.release)
+        self.repo.git("push", "--quiet", "origin", "v0.5.0", "HEAD:refs/heads/main", "HEAD:refs/heads/next")
+        self.failed.add(self.release)
+
+    def write(self, name, text, more=()):
+        for name, text in ((name, text), *more):
+            path = os.path.join(self.root, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text + "\n")
+        self.repo.git("add", "--all")
+        self.repo.git("-c", "user.name=a", "-c", "user.email=a@invalid", "commit", "--quiet", "-m", name)
+        return self.repo.git("rev-parse", "HEAD")
+
+    def land(self, *args, **more):
+        sha = self.write(*args, **more)
+        self.repo.git("push", "--quiet", "origin", "HEAD:refs/heads/main")
+        return sha
+
+    def fixed(self, *args, **more):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gauntlet.fixed(self.repo, *args, **more)
+        return out.getvalue()
+
+    def test_it_goes_on_with_its_fixes_alone(self):
+        self.land("new.rs", "Not for this one")
+        fix = self.land("a.rs", "1\n2\nthree", more=[("tests/a.rs", "3 is three"), ("changes/b.fix.md", "B.")])
+        self.fixed([fix])
+        retry = self.repo.mark("retry")
+        self.assertEqual(self.repo.git("diff", "--name-only", self.release, retry).split(), ["CHANGELOG.md", "a.rs", "changes/b.fix.md", "tests/a.rs"])
+        self.assertIn("## 0.6.0\n\n- A.\n- B.", self.repo.git("show", f"{retry}:CHANGELOG.md"))
+        self.assertTrue(self.repo.push({"next": retry}))
+        self.assertEqual(self.repo.tip("next"), retry)
+        # Once that's out, main's next has it behind it in the changelog, and `next` may go back to main.
+        self.repo.git("tag", "v0.6.0", retry)
+        self.land("changes/c.fix.md", "C.")
+        candidate, version = self.repo.cut(self.repo.tip("main"))
+        self.assertEqual(version, "0.6.1")
+        self.assertIn("## 0.6.1\n\n- C.\n\n## 0.6.0\n\n- A.\n- B.\n\n## 0.5.0", self.repo.git("show", f"{candidate}:CHANGELOG.md"))
+        self.assertTrue(self.repo.push({"main": candidate, "next": candidate}))
+        self.assertEqual(self.repo.tip("next"), candidate)
+
+    def test_the_review_after_that_is_of_the_fixes(self):
+        self.said[self.release, gauntlet.VERDICT] = "failure"
+        self.repo.claim_at = lambda sha: ("claim", None) if sha == self.release else (None, None)
+        self.fixed([self.land("tests/a.rs", "1")])
+        retry = self.repo.mark("retry")
+        self.assertEqual(self.repo.reviewed(retry), (self.release, "failure", "why", False))
+        self.assertIsNone(self.repo.reviewed(self.repo.tip("main")))
+
+    def test_what_isnt_a_fix(self):
+        with self.assertRaisesRegex(SystemExit, "Name the commits"):
+            self.fixed([])
+        with self.assertRaisesRegex(SystemExit, "isn't on main"):
+            self.fixed([self.write("tests/b.rs", "1")])
+        with self.assertRaisesRegex(SystemExit, "no test"):
+            self.fixed([self.land("b.rs", "1")])
+        self.fixed([self.land("c.rs", "1")], untested="It's only seen on a watch")
+        self.fixed([self.land("d.rs", "1\n#[test]")])
+        self.fixed([], newest=True)
+        self.assertEqual(self.repo.mark("retry"), self.repo.tip("main"))
+        self.land("a.rs", "1")
+        with self.assertRaisesRegex(SystemExit, "by hand"):
+            self.fixed([self.land("a.rs", "one", more=[("tests/a.rs", "1")])])
+        self.failed.clear()
+        with self.assertRaisesRegex(SystemExit, "Nothing is stopped"):
+            self.fixed([], newest=True)
+
+    def landed(self, take=True):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gauntlet.landed_review(self.repo, take)
+        found = re.search(r"--claim (\w+)", out.getvalue())
+        return out.getvalue(), found and found[1]
+
+    def test_what_lands_is_reviewed_once(self):
+        self.repo.git("tag", "--delete", "v0.5.0")
+        self.repo.git("push", "--quiet", "origin", "--delete", "v0.5.0")
+        self.repo.git("tag", "v0.6.0", self.release)
+        self.repo.git("push", "--quiet", "origin", "v0.6.0")
+        self.assertIn("Nothing that landed", self.landed()[0])
+        self.land("docs/a.md", "Words")
+        self.assertIn("Nothing that landed", self.landed()[0])
+        self.land("b.rs", "1")
+        said, claim = self.landed()
+        self.assertIn("b.rs", said)
+        self.assertNotIn("docs/a.md", said)
+        self.assertIn("another is on it", self.landed()[0])
+        with contextlib.redirect_stdout(None):
+            gauntlet.verdict(self.repo, "pass", "Fine", claim)
+        self.assertIn("Nothing that landed", self.landed()[0])
+
+    def test_a_mistake_in_what_landed_stops_the_one_that_has_it(self):
+        self.failed.clear()
+        faulty = self.land("b.rs", "1")
+        self.repo.git("push", "--quiet", "origin", f"{faulty}:refs/heads/next")
+        self.land("c.rs", "1")
+        claim = self.landed()[1]
+        with contextlib.redirect_stdout(None):
+            with self.assertRaisesRegex(SystemExit, "--commit"):
+                gauntlet.verdict(self.repo, "fail", "It's blurry", claim)
+            gauntlet.verdict(self.repo, "fail", "It's blurry", claim, faulty)
+        self.assertEqual(self.repo.mark("faulty"), faulty)
+        self.assertEqual(self.repo.review(faulty), FAILED)
+        self.fixed([self.land("tests/b.rs", "1")])
+        self.assertIsNone(self.repo.mark("faulty"))
+        self.assertEqual(self.repo.git("diff", "--name-only", faulty, self.repo.mark("retry")), "tests/b.rs")
 
 
 class Words(unittest.TestCase):

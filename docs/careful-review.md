@@ -31,6 +31,10 @@ Also read the run's summary: its tables say what grew, slowed down or stopped bu
 
 ## What to do
 
+What `review` lists as reviewed when it landed was tried by itself already. For those, do 2, 4 and 7, and look at how
+they work together: two of them on one page, the older samples with all of them in, a line of the changelog that another
+change made untrue. The rest gets all of this:
+
 1. **Try every line of the changelog.** Write a small page or program that uses what the line says, as someone who has
    just read it would, and look at the result. For a fix, make the thing it fixes and see that it's gone. A line that
    can't be tried as written is a finding.
@@ -58,19 +62,41 @@ Also read the run's summary: its tables say what grew, slowed down or stopped bu
 **Do all of it, even after something that stops the release.** What the next one has to have fixed is then all in one
 list, and when only words change until then, nobody has to look at the rest again.
 
-## When only words changed
+## After a fix
 
-After a fix to the changelog alone, the code is the same as in a release that was reviewed. `gauntlet.py review` then
-says so, with what that review said and all that changed since. Look at three things:
+A release that was stopped comes back with its fixes added and nothing else. `gauntlet.py review` then says so, with what
+the last review said and which commits are new. Look at these things:
 
-1. **What stopped the last one is gone**, tried the way it was found.
-2. **Each line that changed is true**, tried as in step 1 above. The same for others of its kind: when an example was
-   wrong, are the changelog's other examples right?
-3. **Nothing was left undone** by the review before: its findings say what it looked at. When it stopped early, or you
+1. **What stopped the last one is gone**, tried the way it was found, and so are others of its kind: when a picture in a
+   box vanished, try a canvas, and a box in a table cell. When an example was wrong, are the other examples right?
+2. **What the fixes touch still works.** Read each one closely, as in step 6 above, and try the pages that use what it
+   changed. Look at the pictures that changed since the last run.
+3. **Each line of the changelog that changed is true.**
+4. **Nothing was left undone** by the review before: its findings say what it looked at. When it stopped early, or you
    can't tell, do the whole review.
 
-It takes a few minutes.
+It takes a few minutes when only words changed, and 15 or so after a fix to the code.
 
+## As a change lands
+
+```sh
+git fetch origin
+python scripts/gauntlet.py review --landed --take
+```
+
+This lists what landed on main and nobody has reviewed. Look at each commit by itself, with main's newest checked out:
+
+- **Its note is true.** Try it, as in step 1 above. Something that people would notice and no note says is a finding.
+- **What it touched still works**, and what's beside it. Compare with the last release's `ruin`. For a change to live
+  updates, change a live page and compare it with a fresh one.
+- **Read it closely** when it touches live updates, caches, threads, input, the network, files, or memory handed to C.
+  Think of the case its tests don't have, and try it. What can someone else's page, file or request make it do?
+
+Skip what only changes the film, the website or a sample's looks, unless something seems off. What [stops a
+release](#what-stops-a-release) is a fail, with the commit that has the mistake. When there are several, write all of them
+down and name the oldest. Anything else is for later.
+
+## What stops a release
 ## What stops a release
 
 Only something that can be shown again:
@@ -95,5 +121,5 @@ minute or two. For a security hole say only `fail "Something needs fixing first"
 ([SECURITY.md](../SECURITY.md)). When it says the review isn't yours any more, say nothing: another has it.
 
 After a `fail`, the fix goes to main like any other change, with a test that would have caught it. When a script could
-have caught it, add it to `scripts/careful/` too: this review should only ever find new kinds of mistakes. The next
-release starts from there by itself, under the same version.
+have caught it, add it to `scripts/careful/` too: this review should only ever find new kinds of mistakes. When all that
+stopped the release is fixed there, [say so](../RELEASING.md#when-a-check-fails), and it goes on with those fixes.

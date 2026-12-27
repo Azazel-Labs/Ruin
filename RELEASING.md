@@ -12,8 +12,8 @@ flowchart LR
 ```
 
 - **The same commit moves on.** It's never merged or changed on the way, so what's published is what was tested.
-- **Fixes go to main first**, and come down from there. An [urgent one](#an-urgent-fix) has a shorter way, with the
-  checks that matter most.
+- **Fixes go to main first**, and come down from there. A release that was stopped goes on with [its fixes
+  alone](#when-a-check-fails). An [urgent one](#an-urgent-fix) has a shorter way, with the checks that matter most.
 - **A failure stops only its own stage.** main keeps moving, and the last good release stays the newest.
 
 ## Landing a change
@@ -33,6 +33,10 @@ python scripts/changes.py    # checks the notes, and shows the version and chang
 Leave the version and CHANGELOG.md alone: the notes make both. `breaking` and `new` notes raise the minor version
 (0.217.0 → 0.218.0), and `fix` notes alone the patch (0.217.0 → 0.217.1). Land pieces as they're finished. There's no
 bundle to wait for.
+
+Changes are [reviewed as they land](docs/careful-review.md#as-a-change-lands), so that a mistake is found while it's
+fresh rather than hours later in a release. When that finds one, the next release doesn't start until it's fixed, and one
+under way that has it is stopped at once.
 
 ## What each stage checks
 
@@ -71,10 +75,27 @@ after that goes together in the next release. While work keeps landing, main's n
 then it's enough that one since the last start has passed, as `next` runs CI too. Only this workflow pushes to `next`
 and `release`.
 
-**When a check fails,** the release stays where it is. Fix it on main, with a note only if people would notice: when
-CI passes there, a new "Release X.Y.Z" commit starts from the first stage, with the same version, as the failed one
-was never published. When the check itself was at fault, run its failed jobs again, and the release goes on from
-there.
+### When a check fails
+
+Or the review: the release stays where it is, and what lands on main meanwhile waits for the one after. Fix it on main,
+with a test that would have caught it, and a note only if people would notice. Once all of the fixes are there, name them,
+the oldest first:
+
+```sh
+python scripts/gauntlet.py fixed COMMIT...
+```
+
+The release then starts over from the first stage, under the same version, with those commits added and nothing else of
+main's. So nothing new can go wrong in it, and [the review](docs/careful-review.md#after-a-fix) has only the fixes to look
+at. It's a commit that isn't on main itself; main's next release has its changelog section too.
+
+- When they don't go onto it by themselves, add them by hand on a branch of the commit that was stopped, and say `fixed
+  --as BRANCH`.
+- `fixed --newest` starts again from all that's on main instead.
+- A fix that no test can catch says why: `--untested "why"`.
+- When the check itself was at fault, run its failed jobs again, and the release goes on from there.
+
+### Other cases
 
 **When only words changed** since a commit that passed a stage, that pass counts for the new one as well. Words are the
 notes in `changes/`, the changelog, `docs/*.md` and what moves releases (`WORDS` in scripts/gauntlet.py). So after a fix

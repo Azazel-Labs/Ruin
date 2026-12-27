@@ -123,7 +123,8 @@ crates.io ([RELEASING.md](RELEASING.md)). So:
   notes: edit neither.
 - A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
   note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
-- **When a release fails a check, fix it on main.** The next one starts from there by itself.
+- **When a release fails a check or its review, fix it on main,** with a test that would have caught it. It goes on with
+  those fixes alone once someone names them: `python scripts/gauntlet.py fixed COMMIT...`.
 - CI on your branch is enough before landing. Run the Nightly there only for what it alone would see, such as a change
   for macOS: each one takes machines that the release under way waits for.
 

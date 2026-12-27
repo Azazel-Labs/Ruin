@@ -7,21 +7,27 @@
     python scripts/gauntlet.py review --take        # the same, and take that review on: one reviewer has it at a time
     python scripts/gauntlet.py verdict pass "..." --claim ID    # what the review that was taken on as ID found
     python scripts/gauntlet.py verdict fail "..." --claim ID    # ... which stops that release
-    python scripts/gauntlet.py verdict pass "..."   # a maintainer's own word on the commit on `release`, claimed or not
+    python scripts/gauntlet.py verdict pass "..."   # a maintainer's own word on the commit under way, claimed or not
+    python scripts/gauntlet.py review --landed --take    # the same for what landed on main and nobody has reviewed
+    python scripts/gauntlet.py fixed COMMIT...      # what stopped a release is fixed by these commits on main
 
 One candidate is under way at a time. When there's none, main's newest commit has passed CI and changes/ has a note no
 release had, that commit gets a "Release X.Y.Z" commit on top (scripts/changes.py), which goes to main and `next` at once.
 While work keeps landing, the newest commit is always still in CI: then it's enough that one since the last start has
 passed, as `next` runs CI too.
 From there the same commit moves on as each stage's checks pass, and is tagged and published after the last. What lands on
-main meanwhile waits and goes together in the next one. A candidate that fails stays where it is, and the next starts
-when main has something newer.
+main meanwhile waits and goes together in the next one. A candidate that fails stays where it is until someone says which
+commits on main fix it (`fixed`). It then starts over with only those added, as a commit that isn't on main itself, so
+that nothing new can go wrong, and the review has only them to look at.
+
+Changes are also reviewed as they land on main. What that finds stops a candidate that has it at once, and keeps the
+next from starting until it's fixed.
 
 Everything is read from GitHub each time, the branches, the checks' runs and the tags, and nothing is remembered
 between steps: a step that was lost or ran twice does no harm. With GAUNTLET_REHEARSAL=1 the branches are
 rehearsal/main, rehearsal/next and rehearsal/release, and a release is only reported, never tagged or published.
 """
-import datetime, json, os, re, subprocess, sys, tempfile, time
+import argparse, contextlib, datetime, json, os, re, subprocess, sys, tempfile, time
 
 import changes, retry
 
@@ -35,6 +41,12 @@ MAIN, NEXT, CAREFUL = ["ci.yml"], ["ci.yml", "nightly.yml"], ["careful.yml"]
 VERDICT, ALARM, REVIEWED, LATE = "Careful review", "Careful review is late", True, datetime.timedelta(hours=4)
 # How long a review that was taken on may go without a verdict before another may take it over.
 CLAIM = datetime.timedelta(hours=3)
+# A candidate that failed this long after it was made has been forgotten.
+STUCK = datetime.timedelta(hours=8)
+# The status that a review of what landed leaves, and the name of its claim.
+LANDED, LANDING = "Reviewed as it landed", "landing"
+# What a fix has to bring one of: a change to a file of tests, or a line that begins a test.
+TESTS = re.compile(r"(^|/)tests?(/|\.rs$)|(^|/)test_[^/]+\.py$|_tests?\.\w+$|^conform/|^scripts/careful/|^scripts/web-[^/]+\.mjs$")
 # What is only read, or only moves releases, and what CI alone checks. A commit that differs from one before it in these
 # files alone needs nothing from the later stages that the one before had: CI runs again, the rest counts for both. The
 # README isn't one of them, as a careful check does what it says.
@@ -46,6 +58,8 @@ BACK = "gauntlet"
 
 # What a verdict makes the status say.
 STATES = {"pass": "success", "fail": "failure"}
+# Who makes a release's commits.
+BOT = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
 
 PASSED, RUNNING, FAILED, MISSING = "passed", "running", "failed", "not started"
 
@@ -147,12 +161,18 @@ class GitHub:
         return None
 
     def reviewed(self, sha):
-        """The commit before `sha` that a review was done of and that differs from it in WORDS alone, with what the review
-        said, or None."""
-        for old in self.words_since(sha):
+        """The commit before `sha` that a review was done of, and that differs from it in WORDS or by its fixes alone, as
+        (it, the review's state, what it said, whether only words differ), or None."""
+        words = list(self.words_since(sha))
+        fixes = []
+        for old in [] if self.follows(sha, self.tip("main")) else self.git("rev-list", "--first-parent", "--max-count=50", f"{sha}^").split():
+            fixes.append(old)
+            if self.follows(old, self.tip("main")):
+                break
+        for old in [*words, *(f for f in fixes if f not in words)]:
             said = next((s for s in self.api(f"commits/{old}/status?per_page=100")["statuses"] if s["context"] == VERDICT), None)
             if said and said["state"] != "pending" and self.claim_at(old)[0]:
-                return old, said["state"], said["description"]
+                return old, said["state"], said["description"], old in words
         return None
 
     def passed_since(self, old, new):
@@ -194,17 +214,52 @@ class GitHub:
             return RUNNING if self.claimed(sha) else MISSING
         return PASSED if said == "success" else FAILED
 
-    def alarm(self, sha):
-        """Whether this is the first to say that `sha`'s review is late."""
+    # What's kept between steps, each a ref that anyone can read: refs/review/retry is the commit that `fixed` said to go on
+    # with, refs/review/faulty the commit of main's that a review found a mistake in, and refs/review/landed the last one
+    # that was reviewed as it landed.
+    def mark(self, name):
+        """The commit refs/review/NAME is at, or None."""
+        ref = f"refs/review/{self.prefix}{name}"
+        found = self.git("ls-remote", "origin", ref).split()
+        if found:
+            self.git("fetch", "--quiet", "origin", ref)
+        return found[0] if found else None
+
+    def set_mark(self, name, sha):
+        """Moves it to `sha`, or takes it away."""
+        self.git("push", "--quiet", "--force", "origin", f"{sha or ''}:refs/review/{self.prefix}{name}")
+
+    def alarm(self, sha, why="No review has come. See RELEASING.md, When the review doesn't come"):
+        """Whether this is the first to say that `sha` has waited too long."""
         if self.status(sha, ALARM):
             return False
-        self.say_status(sha, ALARM, "error", "No review has come. See RELEASING.md, When the review doesn't come")
+        self.say_status(sha, ALARM, "error", why)
         return True
+
+    def age(self, sha):
+        """How long ago `sha` was made."""
+        return datetime.timedelta(seconds=time.time() - int(self.git("log", "-1", "--format=%ct", sha)))
+
+    def landed(self, old, new):
+        """The commits between `old` and `new` that change more than WORDS, the oldest first. A release's own isn't one."""
+        found = self.git("log", "--reverse", "--no-merges", "--format=%H %s", f"{old}..{new}").splitlines()
+        return [c for c, subject in (line.split(" ", 1) for line in found) if not re.fullmatch(r"Release \d+\.\d+\.\d+", subject)
+                and not all(WORDS.fullmatch(f) for f in self.changed(c))]
+
+    def changed(self, sha):
+        """The files that the commit `sha` changes."""
+        return self.git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha).splitlines()
+
+    def tests(self, sha):
+        """Whether `sha` brings a test, or needs none as it only changes words."""
+        files = self.changed(sha)
+        return (any(TESTS.search(f) for f in files) or all(WORDS.fullmatch(f) for f in files)
+                or bool(re.search(r"(?m)^\+\s*#\[test\]", self.git("show", "--format=", sha))))
 
     # A review is taken on by moving refs/review/COMMIT to a commit of the claim's own, only if the ref is still where it was
     # read: of two that try at once, git lets one.
     def claim_at(self, sha):
-        """(The claim on `sha`'s review, how old it is), or (None, None)."""
+        """(The claim on `sha`'s review, or on LANDING's, how old it is), or (None, None)."""
         ref = f"refs/review/{sha}"
         if not self.git("ls-remote", "origin", ref):
             return None, None
@@ -217,46 +272,68 @@ class GitHub:
         claim, age = self.claim_at(sha)
         return bool(claim) and age < CLAIM
 
-    def claim(self, sha):
-        """Takes `sha`'s review on: the claim, or None when someone else has it."""
-        old, age = self.claim_at(sha)
+    def claim(self, sha, name=None):
+        """Takes `sha`'s review on: the claim, or None when someone else has it. `name` is LANDING for what landed up to it."""
+        old, age = self.claim_at(name or sha)
         if old and age < CLAIM:
             return None
-        name = ["-c", "user.name=Careful review", "-c", "user.email=review@invalid"]
+        who = ["-c", "user.name=Careful review", "-c", "user.email=review@invalid"]
         # The number tells apart two claims made in the same second.
-        new = self.git(*name, "commit-tree", f"{sha}^{{tree}}", "-m", f"Reviewing {sha}, {os.urandom(8).hex()}")
-        ref = f"refs/review/{sha}"
+        new = self.git(*who, "commit-tree", f"{sha}^{{tree}}", "-m", f"Reviewing {sha}, {os.urandom(8).hex()}")
+        ref = f"refs/review/{name or sha}"
         done = subprocess.run(["git", "-C", self.root, "push", "--quiet", f"--force-with-lease={ref}:{old or ''}", "origin", f"{new}:{ref}"],
                               stderr=subprocess.PIPE, encoding="utf-8")
         if done.returncode and "[rejected]" not in done.stderr and "[remote rejected]" not in done.stderr:
             sys.exit(done.stderr)
         # One that just ended may have let go of it since this one looked.
-        return new if not done.returncode and self.claim_at(sha)[0] == new and self.status(sha, VERDICT) in (None, "pending") else None
+        mine = not done.returncode and self.claim_at(name or sha)[0] == new
+        return new if mine and (name or self.status(sha, VERDICT) in (None, "pending")) else None
 
     def cut(self, sha):
         """(The commit to release from `sha`, its version): `sha` with a release commit on top, or as it is when it says all
         its release has to. None when nothing waits for a release."""
+        with self.checkout(sha) as tree:
+            version = self.write_release(tree)
+            return version and (changes.git("rev-parse", "HEAD", root=tree).strip(), version)
+
+    @contextlib.contextmanager
+    def checkout(self, sha):
+        """A worktree of `sha`'s own, for as long as it's needed."""
         with tempfile.TemporaryDirectory() as folder:
             tree = os.path.join(folder, "tree")
             self.git("worktree", "add", "--quiet", "--detach", tree, sha)
             try:
-                version = changes.cut(changes.Repo(tree))
-                if version is None:
-                    return None
-                changes.git("add", "--all", root=tree)
-                if changes.git("status", "--porcelain", root=tree).strip():
-                    name = ["-c", "user.name=github-actions[bot]",
-                            "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
-                    changes.git(*name, "commit", "--quiet", "-m", f"Release {version}", root=tree)
-                return changes.git("rev-parse", "HEAD", root=tree).strip(), version
+                yield tree
             finally:
                 self.git("worktree", "remove", "--force", tree)
 
+    def write_release(self, tree):
+        """Commits what the notes in `tree` make of its version and changelog, if it isn't there yet, and returns the version."""
+        version = changes.cut(changes.Repo(tree))
+        if version:
+            changes.git("add", "--all", root=tree)
+            if changes.git("status", "--porcelain", root=tree).strip():
+                changes.git(*BOT, "commit", "--quiet", "-m", f"Release {version}", root=tree)
+        return version
+
+    def with_fixes(self, old, commits):
+        """`old`, a release that was stopped, with `commits` of main's added: a commit that isn't on main itself."""
+        with self.checkout(old) as tree:
+            for sha in commits:
+                done = subprocess.run(["git", "-C", tree, *BOT, "cherry-pick", "-x", sha], capture_output=True, encoding="utf-8")
+                if done.returncode:
+                    sys.exit(f"{sha[:8]} doesn't go onto {old[:8]} by itself. Add the fixes there by hand, on a branch, and say: "
+                             f"gauntlet.py fixed --as BRANCH\n\n{done.stdout}{done.stderr}")
+            self.write_release(tree)
+            return changes.git("rev-parse", "HEAD", root=tree).strip()
+
     def push(self, moves):
-        """Moves branches, {name: commit}, all or none. False when one has moved on by itself since."""
+        """Moves branches, {name: commit}, all or none. False when one has moved on by itself since. Only `next` and `release`
+        may leave commits behind: a release that got its fixes has them on main as commits of their own."""
+        leases = [f"--force-with-lease=refs/heads/{self.prefix}{b}:{self.tip(b) or ''}" for b in moves if b != "main"]
         refs = [f"{sha}:refs/heads/{self.prefix}{branch}" for branch, sha in moves.items()]
-        done = subprocess.run(["git", "-C", self.root, "push", "--atomic", "origin", *refs], stderr=subprocess.PIPE, encoding="utf-8")
-        if done.returncode and not re.search(r"\[(remote )?rejected\].*(fetch first|non-fast-forward|cannot lock ref|incorrect old value)", done.stderr):
+        done = subprocess.run(["git", "-C", self.root, "push", "--atomic", *leases, "origin", *refs], stderr=subprocess.PIPE, encoding="utf-8")
+        if done.returncode and not re.search(r"\[(remote )?rejected\].*(fetch first|stale info|non-fast-forward|cannot lock ref|incorrect old value)", done.stderr):
             sys.exit(done.stderr)
         self.fetch()
         return done.returncode == 0
@@ -275,8 +352,7 @@ class GitHub:
         """Tags `sha`; the workflow makes the release of the tag it's told of (GITHUB_OUTPUT)."""
         if REHEARSAL:
             return
-        name = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
-        self.git(*name, "tag", "-a", f"v{version}", "-m", f"Ruin {version}", sha)
+        self.git(*BOT, "tag", "-a", f"v{version}", "-m", f"Ruin {version}", sha)
         self.git("push", "origin", f"refs/tags/v{version}")
         if out := os.environ.get("GITHUB_OUTPUT"):
             with open(out, "a", encoding="utf-8") as f:
@@ -299,7 +375,7 @@ class Watcher:
     def start(self, workflow, branch, sha):
         self.say(f"Would run {workflow} on {branch}")
 
-    def alarm(self, sha):
+    def alarm(self, sha, why=None):
         self.say("Would raise the alarm, if it hasn't been")
         return False
 
@@ -366,37 +442,50 @@ def step(repo, say=print, reviewed=REVIEWED):
     """Does whatever is due now."""
     repo.fetch()
     stable(repo, say)
-    under_way = repo.tip("next")
+    tip = under_way = repo.tip("next")
     if under_way and repo.tagged(repo.version(under_way)):
         under_way = None
-    if under_way:
+    retry = repo.mark("retry")
+    # What `fixed` said counts once.
+    if retry and (repo.tagged(repo.version(retry)) or under_way and repo.follows(retry, under_way)):
+        retry = None
+    if under_way and not retry:
         version = repo.version(under_way)
         say(f"{version} ({under_way[:8]}) is under way")
-        if repo.tip("release") != under_way:
+        state = PASSED
+        if repo.review(under_way) == FAILED:
+            say("A review stopped it")
+            state = FAILED
+        elif repo.tip("release") != under_way:
             state = run_stage(repo, say, "The full suite", "next", under_way, NEXT)
-            if state == RUNNING:
-                return
             if state == PASSED:
                 say("On to the careful checks")
                 if not repo.push({"release": under_way}):
                     return
-        if repo.tip("release") == under_way:
+        if state == PASSED:
             state = careful(repo, say, "release", under_way, reviewed)
-            if state == RUNNING:
-                return
-            if state == PASSED:
-                say(f"Publishing {version}")
-                repo.publish(under_way, version)
-                return
-    # Nothing is, or what was has failed: start the next one, from something newer.
-    sha = repo.tip("main")
-    if sha == under_way:
-        say("It waits for a fix on main")
+        if state == PASSED:
+            say(f"Publishing {version}")
+            repo.publish(under_way, version)
+        elif state == FAILED:
+            say("It waits until what stopped it is fixed on main, and someone says so: gauntlet.py fixed COMMIT...")
+            if repo.age(under_way) > STUCK and repo.alarm(under_way, "It failed, and nobody has said that it's fixed. See RELEASING.md, When a check fails"):
+                sys.exit("It has waited long for a fix: this fails once, so that someone looks")
         return
+    if retry and not repo.follows(retry, repo.tip("main")):
+        say(f"Going on with {repo.version(retry)} as {retry[:8]}, which has what stopped it fixed")
+        if repo.push({"next": retry}):
+            run_stage(repo, say, "The full suite", "next", retry, NEXT)
+        return
+    if faulty := repo.mark("faulty"):
+        say(f"Nothing starts until what a review found in {faulty[:8]} is fixed on main, and someone says so: gauntlet.py fixed COMMIT...")
+        return
+    # Start the next one, from main's newest.
+    sha = repo.tip("main")
     ci = together(repo.checks(MAIN, sha).values())
     # The release commit itself had its CI on `next`; any other commit's starts as it's pushed.
     # While work keeps landing, the newest commit is always still in CI.
-    if ci != PASSED and (ci == FAILED or not repo.passed_since(repo.tip("next"), sha)):
+    if ci != PASSED and (ci == FAILED or not repo.passed_since(tip, sha)):
         say(f"main is at {sha[:8]}, whose CI is {ci}: nothing starts until it has passed")
         return
     made = repo.cut(sha)
@@ -404,7 +493,8 @@ def step(repo, say=print, reviewed=REVIEWED):
         say("Nothing in changes/ waits for a release")
         return
     candidate, version = made
-    if not repo.follows(repo.tip("next"), candidate):
+    # One that was fixed isn't behind main itself, only its fixes are.
+    if not (retry or repo.follows(tip, candidate) or repo.tagged(repo.version(tip)) == tip):
         sys.exit("`next` has commits that main doesn't: only this script moves it")
     say(f"Starting {version} from main's {sha[:8]}")
     if repo.push({"main": candidate, "next": candidate}):
@@ -435,20 +525,48 @@ def waits_for_review(repo, take):
           f"commit: {sha}\nlast release: {last}\ncareful checks: {run['html_url']}\n"
           f"its artifacts: gh run download {run['id']} --repo {REPO}\n")
     if before := repo.reviewed(sha):
-        old, state, why = before
-        print(f"Only words have changed since {old}, which was reviewed: {state}, \"{why}\".\n"
-              "So this is a short review (docs/careful-review.md, When only words changed), of this:\n\n"
-              + repo.git("diff", old, sha))
+        old, said, why, words = before
+        print(f"It's {old}, which was reviewed, with {'only words' if words else 'its fixes'} added. That review said: {said}, \"{why}\".\n"
+              f"So this is a short review (docs/careful-review.md, After a fix), of what `git diff {old} {sha}` shows:\n\n"
+              + repo.git("log", "--format=%h %s", f"{old}..{sha}") + "\n\n" + repo.git("diff", *([] if words else ["--stat"]), old, sha))
         return
-    print("Commits:\n"
-          + repo.git("log", "--format=%h %s", f"{last}..{sha}") + "\n\nWhat its changelog says:\n")
-    print(repo.git("diff", f"{last}..{sha}", "--", "CHANGELOG.md"))
+    log = ["log", "--no-merges", "--format=%h %s", sha, f"^{last}"]
+    landed = repo.mark("landed")
+    new = repo.git(*log, *([f"^{landed}"] if landed else [])).splitlines()
+    if seen := [c for c in repo.git(*log).splitlines() if c not in new]:
+        print("Reviewed one by one as they landed, so look at how they work together (docs/careful-review.md):\n" + "\n".join(seen) + "\n")
+    print("Not reviewed yet:\n" + ("\n".join(new) or "none") + "\n")
+    print("What its changelog says:\n\n" + repo.git("diff", f"{last}..{sha}", "--", "CHANGELOG.md"))
 
 
-def verdict(repo, word, why, claim=None):
-    """Says what the review of the commit on `release` found. With a `claim`, only when that's still the one on it."""
+def landed_review(repo, take):
+    """Prints what landed on main and no review has looked at, with what docs/careful-review.md needs to start."""
     repo.fetch()
-    sha = repo.tip("release")
+    sha = repo.tip("main")
+    since = repo.mark("landed") or repo.tagged(changes.Repo(repo.root).tags()[-1][1:])
+    new = repo.landed(since, sha)
+    if not new:
+        print("Nothing that landed waits for a review")
+        return
+    if take:
+        claim = repo.claim(sha, LANDING)
+        if not claim:
+            print("Nothing that landed waits for a review: another is on it")
+            return
+        print(f"This review is yours for {CLAIM.total_seconds() / 3600:g} hours. End it with: verdict pass \"why\" --claim {claim}\n"
+              f"or, with the commit that has the mistake: verdict fail \"why\" --claim {claim} --commit COMMIT\n")
+    print(f"These landed on main and wait for a review (docs/careful-review.md, As a change lands), up to {sha}:\n\n"
+          + "\n".join(repo.git("log", "-1", "--format=%h %an: %s", c) for c in new))
+
+
+def verdict(repo, word, why, claim=None, commit=None):
+    """Says what the review of the commit under way found. With a `claim`, only when that's still the one on it, or what the
+    review of what landed found, when it's that one's: a fail names the `commit` with the mistake."""
+    repo.fetch()
+    if claim and repo.claim_at(LANDING)[0] == claim:
+        landed_verdict(repo, word, why, claim, commit)
+        return
+    sha = repo.tip("release" if claim else "next")
     if claim and repo.claim_at(sha)[0] != claim:
         sys.exit("This review isn't yours any more: it took too long and another took it over, or another release is under way. Say nothing.")
     if claim and repo.status(sha, VERDICT) not in (None, "pending"):
@@ -459,26 +577,104 @@ def verdict(repo, word, why, claim=None):
     print(f"{repo.version(sha)} ({sha[:8]}): {word}")
 
 
+def landed_verdict(repo, word, why, claim, commit):
+    """What a review found in what landed. A mistake keeps the next release from starting, and stops one that has it."""
+    sha = repo.git("log", "-1", "--format=%s", claim).split()[1].rstrip(",")
+    if word == "fail":
+        if not commit:
+            sys.exit("Name the commit that has the mistake: --commit COMMIT")
+        commit = repo.git("rev-parse", "--verify", f"{commit}^{{commit}}")
+        if not repo.follows(commit, sha):
+            sys.exit(f"{commit[:8]} isn't among what this review is of")
+        repo.say_status(commit, LANDED, "failure", why)
+        repo.set_mark("faulty", commit)
+        under_way = repo.tip("next")
+        if under_way and not repo.tagged(repo.version(under_way)) and repo.follows(commit, under_way) and repo.review(under_way) != FAILED:
+            repo.say_status(under_way, VERDICT, "failure", f"{commit[:8]}: {why}")
+            print(f"{repo.version(under_way)}, which is under way, has it: it's stopped")
+    else:
+        repo.say_status(sha, LANDED, "success", why)
+    repo.set_mark("landed", sha)
+    repo.set_mark(LANDING, None)
+    print(f"What landed up to {sha[:8]}: {word}")
+
+
+def stopped(repo):
+    """The commit under way, when a check or a review has stopped it, or None."""
+    sha = repo.tip("next")
+    if not sha or repo.tagged(repo.version(sha)):
+        return None
+    states = [repo.review(sha), *repo.checks(NEXT, sha).values(), *repo.checks(CAREFUL, sha).values()]
+    return sha if FAILED in states else None
+
+
+def fixed(repo, commits, newest=False, made=None, untested=None):
+    """Says that what stopped a release, or what a review found on main, is fixed by main's `commits`. A release that was
+    stopped goes on with those alone added; or as `made`, which has them added by hand; or, with `newest`, as all of main."""
+    repo.fetch()
+    main, old, faulty = repo.tip("main"), stopped(repo), repo.mark("faulty")
+    if not old and not faulty:
+        sys.exit("Nothing is stopped")
+    commits = [repo.git("rev-parse", "--verify", f"{c}^{{commit}}") for c in commits]
+    if not commits and not newest and not made:
+        sys.exit("Name the commits on main that fix it, or say --newest to start again from all that's on main")
+    for sha in commits:
+        if not repo.follows(sha, main):
+            sys.exit(f"{sha[:8]} isn't on main: a fix goes there first")
+        if not untested and not repo.tests(sha):
+            sys.exit(f"{sha[:8]} has no test that would have caught it. Land one and name it too, or say why there can't be one: --untested \"why\"")
+    if old and not newest:
+        made = repo.git("rev-parse", "--verify", f"{made}^{{commit}}") if made else repo.with_fixes(old, commits)
+        if not repo.follows(old, made):
+            sys.exit(f"{made[:8]} doesn't have {old[:8]} behind it, the commit that was stopped")
+    if old:
+        repo.set_mark("retry", main if newest else made)
+        print(f"{repo.version(old)} goes on as " + (f"main's newest, {main[:8]}" if newest else f"{made[:8]}: {old[:8]} with its fixes"))
+    if faulty:
+        repo.set_mark("faulty", None)
+        print(f"What a review found in {faulty[:8]} no longer holds the next release")
+    print(f"The next step is within half an hour, or now: gh workflow run gauntlet.yml --repo {REPO} --ref main")
+
+
+def options():
+    """What's asked for, as argparse reads it."""
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command")
+    sub.add_parser("step", help="do what's due")
+    review = sub.add_parser("review", help="what waits for a review")
+    review.add_argument("--take", action="store_true", help="take it on")
+    review.add_argument("--landed", action="store_true", help="of what landed on main, rather than of a release")
+    said = sub.add_parser("verdict", help="what a review found")
+    said.add_argument("word", choices=STATES)
+    said.add_argument("why")
+    said.add_argument("--claim", help="the review it's of, as `review --take` printed it")
+    said.add_argument("--commit", help="for what landed: the commit with the mistake")
+    done = sub.add_parser("fixed", help="what stopped a release is fixed on main")
+    done.add_argument("commits", nargs="*", help="the commits on main that fix it, the oldest first")
+    done.add_argument("--newest", action="store_true", help="start again from all that's on main, not only the fixes")
+    done.add_argument("--as", dest="made", metavar="COMMIT", help="go on with this one, which has the fixes added by hand")
+    done.add_argument("--untested", metavar="WHY", help="why a fix has no test")
+    return ap.parse_args()
+
+
 def main():
-    args = sys.argv[1:]
+    args = options()
     # A changelog and a diff hold more than Windows' own encoding can say, which a pipe there takes.
     sys.stdout.reconfigure(encoding="utf-8")
-    repo = GitHub(look=args != ["step"])
-    if args[:1] == ["verdict"] and args[1:2] and args[1] in STATES and (len(args) == 3 or len(args) == 5 and args[3] == "--claim"):
-        verdict(repo, args[1], args[2], args[4] if len(args) == 5 else None)
-        return
-    if args in (["review"], ["review", "--take"]):
-        waits_for_review(repo, take=len(args) == 2)
-        return
-    if args not in ([], ["step"]):
-        sys.exit(__doc__)
+    repo = GitHub(look=args.command != "step")
+    if args.command == "verdict":
+        return verdict(repo, args.word, args.why, args.claim, args.commit)
+    if args.command == "review":
+        return (landed_review if args.landed else waits_for_review)(repo, args.take)
+    if args.command == "fixed":
+        return fixed(repo, args.commits, args.newest, args.made, args.untested)
     lines = []
 
     def say(text):
         print(text, flush=True)
         lines.append(f"- {text}")
 
-    step(repo if args else Watcher(repo, say), say)
+    step(repo if args.command else Watcher(repo, say), say)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
