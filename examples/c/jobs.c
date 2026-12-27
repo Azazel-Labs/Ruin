@@ -83,6 +83,11 @@ static void release_host(void *data) {
     Host *host = (Host *)data;
     lock(&host->mutex); host->released = true; unlock(&host->mutex);
 }
+/* A scheduler that does nothing. Ruin panics over it, on purpose here: see main. */
+static RuinStatus refuse(void *data, size_t count, RuinJobTask task, void *context) {
+    (void)data; (void)count; (void)task; (void)context;
+    return RUIN_ERROR_STATE;
+}
 static void collect(RuinDocument *doc, RuinNode *nodes, size_t count) {
     RuinNode grid = ruin_document_element(doc, "grid", RUIN_NUL);
     RuinNode node = ruin_document_first_child(doc, grid);
@@ -139,8 +144,20 @@ int main(void) {
     ruin_document_free(doc); assert(!host.released);
     assert(ruin_document_jobs_threads(reload) == 4);
     assert(ruin_document_set_jobs(reload, NULL) == RUIN_OK); assert(host.released);
-    ruin_document_free(reload); ruin_document_free(expected);
+    /* A panic in Ruin fails the call it happened in and that document, not the program: this is how a new platform shows
+       that unwinding works there. The message it prints is meant to be. */
+    fputs("One panic follows, on purpose:\n", stderr);
+    jobs = ruin_jobs_new(4, refuse, NULL, NULL);
+    assert(jobs && ruin_document_set_jobs(expected, jobs) == RUIN_OK);
+    ruin_jobs_free(jobs);
+    for (i = 0; i < count; ++i) assert(ruin_document_set_text(expected, reference[i], "7.7", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);
+    assert(strstr(ruin_last_error().ptr, "Ruin panicked") != NULL);
+    assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);
+    ruin_document_free(expected);
+    assert(ruin_document_update(reload, 800, 600, 1) != RUIN_DAMAGE_ERROR); /* The other one goes on. */
+    ruin_document_free(reload);
     lock_free(&host.mutex); free(html); free(nodes); free(reference);
-    puts("C job scheduler: joined workers, serial pixel parity and shared lifetime PASS");
+    puts("C job scheduler: joined workers, serial pixel parity, shared lifetime and a caught panic PASS");
     return 0;
 }

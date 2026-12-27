@@ -13,7 +13,24 @@ This page says what Ruin needs of a platform, how to find out whether one has it
 | Xbox Series X and S | unverified | unverified | unverified | unverified |
 
 Nobody has told us of a run on any of them, and nothing here says that one works. We have no console SDK, and couldn't
-publish what we learned with one. What's tested is the same library, header and programs on desktop Windows and Linux.
+publish what we learned with one. A row changes when a studio says what it saw and that it may be said: what ran, with which
+version of Ruin, and which of the four it shows. A library that links hasn't run, and one that runs hasn't drawn.
+
+What's tested is the same library, header and programs on desktops, from [the kit and a package](#the-kit-and-the-package)
+in a folder with no Rust:
+
+| Desktop | Compiles, links and runs | Draws on the CPU | Draws on a GPU | When |
+|---|---|---|---|---|
+| Linux, x86-64 | yes | yes | not tried | Each change to Ruin |
+| Windows, x86-64 | yes | yes | yes, Unreal Engine 5.8 with Direct3D 12 | Nightly; the GPU by hand |
+| Windows, ARM64 | yes | yes | not tried | Nightly |
+| Linux, ARM64 | yes | yes | not tried | Nightly |
+| macOS, Apple's chips | yes | yes | not tried | Nightly |
+
+"Draws" means that each frame was compared with Ruin's own drawing: the text, clips and opacity, then a change of text, a
+frame where nothing changed, another size, and everything again after the GPU's memory is lost. On a GPU it's also filters,
+an effect, a texture of the game's and an atlas that has to grow. This is about Ruin from a package: Ruin as a Rust library
+is tested on far more ([README](../README.md)).
 
 ## The library to build
 
@@ -181,8 +198,22 @@ purpose, and has to be reported. Where there's no `main` or nowhere to print, co
 `ruin_first(&why)` and show `why` however you can.
 
 Once it returns 0, go on to [`examples/c/main.c`](../examples/c/main.c), which drives a page and shows what a GPU backend
-does, and [`examples/c/jobs.c`](../examples/c/jobs.c), which gives Ruin the game's own workers.
+does, and [`examples/c/jobs.c`](../examples/c/jobs.c), which gives Ruin the game's own workers and shows that a panic is
+caught.
 
 CI runs all three with the lean library on Linux, and checks that `main.c` starts no thread and `first.c` opens no file. Then it
-uses the kit with a package of that library where there's no Rust. The nightly does so on Windows, x86-64 and ARM, on macOS
-and on ARM Linux.
+uses the kit with a package of that library where there's no Rust, and the nightly does so on the other desktops.
+
+## A studio's own checks, in order
+
+Each asks a little more of the platform than the one before, so the first that fails says where to look.
+
+1. Build the library with your compiler, and make a package of it.
+2. Link `first.c` with it. What the linker can't find is a service from [the tables above](#what-it-needs-of-the-platform).
+3. Run `first.c` on the console: memory, thread-local storage and math work, and the pixels are right.
+4. Run `main.c`, then `jobs.c` with your own threads. At its end that one makes Ruin panic, on purpose: when the program
+   goes on, unwinding works. Then `menu.cpp`.
+5. Draw with your renderer, and compare with `ruin_document_render_cpu`, as `menu.cpp` does. In Unreal, that's
+   `-RuinSelftest`.
+6. Look at the linked game's imports and its map file, with the platform's own tools, for anything it doesn't allow.
+7. Only then the game's own pages, and how long they take.
