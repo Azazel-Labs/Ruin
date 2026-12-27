@@ -8,6 +8,27 @@ a browser source: the page is there as it runs, sharp at any size and transparen
 element to the player. The same stream feeds a Twitch extension or another Ruin over your own network, with clicks and
 typing coming back if you let them ([guide](docs/cast.md)).
 
+**CSS tables.** `<table>` and `display: table` lay rows out in columns as wide as what's in them needs, with captions,
+`colspan` and `rowspan`, `table-layout: fixed`, `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
+`visibility: collapse` and the rest, as CSS says: 280 of web-platform-tests' 396 for tables pass. See
+[tables](https://github.com/Azazel-Labs/Ruin/blob/main/docs/tables.md).
+
+**Tables for screen readers.** A table in `Document::access_tree` says how many rows and columns it has, and each cell
+which it's in and how many it covers, from the page or from `aria-rowindex`, `aria-colindex`, `aria-rowspan`,
+`aria-colspan`, `aria-rowcount` and `aria-colcount`. A `th` beside data, or with `scope="row"`, is a row's header.
+
+**Pages in the world, with depth.** Unreal's panels are drawn straight into the frame now, with no texture between. Their
+text is as sharp as the screen from any distance and side, what a page lifts with `translateZ` stands off the panel, and
+`Ghost` lets text show faintly through what hides it. `bDirect` or the console variable `ruin.DirectPanels` brings the
+texture back.
+
+**Pages in the world of Unity, Godot, Bevy and Lumina too.** `RuinPanel` in Unity (all three of its render pipelines) and
+Bevy, `RuinPanel3D` in Godot and `FRuinWorldPanel` in Lumina stand a page in the scene, flat or curved, and the mouse,
+fingers or a ray use it there. Lumina has [a sample](examples/lumina/README.md#a-page-in-a-world) of it, a brass orrery with
+an almanac bent around it. With wgpu, `Renderer::render_in_world` draws any page into your scene the same way, other
+renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, finds the point of a page that a ray meets
+([docs/world.md](docs/world.md)).
+
 - Breaking: in Rust, `ruin::text::Line` gains `rtl`, whether its paragraph runs right to left: give it `false` where
   you build a `Line` yourself for left-to-right text.
 - Breaking: `window::Options` gains `cast` when the feature `cast` is on. Code that writes out every field needs it,
@@ -18,10 +39,42 @@ typing coming back if you let them ([guide](docs/cast.md)).
   Ruin's own thread pool, and `screen`, with which `ruin_screen_density_for_window` measures a window's screen, are
   features now. Add `--features threads,screen` for the library that you had. A build with the default features is as
   it was.
+- Breaking: `word-break: break-all` keeps punctuation with its letter, as CSS says: `(c)` and `d.` don't part, where any two characters did. For that, use `line-break: anywhere`.
+- Breaking: in Rust, `TextSpacing` gains `chinese_or_japanese`, which comes from `lang`, and `Spacing` gains `ChineseOrJapanese`, which a `match` on every one of them needs an arm for. `RunSpacing` gains `breaking`: give it `Default::default()` where you build one yourself. `BreakWords::Letters` is gone: `breaking` with `WordBreaking::BreakAll` does it. `WordBreak` gains `KeepAll`, which a `match` on every one of them needs an arm for. `widest_word` takes the text's runs, and gives none for text partly from right to left; `WORD_BREAKS` is gone, as words break in more places than at spaces.
 - Breaking: `PaintIndex::svg_shape_at` and `PaintIndex::box_shows` take the frame's `LayoutResult` after the display list, so they hit an svg's shapes and a box's `clip-path` and `mask` where they are drawn in a box that holds others too. Pass the `LayoutResult` the display list was painted from; `Document`'s own hit testing needs nothing.
+- Breaking: `AccessNode` has a `table`: a table's size, or the row and column a cell is in. Code that builds an
+  `AccessNode` itself needs `table: None`.
+- Breaking: `Display`, `BorderStyle` and `Visibility` have a table's values (`Display::Table`, `BorderStyle::Hidden`,
+  `Visibility::Collapse` and the rest), and `ComputedStyle` a `table_style`. A `match` on one of the three needs arms
+  for them, or a `_`: a renderer never sees a `Hidden` border, and can take `Collapse` as `Hidden`. `Decl` has the
+  table properties and `text-align` as a heading's (`Decl::BorderCollapse`, `Decl::TextAlignHeading` and the rest), so
+  a `match` on it needs arms for those or a `_` too.
+- Breaking: `Media` and `DisplayList` gain `in_world`, for a page drawn straight into a 3D scene, `ComputedStyle`
+  gains `curve`, and `Persp` gains `depth`. Code that names every field of one needs it: `false`, `None` and `1.0`.
+- Breaking: `Scene::drawn`, `placement_of`, `holder_eye` and `projection_layers` take `in_world` last. Pass the page's
+  own `Media::in_world`, or `false`. `Decl`, `AnimatedValue` and `Animatable` gain `Curve`, for `-ruin-curve`, so a
+  `match` on every one of them needs an arm for it. `Shading` gains `PlainGradients`, which only a page in a 3D scene
+  draws with: draw it as `Gradients` elsewhere.
+- [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has thirteen more scenes. Nine are on the finer
+  points: which rule wins when two disagree, how text finds its letters, what see-through color does, how a finished
+  picture waits for the screen, what the GPU keeps of a page and what a change sends it, how Arabic letters join,
+  where an emoji comes from, how a page stands inside a game's world, and how it fades a button on four bytes a frame.
+  Four visit the same button in parallel universes, drawn by Impeller, by Vello, and by a program that paints
+  everything in every frame, and say why Ruin does it its way. It's twenty-four minutes now, with Ruin's name in the
+  corner, and near the end the narrator finds out what the film is.
+- Emoji work in Unreal, Unity, Godot, Bevy, Lumina and macroquad with nothing to set up: every page there has Google's
+  Noto Color Emoji, with the emoji of Unicode 18. It adds 5 MB to a game, and each integration's README says how to
+  leave it out. The font is under the SIL Open Font License, whose text goes with your game. The C library has it when
+  built with `--features emoji`.
+- Emoji on a page in the world are as sharp as the screen up close, up to 256 pixels tall, and don't shimmer far away
+  or from the side. They used to be drawn at the size of the page's own text, however near the camera was.
 - The C library builds without a thread pool or questions about the system's screens: `cargo build -p ruin-capi
   --release --no-default-features`. Ruin then starts no threads, a document given the engine's own workers
   (`ruin_jobs_new`) still uses them, and the header is the same.
+- `word-break: keep-all` keeps Korean words whole, breaking lines at spaces only, and `line-break: strict`, `normal`
+  and `loose` say how strictly Chinese and Japanese lines break around punctuation and small kana (`lang="ja"` or
+  `lang="zh"` on the text lets more start a line). Both can change within a paragraph, as can `word-break: break-all`.
+- `:root { -ruin-curve: 40deg }` has a page bend the panel it's on, and it transitions and animates.
 - An absolutely positioned box in a line of text no longer ends the line: it goes where it is in the text unless its insets place it, under the line if it was a block, and an inline element with `position: relative` around it is its containing block, as in browsers.
 - `position: relative` moves inline boxes, buttons and checkboxes in a line of text. It used to leave them where the line put them.
 - A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
@@ -29,6 +82,27 @@ typing coming back if you let them ([guide](docs/cast.md)).
 - A shape in an svg is hit where it is drawn when the svg shares its box with other boxes or text, and so is a box with a `clip-path` or `mask` there: the pointer used to find them as far off as that box was from the top-left of the page. `Document::drawn_rect` of a shape there is right too.
 - A box that shrinks to fit (absolutely positioned, floated, an inline block, a flex item) is never narrower than its longest word, which may overflow the room it has, as CSS says: it used to be squeezed to the room, as narrow as nothing, its text spilling out of it. An absolutely positioned box in its text no longer squeezes it either.
 - A line breaks between two pictures or inline blocks side by side when a box is measured at its narrowest, as it does when laid out, so a row of pictures in a flex item or a box that shrinks to fit wraps instead of overflowing.
+- When several inline elements in one text animate their background or border color, each one plays its own animation,
+  on every line it's on. Before, those of one color all played on the first of them, and one that wrapped changed only
+  on its first line.
+- Lines break by Unicode 18's rules, from 15's, and a box as narrow as its text goes (`min-content`, a flex item that
+  shrinks) breaks wherever a line may: after a hyphen and between Chinese or Japanese characters, not only at spaces.
+- A Linux window reads the desktop's settings with a small D-Bus client of Ruin's own in place of `zbus`: 43 crates
+  fewer to build, and about 1.7 MB less in a program. With the feature `access`, screen readers still bring `zbus` in.
+- A picture or emoji inside something that animates from a small size, such as a card that pops in from `scale(0)`, is
+  drawn sharp on the GPU. It could stay a flat square of its average color until the page was next built.
+- The feature `threads` brings in rayon's pool alone (`rayon-core`), not all of rayon: two crates fewer to build. It's
+  the same global pool as before, shared with an app that uses rayon.
+- A screen reader no longer hears an element that is itself `hidden` or `display: none`.
+- A table with `role="none"` takes its rows and cells out of the accessibility tree, and leaves what's in them.
+- An inline element that becomes `position: absolute` while the page is open is drawn, rather than gone until something
+  else changes the page.
+- `writing-mode`, `text-orientation` and `text-combine-upright` take effect when they change on an open page.
+- A vertical box whose `text-orientation` is `upright` goes left to right whatever its `direction`, as the standard has it.
+- A box with `transform-style: preserve-3d` and no `transform` of its own shows what it holds in the `perspective` around
+  it. `translateZ` on a cube's faces did nothing until the cube itself was turned.
+- A window opens in a debug build on Windows, where `ruin view` ended with "thread 'main' has overflowed its stack" on
+  any page. An app that opens one with `ruin::window` leaves far more of the main thread's stack free too.
 
 ## 0.219.0
 
