@@ -110,6 +110,10 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         }
         return;
     }
+    if let Some(names) = font_details::longhands(name) {
+        out.extend(names.map(|name| Decl::Wide(name, keyword)));
+        return;
+    }
     if let Some(names) = rules::longhands(name) {
         out.extend(names.into_iter().map(|name| Decl::Wide(name, keyword)));
         return;
@@ -220,6 +224,9 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-size",
             "line-height",
             "font-family",
+            "font-width",
+            "font-optical-sizing",
+            "font-variation-settings",
             "font-feature-settings",
             "font-kerning",
             "font-variant-ligatures",
@@ -533,7 +540,6 @@ pub(super) fn apply(
         "line-clamp" | "-webkit-line-clamp" => copy!(line_clamp),
         "text-fit" => copy!(text_fit),
         "text-transform" => copy!(text_transform),
-        "font-feature-settings" => copy!(font_feature_settings),
         "font-kerning" => copy!(font_kerning),
         "font-variant-ligatures" => copy!(font_variant_ligatures),
         "font-variant-caps" => copy!(font_variant_caps),
@@ -730,6 +736,7 @@ pub(super) fn apply(
             }
         }
         _ if text_spacing::copy(name, s, p) => {}
+        _ if font_details::copy(s, name, p) => {}
         _ if rules::copy(s, name, p, |l| value!(l)) => {}
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }

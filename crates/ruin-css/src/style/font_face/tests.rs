@@ -39,21 +39,68 @@ fn a_font_face_names_its_family_files_weights_style_and_characters() {
         "WOFF 1 isn't read, so it's left out as a browser leaves out a format it can't"
     );
     assert_eq!(f.weight, Some((300, 700)));
-    assert!(f.italic);
+    assert_eq!(f.style, FaceStyle::Oblique(10.0, 10.0));
     assert_eq!(&*f.ranges, [(0, 0x7F), (0x400, 0x4FF), (0x2000, 0x206F)]);
     assert_eq!(f.display, FontDisplay::Swap);
 }
 
 #[test]
-fn a_font_face_defaults_to_normal_for_every_character() {
+fn a_font_face_defaults_to_the_font_s_own_for_every_character() {
     let (f, diags) = faces("@font-face { font-family: My Font; src: url(a.otf) }");
     assert!(diags.is_empty(), "{diags:?}");
     assert_eq!(&*f[0].family, "My Font");
-    assert_eq!(f[0].weight, Some((400, 400)));
-    assert!(!f[0].italic && f[0].ranges.is_empty());
+    assert_eq!((f[0].weight, f[0].width, f[0].style), (None, None, FaceStyle::Auto));
+    assert!(f[0].ranges.is_empty());
     assert_eq!(f[0].display, FontDisplay::Auto);
-    let (f, _) = faces("@font-face { font-family: v; src: url(v.ttf); font-weight: auto }");
-    assert_eq!(f[0].weight, None);
+    let (f, _) = faces("@font-face { font-family: v; src: url(v.ttf); font-weight: normal; font-style: normal }");
+    assert_eq!((f[0].weight, f[0].style), (Some((400, 400)), FaceStyle::Normal));
+}
+
+#[test]
+fn a_font_face_leans_by_an_angle_or_two() {
+    let of = |style: &str| {
+        let (f, diags) = faces(&format!(
+            "@font-face {{ font-family: a; src: url(a.ttf); font-style: {style} }}"
+        ));
+        (f[0].style, diags.len())
+    };
+    assert_eq!(of("oblique"), (FaceStyle::Oblique(14.0, 14.0), 0));
+    assert_eq!(of("oblique 10deg"), (FaceStyle::Oblique(10.0, 10.0), 0));
+    assert_eq!(of("oblique 0.05turn -10deg"), (FaceStyle::Oblique(-10.0, 18.0), 0));
+    assert_eq!(of("italic"), (FaceStyle::Italic, 0));
+    for bad in ["oblique 91deg", "italic 10deg", "oblique 1deg 2deg 3deg", "leaning"] {
+        assert_eq!(of(bad), (FaceStyle::Auto, 1), "{bad}");
+    }
+}
+
+#[test]
+fn a_font_face_takes_widths_and_where_its_axes_are() {
+    let of = |more: &str| {
+        let (f, diags) = faces(&format!("@font-face {{ font-family: a; src: url(a.ttf); {more} }}"));
+        (f[0].clone(), diags.len())
+    };
+    for (css, width) in [
+        ("", None),
+        ("font-width: normal", Some((100.0, 100.0))),
+        ("font-stretch: condensed", Some((75.0, 75.0))),
+        ("font-width: 150% semi-condensed", Some((87.5, 150.0))),
+    ] {
+        let (f, reported) = of(css);
+        assert_eq!((f.width, reported), (width, 0), "{css}");
+    }
+    let (f, reported) = of("font-variation-settings: 'wght' 650, \"GRAD\" -20");
+    assert_eq!(
+        (&*f.variations, reported),
+        (&[(*b"GRAD", -20.0), (*b"wght", 650.0)][..], 0)
+    );
+    for bad in [
+        "font-width: wide",
+        "font-width: 1% 2% 3%",
+        "font-variation-settings: wght 1",
+    ] {
+        let (f, reported) = of(bad);
+        assert_eq!((f.width, f.variations.len(), reported), (None, 0, 1), "{bad}");
+    }
 }
 
 #[test]
@@ -88,7 +135,7 @@ fn bad_and_unsupported_font_face_descriptors_are_reported() {
             "invalid-font-descriptor"
         ]
     );
-    assert_eq!(f[0].weight, Some((400, 400)));
+    assert_eq!(f[0].weight, None);
 }
 
 #[test]

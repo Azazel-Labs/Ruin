@@ -127,8 +127,7 @@ impl TextEngine {
 
     /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
-        let italic = style.font_style == crate::style::computed::FontStyle::Italic;
-        let font = self.choose(&style.font_family, style.font_weight, italic).font;
+        let font = self.choose_for(style).font;
         let edges = self.font_edges(font);
         let mut advance = |text: &str| {
             let face = self.fonts.get(font.0 as usize)?;

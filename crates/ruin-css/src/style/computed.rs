@@ -6,6 +6,7 @@ mod changes;
 mod color_adjust;
 mod custom_layout;
 mod decor;
+mod font_details;
 mod font_features;
 mod image;
 mod look;
@@ -28,6 +29,7 @@ pub use changes::{affects_layout, holds_fixed, may_fade, stacks};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
+pub use font_details::{FontDetails, FontSynthesis, FontVariations, StyleSynthesis};
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use look::HostLook;
@@ -387,10 +389,17 @@ pub enum BorderStyle {
     Outset,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FontStyle {
     Normal,
     Italic,
+    /// Leaning by an angle in degrees, to the right when it's above 0.
+    Oblique(f32),
+}
+
+impl FontStyle {
+    /// How far `oblique` leans when it isn't told, and `italic` in a font that only leans.
+    pub const OBLIQUE: f32 = 14.0;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -850,7 +859,9 @@ pub struct ComputedStyle {
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
     pub text_transform: TextTransform,
-    pub font_feature_settings: FontFeatureSettings,
+    /// `font-feature-settings`, `font-width`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`;
+    /// `None` when all are initial. See [`ComputedStyle::font_details`].
+    pub font_details: Option<Arc<FontDetails>>,
     pub font_kerning: FontKerning,
     pub font_variant_ligatures: FontVariantLigatures,
     pub font_variant_caps: FontVariantCaps,
@@ -1179,7 +1190,7 @@ impl ComputedStyle {
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
             text_transform: TextTransform::None,
-            font_feature_settings: None,
+            font_details: None,
             font_kerning: FontKerning::Auto,
             font_variant_ligatures: FontVariantLigatures(0),
             font_variant_caps: FontVariantCaps(0),
@@ -1258,7 +1269,7 @@ impl ComputedStyle {
             overflow_wrap: parent.overflow_wrap,
             word_break: parent.word_break,
             text_transform: parent.text_transform,
-            font_feature_settings: parent.font_feature_settings.clone(),
+            font_details: parent.font_details.clone(),
             font_kerning: parent.font_kerning,
             font_variant_ligatures: parent.font_variant_ligatures,
             font_variant_caps: parent.font_variant_caps,

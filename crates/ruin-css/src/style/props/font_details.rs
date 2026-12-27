@@ -1,0 +1,214 @@
+//! Parsing `font-width`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`.
+
+use super::*;
+use crate::style::computed::{FontVariations, StyleSynthesis};
+
+/// The value of a longhand that says how a face is picked and drawn (see [`FontDetails`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum FontDetailDecl {
+    /// `font-width`, in percent.
+    Width(f32),
+    /// `font-optical-sizing`: whether it's `auto`.
+    OpticalSizing(bool),
+    /// `font-variation-settings`: axes in the order of their tags; none for `normal`.
+    Variations(FontVariations),
+    SynthesisWeight(bool),
+    SynthesisStyle(StyleSynthesis),
+    SynthesisSmallCaps(bool),
+    SynthesisPosition(bool),
+}
+
+/// `font-width`'s keywords, in percent.
+const WIDTHS: [(&str, f32); 9] = [
+    ("normal", 100.0),
+    ("ultra-condensed", 50.0),
+    ("extra-condensed", 62.5),
+    ("condensed", 75.0),
+    ("semi-condensed", 87.5),
+    ("semi-expanded", 112.5),
+    ("expanded", 125.0),
+    ("extra-expanded", 150.0),
+    ("ultra-expanded", 200.0),
+];
+
+/// `font-synthesis`' longhands and the keywords that turn them on in it.
+const SYNTHESIS: [(&str, &str); 4] = [
+    ("font-synthesis-weight", "weight"),
+    ("font-synthesis-style", "style"),
+    ("font-synthesis-small-caps", "small-caps"),
+    ("font-synthesis-position", "position"),
+];
+
+impl FontDetailDecl {
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Width(_) => "font-width",
+            Self::OpticalSizing(_) => "font-optical-sizing",
+            Self::Variations(_) => "font-variation-settings",
+            Self::SynthesisWeight(_) => SYNTHESIS[0].0,
+            Self::SynthesisStyle(_) => SYNTHESIS[1].0,
+            Self::SynthesisSmallCaps(_) => SYNTHESIS[2].0,
+            Self::SynthesisPosition(_) => SYNTHESIS[3].0,
+        }
+    }
+
+    pub(super) fn apply(&self, s: &mut ComputedStyle) {
+        s.set_font_details(|d| match self {
+            Self::Width(v) => d.width = *v,
+            Self::OpticalSizing(v) => d.optical_sizing = *v,
+            Self::Variations(v) => d.variations = v.clone(),
+            Self::SynthesisWeight(v) => d.synthesis.weight = *v,
+            Self::SynthesisStyle(v) => d.synthesis.style = *v,
+            Self::SynthesisSmallCaps(v) => d.synthesis.small_caps = *v,
+            Self::SynthesisPosition(v) => d.synthesis.position = *v,
+        });
+    }
+
+    /// `font-synthesis`' longhand `i`, by its place among them.
+    fn synthesis(i: usize, on: bool) -> Self {
+        [
+            Self::SynthesisWeight,
+            |on| Self::SynthesisStyle(if on { StyleSynthesis::Auto } else { StyleSynthesis::None }),
+            Self::SynthesisSmallCaps,
+            Self::SynthesisPosition,
+        ][i](on)
+    }
+}
+
+/// `font-synthesis`' longhands, for CSS-wide keywords.
+pub(super) fn longhands(name: &str) -> Option<[&'static str; 4]> {
+    (name == "font-synthesis").then(|| SYNTHESIS.map(|(name, _)| name))
+}
+
+/// Copies longhand `name` from `p` into `s` (for `inherit` and `initial`); `false` if it isn't one of these.
+pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle) -> bool {
+    let d = p.font_details();
+    if name == "font-feature-settings" {
+        s.set_font_details(|s| s.features = d.features.clone());
+        return true;
+    }
+    match name {
+        "font-width" => FontDetailDecl::Width(d.width),
+        "font-optical-sizing" => FontDetailDecl::OpticalSizing(d.optical_sizing),
+        "font-variation-settings" => FontDetailDecl::Variations(d.variations.clone()),
+        "font-synthesis-weight" => FontDetailDecl::SynthesisWeight(d.synthesis.weight),
+        "font-synthesis-style" => FontDetailDecl::SynthesisStyle(d.synthesis.style),
+        "font-synthesis-small-caps" => FontDetailDecl::SynthesisSmallCaps(d.synthesis.small_caps),
+        "font-synthesis-position" => FontDetailDecl::SynthesisPosition(d.synthesis.position),
+        _ => return false,
+    }
+    .apply(s);
+    true
+}
+
+/// What the `font` shorthand sets of these: the width it was given, and the axes' settings to their initial values. It
+/// leaves `font-synthesis` as it is.
+pub(super) fn reset(width: f32, out: &mut Vec<Decl>) {
+    out.extend(
+        [
+            FontDetailDecl::Width(width),
+            FontDetailDecl::OpticalSizing(true),
+            FontDetailDecl::Variations(Arc::from([])),
+        ]
+        .map(Decl::FontDetail),
+    );
+}
+
+/// One of `font-width`'s keywords, in percent.
+pub(super) fn width_keyword(word: &str) -> Option<f32> {
+    WIDTHS.iter().find(|(k, _)| *k == word).map(|w| w.1)
+}
+
+/// `font-width`: a keyword, or a percentage that isn't negative.
+pub(crate) fn width(i: &mut Input<'_, '_>) -> Option<f32> {
+    if let Some(Tok::Ident(word)) = i.peek() {
+        i.next();
+        return width_keyword(&lowercase(word));
+    }
+    match i.length_at_least_zero()? {
+        Length::Percent(v) => Some(v),
+        _ => None,
+    }
+}
+
+/// The angle after `oblique`, in degrees, or the one it has without; `None` for one past upright either way.
+pub(crate) fn oblique(i: &mut Input<'_, '_>) -> Option<f32> {
+    let angle = match i.peek() {
+        Some(Tok::Dimension(..) | Tok::Function(_)) => i.angle(),
+        _ => None,
+    };
+    let angle = angle.unwrap_or(FontStyle::OBLIQUE);
+    (-90.0..=90.0).contains(&angle).then_some(angle)
+}
+
+/// `font-variation-settings`: `normal`, or axes and where each is, the last of an axis given twice.
+pub(crate) fn variations(i: &mut Input<'_, '_>) -> Option<FontVariations> {
+    if i.eat_ident("normal") {
+        return Some(Arc::from([]));
+    }
+    let mut axes: Vec<([u8; 4], f32)> = Vec::new();
+    loop {
+        let Some(Tok::Str(tag)) = i.next() else { return None };
+        let tag = unescape(tag);
+        let tag: [u8; 4] = tag.as_bytes().try_into().ok()?;
+        if !tag.iter().all(|b| (0x20..=0x7e).contains(b)) {
+            return None;
+        }
+        let value = i.number()?;
+        axes.retain(|(t, _)| *t != tag);
+        axes.push((tag, value));
+        if !i.eat(Tok::Comma) {
+            break;
+        }
+    }
+    axes.sort_unstable_by_key(|a| a.0);
+    Some(axes.into())
+}
+
+/// Parses property `name` into `out`; `false`, with nothing read, if it isn't one of these.
+pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<bool, Option<DeclError>> {
+    let auto_none = |i: &mut Input<'_, '_>| match lowercase(i.ident().ok_or(None)?).as_ref() {
+        "auto" => Ok(true),
+        "none" => Ok(false),
+        _ => Err(None),
+    };
+    let decl = match name {
+        "font-width" => FontDetailDecl::Width(width(i).ok_or(None)?),
+        "font-optical-sizing" => FontDetailDecl::OpticalSizing(auto_none(i)?),
+        "font-variation-settings" => FontDetailDecl::Variations(variations(i).ok_or(None)?),
+        "font-synthesis" => {
+            let (mut on, mut leaning) = ([false; 4], false);
+            if !i.eat_ident("none") {
+                while !i.at_end() {
+                    let mut word = lowercase(i.ident().ok_or(None)?);
+                    if word.as_str() == "oblique-only" {
+                        leaning = true;
+                        word = lowercase("style");
+                    }
+                    let k = SYNTHESIS.iter().position(|(_, k)| *k == word.as_str()).ok_or(None)?;
+                    if std::mem::replace(&mut on[k], true) {
+                        return Err(None);
+                    }
+                }
+                if on == [false; 4] {
+                    return Err(None);
+                }
+            }
+            out.extend((0..4).map(|k| Decl::FontDetail(FontDetailDecl::synthesis(k, on[k]))));
+            if leaning {
+                let at = out.len() - 3;
+                out[at] = Decl::FontDetail(FontDetailDecl::SynthesisStyle(StyleSynthesis::ObliqueOnly));
+            }
+            return Ok(true);
+        }
+        "font-synthesis-style" if i.eat_ident("oblique-only") => {
+            FontDetailDecl::SynthesisStyle(StyleSynthesis::ObliqueOnly)
+        }
+        _ => match SYNTHESIS.iter().position(|(n, _)| *n == name) {
+            Some(k) => FontDetailDecl::synthesis(k, auto_none(i)?),
+            None => return Ok(false),
+        },
+    };
+    out.push(Decl::FontDetail(decl));
+    Ok(true)
+}

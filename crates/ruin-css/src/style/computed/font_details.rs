@@ -1,0 +1,81 @@
+//! CSS Fonts' properties for how a face of a family is picked and drawn, past its weight and style.
+
+use super::{ComputedStyle, FontFeatureSettings};
+use std::sync::{Arc, LazyLock};
+
+/// `font-variation-settings`: where a variable font's axes are, by tag, in the order of their tags.
+pub type FontVariations = Arc<[([u8; 4], f32)]>;
+
+/// `font-feature-settings`, `font-width`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`'
+/// longhands. Most text has them all initial, so a style keeps them apart: see [`ComputedStyle::font_details`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct FontDetails {
+    /// `font-feature-settings`: OpenType features turned on, off or to one of their choices.
+    pub features: FontFeatureSettings,
+    /// `font-width` (`font-stretch`): how wide the letters are, in percent of a normal font's.
+    pub width: f32,
+    /// `font-optical-sizing`: whether a font with an `opsz` axis is drawn for the size of its text (`auto`).
+    pub optical_sizing: bool,
+    /// `font-variation-settings`. They win over what the other properties set.
+    pub variations: FontVariations,
+    pub synthesis: FontSynthesis,
+}
+
+impl Default for FontDetails {
+    fn default() -> Self {
+        Self {
+            features: None,
+            width: 100.0,
+            optical_sizing: true,
+            variations: Arc::from([]),
+            synthesis: FontSynthesis::default(),
+        }
+    }
+}
+
+/// `font-synthesis`' longhands: what may be made of a font whose family has no face for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FontSynthesis {
+    /// Bold letters, by drawing the font's own thicker.
+    pub weight: bool,
+    pub style: StyleSynthesis,
+    /// Small capitals. Ruin doesn't make them: a font has its own, or its text stays as it is.
+    pub small_caps: bool,
+    /// Subscripts and superscripts. Ruin doesn't make them either.
+    pub position: bool,
+}
+
+/// `font-synthesis-style`: whether italic letters are made by leaning the font's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StyleSynthesis {
+    #[default]
+    Auto,
+    None,
+    /// For `oblique` text alone. Italic text isn't drawn in a face that only leans, either.
+    ObliqueOnly,
+}
+
+impl Default for FontSynthesis {
+    fn default() -> Self {
+        Self {
+            weight: true,
+            style: StyleSynthesis::Auto,
+            small_caps: true,
+            position: true,
+        }
+    }
+}
+
+impl ComputedStyle {
+    /// How a face of its font's family is picked and drawn, past its weight and style.
+    pub fn font_details(&self) -> &FontDetails {
+        static INITIAL: LazyLock<FontDetails> = LazyLock::new(FontDetails::default);
+        self.font_details.as_deref().unwrap_or(&INITIAL)
+    }
+
+    pub(crate) fn set_font_details(&mut self, change: impl FnOnce(&mut FontDetails)) {
+        let mut d = self.font_details.as_deref().cloned().unwrap_or_default();
+        change(&mut d);
+        self.font_details = (d != FontDetails::default()).then(|| Arc::new(d));
+    }
+}

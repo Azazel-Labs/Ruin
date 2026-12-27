@@ -302,11 +302,7 @@ impl Builder<'_> {
                 anchor: style.svg.text_anchor,
             });
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
         let index = s.styles.len() as u32;
         s.styles.push((node, choice.synthetic_italic));
         let tspan = self.atoms.get("tspan");

@@ -281,18 +281,20 @@ impl Decl {
             Self::VectorEffect(..) => "vector-effect",
             Self::Column(c) => c.name(),
             Self::Rule(r) => r.name(),
+            Self::FontDetail(d) => d.name(),
             Self::Geometry(g, _) => g.name(),
             Self::StrokeOpacity(..) => "stroke-opacity",
         }
     }
 }
 
-/// The name a property has now, for one it had before (CSS Align's `grid-gap`).
+/// The name a property has now, for one it had before (`grid-gap`, `font-stretch`).
 pub(crate) fn canonical(name: &str) -> &str {
     match name {
         "grid-gap" => "gap",
         "grid-row-gap" => "row-gap",
         "grid-column-gap" => "column-gap",
+        "font-stretch" => "font-width",
         "word-wrap" => "overflow-wrap",
         "-webkit-line-clamp" => "line-clamp",
         other => other,

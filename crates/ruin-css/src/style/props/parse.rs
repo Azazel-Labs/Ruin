@@ -1038,37 +1038,43 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::FontWeight(v));
         }
-        "font-style" => push(
-            out,
-            Decl::FontStyle(
-                kw!("normal" => FontStyle::Normal, "italic" => FontStyle::Italic, "oblique" => FontStyle::Italic),
-            ),
-        ),
+        "font-style" => {
+            let style = match kw!("normal" => FontStyle::Normal, "italic" => FontStyle::Italic,
+                "oblique" => FontStyle::Oblique(FontStyle::OBLIQUE))
+            {
+                FontStyle::Oblique(_) => FontStyle::Oblique(font_details::oblique(i).ok_or(None)?),
+                style => style,
+            };
+            push(out, Decl::FontStyle(style));
+        }
         "font" => {
-            // Style and weight in either order, or `normal`s, then the size, line height and family. What
+            // Style, weight, caps and width in any order, or `normal`s, then the size, line height and family. What
             // isn't given is reset, as CSS has it.
-            let (mut style, mut weight, mut caps) = (None, None, None);
+            let (mut style, mut weight, mut caps, mut width) = (None, None, None, None);
             for _ in 0..4 {
                 match i.peek() {
                     Some(Tok::Ident(v)) => {
                         match lowercase(v).as_str() {
                             "normal" => {}
-                            "italic" | "oblique" if style.is_none() => style = Some(FontStyle::Italic),
+                            "italic" if style.is_none() => style = Some(FontStyle::Italic),
+                            "oblique" if style.is_none() => {
+                                i.next();
+                                style = Some(FontStyle::Oblique(font_details::oblique(i).ok_or(None)?));
+                                continue;
+                            }
                             "bold" if weight.is_none() => weight = Some(FontWeightValue::Absolute(700)),
                             "bolder" if weight.is_none() => weight = Some(FontWeightValue::Bolder),
                             "lighter" if weight.is_none() => weight = Some(FontWeightValue::Lighter),
                             "small-caps" if caps.is_none() => caps = Some(FontVariantCaps::SMALL),
-                            "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed"
-                            | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" => {
-                                return Err(Some(DeclError::UnsupportedValue {
-                                    reason: "Ruin doesn't stretch fonts; name a condensed or expanded family instead",
-                                }));
-                            }
                             "caption" | "icon" | "menu" | "message-box" | "small-caption" | "status-bar" => {
                                 return Err(Some(DeclError::UnsupportedValue {
                                     reason: "system fonts aren't read; give a size and a family",
                                 }));
                             }
+                            word if width.is_none() => match font_details::width_keyword(word) {
+                                Some(w) => width = Some(w),
+                                None => break,
+                            },
                             _ => break,
                         }
                         i.next();
@@ -1095,6 +1101,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 return Err(None);
             }
             parse_into("font-family", i, out)?;
+            font_details::reset(width.unwrap_or(100.0), out);
             font_features::reset(caps.unwrap_or_default(), out);
         }
         "line-height" => {
@@ -1446,6 +1453,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::ScrollbarColor(colors))
         }
+        _ if font_details::parse(name, i, out)? => {}
         // Gap decorations, or nothing that's parsed here.
         _ => rules::parse(name, i, out)?,
     }

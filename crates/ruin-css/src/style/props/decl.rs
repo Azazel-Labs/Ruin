@@ -57,6 +57,8 @@ pub enum Decl {
     /// mapped to the sides and axes of the box it applies to by its `writing-mode` and `direction`.
     Logical(&'static str, Box<Decl>),
     /// Explicit OpenType settings; `None` leaves feature selection to the other font properties.
+    /// A longhand for how a font's face is picked and drawn, past its weight and style.
+    FontDetail(FontDetailDecl),
     FontFeatureSettings(FontFeatureSettings),
     FontKerning(FontKerning),
     FontVariantLigatures(FontVariantLigatures),

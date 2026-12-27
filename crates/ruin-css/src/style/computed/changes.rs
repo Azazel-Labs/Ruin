@@ -128,7 +128,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.overflow_wrap != b.overflow_wrap
         || a.word_break != b.word_break
         || a.text_transform != b.text_transform
-        || a.font_feature_settings != b.font_feature_settings
+        || a.font_details != b.font_details
         || a.font_kerning != b.font_kerning
         || a.font_variant_ligatures != b.font_variant_ligatures
         || a.font_variant_caps != b.font_variant_caps

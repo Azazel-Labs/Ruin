@@ -125,7 +125,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         overflow_wrap,
         word_break,
         text_transform,
-        font_feature_settings,
+        font_details,
         font_kerning,
         font_variant_ligatures,
         font_variant_caps,
@@ -284,7 +284,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *overflow_wrap == b.overflow_wrap
         && *word_break == b.word_break
         && *text_transform == b.text_transform
-        && *font_feature_settings == b.font_feature_settings
+        && *font_details == b.font_details
         && *font_kerning == b.font_kerning
         && *font_variant_ligatures == b.font_variant_ligatures
         && *font_variant_caps == b.font_variant_caps

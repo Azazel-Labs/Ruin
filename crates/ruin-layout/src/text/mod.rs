@@ -24,6 +24,8 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
+use crate::style::computed::FontDetails;
+
 mod cells;
 mod emoji;
 mod features;
@@ -36,6 +38,7 @@ mod math;
 mod shaping;
 mod system;
 mod trim;
+mod tuned;
 mod woff2;
 
 pub use cells::{CellChar, cells_of};
@@ -174,6 +177,8 @@ struct Face {
     system: bool,
     /// The characters it draws (CSS `unicode-range`), inclusive ranges in order; every one it has when `None`.
     ranges: Option<Ranges>,
+    /// What it's picked for, and a variable font's axes.
+    reach: tuned::FaceReach,
 }
 
 /// Inclusive ranges of characters, in order.
@@ -854,6 +859,8 @@ pub struct TextEngine {
     faces: Vec<Face>,
     fonts: Vec<ShapingFont>,
     instances: FastMap<(usize, u16), FontId>,
+    /// The instances that are more than a face at a weight.
+    tuned: FastMap<(usize, tuned::Tuned), FontId>,
     /// Each font instance's face and weight, in `fonts`' order.
     instance_of: Vec<(usize, u16)>,
     /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
@@ -927,8 +934,10 @@ pub struct TextEngine {
 /// A [`TextEngine::choose`] call and what it chose.
 struct Chosen {
     families: Box<[Arc<str>]>,
-    weight: u16,
-    italic: bool,
+    wanted: tuned::Wanted,
+    details: Option<Arc<FontDetails>>,
+    /// The text's size, when the font is drawn for it.
+    size: Option<f32>,
     choice: FontChoice,
 }
 
@@ -1297,6 +1306,7 @@ impl TextEngine {
             faces: Vec::new(),
             fonts: Vec::new(),
             instances: FastMap::default(),
+            tuned: FastMap::default(),
             instance_of: Vec::new(),
             ranges: Vec::new(),
             segments: FastMap::default(),
@@ -1332,22 +1342,26 @@ impl TextEngine {
             maths: FastMap::default(),
         };
         // Every engine shares the built-in fonts' bytes, copied once.
-        static BUILTIN: OnceLock<[Arc<Vec<u8>>; 2]> = OnceLock::new();
-        let [upright, italic] = BUILTIN.get_or_init(|| [Arc::new(INTER.to_vec()), Arc::new(INTER_ITALIC.to_vec())]);
-        let face = |data: &Arc<Vec<u8>>, italic| Face {
-            family: "inter".into(),
-            data: data.clone(),
-            index: 0,
-            info: FaceInfo {
-                italic,
-                variable_weight: Some((100, 900)),
-                ..FaceInfo::default()
-            },
-            system: false,
-            ranges: None,
-        };
-        e.faces.push(face(upright, false));
-        e.faces.push(face(italic, true));
+        static BUILTIN: OnceLock<[Face; 2]> = OnceLock::new();
+        let faces = BUILTIN.get_or_init(|| {
+            [(INTER, false), (INTER_ITALIC, true)].map(|(font, italic)| {
+                let info = FaceInfo {
+                    italic,
+                    variable_weight: Some((100, 900)),
+                    ..FaceInfo::default()
+                };
+                Face {
+                    family: "inter".into(),
+                    data: Arc::new(font.to_vec()),
+                    index: 0,
+                    info,
+                    reach: tuned::FaceReach::of(font, 0, &info),
+                    system: false,
+                    ranges: None,
+                }
+            })
+        });
+        e.faces.extend_from_slice(faces);
         e.builtin = 0;
         e
     }

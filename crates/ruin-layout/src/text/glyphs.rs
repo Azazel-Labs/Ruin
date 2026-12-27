@@ -27,14 +27,16 @@ pub trait GlyphSource {
     }
 }
 
-/// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it, at
-/// which weight and optical size.
+/// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it, and
+/// where its axes are.
 #[derive(Clone, Debug)]
 pub struct GlyphFont {
     data: Arc<Vec<u8>>,
     index: u32,
-    weight: Option<f32>,
-    optical_size: Option<f32>,
+    /// Where a variable font's axes are.
+    axes: Box<[([u8; 4], f32)]>,
+    /// Whether its letters are drawn thicker than it has them (`font-synthesis`).
+    bold: bool,
     /// Whether it has glyphs in colors of its own.
     color: bool,
     /// How far under where the font puts them its pictures are drawn, in em.
@@ -47,13 +49,13 @@ pub(super) fn has_color(data: &[u8], index: u32) -> bool {
 }
 
 impl GlyphFont {
-    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, weight: Option<f32>, optical_size: Option<f32>) -> GlyphFont {
+    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, axes: &[([u8; 4], f32)], bold: bool) -> GlyphFont {
         let color = has_color(&data, index);
         GlyphFont {
             data,
             index,
-            weight,
-            optical_size,
+            axes: axes.into(),
+            bold,
             color,
             lowered: 0.0,
         }
@@ -66,11 +68,8 @@ impl GlyphFont {
 
     fn parse(&self) -> Option<Font<'_>> {
         let mut font = Font::from_bytes(&self.data, self.index, FontScaling::EmNormalized).ok()?;
-        if let Some(w) = self.weight {
-            font.set_variation("wght", w);
-        }
-        if let Some(size) = self.optical_size {
-            font.set_variation("opsz", size);
+        for (tag, value) in &self.axes {
+            font.set_variation(std::str::from_utf8(tag).ok()?, *value);
         }
         Some(font)
     }
@@ -92,7 +91,7 @@ impl GlyphFont {
         let shape = self
             .parse()
             .and_then(|f| Some(f.glyph_by_index(u16::try_from(glyph).ok()?).ok()?.shape));
-        let contours: Vec<Vec<OutlineSegment>> = shape
+        let mut contours: Vec<Vec<OutlineSegment>> = shape
             .map(|shape| {
                 shape
                     .contours
@@ -110,6 +109,9 @@ impl GlyphFont {
                     .collect()
             })
             .unwrap_or_default();
+        if self.bold {
+            super::tuned::embolden(&mut contours);
+        }
         contours.into()
     }
 }

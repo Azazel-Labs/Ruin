@@ -605,11 +605,36 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | bold | bolder | lighter | <number 1-1000>",
     ),
-    inh("font-style", "text", "normal | italic | oblique"),
+    inh(
+        "font-style",
+        "text",
+        "normal | italic | oblique <angle [-90deg,90deg]>?",
+    ),
+    inh(
+        "font-width",
+        "text",
+        "normal | <percentage [0,∞]> | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded",
+    ),
+    inh("font-stretch", "text", "<'font-width'>"),
+    inh("font-optical-sizing", "text", "auto | none"),
+    inh(
+        "font-variation-settings",
+        "text",
+        "normal | [<string (4 printable ASCII characters)> <number>]#",
+    ),
+    inh(
+        "font-synthesis",
+        "text",
+        "none | [weight || [style | oblique-only] || small-caps || position]",
+    ),
+    inh("font-synthesis-weight", "text", "auto | none"),
+    inh("font-synthesis-style", "text", "auto | none | oblique-only"),
+    inh("font-synthesis-small-caps", "text", "auto | none"),
+    inh("font-synthesis-position", "text", "auto | none"),
     inh(
         "font",
         "text",
-        "[<font-style> || <font-weight> || small-caps || normal]? <font-size>[/<line-height>]? <font-family>",
+        "[<font-style> || <font-weight> || small-caps || <font-width keyword> || normal]? <font-size>[/<line-height>]? <font-family>",
     ),
     inh("line-height", "text", "normal | <number> | <length> | <percentage>"),
     inh(

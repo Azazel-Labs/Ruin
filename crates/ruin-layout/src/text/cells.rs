@@ -135,15 +135,17 @@ impl TextEngine {
         self.cells = Some(self.faces.len());
         let planes = planes();
         for (weight, italic) in [(400, false), (700, false), (400, true), (700, true)] {
+            let info = FaceInfo {
+                weight,
+                italic,
+                variable_weight: None,
+            };
             self.faces.push(Face {
                 family: FAMILY.into(),
                 data: planes[0].clone(),
                 index: 0,
-                info: FaceInfo {
-                    weight,
-                    italic,
-                    variable_weight: None,
-                },
+                info,
+                reach: tuned::FaceReach::of(&planes[0], 0, &info),
                 system: false,
                 ranges: None,
             });

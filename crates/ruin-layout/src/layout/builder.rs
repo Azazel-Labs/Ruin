@@ -185,8 +185,7 @@ impl Replaced {
         t.line_baseline = if slider || self.is_toggle(tree, node) {
             crate::flow::LineBaseline::BorderBottom
         } else {
-            let italic = style.font_style == FontStyle::Italic;
-            let font = engine.choose(&style.font_family, style.font_weight, italic).font;
+            let font = engine.choose_for(style).font;
             let (ascent, descent, _) = engine.metrics(font);
             crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * style.font_size)
         };
@@ -792,11 +791,7 @@ impl Builder<'_> {
             self.built.spare.push_front(content);
             return None;
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
         let height = style.line_height_px(natural);
         let trim = if token {
@@ -1044,11 +1039,7 @@ impl Builder<'_> {
     }
 
     pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (RunStyle, f32) {
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
         let run = RunStyle {
             node,
             font: choice.font,
@@ -1102,8 +1093,7 @@ impl Builder<'_> {
 
     /// The ascent, descent and line height of `s`'s text, in pixels.
     fn line_metrics(&mut self, s: &ComputedStyle) -> (f32, f32, f32) {
-        let italic = s.font_style == FontStyle::Italic;
-        let font = self.engine.choose(&s.font_family, s.font_weight, italic).font;
+        let font = self.engine.choose_for(s).font;
         let (ascent, descent, line) = self.engine.metrics(font);
         (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
     }
@@ -1122,8 +1112,7 @@ impl Builder<'_> {
             VerticalAlign::Percent(p) => a.raise = p / 100.0 * self.line_metrics(style).2,
             // Half an x-height of the parent's font above the baseline.
             VerticalAlign::Middle => {
-                let italic = parent.font_style == FontStyle::Italic;
-                let font = self.engine.choose(&parent.font_family, parent.font_weight, italic).font;
+                let font = self.engine.choose_for(parent).font;
                 a.raise = self.engine.font_edges(font).x_height / 2.0 * size;
                 a.ascent = -0.5;
                 a.descent = 0.5;

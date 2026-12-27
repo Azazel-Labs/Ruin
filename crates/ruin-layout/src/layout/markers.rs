@@ -77,13 +77,7 @@ pub(crate) fn empty_strut(
     if style.height != Size::Auto {
         return None;
     }
-    let font = engine
-        .choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        )
-        .font;
+    let font = engine.choose_for(style).font;
     let (ascent, descent, natural) = engine.metrics(font);
     let height = style.line_height_px(natural);
     flow.size.height = crate::flow::Dimension::length(height);

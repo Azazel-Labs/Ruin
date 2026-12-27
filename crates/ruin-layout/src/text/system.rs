@@ -195,6 +195,48 @@ pub fn describe_font(mut bytes: &[u8]) -> Option<FaceInfo> {
     describe(&mut bytes).into_iter().next().map(|(_, _, info)| info)
 }
 
+/// A variable font's axis: its tag, how far it goes, and where the font is unless it's set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Axis {
+    pub tag: [u8; 4],
+    pub min: f32,
+    pub default: f32,
+    pub max: f32,
+}
+
+/// How wide the letters of the font file `data`'s face `index` are, in percent of a normal font's, and its axes when
+/// it's a variable font.
+pub(crate) fn width_and_axes(data: &[u8], index: u32) -> Option<(f32, Vec<Axis>)> {
+    let start = if data.get(..4)? == b"ttcf" {
+        u32_at(data, 12 + index as usize * 4)? as usize
+    } else {
+        0
+    };
+    let count = usize::from(u16_at(data, start + 4)?);
+    let table = |tag: &[u8; 4]| -> Option<&[u8]> {
+        let mut records = data.get(start + 12..)?.as_chunks::<16>().0.iter().take(count);
+        let r = records.find(|r| &r[..4] == tag)?;
+        data.get(u32_at(r, 8)? as usize..)?.get(..u32_at(r, 12)? as usize)
+    };
+    let class = table(b"OS/2").and_then(|t| u16_at(t, 6)).unwrap_or(5).clamp(1, 9);
+    let width = [50.0, 62.5, 75.0, 87.5, 100.0, 112.5, 125.0, 150.0, 200.0][usize::from(class) - 1];
+    let mut axes = Vec::new();
+    if let Some(fvar) = table(b"fvar") {
+        let (from, count, size) = (u16_at(fvar, 4)?, u16_at(fvar, 8)?, u16_at(fvar, 10)?);
+        for i in 0..usize::from(count) {
+            let at = usize::from(from) + i * usize::from(size);
+            let fixed = |k: usize| u32_at(fvar, at + k).map(|v| v as i32 as f32 / 65536.0);
+            axes.push(Axis {
+                tag: fvar.get(at..at + 4)?.try_into().ok()?,
+                min: fixed(4)?,
+                default: fixed(8)?,
+                max: fixed(12)?,
+            });
+        }
+    }
+    Some((width, axes))
+}
+
 /// The family names and what the face at `offset` is.
 fn describe_face(src: &mut impl Source, offset: u32) -> Option<(Vec<String>, FaceInfo)> {
     let header = src.at(offset, 12)?;

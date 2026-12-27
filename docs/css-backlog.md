@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 91% of the 432 every major browser ships are supported, 89% of the 460 most of them ship, 81% of the 552 at least half of them ship, and 59% of all 774.
+Properties: 92% of the 432 every major browser ships are supported, 90% of the 460 most of them ship, 83% of the 552 at least half of them ship, and 61% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -19,7 +19,7 @@ those engines, and the standard spelling of each is listed instead. The report s
 
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
-- **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
+- **Fonts:** `font-palette`, `font-size-adjust`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `line-gap-override` (@font-face)
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
@@ -62,7 +62,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 The gaps only 2 of the four major browsers ship, almost all of them Chromium's (Chrome and Edge): next after
 the ones above, as Chromium alone is most of the browsers in use.
 
-- **Fonts:** `font-width` (Firefox and Safari)
 - **View transitions:** `view-transition-scope`
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
@@ -93,17 +92,10 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 Modules with the most gaps every browser ships come first, then most browsers, then half.
 
-### Fonts (47, 17 everywhere, 7 most, 1 half)
+### Fonts (36, 10 everywhere, 5 most, 0 half)
 
-- `font-optical-sizing`: property, **everywhere**
 - `font-palette`: property, **everywhere**
 - `font-size-adjust`: property, **everywhere**
-- `font-stretch`: property, **everywhere**
-- `font-synthesis`: property, **everywhere**
-- `font-synthesis-small-caps`: property, **everywhere**
-- `font-synthesis-style`: property, **everywhere**
-- `font-synthesis-weight`: property, **everywhere**
-- `font-variation-settings`: property, **everywhere**
 - `@font-feature-values`: at-rule, **everywhere**
 - `@font-palette-values`: at-rule, **everywhere**
 - `base-palette`: descriptor in @font-palette-values, **everywhere**
@@ -116,11 +108,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `font-variant-emoji`: property, **most** (not Safari)
 - `ascent-override`: descriptor in @font-face, **most** (not Safari), planned
 - `descent-override`: descriptor in @font-face, **most** (not Safari), planned
-- `font-variation-settings`: descriptor in @font-face, **most** (not Safari), planned
-- `font-width`: descriptor in @font-face, **most** (not Firefox), planned
 - `line-gap-override`: descriptor in @font-face, **most** (not Safari), planned
-- `font-width`: property, **half** (Firefox and Safari)
-- `font-synthesis-position`: property
 - `annotation()`: function, planned
 - `character-variant()`: function, planned
 - `ornaments()`: function, planned

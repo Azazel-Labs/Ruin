@@ -17,6 +17,7 @@
 -->
 <style>
 @font-face { font-family: smoke-face; src: url(../../../fonts/InterSubset.woff2); }
+@font-face { font-family: smoke-regular; src: url(../../../fonts/InterVariable.ttf); font-weight: 400; }
 @property --registered { syntax: '<color>'; inherits: false; initial-value: #00aa00; }
 @layer low, high;
 @layer high { #layered { background: #00aa00; } }
@@ -114,6 +115,9 @@ i { display: block; }
 #shadowtext span { font: 800 30px/40px inter; color: #0000ff; text-shadow: 3px 3px 0 #00aa00; }
 #stroke span { font: 800 30px/40px inter; color: transparent; -webkit-text-stroke: 1px #000; }
 #features span { font-variant-numeric: tabular-nums; font-feature-settings: "ss01"; }
+#axes span { position: absolute; left: 0; top: 0; width: 56px; text-align: center; font-size: 96px; line-height: 96px; color: #00aa00; }
+#axes .set { font-variation-settings: "wght" 900; }
+#axes .made { left: 56px; font-family: smoke-regular; font-weight: 700; }
 #pseudo::before { content: ""; display: block; width: 20px; height: 20px; background: #00aa00; }
 #pseudo::after { content: counter(smoke) "."; counter-increment: smoke 5; }
 #list ol { margin: 0; padding-left: 30px; }
@@ -289,6 +293,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="shadowtext"><span data-ink>Ab</span></div>
 <div class="t" id="stroke"><span data-ink>Ab</span></div>
 <div class="t" id="features"><span data-ink>0123 <b>bold</b> <i style="display: inline">italic</i></span></div>
+<!-- The stem of an I set to the heaviest weight, and of one thickened for want of a bold: neither point is in a regular I. -->
+<div class="t" id="axes" data-color="35 48 #00aa00; 89 48 #00aa00"><span class="set">I</span><span class="made">I</span></div>
 <div class="t" id="pseudo" data-color="10 10 #00aa00"></div>
 <div class="t" id="list"><ol><li>one</li><li>two</li></ol><ul><li data-ink>three</li></ul></div>
 <div class="t" id="fit"><span data-size="80 *" data-ink>Shrunk to fit</span></div>

@@ -69,6 +69,52 @@ fn a_woff2_face_for_some_characters_draws_those_and_the_next_font_the_rest() {
 }
 
 #[test]
+fn what_picks_and_tunes_a_font_can_change_on_a_live_page() {
+    let html = r#"<html><head><style>
+        @font-face { font-family: Var; src: url(var.ttf) }
+        @font-face { font-family: Flat; src: url(flat.ttf); font-weight: 400; font-style: normal }
+        @font-face { font-family: Flat; src: url(wide.ttf); font-weight: 400; font-style: normal; font-width: 150% }
+        span { display: inline-block }
+        #var { font-family: Var } #flat { font-family: Flat }
+        .axes #var { font-variation-settings: "wght" 900 }
+        .bold { font-weight: 700 }
+        .plain { font-synthesis: none }
+        .wide { font-width: 140% }
+        .lean { font-style: oblique 20deg }
+        .big { font-size: 40px }
+    </style></head><body><p id="p"><span id="var">AoA</span> <span id="flat">AoA</span></p></body></html>"#;
+    let mut doc = Document::from_html("faces.html", html);
+    doc.load_fonts_with(|src| {
+        Ok(match src {
+            "wide.ttf" => AHEM.to_vec(),
+            _ => crate::text::font_file(SUBSET).unwrap().into_owned(),
+        })
+    });
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    step(&mut doc, |_| {});
+    let p = doc.element_by_id("p").unwrap();
+    let (var, flat) = (width(&doc, "var"), width(&doc, "flat"));
+    let mut with = |class: &str| {
+        step(&mut doc, |doc| {
+            doc.set_attr(p, "class", Some(class));
+        });
+        (width(&doc, "var"), width(&doc, "flat"))
+    };
+    assert!(with("axes").0 > var, "heavier letters are wider");
+    let bold = with("bold");
+    assert_eq!(
+        (bold.0 > var, bold.1),
+        (true, flat),
+        "made bold keeps the letters' room"
+    );
+    assert_eq!(with("bold plain"), (bold.0, flat));
+    assert_eq!(with("wide"), (var, 48.0), "the wide face's 1em squares");
+    with("lean");
+    with("lean big bold");
+    assert_eq!(with(""), (var, flat));
+}
+
+#[test]
 fn a_font_face_none_of_whose_files_loads_is_an_error() {
     let html = r#"<html><head><style>
         @font-face { font-family: Gone; src: url(a.ttf), url(b.woff2) }

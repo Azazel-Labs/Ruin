@@ -63,7 +63,7 @@ pub fn font_features(style: &ComputedStyle) -> FontFeatures {
     {
         settings.push((*b"hist", 1));
     }
-    if let Some(explicit) = &style.font_feature_settings {
+    if let Some(explicit) = &style.font_details().features {
         settings.extend(explicit.iter().copied());
     }
     FontFeatures::new(settings)

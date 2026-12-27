@@ -400,6 +400,7 @@ impl TextEngine {
                 data: data.clone(),
                 index: 0,
                 info: FaceInfo::default(),
+                reach: tuned::FaceReach::of(data, 0, &FaceInfo::default()),
                 system: false,
                 ranges: None,
             });

@@ -308,7 +308,7 @@ impl Document {
             Some(s) => (
                 s.font_family.clone(),
                 s.font_weight,
-                s.font_style == crate::style::computed::FontStyle::Italic,
+                s.font_style != crate::style::computed::FontStyle::Normal,
             ),
             None => (Arc::from([Arc::from("sans-serif")]), 400, false),
         };
