@@ -243,7 +243,7 @@ namespace
         std::fclose(File);
     }
 
-    // The GPU frame (premultiplied) against Ruin's CPU renderer (straight alpha), as Ruin's own C example checks.
+    // The GPU frame (premultiplied) against Ruin's CPU renderer, by the rule Ruin's own GPU renderer is held to.
     bool CompareWithCpu(RuinDocument* Doc, const uint8* Ours, uint32 Width, uint32 Height, const char* CpuFile = "ruin-cpu.ppm")
     {
         RuinImage Reference {};
@@ -255,30 +255,15 @@ namespace
             ruin_image_free(&Reference);
             return false;
         }
-        std::vector<uint8> Premultiplied(size_t(Width) * Height * 4);
-        unsigned Worst = 0;
-        unsigned Off = 0;
-        for (size_t I = 0; I < size_t(Width) * Height; ++I)
-        {
-            const uint8* Ref = Reference.pixels + I * 4;
-            const uint8* Gpu = Ours + I * 4;
-            unsigned Pixel = 0;
-            for (int K = 0; K < 4; ++K)
-            {
-                const int Want = K < 3 ? (Ref[K] * Ref[3] + 127) / 255 : Ref[3];
-                Premultiplied[I * 4 + K] = (uint8)Want;
-                const unsigned D = (unsigned)std::abs(Want - (int)Gpu[K]);
-                Pixel = std::max(Pixel, D);
-            }
-            Worst = std::max(Worst, Pixel);
-            Off += Pixel > 2 ? 1u : 0u;
-        }
-        WritePpm(CpuFile, Premultiplied.data(), Width, Height);
+        RuinComparison Compared {};
+        CheckStatus(ruin_image_compare(&Reference, Ours, size_t(Width) * Height * 4, Width, Height,
+                                       RUIN_PIXELS_RGBA_PREMULTIPLIED, &Compared),
+                    "compare the two");
+        WritePpm(CpuFile, Reference.pixels, Width, Height);
         ruin_image_free(&Reference);
-        const bool bSame = Worst <= 24 && Off <= Width * Height / 500;
-        std::printf("GPU against CPU: max difference %u, %u of %u pixels past 2: %s\n", Worst, Off, Width * Height,
-                    bSame ? "match" : "DIFFER");
-        return bSame;
+        std::printf("GPU against CPU: max difference %u, %u of %u pixels off: %s\n", Compared.worst,
+                    (unsigned)Compared.off, Width * Height, Compared.matches ? "match" : "DIFFER");
+        return Compared.matches;
     }
 
     // Input from Lumina's window to the page.

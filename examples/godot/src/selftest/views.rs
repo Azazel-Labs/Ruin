@@ -4,10 +4,10 @@
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
+use ruin::test::Drawing;
 use ruin::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Px, Stroke, World};
 use ruin::{Document, NodeId};
 
-use super::{Compared, compare};
 use crate::gpu::Gpu;
 use crate::page::Page;
 use godot::prelude::*;
@@ -21,10 +21,10 @@ body { margin: 0; background: #9cc4e4 }
 #small { left: 480px; width: 220px; height: 180px }
 </style></head><body><div class="view" id="big"></div><div class="view" id="small"></div></body></html>"#;
 
-/// The pixels in a hundred that may differ by more than 2, and the most the mean may: the two smooth an edge with samples in
-/// other places, so only edges may.
-const MAY_DIFFER: f64 = 1.8;
-const MEAN: f64 = 0.17;
+/// The share of pixels that may be off, and the most the mean may: the two smooth an edge with samples in other places, so
+/// only edges may.
+const MAY_DIFFER: f64 = 0.018;
+const MEAN: f64 = 0.34;
 
 struct Scene {
     house: Model3d,
@@ -118,24 +118,18 @@ impl Views {
         }
         let cpu = self.page.cpu_image(1.0).ok_or("no frame")?;
         let (w, h, pixels) = self.page.gpu().and_then(Gpu::read_root).ok_or("no picture")?;
-        let Compared { worst, off, want, .. } = compare(&cpu, (w, h), &pixels);
-        let total = f64::from(w * h);
-        let differences = want.iter().zip(&pixels).map(|(a, b)| u64::from(a.abs_diff(*b)));
-        let mean = differences.sum::<u64>() as f64 / total / 4.0;
-        let share = off as f64 * 100.0 / total;
-        let same = share <= MAY_DIFFER && mean <= MEAN;
+        let drawing = Drawing::premultiplied(w, h, &pixels);
+        let compared = drawing.compare(&cpu);
+        let same = compared.within(MAY_DIFFER, MEAN);
         godot_print!(
-            "ruin selftest: 3D views, {what}: {share:.2}% of pixels past 2, mean {mean:.3}, worst {worst}: {}",
+            "ruin selftest: 3D views, {what}: {compared}: {}",
             if same { "match" } else { "DIFFER" }
         );
         if !same || super::save_all() {
-            let stem = format!("views-{}", what.replace([' ', ','], "-"));
-            super::save(&format!("user://ruin-selftest/{stem}-gpu.png"), w, h, &pixels);
-            super::save(&format!("user://ruin-selftest/{stem}-cpu.png"), w, h, &want);
+            super::save(&drawing, &cpu, &format!("views-{what}"));
         }
         if !same {
-            self.failures
-                .push(format!("3D views, {what}: {share:.2}% differ, by {mean:.3} on average"));
+            self.failures.push(format!("3D views, {what}: {compared}"));
         }
         Ok(())
     }

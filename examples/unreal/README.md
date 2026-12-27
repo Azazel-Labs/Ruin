@@ -402,13 +402,9 @@ The game starts with a real RHI (Direct3D 12) and no window, then draws 40 frame
 pages on the GPU through `FRuinRenderer` and compares each frame, pixel by pixel, with Ruin's CPU renderer. The
 pages are:
 
-- the feature page from Ruin's wgpu parity test: text, gradients, borders, shadows, opacity, an isolated layer, a
-  clip and a transform;
-- the filter page: blur, drop-shadow and color matrices under clips, transforms and opacity;
-- the backdrop page: `backdrop-filter` blurs, saturate, invert and drop-shadow, turned, faded and clipped;
-- a changing page, at 1.5x, edited frame after frame (hover, class changes, text, a backdrop's filter). Each
-  change goes through the incremental path: what was uploaded is patched, not sent again;
-- a page whose shapes need more layers of the atlas than one once they show, over what was drawn before;
+- the pages every renderer of Ruin's is compared on, `ruin::test::PAGES`, at 1x and 1.5x: every kind of thing Ruin draws;
+  filters; backdrops; a page edited frame after frame, where what was uploaded is patched, not sent again; and one whose
+  shapes need more layers of the atlas than one once they show;
 - custom effects at 1x and 1.5x, including lines, dashes, additive glow, discs, arcs, pies and rounded rectangles;
   transforms, clips, opacity, filters and backdrop ordering; clock-only changes, typed inputs, empty/growing/
   shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);

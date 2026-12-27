@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `Follow.cs` and `View3D.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `Follow.cs`, `View3D.cs` and `Drawing.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -92,6 +92,16 @@ if (ground.Hit(from, way, out var hit)) ground.Dig(hit.at, 4);
 Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. What `Drawing3D` doesn't
 wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
 models and voxels are for.
+
+## Testing a renderer of your own
+
+`Drawing.cs` compares what your renderer drew with Ruin's CPU renderer ([how](engines.md#checking-what-you-draw)). `pixels` are
+the page's last frame, read back from the GPU:
+
+```csharp
+var compared = Drawing.Compare(doc, pixels, width, height);
+if (compared.matches == 0) Console.WriteLine(compared.off + " pixels are off, the worst at " + compared.x + ", " + compared.y);
+```
 
 ## A page's shapes
 

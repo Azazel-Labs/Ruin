@@ -3318,6 +3318,54 @@ namespace Ruin
         public byte even_odd;
     }
 
+    // compare -----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How far a renderer's drawing is from the CPU's (`ruin_image_compare`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinComparison
+    {
+        /// <summary>
+        /// How many pixels are off: a channel differs by more than 3 in 255, which is rounding, over black or over white. All
+        /// of them when the sizes differ.
+        /// </summary>
+        public ulong off;
+
+        /// <summary>
+        /// The mean of every pixel's largest difference.
+        /// </summary>
+        public double mean;
+
+        /// <summary>
+        /// Whether the two are the same picture: of the same size, with at most one pixel in a thousand off, and not blank where
+        /// the CPU drew something.
+        /// </summary>
+        public byte matches;
+
+        /// <summary>
+        /// The largest difference in a channel, 0 to 255.
+        /// </summary>
+        public uint worst;
+
+        /// <summary>
+        /// The first pixel that differs by `worst`, from the left and from the top.
+        /// </summary>
+        public uint x;
+        public uint y;
+
+        /// <summary>
+        /// What the CPU drew there, and what the renderer did: RGBA, premultiplied.
+        /// </summary>
+        public fixed byte want[4];
+        public fixed byte drawn[4];
+
+        /// <summary>
+        /// The first and last column and row with a pixel off: left, top, right, bottom. All 0 when none is.
+        /// </summary>
+        public fixed uint bounds[4];
+    }
+
     /// <summary>
     /// Ruin's C API: every constant and function ruin.h declares, under its C name.
     /// </summary>
@@ -11543,6 +11591,50 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_shape_outline(RuinDocument* doc, nuint shape, RuinShapeOutline* @out);
+
+        // compare -------------------------------------------------------------------------------------------------
+        //
+        // A backend's test: what it drew, compared with what Ruin's CPU renderer does, by the rule that Ruin's own GPU renderer is
+        // held to.
+        //
+        //     ruin_document_update(doc, width, height, scale);
+        //     ruin_core_update(core, doc);
+        //     my_backend_draw(core);
+        //     RuinImage cpu;
+        //     ruin_document_render_cpu(doc, &cpu);
+        //     RuinComparison c;
+        //     ruin_image_compare(&cpu, my_pixels, my_len, width, height, RUIN_PIXELS_RGBA_PREMULTIPLIED, &c);
+        //     ruin_image_free(&cpu);
+        //     if (!c.matches) printf("%llu pixels are off, the worst at %u, %u\n", c.off, c.x, c.y);
+
+        /// <summary>
+        /// Pixels of red, green, blue and alpha, the colors not multiplied by it: as a `RuinImage` has them.
+        /// </summary>
+        public const uint RUIN_PIXELS_RGBA = 0;
+
+        /// <summary>
+        /// Pixels of red, green, blue and alpha, the colors multiplied by it: as Ruin's shader draws them.
+        /// </summary>
+        public const uint RUIN_PIXELS_RGBA_PREMULTIPLIED = 1;
+
+        /// <summary>
+        /// Pixels of blue, green, red and alpha, the colors multiplied by it: as Unreal and many windows have them.
+        /// </summary>
+        public const uint RUIN_PIXELS_BGRA_PREMULTIPLIED = 2;
+
+        /// <summary>
+        /// Compares what a renderer drew with `cpu`, the same frame drawn by
+        /// `ruin_document_render_cpu` or
+        /// `ruin_document_render_cpu_over`. The renderer's is `width` by `height`
+        /// pixels at `pixels`, `len` bytes in all: 4 for each, laid out as `format` says (one of the `RUIN_PIXELS_*`), rows from the
+        /// top, with nothing between them. Fails with `RUIN_ERROR_RANGE` when there are fewer bytes
+        /// than that, or for a format there isn't; a picture that differs is no failure, and `out` says so.
+        ///
+        /// Safety:
+        /// `cpu` is null or an image that hasn't been freed; `pixels` points to `len` readable bytes; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_image_compare(RuinImage* cpu, byte* pixels, nuint len, uint width, uint height, uint format, RuinComparison* @out);
 
         // shaders -------------------------------------------------------------------------------------------------
         //

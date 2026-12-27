@@ -65,6 +65,29 @@ instance index, so the engine's instance index has to include `firstInstance`: `
 `instance_index` in WGSL, `[[instance_id]]` plus base instance in Metal. D3D12's `SV_InstanceID` doesn't
 include it, so pass `first` in a root constant there.
 
+### Checking what you draw
+
+Ruin's CPU renderer is the reference: draw a page with yours, read the pixels back, and compare them with
+`ruin_document_render_cpu`'s of the same frame.
+
+```c
+RuinImage cpu;
+ruin_document_render_cpu(doc, &cpu);
+RuinComparison c;
+ruin_image_compare(&cpu, pixels, len, width, height, RUIN_PIXELS_RGBA_PREMULTIPLIED, &c);
+ruin_image_free(&cpu);
+if (!c.matches) printf("%llu pixels are off, the worst at %u, %u\n", (unsigned long long)c.off, c.x, c.y);
+```
+
+Pixels are compared as they reach the screen, over black and over white. A difference of up to 3 in 255 is rounding, and one
+pixel in a thousand may differ by more, as edges fall a little differently on each GPU. Ruin's own renderer is held to that,
+and so are the ones for Unreal, Unity, Godot and Lumina. A frame that's blank where the CPU drew something never passes.
+In C# it's `Drawing.Compare`.
+
+From Rust, `ruin::test::Drawing` does the same and saves pictures of both and of the difference, and `ruin::test::PAGES` has pages to
+try: every kind of thing Ruin draws, filters, backdrops, a page changed step by step, which finds a patch gone wrong, and one
+whose atlas grows. Godot's and Unreal's self-tests walk them.
+
 ### When the GPU is lost
 
 A driver that crashes, updates or is reset takes the device with it, and what Ruin's core sent is gone. If the engine

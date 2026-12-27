@@ -34,24 +34,17 @@ fn a_clip_path_bigger_than_the_atlas_draws_at_a_lower_resolution() {
     let image = gpu
         .renderer
         .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-    assert_eq!((cpu.width, cpu.height), (image.width, image.height));
     // Inside the band and outside it, the colors are the CPU's; only pixels along its edges, antialiased from a
     // mask at half the resolution, may differ by more than rounding (here a line about three pixels wide, 5% of
     // the image).
-    let (mut off, mut far) = (0usize, 0usize);
-    for (a, b) in cpu.pixels.chunks(4).zip(image.pixels.chunks(4)) {
-        let d = composited_difference(a, b);
-        off += usize::from(d > ROUNDING);
-        far += usize::from(d > 160);
-    }
-    let total = (cpu.width * cpu.height) as usize;
-    eprintln!("wide clip: {off} of {total} pixels off by more than {ROUNDING}, {far} by more than 160");
+    let compared = Drawing::from(&image).compare(&cpu);
+    eprintln!("wide clip: {compared}");
     assert!(
-        off * 100 < total * 8,
-        "{off} of {total} pixels differ: the band isn't drawn as the CPU draws it"
+        compared.within(0.08, f64::INFINITY),
+        "the band isn't drawn as the CPU draws it: {compared}"
     );
-    assert_eq!(
-        far, 0,
-        "pixels far from the CPU's: the band is left out, or its mask misplaced"
+    assert!(
+        compared.worst <= 160,
+        "pixels far from the CPU's: the band is left out, or its mask misplaced: {compared}"
     );
 }

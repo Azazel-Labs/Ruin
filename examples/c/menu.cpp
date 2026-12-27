@@ -83,16 +83,14 @@ struct Menu {
         RuinImage ours = {0, 0, nullptr, 0};
         check_status(ruin_document_render_cpu(doc, &ours), "draw the reference");
         check(ours.width == screen.width && ours.height == screen.height, "the frames are the same size");
-        unsigned off = 0;
-        for (size_t i = 0; i < ours.len; i++) {
-            const uint8_t alpha = ours.pixels[i | 3];
-            const int want = (i & 3) == 3 ? alpha : (ours.pixels[i] * alpha + 127) / 255;
-            off += abs(want - (int)screen.rgba[i]) > 3;
-        }
-        const size_t len = ours.len;
+        RuinComparison c;
+        check_status(ruin_image_compare(&ours, screen.rgba, ours.len, screen.width, screen.height,
+                                        RUIN_PIXELS_RGBA_PREMULTIPLIED, &c),
+                     "compare the two");
         ruin_image_free(&ours);
-        if (off > len / 500) {
-            fprintf(stderr, "FAILED: %s: %u of %u values differ from Ruin's own drawing\n", what, off, (unsigned)len);
+        if (!c.matches) {
+            fprintf(stderr, "FAILED: %s: %u pixels differ from Ruin's own drawing, the most at %u, %u\n", what,
+                    (unsigned)c.off, c.x, c.y);
             exit(1);
         }
         printf("%-34s %6u bytes uploaded\n", what, (unsigned)bytes);

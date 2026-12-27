@@ -177,6 +177,9 @@ pub mod world;
 pub mod shapes;
 
 #[cfg(feature = "gpu")]
+pub mod compare;
+
+#[cfg(feature = "gpu")]
 pub mod shaders;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader

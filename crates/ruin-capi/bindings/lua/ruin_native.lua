@@ -134,6 +134,7 @@ typedef struct RuinShape RuinShape;
 typedef struct RuinContour RuinContour;
 typedef struct RuinShapePoint RuinShapePoint;
 typedef struct RuinShapeOutline RuinShapeOutline;
+typedef struct RuinComparison RuinComparison;
 typedef struct RuinBrowser RuinBrowser;
 typedef uint32_t RuinRequestKind;
 typedef struct RuinRequest RuinRequest;
@@ -1413,6 +1414,19 @@ struct RuinShapeOutline {
 const RuinShape *ruin_document_shapes(RuinDocument *doc, size_t *count);
 RuinStatus ruin_document_shape_outline(RuinDocument *doc, size_t shape, RuinShapeOutline *out);
 
+struct RuinComparison {
+    uint64_t off;
+    double mean;
+    bool matches;
+    uint32_t worst;
+    uint32_t x;
+    uint32_t y;
+    uint8_t want[4];
+    uint8_t drawn[4];
+    uint32_t bounds[4];
+};
+RuinStatus ruin_image_compare(const RuinImage *cpu, const uint8_t *pixels, size_t len, uint32_t width, uint32_t height, uint32_t format, RuinComparison *out);
+
 RuinStr ruin_shader_wgsl(void);
 RuinStr ruin_shader_wgsl_core(void);
 RuinStr ruin_shader_hlsl(void);
@@ -1907,6 +1921,9 @@ return {
     RUIN_SHAPE_BOX = 1,
     RUIN_SHAPE_BORDER = 2,
     RUIN_SHAPE_PATH = 3,
+    RUIN_PIXELS_RGBA = 0,
+    RUIN_PIXELS_RGBA_PREMULTIPLIED = 1,
+    RUIN_PIXELS_BGRA_PREMULTIPLIED = 2,
     RUIN_REQUEST_PAGE = 0,
     RUIN_REQUEST_STYLE_SHEET = 1,
     RUIN_REQUEST_IMAGE = 2,
@@ -2018,6 +2035,7 @@ return {
         RuinContour = { 12, 12 },
         RuinShapePoint = { 8, 8 },
         RuinShapeOutline = { 40, 24 },
+        RuinComparison = { 56, 56 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },
     },

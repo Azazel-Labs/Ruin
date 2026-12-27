@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use ruin::document::{Document, Viewport};
+use ruin::test::PAGES;
 
 use crate::common::*;
 
@@ -47,94 +48,20 @@ fn examples_match_the_cpu_reference() {
     assert!(differ.is_empty(), "differ from the CPU reference: {differ:?}");
 }
 
-pub(crate) const FEATURES: &str = r#"<html><head><style>
-body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; display: grid;
-       grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.tile { height: 90px; border-radius: 12px; background: #fff; padding: 8px; font-size: 13px; }
-.round { border-radius: 30px 6px 18px 0; background: #3a6ea5; color: white; }
-.linear { background: linear-gradient(135deg, #ff7a59, #ffd166 60%, #06d6a0); }
-.radial { background: radial-gradient(circle at 30% 40%, #fff 0%, #8ecae6 40%, #023047 100%); }
-.stripes { background: repeating-linear-gradient(30deg, #264653 4px, #e9c46a 9px, #264653 14px); }
-.rings { background: repeating-radial-gradient(circle at 40% 60%, #fff 0 3px, #e76f51 3px 7px, #fff 11px),
-         linear-gradient(rgba(0, 0, 80, 0.4), transparent); }
-.border { border: 3px solid #222; border-left-color: #e63946; border-top-width: 7px; border-radius: 14px; }
-.dashed { border: 2px dashed #555; border-radius: 0; }
-.conic { background: conic-gradient(from 30deg at 30% 60%, #e63946, #ffb703 120deg, #219ebc 0.6turn, #e63946),
-         repeating-conic-gradient(#0002 0 15deg, #0000 0 30deg) center / 24px 24px; }
-.dotted { border: 3px dotted #2a9d8f; border-radius: 0; border-left: 5px dotted #e76f51; outline: 2px dotted #264653; outline-offset: 2px; }
-.mixed { border-width: 4px 1px 6px 10px; border-style: solid dashed solid dashed;
-         border-color: #2a9d8f #e9c46a #f4a261 #264653; }
-.shadow { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 0 3px #ffb703; }
-.inset { box-shadow: inset 4px 6px 12px rgba(20, 40, 120, 0.6); background: #e0ecff; }
-.faded { opacity: 0.5; background: #6a4c93; color: #fff; }
-.nested { opacity: 0.7; background: #1d3557; padding: 10px; }
-.nested div { opacity: 0.6; background: #e63946; height: 40px; border-radius: 8px; }
-.clip { overflow: hidden; border-radius: 24px; background: #ccc; padding: 0; }
-.clip div { width: 200px; height: 200px; background: linear-gradient(45deg, #000, #fff); }
-.text { font-size: 15px; line-height: 1.3; }
-.big { font-size: 34px; font-weight: 800; letter-spacing: 0; }
-.serif { font-style: italic; font-weight: 300; }
-.tiny { font-size: 9px; }
-.decos { font-size: 16px; line-height: 1.4; }
-.decos b { text-decoration: underline double #e63946; font-weight: 400; }
-.decos i { text-decoration: underline dotted #264653; font-style: normal; }
-.decos s { text-decoration: line-through dashed #2a9d8f; }
-.decos u { text-decoration: underline wavy #6a4c93; }
-.grid { background: linear-gradient(#0000 7px, #8ecae6 7px) 3px 2px / 9px 9px, linear-gradient(90deg, #0000 7px, #219ebc 7px) 0 0 / 9px 9px #fff; border: 2px solid #023047; }
-.dots { background: radial-gradient(circle closest-side, #fb8500 80%, #0000) center / 14px 11px round, linear-gradient(45deg, #ffb703, #fff) center / 40px 30px repeat-y; }
-.boxes { border: 6px dashed #0003; padding: 12px; background: radial-gradient(#fff, #e63946) content-box,
-         linear-gradient(90deg, #219ebc, #ffb703) border-box padding-box #264653; }
-.blends { background: linear-gradient(45deg, #ffb703, #3a6ea5), radial-gradient(#fff, #e63946),
-          repeating-linear-gradient(#264653 0 6px, #8ecae6 6px 12px); background-blend-mode: multiply, hue, normal; }
-.ink { font-size: 30px; font-weight: 800; color: transparent; border-radius: 0;
-       background: linear-gradient(90deg, #e63946, #219ebc) text, #fff; }
-</style></head><body>
-<div class="tile decos"><b>double</b> <i>dotted</i><br><s>dashed</s> <u>wavy</u></div>
-<div class="tile grid"></div>
-<div class="tile dots"></div>
-<div class="tile round">Rounded <b>bold</b> corners</div>
-<div class="tile linear"></div>
-<div class="tile radial"></div>
-<div class="tile stripes"></div>
-<div class="tile rings"></div>
-<div class="tile border">Borders per side</div>
-<div class="tile dashed">Dashed</div>
-<div class="tile conic"></div>
-<div class="tile dotted">Dotted</div>
-<div class="tile mixed">Mixed sides</div>
-<div class="tile shadow">Shadow and ring</div>
-<div class="tile inset">Inset shadow</div>
-<div class="tile faded">Half <i>opacity</i></div>
-<div class="tile nested"><div></div></div>
-<div class="tile clip"><div></div></div>
-<div class="tile text">Body text wraps across lines, with <code>code</code> and <i>italic</i> runs.</div>
-<div class="tile big">Aa 42</div>
-<div class="tile serif">Light italic: the quick brown fox</div>
-<div class="tile tiny">Tiny text at nine pixels, which is hard to keep crisp.</div>
-<div class="tile">Plain</div>
-<div class="tile boxes"></div>
-<div class="tile blends"></div>
-<div class="tile ink">Ink <span style="background: #ffb703 text">only</span></div>
-</body></html>"#;
-
 #[test]
 fn every_item_kind_matches_the_cpu_reference() {
     let Some(mut gpu) = gpu() else { return };
-    let mut doc = Document::from_html("features.html", FEATURES);
-    let errors: Vec<_> = doc
-        .diagnostics()
-        .into_iter()
-        .filter(|d| d.severity == ruin::document::Severity::Error)
-        .collect();
-    assert!(errors.is_empty(), "{}", doc.render_diagnostics(&errors));
-    let viewport = Viewport {
-        width: 900.0,
-        height: 600.0,
-        auto_height: true,
-    };
-    compare("features", &mut doc, &mut gpu, viewport, 1.0);
-    compare("features", &mut doc, &mut gpu, viewport, 1.5);
-    compare("features", &mut doc, &mut gpu, viewport, 2.0);
+    for page in PAGES {
+        for scale in [1.0, 1.5, 2.0] {
+            let mut doc = page.open();
+            gpu.renderer.forget_glyphs();
+            compare(page.name, &mut doc, &mut gpu, page.viewport(), scale);
+            for step in page.steps {
+                let name = format!("{}-{}", page.name, step.change(&mut doc));
+                compare(&name, &mut doc, &mut gpu, page.viewport(), scale);
+            }
+        }
+    }
 }
 
 pub(crate) const VECTORS: &str = r##"<html><head><style>

@@ -9,8 +9,8 @@ use godot::classes::{ImageTexture, RenderingServer, SubViewport, Texture2D, Text
 use godot::prelude::*;
 use ruin::Document;
 use ruin::image::{Format, Image, Texels};
+use ruin::test::Drawing;
 
-use super::{Compared, compare};
 use crate::gpu::{Gpu, make_texture};
 use crate::page::Page;
 use crate::textures::Textures;
@@ -80,17 +80,14 @@ fn differs(what: &str, page: &mut Page, want: Option<ruin::Image>) -> Option<Str
     let (Some(want), Some((w, h, pixels))) = (want, page.gpu().and_then(|g| g.read_root())) else {
         return Some(format!("{what}: no picture"));
     };
-    let Compared {
-        worst, off, same, want, ..
-    } = compare(&want, (w, h), &pixels);
-    godot_print!("ruin selftest: {what}: max difference {worst}, {off} pixels past 2");
-    if same {
+    let drawing = Drawing::premultiplied(w, h, &pixels);
+    let compared = drawing.compare(&want);
+    godot_print!("ruin selftest: {what}: {compared}");
+    if compared.matches() {
         return None;
     }
-    let stem = what.replace([' ', ','], "-");
-    super::save(&format!("user://ruin-selftest/{stem}-gpu.png"), w, h, &pixels);
-    super::save(&format!("user://ruin-selftest/{stem}-cpu.png"), w, h, &want);
-    Some(format!("{what}: {off} pixels differ, by up to {worst}"))
+    super::save(&drawing, &want, what);
+    Some(format!("{what}: {compared}"))
 }
 
 /// The page with a texture of the game's, compared with the CPU's of the same `texels`, `levels` mip levels of them.

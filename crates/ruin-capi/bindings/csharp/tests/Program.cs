@@ -441,6 +441,15 @@ input { width: 200px; }
             $"{pixels[i]} {pixels[i + 1]} {pixels[i + 2]} {pixels[i + 3]}");
         var again = doc.RenderCpu(out _, out _, pixels);
         Check(ReferenceEquals(again, pixels), "the array is reused");
+        fixed (byte* p = pixels)
+        {
+            var same = Drawing.Compare(doc, p, width, height, RUIN_PIXELS_RGBA);
+            Check(same.matches != 0 && same.worst == 0, $"{same.off} pixels of its own drawing are off");
+            pixels[i] += 90;
+            var off = Drawing.Compare(doc, p, width, height, RUIN_PIXELS_RGBA);
+            Check(off.off == 1 && off.worst == 90 && off.x == 190 && off.y == 90 && off.drawn[0] == 0x20 + 90,
+                $"{off.off} off, by {off.worst} at {off.x}, {off.y}");
+        }
     }
 
     static int paints;

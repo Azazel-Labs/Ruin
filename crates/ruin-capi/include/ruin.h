@@ -7761,6 +7761,70 @@ const RuinShape *ruin_document_shapes(RuinDocument *doc, size_t *count);
 // `doc` is null or a live document; `out` is null or writable.
 RuinStatus ruin_document_shape_outline(RuinDocument *doc, size_t shape, RuinShapeOutline *out);
 
+// compare -------------------------------------------------------------------------------------------------------------
+//
+// A backend's test: what it drew, compared with what Ruin's CPU renderer does, by the rule that Ruin's own GPU renderer is
+// held to.
+//
+//     ruin_document_update(doc, width, height, scale);
+//     ruin_core_update(core, doc);
+//     my_backend_draw(core);
+//     RuinImage cpu;
+//     ruin_document_render_cpu(doc, &cpu);
+//     RuinComparison c;
+//     ruin_image_compare(&cpu, my_pixels, my_len, width, height, RUIN_PIXELS_RGBA_PREMULTIPLIED, &c);
+//     ruin_image_free(&cpu);
+//     if (!c.matches) printf("%llu pixels are off, the worst at %u, %u\n", c.off, c.x, c.y);
+
+// Pixels of red, green, blue and alpha, the colors not multiplied by it: as a `RuinImage` has them.
+#define RUIN_PIXELS_RGBA 0u
+
+// Pixels of red, green, blue and alpha, the colors multiplied by it: as Ruin's shader draws them.
+#define RUIN_PIXELS_RGBA_PREMULTIPLIED 1u
+
+// Pixels of blue, green, red and alpha, the colors multiplied by it: as Unreal and many windows have them.
+#define RUIN_PIXELS_BGRA_PREMULTIPLIED 2u
+
+// How far a renderer's drawing is from the CPU's (`ruin_image_compare`).
+typedef struct RuinComparison {
+    // How many pixels are off: a channel differs by more than 3 in 255, which is rounding, over black or over white. All
+    // of them when the sizes differ.
+    uint64_t off;
+    // The mean of every pixel's largest difference.
+    double mean;
+    // Whether the two are the same picture: of the same size, with at most one pixel in a thousand off, and not blank where
+    // the CPU drew something.
+    bool matches;
+    // The largest difference in a channel, 0 to 255.
+    uint32_t worst;
+    // The first pixel that differs by `worst`, from the left and from the top.
+    uint32_t x;
+    uint32_t y;
+    // What the CPU drew there, and what the renderer did: RGBA, premultiplied.
+    uint8_t want[4];
+    uint8_t drawn[4];
+    // The first and last column and row with a pixel off: left, top, right, bottom. All 0 when none is.
+    uint32_t bounds[4];
+} RuinComparison;
+
+// Compares what a renderer drew with `cpu`, the same frame drawn by
+// `ruin_document_render_cpu` or
+// `ruin_document_render_cpu_over`. The renderer's is `width` by `height`
+// pixels at `pixels`, `len` bytes in all: 4 for each, laid out as `format` says (one of the `RUIN_PIXELS_*`), rows from the
+// top, with nothing between them. Fails with `RUIN_ERROR_RANGE` when there are fewer bytes
+// than that, or for a format there isn't; a picture that differs is no failure, and `out` says so.
+//
+// Safety:
+// `cpu` is null or an image that hasn't been freed; `pixels` points to `len` readable bytes; `out` is null or writable.
+RuinStatus ruin_image_compare(
+    const RuinImage *cpu,
+    const uint8_t *pixels,
+    size_t len,
+    uint32_t width,
+    uint32_t height,
+    uint32_t format,
+    RuinComparison *out);
+
 // shaders -------------------------------------------------------------------------------------------------------------
 //
 // ## Shaders

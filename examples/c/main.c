@@ -139,7 +139,7 @@ static void frame(RuinDocument *doc, RuinCore *core, const char *what) {
     check(trimmed > 0, "a layer's background is drawn only around the panel over it");
 
     /* The CPU renderer shows what's under a canvas, so the canvases are compared with the host's stripes, at
-     * their middles (inside the rounded one's corners), and left out of the comparison with it. */
+     * their middles (inside the rounded one's corners), and copied to its picture, which has something else there. */
     float boxes[2][4];
     const char *ids[2] = {"flat", "round"};
     for (int k = 0; k < 2; k++) {
@@ -165,36 +165,26 @@ static void frame(RuinDocument *doc, RuinCore *core, const char *what) {
     RuinImage reference = {0, 0, NULL, 0};
     check_status(ruin_document_render_cpu(doc, &reference), "render on the CPU");
     check(reference.width == screen.width && reference.height == screen.height, "the frames are the same size");
-    unsigned worst = 0, off = 0;
     for (size_t i = 0; i < (size_t)screen.width * screen.height; i++) {
         float px = (float)(i % screen.width) + 0.5f, py = (float)(i / screen.width) + 0.5f;
-        int in_canvas = 0;
         for (int k = 0; k < 2; k++) {
-            in_canvas |= px > boxes[k][0] && px < boxes[k][2] && py > boxes[k][1] && py < boxes[k][3];
+            if (px > boxes[k][0] && px < boxes[k][2] && py > boxes[k][1] && py < boxes[k][3]) {
+                memcpy(reference.pixels + i * 4, screen.rgba + i * 4, 4);
+            }
         }
-        if (in_canvas) {
-            continue;
-        }
-        const uint8_t *ref = reference.pixels + i * 4;
-        const uint8_t *ours = screen.rgba + i * 4;
-        unsigned pixel = 0;
-        for (int k = 0; k < 4; k++) {
-            /* The reference is straight alpha; ours is premultiplied. */
-            int want = k < 3 ? (ref[k] * ref[3] + 127) / 255 : ref[3];
-            unsigned d = (unsigned)abs(want - (int)ours[k]);
-            pixel = d > pixel ? d : pixel;
-        }
-        worst = pixel > worst ? pixel : worst;
-        off += pixel > 2;
     }
+    RuinComparison c;
+    check_status(ruin_image_compare(&reference, screen.rgba, (size_t)screen.width * screen.height * 4, screen.width,
+                                    screen.height, RUIN_PIXELS_RGBA_PREMULTIPLIED, &c),
+                 "compare the two");
     char name[64];
     snprintf(name, sizeof name, "frame%d.ppm", frame_number++);
     write_ppm(name, &screen);
-    printf("%-28s %3u passes, %3u items, %6zu bytes uploaded, atlas %u, max difference %u, %u pixels past 2\n",
-           what, ruin_core_pass_count(core), items, bytes, atlas_side, worst, off);
+    printf("%-28s %3u passes, %3u items, %6zu bytes uploaded, atlas %u, max difference %u, %u pixels off\n",
+           what, ruin_core_pass_count(core), items, bytes, atlas_side, c.worst, (unsigned)c.off);
     ruin_image_free(&reference);
-    if (worst > 24 || off > (unsigned)(screen.width * screen.height / 500)) {
-        fprintf(stderr, "FAILED: %s differs from Ruin's CPU renderer\n", what);
+    if (!c.matches) {
+        fprintf(stderr, "FAILED: %s differs from Ruin's CPU renderer, the most at %u, %u\n", what, c.x, c.y);
         exit(1);
     }
 }

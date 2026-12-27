@@ -1,0 +1,33 @@
+<html><head><style>
+body { margin: 0; padding: 12px; background: white; font-family: inter; font-size: 14px }
+.row { display: flex; gap: 16px; margin-bottom: 16px; flex-wrap: wrap }
+.tile { width: 70px; height: 50px; border-radius: 10px; padding: 6px;
+        background: linear-gradient(135deg, #e33, #39e); color: white; border: 2px solid #222 }
+.blur { filter: blur(3px) }
+.wide { filter: blur(9px) }
+.shadow { filter: drop-shadow(4px 6px 3px rgba(0, 0, 0, 0.6)) }
+.hard { filter: drop-shadow(-5px 3px 0 #0c0) drop-shadow(3px 3px 2px #00f) }
+.gray { filter: grayscale(1) }
+.many { filter: sepia(0.6) hue-rotate(90deg) saturate(2) contrast(1.4) brightness(0.9) }
+.inv { filter: invert(1) opacity(0.7) }
+.mixed { filter: grayscale(0.5) blur(2px) drop-shadow(3px 3px 2px #000) invert(0.2) }
+.clip { width: 90px; height: 70px; overflow: hidden; border-radius: 16px; background: #eee }
+.turn { transform: rotate(12deg) }
+.fade { opacity: 0.5 }
+.outer { filter: blur(1.5px); padding: 6px; background: #fd8 }
+</style></head><body>
+<div class="row">
+  <div class="tile blur">Blur</div><div class="tile wide">Wide</div><div class="tile shadow">Shadow</div>
+  <div class="tile hard">Two</div>
+</div>
+<div class="row">
+  <div class="tile gray">Gray</div><div class="tile many">Many</div><div class="tile inv">Invert</div>
+  <div class="tile mixed">Mixed</div>
+</div>
+<div class="row">
+  <div class="clip"><div class="tile blur">Clipped</div></div>
+  <div class="tile turn shadow">Turned</div>
+  <div class="fade"><div class="tile blur">Faded</div></div>
+  <div class="outer"><div class="tile shadow">Nested</div></div>
+</div>
+</body></html>

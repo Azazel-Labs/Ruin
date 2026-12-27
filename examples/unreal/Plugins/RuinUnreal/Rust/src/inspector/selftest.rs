@@ -1,5 +1,6 @@
 //! Uses an isolated slot so running the test cannot replace a live inspector's resources.
 use super::*;
+use ruin::test::Drawing;
 use ruin::{Button, KeyEvent, Modifiers, NodeId, Pointer};
 
 const TEST_SLOT: i32 = 190;
@@ -125,15 +126,8 @@ fn parity(i: &mut Inspector, base: &impl ViewBase, scale: f32) -> Result<(), Str
     let frame = doc.current().ok_or("overlay has no frame")?.clone();
     let cpu = doc.render(&frame, scale);
     let gpu = base.read_pixels(TEST_SLOT);
-    let (worst, off) = crate::selftest::difference(&cpu.pixels, &gpu);
-    require(
-        gpu.len() == cpu.pixels.len() && gpu.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
-        "overlay target is missing, blank or the wrong size",
-    )?;
-    require(
-        off as f64 <= crate::selftest::MAX_OFF * f64::from(cpu.width * cpu.height),
-        &format!("overlay parity: {off} pixels differ, worst {worst}"),
-    )
+    let compared = Drawing::premultiplied(cpu.width, cpu.height, &gpu).compare(&cpu);
+    require(compared.matches(), &format!("overlay parity: {compared}"))
 }
 
 fn check(base: &impl ViewBase) -> Result<String, String> {

@@ -71,7 +71,7 @@ drawing it on the CPU are always there. These add functions:
 |---|---|
 | `bind` | Values, lists and functions that markup reads and calls: `ruin_model_*`, `Model` in C#, and all of `ruin.lua` |
 | `im` | Immediate mode, a UI built from code every frame: `ruin_im_*` and `ruin_ui_*`. It turns on `components` |
-| `gpu` | Drawing with your own GPU code: `ruin_core_*`, and the shaders |
+| `gpu` | Drawing with your own GPU code: `ruin_core_*`, the shaders, and `ruin_image_compare` to test it |
 | `views3d` | 3D views in a page: `ruin_view3d_*`, `View3D` in C#. Most programs that have them want `gpu` too |
 | `components` | The look of Ruin's own buttons, fields and windows, for markup that uses their classes |
 | `browser` | Experimental: web pages written for browsers |

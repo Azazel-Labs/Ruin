@@ -899,6 +899,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `press` a key, `tap`, `advance` time, then finds controls by role and name (`get`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text
   (`snapshot`). It runs without a window or a GPU, so it fits `cargo test`.
+- **Testing a renderer:** `ruin::test::Drawing` compares what a renderer of your own drew with the CPU's drawing of the same
+  frame, by the rule Ruin's GPU renderer is held to, says where they differ, and saves pictures of both and of the
+  difference. `ruin::test::PAGES` are pages that are hard to draw right, with changes to make to them. See
+  [Checking what you draw](engines.md#checking-what-you-draw).
 - **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in. An arrow with nowhere to
   go leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element, restarts its keyframe
   animations on each hit, and logs one `NavBlocked` event and one UI cue per hit (see

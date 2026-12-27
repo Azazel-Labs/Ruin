@@ -4,6 +4,7 @@
 
 use ruin::document::{Document, User, Viewport};
 use ruin::gpu::{Blend, wgpu};
+use ruin::test::PAGES;
 
 use crate::common::*;
 
@@ -19,17 +20,21 @@ fn viewport(width: f32, height: f32) -> Viewport {
 fn every_item_kind_matches_the_cpu_reference_in_linear_light() {
     let Some(mut gpu) = gpu_linear() else { return };
     for (name, html, view) in [
-        ("features", crate::parity::FEATURES, viewport(900.0, 600.0)),
         ("vectors", crate::parity::VECTORS, viewport(600.0, 400.0)),
         ("transforms", crate::parity::TRANSFORMS, viewport(400.0, 300.0)),
-        ("filters", crate::filters::FILTERS, viewport(460.0, 300.0)),
-        ("backdrops", crate::filters::BACKDROPS, viewport(460.0, 300.0)),
         ("mixed", MIXED, viewport(400.0, 300.0)),
     ] {
         let mut doc = Document::from_html(&format!("{name}.html"), html);
         gpu.renderer.forget_glyphs();
         for scale in [1.0, 2.0] {
             compare_linear(name, &mut doc, &mut gpu, view, scale);
+        }
+    }
+    for page in PAGES.iter().filter(|p| p.steps.is_empty()) {
+        let mut doc = page.open();
+        gpu.renderer.forget_glyphs();
+        for scale in [1.0, 2.0] {
+            compare_linear(page.name, &mut doc, &mut gpu, page.viewport(), scale);
         }
     }
 }

@@ -424,9 +424,10 @@ each frame back and compares it with Ruin's CPU renderer, once drawn with the sh
 three that stand in for it while it compiles. Then it changes each page and compares again: a
 class change, a text change, a hover, and a wheel scroll where the page scrolls. These cover the full,
 paint-only and nothing-changed paths. It prints one line a check and exits by itself with
-`RUIN SELFTEST PASSED` (exit code 0) or `FAILED` (exit code 1). A check fails if the frames differ by more
-than 3 in a channel, or more than 1 pixel in 1,000 differs by more than 2. With `-- --ruin-save`, or when a
-check fails, it writes both frames as PNGs to `user://ruin-selftest/`.
+`RUIN SELFTEST PASSED` (exit code 0) or `FAILED` (exit code 1). A check fails if a pixel differs by more
+than 3 in a channel. With `-- --ruin-save`, or when a check fails, it writes both frames and their difference as PNGs to
+`user://ruin-selftest/`.
+Then it draws the pages every renderer of Ruin's is compared on (`ruin::test::PAGES`), and each of their changes.
 Then it draws two 3D views, and compares them as their cameras move, a model fades, one changes size, goes and comes back:
 the CPU smooths edges with its samples in other places than a graphics card, so up to 1.8 pixels in 100 may differ there.
 It also checks that a page is drawn again after a resize, a zoom, a hover, a lost texture, an animation, a moving

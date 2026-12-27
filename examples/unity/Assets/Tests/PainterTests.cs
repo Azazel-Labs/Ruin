@@ -14,6 +14,7 @@ using NUnit.Framework;
 using Ruin;
 using Ruin.Unity;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.TestTools;
@@ -26,11 +27,6 @@ public sealed unsafe class PainterTests
 
     // Transitions and animations stand still at this time, the same for both renderers.
     const double Clock = 0.25;
-
-    // The rule Ruin's own renderer is held to (crates/ruin/tests/gpu/common): a difference up to this is rounding, and
-    // this many pixels in a million may differ by more, where an edge lands on the other side of a pixel's middle.
-    const int Rounding = 3;
-    const long PastRoundingPerMillion = 1000;
 
     // Frames drawn before the first check, so images and fonts that load on the first are in.
     const int Settle = 3;
@@ -363,44 +359,23 @@ public sealed unsafe class PainterTests
 
     void Compare(RuinDocument* doc, string page, string phase, List<string> failures)
     {
-        byte[] cpu = Document.RenderCpu(doc, out uint width, out uint height);
         RenderTexture texture = painter.Texture;
-        if (texture.width != width || texture.height != height)
-        {
-            failures.Add($"{phase}: the CPU's frame is {width}x{height}, the GPU's {texture.width}x{texture.height}");
-            return;
-        }
+        uint width = (uint)texture.width, height = (uint)texture.height;
         var request = AsyncGPUReadback.Request(texture);
         request.WaitForCompletion();
         Assert.IsFalse(request.hasError, "the readback failed");
         NativeArray<byte> gpu = request.GetData<byte>();
-        int worst = 0;
-        long past = 0;
-        bool drawn = false, wanted = false;
-        for (int i = 0; i < cpu.Length; i += 4)
-        {
-            int alpha = cpu[i + 3];
-            int pixel = Math.Abs(alpha - gpu[i + 3]);
-            for (int k = 0; k < 3; k++)
-            {
-                // The CPU's frame has straight alpha: premultiplied here, for the comparison and the picture.
-                cpu[i + k] = (byte)((cpu[i + k] * alpha + 127) / 255);
-                pixel = Math.Max(pixel, Math.Abs(cpu[i + k] - gpu[i + k]));
-            }
-            worst = Math.Max(worst, pixel);
-            past += pixel > Rounding ? 1 : 0;
-            drawn |= gpu[i + 3] > 0;
-            wanted |= alpha > 0;
-        }
-        long total = (long)width * height;
-        string line = $"{page} ({phase}): max difference {worst}, {past} of {total} pixels past {Rounding}"
+        RuinComparison compared = Drawing.Compare(doc, (byte*)gpu.GetUnsafeReadOnlyPtr(), width, height);
+        string line = $"{page} ({phase}): max difference {compared.worst}, {compared.off} of {(long)width * height} pixels off"
+            + (compared.matches != 0 ? "" : $", the most at {compared.x}, {compared.y}")
             + (painter.Skipped > 0 ? $", {painter.Skipped} items not drawn" : "");
         Debug.Log("ruin painter: " + line);
         // A page with a canvas of the game's own isn't drawn whole by either.
-        if (painter.Skipped == 0 && (drawn != wanted || past * 1000000 > total * PastRoundingPerMillion))
+        if (painter.Skipped == 0 && compared.matches == 0)
         {
+            byte[] cpu = Document.RenderCpu(doc, out uint cpuWidth, out uint cpuHeight);
             string stem = Path.Combine(Pictures, $"{Path.GetFileNameWithoutExtension(page)}-{phase}");
-            Save(stem + "-cpu.png", cpu, width, height);
+            Save(stem + "-cpu.png", cpu, cpuWidth, cpuHeight);
             Save(stem + "-gpu.png", gpu.ToArray(), width, height);
             failures.Add($"{line}: {stem}-gpu.png");
         }
