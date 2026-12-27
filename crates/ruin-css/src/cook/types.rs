@@ -720,7 +720,7 @@ mod props_decl {
             SvgMarker(a, b), Geometry(a, b), ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a),
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
-            CustomWide(a, b), FontDetail(a), Bend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
+            CustomWide(a, b), FontDetail(a), HostBend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }
@@ -878,7 +878,7 @@ mod transition {
             Transform, BorderTopLeftRadius, BorderTopRightRadius, BorderBottomRightRadius, BorderBottomLeftRadius,
             BoxShadow, TextShadow, Filter, TextFillColor, TextStrokeColor, TextStrokeWidth, NavUp, NavRight, NavDown,
             NavLeft, BackdropFilter, StrokeDashoffset, Cx, Cy, R, Rx, Ry, X, Y, OffsetDistance, OffsetRotate,
-            ClipPath, Bend, BackgroundImage, CornerTopLeftShape, CornerTopRightShape, CornerBottomRightShape,
+            ClipPath, HostBend, BackgroundImage, CornerTopLeftShape, CornerTopRightShape, CornerBottomRightShape,
             CornerBottomLeftShape, BackgroundPositionX, BackgroundPositionY, BackgroundSize, MaskPosition, MaskSize,
             MaskImage, BorderImageSource, Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, Top, Right, Bottom, Left, MarginTop,
             MarginRight, MarginBottom, MarginLeft, PaddingTop, PaddingRight, PaddingBottom, PaddingLeft, RowGap,

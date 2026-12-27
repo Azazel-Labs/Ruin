@@ -123,7 +123,7 @@ impl Decl {
             Self::BackdropFilter(..) => "backdrop-filter",
             Self::Effect(..) => "effect",
             Self::Appearance(..) => "appearance",
-            Self::Bend(..) => "-ruin-bend",
+            Self::HostBend(..) => "-ruin-host-bend",
             Self::TransitionProperty(..) => "transition-property",
             Self::TransitionDuration(..) => "transition-duration",
             Self::TransitionDelay(..) => "transition-delay",
@@ -317,6 +317,7 @@ pub(crate) fn canonical(name: &str) -> &str {
         "grid-column-gap" => "column-gap",
         "font-stretch" => "font-width",
         "word-wrap" => "overflow-wrap",
+        "-ruin-bend" => "-ruin-host-bend",
         "-webkit-line-clamp" => "line-clamp",
         other => other,
     }

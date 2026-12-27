@@ -1096,15 +1096,15 @@ impl<'a> Cascader<'a> {
             }
         }
         // The panel a page is on bends as one: only the root element says how.
-        if style.bend.is_some() && tree.node(node).parent() != Some(tree.root()) {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Bend(Some(_))));
+        if style.host_bend.is_some() && tree.node(node).parent() != Some(tree.root()) {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::HostBend(Some(_))));
             if let Some((src, d, _, _)) = declared {
                 ctx.report(
                     Diagnostic::warning(
                         "unsupported-value",
                         src,
                         d.span,
-                        "`-ruin-bend` bends the whole page, so only the root element's is used",
+                        "`-ruin-host-bend` bends the whole page, so only the root element's is used",
                     )
                     .with_help("set it on `:root`"),
                 );

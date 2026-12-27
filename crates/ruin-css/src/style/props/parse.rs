@@ -703,7 +703,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "appearance" => push(out, Decl::Appearance(appearance::parse(i)?)),
-        "-ruin-bend" => {
+        "-ruin-host-bend" | "-ruin-bend" => {
             let v = if i.eat_ident("auto") {
                 None
             } else {
@@ -716,7 +716,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 }
                 Some(angle)
             };
-            push(out, Decl::Bend(v));
+            push(out, Decl::HostBend(v));
         }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
         "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),

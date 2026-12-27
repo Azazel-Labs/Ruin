@@ -12,7 +12,7 @@ use ruin_capi::render::{
 };
 use ruin_capi::world::*;
 
-const PAGE: &str = "<style>:root{-ruin-bend:y 30deg}body{margin:0}
+const PAGE: &str = "<style>:root{-ruin-host-bend:y 30deg}body{margin:0}
 #a{width:80px;height:40px;background:linear-gradient(red,blue)}#b{width:50px;height:30px;backdrop-filter:blur(4px)}
 </style><div id=a>Hi</div><div id=b></div>";
 

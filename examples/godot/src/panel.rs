@@ -31,7 +31,7 @@ pub struct RuinPanel3D {
     #[export]
     width: f32,
     /// How far it goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. A page with a
-    /// curve of its own (`:root { -ruin-bend: y 40deg }`) is bent as it says.
+    /// curve of its own (`:root { -ruin-host-bend: y 40deg }`) is bent as it says.
     #[export]
     curve: f32,
     /// Pixels to one of `page_size` in what's drawn into textures first: blurs, masks and faded groups. All the rest is as

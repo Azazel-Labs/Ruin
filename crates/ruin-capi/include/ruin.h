@@ -8644,7 +8644,7 @@ RuinChange ruin_document_set_in_world(RuinDocument *doc, bool in_world);
 // `doc` is null or a live document.
 bool ruin_document_in_world(RuinDocument *doc);
 
-// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-bend` has it
+// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-host-bend` has it
 // now, transitions included: false, writing nothing, when it leaves that to the app.
 //
 // Safety:

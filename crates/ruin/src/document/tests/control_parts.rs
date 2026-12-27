@@ -11,7 +11,9 @@ const BODY: &str = r#"<input id="box" type="checkbox" checked><input id="radio" 
 fn page(css: &str) -> Document {
     let mut doc = Document::from_html(
         "parts",
-        &format!("<html><style>body {{ margin: 0 }} * {{ box-sizing: border-box; border: 0 }} {css}</style><body>{BODY}</body></html>"),
+        &format!(
+            "<html><style>body {{ margin: 0 }} * {{ box-sizing: border-box; border: 0 }} {css}</style><body>{BODY}</body></html>"
+        ),
     );
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     doc.update(viewport());

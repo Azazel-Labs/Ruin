@@ -35,7 +35,7 @@ page. Give a `body` that has one the page's height, as above, or it's only as hi
 A `filter`, an `opacity` under 1, a clip path or a mask flattens what's in its element, as CSS says. When a layer needs
 one and has layers of its own, put it on an element beside them, not around them.
 
-**A curved panel.** `:root { -ruin-bend: y 40deg }` bends the panel around its reader, and less than 0 bulges it toward
+**A curved panel.** `:root { -ruin-host-bend: y 40deg }` bends the panel around its reader, and less than 0 bulges it toward
 them. It transitions and animates, so a page can unroll as it opens. `auto`, where it starts, leaves the curve to the
 game. `Document::curve` has it. Layers curve too, each at its own distance.
 

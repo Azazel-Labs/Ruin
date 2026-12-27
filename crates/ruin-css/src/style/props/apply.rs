@@ -245,7 +245,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::BackdropFilter(v) => s.backdrop_filter = v.clone(),
         Decl::Effect(v) => s.effect = v.clone(),
         Decl::Appearance(v) => s.set_look(v.clone()),
-        Decl::Bend(v) => s.bend = *v,
+        Decl::HostBend(v) => s.host_bend = *v,
         Decl::TransitionProperty(v) => transitions(s).property = v.clone(),
         Decl::TransitionDuration(v) => transitions(s).duration = v.clone(),
         Decl::TransitionDelay(v) => transitions(s).delay = v.clone(),

@@ -1983,14 +1983,14 @@
   "additions": [
     {
       "kind": "property",
-      "name": "-ruin-bend",
-      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or y and an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it.",
+      "name": "-ruin-host-bend",
+      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or y and an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it. Its name in 0.220, -ruin-bend, still works.",
       "evidence": "crates/ruin/src/document/tests/curve.rs",
       "proposal": {
         "name": "CSS bend(), csswg-drafts issue 6293",
         "href": "https://github.com/w3c/csswg-drafts/issues/6293",
         "stage": "An open issue since 2021 with no specification text.",
-        "differs": "The proposal is a set of transform functions for any element. Ruin's is a property, as suggested in the issue, for the whole page, about its upright axis, with the angle that WebXR's cylinder layers have."
+        "differs": "The proposal is a set of transform functions for any element. Ruin's is a property for the panel the page is on, not an element: it bends about its upright axis, by the angle that WebXR's cylinder layers have."
       }
     },
     {
@@ -2016,6 +2016,13 @@
         "stage": "The Working Group renamed app-region to window-drag in January 2026. Chromium has it, and keeps the old names.",
         "differs": "window-drag is the standard's name, and Ruin has it too. This is the name before the rename, with Chromium's values."
       }
+    },
+    {
+      "kind": "property",
+      "name": "-ruin-bend",
+      "note": "What -ruin-host-bend was called in 0.220. It still works, and will go.",
+      "evidence": "crates/ruin/src/document/tests/curve.rs",
+      "proposal": null
     },
     {
       "kind": "property",

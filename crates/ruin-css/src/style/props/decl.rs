@@ -77,8 +77,8 @@ pub enum Decl {
     DisplayLayout(Arc<str>),
     /// `appearance`: the look in its `host(<name>)`, `None` for `auto`.
     Appearance(Option<Arc<str>>),
-    /// `-ruin-bend` in degrees, `None` for `auto`.
-    Bend(Option<f32>),
+    /// `-ruin-host-bend` in degrees, `None` for `auto`.
+    HostBend(Option<f32>),
     Position(Position),
     /// `z-index`: `None` is `auto`.
     ZIndex(Option<i32>),

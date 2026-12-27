@@ -52,7 +52,7 @@ public:
 
 	/**
 	 * How far the panel goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. A page that
-	 * has a curve of its own, `:root { -ruin-bend: y 40deg }`, is bent as it says, and can animate it: GetCurve has it.
+	 * has a curve of its own, `:root { -ruin-host-bend: y 40deg }`, is bent as it says, and can animate it: GetCurve has it.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ruin", meta = (ClampMin = -350, ClampMax = 350))
 	float Curve = 0;
@@ -133,7 +133,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	float GetHeight() const { return Width * PageSize.Y / FMath::Max(PageSize.X, 1); }
 
-	/** How the panel is bent now, in degrees: as its page says (`-ruin-bend`), or else Curve. */
+	/** How the panel is bent now, in degrees: as its page says (`-ruin-host-bend`), or else Curve. */
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	float GetCurve() const { return PageCurve.Get(Curve); }
 
