@@ -126,6 +126,10 @@
     so scenes are the same everywhere. When the harness itself changes, a dashed line marks the first version measured by
     the new one; numbers either side of it may differ because the test changed, not Ruin. A change in the versions of
     the other libraries (listed with each version) is marked the same way.</p>
+  <p><b>0.214.0 to 0.218.1 were measured again</b> in December 2026. A mistake in the bench had timed a slow stand-in for
+    those releases' CPU renderer, so their completed frames looked up to several hundred times slower than they were. The
+    replaced records are kept, in no chart, in <code>replaced/</code> on the
+    <a href="https://github.com/Azazel-Labs/Ruin/tree/bench-data">bench-data branch</a>.</p>
   <p><b>Commits between releases are measured on one machine.</b> With <b>Show commits</b>, the charts zoom to the
     releases that have commits measured between them. Each commit was built and run in the same job as the release
     before it, in interleaved rounds, so the machine cancels out: its point is that release's value here, times the
