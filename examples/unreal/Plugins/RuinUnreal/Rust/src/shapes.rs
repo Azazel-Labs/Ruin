@@ -53,14 +53,9 @@ impl Shapes {
                 .attr(node, "id")
                 .or_else(|| doc.tree().ancestors(node).find_map(|a| doc.attr(a, "id")))
                 .unwrap_or_default();
-            let label = doc
-                .captured_elements(&[node])
-                .pop()
-                .map(|e| e.label)
-                .unwrap_or_default();
             out += id;
             out.push('\t');
-            out += &label;
+            out += &doc.selector(node);
             out.push('\n');
         }
         out
