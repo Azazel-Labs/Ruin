@@ -1,7 +1,10 @@
 //! Big and scaled text, drawn from glyphs' distance fields.
 
 use super::*;
-use crate::text::{FIELD_EM, FIELD_FROM, OutlineSegment, field_coverage, glyph_field, sized_field, stroke_field};
+use crate::text::{
+    FIELD_EM, FIELD_FROM, FIELD_RANGE, OutlineSegment, band_coverage, field_coverage, glyph_field, sized_field,
+    stroke_field, stroke_from,
+};
 
 /// A wide stroke's field has fewer texels to the em, not more of them, and is where the whole field is.
 #[test]
@@ -138,6 +141,50 @@ fn overlapping_strokes_leave_no_holes_in_fields() {
         assert!(o.worst < 0.7, "glyph {glyph}: a pixel off by {}", o.worst);
         assert!(o.off / o.total < 0.02, "glyph {glyph}: off by {} of {}", o.off, o.total);
     }
+}
+
+/// Outlined text keeps its ink however thin the outline: as much as the same strokes' masks have, at each size, and drawn
+/// tiny it isn't in a faint box.
+#[test]
+fn thin_outlines_of_big_text_keep_their_ink() {
+    let ink = |size: f32, stroke: f32, fields: bool| {
+        let (list, _, mut engine) = draw_with_engine("<p>Oak&amp;8</p>", BASE, 200.0, 50.0);
+        let (font, _, glyphs) = first_run(&list);
+        let mut total = 0.0;
+        for g in &glyphs {
+            if !fields {
+                let mask = cpu::glyph_stroke_mask(&mut engine, font, g.glyph, size, 0.0, stroke, 0);
+                total += mask.cov.iter().sum::<f32>();
+                continue;
+            }
+            let (own, band) = stroke_from(stroke / size);
+            let (field, em) = sized_field(&engine.outline(font, g.glyph), 0.0, own);
+            let (k, half) = (size / em, band * em / 2.0 / FIELD_RANGE);
+            let across = |n: u32| (n as f32 * k).ceil() as i32 + 1;
+            for y in -1..across(field.h) {
+                for x in -1..across(field.w) {
+                    let rgb = field.sample((x as f32 + 0.5) / k - 0.5, (y as f32 + 0.5) / k - 0.5);
+                    total += match half > 0.0 {
+                        true => band_coverage(rgb, k, half),
+                        false => field_coverage(rgb, k),
+                    };
+                }
+            }
+        }
+        total
+    };
+    for size in [48.0, 96.0, 240.0] {
+        for stroke in [0.25, 1.0, 2.0, 5.0, 8.0] {
+            let (want, got) = (ink(size, stroke, false), ink(size, stroke, true));
+            assert!(
+                (got / want - 1.0).abs() < 0.05,
+                "{stroke}px around {size}px: {got} of {want}"
+            );
+        }
+    }
+    let nothing = [0.0; 3];
+    assert_eq!(band_coverage(nothing, 0.01, 0.125), 0.0);
+    assert_eq!(band_coverage([1.0; 3], 0.01, 0.125), 0.0);
 }
 
 #[test]

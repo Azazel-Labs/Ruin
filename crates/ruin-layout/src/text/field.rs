@@ -5,6 +5,8 @@ use glyphux_gpu::glyphux::{
     Segment, Shape, Transform, Vec2, edge_coloring, float_to_byte, generate_msdf,
 };
 
+mod hairline;
+
 use crate::text::{FontId, GlyphSource, OutlineSegment};
 
 /// How many texels of a field an em is.
@@ -76,13 +78,31 @@ pub fn stroke_field(outline: &[Vec<OutlineSegment>], skew: f32, width_em: f32) -
 }
 
 /// [`outline_field`] with no stroke (`stroke_em` 0), else [`stroke_field`], and how many of its texels an em is:
-/// [`FIELD_EM`], or fewer where the letter and its stroke are so many ems wide that the field would be too big.
+/// [`FIELD_EM`]; twice that for a letter with hairlines, thinner than a texel, which come out pale and wide otherwise;
+/// or fewer where the letter and its stroke are so many ems wide that the field would be too big.
 #[doc(hidden)]
 pub fn sized_field(outline: &[Vec<OutlineSegment>], skew: f32, stroke_em: f32) -> (GlyphField, f32) {
     if !stroke_em.is_finite() {
         return (GlyphField::default(), FIELD_EM);
     }
     field_of(outline, skew, stroke_em.max(0.0), MOST_TEXELS)
+}
+
+/// The widest stroke drawn from its letter's own field, in ems: two texels, whose edges are well within how far the
+/// field's distances reach. One drawn from a field of its own as thin as this is paler, down to nothing: its texels
+/// are too far apart to hold its middle.
+const BAND: f32 = 2.0 / FIELD_EM;
+
+/// How a stroke `stroke_em` wide is drawn from fields: the width of the stroke its field is made for ([`sized_field`]),
+/// and how much around the letter's outline is taken of a field made for none ([`band_coverage`]), in ems. One of them
+/// is 0, and both are where there's no stroke.
+#[doc(hidden)]
+pub fn stroke_from(stroke_em: f32) -> (f32, f32) {
+    if stroke_em <= BAND {
+        (0.0, stroke_em.max(0.0))
+    } else {
+        (stroke_em, 0.0)
+    }
 }
 
 /// [`sized_field`], with at most `most` texels a side.
@@ -121,8 +141,12 @@ fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32, most: f64) 
     // Around the letter and its stroke: half the range and a texel each side, and what whole texels round up.
     let around = f64::from(FIELD_RANGE) + 4.0;
     let across = (bounds.right - bounds.left).max(bounds.top - bounds.bottom) + f64::from(stroke);
+    let mut texels = f64::from(FIELD_EM);
+    if most.is_finite() && stroke == 0.0 && hairline::has(&shape, texels) {
+        texels *= 2.0;
+    }
     // As the caller has it, in single precision.
-    let texels = f64::from(FIELD_EM).min((most - around) / across) as f32;
+    let texels = texels.min((most - around) / across) as f32;
     let em = f64::from(texels);
     // Half the stroke in texels; the field reaches past the stroke's edge as a glyph's reaches past its outline.
     let half = f64::from(stroke) * em / 2.0;
@@ -236,4 +260,15 @@ pub fn median(r: f32, g: f32, b: f32) -> f32 {
 pub fn field_coverage(rgb: [f32; 3], px_per_texel: f32) -> f32 {
     let d = median(rgb[0], rgb[1], rgb[2]) - 0.5;
     (d * (FIELD_RANGE * px_per_texel).max(1.0) + 0.5).clamp(0.0, 1.0)
+}
+
+/// [`field_coverage`] of a band around the glyph's outline, `half` of its width in parts of [`FIELD_RANGE`]: what's
+/// within its outer edge less what's within its inner one, so a band thinner than a pixel covers as much of it. Past
+/// the field's reach it's nothing, also where a glyph is drawn tiny.
+#[doc(hidden)]
+#[inline]
+pub fn band_coverage(rgb: [f32; 3], px_per_texel: f32, half: f32) -> f32 {
+    let d = median(rgb[0], rgb[1], rgb[2]) - 0.5;
+    let within = |d: f32| (d * (FIELD_RANGE * px_per_texel).max(1.0) + 0.5).clamp(0.0, 1.0);
+    (within(d + half) - within(d - half) - within(half - 0.5)).max(0.0)
 }

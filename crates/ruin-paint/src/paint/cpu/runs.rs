@@ -89,17 +89,30 @@ impl Raster {
         glyphs: &[GlyphPos],
     ) {
         let mut cache = Arc::clone(&self.fields);
+        let (stroke_em, band) = stroke_from(stroke_em);
         for g in glyphs {
             let key = (font, g.glyph, skew.to_bits(), stroke_em.to_bits());
             if let Some((field, em)) = cache.get(&key) {
                 if field.w > 0 {
-                    self.field(field, field_corner(origin, g, field, size / em), size / em, c);
+                    self.field(
+                        field,
+                        field_corner(origin, g, field, size / em),
+                        size / em,
+                        band * em,
+                        c,
+                    );
                 }
                 continue;
             }
             let (field, em) = sized_field(&engine.outline(font, g.glyph), skew, stroke_em);
             if field.w > 0 {
-                self.field(&field, field_corner(origin, g, &field, size / em), size / em, c);
+                self.field(
+                    &field,
+                    field_corner(origin, g, &field, size / em),
+                    size / em,
+                    band * em,
+                    c,
+                );
             }
             if !self.shared && self.keeps(field.rgba.len()) {
                 drop(cache);
@@ -116,19 +129,25 @@ impl Raster {
         self.kept <= KEPT_BYTES
     }
 
-    /// Blends `c` through a glyph's distance field whose top-left corner is at `at`, a texel `k` pixels wide.
-    pub(crate) fn field(&mut self, field: &GlyphField, at: [f32; 2], k: f32, c: [f32; 4]) {
+    /// Blends `c` through a glyph's distance field whose top-left corner is at `at`, a texel `k` pixels wide: the glyph,
+    /// or the band `band` texels wide around its outline when that isn't 0.
+    pub(crate) fn field(&mut self, field: &GlyphField, at: [f32; 2], k: f32, band: f32, c: [f32; 4]) {
         let (w, h) = (field.w as f32 * k, field.h as f32 * k);
         let Some(reg) = self.region([at[0], at[1], at[0] + w, at[1] + h]) else {
             return;
         };
         let xf = self.xf();
         let texels = 1.0 / k;
+        let half = band / 2.0 / FIELD_RANGE;
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let [lx, ly] = local(&xf, x, y);
                 let rgb = field.sample((lx - at[0]) * texels - 0.5, (ly - at[1]) * texels - 0.5);
-                let a = field_coverage(rgb, xf.scale_at(x, y) / texels);
+                let scale = xf.scale_at(x, y) / texels;
+                let a = match half > 0.0 {
+                    true => band_coverage(rgb, scale, half),
+                    false => field_coverage(rgb, scale),
+                };
                 if a > 0.0 {
                     self.put(x, y, c, a);
                 }

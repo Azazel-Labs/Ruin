@@ -7269,7 +7269,13 @@ float field_coverage(Varyings v_43, float2 lc_7, float scale_1)
     float4 bottom_3 = lerp(_e56, _e64, f_22.x);
     float4 s_26 = lerp(top_3, bottom_3, f_22.y);
     float d_28 = (max(min(s_26.x, s_26.y), min(max(s_26.x, s_26.y), s_26.z)) - 0.5);
-    return clamp(((d_28 * max(((FIELD_RANGE * scale_1) / v_43.aux0_.z), 1.0)) + 0.5), 0.0, 1.0);
+    float steep = max(((FIELD_RANGE * scale_1) / v_43.aux0_.z), 1.0);
+    float band_1 = v_43.aux0_.x;
+    if (band_1 > 0.0) {
+        float3 within = clamp(((float3((d_28 + band_1), (d_28 - band_1), (band_1 - 0.5)) * steep) + (0.5).xxx), (0.0).xxx, (1.0).xxx);
+        return max(((within.x - within.y) - within.z), 0.0);
+    }
+    return clamp(((d_28 * steep) + 0.5), 0.0, 1.0);
 }
 
 float4 shade(Varyings v_44, bool paths_3, uint part)

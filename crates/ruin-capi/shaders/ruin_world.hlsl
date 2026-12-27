@@ -1027,9 +1027,9 @@ float4 world_light(Varyings v_54, float4 c_33)
         float step_5 = (length(_e76.yw) * _e7.ray_y.w);
         float _e82 = light;
         light = (_e82 * (1.0 - ((_e7.wear.x * clamp((1.6 - step_5), 0.0, 1.0)) * (0.5 + (0.5 * cos((((y_7 * _e7.ray_y.w) * TAU) / 3.0)))))));
-        float band_1 = ((frac((((y_7 / _e7.page.y) * 0.6) - (_e7.wear.z * 0.11))) - 0.5) * 9.0);
+        float band_2 = ((frac((((y_7 / _e7.page.y) * 0.6) - (_e7.wear.z * 0.11))) - 0.5) * 9.0);
         float _e122 = light;
-        light = (_e122 * (1.0 + ((0.5 * _e7.wear.x) * exp((-(band_1) * band_1)))));
+        light = (_e122 * (1.0 + ((0.5 * _e7.wear.x) * exp((-(band_2) * band_2)))));
     }
     float _e135 = light;
     float3 lit_ = (c_33.xyz * _e135);

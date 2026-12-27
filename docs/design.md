@@ -1595,11 +1595,14 @@ outline in its own color; zero draws the normal fill. A fill followed by a strok
 The stroke follows the outline the glyph's contours make together: a variable font keeps strokes as
 contours that overlap (an R's leg over its bowl, an A's bar across its sides), and their edges inside the
 glyph aren't outlined (`ruin::text::merged_outline`). Small outlines use cached coverage masks. Large or
-scaled outlines use a distance field of their own: the merged outline's multi-channel field, read as
-half the width less the distance from the outline, with a range that reaches past the stroke, so its
-corners stay mitered (`ruin::text::stroke_field`). Mask keys include width in pixels; field keys include width divided by font size, so equivalent
-scaled outlines reuse the field. CPU and GPU renderers share these shapes and retain the existing mask
-and MSDF sampling shader. CSS `-webkit-text-stroke*` uses this path for ordinary HTML text, generated text,
+scaled outlines a 32nd of the font size wide or thinner are cut from the glyph's own field as it's sampled: what's within
+the band's outer edge less what's within its inner one. So a stroke of any such width takes no field of its own, and one
+thinner than a pixel covers as much as it should. Wider ones use a distance field of their own: the merged outline's
+multi-channel field, read as half the width less the distance from the outline, with a range that reaches past the
+stroke, so its corners stay mitered (`ruin::text::stroke_field`). Mask keys include width in pixels; field keys include
+width divided by font size, so equivalent scaled outlines reuse the field. CPU and GPU renderers share these shapes, the
+masks and the shader that samples fields. A glyph with hairlines, thinner than a 64th of the font size, has a field of
+twice the texels each way. CSS `-webkit-text-stroke*` uses this path for ordinary HTML text, generated text,
 controls and ellipses. SVG text continues to use its separate SVG `stroke` properties.
 
 **Current division of work.** [RenderCore](../crates/ruin/src/render/render_core.rs) retains CPU copies of

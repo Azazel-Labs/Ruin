@@ -692,6 +692,13 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="big-effects" data-color="56 24 #00aa00; 10 10 #00aa00; 100 40 #00aa00; 56 74 #0000ff; 4 90 #0000ff"><span class="shade">I</span><span class="line">I</span></div>
 <!-- effects on big letters: end -->
+<!-- a thin outline of a big letter: start (the foot of an I, whose outline is 40px wide, as dark as a wide one) -->
+<style>
+#thin-outline { overflow: hidden; background: #00aa00; color: transparent; font: 800 4000px/4000px inter; }
+#thin-outline span { position: absolute; left: -500px; top: -3406.5px; -webkit-text-stroke: 40px #0000ff; }
+</style>
+<div class="t" id="thin-outline" data-color="56 48 #0000ff; 56 38 #0000ff; 56 58 #0000ff; 56 14 #00aa00; 56 82 #00aa00"><span>I</span></div>
+<!-- a thin outline of a big letter: end -->
 <!-- a checkbox takes no padding: start -->
 <style>
 #check-pad input { width: 40px; height: 40px; margin: 4px; padding: 10px 12px; border: none; border-radius: 0; background: #f00; }

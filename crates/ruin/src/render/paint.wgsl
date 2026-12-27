@@ -3078,7 +3078,8 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
 // multi-channel distance field in the image atlas (`ruin::text` `field_coverage`): the field's top-left texel in aux1.x
 // and size in aux1.y (16 bits each), its texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the
 // median of red, green and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels, softened over a pixel or
-// over the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box.
+// over the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box. With aux0.x, the band around
+// its outline half as wide as that many FIELD_RANGEs: a thin text stroke (`ruin::text` `band_coverage`).
 fn field_coverage(v: Varyings, lc: vec2<f32>, scale: f32) -> f32 {
     let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
     let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
@@ -3090,7 +3091,13 @@ fn field_coverage(v: Varyings, lc: vec2<f32>, scale: f32) -> f32 {
     let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
     let s = mix(top, bottom, f.y);
     let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
-    return clamp(d * max(FIELD_RANGE * scale / v.aux0.z, 1.0) + 0.5, 0.0, 1.0);
+    let steep = max(FIELD_RANGE * scale / v.aux0.z, 1.0);
+    let band = v.aux0.x;
+    if band > 0.0 {
+        let within = clamp(vec3(d + band, d - band, band - 0.5) * steep + 0.5, vec3(0.0), vec3(1.0));
+        return max(within.x - within.y - within.z, 0.0);
+    }
+    return clamp(d * steep + 0.5, 0.0, 1.0);
 }
 
 // The premultiplied color of the fragment v covers, before the fades it's in (a path's is `ruin_path_fragment`);

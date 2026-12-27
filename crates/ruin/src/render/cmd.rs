@@ -669,6 +669,7 @@ impl Build {
         glyphs: &[GlyphPos],
         color: u32,
     ) {
+        let (stroke_em, band) = crate::text::stroke_from(stroke_em);
         for g in glyphs {
             let mut got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
             while got.is_err() && atlas.images.evict() {
@@ -689,7 +690,7 @@ impl Build {
                 Instance {
                     kind: FIELD,
                     rect: [x, y, w, h],
-                    aux0: [0.0, 0.0, texels, texels],
+                    aux0: [band * slot.em / 2.0 / crate::text::FIELD_RANGE, 0.0, texels, texels],
                     aux1: [slot.uv, slot.size, 0, 0],
                     color,
                     ..Instance::default()

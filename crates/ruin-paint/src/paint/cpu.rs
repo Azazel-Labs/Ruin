@@ -45,7 +45,10 @@ use crate::hash::FastMap;
 use crate::style::computed::BlendMode;
 use crate::style::corner;
 use crate::style::values::Color;
-use crate::text::{FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, sized_field};
+use crate::text::{
+    FIELD_RANGE, FontId, GlyphField, GlyphSource, OutlineSegment, band_coverage, draws_from_fields, field_coverage,
+    sized_field, stroke_from,
+};
 use std::ops::Range;
 use std::sync::Arc;
 
