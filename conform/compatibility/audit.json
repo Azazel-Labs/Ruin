@@ -513,6 +513,10 @@
         "font-style",
         "font-width",
         "font-variation-settings",
+        "size-adjust",
+        "ascent-override",
+        "descent-override",
+        "line-gap-override",
         "unicode-range"
       ],
       "module": "descdef-font-face-",
@@ -535,11 +539,7 @@
       "names": [
         "font-feature-settings",
         "font-named-instance",
-        "font-language-override",
-        "size-adjust",
-        "ascent-override",
-        "descent-override",
-        "line-gap-override"
+        "font-language-override"
       ],
       "module": "descdef-font-face-",
       "status": "planned",

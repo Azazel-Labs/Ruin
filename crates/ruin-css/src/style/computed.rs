@@ -29,7 +29,7 @@ pub use changes::{affects_layout, holds_fixed, may_fade, stacks};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
-pub use font_details::{FontDetails, FontSynthesis, FontVariations, StyleSynthesis};
+pub use font_details::{AdjustMetric, FontDetails, FontSizeAdjust, FontSynthesis, FontVariations, StyleSynthesis};
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use look::HostLook;

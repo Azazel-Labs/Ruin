@@ -3,6 +3,7 @@
 use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
+use crate::style::computed::FontSizeAdjust;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
@@ -254,11 +255,16 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         && (style.measured.is_none()
             || style.font_weight != parent.font_weight
             || style.font_style != parent.font_style
-            || style.font_family != parent.font_family)
+            || style.font_family != parent.font_family
+            || style.font_details != parent.font_details)
     {
         let units = measure(style);
         if style.measured.as_deref() != Some(&units) {
             style.measured = Some(Arc::new(units));
+        }
+        if let Some(adjust) = style.font_details().size_adjust.filter(|a| a.value.is_none()) {
+            let value = Some(adjust.metric.of(&units));
+            style.set_font_details(|d| d.size_adjust = Some(FontSizeAdjust { value, ..adjust }));
         }
     }
     for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {

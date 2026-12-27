@@ -1,5 +1,5 @@
 use super::*;
-use crate::style::computed::StyleSynthesis;
+use crate::style::computed::{AdjustMetric, FontSizeAdjust, StyleSynthesis};
 
 fn one(name: &str, value: &str) -> FontDetailDecl {
     match &parse_str(name, value).unwrap()[..] {
@@ -58,6 +58,37 @@ fn axes_are_kept_by_tag_and_the_last_of_one_given_twice_wins() {
 }
 
 #[test]
+fn a_size_is_adjusted_by_a_measure_and_a_number_or_the_font_s_own() {
+    let of = |metric, value| FontDetailDecl::SizeAdjust(Some(FontSizeAdjust { metric, value }));
+    assert_eq!(one("font-size-adjust", "none"), FontDetailDecl::SizeAdjust(None));
+    for (value, metric, number) in [
+        ("0.5", AdjustMetric::ExHeight, Some(0.5)),
+        ("0", AdjustMetric::ExHeight, Some(0.0)),
+        ("ex-height 0.5", AdjustMetric::ExHeight, Some(0.5)),
+        ("CAP-HEIGHT 0.8", AdjustMetric::CapHeight, Some(0.8)),
+        ("ch-width from-font", AdjustMetric::ChWidth, None),
+        ("ic-width calc(1 / 2)", AdjustMetric::IcWidth, Some(0.5)),
+        ("ic-height calc(-0.5)", AdjustMetric::IcHeight, Some(0.0)),
+        ("from-font", AdjustMetric::ExHeight, None),
+    ] {
+        assert_eq!(one("font-size-adjust", value), of(metric, number), "{value}");
+    }
+    for value in [
+        "",
+        "-0.5",
+        "0.5 cap-height",
+        "ex-height",
+        "ex-height none",
+        "10px",
+        "50%",
+        "0.5 0.5",
+        "auto",
+    ] {
+        assert!(parse_str("font-size-adjust", value).is_err(), "{value}");
+    }
+}
+
+#[test]
 fn synthesis_sets_each_of_its_longhands() {
     let four = |v: &str| {
         let decls = parse_str("font-synthesis", v).unwrap();
@@ -103,6 +134,10 @@ fn the_font_shorthand_takes_a_width_and_resets_the_axes() {
         s.set_font_details(|d| {
             d.variations = Arc::from([(*b"wght", 1.0)]);
             d.optical_sizing = false;
+            d.size_adjust = Some(FontSizeAdjust {
+                metric: AdjustMetric::ExHeight,
+                value: Some(0.5),
+            });
             d.synthesis.weight = false;
         });
         for d in parse_str("font", v).unwrap() {
@@ -114,6 +149,7 @@ fn the_font_shorthand_takes_a_width_and_resets_the_axes() {
     };
     let d = of("italic condensed 700 12px/1 serif");
     assert_eq!((d.width, d.optical_sizing, d.variations.len()), (75.0, true, 0));
+    assert_eq!(d.size_adjust, None);
     // `font` leaves what may be synthesized as it is.
     assert!(!d.synthesis.weight);
     assert_eq!(of("12px serif").width, 100.0);

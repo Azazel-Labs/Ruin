@@ -252,6 +252,7 @@ impl TextEngine {
             fallback,
             falls_back: self.falls_back(),
             own_way: &self.own_way,
+            chain_of: &self.chain_of,
         };
         (fonts, &mut self.workers[..n])
     }
@@ -510,6 +511,7 @@ impl TextEngine {
             };
             self.push_spans(&mut spans, text, r, span);
         }
+        self.follow_chains(text, &ids);
         self.split_emoji(text, &mut ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::style::computed::FontVariations;
-use crate::style::font_face::{FaceStyle, FontFaceRule, FontSource};
+use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule, FontSource};
 
 /// The font files the page's `@font-face` rules named and the faces made of them.
 #[derive(Default)]
@@ -13,7 +13,7 @@ pub(crate) struct WebFonts {
     added: Vec<Face>,
 }
 
-/// A face as an `@font-face` rule makes it: its family, its file, weights, style, characters, widths and axes.
+/// A face as an `@font-face` rule makes it: its family, its file, weights, style, characters, widths, axes and metrics.
 #[derive(Clone, PartialEq)]
 struct Face {
     family: Arc<str>,
@@ -23,6 +23,7 @@ struct Face {
     ranges: Arc<[(u32, u32)]>,
     width: Option<(f32, f32)>,
     variations: FontVariations,
+    metrics: FaceMetrics,
 }
 
 impl Document {
@@ -148,6 +149,7 @@ impl Document {
                     ranges: rule.ranges.clone(),
                     width: rule.width,
                     variations: rule.variations.clone(),
+                    metrics: rule.metrics,
                 };
                 if !self.web_fonts.added.contains(&face) && !faces.iter().any(|(f, ..)| *f == face) {
                     faces.push((face, rule.clone(), font));

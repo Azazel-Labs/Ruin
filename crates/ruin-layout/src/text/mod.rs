@@ -27,6 +27,7 @@ use glyphux_gpu::{Shaper, ShapingFont};
 use crate::style::computed::FontDetails;
 
 mod cells;
+mod chain;
 mod emoji;
 mod features;
 mod field;
@@ -771,6 +772,8 @@ pub struct SharedFonts<'a> {
     falls_back: bool,
     /// Each font's [`TextEngine`] `own_way`.
     own_way: &'a [bool],
+    /// The fonts more comes after than the built-in: the engine finds what they lack.
+    chain_of: &'a FastMap<FontId, usize>,
 }
 
 impl SharedFonts<'_> {
@@ -847,6 +850,9 @@ impl SharedFonts<'_> {
         if self.falls_back && worker.laid.glyphs.iter().any(|g| g.glyph == 0) {
             return false;
         }
+        if self.chain_of.contains_key(&run.font) && worker.laid.glyphs.iter().any(|g| g.glyph == 0 || g.font != 0) {
+            return false;
+        }
         let (font, fallback) = (run.font, self.fallback);
         let laid = !fill_paragraph(&worker.laid, |_, i| if i == 0 { font } else { fallback }, out);
         trim(out);
@@ -866,8 +872,12 @@ pub struct TextEngine {
     /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
     ranges: Vec<Option<Ranges>>,
     /// The other faces of a font's family with the same weight and style, each for its own characters (CSS
-    /// `unicode-range`), newest first: looked in after it, before the built-in.
+    /// `unicode-range`), newest first, then those of what comes after it in the text's list (see [`chain`]): looked
+    /// in after it, before the built-in.
     segments: FastMap<FontId, Arc<[FontId]>>,
+    /// The fonts with more after them than the built-in, and which of `chains` each has.
+    chains: Vec<chain::Chain>,
+    chain_of: FastMap<FontId, usize>,
     /// Whether a font, in `fonts`' order, is laid out only the general way: it draws only some characters, or
     /// shares its family's characters with others.
     own_way: Vec<bool>,
@@ -1310,6 +1320,8 @@ impl TextEngine {
             instance_of: Vec::new(),
             ranges: Vec::new(),
             segments: FastMap::default(),
+            chains: Vec::new(),
+            chain_of: FastMap::default(),
             own_way: Vec::new(),
             shaper: Shaper::new(),
             workers: Vec::new(),

@@ -1,13 +1,14 @@
 //! CSS Fonts' properties for how a face of a family is picked and drawn, past its weight and style.
 
 use super::{ComputedStyle, FontFeatureSettings};
+use crate::style::values::FontUnits;
 use std::sync::{Arc, LazyLock};
 
 /// `font-variation-settings`: where a variable font's axes are, by tag, in the order of their tags.
 pub type FontVariations = Arc<[([u8; 4], f32)]>;
 
-/// `font-feature-settings`, `font-width`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`'
-/// longhands. Most text has them all initial, so a style keeps them apart: see [`ComputedStyle::font_details`].
+/// `font-feature-settings`, `font-width`, `font-size-adjust`, `font-optical-sizing`, `font-variation-settings` and
+/// `font-synthesis`' longhands. Most text has them all initial, so a style keeps them apart: see [`ComputedStyle::font_details`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontDetails {
     /// `font-feature-settings`: OpenType features turned on, off or to one of their choices.
@@ -19,6 +20,46 @@ pub struct FontDetails {
     /// `font-variation-settings`. They win over what the other properties set.
     pub variations: FontVariations,
     pub synthesis: FontSynthesis,
+    /// `font-size-adjust`; `None` for `none`.
+    pub size_adjust: Option<FontSizeAdjust>,
+}
+
+/// `font-size-adjust`: a font is drawn at the size that makes one of its measures `value` of the font size, so that
+/// text in one font looks as big as in another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FontSizeAdjust {
+    pub metric: AdjustMetric,
+    /// `None` for `from-font`: what the text's own font has, so that the fonts that stand in for it match it. The
+    /// cascade puts the font's number in its place once it measures the font.
+    pub value: Option<f32>,
+}
+
+/// What `font-size-adjust` goes by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AdjustMetric {
+    /// How tall an `x` is: a font's `ex`.
+    ExHeight,
+    /// How tall a capital is: its `cap`.
+    CapHeight,
+    /// How wide a `0` is: its `ch`.
+    ChWidth,
+    /// How wide a `水` is: its `ic`.
+    IcWidth,
+    /// How tall a `水` is in vertical text: an em.
+    IcHeight,
+}
+
+impl AdjustMetric {
+    /// This measure of the font whose units are `units`, in em.
+    pub fn of(self, units: &FontUnits) -> f32 {
+        match self {
+            Self::ExHeight => units.ex,
+            Self::CapHeight => units.cap,
+            Self::ChWidth => units.ch,
+            Self::IcWidth => units.ic,
+            Self::IcHeight => 1.0,
+        }
+    }
 }
 
 impl Default for FontDetails {
@@ -29,6 +70,7 @@ impl Default for FontDetails {
             optical_sizing: true,
             variations: Arc::from([]),
             synthesis: FontSynthesis::default(),
+            size_adjust: None,
         }
     }
 }

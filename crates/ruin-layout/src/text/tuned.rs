@@ -1,16 +1,19 @@
 //! Fonts past a family's weight and style: which of its faces is nearest what text asks for, a variable font's other
-//! axes, and bold letters made of a font that has none.
+//! axes, how big it's drawn for its size, and bold letters made of a font that has none.
 
 use super::system::Axis;
 use super::*;
-use crate::style::computed::{ComputedStyle, FontDetails, FontStyle, FontVariations, StyleSynthesis};
-use crate::style::font_face::{FaceStyle, FontFaceRule};
+use crate::style::computed::{ComputedStyle, FontDetails, FontSizeAdjust, FontStyle, FontVariations, StyleSynthesis};
+use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule};
 
 /// The least weight that's bold: text of it or more in a family whose faces are all lighter has its letters thickened.
 const BOLD: u16 = 600;
 
 /// How much thicker made bold letters are than the font's own, in em, half on each side of a stroke.
 const THICKER: f32 = 1.0 / 24.0;
+
+/// The most a font is drawn bigger than its size.
+const MOST: f32 = 1000.0;
 
 /// Where a variable font's axes are, by tag; the numbers as their bits, to tell instances apart by.
 type Axes = Box<[([u8; 4], u32)]>;
@@ -21,6 +24,8 @@ pub(crate) struct Tuned {
     weight: u16,
     bold: bool,
     axes: Axes,
+    /// How much bigger it's drawn, as its bits.
+    scale: u32,
 }
 
 /// The face text asks a family for.
@@ -64,6 +69,8 @@ pub(crate) struct FaceReach {
     pub axes: Arc<[Axis]>,
     /// Where its axes are unless text says otherwise (`@font-face`'s `font-variation-settings`).
     pub variations: FontVariations,
+    /// How big it's drawn, and its lines' height (`size-adjust` and the metric overrides).
+    pub metrics: FaceMetrics,
 }
 
 impl FaceReach {
@@ -89,6 +96,7 @@ impl FaceReach {
             bold: weights.1 >= BOLD || info.variable_weight.is_some(),
             axes: axes.into(),
             variations: Arc::from([]),
+            metrics: FaceMetrics::default(),
         }
     }
 
@@ -116,6 +124,7 @@ impl FaceReach {
             // A variable font whose rule leaves the weight to it has the weights it has.
             bold: weights.1 >= BOLD || reach.map_or(own.weight >= BOLD, |r| r.1 >= BOLD || rule.weight.is_none()),
             variations: rule.variations.clone(),
+            metrics: rule.metrics,
             ..FaceReach::of(data, 0, &own)
         };
         (info, face)
@@ -214,8 +223,9 @@ fn style_order(wanted: Wanted, has: FaceStyle) -> u8 {
         FontStyle::Oblique(angle) => match has {
             _ if covers(angle) => 0,
             FaceStyle::Oblique(..) => 1,
-            FaceStyle::Italic => 2,
-            FaceStyle::Auto | FaceStyle::Normal => 3,
+            // Slanted if it may be: italics are letters of another shape, which `oblique` doesn't ask for.
+            FaceStyle::Auto | FaceStyle::Normal => 2,
+            FaceStyle::Italic => 3,
         },
     }
 }
@@ -257,6 +267,30 @@ impl TextEngine {
         details: &FontDetails,
         size: Option<f32>,
     ) -> (FontId, bool) {
+        let mut scale = self.faces[face].reach.metrics.size;
+        // In place of the size its rule gives it.
+        if let Some(FontSizeAdjust {
+            metric,
+            value: Some(value),
+        }) = details.size_adjust
+        {
+            let (plain, _) = self.tuned_at(face, wanted, details, size, 1.0);
+            let has = metric.of(&self.units_of(plain));
+            scale = if has > 0.0 { value / has } else { 1.0 };
+        }
+        let scale = scale.min(MOST);
+        self.tuned_at(face, wanted, details, size.map(|s| s * scale), scale)
+    }
+
+    /// [`TextEngine::tuned`] drawn `scale` as big, for text that comes out at `size`.
+    fn tuned_at(
+        &mut self,
+        face: usize,
+        wanted: Wanted,
+        details: &FontDetails,
+        size: Option<f32>,
+        scale: f32,
+    ) -> (FontId, bool) {
         let f = &self.faces[face];
         let w = &f.reach;
         let weight = match f.info.variable_weight {
@@ -264,7 +298,8 @@ impl TextEngine {
             None => f.info.weight,
         };
         let bold = wanted.weight >= BOLD && !w.bold && details.synthesis.weight && !glyphs::has_color(&f.data, f.index);
-        if !bold && w.axes.iter().all(|a| &a.tag == b"wght") && details.variations.is_empty() && w.variations.is_empty()
+        let as_is = !bold && scale == 1.0;
+        if as_is && w.axes.iter().all(|a| &a.tag == b"wght") && details.variations.is_empty() && w.variations.is_empty()
         {
             return (self.instance(face, weight), false);
         }
@@ -308,26 +343,27 @@ impl TextEngine {
             b"opsz" => Some(v) == optical,
             _ => false,
         };
-        if !bold && axes.iter().all(plain) {
+        if as_is && axes.iter().all(plain) {
             return (self.instance(face, weight), sized);
         }
         let key = Tuned {
             weight,
             bold,
             axes: axes.iter().map(|&(tag, v)| (tag, v.to_bits())).collect(),
+            scale: scale.to_bits(),
         };
         if let Some(&id) = self.tuned.get(&(face, key.clone())) {
             return (id, sized);
         }
-        let id = self.make_instance(face, weight, &axes, bold);
+        let id = self.make_instance(face, weight, &axes, bold, scale);
         self.tuned.insert((face, key), id);
         (id, sized)
     }
 }
 
-/// `contours` with every stroke [`THICKER`]: each point moved out from the ink by half of that, as FreeType makes bold
+/// `contours`, of a font drawn `scale` as big, with every stroke [`THICKER`]: each point moved out from the ink by half of that, as FreeType makes bold
 /// letters. Sharp corners and short edges move less, so that none turns inside out.
-pub(super) fn embolden(contours: &mut [Vec<OutlineSegment>]) {
+pub(super) fn embolden(contours: &mut [Vec<OutlineSegment>], scale: f32) {
     let points = |c: &[OutlineSegment]| -> Vec<[f32; 2]> {
         c.iter()
             .flat_map(|s| match s {
@@ -390,7 +426,7 @@ pub(super) fn embolden(contours: &mut [Vec<OutlineSegment>]) {
                 let turn = way * (out[0] * into[1] - out[1] * into[0]);
                 // Along both edges' outsides, as far as brings each edge out by the same.
                 let side = [way * (into[1] + out[1]), -way * (into[0] + out[0])];
-                let (by, room) = (0.5 * THICKER, before.min(after));
+                let (by, room) = (0.5 * THICKER * scale, before.min(after));
                 let far = if by * turn <= room * (1.0 + straight) {
                     by / (1.0 + straight)
                 } else {

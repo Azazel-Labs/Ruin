@@ -18,6 +18,7 @@
 <style>
 @font-face { font-family: smoke-face; src: url(../../../fonts/InterSubset.woff2); }
 @font-face { font-family: smoke-regular; src: url(../../../fonts/InterVariable.ttf); font-weight: 400; }
+@font-face { font-family: smoke-sized; src: url(../../../fonts/InterVariable.ttf); size-adjust: 200%; ascent-override: 90%; descent-override: 10%; line-gap-override: 0%; }
 @property --registered { syntax: '<color>'; inherits: false; initial-value: #00aa00; }
 @layer low, high;
 @layer high { #layered { background: #00aa00; } }
@@ -118,6 +119,8 @@ i { display: block; }
 #axes span { position: absolute; left: 0; top: 0; width: 56px; text-align: center; font-size: 96px; line-height: 96px; color: #00aa00; }
 #axes .set { font-variation-settings: "wght" 900; }
 #axes .made { left: 56px; font-family: smoke-regular; font-weight: 700; }
+#sizes span { position: absolute; left: 6px; top: 8px; font: 40px/normal smoke-sized; color: #00aa00; }
+#sizes i { position: absolute; right: 6px; bottom: 8px; font: 40px inter; font-size-adjust: 0.75; width: 1ex; height: 1ex; background: #00aa00; }
 #pseudo::before { content: ""; display: block; width: 20px; height: 20px; background: #00aa00; }
 #pseudo::after { content: counter(smoke) "."; counter-increment: smoke 5; }
 #list ol { margin: 0; padding-left: 30px; }
@@ -295,6 +298,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="features"><span data-ink>0123 <b>bold</b> <i style="display: inline">italic</i></span></div>
 <!-- The stem of an I set to the heaviest weight, and of one thickened for want of a bold: neither point is in a regular I. -->
 <div class="t" id="axes" data-color="35 48 #00aa00; 89 48 #00aa00"><span class="set">I</span><span class="made">I</span></div>
+<div class="t" id="sizes" data-ink><span data-size="* 80">I</span><i data-size="30 30"></i></div>
 <div class="t" id="pseudo" data-color="10 10 #00aa00"></div>
 <div class="t" id="list"><ol><li>one</li><li>two</li></ol><ul><li data-ink>three</li></ul></div>
 <div class="t" id="fit"><span data-size="80 *" data-ink>Shrunk to fit</span></div>

@@ -15,6 +15,7 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::FontFamily(_)
             | Decl::FontWeight(_)
             | Decl::FontStyle(_)
+            | Decl::FontDetail(_)
             | Decl::Wide(
                 "font-size"
                     | "font-family"
@@ -30,7 +31,7 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::ColorAdjust(ColorAdjustDecl::AccentColor(_))
             | Decl::Wide("accent-color", _)
             | Decl::Custom(..)
-    )
+    ) || matches!(d, Decl::Wide(name, _) if font_details::is_longhand(name))
 }
 
 /// The size in pixels font size `v` computes to on element `s`, whose parent is `parent`.

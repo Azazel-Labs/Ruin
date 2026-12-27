@@ -79,9 +79,9 @@ pub struct FontEdges {
     /// The text-over and text-under edges: its ascent and descent.
     pub ascent: f32,
     pub descent: f32,
-    /// The top of its capitals, from its `H`.
+    /// The top of its capitals: what the font says it is, or else its `H`'s.
     pub cap_height: f32,
-    /// The top of its lowercase letters, from its `x`.
+    /// The top of its lowercase letters: what the font says it is, or else its `x`'s.
     pub x_height: f32,
     /// The ideographic em box's over and under sides: a square em sitting on the text-under edge.
     pub ideographic: [f32; 2],
@@ -106,12 +106,14 @@ impl TextEngine {
             let glyph = e.fonts.get(font.0 as usize)?.glyph(c)?;
             e.glyph_ink(font, glyph)
         };
-        let cap_height = top(self, 'H').map_or(CAP_HEIGHT, |[_, top]| top);
-        let x_height = top(self, 'x').map_or(X_HEIGHT, |[_, top]| top);
-        let ideographic = [1.0 - descent, descent];
+        let made = &self.glyphs.fonts()[font.0 as usize];
+        let (em, [cap, x]) = (made.made().2, made.heights());
+        let cap_height = cap.unwrap_or_else(|| top(self, 'H').map_or(CAP_HEIGHT * em, |[_, top]| top));
+        let x_height = x.unwrap_or_else(|| top(self, 'x').map_or(X_HEIGHT * em, |[_, top]| top));
+        let ideographic = [em - descent, descent];
         let ideographic_ink = match top(self, '水') {
             Some([bottom, top]) => [top, -bottom],
-            None => [1.0 - descent - 0.05, descent - 0.05],
+            None => [em - descent - 0.05 * em, descent - 0.05 * em],
         };
         let edges = FontEdges {
             ascent,
@@ -128,6 +130,11 @@ impl TextEngine {
     /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
         let font = self.choose_for(style).font;
+        self.units_of(font)
+    }
+
+    /// What `ex`, `ch`, `cap` and `ic` are of `font`.
+    pub(super) fn units_of(&mut self, font: FontId) -> FontUnits {
         let edges = self.font_edges(font);
         let mut advance = |text: &str| {
             let face = self.fonts.get(font.0 as usize)?;

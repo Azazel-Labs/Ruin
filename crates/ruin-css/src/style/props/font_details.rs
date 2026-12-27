@@ -1,7 +1,7 @@
-//! Parsing `font-width`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`.
+//! Parsing `font-width`, `font-size-adjust`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`.
 
 use super::*;
-use crate::style::computed::{FontVariations, StyleSynthesis};
+use crate::style::computed::{AdjustMetric, FontSizeAdjust, FontVariations, StyleSynthesis};
 
 /// The value of a longhand that says how a face is picked and drawn (see [`FontDetails`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -16,7 +16,18 @@ pub enum FontDetailDecl {
     SynthesisStyle(StyleSynthesis),
     SynthesisSmallCaps(bool),
     SynthesisPosition(bool),
+    /// `font-size-adjust`; `None` for `none`.
+    SizeAdjust(Option<FontSizeAdjust>),
 }
+
+/// `font-size-adjust`'s measures.
+const METRICS: [(&str, AdjustMetric); 5] = [
+    ("ex-height", AdjustMetric::ExHeight),
+    ("cap-height", AdjustMetric::CapHeight),
+    ("ch-width", AdjustMetric::ChWidth),
+    ("ic-width", AdjustMetric::IcWidth),
+    ("ic-height", AdjustMetric::IcHeight),
+];
 
 /// `font-width`'s keywords, in percent.
 const WIDTHS: [(&str, f32); 9] = [
@@ -49,6 +60,7 @@ impl FontDetailDecl {
             Self::SynthesisStyle(_) => SYNTHESIS[1].0,
             Self::SynthesisSmallCaps(_) => SYNTHESIS[2].0,
             Self::SynthesisPosition(_) => SYNTHESIS[3].0,
+            Self::SizeAdjust(_) => "font-size-adjust",
         }
     }
 
@@ -61,6 +73,7 @@ impl FontDetailDecl {
             Self::SynthesisStyle(v) => d.synthesis.style = *v,
             Self::SynthesisSmallCaps(v) => d.synthesis.small_caps = *v,
             Self::SynthesisPosition(v) => d.synthesis.position = *v,
+            Self::SizeAdjust(v) => d.size_adjust = *v,
         });
     }
 
@@ -80,6 +93,14 @@ pub(super) fn longhands(name: &str) -> Option<[&'static str; 4]> {
     (name == "font-synthesis").then(|| SYNTHESIS.map(|(name, _)| name))
 }
 
+/// Whether `name` is one of these longhands, for a CSS-wide keyword that has to be resolved with the font.
+pub(super) fn is_longhand(name: &str) -> bool {
+    matches!(
+        name,
+        "font-width" | "font-size-adjust" | "font-optical-sizing" | "font-variation-settings" | "font-feature-settings"
+    ) || SYNTHESIS.iter().any(|(n, _)| *n == name)
+}
+
 /// Copies longhand `name` from `p` into `s` (for `inherit` and `initial`); `false` if it isn't one of these.
 pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle) -> bool {
     let d = p.font_details();
@@ -95,13 +116,14 @@ pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle) -> bool
         "font-synthesis-style" => FontDetailDecl::SynthesisStyle(d.synthesis.style),
         "font-synthesis-small-caps" => FontDetailDecl::SynthesisSmallCaps(d.synthesis.small_caps),
         "font-synthesis-position" => FontDetailDecl::SynthesisPosition(d.synthesis.position),
+        "font-size-adjust" => FontDetailDecl::SizeAdjust(d.size_adjust),
         _ => return false,
     }
     .apply(s);
     true
 }
 
-/// What the `font` shorthand sets of these: the width it was given, and the axes' settings to their initial values. It
+/// What the `font` shorthand sets of these: the width it was given, and the rest to their initial values. It
 /// leaves `font-synthesis` as it is.
 pub(super) fn reset(width: f32, out: &mut Vec<Decl>) {
     out.extend(
@@ -109,6 +131,7 @@ pub(super) fn reset(width: f32, out: &mut Vec<Decl>) {
             FontDetailDecl::Width(width),
             FontDetailDecl::OpticalSizing(true),
             FontDetailDecl::Variations(Arc::from([])),
+            FontDetailDecl::SizeAdjust(None),
         ]
         .map(Decl::FontDetail),
     );
@@ -129,6 +152,25 @@ pub(crate) fn width(i: &mut Input<'_, '_>) -> Option<f32> {
         Length::Percent(v) => Some(v),
         _ => None,
     }
+}
+
+/// `font-size-adjust`: `none` (the outer `Option` is for what isn't one), or a measure and a number that isn't negative
+/// or `from-font`. The measure is `ex-height` when there's none.
+fn size_adjust(i: &mut Input<'_, '_>) -> Option<Option<FontSizeAdjust>> {
+    if i.eat_ident("none") {
+        return Some(None);
+    }
+    let named = METRICS.iter().find(|(name, _)| i.eat_ident(name));
+    let metric = named.map_or(AdjustMetric::ExHeight, |m| m.1);
+    let value = if i.eat_ident("from-font") {
+        None
+    } else {
+        // Out of range is kept to it in a calculation, and no number at all otherwise.
+        let calculated = matches!(i.peek(), Some(Tok::Function(_)));
+        let v = i.number().filter(|v| calculated || *v >= 0.0)?;
+        Some(if v.is_finite() { v.max(0.0) } else { f32::MAX })
+    };
+    Some(Some(FontSizeAdjust { metric, value }))
 }
 
 /// The angle after `oblique`, in degrees, or the one it has without; `None` for one past upright either way.
@@ -175,6 +217,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
     let decl = match name {
         "font-width" => FontDetailDecl::Width(width(i).ok_or(None)?),
         "font-optical-sizing" => FontDetailDecl::OpticalSizing(auto_none(i)?),
+        "font-size-adjust" => FontDetailDecl::SizeAdjust(size_adjust(i).ok_or(None)?),
         "font-variation-settings" => FontDetailDecl::Variations(variations(i).ok_or(None)?),
         "font-synthesis" => {
             let (mut on, mut leaning) = ([false; 4], false);

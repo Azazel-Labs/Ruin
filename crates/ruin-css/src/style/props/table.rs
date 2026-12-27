@@ -616,6 +616,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "normal | <percentage [0,∞]> | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded",
     ),
     inh("font-stretch", "text", "<'font-width'>"),
+    inh(
+        "font-size-adjust",
+        "text",
+        "none | [ex-height | cap-height | ch-width | ic-width | ic-height]? [from-font | <number [0,∞]>]",
+    ),
     inh("font-optical-sizing", "text", "auto | none"),
     inh(
         "font-variation-settings",

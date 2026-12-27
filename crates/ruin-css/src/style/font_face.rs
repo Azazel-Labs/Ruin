@@ -4,7 +4,7 @@ use crate::dom::{Diagnostic, SourceId, Span};
 use crate::style::computed::FontVariations;
 use crate::style::props::font_details::{oblique, variations, width};
 use crate::style::token::{Tok, Token, lowercase, name_value, tokenize, unescape};
-use crate::style::values::Input;
+use crate::style::values::{Input, Length};
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -27,12 +27,38 @@ pub struct FontFaceRule {
     pub width: Option<(f32, f32)>,
     /// `font-variation-settings`: where its axes are, unless the text says otherwise.
     pub variations: FontVariations,
+    /// `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override`.
+    pub metrics: FaceMetrics,
     /// `unicode-range`: the characters it draws, inclusive; every one when empty.
     pub ranges: Arc<[(u32, u32)]>,
     pub display: FontDisplay,
     /// Where it's written, for what's reported about loading it.
     pub source: SourceId,
     pub span: Span,
+}
+
+/// What `@font-face` changes of its font's size and line height, so that text keeps its place when one font stands in
+/// for another. Each is a part of the font size: 1.1 for `110%`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceMetrics {
+    /// `size-adjust`: how big it's drawn, for the same font size.
+    pub size: f32,
+    /// `ascent-override`, `descent-override` and `line-gap-override`: how far its lines reach above and below the
+    /// baseline, and the space between them; `None` for `normal`, the font's own.
+    pub ascent: Option<f32>,
+    pub descent: Option<f32>,
+    pub line_gap: Option<f32>,
+}
+
+impl Default for FaceMetrics {
+    fn default() -> Self {
+        Self {
+            size: 1.0,
+            ascent: None,
+            descent: None,
+            line_gap: None,
+        }
+    }
 }
 
 /// `font-style`, as `@font-face` has it.
@@ -103,6 +129,7 @@ pub(crate) fn rule(
         style: FaceStyle::Auto,
         width: None,
         variations: Arc::from([]),
+        metrics: FaceMetrics::default(),
         ranges: Arc::from([]),
         display: FontDisplay::Auto,
         source,
@@ -166,15 +193,15 @@ pub(crate) fn rule(
             "font-style" => style(value).map(|s| face.style = s),
             "font-width" | "font-stretch" => widths(value).map(|w| face.width = w),
             "font-variation-settings" => axes(value).map(|a| face.variations = a),
+            "size-adjust" => percentage(value)
+                .map(|v| face.metrics.size = v)
+                .ok_or_else(|| format!("`{value}` isn't a percentage of 0 or more")),
+            "ascent-override" => percentage_or_normal(value).map(|v| face.metrics.ascent = v),
+            "descent-override" => percentage_or_normal(value).map(|v| face.metrics.descent = v),
+            "line-gap-override" => percentage_or_normal(value).map(|v| face.metrics.line_gap = v),
             "unicode-range" => ranges(value).map(|r| face.ranges = r.into()),
             "font-display" => display(value).map(|d| face.display = d),
-            "font-feature-settings"
-            | "font-named-instance"
-            | "font-language-override"
-            | "size-adjust"
-            | "ascent-override"
-            | "descent-override"
-            | "line-gap-override" => {
+            "font-feature-settings" | "font-named-instance" | "font-language-override" => {
                 diags.push(
                     Diagnostic::warning(
                         "unsupported-font-descriptor",
@@ -184,7 +211,7 @@ pub(crate) fn rule(
                     )
                     .with_help(
                         "it takes font-family, src, font-weight, font-style, font-width, font-variation-settings, \
-                         unicode-range and font-display",
+                         size-adjust, ascent-override, descent-override, line-gap-override, unicode-range and font-display",
                     ),
                 );
                 Ok(())
@@ -450,6 +477,27 @@ fn widths(v: &str) -> Result<Option<(f32, f32)>, String> {
         Ok(Some((a.min(b), a.max(b))))
     } else {
         Err(bad())
+    }
+}
+
+/// A percentage of 0 or more, as a part: 1.1 for `110%`.
+fn percentage(v: &str) -> Option<f32> {
+    let toks = tokenize(v);
+    let mut i = Input::new(&toks);
+    match i.length_at_least_zero() {
+        Some(Length::Percent(v)) if i.at_end() => Some(v / 100.0),
+        _ => None,
+    }
+}
+
+/// `ascent-override` and its like: `normal`, or a percentage of 0 or more.
+fn percentage_or_normal(v: &str) -> Result<Option<f32>, String> {
+    if v.eq_ignore_ascii_case("normal") {
+        return Ok(None);
+    }
+    match percentage(v) {
+        Some(v) => Ok(Some(v)),
+        None => Err(format!("`{v}` isn't `normal` or a percentage of 0 or more")),
     }
 }
 

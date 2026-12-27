@@ -1434,6 +1434,7 @@ css/CSS2/fonts/font-applies-to-017.xht
 css/CSS2/fonts/font-family-008.xht
 css/CSS2/fonts/font-family-009.xht
 css/CSS2/fonts/font-family-011.xht
+css/CSS2/fonts/font-family-013.xht
 css/CSS2/fonts/font-family-014.xht
 css/CSS2/fonts/font-family-applies-to-016.xht
 css/CSS2/fonts/font-family-invalid-characters-003.xht
@@ -1535,6 +1536,7 @@ css/CSS2/fonts/font-weight-rule-007.xht
 css/CSS2/fonts/font-weight-rule-008.xht
 css/CSS2/fonts/fonts-010.xht
 css/CSS2/fonts/fonts-011.xht
+css/CSS2/fonts/fonts-013.xht
 css/CSS2/fonts/fonts-014.xht
 css/CSS2/fonts/shand-font-000.xht
 css/CSS2/fonts/shand-font-001.xht
@@ -6973,6 +6975,7 @@ css/css-flexbox/table-item-flex-percentage-width.html
 css/css-flexbox/table-with-float-paint.html
 css/css-flexbox/table-with-infinite-max-intrinsic-width.html
 css/css-flexbox/webkit-box-vertical-writing-mode.html
+css/css-fonts/ascent-descent-override.html
 css/css-fonts/colr-foreground-color-alpha-001.html
 css/css-fonts/colr-foreground-color-alpha-002.html
 css/css-fonts/first-available-font-003.html
@@ -7021,6 +7024,7 @@ css/css-fonts/font-palette-27.html
 css/css-fonts/font-palette-28.html
 css/css-fonts/font-palette-29.html
 css/css-fonts/font-palette-30.html
+css/css-fonts/font-palette-31.html
 css/css-fonts/font-palette-32.html
 css/css-fonts/font-palette-33.html
 css/css-fonts/font-palette-34.html
@@ -7030,8 +7034,19 @@ css/css-fonts/font-palette-mix.html
 css/css-fonts/font-palette-non-ident-font-family.html
 css/css-fonts/font-palette-values-relative-colors.html
 css/css-fonts/font-palette.html
+css/css-fonts/font-size-adjust-001.html
+css/css-fonts/font-size-adjust-002.html
+css/css-fonts/font-size-adjust-005.xht
+css/css-fonts/font-size-adjust-011.html
+css/css-fonts/font-size-adjust-012.html
+css/css-fonts/font-size-adjust-013.html
 css/css-fonts/font-size-adjust-014.html
+css/css-fonts/font-size-adjust-metrics-override.html
+css/css-fonts/font-size-adjust-order-001.html
 css/css-fonts/font-size-adjust-text-orientation.html
+css/css-fonts/font-size-adjust-units-001.html
+css/css-fonts/font-size-adjust-zero-1.html
+css/css-fonts/font-size-adjust-zero-2.html
 css/css-fonts/font-size-zero-1-ref.html
 css/css-fonts/font-size-zero-2.html
 css/css-fonts/font-size-zero-3.html
@@ -7131,6 +7146,7 @@ css/css-fonts/font-weight-normal-variable.html
 css/css-fonts/italic-oblique-fallback.html
 css/css-fonts/lang-attribute-affects-rendering-002.html
 css/css-fonts/lang-attribute-affects-rendering-003.html
+css/css-fonts/line-gap-override.html
 css/css-fonts/matching/font-unicode-PUA-primary-font.html
 css/css-fonts/matching/font-unicode-presented-as-emoji-outline.html
 css/css-fonts/matching/font-weight-search-direction.html
@@ -7153,6 +7169,8 @@ css/css-fonts/ric-in-monospace.html
 css/css-fonts/rlh-in-monospace.html
 css/css-fonts/rtl-glyph-extents.html
 css/css-fonts/size-adjust-02.html
+css/css-fonts/size-adjust-text-decoration.tentative.html
+css/css-fonts/size-adjust.tentative.html
 css/css-fonts/small-caps-letter-spacing-002.html
 css/css-fonts/standard-font-family-10.html
 css/css-fonts/standard-font-family-11.html

@@ -1,5 +1,6 @@
 use super::*;
 mod cells;
+mod chain;
 mod distribute;
 mod features;
 mod line_metrics;
@@ -661,7 +662,8 @@ fn finds_installed_families_only_when_asked() {
     assert_ne!(added.font, upright.font);
     // Off again, installed faces aren't chosen.
     e.set_system_fonts(false);
-    assert_eq!(e.choose(&families, 400, false), added);
+    let still = e.choose(&families, 400, false);
+    assert_eq!(e.drawn_as(still.font), e.drawn_as(added.font));
     assert!(
         e.choose(&families, 400, true).synthetic_italic,
         "the installed italic isn't chosen"

@@ -115,6 +115,52 @@ fn what_picks_and_tunes_a_font_can_change_on_a_live_page() {
 }
 
 #[test]
+fn a_font_s_size_and_lines_can_be_adjusted_on_a_live_page() {
+    let html = r#"<html><head><style>
+        @font-face { font-family: Own; src: url(ahem.ttf) }
+        @font-face { font-family: Half; src: url(ahem.ttf); size-adjust: 50% }
+        @font-face { font-family: Tall; src: url(ahem.ttf); ascent-override: 200%; descent-override: 50% }
+        body { font-size: 10px }
+        div { display: inline-block; font-family: Own; vertical-align: top }
+        #half { font-family: Half } #tall { font-family: Tall }
+        #units { display: block; width: 3ex; height: 2em; padding: 0 }
+        .twice { font-size-adjust: 1.6 }
+        .kept { font-size-adjust: cap-height from-font }
+        .none { font-size-adjust: 0 }
+        .off div { font-size-adjust: initial }
+        .big { font-size: 40px }
+    </style></head><body id="b"><div id="own">XX</div><div id="half">XX</div><div id="tall">XX</div>
+        <div id="units">X</div></body></html>"#;
+    let mut doc = Document::from_html("faces.html", html);
+    doc.load_fonts_with(|_| Ok(AHEM.to_vec()));
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    step(&mut doc, |_| {});
+    let body = doc.element_by_id("b").unwrap();
+    let mut with = |class: &str| {
+        step(&mut doc, |doc| {
+            doc.set_attr(body, "class", Some(class));
+        });
+        let size = |id: &str| {
+            let node = doc.element_by_id(id).unwrap();
+            let r = doc.current().unwrap().layout.box_of(node).unwrap().rect;
+            [r.w, r.h].map(|v| (v * 10.0).round() / 10.0)
+        };
+        ["own", "half", "tall", "units"].map(size)
+    };
+    // Ahem's letters are squares of an em, eight tenths of it over the baseline; an `x` is as tall as that.
+    let plain = [[20.0, 10.0], [10.0, 5.0], [20.0, 25.0], [24.0, 20.0]];
+    assert_eq!(with(""), plain);
+    assert_eq!(with("twice"), [[40.0, 20.0], [40.0, 20.0], [40.0, 50.0], [48.0, 20.0]]);
+    // The body's own font isn't Ahem: its capitals' height is what's inherited.
+    let kept = with("kept");
+    assert!(kept[0][0] < 20.0 && kept[0] == kept[1], "{kept:?}");
+    assert_eq!(with("none")[0], [0.0, 0.0]);
+    assert_eq!(with("twice off"), plain);
+    with("twice big");
+    assert_eq!(with(""), plain);
+}
+
+#[test]
 fn a_font_face_none_of_whose_files_loads_is_an_error() {
     let html = r#"<html><head><style>
         @font-face { font-family: Gone; src: url(a.ttf), url(b.woff2) }

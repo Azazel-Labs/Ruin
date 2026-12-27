@@ -104,6 +104,39 @@ fn a_font_face_takes_widths_and_where_its_axes_are() {
 }
 
 #[test]
+fn a_font_face_sizes_its_font_and_its_lines() {
+    let of = |more: &str| {
+        let (f, diags) = faces(&format!("@font-face {{ font-family: a; src: url(a.ttf); {more} }}"));
+        (f[0].metrics, diags.len())
+    };
+    let own = FaceMetrics::default();
+    assert_eq!(of(""), (own, 0));
+    assert_eq!(of("size-adjust: 90%"), (FaceMetrics { size: 0.9, ..own }, 0));
+    let (ascent, descent, line_gap) = (Some(1.1), Some(0.0), Some(0.25));
+    assert_eq!(
+        of("ascent-override: 110%; descent-override: 0%; line-gap-override: 25%"),
+        (
+            FaceMetrics {
+                ascent,
+                descent,
+                line_gap,
+                ..own
+            },
+            0
+        )
+    );
+    assert_eq!(of("ascent-override: 50%; ascent-override: normal"), (own, 0));
+    for bad in [
+        "size-adjust: -1%",
+        "size-adjust: normal",
+        "ascent-override: -1%",
+        "line-gap-override: 10px",
+    ] {
+        assert_eq!(of(bad), (own, 1), "{bad}");
+    }
+}
+
+#[test]
 fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
     for css in [
         "@font-face { src: url(a.ttf) }",
@@ -121,7 +154,7 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
 fn bad_and_unsupported_font_face_descriptors_are_reported() {
     let (f, diags) = faces(
         "@font-face { font-family: a; src: url(a.ttf); font-weight: heavy; unicode-range: U+zz; color: red;
-            size-adjust: 90%; font-display: fast }",
+            font-named-instance: auto; font-display: fast }",
     );
     assert_eq!(f.len(), 1, "the rule stands with what's valid");
     let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();

@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 92% of the 432 every major browser ships are supported, 90% of the 460 most of them ship, 83% of the 552 at least half of them ship, and 61% of all 774.
+Properties: 93% of the 432 every major browser ships are supported, 91% of the 460 most of them ship, 83% of the 552 at least half of them ship, and 61% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -19,9 +19,9 @@ those engines, and the standard spelling of each is listed instead. The report s
 
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
-- **Fonts:** `font-palette`, `font-size-adjust`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `line-gap-override` (@font-face)
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
+- **Fonts:** `font-palette`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `font-language-override`, `font-variant-emoji`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
@@ -92,45 +92,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 Modules with the most gaps every browser ships come first, then most browsers, then half.
 
-### Fonts (36, 10 everywhere, 5 most, 0 half)
-
-- `font-palette`: property, **everywhere**
-- `font-size-adjust`: property, **everywhere**
-- `@font-feature-values`: at-rule, **everywhere**
-- `@font-palette-values`: at-rule, **everywhere**
-- `base-palette`: descriptor in @font-palette-values, **everywhere**
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-family`: descriptor in @font-palette-values, **everywhere**
-- `font-feature-settings`: descriptor in @font-face, **everywhere**, planned
-- `override-colors`: descriptor in @font-palette-values, **everywhere**
-- `size-adjust`: descriptor in @font-face, **everywhere**, planned
-- `font-language-override`: property, **most** (not Safari)
-- `font-variant-emoji`: property, **most** (not Safari)
-- `ascent-override`: descriptor in @font-face, **most** (not Safari), planned
-- `descent-override`: descriptor in @font-face, **most** (not Safari), planned
-- `line-gap-override`: descriptor in @font-face, **most** (not Safari), planned
-- `annotation()`: function, planned
-- `character-variant()`: function, planned
-- `ornaments()`: function, planned
-- `palette-mix()`: function
-- `styleset()`: function, planned
-- `stylistic()`: function, planned
-- `swash()`: function, planned
-- `@annotation`: at-rule
-- `@character-variant`: at-rule
-- `@ornaments`: at-rule
-- `@styleset`: at-rule
-- `@stylistic`: at-rule
-- `@swash`: at-rule
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-named-instance`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
-
 ### View transitions (15, 10 everywhere, 0 most, 1 half)
 
 - `view-transition-class`: property, **everywhere**
@@ -177,6 +138,40 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-col()`: selector
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
+
+### Fonts (31, 8 everywhere, 2 most, 0 half)
+
+- `font-palette`: property, **everywhere**
+- `@font-feature-values`: at-rule, **everywhere**
+- `@font-palette-values`: at-rule, **everywhere**
+- `base-palette`: descriptor in @font-palette-values, **everywhere**
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-family`: descriptor in @font-palette-values, **everywhere**
+- `font-feature-settings`: descriptor in @font-face, **everywhere**, planned
+- `override-colors`: descriptor in @font-palette-values, **everywhere**
+- `font-language-override`: property, **most** (not Safari)
+- `font-variant-emoji`: property, **most** (not Safari)
+- `annotation()`: function, planned
+- `character-variant()`: function, planned
+- `ornaments()`: function, planned
+- `palette-mix()`: function
+- `styleset()`: function, planned
+- `stylistic()`: function, planned
+- `swash()`: function, planned
+- `@annotation`: at-rule
+- `@character-variant`: at-rule
+- `@ornaments`: at-rule
+- `@styleset`: at-rule
+- `@stylistic`: at-rule
+- `@swash`: at-rule
+- `font-display`: descriptor in @font-feature-values
+- `font-language-override`: descriptor in @font-face, planned
+- `font-named-instance`: descriptor in @font-face, planned
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Pseudo (9, 5 everywhere, 2 most, 1 half)
 

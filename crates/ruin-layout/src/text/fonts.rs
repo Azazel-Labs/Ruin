@@ -3,6 +3,7 @@
 use super::*;
 use crate::style::computed::{FontStyle, StyleSynthesis};
 use crate::style::font_face::FontFaceRule;
+use glyphux_gpu::glyphux::io::font::FontMetrics;
 
 /// The size installed fonts that draw each size its own way are drawn for, at any size: the body text of a phone's
 /// apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
@@ -125,6 +126,7 @@ impl TextEngine {
         self.marks.clear();
         self.free_entries.clear();
         self.emoji_fonts = None;
+        self.restart_chains();
     }
 
     /// Whether families no font was added for are looked for among the fonts installed on the machine, as a
@@ -190,10 +192,7 @@ impl TextEngine {
         }) {
             return c.choice;
         }
-        let (choice, sized) = match details {
-            Some(d) => self.choose_uncached(families, wanted, d, size),
-            None => self.choose_uncached(families, wanted, &FontDetails::default(), size),
-        };
+        let (choice, sized) = self.choose_uncached(families, wanted, details, size);
         if self.chosen.len() == CHOSEN_KEPT {
             self.chosen.remove(0);
         }
@@ -223,9 +222,10 @@ impl TextEngine {
         &mut self,
         families: &[Arc<str>],
         wanted: tuned::Wanted,
-        details: &FontDetails,
+        given: Option<&Arc<FontDetails>>,
         size: Option<f32>,
     ) -> (FontChoice, bool) {
+        let details = &given.map_or_else(FontDetails::default, |d| (**d).clone());
         #[cfg(feature = "math")]
         if families
             .iter()
@@ -233,21 +233,9 @@ impl TextEngine {
         {
             self.add_math_face();
         }
-        let face = if self.system_fonts {
-            families
-                .iter()
-                .find_map(|f| {
-                    let f = f.trim();
-                    self.registered_face(f, wanted).or_else(|| self.system_face(f, wanted))
-                })
-                .or_else(|| self.builtin_face(wanted))
-        } else {
-            families
-                .iter()
-                .find_map(|f| self.best_face(f.trim(), wanted))
-                .or_else(|| self.builtin_face(wanted))
-        };
-        let face = face.unwrap_or(self.builtin);
+        let named = (0..families.len()).find_map(|i| Some((i, self.face_of(families[i].trim(), wanted)?)));
+        let (at, face) = named.unwrap_or_else(|| (families.len(), self.builtin_face(wanted).unwrap_or(self.builtin)));
+        let families = &families[at..];
         let leaning = !matches!(wanted.style, FontStyle::Normal | FontStyle::Oblique(0.0));
         let may_lean = match details.synthesis.style {
             StyleSynthesis::Auto => true,
@@ -255,24 +243,8 @@ impl TextEngine {
             StyleSynthesis::ObliqueOnly => wanted.style != FontStyle::Italic,
         };
         let synthetic_italic = leaning && !self.faces[face].reach.leans() && may_lean;
-        // The faces of its family alike to it, newest first, if any draws only some characters: one font.
-        let chosen = &self.faces[face];
-        let alike: Vec<usize> = if self.faces.iter().any(|f| f.ranges.is_some()) {
-            (0..self.faces.len())
-                .rev()
-                .filter(|&i| {
-                    let f = &self.faces[i];
-                    f.system == chosen.system
-                        && self.is_builtin(i) == self.is_builtin(face)
-                        && f.info == chosen.info
-                        && f.reach.fits == chosen.reach.fits
-                        && f.family == chosen.family
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if alike.len() > 1 || chosen.ranges.is_some() {
+        let alike = self.faces_alike(face);
+        if alike.len() > 1 || self.faces[face].ranges.is_some() {
             let (font, mut sized) = self.tuned(alike[0], wanted, details, size);
             let mut rest: Vec<FontId> = Vec::with_capacity(alike.len() - 1);
             for &f in &alike[1..] {
@@ -284,10 +256,40 @@ impl TextEngine {
             if !rest.is_empty() {
                 self.segments.insert(font, rest.into());
             }
+            let font = self.chained(font, face, families, wanted, given);
             return (FontChoice { font, synthetic_italic }, sized);
         }
         let (font, sized) = self.tuned(face, wanted, details, size);
+        let font = self.chained(font, face, families, wanted, given);
         (FontChoice { font, synthetic_italic }, sized)
+    }
+
+    /// The faces of `face`'s family alike to it, newest first, if any draws only some characters: they're one font.
+    /// `face` alone otherwise.
+    pub(super) fn faces_alike(&self, face: usize) -> Vec<usize> {
+        if self.faces.iter().all(|f| f.ranges.is_none()) {
+            return vec![face];
+        }
+        let chosen = &self.faces[face];
+        let alike = |&i: &usize| {
+            let f = &self.faces[i];
+            f.system == chosen.system
+                && self.is_builtin(i) == self.is_builtin(face)
+                && f.info == chosen.info
+                && f.reach.fits == chosen.reach.fits
+                && f.family == chosen.family
+        };
+        (0..self.faces.len()).rev().filter(alike).collect()
+    }
+
+    /// The best face of `family`, installed ones among them where they're used.
+    pub(super) fn face_of(&mut self, family: &str, wanted: tuned::Wanted) -> Option<usize> {
+        if self.system_fonts {
+            self.registered_face(family, wanted)
+                .or_else(|| self.system_face(family, wanted))
+        } else {
+            self.best_face(family, wanted)
+        }
     }
 
     /// The fonts a run in `font` looks in first: it, then the rest of its family's faces alike to it (see
@@ -324,18 +326,19 @@ impl TextEngine {
     }
 
     /// The built-in font's face for `wanted`.
-    fn builtin_face(&self, wanted: tuned::Wanted) -> Option<usize> {
+    pub(super) fn builtin_face(&self, wanted: tuned::Wanted) -> Option<usize> {
         self.nearest(wanted, |i, _| self.is_builtin(i))
     }
 
     /// Whether face `i` is one of the built-in font's two.
-    fn is_builtin(&self, i: usize) -> bool {
+    pub(super) fn is_builtin(&self, i: usize) -> bool {
         (self.builtin..self.builtin + 2).contains(&i)
     }
 
     /// The face nearest `wanted` of those that are `among`.
     fn nearest(&self, wanted: tuned::Wanted, among: impl Fn(usize, &Face) -> bool) -> Option<usize> {
-        let faces = self.faces.iter().enumerate().filter(|&(i, f)| among(i, f));
+        // Of two alike the newer, as CSS has it of two rules: a page's rather than one the host added.
+        let faces = self.faces.iter().enumerate().rev().filter(|&(i, f)| among(i, f));
         faces.min_by_key(|(_, f)| tuned::face_order(f, wanted)).map(|(i, _)| i)
     }
 
@@ -392,20 +395,7 @@ impl TextEngine {
     /// character is covered.
     pub(crate) fn fallbacks_for(&mut self, text: &str, ids: &[FontId]) -> Vec<FontId> {
         let builtin = self.instance(self.builtin, 400);
-        let mut missing: Vec<char> = Vec::new();
-        for c in text.chars() {
-            if c.is_control() || c.is_whitespace() || invisible(c) || missing.contains(&c) {
-                continue;
-            }
-            if !ids
-                .iter()
-                .flat_map(|&f| std::iter::once(f).chain(self.segments_of(f).iter().copied()))
-                .chain([builtin])
-                .any(|f| self.draws(f, c))
-            {
-                missing.push(c);
-            }
-        }
+        let mut missing = self.missing(text, ids, Some(builtin));
         let mut extra = Vec::new();
         let mut i = 0;
         let added = self.added_fallbacks.len();
@@ -434,7 +424,8 @@ impl TextEngine {
         extra
     }
 
-    /// `extra`, fallbacks [`TextEngine::fallbacks_for`] found, for text in `font`: the host's at its weight.
+    /// `extra`, fallbacks [`TextEngine::fallbacks_for`] found, for text in `font`: the host's at its weight, and all
+    /// at its size.
     pub(crate) fn fallbacks_at_weight_of(&mut self, font: FontId, extra: &[FontId], out: &mut Vec<FontId>) {
         let weight = self.instance_of[font.0 as usize].1;
         out.clear();
@@ -442,7 +433,8 @@ impl TextEngine {
             let (face, at) = self.instance_of[e.0 as usize];
             let weighted =
                 at != weight && self.faces[face].info.variable_weight.is_some() && self.added_fallbacks.contains(&e);
-            out.push(if weighted { self.instance(face, weight) } else { e });
+            let e = if weighted { self.instance(face, weight) } else { e };
+            out.push(self.adjusted_like(font, e));
         }
     }
 
@@ -471,13 +463,29 @@ impl TextEngine {
         let opsz = f.system.then_some(OPTICAL_SIZE);
         let axes = [(*b"wght", wght), (*b"opsz", opsz)];
         let axes: Vec<_> = axes.into_iter().filter_map(|(tag, v)| Some((tag, v?))).collect();
-        let id = self.make_instance(face, weight, &axes, false);
+        let id = self.make_instance(face, weight, &axes, false, 1.0);
         self.instances.insert((face, weight), id);
         id
     }
 
-    /// A new font: `face` with its axes at `axes`, `weight` the one it stands for, its letters thickened if `bold`.
-    pub(super) fn make_instance(&mut self, face: usize, weight: u16, axes: &[([u8; 4], f32)], bold: bool) -> FontId {
+    /// Another font that's drawn as `font` is.
+    pub(super) fn copy_of(&mut self, font: FontId) -> FontId {
+        let (face, weight) = self.instance_of[font.0 as usize];
+        let made = self.glyphs.fonts()[font.0 as usize].clone();
+        let (axes, bold, scale) = made.made();
+        self.make_instance(face, weight, axes, bold, scale)
+    }
+
+    /// A new font: `face` with its axes at `axes`, `weight` the one it stands for, its letters thickened if `bold`,
+    /// `scale` as big as its file has it.
+    pub(super) fn make_instance(
+        &mut self,
+        face: usize,
+        weight: u16,
+        axes: &[([u8; 4], f32)],
+        bold: bool,
+        scale: f32,
+    ) -> FontId {
         let id = FontId(self.fonts.len() as u32);
         let f = &self.faces[face];
         let mut font = ShapingFont::new(id.0, f.data.clone(), f.index).expect("checked when added");
@@ -487,7 +495,24 @@ impl TextEngine {
             let named: Vec<(&str, f32)> = named.iter().map(|(tag, v)| (tag.as_str(), *v)).collect();
             font = font.with_variations(id.0, &named);
         }
-        let glyphs = GlyphFont::new(f.data.clone(), f.index, axes, bold).lowered(emoji::lowered(&f.family, f.system));
+        if scale != 1.0 {
+            font = font.scaled(id.0, scale);
+        }
+        let set = f.reach.metrics;
+        if set.ascent.is_some() || set.descent.is_some() || set.line_gap.is_some() {
+            let m = font.metrics();
+            let own = |set: Option<f32>, own: f64| set.map_or(own, |v| f64::from(v * scale));
+            let gap = own(set.line_gap, m.line_height - (m.ascender - m.descender));
+            let (ascender, descender) = (own(set.ascent, m.ascender), -own(set.descent, -m.descender));
+            font = font.with_metrics(FontMetrics {
+                ascender,
+                descender,
+                line_height: ascender - descender + gap,
+                ..m
+            });
+        }
+        let glyphs =
+            GlyphFont::new(f.data.clone(), f.index, axes, bold, scale).lowered(emoji::lowered(&f.family, f.system));
         self.glyphs.push(glyphs);
         self.fonts.push(font);
         self.ranges.push(f.ranges.clone());

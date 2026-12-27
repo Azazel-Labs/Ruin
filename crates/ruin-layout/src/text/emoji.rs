@@ -200,7 +200,7 @@ impl TextEngine {
         };
         let found = fonts.iter().copied().find(|&f| draws(self, f));
         self.emoji_fonts = Some(fonts);
-        found
+        found.map(|f| self.adjusted_like(font, f))
     }
 
     /// The fonts with color glyphs: those added for families, newest first, then those added as fallbacks, then
@@ -222,7 +222,7 @@ impl TextEngine {
         let mut fonts = Vec::new();
         for i in faces {
             if has_color(&self.faces[i].data, self.faces[i].index) {
-                fonts.push(self.instance(i, 400));
+                fonts.push(self.tuned(i, tuned::Wanted::REGULAR, &FontDetails::default(), None).0);
             }
         }
         fonts

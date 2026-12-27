@@ -716,7 +716,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
   `font-variation-settings` sets any axis of a variable font (`"GRAD" 80, "slnt" -8`), and `font-optical-sizing: auto`
   draws one with an `opsz` axis for the size of its text. `font-style: oblique 10deg` leans one with a `slnt` axis. Bold text in a font with no bold has its letters thickened, and
-  italic text in one with no italic is slanted, unless `font-synthesis` says not to.
+  italic text in one with no italic is slanted, unless `font-synthesis` says not to. `font-size-adjust: 0.5` draws
+  every font of a text at the size that makes its `x` half of the font size (or by `cap-height`, `ch-width`, `ic-width`
+  or `ic-height`), so that they look as big as each other; `from-font` takes the number from the first of them. A
+  character the first family of `font-family` lacks comes from the next one that has it.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
   annotations out side by side over all its bases. A ruby stays on one line.
@@ -777,7 +780,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
   `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the page,
-  with `font-weight` (a variable font's range too), `font-style` and `unicode-range`; `Document::open` reads
+  with `font-weight` (a variable font's range too), `font-style` and `unicode-range`, and `size-adjust`,
+  `ascent-override`, `descent-override` and `line-gap-override` to give a font the size and line height of another, so
+  that a page keeps its layout when one stands in for the other; `Document::open` reads
   them, and a host that keeps its files elsewhere hands them over with `load_fonts_with`, or `wanted_fonts`
   and `load_font` (`ruin_document_load_font` in C). Text in a face still loading is drawn in the next font of
   its `font-family`.

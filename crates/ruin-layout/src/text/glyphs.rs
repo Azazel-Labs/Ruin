@@ -37,6 +37,8 @@ pub struct GlyphFont {
     axes: Box<[([u8; 4], f32)]>,
     /// Whether its letters are drawn thicker than it has them (`font-synthesis`).
     bold: bool,
+    /// How much bigger it's drawn than its file has it (`size-adjust`, `font-size-adjust`).
+    scale: f32,
     /// Whether it has glyphs in colors of its own.
     color: bool,
     /// How far under where the font puts them its pictures are drawn, in em.
@@ -49,13 +51,14 @@ pub(super) fn has_color(data: &[u8], index: u32) -> bool {
 }
 
 impl GlyphFont {
-    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, axes: &[([u8; 4], f32)], bold: bool) -> GlyphFont {
+    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, axes: &[([u8; 4], f32)], bold: bool, scale: f32) -> GlyphFont {
         let color = has_color(&data, index);
         GlyphFont {
             data,
             index,
             axes: axes.into(),
             bold,
+            scale,
             color,
             lowered: 0.0,
         }
@@ -66,27 +69,43 @@ impl GlyphFont {
         GlyphFont { lowered: em, ..self }
     }
 
+    /// Where its axes are, whether it's made bold, and its scale.
+    pub(crate) fn made(&self) -> (&[([u8; 4], f32)], bool, f32) {
+        (&self.axes, self.bold, self.scale)
+    }
+
+    /// How tall the font says its capitals and its lowercase letters are, in em.
+    pub(crate) fn heights(&self) -> [Option<f32>; 2] {
+        let Some(font) = self.parse() else { return [None; 2] };
+        let face = font.face();
+        let em = f32::from(face.units_per_em()) / self.scale;
+        [face.capital_height(), face.x_height()].map(|h| h.filter(|h| *h > 0).map(|h| f32::from(h) / em))
+    }
+
     fn parse(&self) -> Option<Font<'_>> {
         let mut font = Font::from_bytes(&self.data, self.index, FontScaling::EmNormalized).ok()?;
         for (tag, value) in &self.axes {
             font.set_variation(std::str::from_utf8(tag).ok()?, *value);
         }
-        Some(font)
+        Some(font.scaled(f64::from(self.scale)))
     }
 
     fn color_art(&self, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
-        if !self.color {
+        if !self.color || self.scale == 0.0 {
             return None;
         }
         let mut art = self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()?;
         if let ColorArt::Picture(picture) = &mut art {
-            picture.origin[1] -= self.lowered;
+            picture.origin[1] -= self.lowered * f64::from(self.scale);
         }
         Some(art)
     }
 
     /// Parses the font's tables (a few microseconds) and loads one glyph: fine for a glyph new to an atlas.
     fn outline(&self, glyph: u32) -> Outline {
+        if self.scale == 0.0 {
+            return Vec::new().into();
+        }
         let p = |v: glyphux_gpu::glyphux::Vec2| [v.x as f32, v.y as f32];
         let shape = self
             .parse()
@@ -110,7 +129,7 @@ impl GlyphFont {
             })
             .unwrap_or_default();
         if self.bold {
-            super::tuned::embolden(&mut contours);
+            super::tuned::embolden(&mut contours, self.scale);
         }
         contours.into()
     }

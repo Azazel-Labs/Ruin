@@ -4,7 +4,7 @@ use super::super::tuned::{embolden, weight_order};
 use super::*;
 use crate::style::computed::{ComputedStyle, FontStyle, FontSynthesis, FontVariations, StyleSynthesis};
 
-fn style(family: &str, weight: u16, details: FontDetails) -> ComputedStyle {
+pub(super) fn style(family: &str, weight: u16, details: FontDetails) -> ComputedStyle {
     let mut s = ComputedStyle::initial();
     s.font_family = Arc::from([Arc::from(family)]);
     s.font_weight = weight;
@@ -52,7 +52,7 @@ fn the_nearest_weight_is_the_one_css_says() {
 }
 
 /// The face an `@font-face` rule for `family` with the descriptors `more` makes of `data`.
-fn ruled(e: &mut TextEngine, family: &str, data: &[u8], more: &str) -> usize {
+pub(super) fn ruled(e: &mut TextEngine, family: &str, data: &[u8], more: &str) -> usize {
     let css = format!("@font-face {{ font-family: {family}; src: url(a.ttf); {more} }}");
     let mut diags = Vec::new();
     let sheet = crate::style::parse_sheet(
@@ -123,7 +123,7 @@ fn text_leans_along_a_font_s_own_axis() {
         let mut s = style(family, 400, details);
         s.font_style = lean;
         let choice = e.choose_for(&s);
-        (choice.font, choice.synthetic_italic)
+        (e.drawn_as(choice.font), choice.synthetic_italic)
     };
     let mut set = |family: &str, v: f32| at(family, FontStyle::Normal, Some(v)).0;
     let (own, some, upright) = (set("own", -14.0), set("some", -10.0), set("upright", 0.0));
@@ -187,7 +187,8 @@ fn bold_is_made_for_a_font_that_has_none() {
     let one = [Arc::from("one")];
     let regular = e.choose(&one, 400, false).font;
     let bold = e.choose(&one, 700, false).font;
-    assert_eq!(e.choose(&one, 500, false).font, regular, "not bold enough to need one");
+    let medium = e.choose(&one, 500, false).font;
+    assert_eq!(e.drawn_as(medium), regular, "not bold enough to need one");
     assert_ne!(bold, regular);
     for c in ['H', 'o', 'g', 'i', '8'] {
         let (thin, thick) = (ink(&mut e, regular, c), ink(&mut e, bold, c));
@@ -209,7 +210,7 @@ fn bold_is_made_for_a_font_that_has_none() {
     s.font_style = FontStyle::Italic;
     let choice = e.choose_for(&s);
     assert_eq!(
-        (choice.font, choice.synthetic_italic),
+        (e.drawn_as(choice.font), choice.synthetic_italic),
         (regular, false),
         "`font-synthesis: none`"
     );
@@ -227,7 +228,7 @@ fn bold_is_made_for_a_font_that_has_none() {
     ruled(&mut e, "file", &bold_file, "");
     let file = e.choose(&[Arc::from("file")], 700, false).font;
     let plain = e.choose(&[Arc::from("file")], 400, false).font;
-    assert_eq!(file, plain);
+    assert_eq!(e.drawn_as(file), plain);
     assert!(
         ink(&mut e, own, 'H') > 1.3 * ink(&mut e, regular, 'H'),
         "its axis, not made bold"
@@ -260,6 +261,40 @@ fn oblique_only_keeps_italic_text_out_of_faces_that_lean() {
         (upright, false)
     );
     assert_eq!(pick(oblique, "two", StyleSynthesis::ObliqueOnly), (leaning, false));
+}
+
+#[test]
+fn oblique_text_slants_upright_letters_rather_than_draw_italics() {
+    let mut e = TextEngine::new();
+    let upright = ruled(&mut e, "two", INTER, "font-style: normal");
+    let italic = ruled(&mut e, "two", INTER, "font-style: italic");
+    let only = ruled(&mut e, "one", INTER, "font-style: italic");
+    let mut pick = |lean: FontStyle, family: &str| {
+        let mut s = style(family, 400, FontDetails::default());
+        s.font_style = lean;
+        let choice = e.choose_for(&s);
+        (e.instance_of[choice.font.0 as usize].0, choice.synthetic_italic)
+    };
+    let oblique = FontStyle::Oblique(FontStyle::OBLIQUE);
+    assert_eq!(pick(oblique, "two"), (upright, true));
+    assert_eq!(pick(FontStyle::Italic, "two"), (italic, false));
+    assert_eq!(pick(oblique, "one"), (only, false), "there's no other");
+}
+
+#[test]
+fn a_later_rule_for_the_same_face_counts() {
+    let mut e = TextEngine::new();
+    e.add_face("own", INTER.to_vec(), FaceInfo::default());
+    let pick = |e: &mut TextEngine| {
+        let font = e.choose_for(&style("own", 400, FontDetails::default())).font;
+        e.instance_of[font.0 as usize].0
+    };
+    let hosts = pick(&mut e);
+    let first = ruled(&mut e, "own", INTER, "size-adjust: 50%");
+    assert_ne!(first, hosts);
+    assert_eq!(pick(&mut e), first);
+    let second = ruled(&mut e, "own", INTER, "size-adjust: 200%");
+    assert_eq!(pick(&mut e), second);
 }
 
 #[test]
@@ -298,14 +333,14 @@ fn thicker_letters_grow_outward_and_their_holes_shrink() {
     // Whichever way the font's outlines go around.
     for reversed in [false, true] {
         let mut ring = [square(0.0, 1.0, reversed), square(0.25, 0.75, !reversed)];
-        embolden(&mut ring);
+        embolden(&mut ring, 1.0);
         let (outer, hole) = (corners(&ring[0]), corners(&ring[1]));
         assert!(near(outer.0, -half) && near(outer.1, 1.0 + half), "{outer:?}");
         assert!(near(hole.0, 0.25 + half) && near(hole.1, 0.75 - half), "{hole:?}");
     }
     // Nothing to move by: a contour of one point, or none.
     let mut dot = [vec![OutlineSegment::Line([[0.5, 0.5]; 2])], Vec::new()];
-    embolden(&mut dot);
+    embolden(&mut dot, 1.0);
     assert_eq!(dot[0], [OutlineSegment::Line([[0.5, 0.5]; 2])]);
 }
 
@@ -325,7 +360,7 @@ fn points_in_one_place_are_thickened_as_one() {
             .collect()
     };
     let mut plain = [contour(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]])];
-    embolden(&mut plain);
+    embolden(&mut plain, 1.0);
     let plain = ends(&plain[0]);
     // A hundred thousand points where the last corner is, none quite where another is, the first of them before the rest.
     let many: Vec<[f32; 2]> = std::iter::once([0.0, 1e-9])
@@ -334,7 +369,7 @@ fn points_in_one_place_are_thickened_as_one() {
         .collect();
     let mut thick = [contour(&many)];
     let began = std::time::Instant::now();
-    embolden(&mut thick);
+    embolden(&mut thick, 1.0);
     // Each point against each other would be ten thousand million steps.
     assert!(began.elapsed().as_secs() < 20);
     let thick = ends(&thick[0]);
