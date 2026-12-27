@@ -1,3 +1,4 @@
+<!-- allow: web -->
 **CSS tables.** `<table>` and `display: table` lay rows out in columns as wide as what's in them needs, with captions,
 `colspan` and `rowspan`, `table-layout: fixed`, `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
 `visibility: collapse` and the rest, as CSS says: 280 of web-platform-tests' 396 for tables pass. See
