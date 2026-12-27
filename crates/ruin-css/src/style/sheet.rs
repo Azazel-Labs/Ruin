@@ -9,6 +9,7 @@ mod layers;
 mod nesting;
 mod numbers;
 mod pseudo;
+mod scrollbars;
 mod shared;
 mod supports;
 
@@ -155,6 +156,7 @@ fn parse_any_sheet(
     let mut decls = Vec::new();
     let mut block = Vec::new();
     let mut rules = Vec::new();
+    let mut scrollbars = scrollbars::Scrollbars::default();
     let mut keyframes = Vec::new();
     let mut counter_styles = Vec::new();
     let mut properties = Vec::new();
@@ -554,6 +556,7 @@ fn parse_any_sheet(
                         };
                         pseudo::push(&mut rules, rule, text, source, base, diags);
                     }
+                    Err(e) if scrollbars.take(&toks[start..open], &e, diags) => {}
                     Err(e) => {
                         let espan = if e.span == Span::default() {
                             toks[start].span
@@ -587,6 +590,7 @@ fn parse_any_sheet(
     if origin == Origin::UserAgent {
         user_agent_values(&mut rules);
     }
+    scrollbars.report(&rules, source, base, diags);
     // Kept as long as the document.
     rules.shrink_to_fit();
     StyleSheet {

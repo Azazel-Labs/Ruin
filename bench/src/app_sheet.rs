@@ -171,8 +171,7 @@ button, input, select, textarea { font-family: inherit; font-size: 100%; font-we
 button, select { text-transform: none }
 button, [type="button"], [type="reset"], [type="submit"] { background-color: transparent; background-image: none }
 :-moz-focusring { outline: auto }
-::-webkit-scrollbar { width: 8px; height: 8px }
-::-webkit-scrollbar-thumb { background: var(--color-gray-400); border-radius: 4px }
+html { scrollbar-width: thin; scrollbar-color: var(--color-gray-400) transparent }
 blockquote, dl, dd, figure, p, pre { margin: 0 }
 ol, ul, menu { list-style: none; margin: 0; padding: 0 }
 textarea { overflow: auto }
@@ -292,7 +291,7 @@ fn component(out: &mut String, i: usize, name: &str) {
         let _ = writeln!(
             out,
             ".{name}__sticky {{ position: sticky; top: 0; z-index: 10 }}\n\
-             .{name}__scroll::-webkit-scrollbar {{ display: none }}\n\
+             .{name}__scroll {{ scrollbar-width: none }}\n\
              .{name}__clamp {{ overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }}"
         );
     }
