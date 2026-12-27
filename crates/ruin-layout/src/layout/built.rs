@@ -708,6 +708,7 @@ impl Built {
         let measure = Measurer {
             leaves: &mut self.leaves,
             engine,
+            rebanded: false,
         };
         self.boxes.compute(self.doc, avail, measure);
         // In document order, as before, each once.
@@ -727,6 +728,7 @@ impl Built {
                     Measurer {
                         leaves: &mut self.leaves,
                         engine,
+                        rebanded: false,
                     },
                 );
                 // Intrinsic measurement supplies the image sizes. Place them in the complete
@@ -739,6 +741,7 @@ impl Built {
                         Measurer {
                             leaves: &mut self.leaves,
                             engine,
+                            rebanded: false,
                         },
                     );
                 }
@@ -830,6 +833,8 @@ impl Built {
 struct Measurer<'a> {
     leaves: &'a mut [Leaf],
     engine: &'a mut TextEngine,
+    /// See [`boxes::Measure::rebanded`].
+    rebanded: bool,
 }
 
 impl Measurer<'_> {
@@ -853,7 +858,8 @@ impl boxes::Measure for Measurer<'_> {
         let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
         let performed = inputs.run_mode == crate::flow::RunMode::PerformLayout;
         if performed && let Some((leaf, _)) = self.of(kind) {
-            leaf.bands = (!bands.is_empty()).then(|| bands.into());
+            let other = leaf.set_bands(bands);
+            self.rebanded |= other;
         }
         let from = match inputs.run_mode {
             // Beside floats, it lays out by where it is, not by its width alone.
@@ -906,8 +912,9 @@ impl boxes::Measure for Measurer<'_> {
         out.clear();
         if let Some((leaf, engine)) = self.of(kind) {
             leaf.set_boxes(boxes);
-            leaf.bands = (!bands.is_empty()).then(|| bands.into());
+            let other = leaf.set_bands(bands);
             leaf.places(engine, width, out);
+            self.rebanded |= other;
         }
     }
 
@@ -947,8 +954,13 @@ impl boxes::Measure for Measurer<'_> {
 
     fn clear_bands(&mut self, kind: Kind) {
         if let Some((leaf, _)) = self.of(kind) {
-            leaf.bands = None;
+            let other = leaf.set_bands(&[]);
+            self.rebanded |= other;
         }
+    }
+
+    fn rebanded(&mut self) -> bool {
+        std::mem::take(&mut self.rebanded)
     }
 
     fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[crate::text::Band]>) -> Option<(f32, f32)> {
