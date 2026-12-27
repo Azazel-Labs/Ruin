@@ -33,7 +33,7 @@ const BUTTONS: [(&str, PadButton); 17] = [
     ("dpad-right", PadButton::Right),
 ];
 /// The attributes with something to get wrong ([`Document::check_touch_controls`]).
-const CHECKED: [&str; 6] = [
+pub(crate) const CHECKED: [&str; 6] = [
     ATTRIBUTE,
     "touch-origin",
     "touch-axis",
@@ -166,7 +166,7 @@ impl Document {
 
     /// Reports what's wrong with the touch controls in `root`'s subtree, as the page is read.
     pub(crate) fn check_touch_controls(&mut self, root: NodeId) {
-        // Nothing to look for on a page that never names them: their names are looked up once, not on each element.
+        // Their names are looked up once, not on each element.
         let names: Vec<Atom> = CHECKED.iter().filter_map(|name| self.atoms.get(name)).collect();
         if names.is_empty() {
             return;

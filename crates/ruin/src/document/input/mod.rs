@@ -40,7 +40,7 @@ mod tests;
 mod touch_controls;
 
 pub use adjust::TapArea;
-pub(crate) use touch_controls::{TOUCH_SHEET, TouchControls};
+pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchControls};
 pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
 use crate::dom::USERS;

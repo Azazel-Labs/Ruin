@@ -418,6 +418,8 @@ pub struct Markup {
     pub diagnostics: Vec<Diagnostic>,
     /// What the parser made of each tag name it read, by atom: a name it never read as a tag was never asked of.
     tags: Vec<Known>,
+    /// Likewise of each attribute name.
+    attributes: Vec<Known>,
 }
 
 impl Markup {
@@ -425,6 +427,11 @@ impl Markup {
     /// tree): a page without one needs no search for it.
     pub fn read_tag(&self, tag: Atom) -> bool {
         self.tags.get(tag.index()).is_some_and(|k| *k != Known::NotAsked)
+    }
+
+    /// Whether a start tag in the page has an attribute named `name`: a page without one needs no search for it.
+    pub fn read_attribute(&self, name: Atom) -> bool {
+        self.attributes.get(name.index()).is_some_and(|k| *k != Known::NotAsked)
     }
 }
 
@@ -465,6 +472,7 @@ pub fn parse_in(source: SourceId, text: &str, atoms: &mut Atoms, context: Namesp
         style_links: p.out_links,
         diagnostics: p.diags,
         tags: p.specs,
+        attributes: p.attributes,
     }
 }
 
@@ -959,7 +967,8 @@ impl<'a> Parser<'a> {
         };
 
         let atom = self.atoms.intern(&name);
-        if !is_custom_element_name(tag) && !self.known_attribute(atom, &name) {
+        // Asked for every tag's, which notes that the page has it (see [`Markup::read_attribute`]).
+        if !self.known_attribute(atom, &name) && !is_custom_element_name(tag) {
             let help = suggest(&name, ATTRIBUTES.iter().map(|(n, _)| *n)).map_or_else(
                 || "use a `data-` attribute for your own data".to_string(),
                 |s| format!("did you mean `{s}`?"),

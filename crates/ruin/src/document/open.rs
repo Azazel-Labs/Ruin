@@ -65,6 +65,9 @@ impl Document {
         let read_fields = ["input", "select", "textarea"]
             .iter()
             .any(|name| atoms.get(name).is_some_and(|tag| markup.read_tag(tag)));
+        let has = |name: &str| atoms.get(name).is_some_and(|name| markup.read_attribute(name));
+        let read_drops = has("drop-action");
+        let read_touch = input::TOUCH_CHECKED.iter().any(|name| has(name));
         let tree = markup.tree;
         let lotties = if read_lottie {
             find_lotties(&tree, &atoms)
@@ -171,8 +174,12 @@ impl Document {
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
         }
-        doc.check_drop_actions(doc.tree.root());
-        doc.check_touch_controls(doc.tree.root());
+        if read_drops {
+            doc.check_drop_actions(doc.tree.root());
+        }
+        if read_touch {
+            doc.check_touch_controls(doc.tree.root());
+        }
         let mut found = Vec::new();
         field::hint_problems(&doc.tree, &doc.atoms, doc.tree.root(), doc.page, &mut found);
         doc.parse_diagnostics.extend(found);
