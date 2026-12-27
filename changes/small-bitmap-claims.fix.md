@@ -1,0 +1,2 @@
+- A few bytes that claim to be a large bitmap (`.bmp`) of less than 8 bits a pixel are refused before any memory is taken for them. Up to eight times too much was allowed.
+- Ruin with no features builds one crate fewer: `twox-hash`, which worked out a checksum that nothing compared.
