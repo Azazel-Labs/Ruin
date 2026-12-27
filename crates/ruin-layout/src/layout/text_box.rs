@@ -6,6 +6,11 @@ use crate::style::computed::{BorderStyle, TextBoxEdge, TextEdge};
 use crate::style::values::Length;
 use crate::text::{LineTrim, TrimEdge};
 
+/// How many leaves look around themselves for a trim before the page's styles are looked through for one.
+const TRIM_LOOKS: u32 = 32;
+/// [`Builder::trim_looks`] when no style asks for a trim.
+const NONE_TRIMS: u32 = u32::MAX;
+
 impl Builder<'_> {
     /// How a leaf of `owner`'s made of `run`, in its owner's font `font`, trims its lines: its first line's top
     /// when it's the first formatted line of a block asking for `trim-start` (its own owner, or a block it's first
@@ -50,7 +55,11 @@ impl Builder<'_> {
 
     /// Whether neither `owner` nor any element around it asks for a trim, as on most pages: a look up from it, without
     /// their children, says so. The next such leaf's look stops at one this one's went by.
+    /// After [`TRIM_LOOKS`] of them, every style is looked through once: when none asks, no leaf after needs a look.
     pub(crate) fn asks_no_trim(&mut self, owner: NodeId) -> bool {
+        if self.trim_looks == NONE_TRIMS {
+            return true;
+        }
         for n in std::iter::once(owner).chain(self.tree.ancestors(owner)) {
             if self.untrimmed == Some(n) {
                 return true;
@@ -62,6 +71,10 @@ impl Builder<'_> {
         }
         // Past the element's parent, which its siblings share but the next card's leaves don't.
         self.untrimmed = self.tree.ancestors(owner).nth(1);
+        self.trim_looks += 1;
+        if self.trim_looks == TRIM_LOOKS && !self.styles.any(|s| s.text_box.trim.start() || s.text_box.trim.end()) {
+            self.trim_looks = NONE_TRIMS;
+        }
         true
     }
 

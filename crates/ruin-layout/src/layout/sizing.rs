@@ -19,6 +19,8 @@ pub(crate) fn measure_box(
         }
         _ => crate::flow::Size::ZERO,
     };
+    // Whether it has no padding or border.
+    let mut plain = true;
     let mut output = if let Kind::Text(_) = kind {
         debug_assert!(
             *style == crate::flow::Style::DEFAULT,
@@ -30,7 +32,10 @@ pub(crate) fn measure_box(
         // what it doesn't have.
         match plain_style(style) {
             Some(collapsible) => plain_leaf_layout(inputs, collapsible, measure),
-            None => crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure),
+            None => {
+                plain = false;
+                crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
+            }
         }
     };
     // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
@@ -39,8 +44,13 @@ pub(crate) fn measure_box(
         && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
     {
         let within = inputs.parent_size.width;
-        let padding = crate::flow::util::ResolveOrZero::resolve_or_zero(style.padding, within, |_, _| 0.0);
-        let border = crate::flow::util::ResolveOrZero::resolve_or_zero(style.border, within, |_, _| 0.0);
+        let edges = |r: crate::flow::Rect<crate::flow::LengthPercentage>| {
+            if plain {
+                return crate::flow::Rect::ZERO;
+            }
+            crate::flow::util::ResolveOrZero::resolve_or_zero(r, within, |_, _| 0.0)
+        };
+        let (padding, border) = (edges(style.padding), edges(style.border));
         let width = output.size.width - padding.left - padding.right - border.left - border.right;
         if let Some((first, last)) = leaves[leaf as usize].baselines(engine, width.max(0.0)) {
             let top = padding.top + border.top;

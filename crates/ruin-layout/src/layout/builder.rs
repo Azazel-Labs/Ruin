@@ -24,6 +24,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) like: [Option<((usize, bool), crate::flow::NodeId)>; LIKE],
     /// An element that asks for no `text-box-trim`, nor does any around it (see [`Builder::leaf_trim`]).
     pub(crate) untrimmed: Option<NodeId>,
+    /// How many times [`Builder::asks_no_trim`] has looked, or that it needn't.
+    pub(crate) trim_looks: u32,
     /// The first anonymous text leaf, every one of which has the default style.
     pub(crate) anonymous: Option<crate::flow::NodeId>,
     /// The last line of nothing but an inline box (see [`Builder::box_line`]).

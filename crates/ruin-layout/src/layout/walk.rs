@@ -200,11 +200,12 @@ impl Walk<'_> {
     pub(crate) fn collect(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
         let (flow, positioned, lifted) = (self.flow.len(), self.positioned.len(), self.lifted.len());
         let boxes = self.boxes;
-        // A flex or grid item's `z-index` counts when it isn't positioned, too.
+        // A flex or grid item's `z-index` counts when it isn't positioned, too. (A line of text's style is a flex
+        // container's, but its inline boxes aren't items.)
         let items_stack = matches!(
             boxes.style(node).display,
             crate::flow::Display::Flex | crate::flow::Display::Grid
-        );
+        ) && !matches!(boxes.kind(node), Kind::Text(_));
         let kids = boxes.kids_of(node);
         // Text alone in a box that clips is an anonymous child as tall as its lines: fitted to the box, its room
         // is the box's content height.
@@ -232,7 +233,23 @@ impl Walk<'_> {
         let in_flow = in_flow.map(|&k| (k, Read::Flow));
         let hoisted = boxes.hoisted_of(node).iter().map(|&k| (k, Read::Hoisted));
         let mine = mine.into_iter().map(|(k, at)| (k, Read::Claimed(at)));
-        for (child, from) in in_flow.chain(hoisted).chain(mine) {
+        let mut kids = in_flow.chain(hoisted).chain(mine);
+        // A line's inline boxes, read among the box's own after its text: each leaf's node, those left and where it is.
+        let mut line: Option<(crate::flow::NodeId, std::slice::Iter<'_, _>, (f32, f32))> = None;
+        loop {
+            let next = match &mut line {
+                Some((leaf, left, at)) => left.next().map(|&k| (*leaf, k, Read::Flow, *at)),
+                None => None,
+            };
+            let (node, child, from, origin) = match next {
+                Some(boxed) if boxes.out_of_flow(boxed.1) => continue,
+                Some(boxed) => boxed,
+                None => {
+                    line = None;
+                    let Some((child, from)) = kids.next() else { break };
+                    (node, child, from, origin)
+                }
+            };
             // A cell of a collapsed column isn't there to be read.
             if boxes.unseen(child) {
                 continue;
@@ -293,13 +310,19 @@ impl Walk<'_> {
                     self.text_in_columns(index);
                     self.flow.push(Item::Text(index));
                     // Its inline boxes, over it, are the block's it's in, and so are the positioned ones among them.
-                    if !boxes.kids_of(child).is_empty() {
-                        let r = self.collect(child, (rect.x, rect.y), Holds::Through);
-                        for k in r.clone() {
-                            let item = self.out.items[k as usize];
-                            self.flow.push(item);
+                    match boxes.kids_of(child) {
+                        [] => {}
+                        inline if boxes.hoisted_of(child).is_empty() && !boxes.has_floats() => {
+                            line = Some((child, inline.iter(), (rect.x, rect.y)));
                         }
-                        self.out.items.truncate(r.start as usize);
+                        _ => {
+                            let r = self.collect(child, (rect.x, rect.y), Holds::Through);
+                            for k in r.clone() {
+                                let item = self.out.items[k as usize];
+                                self.flow.push(item);
+                            }
+                            self.out.items.truncate(r.start as usize);
+                        }
                     }
                 }
                 Kind::Element(dom) | Kind::TextBox(dom, _) => {

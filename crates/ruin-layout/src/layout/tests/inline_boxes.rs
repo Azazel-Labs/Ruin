@@ -410,3 +410,17 @@ fn a_line_of_one_box_after_others_is_as_it_is_alone() {
         assert!(but_whose(t) == but_whose(&one), "{card}");
     }
 }
+
+/// `z-index` is for positioned boxes, and flex and grid items: an inline box that's neither is drawn in its place.
+#[test]
+fn a_z_index_does_not_lift_an_inline_box_that_is_not_positioned() {
+    let order = |css: &str| -> Vec<String> {
+        let html = r#"<div id="d">a <b id="x"></b> b <b id="y"></b><p id="p">c</p></div>"#;
+        let css = format!("{CSS} b {{ display: inline-block; width: 9px; height: 9px }} {css}");
+        let p = page(html, &css, fixed(400.0, 300.0));
+        let ids = p.ids(p.result.children(p.by_id("d")));
+        ids.into_iter().map(String::from).collect()
+    };
+    assert_eq!(order("#x { z-index: 2 }"), ["x", "y", "p"]);
+    assert_eq!(order("#x { position: relative }"), ["y", "p", "x"]);
+}

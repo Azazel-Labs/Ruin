@@ -129,6 +129,7 @@ impl Built {
             scratch: InlineBuilder::default(),
             like: [None; LIKE],
             untrimmed: None,
+            trim_looks: 0,
             anonymous: None,
             box_line: None,
         };
@@ -264,6 +265,7 @@ impl Built {
             kids: built_kids,
             like: [None; LIKE],
             untrimmed: None,
+            trim_looks: 0,
             anonymous: None,
             box_line: None,
         };
@@ -555,6 +557,7 @@ impl Built {
             kids: Vec::new(),
             like: [None; LIKE],
             untrimmed: None,
+            trim_looks: 0,
             anonymous: None,
             box_line: None,
         };
