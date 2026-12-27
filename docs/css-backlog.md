@@ -29,13 +29,13 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
-- **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **View transitions:** `@view-transition`
 - **Position:** `::backdrop`
+- **Forms:** `::file-selector-button`
 - **Writing modes:** `unicode-bidi`
 - **Contain:** `content-visibility`
 - **Namespaces:** `@namespace`
@@ -217,31 +217,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
-### Forms (22, 1 everywhere, 3 most, 0 half)
-
-- `::file-selector-button`: selector, **everywhere**
-- `::checkmark`: selector, **most** (not Firefox)
-- `::picker-icon`: selector, **most** (not Firefox)
-- `::picker()`: selector, **most** (not Firefox)
-- `::field-content`: selector
-- `input-security`: property
-- `slider-orientation`: property
-- `control-value()`: function
-- `::clear-icon`: selector
-- `::color-swatch`: selector
-- `::field-component`: selector
-- `::field-separator`: selector
-- `::reveal-icon`: selector
-- `::slider-fill`: selector
-- `::slider-thumb`: selector
-- `::slider-track`: selector
-- `::step-control`: selector
-- `::step-down`: selector
-- `::step-up`: selector
-- `:high-value`: selector
-- `:low-value`: selector
-- `:optimal-value`: selector
-
 ### Fonts (11, 1 everywhere, 2 most, 0 half)
 
 - `font-display`: descriptor in @font-face, **everywhere**, differs
@@ -310,6 +285,28 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `::backdrop`: selector, **everywhere**
 - `overlay`: property, **half** (Chrome and Edge)
+
+### Forms (19, 1 everywhere, 0 most, 0 half)
+
+- `::file-selector-button`: selector, **everywhere**
+- `::field-content`: selector
+- `input-security`: property
+- `slider-orientation`: property
+- `control-value()`: function
+- `::clear-icon`: selector
+- `::color-swatch`: selector
+- `::field-component`: selector
+- `::field-separator`: selector
+- `::reveal-icon`: selector
+- `::slider-fill`: selector
+- `::slider-thumb`: selector
+- `::slider-track`: selector
+- `::step-control`: selector
+- `::step-down`: selector
+- `::step-up`: selector
+- `:high-value`: selector
+- `:low-value`: selector
+- `:optimal-value`: selector
 
 ### Writing modes (2, 1 everywhere, 0 most, 0 half)
 

@@ -1166,14 +1166,6 @@ pub const PROPERTIES: &[PropSpec] = &[
 /// Properties Ruin deliberately leaves out, and what to use instead.
 pub const UNSUPPORTED: &[(&str, &str)] = &[
     (
-        "spatial-navigation-contain",
-        "it's `-ruin-spatial-navigation-contain` until browsers have it",
-    ),
-    (
-        "spatial",
-        "it's `-ruin-spatial` until browsers have it, for a page in a 3D scene; `translate: 0 0 24px` lifts what's in it",
-    ),
-    (
         "-webkit-box-orient",
         "legacy box layout isn't supported; line-clamp works on a block without it",
     ),
@@ -1223,6 +1215,13 @@ pub fn lookup(name: &str) -> Result<&'static PropSpec, DeclError> {
     }
     if name.starts_with("background-") {
         return Err(DeclError::Planned { milestone: "M1" });
+    }
+    // Only proposed for CSS, and Ruin has it with its prefix.
+    let ours = |p: &&PropSpec| p.name.strip_prefix("-ruin-") == Some(name);
+    if let Some(p) = PROPERTIES.iter().find(ours) {
+        return Err(DeclError::Unknown {
+            suggestion: Some(p.name),
+        });
     }
     Err(DeclError::Unknown {
         // A real property isn't a typo of another.

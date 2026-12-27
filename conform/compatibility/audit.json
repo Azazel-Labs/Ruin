@@ -2093,6 +2093,13 @@
     },
     {
       "kind": "selector",
+      "name": ":dragging :drop :drop()",
+      "note": "What :-ruin-drag, :-ruin-drop and :-ruin-drop() were called before. They still work, and will go.",
+      "evidence": "crates/ruin-css/src/style/selector.rs",
+      "proposal": null
+    },
+    {
+      "kind": "selector",
       "name": ":nav-blocked :nav-blocked()",
       "note": "The focused element after an arrow, the d-pad or the stick found nowhere to go; :nav-blocked(up|right|down|left) names the way. Each hit restarts its keyframe animations, for a shake.",
       "evidence": "crates/ruin/src/document/tests/nav_cues.rs",

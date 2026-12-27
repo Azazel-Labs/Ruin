@@ -1350,3 +1350,14 @@ fn table_properties() {
         [Decl::Visibility(Visibility::Collapse)]
     );
 }
+
+#[test]
+fn a_proposed_property_is_pointed_to_the_one_with_ruins_prefix() {
+    for (name, ours) in [
+        ("spatial", "-ruin-spatial"),
+        ("spatial-navigation-contain", "-ruin-spatial-navigation-contain"),
+    ] {
+        let unknown = DeclError::Unknown { suggestion: Some(ours) };
+        assert_eq!(parse_str(name, "none"), Err(unknown), "{name}");
+    }
+}
