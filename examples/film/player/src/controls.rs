@@ -62,8 +62,8 @@ struct Shown {
     bar: bool,
     time: String,
     words: &'static str,
-    /// The step the film is in, of its six and the way back.
-    step: Option<usize>,
+    /// Which of [`film::parts`] the film is in.
+    part: Option<usize>,
 }
 
 /// `seconds` as a clock has it: `2:05`.
@@ -89,10 +89,10 @@ impl Controls {
                 )
             })
             .collect();
-        let steps: String = (0..film::steps().count())
+        let steps: String = (0..film::parts().count())
             .map(|i| {
-                // The six have a number, and the way back has none.
-                let number = if i < 6 {
+                // The steps have a number, and what comes after them has none.
+                let number = if i < film::STEPS {
                     format!("<b id=\"step-number-{i}\">{}</b>", i + 1)
                 } else {
                     String::new()
@@ -184,8 +184,8 @@ impl Controls {
         self.text("name", &name);
         let about = self.said("{} minutes, drawn as you watch");
         self.text("about", &about.replace("{}", &clock(film::length())));
-        for i in 0..film::steps().count() {
-            self.text(&format!("step-name-{i}"), film::step_name(i, self.lang));
+        for i in 0..film::parts().count() {
+            self.text(&format!("step-name-{i}"), film::part_name(i, self.lang));
         }
         self.class("steps", "longer", self.lang > 0);
         self.text("cover-language-name", LANGS[self.lang].1);
@@ -403,7 +403,7 @@ impl Controls {
                 self.open_menu(false);
             } else if is("full") {
                 return Some(Ask::FullScreen);
-            } else if let Some((_, scene)) = film::steps().enumerate().find(|(i, _)| is(&format!("step-{i}"))) {
+            } else if let Some((_, scene)) = film::parts().enumerate().find(|(i, _)| is(&format!("step-{i}"))) {
                 self.seek(film::start(scene));
             }
         } else if self.menu.is_none() && (!self.film_shows() || self.on_film(y)) {
@@ -569,7 +569,7 @@ impl Controls {
             } else {
                 ""
             },
-            step: film::steps().take_while(|&s| s <= scene).count().checked_sub(1),
+            part: film::parts().take_while(|&s| s <= scene).count().checked_sub(1),
         };
         let was = self.shown.replace(now.clone());
         let changed = |f: &dyn Fn(&Shown) -> bool| was.as_ref().is_none_or(|w| f(w) != f(&now));
@@ -596,9 +596,9 @@ impl Controls {
         if changed(&|s| s.words.is_empty()) || was.as_ref().is_some_and(|w| w.words != now.words) {
             self.text("words", now.words);
         }
-        let step = was.as_ref().and_then(|w| w.step);
-        if step != now.step {
-            for (i, on) in [(step, false), (now.step, true)] {
+        let part = was.as_ref().and_then(|w| w.part);
+        if part != now.part {
+            for (i, on) in [(part, false), (now.part, true)] {
                 if let Some(i) = i {
                     self.class(&format!("step-{i}"), "on", on);
                 }

@@ -10,7 +10,9 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
-The way back => 돌아오기
+Show => 표시
+After that => 그다음
+Elsewhere => 다른 우주
 the opening => 여는 장면
 hatching => 부화
 the family tree => 가계도
@@ -20,6 +22,7 @@ layout => 레이아웃
 the box => 상자
 who asks whom => 누가 누구에게 묻나
 from text to letters => 글에서 글자로
+letters that join => 이어지는 글자
 words => 낱말
 a row => 한 줄
 a grid => 그리드
@@ -29,39 +32,50 @@ the queue => 줄서기
 the press => 인쇄기
 the mirror => 미러
 what’s in the box => 상자 속에는 무엇이
-where a page lives => 페이지가 사는 곳
-something big => 커다란 일
+edges => 가장자리
 the pixels => 픽셀
 the distance to the edge => 가장자리까지의 거리
-in another universe, Impeller => 다른 우주, Impeller
-the rectangles => 사각형들
-what the GPU keeps => GPU가 간직하는 것
 borders and shadows => 테두리와 그림자
 gradients => 그러데이션
+the rectangles => 사각형들
+layers => 층
 see-through color => 비치는 색
+clipping and glass => 자르기와 유리
 pictures => 그림
+frames cut in nine => 아홉 조각 낸 테두리
+letters => 글자
 small text => 작은 글자
 big text => 큰 글자
-letters that join => 이어지는 글자
 emoji => 이모지
 icons => 아이콘
-in another universe, Vello => 다른 우주, Vello
-clipping and glass => 자르기와 유리
-a page inside a world => 세계 속의 페이지
+who does the sums => 계산은 누가 하나
 drawing without a GPU => GPU 없이 그리기
 the same picture => 똑같은 그림
+from one to the other and back => 한쪽에서 다른 쪽으로, 그리고 다시
 the last hop to the screen => 화면으로 가는 마지막 도약
+the rest of its life => 남은 삶
 only what changed => 바뀐 것만
-in another universe, painting it all again => 다른 우주, 전부 다시 칠하기
-a fade => 페이드
 the way back => 돌아오는 길
 input => 입력
 the focus => 포커스
 events => 이벤트
 data binding => 데이터 바인딩
+something changes => 무언가 바뀐다
+what the GPU keeps => GPU가 간직하는 것
+a fade => 페이드
+where a page lives => 페이지가 사는 곳
 by post => 우편으로
+something big => 커다란 일
 the whole way => 전체 여정
+in another universe, Impeller => 다른 우주, Impeller
+in another universe, the system’s own => 다른 우주, 시스템의 버튼
+in another universe, the game engine’s => 다른 우주, 게임 엔진의 버튼
+in another universe, the browser => 다른 우주, 브라우저
+in another universe, asked for every frame => 다른 우주, 프레임마다 묻기
+in another universe, painting it all again => 다른 우주, 전부 다시 칠하기
+in another universe, Vello => 다른 우주, Vello
 why this way => 왜 이렇게 하는지
+a page inside a world => 세계 속의 페이지
 everywhere => 어디에나
 
 # 0-button
@@ -72,8 +86,9 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 This is a button. => 이것은 버튼입니다.
-To reach your screen, it takes six steps. => 화면에 닿으려면 여섯 단계를 거쳐야 합니다.
+To reach your screen, it takes seven steps. => 화면에 닿으려면 일곱 단계를 거쳐야 합니다.
 Let’s take them one at a time. => 하나씩 살펴봅시다.
 <small>A <svg => <small><svg
 <h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>버튼의</span><br><span>비밀스러운</span> <span>삶<i>.</i></span></h1>
@@ -85,6 +100,7 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 what is on the page => 페이지에 무엇이 있는지
 
 # 1-hatch
@@ -121,6 +137,7 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 how each thing looks => 저마다 어떻게 보이는지
 
 # 3-dress
@@ -167,6 +184,7 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 where each thing goes => 저마다 어디로 가는지
 
 # 4-territory
@@ -247,6 +265,30 @@ Arabic runs from right to left. => 아랍어는 오른쪽에서 왼쪽으로 흐
 Ruin puts it in order, even in the middle of an English line. => 영어 문장 한가운데서도, Ruin은 순서를 바르게 맞춥니다.
 That is a lot of work for a word, so it is done once, and kept. => 낱말 하나에 꽤 많은 일이죠. 그래서 한 번만 하고 간직합니다.
 The next time the word is needed, it is ready. => 다음에 그 낱말이 필요할 때는, 이미 준비되어 있습니다.
+
+# 14-join
+alone => 혼자
+first => 처음
+in the middle => 가운데
+last => 끝
+its shapes => 글자의 모양들
+its rules => 글자의 규칙
+nobody beside it => 옆에 아무도 없음
+one after it => 뒤에 하나
+one on each side => 양옆에 하나씩
+one before it => 앞에 하나
+peace => 평화
+Letters that join => 이어지는 글자
+a shape for each neighbor => 이웃마다 다른 모양
+So far, each letter has had one shape. => 지금까지는 글자마다 모양이 하나였습니다.
+In Arabic, a letter has up to four: => 아랍어에서는 한 글자에 모양이 네 개까지 있습니다.
+alone, first, in the middle, and last. => 혼자, 처음, 가운데, 그리고 끝.
+That is so they can join, like handwriting. => 그래야 손글씨처럼 이어질 수 있으니까요.
+The font holds every shape, and the rules for where each one goes. => 글꼴에는 모든 모양과, 어디에 무엇을 쓸지의 규칙이 들어 있습니다.
+Here are four letters, as they are typed. => 여기, 입력한 그대로의 글자 네 개가 있습니다.
+Each one looks at its neighbors, and takes the shape that fits. => 글자마다 이웃을 보고, 알맞은 모양을 고릅니다.
+And these two, side by side, become one. => 그리고 이 둘은 나란히 서면 하나가 됩니다.
+Salaam. It means peace. => 살람. 평화라는 뜻입니다.
 
 # 4-words
 no room! => 자리가 없어!
@@ -348,6 +390,7 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 what to draw, and in what order => 무엇을, 어떤 순서로 그릴지
 
 # 5-queue
@@ -394,6 +437,7 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 a copy, kept up by its changes => 변화로 맞춰 가는 사본
 
 # 7-mirror
@@ -407,6 +451,7 @@ PAGE THREAD => 페이지 스레드
 RENDER THREAD => 그리기 스레드
 glyphs => 글리프
 1 change => 변화 1개
+A computer can do several jobs at once, each on a thread. => 컴퓨터는 여러 일을 한꺼번에 할 수 있습니다. 일마다 스레드 하나씩.
 The page works on one thread. => 페이지는 한 스레드에서 일합니다.
 Drawing has its own copy of the list, on another. => 그리기는 다른 스레드에 자기만의 목록 사본을 갖고 있습니다.
 When something changes, => 무언가 바뀌면,
@@ -437,50 +482,6 @@ There are only two boxes. Empty ones go back, to be filled again. => 상자는 �
 So the page can never get too far ahead. => 그래서 페이지는 너무 멀리 앞서갈 수 없습니다.
 content: "changes" => content: "변화"
 
-# 7-homes
-Where a page <i>lives</i> => 페이지가 <i>사는</i> 곳
-your turn => 네 차례야
-listens => 듣는다
-keeps the page => 페이지를 맡는다
-draws => 그린다
-one key, so one thread at a time => 열쇠는 하나, 그래서 한 번에 한 스레드
-on the game’s thread, or its own => 게임의 스레드, 또는 자기 스레드
-A page needs a thread to live on. Which one is up to the game. => 페이지에는 살아갈 스레드가 필요합니다. 어느 것일지는 게임이 정합니다.
-It can share the game’s own. That is simple, but they take turns. => 게임의 스레드를 함께 쓸 수 있습니다. 간단하지만, 번갈아 일해야 합니다.
-Or it can have a thread to itself, and then both work at once. => 또는 자기만의 스레드를 가질 수 있고, 그러면 둘이 동시에 일합니다.
-Ruin’s own window has three: => Ruin의 창에는 세 개가 있습니다.
-one listens, one keeps the page, one draws. => 하나는 듣고, 하나는 페이지를 맡고, 하나는 그립니다.
-A page can even move house. => 페이지는 이사도 할 수 있습니다.
-But only one thread may touch it at a time. => 하지만 한 번에 한 스레드만 만질 수 있습니다.
-
-# 7-big
-Something <i>big</i> => <i>커다란</i> 일
-a look => 생김새
-a size => 크기
-a place => 자리
-one thread => 스레드 하나
-page: the inventory => 페이지: 소지품
-hello? => 여보세요?
-game thread => 게임 스레드
-page thread => 페이지 스레드
-game => 게임
-done => 완료
-the inventory => 소지품
-the health bar => 체력 막대
-its list => 자기 목록
-its copy => 자기 사본
-on threads of their own => 저마다의 스레드에서
-nearly there… => 거의 다 됐어…
-the inventory opens => 소지품이 열린다
-Now for something big. Somebody opens the inventory. => 이제 커다란 일입니다. 누군가 소지품을 엽니다.
-Hundreds of new things need a look, a size, and a place. => 새로운 것 수백 개에 생김새와 크기와 자리가 필요합니다.
-That can take longer than one frame. => 한 프레임보다 오래 걸릴 수도 있습니다.
-If the page shares the game’s thread, the game has to wait. => 페이지가 게임의 스레드를 함께 쓰면, 게임은 기다려야 합니다.
-On its own thread, the game plays on, and draws the copy it has. => 스레드가 따로 있으면, 게임은 계속되고 갖고 있는 사본을 그립니다.
-Then the whole change lands at once. Never half a page. => 그러다 변화 전체가 한꺼번에 도착합니다. 반쪽짜리 페이지는 결코 없습니다.
-And pages can be kept apart, each with its own list, and its own copy. => 페이지를 따로 둘 수도 있습니다. 저마다 자기 목록과 자기 사본을 갖고서요.
-So while the big one is busy, the health bar keeps up. => 그래서 큰 페이지가 바쁜 동안에도, 체력 막대는 뒤처지지 않습니다.
-
 # step-6
 Document => 문서
 Style => 스타일
@@ -488,7 +489,24 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 the color of every pixel => 모든 픽셀의 색
+
+# 6-edges
+Document => 문서
+Style => 스타일
+Layout => 레이아웃
+Paint => 페인트
+Mirror => 미러
+Draw => 그리기
+Show => 표시
+Edges => 가장자리
+where a shape ends => 모양이 끝나는 곳
+edges => 가장자리
+layers => 층
+pictures => 그림
+letters => 글자
+sums => 계산
 
 # 8-pixels
 Draw => 그리기
@@ -516,29 +534,24 @@ and takes that from the radius. => 그것을 반지름에서 뺍니다.
 There is no picture of a button in there. => 그 안에 버튼 그림은 없습니다.
 Only sums, so it is sharp at any size. => 계산뿐입니다. 그래서 어떤 크기에서도 또렷합니다.
 
-# 9-cut
-<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
-34 triangles => 삼각형 34개
-4 of 4 => 4곳 중 4곳
-2 of 4 => 4곳 중 2곳
-0 of 4 => 4곳 중 0곳
-boxes => 상자
-blurs => 흐림
-letters => 글자
-pictures => 그림
-the app => 앱
-Impeller, on a desktop => 컴퓨터의 Impeller
-the same button, another way => 같은 버튼, 다른 방법
-This is not the only universe with a button in it. => 버튼이 있는 우주는 여기만이 아닙니다.
-In another, it belongs to Impeller, => 다른 우주에서 버튼은 Impeller의 것입니다.
-which draws the apps made with Flutter. => Flutter로 만든 앱을 그리는 엔진이죠.
-On a phone, Impeller cuts a shape into triangles. => 휴대폰에서 Impeller는 모양을 삼각형으로 자릅니다.
-GPUs were built for triangles. => GPU는 삼각형을 위해 만들어졌습니다.
-Then every pixel is tested in four places, to smooth the edge. => 그런 다음 가장자리를 매끄럽게 하려고, 픽셀마다 네 곳을 검사합니다.
-And its programs for the GPU are all made before the app ships, => GPU용 프로그램은 모두 앱이 나오기 전에 만들어 둡니다.
-so none is still being made as you scroll. => 그래서 스크롤하는 동안 아직 만들고 있는 것은 없습니다.
-On a desktop, it measures distances too. => 컴퓨터에서는 Impeller도 거리를 잽니다.
-Some ideas turn up in every universe. => 어떤 생각은 모든 우주에서 나타납니다.
+# 11-shadow
+Draw => 그리기
+borders and shadows => 테두리와 그림자
+With that ruler, the rest comes easily. => 그 자만 있으면, 나머지는 쉽습니다.
+A border is a big box, minus a smaller one, => 테두리는 큰 상자에서 작은 상자를 뺀 것이고,
+and nobody visits the empty middle. => 텅 빈 가운데에는 아무도 들르지 않습니다.
+A box’s soft shadow is that box, out of focus. => 상자의 부드러운 그림자는, 초점이 나간 그 상자입니다.
+To blur a picture, every pixel reads hundreds of others. => 그림을 흐리게 하려면, 픽셀마다 다른 픽셀 수백 개를 읽습니다.
+But a box is simple, so there is a formula. => 하지만 상자는 단순해서, 공식이 있습니다.
+Four samples are enough for each pixel, => 픽셀마다 표본 네 개면 충분하고,
+and the shadow comes out finished. => 그림자는 완성된 채로 나옵니다.
+
+# 12-color
+Draw => 그리기
+gradients => 그러데이션
+A gradient is a strip of colors. => 그러데이션은 색의 띠입니다.
+Each pixel asks: how far along am I? => 픽셀마다 묻습니다. 나는 어디쯤 와 있지?
+Across, out from the middle, or around. One strip does for all. => 가로로, 가운데에서 바깥으로, 또는 빙 둘러서. 띠 하나면 다 됩니다.
 
 # 10-quads
 shadow => 그림자
@@ -563,76 +576,21 @@ and every letter gets one, too. => 글자도 저마다 하나씩 받습니다.
 Each one is a tiny record. => 하나하나가 아주 작은 기록입니다.
 A letter takes just 36 bytes. => 글자 하나는 고작 36바이트입니다.
 
-# 10-tables
-shadow => 그림자
-border => 테두리
-box => 상자
-what => 무엇
-4 bytes => 4바이트
-clip => 자르기
-color => 색
-Draw, on the GPU => GPU로 그리기
-processor => 프로세서
-the GPU’s memory => GPU의 메모리
-where => 어디
-move => 이동
-letter P => 글자 P
-… and a hundred more => … 그리고 백 개 더
-row => 행
-shine => 광택
-clips => 자르기
-the window => 창
-the list => 목록
-moves => 이동
-stays put => 그대로
-0 px up => 0 px 위로
-24 px up => 24 px 위로
-48 px up => 48 px 위로
-72 px up => 72 px 위로
-96 px up => 96 px 위로
-120 px up => 120 px 위로
-144 px up => 144 px 위로
-168 px up => 168 px 위로
-drawn in order: => 그리는 순서:
-the processor’s copy => 프로세서의 사본
-1 color => 색 1개
-1 move => 이동 1개
-0 bytes => 0바이트
-the page, kept as tables => 표로 간직한 페이지
-You might think the GPU is sent the whole page again for every frame. => 프레임마다 페이지 전체를 GPU에 다시 보낸다고 생각할지도 모릅니다.
-It is not. => 그렇지 않습니다.
-It keeps the page, in a few long tables. => GPU는 페이지를 긴 표 몇 개로 간직합니다.
-This is the scene, as the GPU knows it. => 이것이 GPU가 아는 장면입니다.
-No tree, this time. Just rows. => 이번에는 나무가 없습니다. 행뿐이죠.
-One table says what there is, and where. => 한 표는 무엇이 어디에 있는지 말합니다.
-One holds the colors. Others hold the clips, and the moves. => 한 표에는 색이 있습니다. 다른 표에는 자르기와 이동이 있죠.
-Each thing just gives the numbers of the rows it needs. => 저마다 필요한 행의 번호만 대면 됩니다.
-So scroll a list, and one row says how far. => 그래서 목록을 스크롤하면, 행 하나가 얼마나 움직였는지 말합니다.
-A hundred things move with it. => 백 개가 그 행과 함께 움직입니다.
-Change a color, and four bytes go over. => 색을 바꾸면, 4바이트만 건너갑니다.
-Something new goes at the end, and is still drawn in its place. => 새로운 것은 맨 끝에 들어가지만, 그래도 제자리에 그려집니다.
-The processor keeps a copy of every table, => 프로세서는 모든 표의 사본을 갖고 있어서,
-so it knows which rows to send. => 어떤 행을 보내야 하는지 압니다.
-And if nothing has changed, it sends nothing at all. => 그리고 바뀐 것이 없으면, 아무것도 보내지 않습니다.
-
-# 11-shadow
+# 6-layers
+Document => 문서
+Style => 스타일
+Layout => 레이아웃
+Paint => 페인트
+Mirror => 미러
 Draw => 그리기
-borders and shadows => 테두리와 그림자
-With that ruler, the rest comes easily. => 그 자만 있으면, 나머지는 쉽습니다.
-A border is a big box, minus a smaller one, => 테두리는 큰 상자에서 작은 상자를 뺀 것이고,
-and nobody visits the empty middle. => 텅 빈 가운데에는 아무도 들르지 않습니다.
-A box’s soft shadow is that box, out of focus. => 상자의 부드러운 그림자는, 초점이 나간 그 상자입니다.
-To blur a picture, every pixel reads hundreds of others. => 그림을 흐리게 하려면, 픽셀마다 다른 픽셀 수백 개를 읽습니다.
-But a box is simple, so there is a formula. => 하지만 상자는 단순해서, 공식이 있습니다.
-Four samples are enough for each pixel, => 픽셀마다 표본 네 개면 충분하고,
-and the shadow comes out finished. => 그림자는 완성된 채로 나옵니다.
-
-# 12-color
-Draw => 그리기
-gradients => 그러데이션
-A gradient is a strip of colors. => 그러데이션은 색의 띠입니다.
-Each pixel asks: how far along am I? => 픽셀마다 묻습니다. 나는 어디쯤 와 있지?
-Across, out from the middle, or around. One strip does for all. => 가로로, 가운데에서 바깥으로, 또는 빙 둘러서. 띠 하나면 다 됩니다.
+Show => 표시
+edges => 가장자리
+layers => 층
+pictures => 그림
+letters => 글자
+sums => 계산
+Layers => 층
+what shows through what => 무엇이 무엇에 비쳐 보이는가
 
 # 12-through
 Draw => 그리기
@@ -653,14 +611,55 @@ If they should fade as one, => 둘이 하나처럼 옅어져야 한다면,
 Ruin draws them together first, and fades the result. => Ruin은 먼저 둘을 함께 그리고, 그 결과를 옅게 합니다.
 That takes a little more work, so you have to ask for it. => 일이 조금 더 들어서, 따로 부탁해야 합니다.
 
+# 16-window
+Draw => 그리기
+the row:<br>all of it => 행:<br>전부
+the window:<br>half => 창:<br>절반
+Honey => 꿀
+Toast => 토스트
+Cherry => 체리
+Mint => 민트
+Figs => 무화과
+Rice => 쌀
+Beans => 콩
+Limes => 라임
+Salt => 소금
+half its color => 색의 절반
+Next train: 9:04 => 다음 열차 9:04
+Board => 탑승
+windows and frosted glass => 창과 반투명 유리
+This list is longer than its window. => 이 목록은 창보다 깁니다.
+So every row is told where its window is. => 그래서 행마다 자기 창이 어디인지 알려 줍니다.
+A pixel works out the row, then the window, => 픽셀은 행을 계산하고, 그다음 창을 계산해서,
+and multiplies the two. => 둘을 곱합니다.
+Frosted glass takes a copy of what is behind, => 반투명 유리는 뒤에 있는 것의 사본을 떠서,
+blurs it across, and then down, => 가로로 흐리고, 다시 세로로 흐린 다음,
+and lays the pane on top. => 그 위에 유리판을 얹습니다.
+
+# 6-pictures
+Document => 문서
+Style => 스타일
+Layout => 레이아웃
+Paint => 페인트
+Mirror => 미러
+Draw => 그리기
+Show => 표시
+edges => 가장자리
+layers => 층
+pictures => 그림
+letters => 글자
+sums => 계산
+Pictures => 그림
+photos, art and frames => 사진, 삽화, 테두리
+
 # 12-picture
 Draw => 그리기
 16 bytes => 16바이트
-the GPU’s memory => GPU의 메모리
 icons => 아이콘
 photos => 사진
 packed => 압축됨
 a game => 게임
+the GPU’s memory => GPU의 메모리
 plain => 일반
 16 pixels => 16픽셀
 A GPU that can’t read BC7 gets it unpacked. => BC7을 못 읽는 GPU는 압축을 푼 것을 받는다.
@@ -685,8 +684,46 @@ Whatever the kind, a pixel mixes the four nearest colors. => 어떤 종류든, �
 Once nothing draws a picture, its room is given back. => 아무도 그림을 그리지 않게 되면, 그 자리를 돌려줍니다.
 A few wait a while, in case they return. => 몇몇은 다시 돌아올지도 몰라 잠시 기다립니다.
 
+# 12-nine
+Draw => 그리기
+Sail => 출항
+corner => 모서리
+side => 변
+middle => 가운데
+one picture => 그림 하나
+still 9 => 여전히 9
+frames, cut in nine => 아홉 조각 낸 테두리
+And some buttons are made of a picture. => 그림으로 만든 버튼도 있습니다.
+Brass, say, with a rivet in each corner. => 이를테면 황동으로, 모서리마다 리벳을 박아서요.
+Stretch it, and the rivets stretch too. => 잡아 늘이면, 리벳까지 늘어납니다.
+So the artist marks four cuts, and now it is nine pieces. => 그래서 화가가 네 군데를 자르면, 이제 아홉 조각입니다.
+The corners keep their size. => 모서리는 크기를 지킵니다.
+The sides grow one way. The middle grows both. => 변은 한쪽으로 자랍니다. 가운데는 양쪽으로 자랍니다.
+Or a side can repeat, so a rope stays a rope. => 변을 되풀이할 수도 있습니다. 그러면 밧줄은 밧줄로 남습니다.
+On the list, that is nine small records, at most, => 목록에서는 많아야 작은 기록 아홉 개입니다.
+and all nine read the same picture. => 그리고 아홉 개 모두 같은 그림을 읽습니다.
+Make the button as wide as a house, and it is still nine. => 버튼을 집만큼 넓혀도, 여전히 아홉입니다.
+
+# 6-letters
+Document => 문서
+Style => 스타일
+Layout => 레이아웃
+Paint => 페인트
+Mirror => 미러
+Draw => 그리기
+Show => 표시
+Letters => 편지
+edges => 가장자리
+layers => 층
+pictures => 그림
+letters => 글자
+sums => 계산
+text, emoji and icons => 글, 이모지, 아이콘
+
 # 13-letter
 Draw => 그리기
+4 letters => 글자 4개
+3 pictures => 그림 3장
 small letters, from pictures => 작은 글자는 그림에서
 A letter is harder. It is all curves. => 글자는 더 어렵습니다. 온통 곡선이니까요.
 Working those out in every pixel, every time, is slow. => 매번 모든 픽셀에서 계산하면 느립니다.
@@ -696,6 +733,7 @@ To write a word, each letter copies its picture, => 낱말을 쓸 때는, 글자
 in whatever color the word is. => 낱말이 무슨 색이든, 그 색으로.
 A letter can also fall between two pixels, => 글자는 두 픽셀 사이에 놓일 수도 있어서,
 so there are up to four of each, a quarter apart. => 4분의 1씩 어긋난 그림이 글자마다 최대 네 장 있습니다.
+And if letters join, it keeps a picture of each shape, not of each letter. => 글자가 이어진다면, 글자마다가 아니라 모양마다의 그림을 간직합니다.
 
 # 14-field
 Draw => 그리기
@@ -718,33 +756,6 @@ to keep the corners sharp. => 모서리를 날카롭게 지킵니다.
 So any pixel can find the edge, => 그래서 어떤 픽셀이든 가장자리를 찾을 수 있고,
 and one little picture is sharp at any size, => 작은 그림 한 장이 어떤 크기에서도 또렷합니다.
 turned, tilted, or right up close. => 돌리든, 기울이든, 바로 앞에서 보든.
-
-# 14-join
-Draw => 그리기
-4 letters => 글자 4개
-alone => 혼자
-first => 처음
-in the middle => 가운데
-last => 끝
-its shapes => 글자의 모양들
-its rules => 글자의 규칙
-nobody beside it => 옆에 아무도 없음
-one after it => 뒤에 하나
-one on each side => 양옆에 하나씩
-one before it => 앞에 하나
-peace => 평화
-3 pictures => 그림 3장
-letters that join => 이어지는 글자
-So far, each letter has had one shape. => 지금까지는 글자마다 모양이 하나였습니다.
-In Arabic, a letter has up to four: => 아랍어에서는 한 글자에 모양이 네 개까지 있습니다.
-alone, first, in the middle, and last. => 혼자, 처음, 가운데, 그리고 끝.
-That is so they can join, like handwriting. => 그래야 손글씨처럼 이어질 수 있으니까요.
-The font holds every shape, and the rules for where each one goes. => 글꼴에는 모든 모양과, 어디에 무엇을 쓸지의 규칙이 들어 있습니다.
-Here are four letters, as they are typed. => 여기, 입력한 그대로의 글자 네 개가 있습니다.
-Each one looks at its neighbors, and takes the shape that fits. => 글자마다 이웃을 보고, 알맞은 모양을 고릅니다.
-And these two, side by side, become one. => 그리고 이 둘은 나란히 서면 하나가 됩니다.
-Salaam. It means peace. => 살람. 평화라는 뜻입니다.
-So what Ruin keeps is a picture of each shape, not of each letter. => 그래서 Ruin이 간직하는 것은 글자마다의 그림이 아니라, 모양마다의 그림입니다.
 
 # 14-emoji
 Draw => 그리기
@@ -776,105 +787,21 @@ so big, zoomed or changing shapes use their curves. => 크거나, 확대했거�
 Sorted into squares, so each pixel checks only a few. => 네모 칸으로 나눠 두어서, 픽셀마다 몇 개만 살펴보면 됩니다.
 You can zoom in all the way. => 얼마든지 확대해도 됩니다.
 
-# 15-tiles
-a button => 버튼
-Settings => 설정
-Sound => 소리
-<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
-the same button, another way => 같은 버튼, 다른 방법
-a map => 지도
-a tiger => 호랑이
-one tile, 4 pixels by 4 => 타일 하나, 4 × 4 픽셀
-nothing to work out in here => 이 안은 계산할 것이 없다
-Change how the game looks, sounds and plays. => 게임의 화면, 소리, 조작을 바꿉니다.
-Graphics => 그래픽
-Back => 뒤로
-a box => 상자
-measure the distance => 거리를 잰다
-a word => 낱말
-copy letters off a sheet => 시트에서 글자를 베낀다
-a curve => 곡선
-only then, use the curves => 그제야 곡선을 쓴다
-One more universe. Here, everything can be a curve. => 우주 하나 더. 여기서는 모든 것이 곡선이 될 수 있습니다.
-This is Vello. It is made for shapes of every kind: => 이것은 Vello. 온갖 모양을 위해 만들어졌습니다.
-a button, a map, a tiger. => 버튼도, 지도도, 호랑이도.
-It covers each outline in tiles, four pixels by four. => Vello는 윤곽선을 가로세로 4픽셀 타일로 덮습니다.
-Only the tiles along an edge need careful sums. => 가장자리를 따라 놓인 타일만 꼼꼼한 계산이 필요합니다.
-Between them, it simply fills. => 그 사이는 그냥 채우면 됩니다.
-For a grand drawing that never stops changing, => 끊임없이 변하는 웅장한 그림에게,
-that is a fine place to live. => 그곳은 살기 좋은 곳입니다.
-But most of a page is boxes and words. => 하지만 페이지는 대부분 상자와 낱말입니다.
-So Ruin keeps a short way for each. => 그래서 Ruin은 저마다 지름길을 마련해 두었습니다.
-
-# 16-window
+# 6-sums
+Document => 문서
+Style => 스타일
+Layout => 레이아웃
+Paint => 페인트
+Mirror => 미러
 Draw => 그리기
-the row:<br>all of it => 행:<br>전부
-the window:<br>half => 창:<br>절반
-Honey => 꿀
-Toast => 토스트
-Cherry => 체리
-Mint => 민트
-Figs => 무화과
-Rice => 쌀
-Beans => 콩
-Limes => 라임
-Salt => 소금
-half its color => 색의 절반
-Next train: 9:04 => 다음 열차 9:04
-Board => 탑승
-windows and frosted glass => 창과 반투명 유리
-This list is longer than its window. => 이 목록은 창보다 깁니다.
-So every row is told where its window is. => 그래서 행마다 자기 창이 어디인지 알려 줍니다.
-A pixel works out the row, then the window, => 픽셀은 행을 계산하고, 그다음 창을 계산해서,
-and multiplies the two. => 둘을 곱합니다.
-Frosted glass takes a copy of what is behind, => 반투명 유리는 뒤에 있는 것의 사본을 떠서,
-blurs it across, and then down, => 가로로 흐리고, 다시 세로로 흐린 다음,
-and lays the pane on top. => 그 위에 유리판을 얹습니다.
-
-# 16-world
-Draw => 그리기
-Mint => 민트
-Tea shop => 찻집
-Ginger => 생강
-Buy => 사기
-the camera => 카메라
-your screen => 당신의 화면
-the page, from the side => 옆에서 본 페이지
-inside => 안쪽
-outside => 바깥쪽
-a picture of it => 페이지를 찍은 그림
-drawn for your pixels => 당신의 픽셀에 맞춰 그림
-what you see => 보이는 것
-how far away it is => 얼마나 먼지
-its boxes => 페이지의 상자
-kept => 간직함
-its letters => 페이지의 글자
-its pictures => 페이지의 그림
-where the camera is => 카메라의 위치
-sent => 보냄
-inside a game's world => 게임 세계 안에서
-In a game, a page can stand inside the world. => 게임에서는 페이지가 세계 안에 서 있을 수 있습니다.
-This shop is HTML and CSS, in a room made by Unreal Engine. => 이 가게는 HTML과 CSS이고, 방은 Unreal Engine으로 만들었습니다.
-The usual way is to take a picture of the page, => 보통은 페이지를 그림으로 찍어서,
-and hang that in the room. => 방에 걸어 둡니다.
-But a picture has only so many dots. => 하지만 그림에 있는 점의 수는 정해져 있습니다.
-Walk up to it, and there they all are. => 다가가면, 점이 모두 드러나죠.
-So Ruin takes no picture. => 그래서 Ruin은 그림을 찍지 않습니다.
-It draws the page straight into the room. => 페이지를 방 안에 곧바로 그립니다.
-From the camera, a line goes out through every pixel of your screen. => 카메라에서 나온 선이 화면의 모든 픽셀을 지나갑니다.
-Where it meets the page, Ruin asks what it always asks: => 그 선이 페이지와 만나는 곳에서, Ruin은 늘 하던 질문을 합니다.
-inside the shape, or outside? => 모양의 안쪽인가, 바깥쪽인가?
-So walk as close as you like. => 그러니 마음껏 다가가도 됩니다.
-The edges are worked out again, for the pixels you have. => 가장자리는 지금 있는 픽셀에 맞춰 다시 계산됩니다.
-Each pixel also knows how far away the room is. => 픽셀마다 방이 얼마나 멀리 있는지도 압니다.
-If something stands in front, the page stays hidden behind it. => 앞에 무언가 서 있으면, 페이지는 그 뒤에 숨어 있습니다.
-And here, a page can have depth of its own. => 그리고 여기서는, 페이지가 자기만의 깊이를 가질 수 있습니다.
-One line of CSS lifts a button off it, => CSS 한 줄이면 버튼이 떠오르고,
-and another bends the whole page around you. => 또 한 줄이면 페이지 전체가 당신을 감싸며 휩니다.
-When you look around, nothing on the page is sent again. => 주위를 둘러보아도, 페이지의 어떤 것도 다시 보내지 않습니다.
-All that changes is one small record: where the camera is. => 바뀌는 것은 작은 기록 하나뿐입니다. 카메라가 어디 있는지.
-So that is not a picture of a button, on a wall. => 그러니 저것은 벽에 걸린 버튼 그림이 아닙니다.
-That is the button. => 저것이 바로 버튼입니다.
+Show => 표시
+edges => 가장자리
+layers => 층
+pictures => 그림
+letters => 글자
+sums => 계산
+Who does the sums? => 계산은 누가 할까요?
+many small workers, or a few quick ones => 작은 일꾼 여럿, 아니면 빠른 일꾼 몇
 
 # 17-bands
 Breakfast => 아침 식사
@@ -908,7 +835,42 @@ but one list, and the same sums. => 하지만 목록은 하나, 계산도 같습
 So the two pictures match, => 그래서 두 그림은 일치합니다.
 on a gaming PC, or a tiny board with no GPU. => 게임용 PC에서도, GPU 없는 조그만 보드에서도.
 
+# 18-switch
+in a browser => 브라우저에서
+its programs => GPU의 프로그램
+the page => 페이지
+a copy => 사본
+Are you back? => 돌아왔나요?
+after 1 s => 1초 뒤
+after 2 s => 2초 뒤
+after 4 s => 4초 뒤
+Draw, by turns => 그리기, 번갈아
+from one to the other, and back => 한쪽에서 다른 쪽으로, 그리고 다시
+Two that match can also take turns. => 똑같이 그리는 둘은 교대할 수도 있습니다.
+In a browser, the GPU’s programs have to be made first, => 브라우저에서는 GPU의 프로그램부터 만들어야 하는데,
+and that takes a while. => 시간이 좀 걸립니다.
+So the processor draws from the first moment, => 그래서 첫 순간부터 프로세서가 그리다가,
+and hands over when they are ready. => 준비가 되면 넘겨줍니다.
+And once in a while, a GPU just stops. => 그리고 가끔은 GPU가 그냥 멈춥니다.
+Its driver crashes, or is updated, and everything on it is gone. => 드라이버가 죽거나 업데이트되면, 그 위의 모든 것이 사라집니다.
+But the page never lived there. The GPU only had a copy. => 하지만 페이지는 거기 산 적이 없습니다. GPU에는 사본만 있었죠.
+So Ruin opens it again, and sends the whole list once more. => 그래서 Ruin은 GPU를 다시 열고, 목록 전체를 한 번 더 보냅니다.
+If it stops again soon, the processor takes over. => 곧 또 멈추면, 프로세서가 맡습니다.
+It asks after a second: are you back? Then two. Then four. => 1초 뒤에 묻습니다. 돌아왔나요? 다음은 2초 뒤. 다음은 4초 뒤.
+And when it is, the page carries on, as if nothing had happened. => 돌아오면, 페이지는 아무 일 없었다는 듯 이어집니다.
+
+# step-7
+Document => 문서
+Style => 스타일
+Layout => 레이아웃
+Paint => 페인트
+Mirror => 미러
+Draw => 그리기
+Show => 표시
+from a picture to the screen => 그림에서 화면으로
+
 # 18-wait
+Show => 표시
 slowed down here => 여기서는 느리게
 finished, but not seen yet => 완성됐지만 아직 안 보임
 a click => 클릭
@@ -917,8 +879,7 @@ draw => 그리기
 wait => 대기
 you see it => 보인다
 the engine => 엔진
-The last hop => 마지막 도약
-from a picture to the screen => 그림에서 화면으로
+a finished picture waits for its beat => 다 된 그림은 자기 박자를 기다린다
 The picture is finished. But it is not on the screen yet. => 그림은 완성됐습니다. 하지만 아직 화면에 있지는 않습니다.
 Most screens change on a beat of their own: => 화면은 대부분 자기 박자에 맞춰 바뀝니다.
 sixty times a second, or more. => 1초에 예순 번, 또는 그 이상.
@@ -927,6 +888,14 @@ And if another is ready early, it waits in line behind it. => 다른 그림이 �
 All that waiting is part of the time between a click, and seeing it. => 그 기다림도 모두, 클릭하고 나서 눈에 보이기까지의 시간에 들어갑니다.
 So Ruin's window asks for a short line: two pictures, at most. => 그래서 Ruin의 창은 줄을 짧게 섭니다. 많아야 그림 두 장.
 In a game, the engine keeps the beat. => 게임에서는 엔진이 박자를 맞춥니다.
+
+# 18-loop
+And after that? => 그다음에는요?
+the rest of its life goes round => 남은 삶은 돌고 돈다
+It rests => 쉰다
+You touch it => 당신이 만진다
+Something changes => 무언가 바뀐다
+through the steps, again => 다시 단계를 지나서
 
 # 19-hush
 Settings => 설정
@@ -944,40 +913,6 @@ Nothing has changed, so there is almost nothing to do. => 바뀐 것이 없으�
 Touch one button… => 버튼 하나를 건드리면…
 and Ruin works out that one again. => Ruin은 그 하나만 다시 계산합니다.
 
-# 19-paint
-<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
-the same button, another way => 같은 버튼, 다른 방법
-<b>nothing</b>remembered => <b>기억</b>없음
-frame => 프레임
-Ruin: already painted => Ruin: 이미 칠함
-In the plainest universe of all, a program just paints. => 가장 소박한 우주에서, 프로그램은 그냥 칠합니다.
-The background, then the box, then the letters. => 배경, 그다음 상자, 그다음 글자.
-And for the next frame, it wipes the screen, and paints it all again. => 그리고 다음 프레임에는, 화면을 지우고 전부 다시 칠합니다.
-It is simple. Nothing is remembered, so nothing can be out of date. => 단순합니다. 기억하는 것이 없으니, 낡을 것도 없죠.
-Many games live here. Their world moves in every frame anyway. => 많은 게임이 여기 삽니다. 어차피 프레임마다 세계가 움직이니까요.
-But when a page holds still, that is a lot of paint to change nothing. => 하지만 페이지가 가만히 있을 때는, 아무것도 바꾸지 않는 데 물감이 너무 많이 듭니다.
-So Ruin remembers. => 그래서 Ruin은 기억합니다.
-
-# 19-fade
-one note => 쪽지 한 장
-from => 이 색
-to => 저 색
-starting => 시작
-now => 지금
-for => 동안
-along => 곡선
-four bytes => 4바이트
-works out the shade => 색조를 계산한다
-A fade => 페이드
-all the shades in between => 그 사이의 모든 색조
-Point at a button, and it can fade to a new color. => 버튼을 가리키면, 서서히 새로운 색으로 바뀔 수 있습니다.
-Who works out all the shades in between? => 그 사이의 색조는 누가 다 계산할까요?
-Not the page. It writes one note: from this color, to that one, => 페이지가 아닙니다. 페이지는 쪽지 한 장을 씁니다. 이 색에서, 저 색으로,
-starting now, for this long, along this curve. => 지금부터, 이만큼 동안, 이 곡선을 따라서.
-The GPU keeps the note. After that, each frame tells it only the time. => GPU는 쪽지를 간직합니다. 그 뒤로는 프레임마다 시각만 알려 줍니다.
-That is four bytes. The rest, it works out by itself. => 고작 4바이트입니다. 나머지는 GPU가 스스로 계산합니다.
-Move away halfway, and it turns around, from the shade it has reached. => 도중에 벗어나면, 도달한 색조에서 되돌아갑니다.
-
 # 19-back
 Document => 문서
 Style => 스타일
@@ -985,12 +920,14 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 The way back => 돌아오는 길
 what you do, and what the page does about it => 당신이 하는 일, 그리고 페이지의 반응
 
 # 19-door
 Settings => 설정
 Quit => 종료
+the page => 페이지
 Enter => Enter
 INPUT => 입력
 400 across => 가로 400
@@ -999,7 +936,6 @@ Press Enter => Enter를 누르세요
 the tooltip => 툴팁
 the button => 버튼
 the menu => 메뉴
-the page => 페이지
 not on me => 내 위는 아니야
 yes, me! => 네, 저예요!
 about 4 mm around => 둘레로 약 4 mm
@@ -1034,8 +970,8 @@ And up to eight can play at one screen, each with a focus of their own. => 화�
 # 19-event
 Settings => 설정
 Quit => 종료
-the menu => 메뉴
 the page => 페이지
+the menu => 메뉴
 down… => 누르고…
 …and up => …떼기
 a click! => 클릭!
@@ -1088,16 +1024,111 @@ Only the ones that read it get a visit. => 그것을 읽는 곳에만 찾아갑�
 If the answer is the same as before, nothing on the page changes. => 대답이 전과 같으면, 페이지는 아무것도 바뀌지 않습니다.
 Change it ten times in one frame, and it is still one visit. => 한 프레임에 열 번 바꿔도, 방문은 여전히 한 번입니다.
 It works backwards, too. Type a name, and the game has it. => 반대로도 됩니다. 이름을 입력하면, 게임이 받습니다.
-And off go the changes, through all six steps again. => 그리고 변화들은 길을 떠납니다. 다시 여섯 단계를 모두 지나서.
+And off go the changes, through the same steps again. => 그리고 변화들은 길을 떠납니다. 다시 같은 단계를 지나서.
+
+# 19-change
+It rests => 쉰다
+You touch it => 당신이 만진다
+Something changes => 무언가 바뀐다
+through the steps, again => 다시 단계를 지나서
+and only that is worked out again => 그것만 다시 계산한다
+
+# 10-tables
+shadow => 그림자
+border => 테두리
+box => 상자
+what => 무엇
+4 bytes => 4바이트
+clip => 자르기
+color => 색
+the GPU’s memory => GPU의 메모리
+What the GPU <i>keeps</i> => GPU가 <i>간직하는</i> 것
+processor => 프로세서
+where => 어디
+move => 이동
+letter P => 글자 P
+… and a hundred more => … 그리고 백 개 더
+row => 행
+shine => 광택
+clips => 자르기
+the window => 창
+the list => 목록
+moves => 이동
+stays put => 그대로
+0 px up => 0 px 위로
+24 px up => 24 px 위로
+48 px up => 48 px 위로
+72 px up => 72 px 위로
+96 px up => 96 px 위로
+120 px up => 120 px 위로
+144 px up => 144 px 위로
+168 px up => 168 px 위로
+drawn in order: => 그리는 순서:
+the processor’s copy => 프로세서의 사본
+1 color => 색 1개
+1 move => 이동 1개
+0 bytes => 0바이트
+the page, kept as tables => 표로 간직한 페이지
+You might think the GPU is sent the whole page again for every frame. => 프레임마다 페이지 전체를 GPU에 다시 보낸다고 생각할지도 모릅니다.
+It is not. => 그렇지 않습니다.
+It keeps the page, in a few long tables. => GPU는 페이지를 긴 표 몇 개로 간직합니다.
+This is the scene, as the GPU knows it. => 이것이 GPU가 아는 장면입니다.
+No tree, this time. Just rows. => 이번에는 나무가 없습니다. 행뿐이죠.
+One table says what there is, and where. => 한 표는 무엇이 어디에 있는지 말합니다.
+One holds the colors. Others hold the clips, and the moves. => 한 표에는 색이 있습니다. 다른 표에는 자르기와 이동이 있죠.
+Each thing just gives the numbers of the rows it needs. => 저마다 필요한 행의 번호만 대면 됩니다.
+So scroll a list, and one row says how far. => 그래서 목록을 스크롤하면, 행 하나가 얼마나 움직였는지 말합니다.
+A hundred things move with it. => 백 개가 그 행과 함께 움직입니다.
+Change a color, and four bytes go over. => 색을 바꾸면, 4바이트만 건너갑니다.
+Something new goes at the end, and is still drawn in its place. => 새로운 것은 맨 끝에 들어가지만, 그래도 제자리에 그려집니다.
+The processor keeps a copy of every table, => 프로세서는 모든 표의 사본을 갖고 있어서,
+so it knows which rows to send. => 어떤 행을 보내야 하는지 압니다.
+And if nothing has changed, it sends nothing at all. => 그리고 바뀐 것이 없으면, 아무것도 보내지 않습니다.
+
+# 19-fade
+one note => 쪽지 한 장
+from => 이 색
+to => 저 색
+starting => 시작
+now => 지금
+for => 동안
+along => 곡선
+four bytes => 4바이트
+works out the shade => 색조를 계산한다
+A fade => 페이드
+all the shades in between => 그 사이의 모든 색조
+Point at a button, and it can fade to a new color. => 버튼을 가리키면, 서서히 새로운 색으로 바뀔 수 있습니다.
+Who works out all the shades in between? => 그 사이의 색조는 누가 다 계산할까요?
+Not the page. It writes one note: from this color, to that one, => 페이지가 아닙니다. 페이지는 쪽지 한 장을 씁니다. 이 색에서, 저 색으로,
+starting now, for this long, along this curve. => 지금부터, 이만큼 동안, 이 곡선을 따라서.
+The GPU keeps the note. After that, each frame tells it only the time. => GPU는 쪽지를 간직합니다. 그 뒤로는 프레임마다 시각만 알려 줍니다.
+That is four bytes. The rest, it works out by itself. => 고작 4바이트입니다. 나머지는 GPU가 스스로 계산합니다.
+Move away halfway, and it turns around, from the shade it has reached. => 도중에 벗어나면, 도달한 색조에서 되돌아갑니다.
+
+# 7-homes
+Where a page <i>lives</i> => 페이지가 <i>사는</i> 곳
+your turn => 네 차례야
+listens => 듣는다
+keeps the page => 페이지를 맡는다
+draws => 그린다
+one key, so one thread at a time => 열쇠는 하나, 그래서 한 번에 한 스레드
+on the game’s thread, or its own => 게임의 스레드, 또는 자기 스레드
+Remember threads? A page lives on one, and the game says which. => 스레드 기억하시나요? 페이지는 그중 하나에 살고, 어느 것인지는 게임이 정합니다.
+It can share the game’s own. That is simple, but they take turns. => 게임의 스레드를 함께 쓸 수 있습니다. 간단하지만, 번갈아 일해야 합니다.
+Or it can have a thread to itself, and then both work at once. => 또는 자기만의 스레드를 가질 수 있고, 그러면 둘이 동시에 일합니다.
+Ruin’s own window has three: => Ruin의 창에는 세 개가 있습니다.
+one listens, one keeps the page, one draws. => 하나는 듣고, 하나는 페이지를 맡고, 하나는 그립니다.
+A page can even move house. => 페이지는 이사도 할 수 있습니다.
+But only one thread may touch it at a time. => 하지만 한 번에 한 스레드만 만질 수 있습니다.
 
 # 19-post
 PAGE THREAD => 페이지 스레드
-Buy => 사기
 THE GAME => 게임
 gold => 골드
 By <i>post</i> => <i>우편</i>으로
 GAME THREAD => 게임 스레드
 MY COPY => 내 사본
+Buy => 사기
 gold 23 => 골드 23
 gold 30 => 골드 30
 gold 18 => 골드 18
@@ -1113,6 +1144,34 @@ The page keeps that copy, and follows it. => 페이지는 그 사본을 간직�
 And the clicks come back the same way. => 클릭도 같은 방법으로 돌아옵니다.
 So neither has to stop and wait. => 그래서 어느 쪽도 멈춰서 기다릴 필요가 없습니다.
 
+# 7-big
+Something <i>big</i> => <i>커다란</i> 일
+a look => 생김새
+a size => 크기
+a place => 자리
+one thread => 스레드 하나
+page: the inventory => 페이지: 소지품
+hello? => 여보세요?
+game thread => 게임 스레드
+page thread => 페이지 스레드
+game => 게임
+done => 완료
+the inventory => 소지품
+the health bar => 체력 막대
+its list => 자기 목록
+its copy => 자기 사본
+on threads of their own => 저마다의 스레드에서
+nearly there… => 거의 다 됐어…
+the inventory opens => 소지품이 열린다
+Now for something big. Somebody opens the inventory. => 이제 커다란 일입니다. 누군가 소지품을 엽니다.
+Hundreds of new things need a look, a size, and a place. => 새로운 것 수백 개에 생김새와 크기와 자리가 필요합니다.
+That can take longer than one frame. => 한 프레임보다 오래 걸릴 수도 있습니다.
+If the page shares the game’s thread, the game has to wait. => 페이지가 게임의 스레드를 함께 쓰면, 게임은 기다려야 합니다.
+On its own thread, the game plays on, and draws the copy it has. => 스레드가 따로 있으면, 게임은 계속되고 갖고 있는 사본을 그립니다.
+Then the whole change lands at once. Never half a page. => 그러다 변화 전체가 한꺼번에 도착합니다. 반쪽짜리 페이지는 결코 없습니다.
+And pages can be kept apart, each with its own list, and its own copy. => 페이지를 따로 둘 수도 있습니다. 저마다 자기 목록과 자기 사본을 갖고서요.
+So while the big one is busy, the health bar keeps up. => 그래서 큰 페이지가 바쁜 동안에도, 체력 막대는 뒤처지지 않습니다.
+
 # 20-again
 Document => 문서
 Style => 스타일
@@ -1120,6 +1179,7 @@ Layout => 레이아웃
 Paint => 페인트
 Mirror => 미러
 Draw => 그리기
+Show => 표시
 shadow => 그림자
 border => 테두리
 box => 상자
@@ -1131,7 +1191,170 @@ Layout says where it goes. => 레이아웃은 어디로 가는지 말합니다.
 Paint says what to draw, and in what order. => 페인트는 무엇을, 어떤 순서로 그릴지 말합니다.
 The mirror takes only what changed. => 미러는 바뀐 것만 가져갑니다.
 And every pixel does its own small sum. => 그리고 모든 픽셀이 저마다 작은 계산을 합니다.
+Show puts it on the screen, right on the beat. => 표시는 그것을 화면에 올립니다. 정확히 박자에 맞춰서.
 And there it is: a button. => 자, 여기 있습니다. 버튼입니다.
+
+# 9-cut
+pictures => 그림
+letters => 글자
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+34 triangles => 삼각형 34개
+4 of 4 => 4곳 중 4곳
+2 of 4 => 4곳 중 2곳
+0 of 4 => 4곳 중 0곳
+boxes => 상자
+blurs => 흐림
+the app => 앱
+Impeller, on a desktop => 컴퓨터의 Impeller
+the same button, another way => 같은 버튼, 다른 방법
+This is not the only universe with a button in it. => 버튼이 있는 우주는 여기만이 아닙니다.
+In another, it belongs to Impeller, => 다른 우주에서 버튼은 Impeller의 것입니다.
+which draws the apps made with Flutter. => Flutter로 만든 앱을 그리는 엔진이죠.
+On a phone, Impeller cuts a shape into triangles. => 휴대폰에서 Impeller는 모양을 삼각형으로 자릅니다.
+GPUs were built for triangles. => GPU는 삼각형을 위해 만들어졌습니다.
+Then every pixel is tested in four places, to smooth the edge. => 그런 다음 가장자리를 매끄럽게 하려고, 픽셀마다 네 곳을 검사합니다.
+And its programs for the GPU are all made before the app ships, => GPU용 프로그램은 모두 앱이 나오기 전에 만들어 둡니다.
+so none is still being made as you scroll. => 그래서 스크롤하는 동안 아직 만들고 있는 것은 없습니다.
+On a desktop, it measures distances too. => 컴퓨터에서는 Impeller도 거리를 잽니다.
+Some ideas turn up in every universe. => 어떤 생각은 모든 우주에서 나타납니다.
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+the same button, another way => 같은 버튼, 다른 방법
+an app => 앱
+a box => 상자
+system => 시스템
+a phone => 휴대폰
+a game’s world => 게임 세계
+a tiny board => 아주 작은 보드
+its pieces => 시스템의 부품
+In some universes, an app does not draw its own button. => 앱이 자기 버튼을 직접 그리지 않는 우주도 있습니다.
+This one belongs to React Native. => 이 버튼은 React Native의 것입니다.
+It asks the phone for pieces: a box here, and some words in it. => 휴대폰에 부품을 부탁합니다. 여기 상자 하나, 그 안에 낱말 몇 개.
+On Android, they are Android’s. On an iPhone, the iPhone’s. => Android에서는 Android의 부품. iPhone에서는 iPhone의 부품.
+So the app can look and feel at home on each. => 그래서 앱은 어디서나 제집처럼 자연스럽습니다.
+But somebody has to be there to ask: a system, with pieces to lend. => 하지만 부탁할 상대가 있어야 합니다. 부품을 빌려줄 시스템이요.
+Inside a game, or on a tiny board, there may be nobody. => 게임 안이나 아주 작은 보드 위에는, 아무도 없을 수 있습니다.
+So Ruin brings its own. => 그래서 Ruin은 자기 부품을 가져옵니다.
+
+# 20-engine
+Settings => 설정
+the engine => 엔진
+where => 어디
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+the same button, another way => 같은 버튼, 다른 방법
+who => 누구
+paint => 페인트
+an invalidation box => invalidation box
+0:59 is volatile => 0:59는 volatile
+a widget => 위젯
+a page => 페이지
+Game engines have universes, too. This one is Unreal’s. => 게임 엔진에도 우주가 있습니다. 이곳은 Unreal의 우주입니다.
+Its buttons are widgets, and each one has three questions: => 버튼은 위젯이고, 위젯마다 세 가지 질문이 있습니다.
+who is there, where does each one go, and what is there to paint? => 누가 있나, 저마다 어디로 가나, 무엇을 칠하나?
+Put them in a box that remembers, and the answers are kept. => 기억하는 상자에 넣으면, 대답이 간직됩니다.
+A new color? Then only the paint is asked for again. => 새로운 색? 그러면 페인트만 다시 묻습니다.
+Whatever never holds still is marked, and asked in every frame. => 가만히 있지 않는 것에는 표시를 하고, 프레임마다 묻습니다.
+And it all lives in the engine, with the engine’s own tools. => 이 모든 것이 엔진 안에서, 엔진의 도구와 함께 살아갑니다.
+A page from Ruin can live there, right beside it. => Ruin의 페이지도 바로 그 옆에서 살 수 있습니다.
+
+# 20-browser
+border => 테두리
+box => 상자
+a game => 게임
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+the same button, another way => 같은 버튼, 다른 방법
+the browser => 브라우저
+The Daily Button => 일간 버튼
+slides the tiles => 타일을 민다
+busy with the page => 페이지로 바쁘다
+a bank => 은행
+a stranger => 낯선 사람
+text => 글
+forms => 양식
+video => 동영상
+scripts => 스크립트
+printing => 인쇄
+fonts => 글꼴
+safety => 안전
+old pages => 옛날 페이지
+maps => 지도
+And this universe, you visit every day. => 그리고 이 우주는, 여러분이 날마다 찾는 곳입니다.
+It is the browser. => 바로 브라우저입니다.
+It draws a page onto tiles, and keeps them until they change. => 페이지를 타일에 그리고, 바뀔 때까지 간직합니다.
+In Chrome, a thread of its own slides them along when you scroll, => Chrome에서는 스크롤하면 전용 스레드가 타일을 밀어 줍니다.
+even while the page is busy. => 페이지가 바쁠 때에도요.
+And most sites get a process each, which keeps them apart. => 그리고 사이트 대부분은 저마다 프로세스를 받아 서로 떨어져 지냅니다.
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => Firefox에서는 페이지가 목록이 되고, GPU가 그립니다. 어디서 들어 보셨죠?
+But a browser has to carry the whole web, and that is a lot to pack. => 하지만 브라우저는 웹 전체를 짊어져야 합니다. 짐이 아주 많죠.
+A game’s menu can travel lighter. => 게임 메뉴는 더 가볍게 여행할 수 있습니다.
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+the same button, another way => 같은 버튼, 다른 방법
+the program => 프로그램
+no => 아니요
+frame 1 => 프레임 1
+frame 2 => 프레임 2
+frame 3 => 프레임 3
+frame 4 => 프레임 4
+yes! => 네!
+frame 5 => 프레임 5
+frame 6 => 프레임 6
+two for the box, two for each letter => 상자에 둘, 글자마다 둘
+a tool => 도구
+Here, a button is not a thing at all. It is a question. => 여기서 버튼은 물건이 아닙니다. 질문입니다.
+This is Dear ImGui. => 이것은 Dear ImGui입니다.
+In every frame, the program says: a button here. Was it pressed? => 프레임마다 프로그램이 말합니다. 여기 버튼 하나. 눌렸나요?
+And the answer comes back at once. => 그러면 대답이 바로 돌아옵니다.
+Out go triangles, for the game to draw. => 삼각형들이 나오고, 게임이 그것을 그립니다.
+That makes a tool quick to write, and it is never out of step. => 그래서 도구를 금방 만들 수 있고, 뒤처지는 일도 없습니다.
+It is meant for those who build a game, its makers say, more than those who play it. => 만든 이들은 게임을 하는 사람보다 만드는 사람을 위한 것이라고 말합니다.
+And if you like to ask that way, Ruin answers, too. => 그렇게 묻는 게 좋다면, Ruin도 대답합니다.
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+the same button, another way => 같은 버튼, 다른 방법
+<b>nothing</b>remembered => <b>기억</b>없음
+frame => 프레임
+Ruin: already painted => Ruin: 이미 칠함
+In the plainest universe of all, a program just paints. => 가장 소박한 우주에서, 프로그램은 그냥 칠합니다.
+The background, then the box, then the letters. => 배경, 그다음 상자, 그다음 글자.
+And for the next frame, it wipes the screen, and paints it all again. => 그리고 다음 프레임에는, 화면을 지우고 전부 다시 칠합니다.
+It is simple. Nothing is remembered, so nothing can be out of date. => 단순합니다. 기억하는 것이 없으니, 낡을 것도 없죠.
+Many games live here. Their world moves in every frame anyway. => 많은 게임이 여기 삽니다. 어차피 프레임마다 세계가 움직이니까요.
+But when a page holds still, that is a lot of paint to change nothing. => 하지만 페이지가 가만히 있을 때는, 아무것도 바꾸지 않는 데 물감이 너무 많이 듭니다.
+So Ruin remembers. => 그래서 Ruin은 기억합니다.
+
+# 15-tiles
+a button => 버튼
+Settings => 설정
+Sound => 소리
+<i>Meanwhile,</i> elsewhere => <i>한편,</i> 다른 곳에서는
+the same button, another way => 같은 버튼, 다른 방법
+a box => 상자
+a map => 지도
+a tiger => 호랑이
+one tile, 4 pixels by 4 => 타일 하나, 4 × 4 픽셀
+nothing to work out in here => 이 안은 계산할 것이 없다
+Change how the game looks, sounds and plays. => 게임의 화면, 소리, 조작을 바꿉니다.
+Graphics => 그래픽
+Back => 뒤로
+measure the distance => 거리를 잰다
+a word => 낱말
+copy letters off a sheet => 시트에서 글자를 베낀다
+a curve => 곡선
+only then, use the curves => 그제야 곡선을 쓴다
+One more universe. Here, everything can be a curve. => 우주 하나 더. 여기서는 모든 것이 곡선이 될 수 있습니다.
+This is Vello. It is made for shapes of every kind: => 이것은 Vello. 온갖 모양을 위해 만들어졌습니다.
+a button, a map, a tiger. => 버튼도, 지도도, 호랑이도.
+It covers each outline in tiles, four pixels by four. => Vello는 윤곽선을 가로세로 4픽셀 타일로 덮습니다.
+Only the tiles along an edge need careful sums. => 가장자리를 따라 놓인 타일만 꼼꼼한 계산이 필요합니다.
+Between them, it simply fills. => 그 사이는 그냥 채우면 됩니다.
+For a grand drawing that never stops changing, => 끊임없이 변하는 웅장한 그림에게,
+that is a fine place to live. => 그곳은 살기 좋은 곳입니다.
+But most of a page is boxes and words. => 하지만 페이지는 대부분 상자와 낱말입니다.
+So Ruin keeps a short way for each. => 그래서 Ruin은 저마다 지름길을 마련해 두었습니다.
 
 # 20-why
 Settings => 설정
@@ -1153,6 +1376,51 @@ And because so many people can already write one. => 그리고 이미 아주 많
 It is only HTML and CSS. => 그저 HTML과 CSS니까요.
 In other universes, other choices are the right ones. => 다른 우주에서는 다른 선택이 정답입니다.
 But this universe is called Ruin. => 하지만 이 우주의 이름은 Ruin입니다.
+
+# 16-world
+Mint => 민트
+Buy => 사기
+In a game’s <i>world</i> => 게임 <i>세계</i> 안에서
+Tea shop => 찻집
+Ginger => 생강
+the camera => 카메라
+your screen => 당신의 화면
+the page, from the side => 옆에서 본 페이지
+inside => 안쪽
+outside => 바깥쪽
+a picture of it => 페이지를 찍은 그림
+drawn for your pixels => 당신의 픽셀에 맞춰 그림
+what you see => 보이는 것
+how far away it is => 얼마나 먼지
+its boxes => 페이지의 상자
+kept => 간직함
+its letters => 페이지의 글자
+its pictures => 페이지의 그림
+where the camera is => 카메라의 위치
+sent => 보냄
+a page you can walk up to => 걸어서 다가갈 수 있는 페이지
+In a game, a page can stand inside the world. => 게임에서는 페이지가 세계 안에 서 있을 수 있습니다.
+This shop is HTML and CSS, in a room made by Unreal Engine. => 이 가게는 HTML과 CSS이고, 방은 Unreal Engine으로 만들었습니다.
+The usual way is to take a picture of the page, => 보통은 페이지를 그림으로 찍어서,
+and hang that in the room. => 방에 걸어 둡니다.
+But a picture has only so many dots. => 하지만 그림에 있는 점의 수는 정해져 있습니다.
+Walk up to it, and there they all are. => 다가가면, 점이 모두 드러나죠.
+So Ruin takes no picture. => 그래서 Ruin은 그림을 찍지 않습니다.
+It draws the page straight into the room. => 페이지를 방 안에 곧바로 그립니다.
+From the camera, a line goes out through every pixel of your screen. => 카메라에서 나온 선이 화면의 모든 픽셀을 지나갑니다.
+Where it meets the page, Ruin asks what it always asks: => 그 선이 페이지와 만나는 곳에서, Ruin은 늘 하던 질문을 합니다.
+inside the shape, or outside? => 모양의 안쪽인가, 바깥쪽인가?
+So walk as close as you like. => 그러니 마음껏 다가가도 됩니다.
+The edges are worked out again, for the pixels you have. => 가장자리는 지금 있는 픽셀에 맞춰 다시 계산됩니다.
+Each pixel also knows how far away the room is. => 픽셀마다 방이 얼마나 멀리 있는지도 압니다.
+If something stands in front, the page stays hidden behind it. => 앞에 무언가 서 있으면, 페이지는 그 뒤에 숨어 있습니다.
+And here, a page can have depth of its own. => 그리고 여기서는, 페이지가 자기만의 깊이를 가질 수 있습니다.
+One line of CSS lifts a button off it, => CSS 한 줄이면 버튼이 떠오르고,
+and another bends the whole page around you. => 또 한 줄이면 페이지 전체가 당신을 감싸며 휩니다.
+When you look around, nothing on the page is sent again. => 주위를 둘러보아도, 페이지의 어떤 것도 다시 보내지 않습니다.
+All that changes is one small record: where the camera is. => 바뀌는 것은 작은 기록 하나뿐입니다. 카메라가 어디 있는지.
+So that is not a picture of a button, on a wall. => 그러니 저것은 벽에 걸린 버튼 그림이 아닙니다.
+That is the button. => 저것이 바로 버튼입니다.
 
 # 21-migrate
 Same page, <i>any screen</i> => 같은 페이지, <i>어떤 화면이든</i>

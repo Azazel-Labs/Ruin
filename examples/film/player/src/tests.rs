@@ -348,7 +348,7 @@ fn the_film_uses_the_whole_screen() {
     assert_eq!((film.top, film.height, film.panel), (40.0, 720.0, false));
 }
 
-/// Under the film, the panel has the words and the steps, and a press on one goes there.
+/// Under the film, the panel has the words and the film's parts, and a press on one goes there.
 #[test]
 fn the_panel_goes_to_a_step() {
     let mut c = Controls::new(false);
@@ -357,8 +357,8 @@ fn the_panel_goes_to_a_step() {
     c.draw(size, 1.0);
     c.play_pause();
     c.draw(size, 1.0);
-    assert_eq!(film::steps().count(), 7);
-    for (i, scene) in film::steps().enumerate() {
+    assert_eq!(film::parts().count(), film::STEPS + 2);
+    for (i, scene) in film::parts().enumerate() {
         let (x, y) = c.middle(&format!("step-{i}"));
         c.pointer_down(true, 3, x, y);
         c.pointer_up(true, 3, x, y);
@@ -455,8 +455,8 @@ fn the_controls_fit_in_every_language() {
             c.play_pause();
             c.draw(size, 1.0);
             if size.1 > size.0 {
-                for i in 0..7 {
-                    if i < 6 {
+                for i in 0..film::parts().count() {
+                    if i < film::STEPS {
                         c.fits(&format!("step-number-{i}"), &format!("step-{i}"), 4.0, &what);
                     }
                     c.fits(&format!("step-name-{i}"), &format!("step-{i}"), 4.0, &what);

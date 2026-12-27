@@ -33,12 +33,11 @@
   .leg::after { content: ""; position: absolute; left: -1px; bottom: 0; width: 20px; height: 8px; border-radius: 7px 9px 2px 2px; background: var(--ink); }
   .leg.l { left: 31%; } .leg.r { left: 64%; }
 
-  /* Under the film on a screen held upright: its words, and the steps to go to. The bar stays there too. */
+  /* Under the film on a screen held upright: its words, and the parts to go to. The bar stays there too. */
   #panel { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: 0 16px; border-top: 4px solid var(--ink); background: var(--cream); }
   #words { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: clamp(24px, 7vw, 46px); line-height: 1.18; font-weight: 800; letter-spacing: -.025em; text-wrap: balance; overflow: hidden; }
   #steps { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
   .step { display: flex; align-items: center; justify-content: center; height: 48px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-size: 15px; font-weight: 800; }
-  .step:nth-child(7) { grid-column: 1 / -1; }
   .step b { flex: none; margin-right: 6px; color: var(--tomato); font-weight: 900; }
   /* Other languages' words are longer. */
   .longer .step { padding: 0 4px; font-size: 13px; line-height: 15px; letter-spacing: -.01em; } .longer .step b { margin-right: 5px; }

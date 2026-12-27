@@ -38,6 +38,7 @@
 @saw tick 0.8
 @sweep tick 0.8
 @slide slide 0.5
+@near whoosh 0.5
 @roll slide 0.4
 
 # Feet.
@@ -363,7 +364,6 @@
 19-fade @falls slide 0.4
 
 # 9-cut: another universe comes near. A shape is cut into triangles, pixels are tested, and a crate is packed and shut.
-9-cut @near whoosh 0.5
 9-cut @fade-in 9.85-13.6 tick 0.4
 9-cut @glad boing 0.25
 9-cut @fade-in 16.5-19.3 tick 0.6
@@ -461,3 +461,70 @@
 16-world @cardline 58-62 tick 0.7
 16-world @last whoosh 0.4
 16-world 69.1 ding 0.7
+
+# 12-nine: a picture is pulled wide, cut in nine and pulled apart. It grows one way at a time, and so does a rope.
+12-nine @pop-in 4.2-5.2 tick 0.7
+12-nine @pulled slide 0.5
+12-nine @pop-in 8.6-9.1 pop 0.3
+12-nine @downward slide 0.35
+12-nine @across slide 0.35
+12-nine 12.7 boing 0.6
+12-nine @pop-in 15.4-16.3 tick 0.7
+12-nine @wide slide 0.45
+12-nine @tall slide 0.45
+12-nine @longer slide 0.45
+12-nine @pop-in 26-27.7 none
+12-nine @cardline tick 0.6
+12-nine @runs tick 0.35
+12-nine @house slide 0.5
+
+# 18-switch: the CPU and the GPU take turns. The GPU falls over, gets up, falls again, and is asked for until it's back.
+18-switch 9.2 pop 0.5
+18-switch 12.7 ding 0.4
+18-switch 16.6 thud 1
+18-switch 20.7 slide 0.4
+18-switch @hops boing 0.3
+18-switch 27.7 boing 0.5
+18-switch 28.35 thud 0.4
+18-switch @sent slide 0.4
+18-switch 29.85 ding 0.4
+18-switch 32.3 thud 1
+18-switch 39.6 boing 0.5
+18-switch 40.25 thud 0.4
+18-switch 41.0 ding 0.4
+
+# 20-phone: an app asks two phones for a box and a word. Then bells ring where nobody comes.
+20-phone @ask slide 0.3
+20-phone @glad boing 0.12
+20-phone @lend slide 0.45
+20-phone 25.2 ding 0.5
+20-phone 25.8 ding 0.5
+
+# 20-engine: three questions for each widget, a box around the answers, and those that are asked again.
+20-engine @pop-in 8.6-12.4 tick 0.5
+20-engine @keeps slide 0.45
+20-engine 17.9 splat 0.4
+20-engine @again tick 0.4
+
+# 20-browser: tiles are laid over a page that scrolls, a list goes to the GPU, and a cart fills up.
+20-browser @fade-in 6.8-9.6 tick 0.25
+20-browser @scrolls slide 0.4
+20-browser @scrolls2 slide 0.4
+20-browser @cardline tick 0.6
+20-browser 28.9 thud 0.5
+20-browser 29.2 thud 0.5
+20-browser 29.5 thud 0.5
+20-browser 29.8 thud 0.5
+20-browser 30.1 thud 0.5
+20-browser 30.4 thud 0.5
+20-browser 30.7 thud 0.5
+20-browser 31.0 thud 0.5
+20-browser 31.3 thud 0.5
+
+# 20-asked: a question and its answer in every frame, a press, and the triangles that come of it.
+20-asked @asks slide 0.25
+20-asked @backs tick 0.4
+20-asked 12.85 click 1
+20-asked 13.35 ding 0.5
+20-asked @fade-in 16.1-18.3 tick 0.5
+20-asked @cardline tick 0.6

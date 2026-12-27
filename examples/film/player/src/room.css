@@ -98,6 +98,9 @@ body { overflow: visible; }
 /* == 20-again == The dots go on. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
 
+/* == 20-asked == The pointer waits further out. */
+@keyframes press2 { 0% { translate: 560px 220px; } 60% { translate: 0 0; scale: 1; } 72% { translate: 0 4px; scale: .84; } 88%, 100% { translate: 0 0; scale: 1; } }
+
 /* == 16-world == So does the floor, and the dark around the last look at the room. */
 .floor { left: -320px; right: -320px; }
 .last::before { content: ""; position: absolute; inset: 0 -320px; background: #0b1016; }

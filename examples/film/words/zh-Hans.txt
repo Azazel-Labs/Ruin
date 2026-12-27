@@ -9,8 +9,10 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
-The way back => 回来
+Draw => 上色
+Show => 显示
+After that => 之后
+Elsewhere => 别处
 the opening => 开场
 hatching => 孵化
 the family tree => 家谱
@@ -20,6 +22,7 @@ layout => 布局
 the box => 盒子
 who asks whom => 谁问谁
 from text to letters => 从文本到字母
+letters that join => 连在一起的字母
 words => 文字
 a row => 一排
 a grid => 网格
@@ -29,39 +32,50 @@ the queue => 排队
 the press => 压印
 the mirror => 镜像
 what’s in the box => 箱子里有什么
-where a page lives => 页面住在哪里
-something big => 大家伙
+edges => 边缘
 the pixels => 像素
 the distance to the edge => 到边缘的距离
-in another universe, Impeller => 另一个宇宙，Impeller
-the rectangles => 矩形
-what the GPU keeps => GPU 保存着什么
 borders and shadows => 边框和阴影
 gradients => 渐变
+the rectangles => 矩形
+layers => 层次
 see-through color => 透明的颜色
+clipping and glass => 裁剪和玻璃
 pictures => 图片
+frames cut in nine => 切成九块的边框
+letters => 字母
 small text => 小字
 big text => 大字
-letters that join => 连在一起的字母
 emoji => 表情符号
 icons => 图标
-in another universe, Vello => 另一个宇宙，Vello
-clipping and glass => 裁剪和玻璃
-a page inside a world => 世界里的页面
+who does the sums => 谁来计算
 drawing without a GPU => 没有 GPU 也能画
 the same picture => 同样的画面
+from one to the other and back => 从一个到另一个，再回来
 the last hop to the screen => 跳上屏幕的最后一步
+the rest of its life => 它的余生
 only what changed => 只处理变了的
-in another universe, painting it all again => 另一个宇宙，全部重画
-a fade => 渐变过渡
 the way back => 回来的路
 input => 输入
 the focus => 焦点
 events => 事件
 data binding => 数据绑定
+something changes => 有东西变了
+what the GPU keeps => GPU 保存着什么
+a fade => 渐变过渡
+where a page lives => 页面住在哪里
 by post => 寄信
+something big => 大家伙
 the whole way => 整段旅程
+in another universe, Impeller => 另一个宇宙，Impeller
+in another universe, the system’s own => 另一个宇宙，向系统借
+in another universe, the game engine’s => 另一个宇宙，游戏引擎的
+in another universe, the browser => 另一个宇宙，浏览器
+in another universe, asked for every frame => 另一个宇宙，每一帧都问
+in another universe, painting it all again => 另一个宇宙，全部重画
+in another universe, Vello => 另一个宇宙，Vello
 why this way => 为什么要这样
+a page inside a world => 世界里的页面
 everywhere => 到处都能去
 
 # 0-button
@@ -71,9 +85,10 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 This is a button. => 这是一个按钮。
-To reach your screen, it takes six steps. => 要来到你的屏幕上，它得走六步。
+To reach your screen, it takes seven steps. => 要来到你的屏幕上，它得走七步。
 Let’s take them one at a time. => 我们一步一步来看。
 <small>A <svg => <small><svg
 <h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>按钮的</span><br><span>秘密</span><span>生活<i>.</i></span></h1>
@@ -84,7 +99,8 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 what is on the page => 页面上有什么
 
 # 1-hatch
@@ -120,7 +136,8 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 how each thing looks => 每样东西长什么样
 
 # 3-dress
@@ -166,7 +183,8 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 where each thing goes => 每样东西该去哪儿
 
 # 4-territory
@@ -247,6 +265,30 @@ Arabic runs from right to left. => 阿拉伯语从右往左写。
 Ruin puts it in order, even in the middle of an English line. => 哪怕夹在一行英文中间，Ruin 也会把它排对。
 That is a lot of work for a word, so it is done once, and kept. => 为一个词做这么多不容易，所以只做一次，然后存起来。
 The next time the word is needed, it is ready. => 下次再用到这个词，它已经准备好了。
+
+# 14-join
+alone => 单独
+first => 开头
+in the middle => 中间
+last => 末尾
+its shapes => 它的形状
+its rules => 它的规则
+nobody beside it => 旁边没有人
+one after it => 后面有一个
+one on each side => 两边各有一个
+one before it => 前面有一个
+peace => 和平
+Letters that join => 连在一起的字母
+a shape for each neighbor => 邻居不同，形状也不同
+So far, each letter has had one shape. => 到现在为止，每个字母都只有一种形状。
+In Arabic, a letter has up to four: => 在阿拉伯语里，一个字母最多有四种：
+alone, first, in the middle, and last. => 单独、开头、中间和末尾。
+That is so they can join, like handwriting. => 这样它们就能连起来，像手写一样。
+The font holds every shape, and the rules for where each one goes. => 字体里存着每种形状，还有哪种用在哪里的规则。
+Here are four letters, as they are typed. => 这里有四个字母，和输入时一样。
+Each one looks at its neighbors, and takes the shape that fits. => 每一个都看看邻居，换上合适的形状。
+And these two, side by side, become one. => 而这两个并排在一起，就变成了一个。
+Salaam. It means peace. => Salaam，意思是和平。
 
 # 4-words
 no room! => 放不下了！
@@ -347,7 +389,8 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 what to draw, and in what order => 画什么，按什么顺序
 
 # 5-queue
@@ -393,7 +436,8 @@ Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 a copy, kept up by its changes => 靠改动保持同步的副本
 
 # 7-mirror
@@ -407,6 +451,7 @@ PAGE THREAD => 页面线程
 RENDER THREAD => 渲染线程
 glyphs => 字形
 1 change => 1 处改动
+A computer can do several jobs at once, each on a thread. => 电脑可以同时做好几件事，每件事在一个线程上。
 The page works on one thread. => 页面在一个线程上工作。
 Drawing has its own copy of the list, on another. => 绘图在另一个线程上，有自己的一份列表副本。
 When something changes, => 有东西变了，
@@ -437,61 +482,34 @@ There are only two boxes. Empty ones go back, to be filled again. => 箱子只�
 So the page can never get too far ahead. => 所以页面永远不会跑得太远。
 content: "changes" => content: "改动"
 
-# 7-homes
-Where a page <i>lives</i> => 页面<i>住</i>在哪里
-your turn => 轮到你了
-listens => 听
-keeps the page => 保管页面
-draws => 画
-one key, so one thread at a time => 一把钥匙，所以一次一个线程
-on the game’s thread, or its own => 在游戏的线程上，或自己的线程上
-A page needs a thread to live on. Which one is up to the game. => 页面需要一个线程来住。住哪一个，由游戏决定。
-It can share the game’s own. That is simple, but they take turns. => 它可以和游戏合住。这很简单，但得轮流来。
-Or it can have a thread to itself, and then both work at once. => 也可以自己住一个线程，那样两边就能同时工作。
-Ruin’s own window has three: => Ruin 自己的窗口有三个：
-one listens, one keeps the page, one draws. => 一个听，一个保管页面，一个画。
-A page can even move house. => 页面甚至还能搬家。
-But only one thread may touch it at a time. => 但一次只能有一个线程碰它。
-
-# 7-big
-Something <i>big</i> => 来个<i>大</i>的
-a look => 外观
-a size => 尺寸
-a place => 位置
-one thread => 一个线程
-page: the inventory => 页面：物品栏
-hello? => 有人吗？
-game thread => 游戏线程
-page thread => 页面线程
-game => 游戏
-done => 完成
-the inventory => 物品栏
-the health bar => 血条
-its list => 自己的列表
-its copy => 自己的副本
-on threads of their own => 各自的线程
-nearly there… => 就快好了……
-the inventory opens => 物品栏打开
-Now for something big. Somebody opens the inventory. => 现在来个大的。有人打开了物品栏。
-Hundreds of new things need a look, a size, and a place. => 几百样新东西需要外观、尺寸和位置。
-That can take longer than one frame. => 这可能要花不止一帧的时间。
-If the page shares the game’s thread, the game has to wait. => 如果页面和游戏共用一个线程，游戏就得等着。
-On its own thread, the game plays on, and draws the copy it has. => 如果页面有自己的线程，游戏照常进行，画手头的那份副本。
-Then the whole change lands at once. Never half a page. => 然后，全部改动一次到位。绝不会只有半个页面。
-And pages can be kept apart, each with its own list, and its own copy. => 页面还可以分开放，每个都有自己的列表和自己的副本。
-So while the big one is busy, the health bar keeps up. => 所以大页面忙着的时候，血条照样跟得上。
-
 # step-6
 Document => 文档
 Style => 样式
 Layout => 布局
 Paint => 绘制
 Mirror => 镜像
-Draw => 上屏
+Draw => 上色
+Show => 显示
 the color of every pixel => 每个像素的颜色
 
+# 6-edges
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+Edges => 边缘
+where a shape ends => 形状在哪里结束
+edges => 边缘
+layers => 层次
+pictures => 图片
+letters => 字母
+sums => 计算
+
 # 8-pixels
-Draw => 上屏
+Draw => 上色
 all => 全部
 none => 没有
 half => 一半
@@ -504,7 +522,7 @@ Half of me? Then half its color. => 盖住一半？那就取它一半的颜色�
 And from far away, the edge is smooth. => 从远处看，边缘很平滑。
 
 # 9-ruler
-Draw => 上屏
+Draw => 上色
 <b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => 半径 <b>6</b> &minus; 4.6 = <i>在里面 1.4 像素</i>
 3.5 pixels => 3.5 像素
 4.6 pixels to the middle => 到圆心 4.6 像素
@@ -516,29 +534,24 @@ and takes that from the radius. => 再用半径减去它。
 There is no picture of a button in there. => 那里面没有按钮的图片。
 Only sums, so it is sharp at any size. => 只有计算，所以多大都清晰。
 
-# 9-cut
-<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
-34 triangles => 34 个三角形
-4 of 4 => 4 点中 4 点
-2 of 4 => 4 点中 2 点
-0 of 4 => 4 点中 0 点
-boxes => 盒子
-blurs => 模糊
-letters => 字母
-pictures => 图片
-the app => 应用
-Impeller, on a desktop => 电脑上的 Impeller
-the same button, another way => 同一个按钮，另一种画法
-This is not the only universe with a button in it. => 有按钮的宇宙，不止这一个。
-In another, it belongs to Impeller, => 在另一个宇宙里，它属于 Impeller，
-which draws the apps made with Flutter. => 它负责画用 Flutter 做的应用。
-On a phone, Impeller cuts a shape into triangles. => 在手机上，Impeller 把形状切成三角形。
-GPUs were built for triangles. => GPU 就是为三角形而生的。
-Then every pixel is tested in four places, to smooth the edge. => 然后每个像素在四个位置上测试，让边缘平滑。
-And its programs for the GPU are all made before the app ships, => 它给 GPU 用的程序，在应用发布前就全部做好了，
-so none is still being made as you scroll. => 所以你滚动的时候，不会还有程序没做完。
-On a desktop, it measures distances too. => 在电脑上，它也会量距离。
-Some ideas turn up in every universe. => 有些主意，每个宇宙里都会出现。
+# 11-shadow
+Draw => 上色
+borders and shadows => 边框和阴影
+With that ruler, the rest comes easily. => 有了那把尺子，剩下的就容易了。
+A border is a big box, minus a smaller one, => 边框是一个大盒子，减去一个小一点的，
+and nobody visits the empty middle. => 空空的中间，没有谁去光顾。
+A box’s soft shadow is that box, out of focus. => 盒子柔和的阴影，就是那个盒子失了焦。
+To blur a picture, every pixel reads hundreds of others. => 要模糊一张图片，每个像素得读几百个别的像素。
+But a box is simple, so there is a formula. => 但盒子很简单，所以有个公式。
+Four samples are enough for each pixel, => 每个像素取四次样就够了，
+and the shadow comes out finished. => 阴影一出来就是成品。
+
+# 12-color
+Draw => 上色
+gradients => 渐变
+A gradient is a strip of colors. => 渐变是一条颜色带。
+Each pixel asks: how far along am I? => 每个像素都在问：我走到哪儿了？
+Across, out from the middle, or around. One strip does for all. => 横着、从中间向外，或者绕一圈。一条带子全都够用。
 
 # 10-quads
 shadow => 阴影
@@ -563,6 +576,463 @@ and every letter gets one, too. => 每个字母也有一个。
 Each one is a tiny record. => 每一个都是一条小小的记录。
 A letter takes just 36 bytes. => 一个字母只占 36 字节。
 
+# 6-layers
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+edges => 边缘
+layers => 层次
+pictures => 图片
+letters => 字母
+sums => 计算
+Layers => 层次
+what shows through what => 什么会透过什么显出来
+
+# 12-through
+Draw => 上色
+Quit => 退出
+half new => 一半新的
+half old => 一半旧的
+red over blue => 红在蓝上
+blue over red => 蓝在红上
+each fades by itself => 各自变淡
+drawn, then faded => 先画好，再变淡
+see-through things => 透明的东西
+Some things are see-through. Then it matters what is behind them. => 有些东西是透明的。那么它们后面有什么，就很重要。
+Each pixel mixes the two: some of the new color, and some of the old. => 每个像素把两者混合：一些新颜色，一些旧颜色。
+So the order matters, too. => 所以顺序也很重要。
+Red over blue is not the same as blue over red. => 红在蓝上，和蓝在红上不一样。
+Fade two at once, and where they cross, one shows through the other. => 让两个同时变淡，在它们交叉的地方，一个会从另一个里透出来。
+If they should fade as one, => 如果要它们像一个整体那样变淡，
+Ruin draws them together first, and fades the result. => Ruin 会先把它们画在一起，再让结果变淡。
+That takes a little more work, so you have to ask for it. => 这要多花一点功夫，所以得你开口要求。
+
+# 16-window
+Draw => 上色
+the row:<br>all of it => 行：<br>全部
+the window:<br>half => 窗口：<br>一半
+Honey => 蜂蜜
+Toast => 吐司
+Cherry => 樱桃
+Mint => 薄荷
+Figs => 无花果
+Rice => 大米
+Beans => 豆子
+Limes => 青柠
+Salt => 盐
+half its color => 一半颜色
+Next train: 9:04 => 下一班火车 9:04
+Board => 上车
+windows and frosted glass => 窗口和磨砂玻璃
+This list is longer than its window. => 这个列表比它的窗口长。
+So every row is told where its window is. => 所以每一行都会知道自己的窗口在哪里。
+A pixel works out the row, then the window, => 像素先算出行，再算出窗口，
+and multiplies the two. => 然后把两者相乘。
+Frosted glass takes a copy of what is behind, => 磨砂玻璃会复制一份后面的画面，
+blurs it across, and then down, => 先横着模糊，再竖着模糊，
+and lays the pane on top. => 最后把玻璃盖在上面。
+
+# 6-pictures
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+edges => 边缘
+layers => 层次
+pictures => 图片
+letters => 字母
+sums => 计算
+Pictures => 图片
+photos, art and frames => 照片、插画和边框
+
+# 12-picture
+Draw => 上色
+16 bytes => 16 字节
+icons => 图标
+photos => 照片
+packed => 压缩的
+a game => 游戏
+the GPU’s memory => GPU 的内存
+plain => 普通
+16 pixels => 16 像素
+A GPU that can’t read BC7 gets it unpacked. => 读不了 BC7 的 GPU，会收到解压后的图片。
+the game’s own texture => 游戏自己的纹理
+light, from the game => 来自游戏的光
+color, for the page => 给页面的颜色
+pictures, kind by kind => 各种各样的图片
+Pictures come in kinds, and each is kept its own way. => 图片有好几种，每一种都有自己的存法。
+Tiny plain ones share one sheet. => 又小又普通的，合用一张图集。
+A photo gets a place of its own. => 照片有自己单独的位置。
+Ruin halves it, and halves it again, => Ruin 把它缩小一半，再缩小一半，
+and sends only the size it needs. => 只发送需要的尺寸。
+Game art often comes packed, => 游戏美术图常常是压缩好的，
+with its smaller copies already made. => 连更小的副本都已经做好了。
+It goes over still packed, in a quarter of the room. => 它原样压缩着送过去，只占四分之一的空间。
+The GPU unpacks each square as it is read. => GPU 读到哪一块，就解压哪一块。
+A game’s live picture is never copied. => 游戏的实时画面从不复制。
+Pixels read it in place, new every frame, => 像素就地读取，每一帧都是新的，
+from the smaller copy that fits, if it has them. => 如果有更小的副本，就读大小合适的那一份。
+And if it holds light, each pixel turns that into color. => 如果里面存的是光，每个像素会把它变成颜色。
+Whatever the kind, a pixel mixes the four nearest colors. => 不管哪一种，像素都会混合最近的四个颜色。
+Once nothing draws a picture, its room is given back. => 等到没有谁再画一张图片，它的空间就还回去。
+A few wait a while, in case they return. => 有几张会再等一会儿，万一还要回来呢。
+
+# 12-nine
+Draw => 上色
+Sail => 启航
+corner => 角
+side => 边
+middle => 中间
+one picture => 一张图片
+still 9 => 还是 9
+frames, cut in nine => 切成九块的边框
+And some buttons are made of a picture. => 有些按钮，是用图片做的。
+Brass, say, with a rivet in each corner. => 比如黄铜的，每个角上一颗铆钉。
+Stretch it, and the rivets stretch too. => 把它拉长，铆钉也跟着变形。
+So the artist marks four cuts, and now it is nine pieces. => 所以画师标出四道切线，现在它成了九块。
+The corners keep their size. => 四个角保持原来的大小。
+The sides grow one way. The middle grows both. => 边只朝一个方向伸长。中间朝两个方向。
+Or a side can repeat, so a rope stays a rope. => 边也可以重复，这样绳子还是绳子。
+On the list, that is nine small records, at most, => 在列表上，这最多是九条小记录，
+and all nine read the same picture. => 九条读的都是同一张图片。
+Make the button as wide as a house, and it is still nine. => 把按钮做得像房子一样宽，还是九条。
+
+# 6-letters
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+Letters => 信件
+edges => 边缘
+layers => 层次
+pictures => 图片
+letters => 字母
+sums => 计算
+text, emoji and icons => 文字、表情符号和图标
+
+# 13-letter
+Draw => 上色
+4 letters => 4 个字母
+3 pictures => 3 张图片
+small letters, from pictures => 小字母，来自图片
+A letter is harder. It is all curves. => 字母更难一些。它全是曲线。
+Working those out in every pixel, every time, is slow. => 每个像素每次都算一遍，太慢了。
+So Ruin does it once, for the size it needs, => 所以 Ruin 按需要的尺寸只算一次，
+and keeps the little picture on a sheet. => 把小图片存在一张图集上。
+To write a word, each letter copies its picture, => 要写一个词，每个字母就复制自己的图片，
+in whatever color the word is. => 词是什么颜色，它就是什么颜色。
+A letter can also fall between two pixels, => 字母也可能落在两个像素之间，
+so there are up to four of each, a quarter apart. => 所以每个字母最多有四张，各错开四分之一。
+And if letters join, it keeps a picture of each shape, not of each letter. => 如果字母连在一起，它保存的是每种形状的图片，而不是每个字母的。
+
+# 14-field
+Draw => 上色
+1.4 outside => 外 1.4
+1.5 inside => 内 1.5
+3.5 inside => 内 3.5
+2.1 outside => 外 2.1
+red => 红
+green => 绿
+blue => 蓝
+big letters, from distances => 大字母，来自距离
+Now make that picture bigger. => 现在把那张图片放大。
+It turns soft. It only knows one size. => 它变模糊了。它只认识一种尺寸。
+So from 48 pixels up, Ruin keeps a letter another way. => 所以从 48 像素起，Ruin 用另一种方法保存字母。
+It is called a multi-channel signed distance field. => 它叫多通道有符号距离场。
+MSDF, for short. => 简称 MSDF。
+Every dot holds how far away the outline is, and on which side. => 每个点都记着轮廓离它多远，在哪一边。
+And it holds that three times, in red, green and blue, => 而且记了三遍，用红、绿、蓝，
+to keep the corners sharp. => 好让拐角保持锐利。
+So any pixel can find the edge, => 所以任何像素都能找到边缘，
+and one little picture is sharp at any size, => 一张小图片，多大都清晰，
+turned, tilted, or right up close. => 不管是转过来、斜过去，还是凑到眼前。
+
+# 14-emoji
+Draw => 上色
+the word’s font => 这个词的字体
+a font made for color => 为彩色而做的字体
+a finished picture => 一张成品图片
+a recipe => 一份配方
+painted at 160 => 按 160 绘制
+text at 40 pixels, up close => 40 像素的字，凑近看
+emoji, from color fonts => 表情符号，来自彩色字体
+And then, there are emoji. => 然后，还有表情符号。
+The word can change its color. The face stays yellow. => 词可以换颜色。笑脸一直是黄色的。
+The word’s font has no faces in it, => 这个词的字体里没有笑脸，
+so this one comes from another font, made for color. => 所以这一个来自另一种字体，专为彩色而做。
+Some of those hold a finished picture. This one holds a recipe: => 有的字体存着成品图片。这一种存的是配方：
+ten shapes, one on top of another, each with its own paint. => 十个形状，一层叠一层，各有各的颜料。
+Ruin paints the face once, => Ruin 只画一次笑脸，
+up to four times bigger than it needs to be, => 最多画成所需大小的四倍，
+and shrinks that to fit. => 再缩小到合适。
+So there is room to grow, and next time, it is ready. => 这样它还有长大的余地，下次用时也已经准备好了。
+
+# 15-curves
+Draw => 上色
+icons, charts and maps => 图标、图表和地图
+Icons and charts are curves, too. => 图标和图表也是曲线。
+Small, an icon gets a picture, like a letter. => 图标小的时候，会得到一张图片，和字母一样。
+Zoomed in, a picture would go soft again, => 放大以后，图片又会变模糊，
+so big, zoomed or changing shapes use their curves. => 所以大的、放大的或会变的形状，直接用曲线。
+Sorted into squares, so each pixel checks only a few. => 曲线按方格分好，每个像素只需检查几条。
+You can zoom in all the way. => 你想放多大，就放多大。
+
+# 6-sums
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+edges => 边缘
+layers => 层次
+pictures => 图片
+letters => 字母
+sums => 计算
+Who does the sums? => 谁来计算？
+many small workers, or a few quick ones => 许多小工人，或者几个快的
+
+# 17-bands
+Breakfast => 早餐
+Toast? => 吐司？
+Yes => 好
+Draw, on the CPU => 在 CPU 上画
+a few workers, and shortcuts => 几个工人，还有捷径
+No GPU? The processor can draw it all. => 没有 GPU？处理器也能全部画出来。
+It has a few workers, not thousands, => 它只有几个工人，而不是几千个，
+so each one takes a band of the screen, => 所以每个工人负责屏幕上的一条，
+small enough to fit its quick, nearby memory. => 小到能装进身边又快又近的内存。
+They do the sums only where there is an edge, => 它们只在有边缘的地方计算，
+and fill the rest of the row in one go. => 这一行剩下的部分一口气填满。
+And what a solid box covers up => 被实心盒子盖住的部分，
+is never drawn at all. The GPU skips it, too. => 根本不会画。GPU 也会跳过它。
+
+# 18-match
+moved => 移动
+Draw, on the CPU => 在 CPU 上画
+new => 新的
+the same list => 同一份列表
+the same edges => 同样的边缘
+the same shadows => 同样的阴影
+the same letters => 同样的字母
+the same picture, either way => 两种方式，同样的画面
+And when a page scrolls? => 那页面滚动时呢？
+It slides over the pixels it already has, => 它把已有的像素挪过去，
+and draws only the new strip. => 只画新露出来的那一条。
+Two ways to draw a button, => 画按钮有两种方式，
+but one list, and the same sums. => 但列表是同一份，算法也一样。
+So the two pictures match, => 所以两幅画面是一致的，
+on a gaming PC, or a tiny board with no GPU. => 不管是在游戏电脑上，还是在没有 GPU 的小电路板上。
+
+# 18-switch
+in a browser => 在浏览器里
+its programs => 它的程序
+the page => 页面
+a copy => 一份副本
+Are you back? => 你回来了吗？
+after 1 s => 1 秒后
+after 2 s => 2 秒后
+after 4 s => 4 秒后
+Draw, by turns => 上色，轮流来
+from one to the other, and back => 从一个到另一个，再回来
+Two that match can also take turns. => 画得一样的两位，也可以轮班。
+In a browser, the GPU’s programs have to be made first, => 在浏览器里，得先做好 GPU 的程序，
+and that takes a while. => 这要花点时间。
+So the processor draws from the first moment, => 所以从第一刻起，先由处理器来画，
+and hands over when they are ready. => 等它们准备好，再交过去。
+And once in a while, a GPU just stops. => 偶尔，GPU 会突然停下。
+Its driver crashes, or is updated, and everything on it is gone. => 驱动崩溃了，或者更新了，上面的一切都没了。
+But the page never lived there. The GPU only had a copy. => 但页面从来不住在那里。GPU 只有一份副本。
+So Ruin opens it again, and sends the whole list once more. => 所以 Ruin 重新打开它，把整份列表再发一遍。
+If it stops again soon, the processor takes over. => 如果它很快又停了，处理器就接手。
+It asks after a second: are you back? Then two. Then four. => 一秒后它问：你回来了吗？然后是两秒。然后是四秒。
+And when it is, the page carries on, as if nothing had happened. => 等它回来，页面就继续，好像什么都没发生过。
+
+# step-7
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+from a picture to the screen => 从画面到屏幕
+
+# 18-wait
+Show => 显示
+slowed down here => 这里放慢了
+finished, but not seen yet => 画好了，但还没人看见
+a click => 点击
+work it out => 计算
+draw => 画
+wait => 等待
+you see it => 你看到了
+the engine => 引擎
+a finished picture waits for its beat => 画好的画面等着它的节拍
+The picture is finished. But it is not on the screen yet. => 画面完成了。但它还没出现在屏幕上。
+Most screens change on a beat of their own: => 大多数屏幕按自己的节拍更新：
+sixty times a second, or more. => 每秒六十次，甚至更多。
+So a finished picture waits for the next beat. => 所以完成的画面要等下一拍。
+And if another is ready early, it waits in line behind it. => 如果另一张提前画好了，就排在它后面等。
+All that waiting is part of the time between a click, and seeing it. => 所有这些等待，都算在点击和看到结果之间的时间里。
+So Ruin's window asks for a short line: two pictures, at most. => 所以 Ruin 的窗口只要一条短队：最多两张画面。
+In a game, the engine keeps the beat. => 在游戏里，由引擎来掌握节拍。
+
+# 18-loop
+And after that? => 那之后呢？
+the rest of its life goes round => 它的余生，一圈又一圈
+It rests => 它休息
+You touch it => 你碰了它
+Something changes => 有东西变了
+through the steps, again => 再走一遍那些步骤
+
+# 19-hush
+Settings => 设置
+Quit => 退出
+Only what <i>changed</i> => 只处理<i>变了</i>的
+Inventory => 物品栏
+Player one => 玩家一
+THIS FRAME => 这一帧
+styled => 样式
+laid out => 布局
+painted => 绘制
+an idle frame does next to nothing => 空闲的一帧几乎什么都不做
+That was one frame. Now, the next. => 刚才是一帧。现在，下一帧。
+Nothing has changed, so there is almost nothing to do. => 什么都没变，所以几乎没什么可做。
+Touch one button… => 碰一下某个按钮……
+and Ruin works out that one again. => Ruin 就只重新计算那一个。
+
+# 19-back
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+The way back => 回来的路
+what you do, and what the page does about it => 你做了什么，页面又怎么回应
+
+# 19-door
+Settings => 设置
+Quit => 退出
+the page => 页面
+Enter => Enter
+INPUT => 输入
+400 across => 横 400
+210 down => 竖 210
+Press Enter => 按 Enter
+the tooltip => 提示框
+the button => 按钮
+the menu => 菜单
+not on me => 不在我身上
+yes, me! => 对，是我！
+about 4 mm around => 周围约 4 毫米
+mine, then => 那就归我了
+Input => 输入
+all of it by one door => 全都走一扇门
+A mouse, a finger, a key, a gamepad. => 鼠标、手指、按键、手柄。
+They all come in by the same door. => 它们都从同一扇门进来。
+A pointer is just a spot: so far across, so far down. => 指针只是一个点：横着这么远，竖着这么远。
+Ruin goes from the front to the back, and asks: is it on you? => Ruin 从前往后走，一路问：它在你身上吗？
+The first to say yes has it. => 第一个说“是”的，就得到它。
+A finger is wide, so a near miss still finds the button. => 手指比较粗，所以稍微偏一点也能点中按钮。
+And if nobody says yes, the game can have it. => 要是没有谁说“是”，游戏就可以拿去。
+
+# 19-focus
+Map => 地图
+Skills => 技能
+Enter => Enter
+the focus => 焦点
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => 给<i style="font-style: normal; color: var(--tomato)">按键</i>和<i style="font-style: normal; color: var(--tomato)">手柄</i>
+Items => 物品
+Back to the game => 回到游戏
+back where it was => 回到原来的位置
+where to? => 去哪儿？
+Focus => 焦点
+A key has no spot, so it goes to whoever has the focus. => 按键没有位置，所以它会去找拥有焦点的那一个。
+Press an arrow, or push a stick, => 按一下方向键，或者推一下摇杆，
+and the focus hops to the nearest that way. => 焦点就跳到那个方向上最近的一个。
+Go back the other way, and it returns to where it came from. => 往回走，它就回到原来的地方。
+And up to eight can play at one screen, each with a focus of their own. => 一块屏幕最多可以八个人玩，每人都有自己的焦点。
+
+# 19-event
+Settings => 设置
+Quit => 退出
+the page => 页面
+the menu => 菜单
+down… => 按下……
+…and up => ……抬起
+a click! => 点击！
+…up here => ……在这里抬起
+not a click => 不算点击
+activated => 已激活
+I heard that => 我听见了
+Volume => 音量
+edited => 已编辑
+Name => 名字
+submitted => 已提交
+thank you! => 谢谢！
+Events => 事件
+what happened, and to whom => 发生了什么，发生在谁身上
+Down on Play, and up on Play: that is a click. => 在 Play 上按下，在 Play 上抬起：这就是一次点击。
+Slide off before letting go, and it is not. => 要是松开之前滑了出去，就不算。
+By mouse, by key, or by gamepad, the news is the same: activated. => 用鼠标、按键还是手柄，消息都一样：已激活。
+The button is told first, then its parent, and on up the family. => 先告诉按钮，再告诉它的父级，一路往上告诉全家。
+Anyone on the way can be listening. => 路上的任何一个都可以在听。
+And it waits on a list, until the game is ready to read it. => 消息在列表里等着，直到游戏准备好来读。
+
+# 19-names
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Name => 名字
+10 changes, <b>1 visit</b> => 10 次改动，<b>1 次拜访</b>
+Gold <b>23</b>, for Ada => 金币 <b>23</b>，Ada 的
+<i>Data</i> binding => <i>数据</i>绑定
+THE GAME => 游戏
+gold => 金币
+name => 名字
+The shop => 商店
+Gold => 金币
+Lamp, 12 => 灯，12
+you can => 买得起
+Map, 40 => 地图，40
+too dear => 太贵
+noted, once => 只记一次
+same => 不变
+a value, and who reads it => 一个值，和谁在读它
+The game knows how much gold you have. => 游戏知道你有多少金币。
+The page only knows its name. => 页面只知道它的名字。
+Once, at the start, Ruin notes who reads which name. => 一开始，Ruin 记下谁在读哪个名字，只记一次。
+Buy a lamp, and the gold goes down. => 买一盏灯，金币就少了。
+Only the ones that read it get a visit. => 只有读它的那些才会被拜访。
+If the answer is the same as before, nothing on the page changes. => 如果答案和以前一样，页面上什么都不会变。
+Change it ten times in one frame, and it is still one visit. => 一帧里改十次，也还是只拜访一次。
+It works backwards, too. Type a name, and the game has it. => 反过来也行。输入一个名字，游戏就得到了它。
+And off go the changes, through the same steps again. => 于是改动又出发了，再走一遍同样的步骤。
+
+# 19-change
+It rests => 它休息
+You touch it => 你碰了它
+Something changes => 有东西变了
+through the steps, again => 再走一遍那些步骤
+and only that is worked out again => 只有那一点重新计算
+
 # 10-tables
 shadow => 阴影
 border => 边框
@@ -571,9 +1041,9 @@ what => 是什么
 4 bytes => 4 字节
 clip => 裁剪
 color => 颜色
-Draw, on the GPU => 在 GPU 上画
-processor => 处理器
 the GPU’s memory => GPU 的内存
+What the GPU <i>keeps</i> => GPU <i>保存</i>的东西
+processor => 处理器
 where => 在哪儿
 move => 移动
 letter P => 字母 P
@@ -615,166 +1085,246 @@ The processor keeps a copy of every table, => 处理器保存着每张表的副�
 so it knows which rows to send. => 所以它知道该发送哪些行。
 And if nothing has changed, it sends nothing at all. => 要是什么都没变，它就什么都不发。
 
-# 11-shadow
-Draw => 上屏
-borders and shadows => 边框和阴影
-With that ruler, the rest comes easily. => 有了那把尺子，剩下的就容易了。
-A border is a big box, minus a smaller one, => 边框是一个大盒子，减去一个小一点的，
-and nobody visits the empty middle. => 空空的中间，没有谁去光顾。
-A box’s soft shadow is that box, out of focus. => 盒子柔和的阴影，就是那个盒子失了焦。
-To blur a picture, every pixel reads hundreds of others. => 要模糊一张图片，每个像素得读几百个别的像素。
-But a box is simple, so there is a formula. => 但盒子很简单，所以有个公式。
-Four samples are enough for each pixel, => 每个像素取四次样就够了，
-and the shadow comes out finished. => 阴影一出来就是成品。
+# 19-fade
+one note => 一张便条
+from => 从
+to => 到
+starting => 开始
+now => 现在
+for => 时长
+along => 沿着
+four bytes => 四个字节
+works out the shade => 算出色调
+A fade => 渐变过渡
+all the shades in between => 中间的所有色调
+Point at a button, and it can fade to a new color. => 指向一个按钮，它可以慢慢变成新的颜色。
+Who works out all the shades in between? => 中间的那些色调，是谁算出来的？
+Not the page. It writes one note: from this color, to that one, => 不是页面。它只写一张便条：从这个颜色，到那个颜色，
+starting now, for this long, along this curve. => 现在开始，持续这么久，沿着这条曲线。
+The GPU keeps the note. After that, each frame tells it only the time. => GPU 收好便条。之后，每一帧只告诉它时间。
+That is four bytes. The rest, it works out by itself. => 那是四个字节。剩下的，它自己算。
+Move away halfway, and it turns around, from the shade it has reached. => 中途移开，它就从已经走到的色调掉头回去。
 
-# 12-color
-Draw => 上屏
-gradients => 渐变
-A gradient is a strip of colors. => 渐变是一条颜色带。
-Each pixel asks: how far along am I? => 每个像素都在问：我走到哪儿了？
-Across, out from the middle, or around. One strip does for all. => 横着、从中间向外，或者绕一圈。一条带子全都够用。
+# 7-homes
+Where a page <i>lives</i> => 页面<i>住</i>在哪里
+your turn => 轮到你了
+listens => 听
+keeps the page => 保管页面
+draws => 画
+one key, so one thread at a time => 一把钥匙，所以一次一个线程
+on the game’s thread, or its own => 在游戏的线程上，或自己的线程上
+Remember threads? A page lives on one, and the game says which. => 还记得线程吗？页面住在其中一个上，住哪个由游戏说了算。
+It can share the game’s own. That is simple, but they take turns. => 它可以和游戏合住。这很简单，但得轮流来。
+Or it can have a thread to itself, and then both work at once. => 也可以自己住一个线程，那样两边就能同时工作。
+Ruin’s own window has three: => Ruin 自己的窗口有三个：
+one listens, one keeps the page, one draws. => 一个听，一个保管页面，一个画。
+A page can even move house. => 页面甚至还能搬家。
+But only one thread may touch it at a time. => 但一次只能有一个线程碰它。
 
-# 12-through
-Draw => 上屏
-Quit => 退出
-half new => 一半新的
-half old => 一半旧的
-red over blue => 红在蓝上
-blue over red => 蓝在红上
-each fades by itself => 各自变淡
-drawn, then faded => 先画好，再变淡
-see-through things => 透明的东西
-Some things are see-through. Then it matters what is behind them. => 有些东西是透明的。那么它们后面有什么，就很重要。
-Each pixel mixes the two: some of the new color, and some of the old. => 每个像素把两者混合：一些新颜色，一些旧颜色。
-So the order matters, too. => 所以顺序也很重要。
-Red over blue is not the same as blue over red. => 红在蓝上，和蓝在红上不一样。
-Fade two at once, and where they cross, one shows through the other. => 让两个同时变淡，在它们交叉的地方，一个会从另一个里透出来。
-If they should fade as one, => 如果要它们像一个整体那样变淡，
-Ruin draws them together first, and fades the result. => Ruin 会先把它们画在一起，再让结果变淡。
-That takes a little more work, so you have to ask for it. => 这要多花一点功夫，所以得你开口要求。
+# 19-post
+PAGE THREAD => 页面线程
+THE GAME => 游戏
+gold => 金币
+By <i>post</i> => 靠<i>寄信</i>
+GAME THREAD => 游戏线程
+MY COPY => 我的副本
+Buy => 购买
+gold 23 => 金币 23
+gold 30 => 金币 30
+gold 18 => 金币 18
+gold 25 => 金币 25
+Buy: activated => 购买：已激活
+Map: activated => 地图：已激活
+how does the gold get there? => 金币怎么过去的？
+sold! => 卖出！
+a thread each, and copies between => 各用一个线程，中间传副本
+But what if the game and the page are on different threads? => 可要是游戏和页面在不同的线程上呢？
+The game does not reach across. It sends a copy of its numbers. => 游戏不会把手伸过去。它寄出一份数字的副本。
+The page keeps that copy, and follows it. => 页面收好这份副本，照着它来。
+And the clicks come back the same way. => 点击也用同样的方式送回来。
+So neither has to stop and wait. => 所以谁都不用停下来等。
 
-# 12-picture
-Draw => 上屏
-16 bytes => 16 字节
-the GPU’s memory => GPU 的内存
-icons => 图标
-photos => 照片
-packed => 压缩的
+# 7-big
+Something <i>big</i> => 来个<i>大</i>的
+a look => 外观
+a size => 尺寸
+a place => 位置
+one thread => 一个线程
+page: the inventory => 页面：物品栏
+hello? => 有人吗？
+game thread => 游戏线程
+page thread => 页面线程
+game => 游戏
+done => 完成
+the inventory => 物品栏
+the health bar => 血条
+its list => 自己的列表
+its copy => 自己的副本
+on threads of their own => 各自的线程
+nearly there… => 就快好了……
+the inventory opens => 物品栏打开
+Now for something big. Somebody opens the inventory. => 现在来个大的。有人打开了物品栏。
+Hundreds of new things need a look, a size, and a place. => 几百样新东西需要外观、尺寸和位置。
+That can take longer than one frame. => 这可能要花不止一帧的时间。
+If the page shares the game’s thread, the game has to wait. => 如果页面和游戏共用一个线程，游戏就得等着。
+On its own thread, the game plays on, and draws the copy it has. => 如果页面有自己的线程，游戏照常进行，画手头的那份副本。
+Then the whole change lands at once. Never half a page. => 然后，全部改动一次到位。绝不会只有半个页面。
+And pages can be kept apart, each with its own list, and its own copy. => 页面还可以分开放，每个都有自己的列表和自己的副本。
+So while the big one is busy, the health bar keeps up. => 所以大页面忙着的时候，血条照样跟得上。
+
+# 20-again
+Document => 文档
+Style => 样式
+Layout => 布局
+Paint => 绘制
+Mirror => 镜像
+Draw => 上色
+Show => 显示
+shadow => 阴影
+border => 边框
+box => 盒子
+the word Play => Play 这个词
+So, the whole way, once more. => 那么，整段旅程，再走一遍。
+The document says what there is. => 文档说明有什么。
+Style says how it looks. => 样式说明它长什么样。
+Layout says where it goes. => 布局说明它该去哪儿。
+Paint says what to draw, and in what order. => 绘制说明画什么，按什么顺序。
+The mirror takes only what changed. => 镜像只取走变了的部分。
+And every pixel does its own small sum. => 而每个像素，都做自己的小小计算。
+Show puts it on the screen, right on the beat. => 显示把它放到屏幕上，正好踩在节拍上。
+And there it is: a button. => 看，它来了：一个按钮。
+
+# 9-cut
+pictures => 图片
+letters => 字母
+<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
+34 triangles => 34 个三角形
+4 of 4 => 4 点中 4 点
+2 of 4 => 4 点中 2 点
+0 of 4 => 4 点中 0 点
+boxes => 盒子
+blurs => 模糊
+the app => 应用
+Impeller, on a desktop => 电脑上的 Impeller
+the same button, another way => 同一个按钮，另一种画法
+This is not the only universe with a button in it. => 有按钮的宇宙，不止这一个。
+In another, it belongs to Impeller, => 在另一个宇宙里，它属于 Impeller，
+which draws the apps made with Flutter. => 它负责画用 Flutter 做的应用。
+On a phone, Impeller cuts a shape into triangles. => 在手机上，Impeller 把形状切成三角形。
+GPUs were built for triangles. => GPU 就是为三角形而生的。
+Then every pixel is tested in four places, to smooth the edge. => 然后每个像素在四个位置上测试，让边缘平滑。
+And its programs for the GPU are all made before the app ships, => 它给 GPU 用的程序，在应用发布前就全部做好了，
+so none is still being made as you scroll. => 所以你滚动的时候，不会还有程序没做完。
+On a desktop, it measures distances too. => 在电脑上，它也会量距离。
+Some ideas turn up in every universe. => 有些主意，每个宇宙里都会出现。
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
+the same button, another way => 同一个按钮，另一种画法
+an app => 一个应用
+a box => 一个盒子
+system => 系统
+a phone => 一部手机
+a game’s world => 游戏的世界
+a tiny board => 一块小小的电路板
+its pieces => 它的零件
+In some universes, an app does not draw its own button. => 在有些宇宙里，应用不自己画按钮。
+This one belongs to React Native. => 这一个属于 React Native。
+It asks the phone for pieces: a box here, and some words in it. => 它向手机要零件：这里一个框，里面几个字。
+On Android, they are Android’s. On an iPhone, the iPhone’s. => 在 Android 上，用 Android 的。在 iPhone 上，用 iPhone 的。
+So the app can look and feel at home on each. => 所以应用在哪里都像在自己家。
+But somebody has to be there to ask: a system, with pieces to lend. => 但总得有谁可以问：一个有零件可借的系统。
+Inside a game, or on a tiny board, there may be nobody. => 在游戏里，或者在小小的电路板上，可能谁都不在。
+So Ruin brings its own. => 所以 Ruin 自己带来。
+
+# 20-engine
+Settings => 设置
+the engine => 引擎
+where => 在哪儿
+<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
+the same button, another way => 同一个按钮，另一种画法
+who => 谁
+paint => 绘制
+an invalidation box => 一个 invalidation box
+0:59 is volatile => 0:59 是 volatile
+a widget => 一个控件
+a page => 一个页面
+Game engines have universes, too. This one is Unreal’s. => 游戏引擎也有自己的宇宙。这一个是 Unreal 的。
+Its buttons are widgets, and each one has three questions: => 它的按钮是控件，对每一个都有三个问题：
+who is there, where does each one go, and what is there to paint? => 有谁在，各自放在哪里，要画些什么？
+Put them in a box that remembers, and the answers are kept. => 把它们放进一个有记性的盒子，答案就留下来了。
+A new color? Then only the paint is asked for again. => 换个颜色？那就只重新问绘制。
+Whatever never holds still is marked, and asked in every frame. => 从不安静的那些会做上记号，每一帧都问。
+And it all lives in the engine, with the engine’s own tools. => 这一切都住在引擎里，用的是引擎自己的工具。
+A page from Ruin can live there, right beside it. => Ruin 的页面也可以住在那里，就在它旁边。
+
+# 20-browser
+border => 边框
+box => 盒子
 a game => 游戏
-plain => 普通
-16 pixels => 16 像素
-A GPU that can’t read BC7 gets it unpacked. => 读不了 BC7 的 GPU，会收到解压后的图片。
-the game’s own texture => 游戏自己的纹理
-light, from the game => 来自游戏的光
-color, for the page => 给页面的颜色
-pictures, kind by kind => 各种各样的图片
-Pictures come in kinds, and each is kept its own way. => 图片有好几种，每一种都有自己的存法。
-Tiny plain ones share one sheet. => 又小又普通的，合用一张图集。
-A photo gets a place of its own. => 照片有自己单独的位置。
-Ruin halves it, and halves it again, => Ruin 把它缩小一半，再缩小一半，
-and sends only the size it needs. => 只发送需要的尺寸。
-Game art often comes packed, => 游戏美术图常常是压缩好的，
-with its smaller copies already made. => 连更小的副本都已经做好了。
-It goes over still packed, in a quarter of the room. => 它原样压缩着送过去，只占四分之一的空间。
-The GPU unpacks each square as it is read. => GPU 读到哪一块，就解压哪一块。
-A game’s live picture is never copied. => 游戏的实时画面从不复制。
-Pixels read it in place, new every frame, => 像素就地读取，每一帧都是新的，
-from the smaller copy that fits, if it has them. => 如果有更小的副本，就读大小合适的那一份。
-And if it holds light, each pixel turns that into color. => 如果里面存的是光，每个像素会把它变成颜色。
-Whatever the kind, a pixel mixes the four nearest colors. => 不管哪一种，像素都会混合最近的四个颜色。
-Once nothing draws a picture, its room is given back. => 等到没有谁再画一张图片，它的空间就还回去。
-A few wait a while, in case they return. => 有几张会再等一会儿，万一还要回来呢。
+<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
+the same button, another way => 同一个按钮，另一种画法
+the browser => 浏览器
+The Daily Button => 按钮日报
+slides the tiles => 滑动瓷砖
+busy with the page => 正忙着处理页面
+a bank => 一家银行
+a stranger => 一个陌生人
+text => 文字
+forms => 表单
+video => 视频
+scripts => 脚本
+printing => 打印
+fonts => 字体
+safety => 安全
+old pages => 老网页
+maps => 地图
+And this universe, you visit every day. => 而这个宇宙，你每天都来。
+It is the browser. => 它就是浏览器。
+It draws a page onto tiles, and keeps them until they change. => 它把页面画在瓷砖上，没有变化就一直留着。
+In Chrome, a thread of its own slides them along when you scroll, => 在 Chrome 里，你滚动时，有一个专门的线程来滑动它们，
+even while the page is busy. => 就算页面正忙也一样。
+And most sites get a process each, which keeps them apart. => 而且大多数网站各有各的进程，把它们彼此隔开。
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => 在 Firefox 里，页面变成一份列表，由 GPU 来画。听着耳熟吧？
+But a browser has to carry the whole web, and that is a lot to pack. => 但浏览器得背上整个网络，行李可真不少。
+A game’s menu can travel lighter. => 游戏的菜单，可以轻装上路。
 
-# 13-letter
-Draw => 上屏
-small letters, from pictures => 小字母，来自图片
-A letter is harder. It is all curves. => 字母更难一些。它全是曲线。
-Working those out in every pixel, every time, is slow. => 每个像素每次都算一遍，太慢了。
-So Ruin does it once, for the size it needs, => 所以 Ruin 按需要的尺寸只算一次，
-and keeps the little picture on a sheet. => 把小图片存在一张图集上。
-To write a word, each letter copies its picture, => 要写一个词，每个字母就复制自己的图片，
-in whatever color the word is. => 词是什么颜色，它就是什么颜色。
-A letter can also fall between two pixels, => 字母也可能落在两个像素之间，
-so there are up to four of each, a quarter apart. => 所以每个字母最多有四张，各错开四分之一。
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
+the same button, another way => 同一个按钮，另一种画法
+the program => 程序
+no => 没有
+frame 1 => 第 1 帧
+frame 2 => 第 2 帧
+frame 3 => 第 3 帧
+frame 4 => 第 4 帧
+yes! => 有！
+frame 5 => 第 5 帧
+frame 6 => 第 6 帧
+two for the box, two for each letter => 框用两个，每个字母用两个
+a tool => 一个工具
+Here, a button is not a thing at all. It is a question. => 在这里，按钮根本不是一样东西。它是一个问题。
+This is Dear ImGui. => 这是 Dear ImGui。
+In every frame, the program says: a button here. Was it pressed? => 每一帧，程序都说：这里一个按钮。有人按了吗？
+And the answer comes back at once. => 答案马上就回来。
+Out go triangles, for the game to draw. => 出来的是三角形，由游戏来画。
+That makes a tool quick to write, and it is never out of step. => 所以写一个工具很快，而且它永远不会过时。
+It is meant for those who build a game, its makers say, more than those who play it. => 它的作者说，它更适合做游戏的人，而不是玩游戏的人。
+And if you like to ask that way, Ruin answers, too. => 如果你喜欢这样问，Ruin 也会回答。
 
-# 14-field
-Draw => 上屏
-1.4 outside => 外 1.4
-1.5 inside => 内 1.5
-3.5 inside => 内 3.5
-2.1 outside => 外 2.1
-red => 红
-green => 绿
-blue => 蓝
-big letters, from distances => 大字母，来自距离
-Now make that picture bigger. => 现在把那张图片放大。
-It turns soft. It only knows one size. => 它变模糊了。它只认识一种尺寸。
-So from 48 pixels up, Ruin keeps a letter another way. => 所以从 48 像素起，Ruin 用另一种方法保存字母。
-It is called a multi-channel signed distance field. => 它叫多通道有符号距离场。
-MSDF, for short. => 简称 MSDF。
-Every dot holds how far away the outline is, and on which side. => 每个点都记着轮廓离它多远，在哪一边。
-And it holds that three times, in red, green and blue, => 而且记了三遍，用红、绿、蓝，
-to keep the corners sharp. => 好让拐角保持锐利。
-So any pixel can find the edge, => 所以任何像素都能找到边缘，
-and one little picture is sharp at any size, => 一张小图片，多大都清晰，
-turned, tilted, or right up close. => 不管是转过来、斜过去，还是凑到眼前。
-
-# 14-join
-Draw => 上屏
-4 letters => 4 个字母
-alone => 单独
-first => 开头
-in the middle => 中间
-last => 末尾
-its shapes => 它的形状
-its rules => 它的规则
-nobody beside it => 旁边没有人
-one after it => 后面有一个
-one on each side => 两边各有一个
-one before it => 前面有一个
-peace => 和平
-3 pictures => 3 张图片
-letters that join => 连在一起的字母
-So far, each letter has had one shape. => 到现在为止，每个字母都只有一种形状。
-In Arabic, a letter has up to four: => 在阿拉伯语里，一个字母最多有四种：
-alone, first, in the middle, and last. => 单独、开头、中间和末尾。
-That is so they can join, like handwriting. => 这样它们就能连起来，像手写一样。
-The font holds every shape, and the rules for where each one goes. => 字体里存着每种形状，还有哪种用在哪里的规则。
-Here are four letters, as they are typed. => 这里有四个字母，和输入时一样。
-Each one looks at its neighbors, and takes the shape that fits. => 每一个都看看邻居，换上合适的形状。
-And these two, side by side, become one. => 而这两个并排在一起，就变成了一个。
-Salaam. It means peace. => Salaam，意思是和平。
-So what Ruin keeps is a picture of each shape, not of each letter. => 所以 Ruin 保存的是每种形状的图片，而不是每个字母的。
-
-# 14-emoji
-Draw => 上屏
-the word’s font => 这个词的字体
-a font made for color => 为彩色而做的字体
-a finished picture => 一张成品图片
-a recipe => 一份配方
-painted at 160 => 按 160 绘制
-text at 40 pixels, up close => 40 像素的字，凑近看
-emoji, from color fonts => 表情符号，来自彩色字体
-And then, there are emoji. => 然后，还有表情符号。
-The word can change its color. The face stays yellow. => 词可以换颜色。笑脸一直是黄色的。
-The word’s font has no faces in it, => 这个词的字体里没有笑脸，
-so this one comes from another font, made for color. => 所以这一个来自另一种字体，专为彩色而做。
-Some of those hold a finished picture. This one holds a recipe: => 有的字体存着成品图片。这一种存的是配方：
-ten shapes, one on top of another, each with its own paint. => 十个形状，一层叠一层，各有各的颜料。
-Ruin paints the face once, => Ruin 只画一次笑脸，
-up to four times bigger than it needs to be, => 最多画成所需大小的四倍，
-and shrinks that to fit. => 再缩小到合适。
-So there is room to grow, and next time, it is ready. => 这样它还有长大的余地，下次用时也已经准备好了。
-
-# 15-curves
-Draw => 上屏
-icons, charts and maps => 图标、图表和地图
-Icons and charts are curves, too. => 图标和图表也是曲线。
-Small, an icon gets a picture, like a letter. => 图标小的时候，会得到一张图片，和字母一样。
-Zoomed in, a picture would go soft again, => 放大以后，图片又会变模糊，
-so big, zoomed or changing shapes use their curves. => 所以大的、放大的或会变的形状，直接用曲线。
-Sorted into squares, so each pixel checks only a few. => 曲线按方格分好，每个像素只需检查几条。
-You can zoom in all the way. => 你想放多大，就放多大。
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
+the same button, another way => 同一个按钮，另一种画法
+<b>nothing</b>remembered => <b>什么都不</b>记
+frame => 帧
+Ruin: already painted => Ruin：已经画好了
+In the plainest universe of all, a program just paints. => 在最朴素的宇宙里，程序就只管画。
+The background, then the box, then the letters. => 先是背景，再是盒子，再是字母。
+And for the next frame, it wipes the screen, and paints it all again. => 到了下一帧，它把屏幕擦干净，再全部画一遍。
+It is simple. Nothing is remembered, so nothing can be out of date. => 这很简单。什么都不记，也就没有什么会过时。
+Many games live here. Their world moves in every frame anyway. => 许多游戏住在这里。反正它们的世界每一帧都在动。
+But when a page holds still, that is a lot of paint to change nothing. => 但页面静止不动时，费这么多颜料却什么都没变。
+So Ruin remembers. => 所以 Ruin 会记住。
 
 # 15-tiles
 a button => 按钮
@@ -782,6 +1332,7 @@ Settings => 设置
 Sound => 声音
 <i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
 the same button, another way => 同一个按钮，另一种画法
+a box => 一个盒子
 a map => 一张地图
 a tiger => 一只老虎
 one tile, 4 pixels by 4 => 一块瓷砖，4 × 4 像素
@@ -789,7 +1340,6 @@ nothing to work out in here => 这里面没什么要算的
 Change how the game looks, sounds and plays. => 更改游戏的画面、声音和操作。
 Graphics => 画面
 Back => 返回
-a box => 一个盒子
 measure the distance => 量距离
 a word => 一个词
 copy letters off a sheet => 从图集上复制字母
@@ -806,37 +1356,33 @@ that is a fine place to live. => 那是个安家的好地方。
 But most of a page is boxes and words. => 但页面的大部分，是盒子和文字。
 So Ruin keeps a short way for each. => 所以 Ruin 给它们各留了一条捷径。
 
-# 16-window
-Draw => 上屏
-the row:<br>all of it => 行：<br>全部
-the window:<br>half => 窗口：<br>一半
-Honey => 蜂蜜
-Toast => 吐司
-Cherry => 樱桃
-Mint => 薄荷
-Figs => 无花果
-Rice => 大米
-Beans => 豆子
-Limes => 青柠
-Salt => 盐
-half its color => 一半颜色
-Next train: 9:04 => 下一班火车 9:04
-Board => 上车
-windows and frosted glass => 窗口和磨砂玻璃
-This list is longer than its window. => 这个列表比它的窗口长。
-So every row is told where its window is. => 所以每一行都会知道自己的窗口在哪里。
-A pixel works out the row, then the window, => 像素先算出行，再算出窗口，
-and multiplies the two. => 然后把两者相乘。
-Frosted glass takes a copy of what is behind, => 磨砂玻璃会复制一份后面的画面，
-blurs it across, and then down, => 先横着模糊，再竖着模糊，
-and lays the pane on top. => 最后把玻璃盖在上面。
+# 20-why
+Settings => 设置
+Sound => 声音
+boxes => 盒子
+Change how the game looks, sounds and plays. => 更改游戏的画面、声音和操作。
+Graphics => 画面
+Back => 返回
+words => 文字
+nothing has moved => 什么都没动
+with a GPU => 有 GPU
+without one => 没有 GPU
+Why this way? => 为什么要这样？
+every universe has its reasons => 每个宇宙都有自己的理由
+So why does our button live the way it does? => 那么，我们的按钮为什么要这样生活呢？
+Because pages are mostly boxes and words, and mostly, they hold still. => 因为页面大多是盒子和文字，而且大多静止不动。
+Because it should look the same with a GPU, or without one. => 因为不管有没有 GPU，它都应该看起来一样。
+And because so many people can already write one. => 也因为，已经有那么多人会写它了。
+It is only HTML and CSS. => 它不过是 HTML 和 CSS。
+In other universes, other choices are the right ones. => 在别的宇宙里，别的选择才是对的。
+But this universe is called Ruin. => 但这个宇宙，叫做 Ruin。
 
 # 16-world
-Draw => 上屏
 Mint => 薄荷
+Buy => 购买
+In a game’s <i>world</i> => 在游戏的<i>世界</i>里
 Tea shop => 茶铺
 Ginger => 姜
-Buy => 购买
 the camera => 摄像机
 your screen => 你的屏幕
 the page, from the side => 从侧面看页面
@@ -852,7 +1398,7 @@ its letters => 它的字母
 its pictures => 它的图片
 where the camera is => 摄像机在哪儿
 sent => 发送
-inside a game's world => 在游戏的世界里
+a page you can walk up to => 一个你可以走近的页面
 In a game, a page can stand inside the world. => 在游戏里，页面可以站在世界当中。
 This shop is HTML and CSS, in a room made by Unreal Engine. => 这家店是 HTML 和 CSS，房间是用 Unreal Engine 做的。
 The usual way is to take a picture of the page, => 通常的做法，是给页面拍一张图片，
@@ -875,284 +1421,6 @@ When you look around, nothing on the page is sent again. => 你四处张望时�
 All that changes is one small record: where the camera is. => 变的只有一条小小的记录：摄像机在哪儿。
 So that is not a picture of a button, on a wall. => 所以，那不是墙上一张按钮的图片。
 That is the button. => 那就是按钮本身。
-
-# 17-bands
-Breakfast => 早餐
-Toast? => 吐司？
-Yes => 好
-Draw, on the CPU => 在 CPU 上画
-a few workers, and shortcuts => 几个工人，还有捷径
-No GPU? The processor can draw it all. => 没有 GPU？处理器也能全部画出来。
-It has a few workers, not thousands, => 它只有几个工人，而不是几千个，
-so each one takes a band of the screen, => 所以每个工人负责屏幕上的一条，
-small enough to fit its quick, nearby memory. => 小到能装进身边又快又近的内存。
-They do the sums only where there is an edge, => 它们只在有边缘的地方计算，
-and fill the rest of the row in one go. => 这一行剩下的部分一口气填满。
-And what a solid box covers up => 被实心盒子盖住的部分，
-is never drawn at all. The GPU skips it, too. => 根本不会画。GPU 也会跳过它。
-
-# 18-match
-moved => 移动
-Draw, on the CPU => 在 CPU 上画
-new => 新的
-the same list => 同一份列表
-the same edges => 同样的边缘
-the same shadows => 同样的阴影
-the same letters => 同样的字母
-the same picture, either way => 两种方式，同样的画面
-And when a page scrolls? => 那页面滚动时呢？
-It slides over the pixels it already has, => 它把已有的像素挪过去，
-and draws only the new strip. => 只画新露出来的那一条。
-Two ways to draw a button, => 画按钮有两种方式，
-but one list, and the same sums. => 但列表是同一份，算法也一样。
-So the two pictures match, => 所以两幅画面是一致的，
-on a gaming PC, or a tiny board with no GPU. => 不管是在游戏电脑上，还是在没有 GPU 的小电路板上。
-
-# 18-wait
-slowed down here => 这里放慢了
-finished, but not seen yet => 画好了，但还没人看见
-a click => 点击
-work it out => 计算
-draw => 画
-wait => 等待
-you see it => 你看到了
-the engine => 引擎
-The last hop => 最后一跳
-from a picture to the screen => 从画面到屏幕
-The picture is finished. But it is not on the screen yet. => 画面完成了。但它还没出现在屏幕上。
-Most screens change on a beat of their own: => 大多数屏幕按自己的节拍更新：
-sixty times a second, or more. => 每秒六十次，甚至更多。
-So a finished picture waits for the next beat. => 所以完成的画面要等下一拍。
-And if another is ready early, it waits in line behind it. => 如果另一张提前画好了，就排在它后面等。
-All that waiting is part of the time between a click, and seeing it. => 所有这些等待，都算在点击和看到结果之间的时间里。
-So Ruin's window asks for a short line: two pictures, at most. => 所以 Ruin 的窗口只要一条短队：最多两张画面。
-In a game, the engine keeps the beat. => 在游戏里，由引擎来掌握节拍。
-
-# 19-hush
-Settings => 设置
-Quit => 退出
-Only what <i>changed</i> => 只处理<i>变了</i>的
-Inventory => 物品栏
-Player one => 玩家一
-THIS FRAME => 这一帧
-styled => 样式
-laid out => 布局
-painted => 绘制
-an idle frame does next to nothing => 空闲的一帧几乎什么都不做
-That was one frame. Now, the next. => 刚才是一帧。现在，下一帧。
-Nothing has changed, so there is almost nothing to do. => 什么都没变，所以几乎没什么可做。
-Touch one button… => 碰一下某个按钮……
-and Ruin works out that one again. => Ruin 就只重新计算那一个。
-
-# 19-paint
-<i>Meanwhile,</i> elsewhere => <i>与此同时，</i>在别处
-the same button, another way => 同一个按钮，另一种画法
-<b>nothing</b>remembered => <b>什么都不</b>记
-frame => 帧
-Ruin: already painted => Ruin：已经画好了
-In the plainest universe of all, a program just paints. => 在最朴素的宇宙里，程序就只管画。
-The background, then the box, then the letters. => 先是背景，再是盒子，再是字母。
-And for the next frame, it wipes the screen, and paints it all again. => 到了下一帧，它把屏幕擦干净，再全部画一遍。
-It is simple. Nothing is remembered, so nothing can be out of date. => 这很简单。什么都不记，也就没有什么会过时。
-Many games live here. Their world moves in every frame anyway. => 许多游戏住在这里。反正它们的世界每一帧都在动。
-But when a page holds still, that is a lot of paint to change nothing. => 但页面静止不动时，费这么多颜料却什么都没变。
-So Ruin remembers. => 所以 Ruin 会记住。
-
-# 19-fade
-one note => 一张便条
-from => 从
-to => 到
-starting => 开始
-now => 现在
-for => 时长
-along => 沿着
-four bytes => 四个字节
-works out the shade => 算出色调
-A fade => 渐变过渡
-all the shades in between => 中间的所有色调
-Point at a button, and it can fade to a new color. => 指向一个按钮，它可以慢慢变成新的颜色。
-Who works out all the shades in between? => 中间的那些色调，是谁算出来的？
-Not the page. It writes one note: from this color, to that one, => 不是页面。它只写一张便条：从这个颜色，到那个颜色，
-starting now, for this long, along this curve. => 现在开始，持续这么久，沿着这条曲线。
-The GPU keeps the note. After that, each frame tells it only the time. => GPU 收好便条。之后，每一帧只告诉它时间。
-That is four bytes. The rest, it works out by itself. => 那是四个字节。剩下的，它自己算。
-Move away halfway, and it turns around, from the shade it has reached. => 中途移开，它就从已经走到的色调掉头回去。
-
-# 19-back
-Document => 文档
-Style => 样式
-Layout => 布局
-Paint => 绘制
-Mirror => 镜像
-Draw => 上屏
-The way back => 回来的路
-what you do, and what the page does about it => 你做了什么，页面又怎么回应
-
-# 19-door
-Settings => 设置
-Quit => 退出
-Enter => Enter
-INPUT => 输入
-400 across => 横 400
-210 down => 竖 210
-Press Enter => 按 Enter
-the tooltip => 提示框
-the button => 按钮
-the menu => 菜单
-the page => 页面
-not on me => 不在我身上
-yes, me! => 对，是我！
-about 4 mm around => 周围约 4 毫米
-mine, then => 那就归我了
-Input => 输入
-all of it by one door => 全都走一扇门
-A mouse, a finger, a key, a gamepad. => 鼠标、手指、按键、手柄。
-They all come in by the same door. => 它们都从同一扇门进来。
-A pointer is just a spot: so far across, so far down. => 指针只是一个点：横着这么远，竖着这么远。
-Ruin goes from the front to the back, and asks: is it on you? => Ruin 从前往后走，一路问：它在你身上吗？
-The first to say yes has it. => 第一个说“是”的，就得到它。
-A finger is wide, so a near miss still finds the button. => 手指比较粗，所以稍微偏一点也能点中按钮。
-And if nobody says yes, the game can have it. => 要是没有谁说“是”，游戏就可以拿去。
-
-# 19-focus
-Map => 地图
-Skills => 技能
-Enter => Enter
-the focus => 焦点
-for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => 给<i style="font-style: normal; color: var(--tomato)">按键</i>和<i style="font-style: normal; color: var(--tomato)">手柄</i>
-Items => 物品
-Back to the game => 回到游戏
-back where it was => 回到原来的位置
-where to? => 去哪儿？
-Focus => 焦点
-A key has no spot, so it goes to whoever has the focus. => 按键没有位置，所以它会去找拥有焦点的那一个。
-Press an arrow, or push a stick, => 按一下方向键，或者推一下摇杆，
-and the focus hops to the nearest that way. => 焦点就跳到那个方向上最近的一个。
-Go back the other way, and it returns to where it came from. => 往回走，它就回到原来的地方。
-And up to eight can play at one screen, each with a focus of their own. => 一块屏幕最多可以八个人玩，每人都有自己的焦点。
-
-# 19-event
-Settings => 设置
-Quit => 退出
-the menu => 菜单
-the page => 页面
-down… => 按下……
-…and up => ……抬起
-a click! => 点击！
-…up here => ……在这里抬起
-not a click => 不算点击
-activated => 已激活
-I heard that => 我听见了
-Volume => 音量
-edited => 已编辑
-Name => 名字
-submitted => 已提交
-thank you! => 谢谢！
-Events => 事件
-what happened, and to whom => 发生了什么，发生在谁身上
-Down on Play, and up on Play: that is a click. => 在 Play 上按下，在 Play 上抬起：这就是一次点击。
-Slide off before letting go, and it is not. => 要是松开之前滑了出去，就不算。
-By mouse, by key, or by gamepad, the news is the same: activated. => 用鼠标、按键还是手柄，消息都一样：已激活。
-The button is told first, then its parent, and on up the family. => 先告诉按钮，再告诉它的父级，一路往上告诉全家。
-Anyone on the way can be listening. => 路上的任何一个都可以在听。
-And it waits on a list, until the game is ready to read it. => 消息在列表里等着，直到游戏准备好来读。
-
-# 19-names
-Document => 文档
-Style => 样式
-Layout => 布局
-Paint => 绘制
-Mirror => 镜像
-Draw => 上屏
-Name => 名字
-10 changes, <b>1 visit</b> => 10 次改动，<b>1 次拜访</b>
-Gold <b>23</b>, for Ada => 金币 <b>23</b>，Ada 的
-<i>Data</i> binding => <i>数据</i>绑定
-THE GAME => 游戏
-gold => 金币
-name => 名字
-The shop => 商店
-Gold => 金币
-Lamp, 12 => 灯，12
-you can => 买得起
-Map, 40 => 地图，40
-too dear => 太贵
-noted, once => 只记一次
-same => 不变
-a value, and who reads it => 一个值，和谁在读它
-The game knows how much gold you have. => 游戏知道你有多少金币。
-The page only knows its name. => 页面只知道它的名字。
-Once, at the start, Ruin notes who reads which name. => 一开始，Ruin 记下谁在读哪个名字，只记一次。
-Buy a lamp, and the gold goes down. => 买一盏灯，金币就少了。
-Only the ones that read it get a visit. => 只有读它的那些才会被拜访。
-If the answer is the same as before, nothing on the page changes. => 如果答案和以前一样，页面上什么都不会变。
-Change it ten times in one frame, and it is still one visit. => 一帧里改十次，也还是只拜访一次。
-It works backwards, too. Type a name, and the game has it. => 反过来也行。输入一个名字，游戏就得到了它。
-And off go the changes, through all six steps again. => 于是改动又出发了，再走一遍那六步。
-
-# 19-post
-PAGE THREAD => 页面线程
-Buy => 购买
-THE GAME => 游戏
-gold => 金币
-By <i>post</i> => 靠<i>寄信</i>
-GAME THREAD => 游戏线程
-MY COPY => 我的副本
-gold 23 => 金币 23
-gold 30 => 金币 30
-gold 18 => 金币 18
-gold 25 => 金币 25
-Buy: activated => 购买：已激活
-Map: activated => 地图：已激活
-how does the gold get there? => 金币怎么过去的？
-sold! => 卖出！
-a thread each, and copies between => 各用一个线程，中间传副本
-But what if the game and the page are on different threads? => 可要是游戏和页面在不同的线程上呢？
-The game does not reach across. It sends a copy of its numbers. => 游戏不会把手伸过去。它寄出一份数字的副本。
-The page keeps that copy, and follows it. => 页面收好这份副本，照着它来。
-And the clicks come back the same way. => 点击也用同样的方式送回来。
-So neither has to stop and wait. => 所以谁都不用停下来等。
-
-# 20-again
-Document => 文档
-Style => 样式
-Layout => 布局
-Paint => 绘制
-Mirror => 镜像
-Draw => 上屏
-shadow => 阴影
-border => 边框
-box => 盒子
-the word Play => Play 这个词
-So, the whole way, once more. => 那么，整段旅程，再走一遍。
-The document says what there is. => 文档说明有什么。
-Style says how it looks. => 样式说明它长什么样。
-Layout says where it goes. => 布局说明它该去哪儿。
-Paint says what to draw, and in what order. => 绘制说明画什么，按什么顺序。
-The mirror takes only what changed. => 镜像只取走变了的部分。
-And every pixel does its own small sum. => 而每个像素，都做自己的小小计算。
-And there it is: a button. => 看，它来了：一个按钮。
-
-# 20-why
-Settings => 设置
-Sound => 声音
-boxes => 盒子
-Change how the game looks, sounds and plays. => 更改游戏的画面、声音和操作。
-Graphics => 画面
-Back => 返回
-words => 文字
-nothing has moved => 什么都没动
-with a GPU => 有 GPU
-without one => 没有 GPU
-Why this way? => 为什么要这样？
-every universe has its reasons => 每个宇宙都有自己的理由
-So why does our button live the way it does? => 那么，我们的按钮为什么要这样生活呢？
-Because pages are mostly boxes and words, and mostly, they hold still. => 因为页面大多是盒子和文字，而且大多静止不动。
-Because it should look the same with a GPU, or without one. => 因为不管有没有 GPU，它都应该看起来一样。
-And because so many people can already write one. => 也因为，已经有那么多人会写它了。
-It is only HTML and CSS. => 它不过是 HTML 和 CSS。
-In other universes, other choices are the right ones. => 在别的宇宙里，别的选择才是对的。
-But this universe is called Ruin. => 但这个宇宙，叫做 Ruin。
 
 # 21-migrate
 Same page, <i>any screen</i> => 同一个页面，<i>任何屏幕</i>

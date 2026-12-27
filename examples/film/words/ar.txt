@@ -10,7 +10,9 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
-The way back => ⁧العودة⁩
+Show => ⁧العرض⁩
+After that => ⁧بعد ذلك⁩
+Elsewhere => ⁧أكوان أخرى⁩
 the opening => ⁧البداية⁩
 hatching => ⁧الفقس⁩
 the family tree => ⁧شجرة العائلة⁩
@@ -20,6 +22,7 @@ layout => ⁧التخطيط⁩
 the box => ⁧الصندوق⁩
 who asks whom => ⁧من يسأل من⁩
 from text to letters => ⁧من النص إلى الحروف⁩
+letters that join => ⁧حروف تتصل⁩
 words => ⁧الكلمات⁩
 a row => ⁧صف⁩
 a grid => ⁧شبكة⁩
@@ -29,39 +32,50 @@ the queue => ⁧الطابور⁩
 the press => ⁧المطبعة⁩
 the mirror => ⁧المرآة⁩
 what’s in the box => ⁧ما في الصندوق⁩
-where a page lives => ⁧أين تسكن الصفحة⁩
-something big => ⁧شيء كبير⁩
+edges => ⁧الحواف⁩
 the pixels => ⁧البكسلات⁩
 the distance to the edge => ⁧المسافة إلى الحافة⁩
-in another universe, Impeller => ⁧في كون آخر، Impeller⁩
-the rectangles => ⁧المستطيلات⁩
-what the GPU keeps => ⁧ما يحتفظ به GPU⁩
 borders and shadows => ⁧الحدود والظلال⁩
 gradients => ⁧التدرجات⁩
+the rectangles => ⁧المستطيلات⁩
+layers => ⁧الطبقات⁩
 see-through color => ⁧اللون الشفاف⁩
+clipping and glass => ⁧القص والزجاج⁩
 pictures => ⁧الصور⁩
+frames cut in nine => ⁧إطارات مقطعة إلى تسعة⁩
+letters => ⁧حروف⁩
 small text => ⁧النص الصغير⁩
 big text => ⁧النص الكبير⁩
-letters that join => ⁧حروف تتصل⁩
 emoji => ⁧الرموز التعبيرية⁩
 icons => ⁧الأيقونات⁩
-in another universe, Vello => ⁧في كون آخر، Vello⁩
-clipping and glass => ⁧القص والزجاج⁩
-a page inside a world => ⁧صفحة داخل عالم⁩
+who does the sums => ⁧من يقوم بالحساب⁩
 drawing without a GPU => ⁧الرسم بلا GPU⁩
 the same picture => ⁧الصورة نفسها⁩
+from one to the other and back => ⁧من هذا إلى ذاك، ثم العودة⁩
 the last hop to the screen => ⁧القفزة الأخيرة إلى الشاشة⁩
+the rest of its life => ⁧بقية حياته⁩
 only what changed => ⁧ما تغيّر فقط⁩
-in another universe, painting it all again => ⁧في كون آخر، طلاء كل شيء من جديد⁩
-a fade => ⁧تلاشٍ⁩
 the way back => ⁧طريق العودة⁩
 input => ⁧الإدخال⁩
 the focus => ⁧التركيز⁩
 events => ⁧الأحداث⁩
 data binding => ⁧ربط البيانات⁩
+something changes => ⁧يتغير شيء⁩
+what the GPU keeps => ⁧ما يحتفظ به GPU⁩
+a fade => ⁧تلاشٍ⁩
+where a page lives => ⁧أين تسكن الصفحة⁩
 by post => ⁧بالبريد⁩
+something big => ⁧شيء كبير⁩
 the whole way => ⁧الطريق كله⁩
+in another universe, Impeller => ⁧في كون آخر، Impeller⁩
+in another universe, the system’s own => ⁧في كون آخر، من عند النظام⁩
+in another universe, the game engine’s => ⁧في كون آخر، كون محرك الألعاب⁩
+in another universe, the browser => ⁧في كون آخر، المتصفح⁩
+in another universe, asked for every frame => ⁧في كون آخر، سؤال في كل إطار⁩
+in another universe, painting it all again => ⁧في كون آخر، طلاء كل شيء من جديد⁩
+in another universe, Vello => ⁧في كون آخر، Vello⁩
 why this way => ⁧لماذا هكذا⁩
+a page inside a world => ⁧صفحة داخل عالم⁩
 everywhere => ⁧في كل مكان⁩
 
 # 0-button
@@ -72,8 +86,9 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 This is a button. => ⁧هذا زر.⁩
-To reach your screen, it takes six steps. => ⁧ليصل إلى شاشتك، عليه أن يمر بست خطوات.⁩
+To reach your screen, it takes seven steps. => ⁧ليصل إلى شاشتك، عليه أن يمر بسبع خطوات.⁩
 Let’s take them one at a time. => ⁧فلنتناولها واحدة واحدة.⁩
 <small>A <svg => <small><svg
 <h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>الحياة</span> <span>السرية</span><br><span>لزر<i>.</i></span></h1>
@@ -85,6 +100,7 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 what is on the page => ⁧ما الموجود في الصفحة⁩
 
 # 1-hatch
@@ -121,6 +137,7 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 how each thing looks => ⁧كيف يبدو كل شيء⁩
 
 # 3-dress
@@ -167,6 +184,7 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 where each thing goes => ⁧أين يذهب كل شيء⁩
 
 # 4-territory
@@ -247,6 +265,30 @@ Arabic runs from right to left. => ⁧العربية تسير من اليمين 
 Ruin puts it in order, even in the middle of an English line. => ⁧ويضعها Ruin في ترتيبها الصحيح، حتى في وسط سطر إنجليزي.⁩
 That is a lot of work for a word, so it is done once, and kept. => ⁧هذا عمل كثير لكلمة واحدة، لذلك يُنجز مرة ويُحفظ.⁩
 The next time the word is needed, it is ready. => ⁧وحين نحتاج إلى الكلمة ثانية، تكون جاهزة.⁩
+
+# 14-join
+alone => ⁧وحده⁩
+first => ⁧في الأول⁩
+in the middle => ⁧في الوسط⁩
+last => ⁧في الآخر⁩
+its shapes => ⁧أشكاله⁩
+its rules => ⁧قواعده⁩
+nobody beside it => ⁧لا أحد بجانبه⁩
+one after it => ⁧حرف بعده⁩
+one on each side => ⁧حرف في كل جانب⁩
+one before it => ⁧حرف قبله⁩
+peace => ⁧تحية السلام⁩
+Letters that join => ⁧حروف تتصل⁩
+a shape for each neighbor => ⁧شكل لكل جار⁩
+So far, each letter has had one shape. => ⁧حتى الآن، كان لكل حرف شكل واحد.⁩
+In Arabic, a letter has up to four: => ⁧وفي العربية، للحرف حتى أربعة أشكال:⁩
+alone, first, in the middle, and last. => ⁧وحده، وفي الأول، وفي الوسط، وفي الآخر.⁩
+That is so they can join, like handwriting. => ⁧وذلك لكي تتصل، كما في خط اليد.⁩
+The font holds every shape, and the rules for where each one goes. => ⁧يحمل الخط كل الأشكال، وقواعد مكان كل واحد منها.⁩
+Here are four letters, as they are typed. => ⁧هذه أربعة حروف، كما تُكتب.⁩
+Each one looks at its neighbors, and takes the shape that fits. => ⁧ينظر كل منها إلى جيرانه، ويأخذ الشكل المناسب.⁩
+And these two, side by side, become one. => ⁧وهذان، جنبًا إلى جنب، يصيران واحدًا.⁩
+Salaam. It means peace. => ⁧سلام.⁩
 
 # 4-words
 no room! => ⁧لا مكان!⁩
@@ -348,6 +390,7 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 what to draw, and in what order => ⁧ماذا نرسم، وبأي ترتيب⁩
 
 # 5-queue
@@ -394,6 +437,7 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 a copy, kept up by its changes => ⁧نسخة تحدّثها التغييرات⁩
 
 # 7-mirror
@@ -407,6 +451,7 @@ PAGE THREAD => ⁧خيط الصفحة⁩
 RENDER THREAD => ⁧خيط الرسم⁩
 glyphs => ⁧أشكال الحروف⁩
 1 change => ⁧تغيير واحد⁩
+A computer can do several jobs at once, each on a thread. => ⁧يستطيع الحاسوب أن يؤدي عدة أعمال معًا، كل منها على خيط.⁩
 The page works on one thread. => ⁧تعمل الصفحة على خيط واحد.⁩
 Drawing has its own copy of the list, on another. => ⁧وللرسم نسخته من القائمة، على خيط آخر.⁩
 When something changes, => ⁧وحين يتغير شيء،⁩
@@ -437,50 +482,6 @@ There are only two boxes. Empty ones go back, to be filled again. => ⁧ليس �
 So the page can never get too far ahead. => ⁧وهكذا لا تسبق الصفحة أبدًا أكثر مما ينبغي.⁩
 content: "changes" => content: "التغييرات"
 
-# 7-homes
-Where a page <i>lives</i> => ⁧أين <i>تسكن</i> الصفحة⁩
-your turn => ⁧دورك⁩
-listens => ⁧يستمع⁩
-keeps the page => ⁧يحفظ الصفحة⁩
-draws => ⁧يرسم⁩
-one key, so one thread at a time => ⁧مفتاح واحد، فخيط واحد في كل مرة⁩
-on the game’s thread, or its own => ⁧على خيط اللعبة، أو خيطها هي⁩
-A page needs a thread to live on. Which one is up to the game. => ⁧تحتاج الصفحة إلى خيط تسكن فيه. وأيّ خيط؟ هذا قرار اللعبة.⁩
-It can share the game’s own. That is simple, but they take turns. => ⁧يمكنها أن تشارك خيط اللعبة. هذا بسيط، لكنهما يتناوبان.⁩
-Or it can have a thread to itself, and then both work at once. => ⁧أو يكون لها خيط وحدها، فيعمل الاثنان معًا.⁩
-Ruin’s own window has three: => ⁧ولنافذة Ruin نفسها ثلاثة خيوط:⁩
-one listens, one keeps the page, one draws. => ⁧واحد يستمع، وواحد يحفظ الصفحة، وواحد يرسم.⁩
-A page can even move house. => ⁧بل يمكن للصفحة أن تنتقل من بيت إلى بيت.⁩
-But only one thread may touch it at a time. => ⁧لكن لا يلمسها إلا خيط واحد في كل مرة.⁩
-
-# 7-big
-Something <i>big</i> => ⁧شيء <i>كبير</i>⁩
-a look => ⁧مظهر⁩
-a size => ⁧حجم⁩
-a place => ⁧مكان⁩
-one thread => ⁧خيط واحد⁩
-page: the inventory => ⁧الصفحة: المخزون⁩
-hello? => ⁧مرحبًا؟⁩
-game thread => ⁧خيط اللعبة⁩
-page thread => ⁧خيط الصفحة⁩
-game => ⁧اللعبة⁩
-done => ⁧تم⁩
-the inventory => ⁧المخزون⁩
-the health bar => ⁧شريط الصحة⁩
-its list => ⁧قائمتها⁩
-its copy => ⁧نسختها⁩
-on threads of their own => ⁧على خيوط خاصة بها⁩
-nearly there… => ⁧أوشكنا…⁩
-the inventory opens => ⁧يُفتح المخزون⁩
-Now for something big. Somebody opens the inventory. => ⁧والآن شيء كبير. أحدهم يفتح المخزون.⁩
-Hundreds of new things need a look, a size, and a place. => ⁧مئات الأشياء الجديدة تحتاج إلى مظهر وحجم ومكان.⁩
-That can take longer than one frame. => ⁧وقد يستغرق ذلك أكثر من إطار واحد.⁩
-If the page shares the game’s thread, the game has to wait. => ⁧إن كانت الصفحة تشارك خيط اللعبة، فعلى اللعبة أن تنتظر.⁩
-On its own thread, the game plays on, and draws the copy it has. => ⁧وإن كان لها خيطها، استمرت اللعبة، ورسمت النسخة التي لديها.⁩
-Then the whole change lands at once. Never half a page. => ⁧ثم يصل التغيير كله دفعة واحدة. لا نصف صفحة أبدًا.⁩
-And pages can be kept apart, each with its own list, and its own copy. => ⁧ويمكن فصل الصفحات، لكل منها قائمتها ونسختها.⁩
-So while the big one is busy, the health bar keeps up. => ⁧فبينما تنشغل الكبيرة، يبقى شريط الصحة على الموعد.⁩
-
 # step-6
 Document => ⁧المستند⁩
 Style => ⁧النمط⁩
@@ -488,7 +489,24 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 the color of every pixel => ⁧لون كل بكسل⁩
+
+# 6-edges
+Document => ⁧المستند⁩
+Style => ⁧النمط⁩
+Layout => ⁧التخطيط⁩
+Paint => ⁧الطلاء⁩
+Mirror => ⁧المرآة⁩
+Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
+Edges => ⁧الحواف⁩
+where a shape ends => ⁧حيث ينتهي الشكل⁩
+edges => ⁧حواف⁩
+layers => ⁧طبقات⁩
+pictures => ⁧صور⁩
+letters => ⁧حروف⁩
+sums => ⁧حساب⁩
 
 # 8-pixels
 Draw => ⁧الرسم⁩
@@ -516,29 +534,24 @@ and takes that from the radius. => ⁧ويطرح ذلك من نصف القطر.�
 There is no picture of a button in there. => ⁧ليست هناك أي صورة لزر.⁩
 Only sums, so it is sharp at any size. => ⁧حساب فقط، لذلك هو حاد في كل حجم.⁩
 
-# 9-cut
-<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
-34 triangles => ⁧34 مثلثًا⁩
-4 of 4 => ⁧4 من 4⁩
-2 of 4 => ⁧2 من 4⁩
-0 of 4 => ⁧0 من 4⁩
-boxes => ⁧صناديق⁩
-blurs => ⁧تمويه⁩
-letters => ⁧حروف⁩
-pictures => ⁧صور⁩
-the app => ⁧التطبيق⁩
-Impeller, on a desktop => ⁧Impeller على الحاسوب⁩
-the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
-This is not the only universe with a button in it. => ⁧ليس هذا الكون الوحيد الذي فيه زر.⁩
-In another, it belongs to Impeller, => ⁧في كون آخر، ينتمي الزر إلى Impeller،⁩
-which draws the apps made with Flutter. => ⁧الذي يرسم التطبيقات المصنوعة بـ Flutter.⁩
-On a phone, Impeller cuts a shape into triangles. => ⁧على الهاتف، يقطّع Impeller الشكل إلى مثلثات.⁩
-GPUs were built for triangles. => ⁧فمعالجات الرسوم صُنعت للمثلثات.⁩
-Then every pixel is tested in four places, to smooth the edge. => ⁧ثم يُختبر كل بكسل في أربعة مواضع، لتنعيم الحافة.⁩
-And its programs for the GPU are all made before the app ships, => ⁧وبرامجه لمعالج الرسوم تُصنع كلها قبل صدور التطبيق،⁩
-so none is still being made as you scroll. => ⁧فلا يبقى منها ما يُصنع وأنت تمرر الصفحة.⁩
-On a desktop, it measures distances too. => ⁧وعلى الحاسوب، يقيس المسافات هو أيضًا.⁩
-Some ideas turn up in every universe. => ⁧بعض الأفكار تظهر في كل كون.⁩
+# 11-shadow
+Draw => ⁧الرسم⁩
+borders and shadows => ⁧حدود وظلال⁩
+With that ruler, the rest comes easily. => ⁧بتلك المسطرة، يسهل كل ما تبقى.⁩
+A border is a big box, minus a smaller one, => ⁧الحد صندوق كبير، ناقص صندوق أصغر،⁩
+and nobody visits the empty middle. => ⁧ولا أحد يزور الوسط الفارغ.⁩
+A box’s soft shadow is that box, out of focus. => ⁧والظل الناعم للصندوق هو ذلك الصندوق، خارج التركيز.⁩
+To blur a picture, every pixel reads hundreds of others. => ⁧لتمويه صورة، يقرأ كل بكسل مئات غيره.⁩
+But a box is simple, so there is a formula. => ⁧لكن الصندوق بسيط، فهناك معادلة له.⁩
+Four samples are enough for each pixel, => ⁧أربع عينات تكفي لكل بكسل،⁩
+and the shadow comes out finished. => ⁧ويخرج الظل جاهزًا.⁩
+
+# 12-color
+Draw => ⁧الرسم⁩
+gradients => ⁧تدرجات⁩
+A gradient is a strip of colors. => ⁧التدرج شريط من الألوان.⁩
+Each pixel asks: how far along am I? => ⁧وكل بكسل يسأل: أين أنا عليه؟⁩
+Across, out from the middle, or around. One strip does for all. => ⁧بالعرض، أو من الوسط إلى الخارج، أو في دائرة. شريط واحد يكفي للجميع.⁩
 
 # 10-quads
 shadow => ⁧ظل⁩
@@ -563,76 +576,21 @@ and every letter gets one, too. => ⁧وينال كل حرف واحدًا أيض
 Each one is a tiny record. => ⁧وكل واحد سجل صغير جدًا.⁩
 A letter takes just 36 bytes. => ⁧لا يأخذ الحرف سوى 36 بايت.⁩
 
-# 10-tables
-shadow => ⁧ظل⁩
-border => ⁧حد⁩
-box => ⁧صندوق⁩
-what => ⁧ماذا⁩
-4 bytes => ⁧4 بايت⁩
-clip => ⁧قص⁩
-color => ⁧لون⁩
-Draw, on the GPU => ⁧الرسم على GPU⁩
-processor => ⁧المعالج⁩
-the GPU’s memory => ⁧ذاكرة GPU⁩
-where => ⁧أين⁩
-move => ⁧إزاحة⁩
-letter P => ⁧الحرف P⁩
-… and a hundred more => ⁧… ومئة أخرى⁩
-row => ⁧صف⁩
-shine => ⁧لمعة⁩
-clips => ⁧قصاصات⁩
-the window => ⁧النافذة⁩
-the list => ⁧القائمة⁩
-moves => ⁧إزاحات⁩
-stays put => ⁧ثابت⁩
-0 px up => ⁧0 px للأعلى⁩
-24 px up => ⁧24 px للأعلى⁩
-48 px up => ⁧48 px للأعلى⁩
-72 px up => ⁧72 px للأعلى⁩
-96 px up => ⁧96 px للأعلى⁩
-120 px up => ⁧120 px للأعلى⁩
-144 px up => ⁧144 px للأعلى⁩
-168 px up => ⁧168 px للأعلى⁩
-drawn in order: => ⁧تُرسم بالترتيب:⁩
-the processor’s copy => ⁧نسخة المعالج⁩
-1 color => ⁧لون واحد⁩
-1 move => ⁧إزاحة واحدة⁩
-0 bytes => ⁧0 بايت⁩
-the page, kept as tables => ⁧الصفحة محفوظة في جداول⁩
-You might think the GPU is sent the whole page again for every frame. => ⁧قد تظن أن الصفحة كلها تُرسل إلى معالج الرسوم من جديد في كل إطار.⁩
-It is not. => ⁧ليس الأمر كذلك.⁩
-It keeps the page, in a few long tables. => ⁧إنه يحتفظ بالصفحة، في بضعة جداول طويلة.⁩
-This is the scene, as the GPU knows it. => ⁧هذا هو المشهد، كما يعرفه معالج الرسوم.⁩
-No tree, this time. Just rows. => ⁧لا شجرة هذه المرة. صفوف فقط.⁩
-One table says what there is, and where. => ⁧جدول يقول ما الموجود، وأين.⁩
-One holds the colors. Others hold the clips, and the moves. => ⁧وجدول فيه الألوان. وجداول أخرى فيها القصاصات والإزاحات.⁩
-Each thing just gives the numbers of the rows it needs. => ⁧وكل شيء يذكر فقط أرقام الصفوف التي يحتاج إليها.⁩
-So scroll a list, and one row says how far. => ⁧مرّر قائمة، فيقول صف واحد كم تحركت.⁩
-A hundred things move with it. => ⁧وتتحرك معه مئة شيء.⁩
-Change a color, and four bytes go over. => ⁧غيّر لونًا، فتنتقل أربعة بايتات.⁩
-Something new goes at the end, and is still drawn in its place. => ⁧الشيء الجديد يوضع في النهاية، ومع ذلك يُرسم في مكانه.⁩
-The processor keeps a copy of every table, => ⁧ويحتفظ المعالج بنسخة من كل جدول،⁩
-so it knows which rows to send. => ⁧فيعرف أي الصفوف يرسل.⁩
-And if nothing has changed, it sends nothing at all. => ⁧وإن لم يتغير شيء، لم يرسل شيئًا على الإطلاق.⁩
-
-# 11-shadow
+# 6-layers
+Document => ⁧المستند⁩
+Style => ⁧النمط⁩
+Layout => ⁧التخطيط⁩
+Paint => ⁧الطلاء⁩
+Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
-borders and shadows => ⁧حدود وظلال⁩
-With that ruler, the rest comes easily. => ⁧بتلك المسطرة، يسهل كل ما تبقى.⁩
-A border is a big box, minus a smaller one, => ⁧الحد صندوق كبير، ناقص صندوق أصغر،⁩
-and nobody visits the empty middle. => ⁧ولا أحد يزور الوسط الفارغ.⁩
-A box’s soft shadow is that box, out of focus. => ⁧والظل الناعم للصندوق هو ذلك الصندوق، خارج التركيز.⁩
-To blur a picture, every pixel reads hundreds of others. => ⁧لتمويه صورة، يقرأ كل بكسل مئات غيره.⁩
-But a box is simple, so there is a formula. => ⁧لكن الصندوق بسيط، فهناك معادلة له.⁩
-Four samples are enough for each pixel, => ⁧أربع عينات تكفي لكل بكسل،⁩
-and the shadow comes out finished. => ⁧ويخرج الظل جاهزًا.⁩
-
-# 12-color
-Draw => ⁧الرسم⁩
-gradients => ⁧تدرجات⁩
-A gradient is a strip of colors. => ⁧التدرج شريط من الألوان.⁩
-Each pixel asks: how far along am I? => ⁧وكل بكسل يسأل: أين أنا عليه؟⁩
-Across, out from the middle, or around. One strip does for all. => ⁧بالعرض، أو من الوسط إلى الخارج، أو في دائرة. شريط واحد يكفي للجميع.⁩
+Show => ⁧العرض⁩
+edges => ⁧حواف⁩
+layers => ⁧طبقات⁩
+pictures => ⁧صور⁩
+letters => ⁧حروف⁩
+sums => ⁧حساب⁩
+Layers => ⁧الطبقات⁩
+what shows through what => ⁧ما يظهر من خلال ماذا⁩
 
 # 12-through
 Draw => ⁧الرسم⁩
@@ -653,14 +611,55 @@ If they should fade as one, => ⁧وإن كان عليهما أن يبهتا ك�
 Ruin draws them together first, and fades the result. => ⁧رسمهما Ruin معًا أولًا، ثم أبهت النتيجة.⁩
 That takes a little more work, so you have to ask for it. => ⁧هذا يحتاج إلى عمل أكثر قليلًا، فعليك أن تطلبه.⁩
 
+# 16-window
+Draw => ⁧الرسم⁩
+the row:<br>all of it => ⁧الصف:<br>كله⁩
+the window:<br>half => ⁧النافذة:<br>نصفها⁩
+Honey => ⁧عسل⁩
+Toast => ⁧خبز محمص⁩
+Cherry => ⁧كرز⁩
+Mint => ⁧نعناع⁩
+Figs => ⁧تين⁩
+Rice => ⁧أرز⁩
+Beans => ⁧فاصولياء⁩
+Limes => ⁧ليمون⁩
+Salt => ⁧ملح⁩
+half its color => ⁧نصف لونه⁩
+Next train: 9:04 => ⁧القطار التالي: 9:04⁩
+Board => ⁧اصعد⁩
+windows and frosted glass => ⁧نوافذ وزجاج مضبّب⁩
+This list is longer than its window. => ⁧هذه القائمة أطول من نافذتها.⁩
+So every row is told where its window is. => ⁧لذلك يُخبَر كل صف بمكان نافذته.⁩
+A pixel works out the row, then the window, => ⁧يحسب البكسل الصف، ثم النافذة،⁩
+and multiplies the two. => ⁧ويضرب الاثنين.⁩
+Frosted glass takes a copy of what is behind, => ⁧يأخذ الزجاج المضبّب نسخة مما وراءه،⁩
+blurs it across, and then down, => ⁧ويموّهها عرضًا، ثم طولًا،⁩
+and lays the pane on top. => ⁧ويضع اللوح فوقها.⁩
+
+# 6-pictures
+Document => ⁧المستند⁩
+Style => ⁧النمط⁩
+Layout => ⁧التخطيط⁩
+Paint => ⁧الطلاء⁩
+Mirror => ⁧المرآة⁩
+Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
+edges => ⁧حواف⁩
+layers => ⁧طبقات⁩
+pictures => ⁧صور⁩
+letters => ⁧حروف⁩
+sums => ⁧حساب⁩
+Pictures => ⁧الصور⁩
+photos, art and frames => ⁧صور ورسوم وإطارات⁩
+
 # 12-picture
 Draw => ⁧الرسم⁩
 16 bytes => ⁧16 بايت⁩
-the GPU’s memory => ⁧ذاكرة GPU⁩
 icons => ⁧أيقونات⁩
 photos => ⁧صور ملتقطة⁩
 packed => ⁧مضغوطة⁩
 a game => ⁧لعبة⁩
+the GPU’s memory => ⁧ذاكرة GPU⁩
 plain => ⁧عادية⁩
 16 pixels => ⁧16 بكسل⁩
 A GPU that can’t read BC7 gets it unpacked. => ⁧معالج لا يقرأ BC7 يستلمها مفكوكة.⁩
@@ -685,8 +684,46 @@ Whatever the kind, a pixel mixes the four nearest colors. => ⁧وأيًا كا�
 Once nothing draws a picture, its room is given back. => ⁧وحين لا يعود أحد يرسم صورة، يُعاد مكانها.⁩
 A few wait a while, in case they return. => ⁧وبعضها ينتظر قليلًا، فربما يعود.⁩
 
+# 12-nine
+Draw => ⁧الرسم⁩
+Sail => ⁧أبحر⁩
+corner => ⁧زاوية⁩
+side => ⁧جانب⁩
+middle => ⁧وسط⁩
+one picture => ⁧صورة واحدة⁩
+still 9 => ⁧ما زالت 9⁩
+frames, cut in nine => ⁧إطارات، مقطعة إلى تسعة⁩
+And some buttons are made of a picture. => ⁧وبعض الأزرار مصنوع من صورة.⁩
+Brass, say, with a rivet in each corner. => ⁧من النحاس مثلًا، وفي كل زاوية مسمار.⁩
+Stretch it, and the rivets stretch too. => ⁧مُدّه، فتتمدد المسامير أيضًا.⁩
+So the artist marks four cuts, and now it is nine pieces. => ⁧لذلك يحدد الرسام أربعة قطوع، فيصير تسع قطع.⁩
+The corners keep their size. => ⁧الزوايا تحتفظ بحجمها.⁩
+The sides grow one way. The middle grows both. => ⁧الجوانب تكبر في اتجاه واحد. والوسط في الاتجاهين.⁩
+Or a side can repeat, so a rope stays a rope. => ⁧أو يمكن للجانب أن يتكرر، فيبقى الحبل حبلًا.⁩
+On the list, that is nine small records, at most, => ⁧في القائمة، هذه تسعة سجلات صغيرة على الأكثر،⁩
+and all nine read the same picture. => ⁧والتسعة كلها تقرأ الصورة نفسها.⁩
+Make the button as wide as a house, and it is still nine. => ⁧اجعل الزر بعرض بيت، وستبقى تسعة.⁩
+
+# 6-letters
+Document => ⁧المستند⁩
+Style => ⁧النمط⁩
+Layout => ⁧التخطيط⁩
+Paint => ⁧الطلاء⁩
+Mirror => ⁧المرآة⁩
+Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
+Letters => ⁧الرسائل⁩
+edges => ⁧حواف⁩
+layers => ⁧طبقات⁩
+pictures => ⁧صور⁩
+letters => ⁧حروف⁩
+sums => ⁧حساب⁩
+text, emoji and icons => ⁧نص وإيموجي وأيقونات⁩
+
 # 13-letter
 Draw => ⁧الرسم⁩
+4 letters => ⁧4 حروف⁩
+3 pictures => ⁧3 صور⁩
 small letters, from pictures => ⁧حروف صغيرة من صور⁩
 A letter is harder. It is all curves. => ⁧الحرف أصعب. فكله منحنيات.⁩
 Working those out in every pixel, every time, is slow. => ⁧وحسابها في كل بكسل، في كل مرة، بطيء.⁩
@@ -696,6 +733,7 @@ To write a word, each letter copies its picture, => ⁧ولكتابة كلمة،
 in whatever color the word is. => ⁧بلون الكلمة أيًا كان.⁩
 A letter can also fall between two pixels, => ⁧وقد يقع الحرف بين بكسلين،⁩
 so there are up to four of each, a quarter apart. => ⁧فلكل حرف حتى أربع صور، يفصل بينها ربع بكسل.⁩
+And if letters join, it keeps a picture of each shape, not of each letter. => ⁧وإن اتصلت الحروف، فهو يحفظ صورة لكل شكل، لا لكل حرف.⁩
 
 # 14-field
 Draw => ⁧الرسم⁩
@@ -718,33 +756,6 @@ to keep the corners sharp. => ⁧لتبقى الزوايا حادة.⁩
 So any pixel can find the edge, => ⁧وهكذا يجد أي بكسل الحافة،⁩
 and one little picture is sharp at any size, => ⁧وتكون صورة صغيرة واحدة حادة في كل حجم،⁩
 turned, tilted, or right up close. => ⁧مُدارة أو مائلة أو عن قرب شديد.⁩
-
-# 14-join
-Draw => ⁧الرسم⁩
-4 letters => ⁧4 حروف⁩
-alone => ⁧وحده⁩
-first => ⁧في الأول⁩
-in the middle => ⁧في الوسط⁩
-last => ⁧في الآخر⁩
-its shapes => ⁧أشكاله⁩
-its rules => ⁧قواعده⁩
-nobody beside it => ⁧لا أحد بجانبه⁩
-one after it => ⁧حرف بعده⁩
-one on each side => ⁧حرف في كل جانب⁩
-one before it => ⁧حرف قبله⁩
-peace => ⁧تحية السلام⁩
-3 pictures => ⁧3 صور⁩
-letters that join => ⁧حروف تتصل⁩
-So far, each letter has had one shape. => ⁧حتى الآن، كان لكل حرف شكل واحد.⁩
-In Arabic, a letter has up to four: => ⁧وفي العربية، للحرف حتى أربعة أشكال:⁩
-alone, first, in the middle, and last. => ⁧وحده، وفي الأول، وفي الوسط، وفي الآخر.⁩
-That is so they can join, like handwriting. => ⁧وذلك لكي تتصل، كما في خط اليد.⁩
-The font holds every shape, and the rules for where each one goes. => ⁧يحمل الخط كل الأشكال، وقواعد مكان كل واحد منها.⁩
-Here are four letters, as they are typed. => ⁧هذه أربعة حروف، كما تُكتب.⁩
-Each one looks at its neighbors, and takes the shape that fits. => ⁧ينظر كل منها إلى جيرانه، ويأخذ الشكل المناسب.⁩
-And these two, side by side, become one. => ⁧وهذان، جنبًا إلى جنب، يصيران واحدًا.⁩
-Salaam. It means peace. => ⁧سلام.⁩
-So what Ruin keeps is a picture of each shape, not of each letter. => ⁧فما يحفظه Ruin هو صورة لكل شكل، لا لكل حرف.⁩
 
 # 14-emoji
 Draw => ⁧الرسم⁩
@@ -776,105 +787,21 @@ so big, zoomed or changing shapes use their curves. => ⁧لذلك تستخدم 
 Sorted into squares, so each pixel checks only a few. => ⁧وهي مفروزة في مربعات، فلا يفحص كل بكسل إلا القليل منها.⁩
 You can zoom in all the way. => ⁧كبّر كما تشاء.⁩
 
-# 15-tiles
-a button => ⁧زر⁩
-Settings => ⁧الإعدادات⁩
-Sound => ⁧الصوت⁩
-<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
-the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
-a map => ⁧خريطة⁩
-a tiger => ⁧نمر⁩
-one tile, 4 pixels by 4 => ⁧بلاطة واحدة، 4 × 4 بكسل⁩
-nothing to work out in here => ⁧لا شيء يُحسب هنا⁩
-Change how the game looks, sounds and plays. => ⁧غيّر شكل اللعبة وصوتها وطريقة لعبها.⁩
-Graphics => ⁧الرسوميات⁩
-Back => ⁧رجوع⁩
-a box => ⁧صندوق⁩
-measure the distance => ⁧قس المسافة⁩
-a word => ⁧كلمة⁩
-copy letters off a sheet => ⁧انسخ الحروف من لوحة⁩
-a curve => ⁧منحنى⁩
-only then, use the curves => ⁧عندها فقط، استخدم المنحنيات⁩
-One more universe. Here, everything can be a curve. => ⁧كون آخر بعد. هنا، يمكن أن يكون كل شيء منحنى.⁩
-This is Vello. It is made for shapes of every kind: => ⁧هذا Vello. صُنع لأشكال من كل نوع:⁩
-a button, a map, a tiger. => ⁧زر، وخريطة، ونمر.⁩
-It covers each outline in tiles, four pixels by four. => ⁧يغطي كل محيط ببلاطات، أربعة بكسلات في أربعة.⁩
-Only the tiles along an edge need careful sums. => ⁧ولا تحتاج إلى حساب دقيق إلا البلاطات على الحافة.⁩
-Between them, it simply fills. => ⁧وما بينها، يملؤه ببساطة.⁩
-For a grand drawing that never stops changing, => ⁧ولرسم عظيم لا يتوقف عن التغير،⁩
-that is a fine place to live. => ⁧ذلك مكان رائع للعيش.⁩
-But most of a page is boxes and words. => ⁧لكن معظم الصفحة صناديق وكلمات.⁩
-So Ruin keeps a short way for each. => ⁧لذلك يحتفظ Ruin بطريق مختصر لكل منهما.⁩
-
-# 16-window
+# 6-sums
+Document => ⁧المستند⁩
+Style => ⁧النمط⁩
+Layout => ⁧التخطيط⁩
+Paint => ⁧الطلاء⁩
+Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
-the row:<br>all of it => ⁧الصف:<br>كله⁩
-the window:<br>half => ⁧النافذة:<br>نصفها⁩
-Honey => ⁧عسل⁩
-Toast => ⁧خبز محمص⁩
-Cherry => ⁧كرز⁩
-Mint => ⁧نعناع⁩
-Figs => ⁧تين⁩
-Rice => ⁧أرز⁩
-Beans => ⁧فاصولياء⁩
-Limes => ⁧ليمون⁩
-Salt => ⁧ملح⁩
-half its color => ⁧نصف لونه⁩
-Next train: 9:04 => ⁧القطار التالي: 9:04⁩
-Board => ⁧اصعد⁩
-windows and frosted glass => ⁧نوافذ وزجاج مضبّب⁩
-This list is longer than its window. => ⁧هذه القائمة أطول من نافذتها.⁩
-So every row is told where its window is. => ⁧لذلك يُخبَر كل صف بمكان نافذته.⁩
-A pixel works out the row, then the window, => ⁧يحسب البكسل الصف، ثم النافذة،⁩
-and multiplies the two. => ⁧ويضرب الاثنين.⁩
-Frosted glass takes a copy of what is behind, => ⁧يأخذ الزجاج المضبّب نسخة مما وراءه،⁩
-blurs it across, and then down, => ⁧ويموّهها عرضًا، ثم طولًا،⁩
-and lays the pane on top. => ⁧ويضع اللوح فوقها.⁩
-
-# 16-world
-Draw => ⁧الرسم⁩
-Mint => ⁧نعناع⁩
-Tea shop => ⁧متجر الشاي⁩
-Ginger => ⁧زنجبيل⁩
-Buy => ⁧شراء⁩
-the camera => ⁧الكاميرا⁩
-your screen => ⁧شاشتك⁩
-the page, from the side => ⁧الصفحة من الجانب⁩
-inside => ⁧داخل⁩
-outside => ⁧خارج⁩
-a picture of it => ⁧صورة لها⁩
-drawn for your pixels => ⁧مرسومة لبكسلاتك⁩
-what you see => ⁧ما تراه⁩
-how far away it is => ⁧كم يبعد⁩
-its boxes => ⁧صناديقها⁩
-kept => ⁧محفوظ⁩
-its letters => ⁧حروفها⁩
-its pictures => ⁧صورها⁩
-where the camera is => ⁧أين الكاميرا⁩
-sent => ⁧أُرسل⁩
-inside a game's world => ⁧داخل عالم لعبة⁩
-In a game, a page can stand inside the world. => ⁧في اللعبة، يمكن للصفحة أن تقف داخل العالم.⁩
-This shop is HTML and CSS, in a room made by Unreal Engine. => ⁧هذا المتجر HTML وCSS، في غرفة مصنوعة بـ Unreal Engine.⁩
-The usual way is to take a picture of the page, => ⁧الطريقة المعتادة أن تُلتقط صورة للصفحة،⁩
-and hang that in the room. => ⁧ثم تُعلق في الغرفة.⁩
-But a picture has only so many dots. => ⁧لكن للصورة عددًا محدودًا من النقاط.⁩
-Walk up to it, and there they all are. => ⁧اقترب منها، وها هي كلها.⁩
-So Ruin takes no picture. => ⁧لذلك لا يلتقط Ruin أي صورة.⁩
-It draws the page straight into the room. => ⁧بل يرسم الصفحة مباشرة في الغرفة.⁩
-From the camera, a line goes out through every pixel of your screen. => ⁧من الكاميرا، يخرج خط عبر كل بكسل في شاشتك.⁩
-Where it meets the page, Ruin asks what it always asks: => ⁧وحيث يلتقي بالصفحة، يسأل Ruin ما يسأله دائمًا:⁩
-inside the shape, or outside? => ⁧داخل الشكل أم خارجه؟⁩
-So walk as close as you like. => ⁧فاقترب كما تشاء.⁩
-The edges are worked out again, for the pixels you have. => ⁧تُحسب الحواف من جديد، للبكسلات التي لديك.⁩
-Each pixel also knows how far away the room is. => ⁧ويعرف كل بكسل أيضًا كم تبعد الغرفة.⁩
-If something stands in front, the page stays hidden behind it. => ⁧فإن وقف شيء في الأمام، بقيت الصفحة مخفية خلفه.⁩
-And here, a page can have depth of its own. => ⁧وهنا، يمكن أن يكون للصفحة عمقها الخاص.⁩
-One line of CSS lifts a button off it, => ⁧سطر واحد من CSS يرفع زرًا عنها،⁩
-and another bends the whole page around you. => ⁧وسطر آخر يحني الصفحة كلها من حولك.⁩
-When you look around, nothing on the page is sent again. => ⁧وحين تنظر حولك، لا يُرسل شيء من الصفحة ثانية.⁩
-All that changes is one small record: where the camera is. => ⁧كل ما يتغير سجل صغير واحد: أين الكاميرا.⁩
-So that is not a picture of a button, on a wall. => ⁧فتلك ليست صورة زر على جدار.⁩
-That is the button. => ⁧ذلك هو الزر.⁩
+Show => ⁧العرض⁩
+edges => ⁧حواف⁩
+layers => ⁧طبقات⁩
+pictures => ⁧صور⁩
+letters => ⁧حروف⁩
+sums => ⁧حساب⁩
+Who does the sums? => ⁧من يقوم بالحساب؟⁩
+many small workers, or a few quick ones => ⁧عمال صغار كثيرون، أو قلة سريعة⁩
 
 # 17-bands
 Breakfast => ⁧الفطور⁩
@@ -908,7 +835,42 @@ but one list, and the same sums. => ⁧لكن القائمة واحدة، وال
 So the two pictures match, => ⁧فتتطابق الصورتان،⁩
 on a gaming PC, or a tiny board with no GPU. => ⁧على حاسوب ألعاب، أو لوحة صغيرة بلا معالج رسوم.⁩
 
+# 18-switch
+in a browser => ⁧في متصفح⁩
+its programs => ⁧برامجه⁩
+the page => ⁧الصفحة⁩
+a copy => ⁧نسخة⁩
+Are you back? => ⁧هل عدت؟⁩
+after 1 s => ⁧بعد 1 ث⁩
+after 2 s => ⁧بعد 2 ث⁩
+after 4 s => ⁧بعد 4 ث⁩
+Draw, by turns => ⁧الرسم، بالتناوب⁩
+from one to the other, and back => ⁧من هذا إلى ذاك، ثم العودة⁩
+Two that match can also take turns. => ⁧واثنان يتطابق رسمهما يمكنهما أن يتناوبا أيضًا.⁩
+In a browser, the GPU’s programs have to be made first, => ⁧في المتصفح، يجب أن تُصنع برامج معالج الرسوم أولًا،⁩
+and that takes a while. => ⁧وهذا يستغرق بعض الوقت.⁩
+So the processor draws from the first moment, => ⁧لذلك يرسم المعالج منذ اللحظة الأولى،⁩
+and hands over when they are ready. => ⁧ثم يسلّم العمل حين تصبح جاهزة.⁩
+And once in a while, a GPU just stops. => ⁧وبين حين وآخر، يتوقف معالج الرسوم ببساطة.⁩
+Its driver crashes, or is updated, and everything on it is gone. => ⁧ينهار برنامج تشغيله، أو يُحدَّث، فيضيع كل ما كان عليه.⁩
+But the page never lived there. The GPU only had a copy. => ⁧لكن الصفحة لم تسكن هناك قط. لم يكن لديه إلا نسخة.⁩
+So Ruin opens it again, and sends the whole list once more. => ⁧لذلك يفتحه Ruin من جديد، ويرسل القائمة كلها مرة أخرى.⁩
+If it stops again soon, the processor takes over. => ⁧وإن توقف ثانيةً بعد قليل، يتولى المعالج الأمر.⁩
+It asks after a second: are you back? Then two. Then four. => ⁧يسأل بعد ثانية: هل عدت؟ ثم بعد اثنتين. ثم بعد أربع.⁩
+And when it is, the page carries on, as if nothing had happened. => ⁧وحين يعود، تمضي الصفحة، وكأن شيئًا لم يكن.⁩
+
+# step-7
+Document => ⁧المستند⁩
+Style => ⁧النمط⁩
+Layout => ⁧التخطيط⁩
+Paint => ⁧الطلاء⁩
+Mirror => ⁧المرآة⁩
+Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
+from a picture to the screen => ⁧من الصورة إلى الشاشة⁩
+
 # 18-wait
+Show => ⁧العرض⁩
 slowed down here => ⁧مُبطّأ هنا⁩
 finished, but not seen yet => ⁧اكتملت، لكنها لم تُرَ بعد⁩
 a click => ⁧نقرة⁩
@@ -917,8 +879,7 @@ draw => ⁧ارسم⁩
 wait => ⁧انتظر⁩
 you see it => ⁧تراها⁩
 the engine => ⁧المحرك⁩
-The last hop => ⁧القفزة الأخيرة⁩
-from a picture to the screen => ⁧من الصورة إلى الشاشة⁩
+a finished picture waits for its beat => ⁧صورة جاهزة تنتظر إيقاعها⁩
 The picture is finished. But it is not on the screen yet. => ⁧اكتملت الصورة. لكنها ليست على الشاشة بعد.⁩
 Most screens change on a beat of their own: => ⁧معظم الشاشات تتغير بإيقاع خاص بها:⁩
 sixty times a second, or more. => ⁧ستين مرة في الثانية، أو أكثر.⁩
@@ -927,6 +888,14 @@ And if another is ready early, it waits in line behind it. => ⁧وإن جهزت
 All that waiting is part of the time between a click, and seeing it. => ⁧كل ذلك الانتظار جزء من الوقت بين النقرة ورؤيتها.⁩
 So Ruin's window asks for a short line: two pictures, at most. => ⁧لذلك تطلب نافذة Ruin طابورًا قصيرًا: صورتين على الأكثر.⁩
 In a game, the engine keeps the beat. => ⁧وفي اللعبة، المحرك هو من يضبط الإيقاع.⁩
+
+# 18-loop
+And after that? => ⁧وماذا بعد ذلك؟⁩
+the rest of its life goes round => ⁧بقية حياته تدور وتدور⁩
+It rests => ⁧يستريح⁩
+You touch it => ⁧تلمسه⁩
+Something changes => ⁧يتغير شيء⁩
+through the steps, again => ⁧عبر الخطوات من جديد⁩
 
 # 19-hush
 Settings => ⁧الإعدادات⁩
@@ -944,40 +913,6 @@ Nothing has changed, so there is almost nothing to do. => ⁧لم يتغير ش�
 Touch one button… => ⁧المس زرًا واحدًا…⁩
 and Ruin works out that one again. => ⁧فيعيد Ruin حساب ذلك الزر وحده.⁩
 
-# 19-paint
-<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
-the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
-<b>nothing</b>remembered => ⁧<b>لا شيء</b>محفوظ⁩
-frame => ⁧إطار⁩
-Ruin: already painted => ⁧Ruin: مطليّ من قبل⁩
-In the plainest universe of all, a program just paints. => ⁧في أبسط الأكوان كلها، البرنامج يطلي فحسب.⁩
-The background, then the box, then the letters. => ⁧الخلفية، ثم الصندوق، ثم الحروف.⁩
-And for the next frame, it wipes the screen, and paints it all again. => ⁧وللإطار التالي، يمسح الشاشة، ويطلي كل شيء من جديد.⁩
-It is simple. Nothing is remembered, so nothing can be out of date. => ⁧إنه بسيط. لا يُحفظ شيء، فلا شيء يصبح قديمًا.⁩
-Many games live here. Their world moves in every frame anyway. => ⁧تسكن هنا ألعاب كثيرة. فعالمها يتحرك في كل إطار على أي حال.⁩
-But when a page holds still, that is a lot of paint to change nothing. => ⁧لكن حين تسكن الصفحة، فذلك طلاء كثير لكي لا يتغير شيء.⁩
-So Ruin remembers. => ⁧لذلك يتذكر Ruin.⁩
-
-# 19-fade
-one note => ⁧ملاحظة واحدة⁩
-from => ⁧من⁩
-to => ⁧إلى⁩
-starting => ⁧البداية⁩
-now => ⁧الآن⁩
-for => ⁧المدة⁩
-along => ⁧المسار⁩
-four bytes => ⁧أربعة بايتات⁩
-works out the shade => ⁧يحسب درجة اللون⁩
-A fade => ⁧التلاشي⁩
-all the shades in between => ⁧كل الدرجات التي في الوسط⁩
-Point at a button, and it can fade to a new color. => ⁧أشر إلى زر، فيمكنه أن يتحول تدريجيًا إلى لون جديد.⁩
-Who works out all the shades in between? => ⁧من يحسب كل الدرجات التي في الوسط؟⁩
-Not the page. It writes one note: from this color, to that one, => ⁧ليست الصفحة. إنها تكتب ملاحظة واحدة: من هذا اللون إلى ذاك،⁩
-starting now, for this long, along this curve. => ⁧ابتداءً من الآن، لهذه المدة، على هذا المنحنى.⁩
-The GPU keeps the note. After that, each frame tells it only the time. => ⁧يحتفظ معالج الرسوم بالملاحظة. وبعدها لا يخبره كل إطار إلا بالوقت.⁩
-That is four bytes. The rest, it works out by itself. => ⁧تلك أربعة بايتات. والباقي يحسبه بنفسه.⁩
-Move away halfway, and it turns around, from the shade it has reached. => ⁧ابتعد في منتصف الطريق، فيستدير عائدًا من الدرجة التي بلغها.⁩
-
 # 19-back
 Document => ⁧المستند⁩
 Style => ⁧النمط⁩
@@ -985,12 +920,14 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 The way back => ⁧طريق العودة⁩
 what you do, and what the page does about it => ⁧ماذا تفعل أنت، وماذا تفعل الصفحة حيال ذلك⁩
 
 # 19-door
 Settings => ⁧الإعدادات⁩
 Quit => ⁧خروج⁩
+the page => ⁧الصفحة⁩
 Enter => Enter
 INPUT => ⁧الإدخال⁩
 400 across => ⁧400 بالعرض⁩
@@ -999,7 +936,6 @@ Press Enter => ⁧اضغط Enter⁩
 the tooltip => ⁧التلميح⁩
 the button => ⁧الزر⁩
 the menu => ⁧القائمة⁩
-the page => ⁧الصفحة⁩
 not on me => ⁧ليس عليّ⁩
 yes, me! => ⁧نعم، أنا!⁩
 about 4 mm around => ⁧نحو 4 mm حوله⁩
@@ -1034,8 +970,8 @@ And up to eight can play at one screen, each with a focus of their own. => ⁧و
 # 19-event
 Settings => ⁧الإعدادات⁩
 Quit => ⁧خروج⁩
-the menu => ⁧القائمة⁩
 the page => ⁧الصفحة⁩
+the menu => ⁧القائمة⁩
 down… => ⁧ضغط…⁩
 …and up => ⁧…ثم رفع⁩
 a click! => ⁧نقرة!⁩
@@ -1088,16 +1024,111 @@ Only the ones that read it get a visit. => ⁧ولا يُزار إلا من يق
 If the answer is the same as before, nothing on the page changes. => ⁧وإن كانت الإجابة كما كانت، لم يتغير شيء في الصفحة.⁩
 Change it ten times in one frame, and it is still one visit. => ⁧غيّره عشر مرات في إطار واحد، وتبقى زيارة واحدة.⁩
 It works backwards, too. Type a name, and the game has it. => ⁧ويعمل بالعكس أيضًا. اكتب اسمًا، فيصل إلى اللعبة.⁩
-And off go the changes, through all six steps again. => ⁧وتنطلق التغييرات، عبر الخطوات الست كلها من جديد.⁩
+And off go the changes, through the same steps again. => ⁧وتنطلق التغييرات، عبر الخطوات نفسها من جديد.⁩
+
+# 19-change
+It rests => ⁧يستريح⁩
+You touch it => ⁧تلمسه⁩
+Something changes => ⁧يتغير شيء⁩
+through the steps, again => ⁧عبر الخطوات من جديد⁩
+and only that is worked out again => ⁧وهو وحده يُحسب من جديد⁩
+
+# 10-tables
+shadow => ⁧ظل⁩
+border => ⁧حد⁩
+box => ⁧صندوق⁩
+what => ⁧ماذا⁩
+4 bytes => ⁧4 بايت⁩
+clip => ⁧قص⁩
+color => ⁧لون⁩
+the GPU’s memory => ⁧ذاكرة GPU⁩
+What the GPU <i>keeps</i> => ⁧ما <i>يحفظه</i> معالج الرسوم⁩
+processor => ⁧المعالج⁩
+where => ⁧أين⁩
+move => ⁧إزاحة⁩
+letter P => ⁧الحرف P⁩
+… and a hundred more => ⁧… ومئة أخرى⁩
+row => ⁧صف⁩
+shine => ⁧لمعة⁩
+clips => ⁧قصاصات⁩
+the window => ⁧النافذة⁩
+the list => ⁧القائمة⁩
+moves => ⁧إزاحات⁩
+stays put => ⁧ثابت⁩
+0 px up => ⁧0 px للأعلى⁩
+24 px up => ⁧24 px للأعلى⁩
+48 px up => ⁧48 px للأعلى⁩
+72 px up => ⁧72 px للأعلى⁩
+96 px up => ⁧96 px للأعلى⁩
+120 px up => ⁧120 px للأعلى⁩
+144 px up => ⁧144 px للأعلى⁩
+168 px up => ⁧168 px للأعلى⁩
+drawn in order: => ⁧تُرسم بالترتيب:⁩
+the processor’s copy => ⁧نسخة المعالج⁩
+1 color => ⁧لون واحد⁩
+1 move => ⁧إزاحة واحدة⁩
+0 bytes => ⁧0 بايت⁩
+the page, kept as tables => ⁧الصفحة محفوظة في جداول⁩
+You might think the GPU is sent the whole page again for every frame. => ⁧قد تظن أن الصفحة كلها تُرسل إلى معالج الرسوم من جديد في كل إطار.⁩
+It is not. => ⁧ليس الأمر كذلك.⁩
+It keeps the page, in a few long tables. => ⁧إنه يحتفظ بالصفحة، في بضعة جداول طويلة.⁩
+This is the scene, as the GPU knows it. => ⁧هذا هو المشهد، كما يعرفه معالج الرسوم.⁩
+No tree, this time. Just rows. => ⁧لا شجرة هذه المرة. صفوف فقط.⁩
+One table says what there is, and where. => ⁧جدول يقول ما الموجود، وأين.⁩
+One holds the colors. Others hold the clips, and the moves. => ⁧وجدول فيه الألوان. وجداول أخرى فيها القصاصات والإزاحات.⁩
+Each thing just gives the numbers of the rows it needs. => ⁧وكل شيء يذكر فقط أرقام الصفوف التي يحتاج إليها.⁩
+So scroll a list, and one row says how far. => ⁧مرّر قائمة، فيقول صف واحد كم تحركت.⁩
+A hundred things move with it. => ⁧وتتحرك معه مئة شيء.⁩
+Change a color, and four bytes go over. => ⁧غيّر لونًا، فتنتقل أربعة بايتات.⁩
+Something new goes at the end, and is still drawn in its place. => ⁧الشيء الجديد يوضع في النهاية، ومع ذلك يُرسم في مكانه.⁩
+The processor keeps a copy of every table, => ⁧ويحتفظ المعالج بنسخة من كل جدول،⁩
+so it knows which rows to send. => ⁧فيعرف أي الصفوف يرسل.⁩
+And if nothing has changed, it sends nothing at all. => ⁧وإن لم يتغير شيء، لم يرسل شيئًا على الإطلاق.⁩
+
+# 19-fade
+one note => ⁧ملاحظة واحدة⁩
+from => ⁧من⁩
+to => ⁧إلى⁩
+starting => ⁧البداية⁩
+now => ⁧الآن⁩
+for => ⁧المدة⁩
+along => ⁧المسار⁩
+four bytes => ⁧أربعة بايتات⁩
+works out the shade => ⁧يحسب درجة اللون⁩
+A fade => ⁧التلاشي⁩
+all the shades in between => ⁧كل الدرجات التي في الوسط⁩
+Point at a button, and it can fade to a new color. => ⁧أشر إلى زر، فيمكنه أن يتحول تدريجيًا إلى لون جديد.⁩
+Who works out all the shades in between? => ⁧من يحسب كل الدرجات التي في الوسط؟⁩
+Not the page. It writes one note: from this color, to that one, => ⁧ليست الصفحة. إنها تكتب ملاحظة واحدة: من هذا اللون إلى ذاك،⁩
+starting now, for this long, along this curve. => ⁧ابتداءً من الآن، لهذه المدة، على هذا المنحنى.⁩
+The GPU keeps the note. After that, each frame tells it only the time. => ⁧يحتفظ معالج الرسوم بالملاحظة. وبعدها لا يخبره كل إطار إلا بالوقت.⁩
+That is four bytes. The rest, it works out by itself. => ⁧تلك أربعة بايتات. والباقي يحسبه بنفسه.⁩
+Move away halfway, and it turns around, from the shade it has reached. => ⁧ابتعد في منتصف الطريق، فيستدير عائدًا من الدرجة التي بلغها.⁩
+
+# 7-homes
+Where a page <i>lives</i> => ⁧أين <i>تسكن</i> الصفحة⁩
+your turn => ⁧دورك⁩
+listens => ⁧يستمع⁩
+keeps the page => ⁧يحفظ الصفحة⁩
+draws => ⁧يرسم⁩
+one key, so one thread at a time => ⁧مفتاح واحد، فخيط واحد في كل مرة⁩
+on the game’s thread, or its own => ⁧على خيط اللعبة، أو خيطها هي⁩
+Remember threads? A page lives on one, and the game says which. => ⁧أتذكر الخيوط؟ تسكن الصفحة على أحدها، واللعبة تقول أيها.⁩
+It can share the game’s own. That is simple, but they take turns. => ⁧يمكنها أن تشارك خيط اللعبة. هذا بسيط، لكنهما يتناوبان.⁩
+Or it can have a thread to itself, and then both work at once. => ⁧أو يكون لها خيط وحدها، فيعمل الاثنان معًا.⁩
+Ruin’s own window has three: => ⁧ولنافذة Ruin نفسها ثلاثة خيوط:⁩
+one listens, one keeps the page, one draws. => ⁧واحد يستمع، وواحد يحفظ الصفحة، وواحد يرسم.⁩
+A page can even move house. => ⁧بل يمكن للصفحة أن تنتقل من بيت إلى بيت.⁩
+But only one thread may touch it at a time. => ⁧لكن لا يلمسها إلا خيط واحد في كل مرة.⁩
 
 # 19-post
 PAGE THREAD => ⁧خيط الصفحة⁩
-Buy => ⁧شراء⁩
 THE GAME => ⁧اللعبة⁩
 gold => ⁧الذهب⁩
 By <i>post</i> => ⁧<i>بالبريد</i>⁩
 GAME THREAD => ⁧خيط اللعبة⁩
 MY COPY => ⁧نسختي⁩
+Buy => ⁧شراء⁩
 gold 23 => ⁧الذهب 23⁩
 gold 30 => ⁧الذهب 30⁩
 gold 18 => ⁧الذهب 18⁩
@@ -1113,6 +1144,34 @@ The page keeps that copy, and follows it. => ⁧وتحتفظ الصفحة بتل
 And the clicks come back the same way. => ⁧وتعود النقرات بالطريقة نفسها.⁩
 So neither has to stop and wait. => ⁧فلا يحتاج أي منهما إلى التوقف والانتظار.⁩
 
+# 7-big
+Something <i>big</i> => ⁧شيء <i>كبير</i>⁩
+a look => ⁧مظهر⁩
+a size => ⁧حجم⁩
+a place => ⁧مكان⁩
+one thread => ⁧خيط واحد⁩
+page: the inventory => ⁧الصفحة: المخزون⁩
+hello? => ⁧مرحبًا؟⁩
+game thread => ⁧خيط اللعبة⁩
+page thread => ⁧خيط الصفحة⁩
+game => ⁧اللعبة⁩
+done => ⁧تم⁩
+the inventory => ⁧المخزون⁩
+the health bar => ⁧شريط الصحة⁩
+its list => ⁧قائمتها⁩
+its copy => ⁧نسختها⁩
+on threads of their own => ⁧على خيوط خاصة بها⁩
+nearly there… => ⁧أوشكنا…⁩
+the inventory opens => ⁧يُفتح المخزون⁩
+Now for something big. Somebody opens the inventory. => ⁧والآن شيء كبير. أحدهم يفتح المخزون.⁩
+Hundreds of new things need a look, a size, and a place. => ⁧مئات الأشياء الجديدة تحتاج إلى مظهر وحجم ومكان.⁩
+That can take longer than one frame. => ⁧وقد يستغرق ذلك أكثر من إطار واحد.⁩
+If the page shares the game’s thread, the game has to wait. => ⁧إن كانت الصفحة تشارك خيط اللعبة، فعلى اللعبة أن تنتظر.⁩
+On its own thread, the game plays on, and draws the copy it has. => ⁧وإن كان لها خيطها، استمرت اللعبة، ورسمت النسخة التي لديها.⁩
+Then the whole change lands at once. Never half a page. => ⁧ثم يصل التغيير كله دفعة واحدة. لا نصف صفحة أبدًا.⁩
+And pages can be kept apart, each with its own list, and its own copy. => ⁧ويمكن فصل الصفحات، لكل منها قائمتها ونسختها.⁩
+So while the big one is busy, the health bar keeps up. => ⁧فبينما تنشغل الكبيرة، يبقى شريط الصحة على الموعد.⁩
+
 # 20-again
 Document => ⁧المستند⁩
 Style => ⁧النمط⁩
@@ -1120,6 +1179,7 @@ Layout => ⁧التخطيط⁩
 Paint => ⁧الطلاء⁩
 Mirror => ⁧المرآة⁩
 Draw => ⁧الرسم⁩
+Show => ⁧العرض⁩
 shadow => ⁧ظل⁩
 border => ⁧حد⁩
 box => ⁧صندوق⁩
@@ -1131,7 +1191,170 @@ Layout says where it goes. => ⁧والتخطيط يقول أين يذهب.⁩
 Paint says what to draw, and in what order. => ⁧والطلاء يقول ماذا يُرسم، وبأي ترتيب.⁩
 The mirror takes only what changed. => ⁧والمرآة لا تأخذ إلا ما تغيّر.⁩
 And every pixel does its own small sum. => ⁧وكل بكسل يجري حسابه الصغير.⁩
+Show puts it on the screen, right on the beat. => ⁧والعرض يضعه على الشاشة، في موعده تمامًا.⁩
 And there it is: a button. => ⁧وها هو ذا: زر.⁩
+
+# 9-cut
+pictures => ⁧صور⁩
+letters => ⁧حروف⁩
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+34 triangles => ⁧34 مثلثًا⁩
+4 of 4 => ⁧4 من 4⁩
+2 of 4 => ⁧2 من 4⁩
+0 of 4 => ⁧0 من 4⁩
+boxes => ⁧صناديق⁩
+blurs => ⁧تمويه⁩
+the app => ⁧التطبيق⁩
+Impeller, on a desktop => ⁧Impeller على الحاسوب⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+This is not the only universe with a button in it. => ⁧ليس هذا الكون الوحيد الذي فيه زر.⁩
+In another, it belongs to Impeller, => ⁧في كون آخر، ينتمي الزر إلى Impeller،⁩
+which draws the apps made with Flutter. => ⁧الذي يرسم التطبيقات المصنوعة بـ Flutter.⁩
+On a phone, Impeller cuts a shape into triangles. => ⁧على الهاتف، يقطّع Impeller الشكل إلى مثلثات.⁩
+GPUs were built for triangles. => ⁧فمعالجات الرسوم صُنعت للمثلثات.⁩
+Then every pixel is tested in four places, to smooth the edge. => ⁧ثم يُختبر كل بكسل في أربعة مواضع، لتنعيم الحافة.⁩
+And its programs for the GPU are all made before the app ships, => ⁧وبرامجه لمعالج الرسوم تُصنع كلها قبل صدور التطبيق،⁩
+so none is still being made as you scroll. => ⁧فلا يبقى منها ما يُصنع وأنت تمرر الصفحة.⁩
+On a desktop, it measures distances too. => ⁧وعلى الحاسوب، يقيس المسافات هو أيضًا.⁩
+Some ideas turn up in every universe. => ⁧بعض الأفكار تظهر في كل كون.⁩
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+an app => ⁧تطبيق⁩
+a box => ⁧صندوق⁩
+system => ⁧نظام⁩
+a phone => ⁧هاتف⁩
+a game’s world => ⁧عالم لعبة⁩
+a tiny board => ⁧لوحة صغيرة جدًا⁩
+its pieces => ⁧قطعه⁩
+In some universes, an app does not draw its own button. => ⁧في بعض الأكوان، لا يرسم التطبيق زره بنفسه.⁩
+This one belongs to React Native. => ⁧هذا الزر يخص React Native.⁩
+It asks the phone for pieces: a box here, and some words in it. => ⁧يطلب من الهاتف قطعًا: صندوقًا هنا، وفيه بضع كلمات.⁩
+On Android, they are Android’s. On an iPhone, the iPhone’s. => ⁧على Android، هي قطع Android. وعلى iPhone، قطع iPhone.⁩
+So the app can look and feel at home on each. => ⁧وهكذا يشعر التطبيق أنه في بيته على كل منهما.⁩
+But somebody has to be there to ask: a system, with pieces to lend. => ⁧لكن لا بد من أحد يُطلب منه: نظام لديه قطع يعيرها.⁩
+Inside a game, or on a tiny board, there may be nobody. => ⁧داخل لعبة، أو على لوحة صغيرة جدًا، قد لا يكون هناك أحد.⁩
+So Ruin brings its own. => ⁧لذلك يحضر Ruin قطعه بنفسه.⁩
+
+# 20-engine
+Settings => ⁧الإعدادات⁩
+the engine => ⁧المحرك⁩
+where => ⁧أين⁩
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+who => ⁧من⁩
+paint => ⁧طلاء⁩
+an invalidation box => invalidation box
+0:59 is volatile => ⁧0:59 من نوع volatile⁩
+a widget => ⁧ودجة⁩
+a page => ⁧صفحة⁩
+Game engines have universes, too. This one is Unreal’s. => ⁧ولمحركات الألعاب أكوانها أيضًا. هذا كون Unreal.⁩
+Its buttons are widgets, and each one has three questions: => ⁧أزراره ودجات، ولكل منها ثلاثة أسئلة:⁩
+who is there, where does each one go, and what is there to paint? => ⁧من هنا، وأين يذهب كل واحد، وماذا يجب أن يُطلى؟⁩
+Put them in a box that remembers, and the answers are kept. => ⁧ضعها في صندوق يتذكر، فتُحفظ الإجابات.⁩
+A new color? Then only the paint is asked for again. => ⁧لون جديد؟ إذن لا يُسأل من جديد إلا عن الطلاء.⁩
+Whatever never holds still is marked, and asked in every frame. => ⁧وما لا يثبت أبدًا توضع عليه علامة، ويُسأل في كل إطار.⁩
+And it all lives in the engine, with the engine’s own tools. => ⁧وكل هذا يعيش في المحرك، بأدوات المحرك نفسه.⁩
+A page from Ruin can live there, right beside it. => ⁧ويمكن لصفحة من Ruin أن تعيش هناك، بجانبه تمامًا.⁩
+
+# 20-browser
+border => ⁧حد⁩
+box => ⁧صندوق⁩
+a game => ⁧لعبة⁩
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+the browser => ⁧المتصفح⁩
+The Daily Button => ⁧الزر اليومي⁩
+slides the tiles => ⁧يحرّك البلاطات⁩
+busy with the page => ⁧مشغول بالصفحة⁩
+a bank => ⁧مصرف⁩
+a stranger => ⁧غريب⁩
+text => ⁧نص⁩
+forms => ⁧نماذج⁩
+video => ⁧فيديو⁩
+scripts => ⁧سكربتات⁩
+printing => ⁧طباعة⁩
+fonts => ⁧خطوط⁩
+safety => ⁧أمان⁩
+old pages => ⁧صفحات قديمة⁩
+maps => ⁧خرائط⁩
+And this universe, you visit every day. => ⁧وهذا الكون تزوره كل يوم.⁩
+It is the browser. => ⁧إنه المتصفح.⁩
+It draws a page onto tiles, and keeps them until they change. => ⁧يرسم الصفحة على بلاطات، ويحتفظ بها حتى تتغير.⁩
+In Chrome, a thread of its own slides them along when you scroll, => ⁧في Chrome، يحركها خيط خاص بها حين تمرر الصفحة،⁩
+even while the page is busy. => ⁧حتى والصفحة مشغولة.⁩
+And most sites get a process each, which keeps them apart. => ⁧ولمعظم المواقع عملية خاصة بكل منها، فتبقى منفصلة.⁩
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => ⁧في Firefox، تصير الصفحة قائمة، ويرسمها معالج الرسوم. أيبدو هذا مألوفًا؟⁩
+But a browser has to carry the whole web, and that is a lot to pack. => ⁧لكن على المتصفح أن يحمل الويب كله، وهذه أمتعة كثيرة.⁩
+A game’s menu can travel lighter. => ⁧أما قائمة اللعبة فيمكنها أن تسافر أخف.⁩
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+the program => ⁧البرنامج⁩
+no => ⁧لا⁩
+frame 1 => ⁧إطار 1⁩
+frame 2 => ⁧إطار 2⁩
+frame 3 => ⁧إطار 3⁩
+frame 4 => ⁧إطار 4⁩
+yes! => ⁧نعم!⁩
+frame 5 => ⁧إطار 5⁩
+frame 6 => ⁧إطار 6⁩
+two for the box, two for each letter => ⁧اثنان للصندوق، واثنان لكل حرف⁩
+a tool => ⁧أداة⁩
+Here, a button is not a thing at all. It is a question. => ⁧هنا، ليس الزر شيئًا على الإطلاق. إنه سؤال.⁩
+This is Dear ImGui. => ⁧هذا Dear ImGui.⁩
+In every frame, the program says: a button here. Was it pressed? => ⁧في كل إطار، يقول البرنامج: زر هنا. هل ضُغط؟⁩
+And the answer comes back at once. => ⁧فتعود الإجابة في الحال.⁩
+Out go triangles, for the game to draw. => ⁧وتخرج مثلثات، لترسمها اللعبة.⁩
+That makes a tool quick to write, and it is never out of step. => ⁧فتُكتب الأداة بسرعة، ولا تتأخر عن الواقع أبدًا.⁩
+It is meant for those who build a game, its makers say, more than those who play it. => ⁧وهو، كما يقول صانعوه، لمن يصنعون اللعبة أكثر ممن يلعبونها.⁩
+And if you like to ask that way, Ruin answers, too. => ⁧وإن كنت تحب السؤال بهذه الطريقة، فإن Ruin يجيب أيضًا.⁩
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+<b>nothing</b>remembered => ⁧<b>لا شيء</b>محفوظ⁩
+frame => ⁧إطار⁩
+Ruin: already painted => ⁧Ruin: مطليّ من قبل⁩
+In the plainest universe of all, a program just paints. => ⁧في أبسط الأكوان كلها، البرنامج يطلي فحسب.⁩
+The background, then the box, then the letters. => ⁧الخلفية، ثم الصندوق، ثم الحروف.⁩
+And for the next frame, it wipes the screen, and paints it all again. => ⁧وللإطار التالي، يمسح الشاشة، ويطلي كل شيء من جديد.⁩
+It is simple. Nothing is remembered, so nothing can be out of date. => ⁧إنه بسيط. لا يُحفظ شيء، فلا شيء يصبح قديمًا.⁩
+Many games live here. Their world moves in every frame anyway. => ⁧تسكن هنا ألعاب كثيرة. فعالمها يتحرك في كل إطار على أي حال.⁩
+But when a page holds still, that is a lot of paint to change nothing. => ⁧لكن حين تسكن الصفحة، فذلك طلاء كثير لكي لا يتغير شيء.⁩
+So Ruin remembers. => ⁧لذلك يتذكر Ruin.⁩
+
+# 15-tiles
+a button => ⁧زر⁩
+Settings => ⁧الإعدادات⁩
+Sound => ⁧الصوت⁩
+<i>Meanwhile,</i> elsewhere => ⁧<i>في هذه الأثناء،</i> في مكان آخر⁩
+the same button, another way => ⁧الزر نفسه، بطريقة أخرى⁩
+a box => ⁧صندوق⁩
+a map => ⁧خريطة⁩
+a tiger => ⁧نمر⁩
+one tile, 4 pixels by 4 => ⁧بلاطة واحدة، 4 × 4 بكسل⁩
+nothing to work out in here => ⁧لا شيء يُحسب هنا⁩
+Change how the game looks, sounds and plays. => ⁧غيّر شكل اللعبة وصوتها وطريقة لعبها.⁩
+Graphics => ⁧الرسوميات⁩
+Back => ⁧رجوع⁩
+measure the distance => ⁧قس المسافة⁩
+a word => ⁧كلمة⁩
+copy letters off a sheet => ⁧انسخ الحروف من لوحة⁩
+a curve => ⁧منحنى⁩
+only then, use the curves => ⁧عندها فقط، استخدم المنحنيات⁩
+One more universe. Here, everything can be a curve. => ⁧كون آخر بعد. هنا، يمكن أن يكون كل شيء منحنى.⁩
+This is Vello. It is made for shapes of every kind: => ⁧هذا Vello. صُنع لأشكال من كل نوع:⁩
+a button, a map, a tiger. => ⁧زر، وخريطة، ونمر.⁩
+It covers each outline in tiles, four pixels by four. => ⁧يغطي كل محيط ببلاطات، أربعة بكسلات في أربعة.⁩
+Only the tiles along an edge need careful sums. => ⁧ولا تحتاج إلى حساب دقيق إلا البلاطات على الحافة.⁩
+Between them, it simply fills. => ⁧وما بينها، يملؤه ببساطة.⁩
+For a grand drawing that never stops changing, => ⁧ولرسم عظيم لا يتوقف عن التغير،⁩
+that is a fine place to live. => ⁧ذلك مكان رائع للعيش.⁩
+But most of a page is boxes and words. => ⁧لكن معظم الصفحة صناديق وكلمات.⁩
+So Ruin keeps a short way for each. => ⁧لذلك يحتفظ Ruin بطريق مختصر لكل منهما.⁩
 
 # 20-why
 Settings => ⁧الإعدادات⁩
@@ -1153,6 +1376,51 @@ And because so many people can already write one. => ⁧ولأن كثيرين ج
 It is only HTML and CSS. => ⁧فما هو إلا HTML وCSS.⁩
 In other universes, other choices are the right ones. => ⁧في أكوان أخرى، خيارات أخرى هي الصحيحة.⁩
 But this universe is called Ruin. => ⁧لكن هذا الكون اسمه Ruin.⁩
+
+# 16-world
+Mint => ⁧نعناع⁩
+Buy => ⁧شراء⁩
+In a game’s <i>world</i> => ⁧في <i>عالم</i> لعبة⁩
+Tea shop => ⁧متجر الشاي⁩
+Ginger => ⁧زنجبيل⁩
+the camera => ⁧الكاميرا⁩
+your screen => ⁧شاشتك⁩
+the page, from the side => ⁧الصفحة من الجانب⁩
+inside => ⁧داخل⁩
+outside => ⁧خارج⁩
+a picture of it => ⁧صورة لها⁩
+drawn for your pixels => ⁧مرسومة لبكسلاتك⁩
+what you see => ⁧ما تراه⁩
+how far away it is => ⁧كم يبعد⁩
+its boxes => ⁧صناديقها⁩
+kept => ⁧محفوظ⁩
+its letters => ⁧حروفها⁩
+its pictures => ⁧صورها⁩
+where the camera is => ⁧أين الكاميرا⁩
+sent => ⁧أُرسل⁩
+a page you can walk up to => ⁧صفحة يمكنك أن تمشي إليها⁩
+In a game, a page can stand inside the world. => ⁧في اللعبة، يمكن للصفحة أن تقف داخل العالم.⁩
+This shop is HTML and CSS, in a room made by Unreal Engine. => ⁧هذا المتجر HTML وCSS، في غرفة مصنوعة بـ Unreal Engine.⁩
+The usual way is to take a picture of the page, => ⁧الطريقة المعتادة أن تُلتقط صورة للصفحة،⁩
+and hang that in the room. => ⁧ثم تُعلق في الغرفة.⁩
+But a picture has only so many dots. => ⁧لكن للصورة عددًا محدودًا من النقاط.⁩
+Walk up to it, and there they all are. => ⁧اقترب منها، وها هي كلها.⁩
+So Ruin takes no picture. => ⁧لذلك لا يلتقط Ruin أي صورة.⁩
+It draws the page straight into the room. => ⁧بل يرسم الصفحة مباشرة في الغرفة.⁩
+From the camera, a line goes out through every pixel of your screen. => ⁧من الكاميرا، يخرج خط عبر كل بكسل في شاشتك.⁩
+Where it meets the page, Ruin asks what it always asks: => ⁧وحيث يلتقي بالصفحة، يسأل Ruin ما يسأله دائمًا:⁩
+inside the shape, or outside? => ⁧داخل الشكل أم خارجه؟⁩
+So walk as close as you like. => ⁧فاقترب كما تشاء.⁩
+The edges are worked out again, for the pixels you have. => ⁧تُحسب الحواف من جديد، للبكسلات التي لديك.⁩
+Each pixel also knows how far away the room is. => ⁧ويعرف كل بكسل أيضًا كم تبعد الغرفة.⁩
+If something stands in front, the page stays hidden behind it. => ⁧فإن وقف شيء في الأمام، بقيت الصفحة مخفية خلفه.⁩
+And here, a page can have depth of its own. => ⁧وهنا، يمكن أن يكون للصفحة عمقها الخاص.⁩
+One line of CSS lifts a button off it, => ⁧سطر واحد من CSS يرفع زرًا عنها،⁩
+and another bends the whole page around you. => ⁧وسطر آخر يحني الصفحة كلها من حولك.⁩
+When you look around, nothing on the page is sent again. => ⁧وحين تنظر حولك، لا يُرسل شيء من الصفحة ثانية.⁩
+All that changes is one small record: where the camera is. => ⁧كل ما يتغير سجل صغير واحد: أين الكاميرا.⁩
+So that is not a picture of a button, on a wall. => ⁧فتلك ليست صورة زر على جدار.⁩
+That is the button. => ⁧ذلك هو الزر.⁩
 
 # 21-migrate
 Same page, <i>any screen</i> => ⁧الصفحة نفسها، <i>أي شاشة</i>⁩

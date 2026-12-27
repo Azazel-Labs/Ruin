@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: from one to the other and back</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 44.4 seconds. In a browser, the CPU draws until the GPU's programs are compiled. When a GPU is lost (its driver crashed, or was updated), Ruin's own
+     window opens it again and sends the whole list; lost again within a minute, the CPU draws, and a thread looks for the GPU after 1 second, then 2,
+     then 4, up to every 5 minutes. A lost GPU keeps nothing. The page never notices: it's the document that lives on. The waits are shorter here. */
+  body { background: #d9ccff; }
+  .floor { position: absolute; left: -330px; right: -330px; top: 560px; height: 200px; border-top: 6px solid var(--ink); background: #a98bff; }
+  .screen2 { position: absolute; left: 430px; top: 96px; width: 420px; height: 268px; box-sizing: border-box; border: 8px solid var(--ink); border-radius: 22px; background: var(--paper); box-shadow: 8px 8px 0 var(--ink); }
+  .shown { position: absolute; inset: 0; animation: shown 44.4s linear both; }
+  @keyframes shown { 0.000% { opacity: 1 } 8.784% { opacity: 1 } 9.009% { opacity: 0 } 20.721% { opacity: 0 } 20.946% { opacity: 1 } 100.000% { opacity: 1 } }
+  .shown .play.body { position: absolute; left: 82px; top: 92px; width: 236px; height: 100px; display: flex; align-items: center; justify-content: center; font-size: 46px; border-width: 5px; border-radius: 24px; }
+  .sec { position: absolute; right: 18px; top: 12px; font-size: 27px; font-weight: 900; opacity: 0; animation: sec .01s linear var(--at) forwards, unsec .01s linear var(--end) forwards; } @keyframes sec { to { opacity: 1; } } @keyframes unsec { from { opacity: 1; } to { opacity: 0; } }
+  .line2 { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; } .line2 path { fill: none; stroke-width: 12px; stroke-linecap: round; stroke-dasharray: 2 24; animation: march .5s linear infinite; }
+  @keyframes march { to { stroke-dashoffset: -26; } }
+  .by-cpu { animation: by-cpu 44.4s linear both; } @keyframes by-cpu { 0.000% { opacity: 0 } 1.351% { opacity: 0 } 1.532% { opacity: 1 } 4.505% { opacity: 1 } 4.685% { opacity: 0 } 20.721% { opacity: 0 } 20.901% { opacity: 1 } 28.378% { opacity: 1 } 28.559% { opacity: 0 } 72.748% { opacity: 0 } 72.928% { opacity: 1 } 92.117% { opacity: 1 } 92.297% { opacity: 0 } 100.000% { opacity: 0 } }
+  .by-gpu { animation: by-gpu 44.4s linear both; } @keyframes by-gpu { 0.000% { opacity: 0 } 4.730% { opacity: 0 } 4.910% { opacity: 1 } 8.333% { opacity: 1 } 8.514% { opacity: 0 } 28.604% { opacity: 0 } 28.784% { opacity: 1 } 36.036% { opacity: 1 } 36.216% { opacity: 0 } 67.342% { opacity: 0 } 67.523% { opacity: 1 } 71.171% { opacity: 1 } 71.351% { opacity: 0 } 92.342% { opacity: 0 } 92.523% { opacity: 1 } 100.000% { opacity: 1 } }
+  .ch { position: absolute; top: 402px; width: 140px; height: 158px; }
+  .ch .box { position: absolute; left: 0; top: 0; width: 140px; height: 136px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 22px; box-shadow: 5px 5px 0 var(--ink); text-align: center; font-size: 38px; line-height: 164px; font-weight: 900; letter-spacing: -.03em; }
+  .cpu { left: 150px; --lx: 5px; --ly: -3px; } .cpu .box { background: var(--mint); }
+  .gpu { left: 990px; --lx: -5px; --ly: -3px; transform-origin: 70% 90%; animation: falls 44.4s linear both; } .gpu .box { background: var(--cobalt); color: var(--paper); animation: pale 44.4s linear both; }
+  @keyframes falls { 0.000% { translate: 0 0; rotate: 0deg } 36.036% { translate: 0 0; rotate: 0deg } 36.374% { translate: -4px 0; rotate: -7deg; animation-timing-function: cubic-bezier(.6, 0, .9, .5) } 37.387% { translate: 40px 6px; rotate: 90deg } 37.613% { translate: 40px 0; rotate: 84deg } 37.950% { translate: 40px 6px; rotate: 90deg } 62.387% { translate: 40px 6px; rotate: 90deg; animation-timing-function: cubic-bezier(.2, .7, .3, 1) } 63.288% { translate: 0 -34px; rotate: 0deg; animation-timing-function: ease-in } 63.851% { translate: 0 0; rotate: 0deg } 71.396% { translate: 0 0; rotate: 0deg } 71.734% { translate: -4px 0; rotate: -7deg; animation-timing-function: cubic-bezier(.6, 0, .9, .5) } 72.748% { translate: 40px 6px; rotate: 90deg } 72.973% { translate: 40px 0; rotate: 84deg } 73.311% { translate: 40px 6px; rotate: 90deg } 89.189% { translate: 40px 6px; rotate: 90deg; animation-timing-function: cubic-bezier(.2, .7, .3, 1) } 90.090% { translate: 0 -34px; rotate: 0deg; animation-timing-function: ease-in } 90.653% { translate: 0 0; rotate: 0deg } 100.000% { translate: 0 0; rotate: 0deg } }
+  @keyframes pale { 0.000% { background-color: #2348ff } 36.036% { background-color: #2348ff } 36.712% { background-color: #8a86a0 } 62.387% { background-color: #8a86a0 } 63.063% { background-color: #2348ff } 71.396% { background-color: #2348ff } 72.072% { background-color: #8a86a0 } 89.189% { background-color: #8a86a0 } 89.865% { background-color: #2348ff } 100.000% { background-color: #2348ff } }
+  .awake { animation: awake 44.4s linear both; } @keyframes awake { 0.000% { opacity: 1 } 36.486% { opacity: 1 } 36.667% { opacity: 0 } 62.613% { opacity: 0 } 62.793% { opacity: 1 } 71.847% { opacity: 1 } 72.027% { opacity: 0 } 89.414% { opacity: 0 } 89.595% { opacity: 1 } 100.000% { opacity: 1 } }
+  .gone2 { animation: gone2 44.4s linear both; } @keyframes gone2 { 0.000% { opacity: 0 } 36.486% { opacity: 0 } 36.667% { opacity: 1 } 62.613% { opacity: 1 } 62.793% { opacity: 0 } 71.847% { opacity: 0 } 72.027% { opacity: 1 } 89.414% { opacity: 1 } 89.595% { opacity: 0 } 100.000% { opacity: 0 } }
+  .gone2 path { stroke: var(--ink); stroke-width: 6px; stroke-linecap: round; }
+  .copy { position: absolute; width: 84px; height: 96px; box-sizing: border-box; padding: 12px 11px; border: 3px solid var(--ink); border-radius: 10px; background: #dcebff; box-shadow: 4px 4px 0 var(--ink); }
+  .copy u { display: block; height: 9px; margin-bottom: 8px; border-radius: 4px; background: var(--ink); } .copy u:nth-child(2) { width: 38px; background: var(--tomato); } .copy u:nth-child(3) { background: #b9b0a0; } .copy u:nth-child(4) { width: 27px; }
+  .there { left: 1018px; top: 286px; animation: there 44.4s linear both; }
+  @keyframes there { 0.000% { opacity: 0; translate: 0 0; rotate: 0deg } 29.279% { opacity: 0; translate: 0 0; rotate: 0deg } 29.505% { opacity: 1; translate: 0 0; rotate: 0deg } 46.396% { opacity: 1; translate: 0 0; rotate: 0deg; animation-timing-function: ease-in } 48.423% { opacity: 0; translate: 60px 260px; rotate: 70deg } 48.649% { opacity: 0; translate: 0 0; rotate: 0deg } 67.117% { opacity: 0; translate: 0 0; rotate: 0deg } 67.342% { opacity: 1; translate: 0 0; rotate: 0deg } 72.072% { opacity: 1; translate: 0 0; rotate: 0deg; animation-timing-function: ease-in } 73.874% { opacity: 0; translate: 60px 260px; rotate: 70deg } 74.099% { opacity: 0; translate: 0 0; rotate: 0deg } 92.117% { opacity: 0; translate: 0 0; rotate: 0deg } 92.342% { opacity: 1; translate: 0 0; rotate: 0deg } 100.000% { opacity: 1; translate: 0 0; rotate: 0deg } }
+  .sent { left: 598px; top: 420px; animation: sent .9s cubic-bezier(.4, 0, .3, 1) var(--at) both; }
+  @keyframes sent { 0% { translate: 0 0; opacity: 0; } 8% { opacity: 1; } 50% { translate: 200px -90px; } 97% { opacity: 1; } 100% { translate: 420px -134px; opacity: 0; } }
+  .home { left: 582px; top: 402px; } .own { position: absolute; left: 0; width: 116px; top: 86px; text-align: center; font-size: 27px; font-weight: 900; opacity: 0; animation: sec .01s linear var(--at) forwards, unsec .01s linear var(--end) forwards; }
+  .prog { position: absolute; left: 976px; width: 170px; height: 38px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 11px; background: var(--paper); overflow: hidden; }
+  .prog u { position: absolute; inset: 0; background: var(--mustard); transform-origin: 0 50%; animation: fills 1.7s linear var(--at) both; } @keyframes fills { from { transform: scaleX(0); } }
+  .prog span { position: absolute; left: 0; right: 0; text-align: center; font-size: 21px; line-height: 28px; font-weight: 800; }
+  .progs { animation: seen .2s linear 4.3s both, gone .3s linear 12.8s forwards; } @keyframes seen { from { opacity: 0; } }
+  .asks { left: 232px; top: 318px; animation: pop-in .35s var(--boing) var(--at) both, gone .2s linear var(--end) forwards; }
+  .hops { animation: hops .34s ease-in-out 23.4s 4 alternate; } @keyframes hops { to { translate: 0 -16px; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="floor"></div>
+    <div class="screen2"><div class="shown"><div class="play body">Play</div><b class="sec" style="--at: 1s; --end: 3s">0:01</b><b class="sec" style="--at: 3s; --end: 4s">0:03</b><b class="sec" style="--at: 10s; --end: 11s">0:10</b><b class="sec" style="--at: 11s; --end: 12s">0:11</b><b class="sec" style="--at: 12s; --end: 13s">0:12</b><b class="sec" style="--at: 13s; --end: 14s">0:13</b><b class="sec" style="--at: 14s; --end: 15s">0:14</b><b class="sec" style="--at: 15s; --end: 30s">0:15</b><b class="sec" style="--at: 30s; --end: 31s">0:30</b><b class="sec" style="--at: 31s; --end: 33s">0:31</b><b class="sec" style="--at: 33s; --end: 34s">0:33</b><b class="sec" style="--at: 34s; --end: 35s">0:34</b><b class="sec" style="--at: 35s; --end: 36s">0:35</b><b class="sec" style="--at: 36s; --end: 37s">0:36</b><b class="sec" style="--at: 37s; --end: 38s">0:37</b><b class="sec" style="--at: 38s; --end: 39s">0:38</b><b class="sec" style="--at: 39s; --end: 40s">0:39</b><b class="sec" style="--at: 40s; --end: 41s">0:40</b><b class="sec" style="--at: 41s; --end: 42s">0:41</b><b class="sec" style="--at: 42s; --end: 43s">0:42</b><b class="sec" style="--at: 43s; --end: 44s">0:43</b><b class="sec" style="--at: 44s; --end: 99s">0:44</b></div></div>
+    <span class="tab pop gone" style="left: 570px; top: 50px; --at: 4.2s; --end: 14.9s">in a browser</span>
+    <svg class="line2" viewBox="0 0 1280 720"><g class="by-cpu"><path stroke="#141414" d="M262 384 C290 300 340 250 416 236"/></g><g class="by-gpu"><path stroke="#2348ff" d="M1016 384 C990 300 940 250 868 236"/></g></svg>
+    <div class="ch cpu"><i class="g" style="left: 44px"></i><i class="g" style="left: 90px"></i><div class="box">CPU</div><i class="e" style="left: 40px; top: 22px; --blink: -.7s"></i><i class="e" style="left: 74px; top: 22px; --blink: -.7s"></i></div>
+    <div class="ch gpu"><i class="g" style="left: 44px"></i><i class="g" style="left: 90px"></i><div class="box">GPU</div><div class="awake"><i class="e" style="left: 40px; top: 22px; --blink: -1.9s"></i><i class="e" style="left: 74px; top: 22px; --blink: -1.9s"></i></div>
+      <svg class="gone2" style="position: absolute; left: 34px; top: 20px; width: 74px; height: 32px" viewBox="0 0 74 32"><path d="M6 4 L26 26 M26 4 L6 26 M46 4 L66 26 M66 4 L46 26"/></svg></div>
+    <div class="progs"><div class="prog" style="top: 214px"><u style="--at: 5s"></u></div><div class="prog" style="top: 260px"><u style="--at: 6.75s"></u></div><div class="prog" style="top: 306px"><u style="--at: 8.5s"></u></div><div class="prog" style="top: 352px"><u style="--at: 10.25s"></u></div><span class="tab" style="left: 996px; top: 164px">its programs</span></div>
+    <div class="copy there"><u></u><u></u><u></u><u></u></div>
+    <div class="copy sent" style="--at: 28.9s"><u></u><u></u><u></u><u></u></div><div class="copy sent" style="--at: 40s"><u></u><u></u><u></u><u></u></div>
+    <div class="pg home pop" style="--at: 12.9s; transform-origin: 50% 100%"><div class="hops"><i class="g" style="left: 36px"></i><i class="g" style="left: 74px"></i><svg class="paper" viewBox="0 0 116 136"><path d="M4 4 H86 L112 30 V132 H4 Z"/><path class="fold" d="M86 4 V30 H112 Z"/></svg><i class="e" style="left: 26px; top: 36px"></i><i class="e" style="left: 60px; top: 36px"></i><b class="own" style="--at: 23s; --end: 24s">0:23</b><b class="own" style="--at: 24s; --end: 25s">0:24</b><b class="own" style="--at: 25s; --end: 26s">0:25</b><b class="own" style="--at: 26s; --end: 27s">0:26</b><b class="own" style="--at: 27s; --end: 28s">0:27</b><b class="own" style="--at: 28s; --end: 29s">0:28</b><b class="own" style="--at: 29s; --end: 30s">0:29</b><b class="own" style="--at: 30s; --end: 31s">0:30</b><b class="own" style="--at: 31s; --end: 32s">0:31</b><b class="own" style="--at: 32s; --end: 33s">0:32</b><b class="own" style="--at: 33s; --end: 34s">0:33</b><b class="own" style="--at: 34s; --end: 35s">0:34</b><b class="own" style="--at: 35s; --end: 36s">0:35</b><b class="own" style="--at: 36s; --end: 37s">0:36</b><b class="own" style="--at: 37s; --end: 38s">0:37</b><b class="own" style="--at: 38s; --end: 39s">0:38</b><b class="own" style="--at: 39s; --end: 40s">0:39</b><b class="own" style="--at: 40s; --end: 41s">0:40</b><b class="own" style="--at: 41s; --end: 42s">0:41</b><b class="own" style="--at: 42s; --end: 43s">0:42</b><b class="own" style="--at: 43s; --end: 44s">0:43</b><b class="own" style="--at: 44s; --end: 45s">0:44</b></div></div>
+    <span class="tab pop gone" style="left: 586px; top: 572px; --at: 23.4s; --end: 27s">the page</span><span class="tab pop gone" style="left: 1010px; top: 238px; --at: 13.4s; --end: 15.6s">a copy</span>
+    <div class="word asks" style="--at: 35.3s; --end: 36.5s">Are you back?</div><span class="tab pop gone" style="left: 180px; top: 262px; --at: 35.3s; --end: 36.5s">after 1 s</span><div class="word asks" style="--at: 36.8s; --end: 38s">Are you back?</div><span class="tab pop gone" style="left: 180px; top: 262px; --at: 36.8s; --end: 38s">after 2 s</span><div class="word asks" style="--at: 38.2s; --end: 39.4s">Are you back?</div><span class="tab pop gone" style="left: 180px; top: 262px; --at: 38.2s; --end: 39.4s">after 4 s</span>
+    <div class="note on" style="--s: 6; --at: .4s"><b><i>6</i> Draw, by turns</b><p>from one to the other, and back</p></div>
+    <div class="say" style="--at: 0.7s; --for: 2.94s"><span>Two that match can also take turns.</span></div>
+    <div class="say" style="--at: 4.1s; --for: 3.86s"><span>In a browser, the GPU’s programs have to be made first,</span></div>
+    <div class="say" style="--at: 7.99s; --for: 1.4s"><span>and that takes a while.</span></div>
+    <div class="say" style="--at: 9.42s; --for: 2.65s"><span>So the processor draws from the first moment,</span></div>
+    <div class="say" style="--at: 12.1s; --for: 2.6s"><span>and hands over when they are ready.</span></div>
+    <div class="say" style="--at: 15.4s; --for: 3.08s"><span>And once in a while, a GPU just stops.</span></div>
+    <div class="say" style="--at: 18.51s; --for: 4.23s"><span>Its driver crashes, or is updated, and everything on it is gone.</span></div>
+    <div class="say" style="--at: 23s; --for: 3.86s"><span>But the page never lived there. The GPU only had a copy.</span></div>
+    <div class="say" style="--at: 27.1s; --for: 3.88s"><span>So Ruin opens it again, and sends the whole list once more.</span></div>
+    <div class="say" style="--at: 31.4s; --for: 2.95s"><span>If it stops again soon, the processor takes over.</span></div>
+    <div class="say" style="--at: 34.5s; --for: 4.8s"><span>It asks after a second: are you back? Then two. Then four.</span></div>
+    <div class="say" style="--at: 39.7s; --for: 4s"><span>And when it is, the page carries on, as if nothing had happened.</span></div>
+    <div class="wipe open" style="background: #d9ccff"></div>
+    <div class="wipe shut" style="background: #ffc531; --at: 44.05s"></div>
+  </div>
+</body>
+</html>

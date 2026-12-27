@@ -37,7 +37,7 @@ the one chosen in its menu last, or else in the browser's. A link can name one:
 The scenes are 16 by 9. A screen wider than that, as a phone's is on its side, shows more of them at both sides:
 [`src/room.css`](src/room.css) has the backdrops go on there, and moves what waits off the stage further out, so a scene
 that gets something new at its edges may need a line in it. The logo goes to the screen's own corner. On a phone
-held upright the film is at the top, with its words and buttons for its six steps and the way back under it.
+held upright the film is at the top, with its words under it, and buttons for its seven steps, what comes after them and the other universes.
 
 The screen stays on while the film plays. The page asks the browser for that, and where it refuses, plays `awake.mp4`:
 thirty minutes of black and silence, out of sight, which is what Safari goes by. It was made with

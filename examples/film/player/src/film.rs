@@ -95,7 +95,7 @@ pub fn name(scene: usize, lang: usize) -> String {
         Some((number, name)) => match number.strip_prefix("step ") {
             Some(number) => format!(
                 "{number}: {}",
-                step_name(number.parse::<usize>().expect("its number") - 1, lang)
+                part_name(number.parse::<usize>().expect("its number") - 1, lang)
             ),
             None => format!("{number}: {}", translated("player", lang, name)),
         },
@@ -103,15 +103,31 @@ pub fn name(scene: usize, lang: usize) -> String {
     }
 }
 
-/// The scenes that open one of the film's six steps, and its way back, in order.
-pub fn steps() -> impl Iterator<Item = usize> {
-    (0..SCENES.len()).filter(|&i| SCENES[i].0.starts_with("step-") || SCENES[i].0 == "19-back")
+/// How many steps the film has, from a document to the screen.
+pub const STEPS: usize = 7;
+
+/// The scenes that open one of the film's parts, in order: its [`STEPS`], what comes after them, and other universes.
+pub fn parts() -> impl Iterator<Item = usize> {
+    (0..SCENES.len()).filter(|&i| {
+        let name = SCENES[i].0;
+        name.starts_with("step-") || ["18-loop", "9-cut"].contains(&name)
+    })
 }
 
-/// What each of [`steps`] is called on its button, in language `lang`.
-pub fn step_name(step: usize, lang: usize) -> &'static str {
-    const NAMES: [&str; 7] = ["Document", "Style", "Layout", "Paint", "Mirror", "Draw", "The way back"];
-    translated("player", lang, NAMES[step])
+/// What each of [`parts`] is called on its button, in language `lang`.
+pub fn part_name(part: usize, lang: usize) -> &'static str {
+    const NAMES: [&str; STEPS + 2] = [
+        "Document",
+        "Style",
+        "Layout",
+        "Paint",
+        "Mirror",
+        "Draw",
+        "Show",
+        "After that",
+        "Elsewhere",
+    ];
+    translated("player", lang, NAMES[part])
 }
 
 /// The subtitle last shown at `time` in language `lang`, or nothing before the first.

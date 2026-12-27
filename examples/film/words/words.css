@@ -245,6 +245,15 @@ h1, .fill p, .live p { direction: rtl; }
 /* == de,id,it,ru,tr,vi 20-why == */
 .lab[style*="left: 1045px"] { left: auto !important; right: 12px; translate: none !important; }
 
+/* == fr 18-loop == */
+.state { font-size: 24px; white-space: nowrap; }
+
+/* == fr 19-change == */
+.state { font-size: 24px; white-space: nowrap; }
+
+/* == de,ru 18-switch == */
+.note b { font-size: 27px; }
+
 /* == vi player == */
 /* Its letters have marks over and under them. */
 h1 { line-height: 1.12; }

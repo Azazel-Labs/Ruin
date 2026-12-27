@@ -10,7 +10,9 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
-The way back => Il ritorno
+Show => Mostra
+After that => Dopo
+Elsewhere => Altrove
 the opening => l’apertura
 hatching => la schiusa
 the family tree => l’albero di famiglia
@@ -20,6 +22,7 @@ layout => layout
 the box => la scatola
 who asks whom => chi chiede a chi
 from text to letters => dal testo alle lettere
+letters that join => lettere che si uniscono
 words => le parole
 a row => una fila
 a grid => una griglia
@@ -29,39 +32,50 @@ the queue => la coda
 the press => la pressa
 the mirror => lo specchio
 what’s in the box => che cosa c’è nella scatola
-where a page lives => dove vive una pagina
-something big => qualcosa di grosso
+edges => bordi
 the pixels => i pixel
 the distance to the edge => la distanza dal bordo
-in another universe, Impeller => in un altro universo, Impeller
-the rectangles => i rettangoli
-what the GPU keeps => che cosa conserva la GPU
 borders and shadows => bordi e ombre
 gradients => sfumature
+the rectangles => i rettangoli
+layers => strati
 see-through color => colori trasparenti
+clipping and glass => ritagli e vetro
 pictures => immagini
+frames cut in nine => cornici tagliate in nove
+letters => lettere
 small text => testo piccolo
 big text => testo grande
-letters that join => lettere che si uniscono
 emoji => emoji
 icons => icone
-in another universe, Vello => in un altro universo, Vello
-clipping and glass => ritagli e vetro
-a page inside a world => una pagina dentro un mondo
+who does the sums => chi fa i calcoli
 drawing without a GPU => disegnare senza GPU
 the same picture => la stessa immagine
+from one to the other and back => dall’una all’altro, e ritorno
 the last hop to the screen => l’ultimo salto verso lo schermo
+the rest of its life => il resto della sua vita
 only what changed => solo ciò che è cambiato
-in another universe, painting it all again => in un altro universo, ridipingere tutto
-a fade => una dissolvenza
 the way back => la via del ritorno
 input => l’input
 the focus => il focus
 events => eventi
 data binding => associazione dei dati
+something changes => qualcosa cambia
+what the GPU keeps => che cosa conserva la GPU
+a fade => una dissolvenza
+where a page lives => dove vive una pagina
 by post => per posta
+something big => qualcosa di grosso
 the whole way => tutto il percorso
+in another universe, Impeller => in un altro universo, Impeller
+in another universe, the system’s own => in un altro universo, quello del sistema
+in another universe, the game engine’s => in un altro universo, quello del motore di gioco
+in another universe, the browser => in un altro universo, il browser
+in another universe, asked for every frame => in un altro universo, chiesto a ogni fotogramma
+in another universe, painting it all again => in un altro universo, ridipingere tutto
+in another universe, Vello => in un altro universo, Vello
 why this way => perché così
+a page inside a world => una pagina dentro un mondo
 everywhere => dappertutto
 
 # 0-button
@@ -72,8 +86,9 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 This is a button. => Questo è un pulsante.
-To reach your screen, it takes six steps. => Per arrivare sul tuo schermo, gli servono sei passi.
+To reach your screen, it takes seven steps. => Per arrivare sul tuo schermo, gli servono sette passi.
 Let’s take them one at a time. => Vediamoli uno alla volta.
 <small>A <svg => <small><svg
 <h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>La</span> <span>vita</span> <span>segreta</span><br><span>di</span> <span>un</span> <span>pulsante<i>.</i></span></h1>
@@ -85,6 +100,7 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 what is on the page => che cosa c’è nella pagina
 
 # 1-hatch
@@ -121,6 +137,7 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 how each thing looks => che aspetto ha ogni cosa
 
 # 3-dress
@@ -167,6 +184,7 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 where each thing goes => dove va ogni cosa
 
 # 4-territory
@@ -247,6 +265,30 @@ Arabic runs from right to left. => L’arabo va da destra a sinistra.
 Ruin puts it in order, even in the middle of an English line. => Ruin lo mette in ordine, anche in mezzo a una riga in inglese.
 That is a lot of work for a word, so it is done once, and kept. => È tanto lavoro per una parola, quindi si fa una volta sola, e si conserva.
 The next time the word is needed, it is ready. => La prossima volta che serve, la parola è pronta.
+
+# 14-join
+alone => da sola
+first => all’inizio
+in the middle => in mezzo
+last => alla fine
+its shapes => le sue forme
+its rules => le sue regole
+nobody beside it => nessuno accanto
+one after it => una dopo
+one on each side => una per lato
+one before it => una prima
+peace => pace
+Letters that join => Lettere che si uniscono
+a shape for each neighbor => una forma per ogni vicina
+So far, each letter has had one shape. => Finora, ogni lettera ha avuto una sola forma.
+In Arabic, a letter has up to four: => In arabo, una lettera ne ha fino a quattro:
+alone, first, in the middle, and last. => da sola, all’inizio, in mezzo e alla fine.
+That is so they can join, like handwriting. => È così che possono unirsi, come nella scrittura a mano.
+The font holds every shape, and the rules for where each one goes. => Il font contiene ogni forma, e le regole su dove va ciascuna.
+Here are four letters, as they are typed. => Ecco quattro lettere, così come si scrivono.
+Each one looks at its neighbors, and takes the shape that fits. => Ognuna guarda le sue vicine, e prende la forma che va bene.
+And these two, side by side, become one. => E queste due, fianco a fianco, diventano una sola.
+Salaam. It means peace. => Salaam. Vuol dire pace.
 
 # 4-words
 no room! => non c’è posto!
@@ -348,6 +390,7 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 what to draw, and in what order => che cosa disegnare, e in che ordine
 
 # 5-queue
@@ -394,6 +437,7 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 a copy, kept up by its changes => una copia, aggiornata dai suoi cambiamenti
 
 # 7-mirror
@@ -407,6 +451,7 @@ PAGE THREAD => THREAD DELLA PAGINA
 RENDER THREAD => THREAD DI DISEGNO
 glyphs => glifi
 1 change => 1 cambiamento
+A computer can do several jobs at once, each on a thread. => Un computer può fare più lavori insieme, ognuno su un thread.
 The page works on one thread. => La pagina lavora su un thread.
 Drawing has its own copy of the list, on another. => Il disegno ha la sua copia della lista, su un altro.
 When something changes, => Quando qualcosa cambia,
@@ -437,50 +482,6 @@ There are only two boxes. Empty ones go back, to be filled again. => Ci sono sol
 So the page can never get too far ahead. => Così la pagina non può mai andare troppo avanti.
 content: "changes" => content: "modifiche"
 
-# 7-homes
-Where a page <i>lives</i> => Dove <i>vive</i> una pagina
-your turn => tocca a te
-listens => ascolta
-keeps the page => tiene la pagina
-draws => disegna
-one key, so one thread at a time => una chiave, quindi un thread alla volta
-on the game’s thread, or its own => sul thread del gioco, o sul suo
-A page needs a thread to live on. Which one is up to the game. => A una pagina serve un thread su cui vivere. Quale, lo decide il gioco.
-It can share the game’s own. That is simple, but they take turns. => Può condividere quello del gioco. È semplice, ma fanno a turno.
-Or it can have a thread to itself, and then both work at once. => Oppure può averne uno tutto suo, e allora lavorano entrambi insieme.
-Ruin’s own window has three: => La finestra di Ruin ne ha tre:
-one listens, one keeps the page, one draws. => uno ascolta, uno tiene la pagina, uno disegna.
-A page can even move house. => Una pagina può perfino traslocare.
-But only one thread may touch it at a time. => Ma può toccarla un solo thread alla volta.
-
-# 7-big
-Something <i>big</i> => Qualcosa di <i>grosso</i>
-a look => un aspetto
-a size => una misura
-a place => un posto
-one thread => un solo thread
-page: the inventory => pagina: l’inventario
-hello? => pronto?
-game thread => thread del gioco
-page thread => thread della pagina
-game => gioco
-done => fatto
-the inventory => l’inventario
-the health bar => la barra della vita
-its list => la sua lista
-its copy => la sua copia
-on threads of their own => su thread tutti loro
-nearly there… => ci siamo quasi…
-the inventory opens => si apre l’inventario
-Now for something big. Somebody opens the inventory. => E adesso, qualcosa di grosso. Qualcuno apre l’inventario.
-Hundreds of new things need a look, a size, and a place. => A centinaia di cose nuove servono un aspetto, una misura e un posto.
-That can take longer than one frame. => Può volerci più di un fotogramma.
-If the page shares the game’s thread, the game has to wait. => Se la pagina condivide il thread del gioco, il gioco deve aspettare.
-On its own thread, the game plays on, and draws the copy it has. => Se ne ha uno suo, il gioco va avanti, e disegna la copia che ha.
-Then the whole change lands at once. Never half a page. => Poi tutto il cambiamento arriva in una volta. Mai mezza pagina.
-And pages can be kept apart, each with its own list, and its own copy. => E le pagine si possono tenere separate, ognuna con la sua lista e la sua copia.
-So while the big one is busy, the health bar keeps up. => Così, mentre quella grossa è occupata, la barra della vita tiene il passo.
-
 # step-6
 Document => Documento
 Style => Stile
@@ -488,7 +489,24 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 the color of every pixel => il colore di ogni pixel
+
+# 6-edges
+Document => Documento
+Style => Stile
+Layout => Layout
+Paint => Pittura
+Mirror => Specchio
+Draw => Disegno
+Show => Mostra
+Edges => Bordi
+where a shape ends => dove finisce una forma
+edges => bordi
+layers => strati
+pictures => immagini
+letters => lettere
+sums => calcoli
 
 # 8-pixels
 Draw => Disegno
@@ -516,29 +534,24 @@ and takes that from the radius. => e la toglie dal raggio.
 There is no picture of a button in there. => Lì dentro non c’è nessuna immagine di un pulsante.
 Only sums, so it is sharp at any size. => Solo conti, quindi è nitido a ogni grandezza.
 
-# 9-cut
-<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
-34 triangles => 34 triangoli
-4 of 4 => 4 su 4
-2 of 4 => 2 su 4
-0 of 4 => 0 su 4
-boxes => scatole
-blurs => sfocature
-letters => lettere
-pictures => immagini
-the app => l’app
-Impeller, on a desktop => Impeller, su un computer
-the same button, another way => lo stesso pulsante, in un altro modo
-This is not the only universe with a button in it. => Questo non è l’unico universo con un pulsante.
-In another, it belongs to Impeller, => In un altro, appartiene a Impeller,
-which draws the apps made with Flutter. => che disegna le app fatte con Flutter.
-On a phone, Impeller cuts a shape into triangles. => Su un telefono, Impeller taglia una forma in triangoli.
-GPUs were built for triangles. => Le GPU sono nate per i triangoli.
-Then every pixel is tested in four places, to smooth the edge. => Poi ogni pixel viene provato in quattro punti, per rendere liscio il bordo.
-And its programs for the GPU are all made before the app ships, => E i suoi programmi per la GPU sono tutti pronti prima che esca l’app,
-so none is still being made as you scroll. => così nessuno è ancora in preparazione mentre scorri.
-On a desktop, it measures distances too. => Su un computer, anche lui misura distanze.
-Some ideas turn up in every universe. => Certe idee spuntano in ogni universo.
+# 11-shadow
+Draw => Disegno
+borders and shadows => bordi e ombre
+With that ruler, the rest comes easily. => Con quel righello, il resto è facile.
+A border is a big box, minus a smaller one, => Un bordo è una scatola grande, meno una più piccola,
+and nobody visits the empty middle. => e nessuno visita il centro vuoto.
+A box’s soft shadow is that box, out of focus. => L’ombra morbida di una scatola è quella scatola, sfocata.
+To blur a picture, every pixel reads hundreds of others. => Per sfocare un’immagine, ogni pixel ne legge centinaia di altri.
+But a box is simple, so there is a formula. => Ma una scatola è semplice, quindi c’è una formula.
+Four samples are enough for each pixel, => Bastano quattro campioni per ogni pixel,
+and the shadow comes out finished. => e l’ombra esce già finita.
+
+# 12-color
+Draw => Disegno
+gradients => sfumature
+A gradient is a strip of colors. => Una sfumatura è una striscia di colori.
+Each pixel asks: how far along am I? => Ogni pixel chiede: a che punto sono?
+Across, out from the middle, or around. One strip does for all. => Di traverso, dal centro in fuori, o in tondo. Una striscia basta per tutte.
 
 # 10-quads
 shadow => ombra
@@ -563,76 +576,21 @@ and every letter gets one, too. => e anche ogni lettera ne riceve uno.
 Each one is a tiny record. => Ognuno è una minuscola scheda.
 A letter takes just 36 bytes. => A una lettera bastano 36 byte.
 
-# 10-tables
-shadow => ombra
-border => bordo
-box => scatola
-what => cosa
-4 bytes => 4 byte
-clip => ritaglio
-color => colore
-Draw, on the GPU => Disegnare, sulla GPU
-processor => processore
-the GPU’s memory => la memoria della GPU
-where => dove
-move => mov.
-letter P => lettera P
-… and a hundred more => … e altre cento
-row => riga
-shine => riflesso
-clips => ritagli
-the window => la finestra
-the list => la lista
-moves => movimenti
-stays put => resta fermo
-0 px up => 0 px in su
-24 px up => 24 px in su
-48 px up => 48 px in su
-72 px up => 72 px in su
-96 px up => 96 px in su
-120 px up => 120 px in su
-144 px up => 144 px in su
-168 px up => 168 px in su
-drawn in order: => disegnati in ordine:
-the processor’s copy => la copia del processore
-1 color => 1 colore
-1 move => 1 movimento
-0 bytes => 0 byte
-the page, kept as tables => la pagina, conservata in tabelle
-You might think the GPU is sent the whole page again for every frame. => Si potrebbe pensare che la GPU riceva tutta la pagina a ogni fotogramma.
-It is not. => Non è così.
-It keeps the page, in a few long tables. => Conserva la pagina, in poche lunghe tabelle.
-This is the scene, as the GPU knows it. => Questa è la scena, come la conosce la GPU.
-No tree, this time. Just rows. => Niente albero, stavolta. Solo righe.
-One table says what there is, and where. => Una tabella dice che cosa c’è, e dove.
-One holds the colors. Others hold the clips, and the moves. => Una contiene i colori. Altre, i ritagli e i movimenti.
-Each thing just gives the numbers of the rows it needs. => Ogni cosa dà soltanto i numeri delle righe che le servono.
-So scroll a list, and one row says how far. => Fai scorrere un elenco, e una sola riga dice di quanto.
-A hundred things move with it. => Cento cose si muovono con lei.
-Change a color, and four bytes go over. => Cambia un colore, e partono quattro byte.
-Something new goes at the end, and is still drawn in its place. => Una cosa nuova va in fondo, e viene comunque disegnata al suo posto.
-The processor keeps a copy of every table, => Il processore tiene una copia di ogni tabella,
-so it knows which rows to send. => quindi sa quali righe spedire.
-And if nothing has changed, it sends nothing at all. => E se non è cambiato niente, non spedisce proprio nulla.
-
-# 11-shadow
+# 6-layers
+Document => Documento
+Style => Stile
+Layout => Layout
+Paint => Pittura
+Mirror => Specchio
 Draw => Disegno
-borders and shadows => bordi e ombre
-With that ruler, the rest comes easily. => Con quel righello, il resto è facile.
-A border is a big box, minus a smaller one, => Un bordo è una scatola grande, meno una più piccola,
-and nobody visits the empty middle. => e nessuno visita il centro vuoto.
-A box’s soft shadow is that box, out of focus. => L’ombra morbida di una scatola è quella scatola, sfocata.
-To blur a picture, every pixel reads hundreds of others. => Per sfocare un’immagine, ogni pixel ne legge centinaia di altri.
-But a box is simple, so there is a formula. => Ma una scatola è semplice, quindi c’è una formula.
-Four samples are enough for each pixel, => Bastano quattro campioni per ogni pixel,
-and the shadow comes out finished. => e l’ombra esce già finita.
-
-# 12-color
-Draw => Disegno
-gradients => sfumature
-A gradient is a strip of colors. => Una sfumatura è una striscia di colori.
-Each pixel asks: how far along am I? => Ogni pixel chiede: a che punto sono?
-Across, out from the middle, or around. One strip does for all. => Di traverso, dal centro in fuori, o in tondo. Una striscia basta per tutte.
+Show => Mostra
+edges => bordi
+layers => strati
+pictures => immagini
+letters => lettere
+sums => calcoli
+Layers => Strati
+what shows through what => che cosa si vede attraverso cosa
 
 # 12-through
 Draw => Disegno
@@ -653,14 +611,55 @@ If they should fade as one, => Se devono sbiadire come uno solo,
 Ruin draws them together first, and fades the result. => Ruin prima li disegna insieme, poi sbiadisce il risultato.
 That takes a little more work, so you have to ask for it. => Richiede un po’ più di lavoro, quindi bisogna chiederlo.
 
+# 16-window
+Draw => Disegno
+the row:<br>all of it => la riga:<br>tutta
+the window:<br>half => la finestra:<br>metà
+Honey => Miele
+Toast => Toast
+Cherry => Ciliegia
+Mint => Menta
+Figs => Fichi
+Rice => Riso
+Beans => Fagioli
+Limes => Lime
+Salt => Sale
+half its color => metà del suo colore
+Next train: 9:04 => Prossimo treno: 9:04
+Board => Sali
+windows and frosted glass => finestre e vetro smerigliato
+This list is longer than its window. => Questo elenco è più lungo della sua finestra.
+So every row is told where its window is. => Così a ogni riga si dice dov’è la sua finestra.
+A pixel works out the row, then the window, => Un pixel calcola la riga, poi la finestra,
+and multiplies the two. => e moltiplica le due.
+Frosted glass takes a copy of what is behind, => Il vetro smerigliato prende una copia di quello che c’è dietro,
+blurs it across, and then down, => la sfoca in orizzontale, poi in verticale,
+and lays the pane on top. => e ci posa sopra la lastra.
+
+# 6-pictures
+Document => Documento
+Style => Stile
+Layout => Layout
+Paint => Pittura
+Mirror => Specchio
+Draw => Disegno
+Show => Mostra
+edges => bordi
+layers => strati
+pictures => immagini
+letters => lettere
+sums => calcoli
+Pictures => Immagini
+photos, art and frames => foto, disegni e cornici
+
 # 12-picture
 Draw => Disegno
 16 bytes => 16 byte
-the GPU’s memory => la memoria della GPU
 icons => icone
 photos => foto
 packed => compresse
 a game => un gioco
+the GPU’s memory => la memoria della GPU
 plain => semplice
 16 pixels => 16 pixel
 A GPU that can’t read BC7 gets it unpacked. => Una GPU che non legge BC7 la riceve decompressa.
@@ -685,8 +684,46 @@ Whatever the kind, a pixel mixes the four nearest colors. => Qualunque sia il ti
 Once nothing draws a picture, its room is given back. => Quando più niente disegna un’immagine, il suo spazio viene restituito.
 A few wait a while, in case they return. => Alcune aspettano un po’, nel caso tornino.
 
+# 12-nine
+Draw => Disegno
+Sail => Salpa
+corner => angolo
+side => lato
+middle => centro
+one picture => un’immagine
+still 9 => sempre 9
+frames, cut in nine => cornici, tagliate in nove
+And some buttons are made of a picture. => E certi pulsanti sono fatti di un’immagine.
+Brass, say, with a rivet in each corner. => Di ottone, per esempio, con un rivetto in ogni angolo.
+Stretch it, and the rivets stretch too. => Allargalo, e si allargano anche i rivetti.
+So the artist marks four cuts, and now it is nine pieces. => Allora chi lo disegna segna quattro tagli, ed ecco nove pezzi.
+The corners keep their size. => Gli angoli mantengono la loro misura.
+The sides grow one way. The middle grows both. => I lati crescono in una direzione. Il centro in tutte e due.
+Or a side can repeat, so a rope stays a rope. => Oppure un lato può ripetersi, e una corda resta una corda.
+On the list, that is nine small records, at most, => Sulla lista sono nove piccole schede, al massimo,
+and all nine read the same picture. => e tutte e nove leggono la stessa immagine.
+Make the button as wide as a house, and it is still nine. => Fai il pulsante largo come una casa, e sono sempre nove.
+
+# 6-letters
+Document => Documento
+Style => Stile
+Layout => Layout
+Paint => Pittura
+Mirror => Specchio
+Draw => Disegno
+Show => Mostra
+Letters => Lettere
+edges => bordi
+layers => strati
+pictures => immagini
+letters => lettere
+sums => calcoli
+text, emoji and icons => testo, emoji e icone
+
 # 13-letter
 Draw => Disegno
+4 letters => 4 lettere
+3 pictures => 3 immagini
 small letters, from pictures => lettere piccole, da immagini
 A letter is harder. It is all curves. => Una lettera è più difficile. È tutta curve.
 Working those out in every pixel, every time, is slow. => Calcolarle in ogni pixel, ogni volta, è lento.
@@ -696,6 +733,7 @@ To write a word, each letter copies its picture, => Per scrivere una parola, ogn
 in whatever color the word is. => nel colore della parola, qualunque sia.
 A letter can also fall between two pixels, => Una lettera può anche cadere tra due pixel,
 so there are up to four of each, a quarter apart. => quindi ce ne sono fino a quattro di ognuna, a un quarto di distanza.
+And if letters join, it keeps a picture of each shape, not of each letter. => E se le lettere si uniscono, conserva un’immagine di ogni forma, non di ogni lettera.
 
 # 14-field
 Draw => Disegno
@@ -718,33 +756,6 @@ to keep the corners sharp. => per tenere nitidi gli angoli.
 So any pixel can find the edge, => Così ogni pixel può trovare il bordo,
 and one little picture is sharp at any size, => e una sola piccola immagine è nitida a ogni grandezza,
 turned, tilted, or right up close. => girata, inclinata o vicinissima.
-
-# 14-join
-Draw => Disegno
-4 letters => 4 lettere
-alone => da sola
-first => all’inizio
-in the middle => in mezzo
-last => alla fine
-its shapes => le sue forme
-its rules => le sue regole
-nobody beside it => nessuno accanto
-one after it => una dopo
-one on each side => una per lato
-one before it => una prima
-peace => pace
-3 pictures => 3 immagini
-letters that join => lettere che si uniscono
-So far, each letter has had one shape. => Finora, ogni lettera ha avuto una sola forma.
-In Arabic, a letter has up to four: => In arabo, una lettera ne ha fino a quattro:
-alone, first, in the middle, and last. => da sola, all’inizio, in mezzo e alla fine.
-That is so they can join, like handwriting. => È così che possono unirsi, come nella scrittura a mano.
-The font holds every shape, and the rules for where each one goes. => Il font contiene ogni forma, e le regole su dove va ciascuna.
-Here are four letters, as they are typed. => Ecco quattro lettere, così come si scrivono.
-Each one looks at its neighbors, and takes the shape that fits. => Ognuna guarda le sue vicine, e prende la forma che va bene.
-And these two, side by side, become one. => E queste due, fianco a fianco, diventano una sola.
-Salaam. It means peace. => Salaam. Vuol dire pace.
-So what Ruin keeps is a picture of each shape, not of each letter. => Quindi Ruin conserva un’immagine di ogni forma, non di ogni lettera.
 
 # 14-emoji
 Draw => Disegno
@@ -776,105 +787,21 @@ so big, zoomed or changing shapes use their curves. => quindi le forme grandi, i
 Sorted into squares, so each pixel checks only a few. => Divise in quadrati, così ogni pixel ne controlla solo poche.
 You can zoom in all the way. => Puoi ingrandire quanto vuoi.
 
-# 15-tiles
-a button => un pulsante
-Settings => Opzioni
-Sound => Suoni
-<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
-the same button, another way => lo stesso pulsante, in un altro modo
-a map => una mappa
-a tiger => una tigre
-one tile, 4 pixels by 4 => una tessera, 4 pixel per 4
-nothing to work out in here => qui dentro non c’è niente da calcolare
-Change how the game looks, sounds and plays. => Cambia grafica, suoni e comandi del gioco.
-Graphics => Grafica
-Back => Indietro
-a box => una scatola
-measure the distance => misurare la distanza
-a word => una parola
-copy letters off a sheet => copiare le lettere da un foglio
-a curve => una curva
-only then, use the curves => solo allora, usare le curve
-One more universe. Here, everything can be a curve. => Un altro universo ancora. Qui, tutto può essere una curva.
-This is Vello. It is made for shapes of every kind: => Questo è Vello. È fatto per forme di ogni tipo:
-a button, a map, a tiger. => un pulsante, una mappa, una tigre.
-It covers each outline in tiles, four pixels by four. => Copre ogni contorno di tessere, quattro pixel per quattro.
-Only the tiles along an edge need careful sums. => Solo le tessere lungo un bordo richiedono conti accurati.
-Between them, it simply fills. => Tra l’una e l’altra, riempie e basta.
-For a grand drawing that never stops changing, => Per un grande disegno che non smette mai di cambiare,
-that is a fine place to live. => è proprio un bel posto dove vivere.
-But most of a page is boxes and words. => Ma una pagina è fatta soprattutto di scatole e parole.
-So Ruin keeps a short way for each. => Così Ruin tiene una scorciatoia per ciascuna.
-
-# 16-window
+# 6-sums
+Document => Documento
+Style => Stile
+Layout => Layout
+Paint => Pittura
+Mirror => Specchio
 Draw => Disegno
-the row:<br>all of it => la riga:<br>tutta
-the window:<br>half => la finestra:<br>metà
-Honey => Miele
-Toast => Toast
-Cherry => Ciliegia
-Mint => Menta
-Figs => Fichi
-Rice => Riso
-Beans => Fagioli
-Limes => Lime
-Salt => Sale
-half its color => metà del suo colore
-Next train: 9:04 => Prossimo treno: 9:04
-Board => Sali
-windows and frosted glass => finestre e vetro smerigliato
-This list is longer than its window. => Questo elenco è più lungo della sua finestra.
-So every row is told where its window is. => Così a ogni riga si dice dov’è la sua finestra.
-A pixel works out the row, then the window, => Un pixel calcola la riga, poi la finestra,
-and multiplies the two. => e moltiplica le due.
-Frosted glass takes a copy of what is behind, => Il vetro smerigliato prende una copia di quello che c’è dietro,
-blurs it across, and then down, => la sfoca in orizzontale, poi in verticale,
-and lays the pane on top. => e ci posa sopra la lastra.
-
-# 16-world
-Draw => Disegno
-Mint => Menta
-Tea shop => Sala da tè
-Ginger => Zenzero
-Buy => Compra
-the camera => la telecamera
-your screen => il tuo schermo
-the page, from the side => la pagina, di lato
-inside => dentro
-outside => fuori
-a picture of it => una sua immagine
-drawn for your pixels => disegnata per i tuoi pixel
-what you see => quello che vedi
-how far away it is => quanto è lontano
-its boxes => le sue scatole
-kept => tenuto
-its letters => le sue lettere
-its pictures => le sue immagini
-where the camera is => dov’è la telecamera
-sent => spedito
-inside a game's world => dentro il mondo di un gioco
-In a game, a page can stand inside the world. => In un gioco, una pagina può stare dentro il mondo.
-This shop is HTML and CSS, in a room made by Unreal Engine. => Questo negozio è HTML e CSS, in una stanza fatta con Unreal Engine.
-The usual way is to take a picture of the page, => Di solito si prende un’immagine della pagina,
-and hang that in the room. => e la si appende nella stanza.
-But a picture has only so many dots. => Ma un’immagine ha solo un certo numero di punti.
-Walk up to it, and there they all are. => Avvicinati, ed eccoli lì, tutti quanti.
-So Ruin takes no picture. => Così Ruin non prende nessuna immagine.
-It draws the page straight into the room. => Disegna la pagina direttamente nella stanza.
-From the camera, a line goes out through every pixel of your screen. => Dalla telecamera parte una linea per ogni pixel del tuo schermo.
-Where it meets the page, Ruin asks what it always asks: => Dove incontra la pagina, Ruin chiede quello che chiede sempre:
-inside the shape, or outside? => dentro la forma, o fuori?
-So walk as close as you like. => Quindi avvicinati quanto vuoi.
-The edges are worked out again, for the pixels you have. => I bordi vengono ricalcolati, per i pixel che hai.
-Each pixel also knows how far away the room is. => Ogni pixel sa anche quanto è lontana la stanza.
-If something stands in front, the page stays hidden behind it. => Se qualcosa sta davanti, la pagina resta nascosta dietro.
-And here, a page can have depth of its own. => E qui, una pagina può avere una profondità sua.
-One line of CSS lifts a button off it, => Una riga di CSS ne solleva un pulsante,
-and another bends the whole page around you. => e un’altra piega tutta la pagina intorno a te.
-When you look around, nothing on the page is sent again. => Quando ti guardi intorno, niente della pagina viene rispedito.
-All that changes is one small record: where the camera is. => Cambia solo una piccola scheda: dov’è la telecamera.
-So that is not a picture of a button, on a wall. => Quindi quella non è l’immagine di un pulsante, su un muro.
-That is the button. => Quello è il pulsante.
+Show => Mostra
+edges => bordi
+layers => strati
+pictures => immagini
+letters => lettere
+sums => calcoli
+Who does the sums? => Chi fa i calcoli?
+many small workers, or a few quick ones => tanti piccoli operai, o pochi ma veloci
 
 # 17-bands
 Breakfast => Colazione
@@ -908,7 +835,42 @@ but one list, and the same sums. => ma una sola lista, e gli stessi conti.
 So the two pictures match, => Così le due immagini sono uguali,
 on a gaming PC, or a tiny board with no GPU. => su un PC da gioco, o su una schedina senza GPU.
 
+# 18-switch
+in a browser => in un browser
+its programs => i suoi programmi
+the page => la pagina
+a copy => una copia
+Are you back? => Sei tornata?
+after 1 s => dopo 1 s
+after 2 s => dopo 2 s
+after 4 s => dopo 4 s
+Draw, by turns => Disegno, a turno
+from one to the other, and back => dall’una all’altro, e ritorno
+Two that match can also take turns. => Due che fanno la stessa immagine possono anche darsi il cambio.
+In a browser, the GPU’s programs have to be made first, => In un browser, prima bisogna creare i programmi della GPU,
+and that takes a while. => e ci vuole un po’.
+So the processor draws from the first moment, => Così il processore disegna fin dal primo momento,
+and hands over when they are ready. => e lascia il posto quando sono pronti.
+And once in a while, a GPU just stops. => E ogni tanto, una GPU si ferma e basta.
+Its driver crashes, or is updated, and everything on it is gone. => Il suo driver si blocca, o viene aggiornato, e tutto quello che aveva sparisce.
+But the page never lived there. The GPU only had a copy. => Ma la pagina non ha mai vissuto lì. La GPU ne aveva solo una copia.
+So Ruin opens it again, and sends the whole list once more. => Così Ruin la riapre, e rimanda tutta la lista.
+If it stops again soon, the processor takes over. => Se presto si ferma di nuovo, ci pensa il processore.
+It asks after a second: are you back? Then two. Then four. => Chiede dopo un secondo: sei tornata? Poi dopo due. Poi dopo quattro.
+And when it is, the page carries on, as if nothing had happened. => E quando torna, la pagina va avanti, come se niente fosse.
+
+# step-7
+Document => Documento
+Style => Stile
+Layout => Layout
+Paint => Pittura
+Mirror => Specchio
+Draw => Disegno
+Show => Mostra
+from a picture to the screen => dall’immagine allo schermo
+
 # 18-wait
+Show => Mostra
 slowed down here => qui rallentato
 finished, but not seen yet => finite, ma non ancora viste
 a click => un clic
@@ -917,8 +879,7 @@ draw => disegna
 wait => aspetta
 you see it => lo vedi
 the engine => il motore
-The last hop => L’ultimo salto
-from a picture to the screen => dall’immagine allo schermo
+a finished picture waits for its beat => un’immagine finita aspetta il suo battito
 The picture is finished. But it is not on the screen yet. => L’immagine è finita. Ma non è ancora sullo schermo.
 Most screens change on a beat of their own: => La maggior parte degli schermi cambia a un ritmo suo:
 sixty times a second, or more. => sessanta volte al secondo, o più.
@@ -927,6 +888,14 @@ And if another is ready early, it waits in line behind it. => E se un’altra è
 All that waiting is part of the time between a click, and seeing it. => Tutta quell’attesa fa parte del tempo tra un clic e il momento in cui lo vedi.
 So Ruin's window asks for a short line: two pictures, at most. => Così la finestra di Ruin chiede una coda corta: due immagini, al massimo.
 In a game, the engine keeps the beat. => In un gioco, il tempo lo batte il motore.
+
+# 18-loop
+And after that? => E dopo?
+the rest of its life goes round => il resto della sua vita gira in tondo
+It rests => Riposa
+You touch it => Lo tocchi
+Something changes => Qualcosa cambia
+through the steps, again => per i passi, di nuovo
 
 # 19-hush
 Settings => Opzioni
@@ -944,40 +913,6 @@ Nothing has changed, so there is almost nothing to do. => Non è cambiato niente
 Touch one button… => Tocca un pulsante…
 and Ruin works out that one again. => e Ruin ricalcola solo quello.
 
-# 19-paint
-<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
-the same button, another way => lo stesso pulsante, in un altro modo
-<b>nothing</b>remembered => <b>niente</b>in memoria
-frame => fotogramma
-Ruin: already painted => Ruin: già dipinto
-In the plainest universe of all, a program just paints. => Nell’universo più semplice di tutti, un programma dipinge e basta.
-The background, then the box, then the letters. => Lo sfondo, poi la scatola, poi le lettere.
-And for the next frame, it wipes the screen, and paints it all again. => E per il fotogramma dopo, pulisce lo schermo e ridipinge tutto.
-It is simple. Nothing is remembered, so nothing can be out of date. => È semplice. Non si ricorda niente, quindi niente può essere vecchio.
-Many games live here. Their world moves in every frame anyway. => Molti giochi vivono qui. Il loro mondo si muove comunque a ogni fotogramma.
-But when a page holds still, that is a lot of paint to change nothing. => Ma quando una pagina sta ferma, è tanta vernice per non cambiare nulla.
-So Ruin remembers. => Così Ruin si ricorda.
-
-# 19-fade
-one note => un biglietto
-from => da
-to => a
-starting => inizio
-now => adesso
-for => per
-along => lungo
-four bytes => quattro byte
-works out the shade => calcola la tinta
-A fade => Una dissolvenza
-all the shades in between => tutte le tinte in mezzo
-Point at a button, and it can fade to a new color. => Punta un pulsante, e può passare dolcemente a un nuovo colore.
-Who works out all the shades in between? => Chi calcola tutte le tinte in mezzo?
-Not the page. It writes one note: from this color, to that one, => Non la pagina. Lei scrive un biglietto: da questo colore, a quello,
-starting now, for this long, along this curve. => a partire da adesso, per tanto tempo, lungo questa curva.
-The GPU keeps the note. After that, each frame tells it only the time. => La GPU tiene il biglietto. Dopo, ogni fotogramma le dice solo l’ora.
-That is four bytes. The rest, it works out by itself. => Sono quattro byte. Il resto lo calcola da sola.
-Move away halfway, and it turns around, from the shade it has reached. => Allontanati a metà strada, e lui torna indietro, dalla tinta raggiunta.
-
 # 19-back
 Document => Documento
 Style => Stile
@@ -985,12 +920,14 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 The way back => Il ritorno
 what you do, and what the page does about it => che cosa fai, e che cosa ne fa la pagina
 
 # 19-door
 Settings => Opzioni
 Quit => Esci
+the page => la pagina
 Enter => Invio
 INPUT => INPUT
 400 across => 400 in orizzontale
@@ -999,7 +936,6 @@ Press Enter => Premi Invio
 the tooltip => il suggerimento
 the button => il pulsante
 the menu => il menu
-the page => la pagina
 not on me => non su di me
 yes, me! => sì, io!
 about 4 mm around => circa 4 mm intorno
@@ -1034,8 +970,8 @@ And up to eight can play at one screen, each with a focus of their own. => E si 
 # 19-event
 Settings => Opzioni
 Quit => Esci
-the menu => il menu
 the page => la pagina
+the menu => il menu
 down… => giù…
 …and up => …e su
 a click! => un clic!
@@ -1088,16 +1024,111 @@ Only the ones that read it get a visit. => Solo chi lo legge riceve una visita.
 If the answer is the same as before, nothing on the page changes. => Se la risposta è la stessa di prima, nella pagina non cambia niente.
 Change it ten times in one frame, and it is still one visit. => Cambialo dieci volte in un fotogramma, ed è comunque una sola visita.
 It works backwards, too. Type a name, and the game has it. => Funziona anche al contrario. Scrivi un nome, e il gioco ce l’ha.
-And off go the changes, through all six steps again. => E via i cambiamenti, di nuovo per tutti e sei i passi.
+And off go the changes, through the same steps again. => E via i cambiamenti, di nuovo per gli stessi passi.
+
+# 19-change
+It rests => Riposa
+You touch it => Lo tocchi
+Something changes => Qualcosa cambia
+through the steps, again => per i passi, di nuovo
+and only that is worked out again => e solo quello si ricalcola
+
+# 10-tables
+shadow => ombra
+border => bordo
+box => scatola
+what => cosa
+4 bytes => 4 byte
+clip => ritaglio
+color => colore
+the GPU’s memory => la memoria della GPU
+What the GPU <i>keeps</i> => Che cosa <i>conserva</i> la GPU
+processor => processore
+where => dove
+move => mov.
+letter P => lettera P
+… and a hundred more => … e altre cento
+row => riga
+shine => riflesso
+clips => ritagli
+the window => la finestra
+the list => la lista
+moves => movimenti
+stays put => resta fermo
+0 px up => 0 px in su
+24 px up => 24 px in su
+48 px up => 48 px in su
+72 px up => 72 px in su
+96 px up => 96 px in su
+120 px up => 120 px in su
+144 px up => 144 px in su
+168 px up => 168 px in su
+drawn in order: => disegnati in ordine:
+the processor’s copy => la copia del processore
+1 color => 1 colore
+1 move => 1 movimento
+0 bytes => 0 byte
+the page, kept as tables => la pagina, conservata in tabelle
+You might think the GPU is sent the whole page again for every frame. => Si potrebbe pensare che la GPU riceva tutta la pagina a ogni fotogramma.
+It is not. => Non è così.
+It keeps the page, in a few long tables. => Conserva la pagina, in poche lunghe tabelle.
+This is the scene, as the GPU knows it. => Questa è la scena, come la conosce la GPU.
+No tree, this time. Just rows. => Niente albero, stavolta. Solo righe.
+One table says what there is, and where. => Una tabella dice che cosa c’è, e dove.
+One holds the colors. Others hold the clips, and the moves. => Una contiene i colori. Altre, i ritagli e i movimenti.
+Each thing just gives the numbers of the rows it needs. => Ogni cosa dà soltanto i numeri delle righe che le servono.
+So scroll a list, and one row says how far. => Fai scorrere un elenco, e una sola riga dice di quanto.
+A hundred things move with it. => Cento cose si muovono con lei.
+Change a color, and four bytes go over. => Cambia un colore, e partono quattro byte.
+Something new goes at the end, and is still drawn in its place. => Una cosa nuova va in fondo, e viene comunque disegnata al suo posto.
+The processor keeps a copy of every table, => Il processore tiene una copia di ogni tabella,
+so it knows which rows to send. => quindi sa quali righe spedire.
+And if nothing has changed, it sends nothing at all. => E se non è cambiato niente, non spedisce proprio nulla.
+
+# 19-fade
+one note => un biglietto
+from => da
+to => a
+starting => inizio
+now => adesso
+for => per
+along => lungo
+four bytes => quattro byte
+works out the shade => calcola la tinta
+A fade => Una dissolvenza
+all the shades in between => tutte le tinte in mezzo
+Point at a button, and it can fade to a new color. => Punta un pulsante, e può passare dolcemente a un nuovo colore.
+Who works out all the shades in between? => Chi calcola tutte le tinte in mezzo?
+Not the page. It writes one note: from this color, to that one, => Non la pagina. Lei scrive un biglietto: da questo colore, a quello,
+starting now, for this long, along this curve. => a partire da adesso, per tanto tempo, lungo questa curva.
+The GPU keeps the note. After that, each frame tells it only the time. => La GPU tiene il biglietto. Dopo, ogni fotogramma le dice solo l’ora.
+That is four bytes. The rest, it works out by itself. => Sono quattro byte. Il resto lo calcola da sola.
+Move away halfway, and it turns around, from the shade it has reached. => Allontanati a metà strada, e lui torna indietro, dalla tinta raggiunta.
+
+# 7-homes
+Where a page <i>lives</i> => Dove <i>vive</i> una pagina
+your turn => tocca a te
+listens => ascolta
+keeps the page => tiene la pagina
+draws => disegna
+one key, so one thread at a time => una chiave, quindi un thread alla volta
+on the game’s thread, or its own => sul thread del gioco, o sul suo
+Remember threads? A page lives on one, and the game says which. => Ricordi i thread? Una pagina vive su uno, e il gioco dice quale.
+It can share the game’s own. That is simple, but they take turns. => Può condividere quello del gioco. È semplice, ma fanno a turno.
+Or it can have a thread to itself, and then both work at once. => Oppure può averne uno tutto suo, e allora lavorano entrambi insieme.
+Ruin’s own window has three: => La finestra di Ruin ne ha tre:
+one listens, one keeps the page, one draws. => uno ascolta, uno tiene la pagina, uno disegna.
+A page can even move house. => Una pagina può perfino traslocare.
+But only one thread may touch it at a time. => Ma può toccarla un solo thread alla volta.
 
 # 19-post
 PAGE THREAD => THREAD DELLA PAGINA
-Buy => Compra
 THE GAME => IL GIOCO
 gold => oro
 By <i>post</i> => Per <i>posta</i>
 GAME THREAD => THREAD DEL GIOCO
 MY COPY => LA MIA COPIA
+Buy => Compra
 gold 23 => oro 23
 gold 30 => oro 30
 gold 18 => oro 18
@@ -1113,6 +1144,34 @@ The page keeps that copy, and follows it. => La pagina tiene quella copia, e la 
 And the clicks come back the same way. => E i clic tornano indietro allo stesso modo.
 So neither has to stop and wait. => Così nessuno dei due deve fermarsi ad aspettare.
 
+# 7-big
+Something <i>big</i> => Qualcosa di <i>grosso</i>
+a look => un aspetto
+a size => una misura
+a place => un posto
+one thread => un solo thread
+page: the inventory => pagina: l’inventario
+hello? => pronto?
+game thread => thread del gioco
+page thread => thread della pagina
+game => gioco
+done => fatto
+the inventory => l’inventario
+the health bar => la barra della vita
+its list => la sua lista
+its copy => la sua copia
+on threads of their own => su thread tutti loro
+nearly there… => ci siamo quasi…
+the inventory opens => si apre l’inventario
+Now for something big. Somebody opens the inventory. => E adesso, qualcosa di grosso. Qualcuno apre l’inventario.
+Hundreds of new things need a look, a size, and a place. => A centinaia di cose nuove servono un aspetto, una misura e un posto.
+That can take longer than one frame. => Può volerci più di un fotogramma.
+If the page shares the game’s thread, the game has to wait. => Se la pagina condivide il thread del gioco, il gioco deve aspettare.
+On its own thread, the game plays on, and draws the copy it has. => Se ne ha uno suo, il gioco va avanti, e disegna la copia che ha.
+Then the whole change lands at once. Never half a page. => Poi tutto il cambiamento arriva in una volta. Mai mezza pagina.
+And pages can be kept apart, each with its own list, and its own copy. => E le pagine si possono tenere separate, ognuna con la sua lista e la sua copia.
+So while the big one is busy, the health bar keeps up. => Così, mentre quella grossa è occupata, la barra della vita tiene il passo.
+
 # 20-again
 Document => Documento
 Style => Stile
@@ -1120,6 +1179,7 @@ Layout => Layout
 Paint => Pittura
 Mirror => Specchio
 Draw => Disegno
+Show => Mostra
 shadow => ombra
 border => bordo
 box => scatola
@@ -1131,7 +1191,170 @@ Layout says where it goes. => Il layout dice dove va.
 Paint says what to draw, and in what order. => La pittura dice che cosa disegnare, e in che ordine.
 The mirror takes only what changed. => Lo specchio prende solo ciò che è cambiato.
 And every pixel does its own small sum. => E ogni pixel fa il suo piccolo conto.
+Show puts it on the screen, right on the beat. => Mostra lo mette sullo schermo, proprio a tempo.
 And there it is: a button. => Ed eccolo lì: un pulsante.
+
+# 9-cut
+pictures => immagini
+letters => lettere
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+34 triangles => 34 triangoli
+4 of 4 => 4 su 4
+2 of 4 => 2 su 4
+0 of 4 => 0 su 4
+boxes => scatole
+blurs => sfocature
+the app => l’app
+Impeller, on a desktop => Impeller, su un computer
+the same button, another way => lo stesso pulsante, in un altro modo
+This is not the only universe with a button in it. => Questo non è l’unico universo con un pulsante.
+In another, it belongs to Impeller, => In un altro, appartiene a Impeller,
+which draws the apps made with Flutter. => che disegna le app fatte con Flutter.
+On a phone, Impeller cuts a shape into triangles. => Su un telefono, Impeller taglia una forma in triangoli.
+GPUs were built for triangles. => Le GPU sono nate per i triangoli.
+Then every pixel is tested in four places, to smooth the edge. => Poi ogni pixel viene provato in quattro punti, per rendere liscio il bordo.
+And its programs for the GPU are all made before the app ships, => E i suoi programmi per la GPU sono tutti pronti prima che esca l’app,
+so none is still being made as you scroll. => così nessuno è ancora in preparazione mentre scorri.
+On a desktop, it measures distances too. => Su un computer, anche lui misura distanze.
+Some ideas turn up in every universe. => Certe idee spuntano in ogni universo.
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+the same button, another way => lo stesso pulsante, in un altro modo
+an app => un’app
+a box => una scatola
+system => sistema
+a phone => un telefono
+a game’s world => il mondo di un gioco
+a tiny board => una scheda minuscola
+its pieces => i suoi pezzi
+In some universes, an app does not draw its own button. => In certi universi, un’app non disegna da sola il suo pulsante.
+This one belongs to React Native. => Questo appartiene a React Native.
+It asks the phone for pieces: a box here, and some words in it. => Chiede i pezzi al telefono: qui un riquadro, e dentro qualche parola.
+On Android, they are Android’s. On an iPhone, the iPhone’s. => Su Android, sono quelli di Android. Su un iPhone, quelli dell’iPhone.
+So the app can look and feel at home on each. => Così l’app può sentirsi a casa su entrambi.
+But somebody has to be there to ask: a system, with pieces to lend. => Ma ci dev’essere qualcuno a cui chiedere: un sistema, con pezzi da prestare.
+Inside a game, or on a tiny board, there may be nobody. => Dentro un gioco, o su una scheda minuscola, può non esserci nessuno.
+So Ruin brings its own. => Così Ruin si porta i suoi.
+
+# 20-engine
+Settings => Opzioni
+the engine => il motore
+where => dove
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+the same button, another way => lo stesso pulsante, in un altro modo
+who => chi
+paint => pittura
+an invalidation box => una invalidation box
+0:59 is volatile => 0:59 è volatile
+a widget => un widget
+a page => una pagina
+Game engines have universes, too. This one is Unreal’s. => Un motore di gioco ha un universo tutto suo. Questo è di Unreal.
+Its buttons are widgets, and each one has three questions: => I suoi pulsanti sono widget, e per ognuno ci sono tre domande:
+who is there, where does each one go, and what is there to paint? => chi c’è, dove va ciascuno, e che cosa c’è da dipingere?
+Put them in a box that remembers, and the answers are kept. => Mettili in una scatola che ricorda, e le risposte restano.
+A new color? Then only the paint is asked for again. => Un nuovo colore? Allora si richiede solo la pittura.
+Whatever never holds still is marked, and asked in every frame. => Ciò che non sta mai fermo viene segnato, e interrogato a ogni fotogramma.
+And it all lives in the engine, with the engine’s own tools. => E tutto vive nel motore, con gli strumenti del motore.
+A page from Ruin can live there, right beside it. => Una pagina di Ruin può vivere lì, proprio accanto.
+
+# 20-browser
+border => bordo
+box => scatola
+a game => un gioco
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+the same button, another way => lo stesso pulsante, in un altro modo
+the browser => il browser
+The Daily Button => Il Pulsante Quotidiano
+slides the tiles => fa scorrere le tessere
+busy with the page => occupato
+a bank => una banca
+a stranger => un estraneo
+text => testo
+forms => moduli
+video => video
+scripts => script
+printing => stampa
+fonts => caratteri
+safety => sicurezza
+old pages => siti vecchi
+maps => mappe
+And this universe, you visit every day. => E questo universo lo visiti ogni giorno.
+It is the browser. => È il browser.
+It draws a page onto tiles, and keeps them until they change. => Disegna una pagina su tessere, e le tiene finché non cambiano.
+In Chrome, a thread of its own slides them along when you scroll, => In Chrome, un thread apposta le fa scorrere quando scorri,
+even while the page is busy. => anche mentre la pagina è occupata.
+And most sites get a process each, which keeps them apart. => E quasi ogni sito ha un processo tutto suo, che li tiene separati.
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => In Firefox, una pagina diventa una lista, e la GPU la disegna. Ti ricorda qualcosa?
+But a browser has to carry the whole web, and that is a lot to pack. => Ma un browser deve portarsi dietro tutto il web, ed è un bel bagaglio.
+A game’s menu can travel lighter. => Il menu di un gioco può viaggiare più leggero.
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+the same button, another way => lo stesso pulsante, in un altro modo
+the program => il programma
+no => no
+frame 1 => fotogramma 1
+frame 2 => fotogramma 2
+frame 3 => fotogramma 3
+frame 4 => fotogramma 4
+yes! => sì!
+frame 5 => fotogramma 5
+frame 6 => fotogramma 6
+two for the box, two for each letter => due per il riquadro, due per ogni lettera
+a tool => uno strumento
+Here, a button is not a thing at all. It is a question. => Qui un pulsante non è affatto una cosa. È una domanda.
+This is Dear ImGui. => Questo è Dear ImGui.
+In every frame, the program says: a button here. Was it pressed? => A ogni fotogramma, il programma dice: qui un pulsante. È stato premuto?
+And the answer comes back at once. => E la risposta arriva subito.
+Out go triangles, for the game to draw. => Ne escono triangoli, che il gioco disegna.
+That makes a tool quick to write, and it is never out of step. => Così uno strumento si scrive in fretta, e non resta mai indietro.
+It is meant for those who build a game, its makers say, more than those who play it. => È pensato per chi crea un gioco, dicono i suoi autori, più che per chi ci gioca.
+And if you like to ask that way, Ruin answers, too. => E se ti piace chiedere così, anche Ruin risponde.
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+the same button, another way => lo stesso pulsante, in un altro modo
+<b>nothing</b>remembered => <b>niente</b>in memoria
+frame => fotogramma
+Ruin: already painted => Ruin: già dipinto
+In the plainest universe of all, a program just paints. => Nell’universo più semplice di tutti, un programma dipinge e basta.
+The background, then the box, then the letters. => Lo sfondo, poi la scatola, poi le lettere.
+And for the next frame, it wipes the screen, and paints it all again. => E per il fotogramma dopo, pulisce lo schermo e ridipinge tutto.
+It is simple. Nothing is remembered, so nothing can be out of date. => È semplice. Non si ricorda niente, quindi niente può essere vecchio.
+Many games live here. Their world moves in every frame anyway. => Molti giochi vivono qui. Il loro mondo si muove comunque a ogni fotogramma.
+But when a page holds still, that is a lot of paint to change nothing. => Ma quando una pagina sta ferma, è tanta vernice per non cambiare nulla.
+So Ruin remembers. => Così Ruin si ricorda.
+
+# 15-tiles
+a button => un pulsante
+Settings => Opzioni
+Sound => Suoni
+<i>Meanwhile,</i> elsewhere => <i>Intanto,</i> altrove
+the same button, another way => lo stesso pulsante, in un altro modo
+a box => una scatola
+a map => una mappa
+a tiger => una tigre
+one tile, 4 pixels by 4 => una tessera, 4 pixel per 4
+nothing to work out in here => qui dentro non c’è niente da calcolare
+Change how the game looks, sounds and plays. => Cambia grafica, suoni e comandi del gioco.
+Graphics => Grafica
+Back => Indietro
+measure the distance => misurare la distanza
+a word => una parola
+copy letters off a sheet => copiare le lettere da un foglio
+a curve => una curva
+only then, use the curves => solo allora, usare le curve
+One more universe. Here, everything can be a curve. => Un altro universo ancora. Qui, tutto può essere una curva.
+This is Vello. It is made for shapes of every kind: => Questo è Vello. È fatto per forme di ogni tipo:
+a button, a map, a tiger. => un pulsante, una mappa, una tigre.
+It covers each outline in tiles, four pixels by four. => Copre ogni contorno di tessere, quattro pixel per quattro.
+Only the tiles along an edge need careful sums. => Solo le tessere lungo un bordo richiedono conti accurati.
+Between them, it simply fills. => Tra l’una e l’altra, riempie e basta.
+For a grand drawing that never stops changing, => Per un grande disegno che non smette mai di cambiare,
+that is a fine place to live. => è proprio un bel posto dove vivere.
+But most of a page is boxes and words. => Ma una pagina è fatta soprattutto di scatole e parole.
+So Ruin keeps a short way for each. => Così Ruin tiene una scorciatoia per ciascuna.
 
 # 20-why
 Settings => Opzioni
@@ -1153,6 +1376,51 @@ And because so many people can already write one. => E perché tantissime person
 It is only HTML and CSS. => È solo HTML e CSS.
 In other universes, other choices are the right ones. => In altri universi, sono altre le scelte giuste.
 But this universe is called Ruin. => Ma questo universo si chiama Ruin.
+
+# 16-world
+Mint => Menta
+Buy => Compra
+In a game’s <i>world</i> => Nel <i>mondo</i> di un gioco
+Tea shop => Sala da tè
+Ginger => Zenzero
+the camera => la telecamera
+your screen => il tuo schermo
+the page, from the side => la pagina, di lato
+inside => dentro
+outside => fuori
+a picture of it => una sua immagine
+drawn for your pixels => disegnata per i tuoi pixel
+what you see => quello che vedi
+how far away it is => quanto è lontano
+its boxes => le sue scatole
+kept => tenuto
+its letters => le sue lettere
+its pictures => le sue immagini
+where the camera is => dov’è la telecamera
+sent => spedito
+a page you can walk up to => una pagina a cui ci si può avvicinare
+In a game, a page can stand inside the world. => In un gioco, una pagina può stare dentro il mondo.
+This shop is HTML and CSS, in a room made by Unreal Engine. => Questo negozio è HTML e CSS, in una stanza fatta con Unreal Engine.
+The usual way is to take a picture of the page, => Di solito si prende un’immagine della pagina,
+and hang that in the room. => e la si appende nella stanza.
+But a picture has only so many dots. => Ma un’immagine ha solo un certo numero di punti.
+Walk up to it, and there they all are. => Avvicinati, ed eccoli lì, tutti quanti.
+So Ruin takes no picture. => Così Ruin non prende nessuna immagine.
+It draws the page straight into the room. => Disegna la pagina direttamente nella stanza.
+From the camera, a line goes out through every pixel of your screen. => Dalla telecamera parte una linea per ogni pixel del tuo schermo.
+Where it meets the page, Ruin asks what it always asks: => Dove incontra la pagina, Ruin chiede quello che chiede sempre:
+inside the shape, or outside? => dentro la forma, o fuori?
+So walk as close as you like. => Quindi avvicinati quanto vuoi.
+The edges are worked out again, for the pixels you have. => I bordi vengono ricalcolati, per i pixel che hai.
+Each pixel also knows how far away the room is. => Ogni pixel sa anche quanto è lontana la stanza.
+If something stands in front, the page stays hidden behind it. => Se qualcosa sta davanti, la pagina resta nascosta dietro.
+And here, a page can have depth of its own. => E qui, una pagina può avere una profondità sua.
+One line of CSS lifts a button off it, => Una riga di CSS ne solleva un pulsante,
+and another bends the whole page around you. => e un’altra piega tutta la pagina intorno a te.
+When you look around, nothing on the page is sent again. => Quando ti guardi intorno, niente della pagina viene rispedito.
+All that changes is one small record: where the camera is. => Cambia solo una piccola scheda: dov’è la telecamera.
+So that is not a picture of a button, on a wall. => Quindi quella non è l’immagine di un pulsante, su un muro.
+That is the button. => Quello è il pulsante.
 
 # 21-migrate
 Same page, <i>any screen</i> => Stessa pagina, <i>ogni schermo</i>
