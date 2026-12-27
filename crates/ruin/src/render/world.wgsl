@@ -651,7 +651,7 @@ fn world_layer(q: vec2<f32>, size: vec2<f32>, corner: vec2<f32>, source: u32, ma
     );
 }
 
-// What `shade` draws for a LAYER, MASKED or HOST: passes of a flat page's own pixels (sheet.rs), which the world sees from
+// What `shade` draws for a LAYER, MASKED or HOST, in no clips: passes of a flat page's own pixels (sheet.rs), which the world sees from
 // any side through the instance's transform. They hold sRGB colors, as a page's do on any screen, whatever the scene's
 // frame holds.
 fn world_shade_layer(v: Varyings) -> vec4<f32> {
@@ -701,7 +701,7 @@ fn world_shade_layer(v: Varyings) -> vec4<f32> {
             cov *= m;
         }
     }
-    return ink(src) * (max(cov, 0.0) * clip_coverage(v.head.z, p, true) * v.alpha);
+    return ink(src) * (max(cov, 0.0) * v.alpha);
 }
 
 // What a backdrop filter or a blend mode reads of the scene: the copy pass is a flat page's (sheet.rs) like the passes after
@@ -762,13 +762,21 @@ fn ruin_world_mark_fragment(position: vec4<f32>) -> vec4<f32> {
 // anything, and the others each some of it, as `RenderCore::world_runs` cuts it. Small ones, as a panel fills the view.
 fn ruin_world_fragment(v: Varyings) -> vec4<f32> {
     let o = world_start(v);
+    var color = vec4(0.0);
     if o.head.y == LAYER || o.head.y == MASKED || o.head.y == HOST {
-        return world_light(o, world_shade_layer(o));
+        color = world_shade_layer(o);
+    } else if o.head.y == PATH {
+        color = path_shade(o, NO_CLIPS);
+    } else {
+        color = shade(o, NO_CLIPS, WHOLE) * o.alpha;
     }
-    if o.head.y == PATH {
-        return world_light(o, ruin_path_fragment(o));
-    }
-    return world_light(o, ruin_clipped_fragment(o));
+    return world_clipped(o, color, true);
+}
+
+// The light of `color`, in the clips fragment o is in: once for all that a shader draws, as Direct3D's old compiler takes
+// minutes over each loop through the clips it finds. Clip paths' parts are covered from their edges only when `paths` is.
+fn world_clipped(o: Varyings, color: vec4<f32>, paths: bool) -> vec4<f32> {
+    return world_light(o, color * clip_coverage(o.head.z, pixel_center - 0.5, paths));
 }
 
 // How much of the pixel a rounded rectangle covers, fr being the pixel in its coordinates: `coverage_x`.
@@ -838,23 +846,27 @@ fn ruin_world_plain_gradients_fragment(v: Varyings) -> vec4<f32> {
 
 fn ruin_world_boxes_fragment(v: Varyings) -> vec4<f32> {
     let o = world_start(v);
-    return world_light(o, ruin_boxes_fragment(o));
+    return world_clipped(o, shade(o, NO_CLIPS, BOXES) * o.alpha, false);
 }
 
 fn ruin_world_gradients_fragment(v: Varyings) -> vec4<f32> {
     let o = world_start(v);
-    return world_light(o, ruin_gradients_fragment(o));
+    return world_clipped(o, shade(o, NO_CLIPS, GRADIENTS) * o.alpha, false);
 }
 
 fn ruin_world_pictures_fragment(v: Varyings) -> vec4<f32> {
     let o = world_start(v);
+    var color = vec4(0.0);
     if o.head.y == LAYER || o.head.y == MASKED {
-        return world_light(o, world_shade_layer(o));
+        color = world_shade_layer(o);
+    } else {
+        color = shade(o, NO_CLIPS, PICTURES) * o.alpha;
     }
-    return world_light(o, ruin_pictures_fragment(o));
+    // A layer's is in every clip.
+    return world_clipped(o, color, true);
 }
 
 fn ruin_world_path_fragment(v: Varyings) -> vec4<f32> {
     let o = world_start(v);
-    return world_light(o, ruin_path_fragment(o));
+    return world_clipped(o, path_shade(o, NO_CLIPS), true);
 }
