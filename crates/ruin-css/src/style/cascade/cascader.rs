@@ -225,6 +225,20 @@ impl<'a> Cascader<'a> {
             if styles.style(new).generated.is_some() {
                 styles.generated.push(node);
             }
+            // An element that starts being rendered was nothing before: its transitions start from what
+            // `@starting-style` says it was.
+            if was_hidden
+                && !hidden
+                && !self.index.starting.is_empty()
+                && styles
+                    .style(new)
+                    .transitions
+                    .as_ref()
+                    .is_some_and(|t| !t.property.is_empty())
+                && let Some(from) = self.starting_style(node, parent, styles, diags)
+            {
+                styles.transition_from.push((node, from));
+            }
             if let Some(changes) = changes.as_deref_mut() {
                 if !same {
                     changes.push(StyleChange { node, layout, recolor });
@@ -363,6 +377,28 @@ impl<'a> Cascader<'a> {
         self.styled(node, parent, own, set, copied, styles, diags)
     }
 
+    /// What `node` is before it's first rendered, when a rule in `@starting-style` matches it: its style with those
+    /// rules among the others.
+    fn starting_style(
+        &mut self,
+        node: NodeId,
+        parent: StyleId,
+        styles: &mut Styles,
+        diags: &mut Vec<Diagnostic>,
+    ) -> Option<crate::style::transition::AnimatedValues> {
+        let own = self.gather(node, true);
+        let starting = |&(s, r): &(u32, u32)| self.sheets[s as usize].rules[(r & RULE_BITS) as usize].starting;
+        if !self.scratch.matched.iter().any(starting) {
+            return None;
+        }
+        // Nobody shares it.
+        let no_share = std::mem::replace(&mut self.scratch.no_share, true);
+        self.styled(node, parent, own, NO_SET, true, styles, diags);
+        self.scratch.no_share = no_share;
+        let style = self.scratch.fresh.take()?;
+        Some(crate::style::transition::AnimatedValues::of(&style))
+    }
+
     /// Whether HTML attributes of `node`, `element`, are declarations: a list's, or a table's or its cell's.
     fn hinted(&self, node: NodeId, element: &crate::dom::Element) -> bool {
         self.list_hints.applies(element)
@@ -381,11 +417,11 @@ impl<'a> Cascader<'a> {
             || element.namespace == Namespace::MathMl
     }
 
-    /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
-    /// whether it has declarations of its own.
-    pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
-        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
-        let element = tree.element(node).expect("an element");
+    /// Matches an element's rules into `matched`, in cascade order: with those of `@starting-style` when `starting`.
+    /// Returns whether it has declarations of its own.
+    fn gather(&mut self, node: NodeId, starting: bool) -> bool {
+        let index = self.index;
+        let element = self.tree.element(node).expect("an element");
         let own = self.own_declarations(node, element);
         let s = &mut self.scratch;
         s.candidates.clear();
@@ -403,9 +439,19 @@ impl<'a> Cascader<'a> {
             s.candidates.extend_from_slice(v);
         }
         s.candidates.extend_from_slice(&index.universal);
+        if starting {
+            s.candidates.extend_from_slice(&index.starting);
+        }
         s.candidates.sort_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
+        self.match_candidates(node);
+        own
+    }
 
+    /// Those of `candidates`' rules that `node` matches, into `matched`.
+    pub(crate) fn match_candidates(&mut self, node: NodeId) {
+        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
+        let s = &mut self.scratch;
         s.matched.clear();
         let mut last_rule = None;
         for e in &s.candidates {
@@ -416,7 +462,8 @@ impl<'a> Cascader<'a> {
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
-            let rule = e.rule | (sel.element as u32) << KIND_SHIFT;
+            let kind = sel.element.kind();
+            let rule = e.rule | kind << KIND_SHIFT;
             let duplicate = last_rule == Some((e.sheet, rule));
             if duplicate {
                 #[cfg(feature = "inspect")]
@@ -428,7 +475,7 @@ impl<'a> Cascader<'a> {
             }
             if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
                 && container.is_none_or(|group| {
-                    let own = sel.element != PseudoElement::None;
+                    let own = kind != 0;
                     crate::style::container::holds(
                         &sheet.containers,
                         group,
@@ -442,7 +489,7 @@ impl<'a> Cascader<'a> {
             {
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = self.trace.as_mut() {
-                    trace.matched(e.sheet, e.rule, sel.element as u32, sel.specificity);
+                    trace.matched(e.sheet, e.rule, kind, sel.specificity);
                 }
                 last_rule = Some((e.sheet, rule));
                 if !duplicate {
@@ -450,7 +497,14 @@ impl<'a> Cascader<'a> {
                 }
             }
         }
-        // Kept for the next restyle, as one of the sets elements have.
+    }
+
+    /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
+    /// whether it has declarations of its own.
+    pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
+        let own = self.gather(node, false);
+        let (tree, s) = (self.tree, &mut self.scratch);
+        // As one of the sets elements have.
         let set = match s.matched_ids.get(&s.matched[..]) {
             Some(&set) => Some(set),
             None if s.matched_sets.len() < MATCHED_SETS => {

@@ -72,7 +72,13 @@ pub(crate) fn layout_moves(
 pub(crate) struct TransitionCtx<'a> {
     pub tree: &'a Tree,
     pub styles: &'a Styles,
+    /// The layout before.
     pub layout: &'a LayoutResult,
+    /// The layout after, for the size of an element that had no box before (`@starting-style` starts its transitions).
+    /// While there's none, one whose transform is of its size is left in `from`, to go on with once there is.
+    pub fresh: Option<&'a LayoutResult>,
+    /// Whether that is what this goes on with: only the transforms of what was left.
+    pub late: bool,
     pub viewport: (f32, f32),
     /// The registered custom properties, which transition by restyling (see `crate::document::property`), not as effects'
     /// inputs.
@@ -95,7 +101,8 @@ pub(crate) fn rendered(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
         })
 }
 
-/// Starts, turns and stops transitions after restyling. `from` is consumed; `repaint` receives changed targets.
+/// Starts, turns and stops transitions after restyling. `from` is consumed, but for what waits for a layout
+/// ([`TransitionCtx::fresh`]); `repaint` receives changed targets.
 /// Transform lengths resolve against the previous layout. Returns whether any targets were added.
 pub(crate) fn transition(
     media: &mut Media,
@@ -109,13 +116,16 @@ pub(crate) fn transition(
         tree,
         styles,
         layout,
+        fresh,
+        late,
         viewport,
         registry,
     } = cx;
     let time = media.time;
     let before = repaint.len();
+    let box_of = |node: NodeId| layout.box_of(node).or_else(|| fresh?.box_of(node));
     // The size of the box a transform's percentages are of (its `transform-box`).
-    let size = |node: NodeId| match (layout.box_of(node), styles.get(node)) {
+    let size = |node: NodeId| match (box_of(node), styles.get(node)) {
         (Some(b), Some(s)) => {
             let r = crate::paint::transform_rect(s, b);
             (r.w, r.h)
@@ -128,27 +138,44 @@ pub(crate) fn transition(
     // node order, an element's waiting tracks are the last ones, so it finds its own there.
     let mut added: Vec<Track> = Vec::new();
     let mut gone: Vec<usize> = Vec::new();
+    let mut waiting = Vec::new();
     from.sort_by_key(|(node, _)| *node);
     for (node, was) in from.drain(..) {
         if !rendered(tree, styles, node) {
             continue;
         }
         let Some(style) = styles.get(node) else { continue };
-        ramp_inputs(
-            media,
-            style,
-            node,
-            &was,
-            &style.length_ctx(styles.root, viewport),
-            registry,
-            repaint,
-        );
+        if !late {
+            ramp_inputs(
+                media,
+                style,
+                node,
+                &was,
+                &style.length_ctx(styles.root, viewport),
+                registry,
+                repaint,
+            );
+        }
         let now = AnimatedValues::of(style);
         let ctx = style.length_ctx(styles.root, viewport);
+        let sized = fresh.is_some() || layout.box_of(node).is_some();
         let size = size(node);
+        let mut waits = false;
         for p in Animatable::ALL.into_iter().filter(|p| p.applies_to(style)) {
+            if late && p != Animatable::Transform {
+                continue;
+            }
             // Most of a restyled element's properties stay as they were: nothing starts, turns or stops.
             if was.unchanged(&now, p) {
+                continue;
+            }
+            if !sized
+                && p == Animatable::Transform
+                && [&was, &now]
+                    .iter()
+                    .any(|v| crate::style::animation::percentages(&v.transform))
+            {
+                waits = true;
                 continue;
             }
             let running = added
@@ -261,7 +288,11 @@ pub(crate) fn transition(
             }
             repaint.push(node);
         }
+        if waits {
+            waiting.push((node, was));
+        }
     }
+    from.append(&mut waiting);
     // Over, or no longer what the element's style says (its style changed without a transition of it, it no
     // longer transitions the property, or it's no longer drawn): the style's value is drawn from now on.
     // Keyframe animations are kept up to date by `animate::sync`. Tracks are sorted by node, so what an element's

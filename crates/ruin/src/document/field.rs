@@ -25,6 +25,7 @@ use crate::layout::{LayoutResult, Rect};
 use crate::document::characters::{self, backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
+use crate::document::select::FieldSelection;
 use crate::document::{Damage, Document, Frame, Splice};
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
@@ -809,6 +810,7 @@ impl Document {
     pub(crate) fn place_marks(&mut self) -> bool {
         let mut moved = false;
         let mut carets = false;
+        let mut lit = Vec::new();
         for u in 0..USER_COUNT {
             let Some(e) = self.fields.edits[u] else { continue };
             // Each field once, with every user's marks in it.
@@ -816,11 +818,18 @@ impl Document {
                 continue;
             }
             if let Some(i) = self.field_index(e.field) {
-                let (m, c) = self.place_field(i);
+                // Selected text the page colors itself is highlighted as text is, not by a box behind it.
+                let inner = self.fields.list[i].inner;
+                let boxed = !self.selection_styled(inner);
+                if !boxed {
+                    self.highlight_field(i, &mut lit);
+                }
+                let (m, c) = self.place_field(i, boxed);
                 moved |= m;
                 carets |= c;
             }
         }
+        moved |= self.selections.set_fields(lit);
         if carets {
             self.wake_carets();
         }
@@ -830,10 +839,35 @@ impl Document {
         moved
     }
 
-    /// Places field `i`'s marks; returns whether any moved, and whether a caret did.
-    fn place_field(&mut self, i: usize) -> (bool, bool) {
+    /// Adds what each user selected in field `i` to `lit`.
+    fn highlight_field(&self, i: usize, lit: &mut Vec<FieldSelection>) {
+        let f = &self.fields.list[i];
+        for (u, e) in self.fields.edits.iter().enumerate() {
+            let Some(e) = e.filter(|e| e.field == f.node) else {
+                continue;
+            };
+            let p = &f.preedit;
+            let range = if p.user.is_some_and(|c| c.index() == u) {
+                let start = Self::shown_at(f, p.at);
+                start + p.cursor.0.min(p.cursor.1)..start + p.cursor.0.max(p.cursor.1)
+            } else {
+                let r = e.range();
+                Self::shown_at(f, r.start)..Self::shown_at(f, r.end)
+            };
+            if !range.is_empty() {
+                lit.push(FieldSelection {
+                    inner: f.inner,
+                    range: range.start as u32..range.end as u32,
+                });
+            }
+        }
+    }
+
+    /// Places field `i`'s marks, with a box behind each user's selection if it's `boxed`; returns whether any moved,
+    /// and whether a caret did.
+    fn place_field(&mut self, i: usize, boxed: bool) -> (bool, bool) {
         if self.fields.list[i].multiline {
-            return self.place_area(i);
+            return self.place_area(i, boxed);
         }
         let Some((frame, _)) = self.current.as_ref() else {
             return (false, false);
@@ -911,7 +945,7 @@ impl Document {
                 continue;
             };
             carets |= self.set_translate(m.caret, Some((caret, 0.0)));
-            let selected = x1 > x0;
+            let selected = boxed && x1 > x0;
             if selected {
                 moved |= self.set_translate(m.selection, Some((x0, 0.0)));
                 let style = format!("width: {}px", x1 - x0);

@@ -716,5 +716,16 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="touch-controls"><div id="touch-stick" touch-control="left-stick" data-color="50 30 #0000ff; 10 30 #00aa00"><i></i></div><div id="touch-button" touch-control="south" data-color="c #00aa00"></div></div>
 <!-- touch controls: end -->
+<!-- fields' text and what an element comes in from: start (smoke.rs selects the field's text) -->
+<style>
+#chosen input { display: block; width: 100px; margin: 4px; color: #f00; caret-color: #00aa00; }
+#chosen input::selection { color: #00aa00; background: #00aa00; }
+#chosen input::placeholder { color: #00aa00; background: #00aa00; }
+#come-in { background: #f00; transition: background-color 1000s 1000s; }
+@starting-style { #come-in { background: #00aa00; } }
+</style>
+<div class="t" id="chosen"><input id="chosen-field" value="mmmm"><input id="empty-field" placeholder="mmmm"></div>
+<div class="t" id="come-in" data-color="c #00aa00"></div>
+<!-- fields' text and what an element comes in from: end -->
 </body>
 </html>

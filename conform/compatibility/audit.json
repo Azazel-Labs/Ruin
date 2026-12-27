@@ -570,6 +570,33 @@
     {
       "kind": "selector",
       "names": [
+        "::placeholder"
+      ],
+      "status": "subset",
+      "note": "On input and textarea: the element the field shows its text in while that's its placeholder, with the properties CSS allows there (fonts, colors, backgrounds, text and opacity); others are a warning. Opacity and font-size reach the caret in an empty field too.",
+      "evidence": "crates/ruin/src/document/tests/selection_colors.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::selection"
+      ],
+      "status": "subset",
+      "note": "color and background-color of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning; text-shadow and text decorations aren't drawn. With neither color set a selection has the user's own color.",
+      "evidence": "crates/ruin/src/document/tests/selection_colors.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@starting-style"
+      ],
+      "status": "subset",
+      "note": "What an element transitions from when it first shows: added, no longer display: none, or on the first frame. As a block of rules or nested in one, inside @media, @supports, @layer and @container. Not for pseudo-elements (a warning), and transition: display doesn't keep an element showing while it leaves.",
+      "evidence": "crates/ruin/src/document/tests/starting_style.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         ">"
       ],
       "status": "subset",

@@ -260,6 +260,8 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     let style = styles.style(parent);
     let style = match pseudo {
         PseudoElement::None => style,
+        // Neither is a node: a placeholder's rules are its element's own.
+        PseudoElement::Selection | PseudoElement::Placeholder => return None,
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,

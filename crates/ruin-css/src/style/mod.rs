@@ -38,8 +38,8 @@ pub mod transition;
 pub mod values;
 
 pub use cascade::{
-    CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, environment_differs,
-    restyle, restyle_into,
+    CascadeInput, Feature, RestyleRoot, RuleIndex, SelectionColors, StyleChange, Styles, compute, compute_sampled,
+    environment_differs, restyle, restyle_into, selection_colors,
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
@@ -432,7 +432,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@starting-style\", \"@position-try\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
     out
 }
 

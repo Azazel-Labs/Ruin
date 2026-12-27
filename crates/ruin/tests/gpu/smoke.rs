@@ -513,6 +513,28 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         }
     }
 
+    // Selected text in a field, and a placeholder, in the page's colors.
+    let chooser = User::new(5).unwrap();
+    let chosen = id(doc, "chosen-field");
+    doc.focus(chooser, Some(chosen), FocusFrom::Keyboard);
+    doc.select(chooser, 0, 4);
+    tick(doc, t);
+    for field in [chosen, id(doc, "empty-field")] {
+        let r = doc.drawn_rect(field).expect("the field is drawn");
+        let frame = doc.frame(viewport());
+        let image = doc.render(&frame, 1.0);
+        let green = (r.x as u32..(r.x + r.w) as u32).filter(|&x| {
+            let [red, green, blue, _] = image.pixel(x, (r.y + r.h / 2.0) as u32);
+            green > 0x90 && red < 0x20 && blue < 0x20
+        });
+        let green = green.count();
+        if green < 30 {
+            fail(format!(
+                "#chosen: only {green} px of the field at {r:?} are in the page's color"
+            ));
+        }
+    }
+
     // A second player's on-screen keyboard, laid out for a d-pad: South opens it, South types `e`, where it
     // starts, and East closes it. The tile turns green from the layout's name on the keyboard.
     let player = User::new(2).unwrap();

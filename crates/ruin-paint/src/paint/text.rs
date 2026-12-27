@@ -488,15 +488,18 @@ impl<'a> Builder<'a> {
         self.text_cmds(i, t, first_cmd);
         self.cmds.push(Cmd::PopTransform);
         let p = &t.paragraph;
+        let lit = self.highlights(i);
         let mut k = 0;
         while k < t.upright.len() {
             let u = t.upright[k];
             let g = p.glyphs[u.glyph as usize];
+            let ink = self.ink(t, lit, &g);
             let same = t.upright[k..]
                 .iter()
                 .take_while(|v| {
                     let h = p.glyphs[v.glyph as usize];
                     (h.font, h.size, h.style, v.scale) == (g.font, g.size, g.style, u.scale)
+                        && self.ink(t, lit, &h) == ink
                 })
                 .count();
             let run = &t.upright[k..k + same];
@@ -513,7 +516,7 @@ impl<'a> Builder<'a> {
             self.push_glyphs(
                 g.font,
                 g.size * u.scale,
-                style.text_color(),
+                ink.unwrap_or(style.text_color()),
                 [skew, 0.0],
                 [ox, oy],
                 positions,
@@ -530,6 +533,12 @@ impl<'a> Builder<'a> {
         let from = all.partition_point(|h| (h.text as usize) < i);
         let to = from + all[from..].iter().take_while(|h| h.text as usize == i).count();
         &all[from..to]
+    }
+
+    /// The color `lit`, a text's highlights, give its glyph `g`: the last one's over it.
+    fn ink(&self, t: &TextLayout, lit: &[Highlight], g: &crate::text::Glyph) -> Option<Color> {
+        let h = lit.iter().rfind(|h| h.range.contains(&g.cluster))?;
+        h.ink.filter(|_| h.field || self.selectable(t, g.style))
     }
 
     /// Whether the user can select the glyphs of the text's run style `style`, which are drawn.
@@ -620,17 +629,18 @@ impl<'a> Builder<'a> {
             // Drawn again whenever it changes, rather than recolored or moved.
             self.text_runs.push(TextRun::Cut);
         }
+        let inked = lit.iter().any(|h| h.ink.is_some());
         for h in lit {
             for line in &p.lines {
                 let shift = t.shift(line);
                 let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
                 for g in &p.glyphs[line.glyphs.clone()] {
-                    if h.range.contains(&g.cluster) && self.selectable(t, g.style) {
+                    if h.range.contains(&g.cluster) && (h.field || self.selectable(t, g.style)) {
                         x0 = x0.min(g.x + shift);
                         x1 = x1.max(g.x + shift + g.advance);
                     }
                 }
-                if x0 < x1 {
+                if x0 < x1 && h.color.a > 0.0 {
                     let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
                     self.cmds.push(Cmd::Fill {
                         joins: [false; 4],
@@ -668,50 +678,65 @@ impl<'a> Builder<'a> {
                 let by = *placed_by.get_or_insert((first.font, first.size));
                 self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
-            if let Some(run) = run {
-                self.text_runs.push(TextRun::Glyphs {
-                    node: run.node,
-                    drawn: style.is_some(),
-                    style: first.style,
-                    command: (self.cmds.len() - first_cmd) as u32,
-                });
-            }
-            if let Some(style) = style {
-                let skew = if run.is_some_and(|r| r.synthetic_italic) {
-                    ITALIC_SKEW
+            // The run whole, or where selected text has a color of its own, the pieces of one color.
+            let mut from = i;
+            while from < j {
+                let ink = if inked { self.ink(t, lit, &p.glyphs[from]) } else { None };
+                let to = if inked {
+                    let same = |g: &&crate::text::Glyph| self.ink(t, lit, g) == ink;
+                    from + p.glyphs[from..j].iter().take_while(same).count()
                 } else {
-                    0.0
+                    j
                 };
-                let (font, size, color) = (first.font, first.size, style.text_color());
-                if p.lines.len() <= 1 && cuts.is_empty() {
-                    // One line with nothing cut (most text): every glyph, moved by its alignment.
-                    let positions = p.glyphs[i..j]
-                        .iter()
-                        .enumerate()
-                        .filter(|&(k, _)| !t.is_upright(i + k))
-                        .map(|(_, g)| GlyphPos {
-                            glyph: g.glyph,
-                            x: g.x + shift,
-                            y: g.y,
-                        });
-                    self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
-                } else {
-                    let positions = p.glyphs[i..j].iter().enumerate().filter_map(|(k, g)| {
-                        while line + 1 < p.lines.len() && i + k >= p.lines[line].glyphs.end {
-                            line += 1;
-                            shift = t.shift(&p.lines[line]);
-                        }
-                        (!Cut::hides(&cuts, line, i + k) && !t.is_upright(i + k)).then_some(GlyphPos {
-                            glyph: g.glyph,
-                            x: g.x + shift,
-                            y: g.y,
-                        })
-                    });
-                    self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
+                match run {
+                    // Its color isn't the element's, to change with it.
+                    Some(_) if ink.is_some() => self.text_runs.push(TextRun::Cut),
+                    Some(run) => self.text_runs.push(TextRun::Glyphs {
+                        node: run.node,
+                        drawn: style.is_some(),
+                        style: first.style,
+                        command: (self.cmds.len() - first_cmd) as u32,
+                    }),
+                    None => {}
                 }
-            }
-            if let (Some(style), Some(run)) = (style, run) {
-                self.stroke_last_glyphs(run.node, first_cmd, style);
+                if let Some(style) = style {
+                    let skew = if run.is_some_and(|r| r.synthetic_italic) {
+                        ITALIC_SKEW
+                    } else {
+                        0.0
+                    };
+                    let (font, size, color) = (first.font, first.size, ink.unwrap_or(style.text_color()));
+                    if p.lines.len() <= 1 && cuts.is_empty() {
+                        // One line with nothing cut (most text): every glyph, moved by its alignment.
+                        let positions = p.glyphs[from..to]
+                            .iter()
+                            .enumerate()
+                            .filter(|&(k, _)| !t.is_upright(from + k))
+                            .map(|(_, g)| GlyphPos {
+                                glyph: g.glyph,
+                                x: g.x + shift,
+                                y: g.y,
+                            });
+                        self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
+                    } else {
+                        let positions = p.glyphs[from..to].iter().enumerate().filter_map(|(k, g)| {
+                            while line + 1 < p.lines.len() && from + k >= p.lines[line].glyphs.end {
+                                line += 1;
+                                shift = t.shift(&p.lines[line]);
+                            }
+                            (!Cut::hides(&cuts, line, from + k) && !t.is_upright(from + k)).then_some(GlyphPos {
+                                glyph: g.glyph,
+                                x: g.x + shift,
+                                y: g.y,
+                            })
+                        });
+                        self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
+                    }
+                }
+                if let (Some(style), Some(run)) = (style, run) {
+                    self.stroke_last_glyphs(run.node, first_cmd, style);
+                }
+                from = to;
             }
             if let Some((d, by)) = decorations.zip(placed_by) {
                 self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);

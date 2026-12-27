@@ -206,9 +206,9 @@ impl Document {
 
     /// Places text area `i`'s marks: each editing user's caret on its line, their selection as up to three
     /// boxes (the first line's end, the whole lines between, the last line's start), and a composition's
-    /// underline. Scrolls the area to keep the caret that last moved in view. Returns whether any moved, and
-    /// whether a caret did.
-    pub(super) fn place_area(&mut self, i: usize) -> (bool, bool) {
+    /// underline. Scrolls the area to keep the caret that last moved in view. A selection that isn't `boxed` gets no
+    /// boxes. Returns whether any moved, and whether a caret did.
+    pub(super) fn place_area(&mut self, i: usize, boxed: bool) -> (bool, bool) {
         let Some((frame, _)) = self.current.as_ref() else {
             return (false, false);
         };
@@ -243,7 +243,7 @@ impl Document {
                 carets[u] = Some(rows.caret(Self::shown_at(f, e.caret)));
             }
             let r = e.range();
-            if !r.is_empty() {
+            if boxed && !r.is_empty() {
                 places[u] = Some([
                     rows.caret(Self::shown_at(f, r.start)),
                     rows.caret(Self::shown_at(f, r.end)),

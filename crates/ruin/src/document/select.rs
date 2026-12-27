@@ -8,12 +8,16 @@
 //! stay put while the page is laid out again around them. A finger selects as a phone has it: see
 //! [`crate::document::touch_select`].
 
-use crate::dom::USERS;
+use std::ops::Range;
+
+use crate::dom::{Diagnostic, USERS};
+use crate::hash::FastMap;
 use crate::layout::{LayoutResult, Rect, TextLayout};
 use crate::paint::Highlight;
-use crate::style::Styles;
+
 use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
 use crate::style::values::Color;
+use crate::style::{CascadeInput, SelectionColors, Styles};
 
 use crate::document::characters::{nearest, word_at};
 use crate::document::focus::User;
@@ -49,18 +53,45 @@ impl PageSelection {
     }
 }
 
+/// What a user selected in a text field whose selections the page's `::selection` rules color: drawn as selected
+/// text on the page is, not as the field's `ruin-selection` box.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FieldSelection {
+    /// The element the field shows its text in.
+    pub inner: NodeId,
+    /// The bytes of what it shows.
+    pub range: Range<u32>,
+}
+
 /// Every user's selection on the page.
 #[derive(Debug, Default)]
 pub(crate) struct Selections {
     users: [Option<PageSelection>; USERS as usize],
+    /// Those in text fields, in the order they're drawn.
+    fields: Vec<FieldSelection>,
     /// Whether a selection changed since the highlights were worked out.
     pub(crate) stale: bool,
 }
 
 impl Selections {
-    /// Whether anyone has a selection.
+    /// Whether anyone has a selection to highlight.
     pub(crate) fn any(&self) -> bool {
-        self.users.iter().any(Option::is_some)
+        self.in_fields() || self.users.iter().any(Option::is_some)
+    }
+
+    /// Whether any of those is in a text field.
+    pub(crate) fn in_fields(&self) -> bool {
+        !self.fields.is_empty()
+    }
+
+    /// Makes `fields` the selections in text fields. Returns whether they weren't.
+    pub(crate) fn set_fields(&mut self, fields: Vec<FieldSelection>) -> bool {
+        if self.fields == fields {
+            return false;
+        }
+        self.fields = fields;
+        self.stale = true;
+        true
     }
 
     /// `user`'s selection.
@@ -141,7 +172,7 @@ fn ranges<'a>(
     layout: &'a LayoutResult,
     styles: &'a Styles,
     s: &PageSelection,
-) -> impl Iterator<Item = (usize, std::ops::Range<u32>)> + 'a {
+) -> impl Iterator<Item = (usize, Range<u32>)> + 'a {
     let span = span(layout, s);
     let texts = span.map_or(0..0, |(a, b)| a.0..b.0 + 1);
     texts.filter_map(move |i| {
@@ -153,12 +184,58 @@ fn ranges<'a>(
     })
 }
 
+/// `whole`, a highlight, in the pieces that are each in one element, colored as the page's `::selection` rules have
+/// it there (`colors`, of each element): appended to `out`, joined where they're alike.
+fn piece(
+    whole: &Highlight,
+    layout: &LayoutResult,
+    colors: &FastMap<NodeId, SelectionColors>,
+    out: &mut Vec<Highlight>,
+) {
+    let from = out.len();
+    for (node, range) in elements(whole, layout) {
+        let c = colors.get(&node).copied().unwrap_or_default();
+        // A field's selection no rule colors is a box of the field's.
+        if whole.field && !c.is_set() {
+            continue;
+        }
+        let (color, ink) = if c.is_set() {
+            (c.background.unwrap_or(Color::TRANSPARENT), c.ink)
+        } else {
+            (whole.color, None)
+        };
+        match out[from..].last_mut() {
+            Some(h) if h.range.end == range.start && (h.color, h.ink) == (color, ink) => h.range.end = range.end,
+            _ => out.push(Highlight {
+                range,
+                color,
+                ink,
+                ..whole.clone()
+            }),
+        }
+    }
+}
+
+/// The elements a highlight is in, with the bytes of it in each.
+fn elements<'a>(h: &Highlight, layout: &'a LayoutResult) -> impl Iterator<Item = (NodeId, Range<u32>)> + 'a {
+    let t = &layout.texts[h.text as usize].content;
+    let (from, to) = (h.range.start, h.range.end);
+    t.runs.iter().filter_map(move |r| {
+        let range = (r.range.start as u32).max(from)..(r.range.end as u32).min(to);
+        let node = t.run_styles.get(r.style as usize)?.node;
+        (!range.is_empty()).then_some((node, range))
+    })
+}
+
 /// Works out what the selections highlight in `layout` into `out`, in order of text, and pushes onto `changed`
-/// each text whose highlights aren't what they were. Returns whether any changed.
+/// each text whose highlights aren't what they were. Returns whether any changed. `input` is what the page's
+/// `::selection` rules are matched with.
 pub(crate) fn highlights(
     sel: &Selections,
+    input: CascadeInput<'_>,
     layout: &LayoutResult,
-    styles: &Styles,
+    styles: &mut Styles,
+    diagnostics: &mut Vec<Diagnostic>,
     out: &mut Vec<Highlight>,
     changed: &mut Vec<usize>,
 ) -> bool {
@@ -170,7 +247,30 @@ pub(crate) fn highlights(
             text: i as u32,
             range,
             color,
+            ink: None,
+            field: false,
         }));
+    }
+    now.extend(sel.fields.iter().filter_map(|s| {
+        let i = layout.texts.iter().position(|t| t.owner == s.inner)?;
+        Some(Highlight {
+            text: i as u32,
+            range: s.range.clone(),
+            color: Color::TRANSPARENT,
+            ink: None,
+            field: true,
+        })
+    }));
+    if input.index.styles_selections() && !now.is_empty() {
+        let mut nodes: Vec<NodeId> = now.iter().flat_map(|h| elements(h, layout).map(|(n, _)| n)).collect();
+        nodes.sort_unstable();
+        nodes.dedup();
+        let colors = crate::style::selection_colors(input, styles, &nodes, diagnostics);
+        let colors = nodes.into_iter().zip(colors).collect();
+        let whole = std::mem::take(&mut now);
+        for h in &whole {
+            piece(h, layout, &colors, &mut now);
+        }
     }
     // In order of text, each text's in order of user.
     now.sort_by_key(|h| h.text);
@@ -261,6 +361,27 @@ fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
 }
 
 impl Document {
+    /// Whether the page's `::selection` rules color what's selected in the live frame's element `node`.
+    pub(crate) fn selection_styled(&mut self, node: NodeId) -> bool {
+        let (Some((frame, _)), Some(index)) = (self.current.as_mut(), self.index.as_ref()) else {
+            return false;
+        };
+        if !index.styles_selections() {
+            return false;
+        }
+        let input = CascadeInput {
+            tree: &self.tree,
+            atoms: &mut self.atoms,
+            sheets: &self.sheets,
+            index,
+            source: self.page,
+            viewport: (frame.viewport.width, frame.viewport.height),
+            fonts: None,
+        };
+        let colors = crate::style::selection_colors(input, &mut frame.styles, &[node], &mut frame.diagnostics);
+        colors[0].is_set()
+    }
+
     /// Text `t`'s box on the page, scrolled where its scroll containers are, as [`Document::element_rect`] has
     /// boxes.
     fn text_rect(&self, t: &TextLayout) -> Rect {

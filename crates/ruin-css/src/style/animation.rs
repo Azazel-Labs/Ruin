@@ -527,7 +527,7 @@ pub fn stops(
 }
 
 /// Whether a transform has lengths that are percentages of its box.
-fn percentages(list: &[TransformFn]) -> bool {
+pub fn percentages(list: &[TransformFn]) -> bool {
     list.iter()
         .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()))
 }

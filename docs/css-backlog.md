@@ -22,17 +22,17 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
-- **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
+- **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **Forms:** `field-sizing`, `::file-selector-button`, `::placeholder`, `::checkmark`, `::picker-icon`, `::picker()`
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Overflow:** `overflow-block`, `overflow-inline`, `scrollbar-gutter`
 - **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
+- **Forms:** `field-sizing`, `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
 - **Images:** `image-set()`, `image()`
@@ -47,7 +47,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Namespaces:** `@namespace`
 - **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
-- **Transitions:** `@starting-style`
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
 - **Masking:** `clip`, `rect()`
@@ -192,7 +191,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
 
-### Pseudo (10, 5 everywhere, 3 most, 1 half)
+### Pseudo (9, 5 everywhere, 2 most, 1 half)
 
 - `::details-content`: selector, **everywhere**
 - `::first-letter`: selector, **everywhere**
@@ -200,7 +199,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::highlight()`: selector, **everywhere**
 - `::target-text`: selector, **everywhere**
 - `::grammar-error`: selector, **most** (not Firefox)
-- `::selection`: selector, **most** (in all four, not yet Baseline)
 - `::spelling-error`: selector, **most** (not Firefox)
 - `::interest-button`: selector, **half** (Chrome and Edge)
 - `::search-text`: selector
@@ -247,33 +245,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### Forms (24, 3 everywhere, 3 most, 0 half)
-
-- `field-sizing`: property, **everywhere**
-- `::file-selector-button`: selector, **everywhere**
-- `::placeholder`: selector, **everywhere**
-- `::checkmark`: selector, **most** (not Firefox)
-- `::picker-icon`: selector, **most** (not Firefox)
-- `::picker()`: selector, **most** (not Firefox)
-- `::field-content`: selector
-- `input-security`: property
-- `slider-orientation`: property
-- `control-value()`: function
-- `::clear-icon`: selector
-- `::color-swatch`: selector
-- `::field-component`: selector
-- `::field-separator`: selector
-- `::reveal-icon`: selector
-- `::slider-fill`: selector
-- `::slider-thumb`: selector
-- `::slider-track`: selector
-- `::step-control`: selector
-- `::step-down`: selector
-- `::step-up`: selector
-- `:high-value`: selector
-- `:low-value`: selector
-- `:optimal-value`: selector
 
 ### CSS 2 (5, 3 everywhere, 2 most, 0 half)
 
@@ -368,6 +339,32 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `src()`: function
 - `transform-interpolate()`: function
 - `transform-mix()`: function
+
+### Forms (23, 2 everywhere, 3 most, 0 half)
+
+- `field-sizing`: property, **everywhere**
+- `::file-selector-button`: selector, **everywhere**
+- `::checkmark`: selector, **most** (not Firefox)
+- `::picker-icon`: selector, **most** (not Firefox)
+- `::picker()`: selector, **most** (not Firefox)
+- `::field-content`: selector
+- `input-security`: property
+- `slider-orientation`: property
+- `control-value()`: function
+- `::clear-icon`: selector
+- `::color-swatch`: selector
+- `::field-component`: selector
+- `::field-separator`: selector
+- `::reveal-icon`: selector
+- `::slider-fill`: selector
+- `::slider-thumb`: selector
+- `::slider-track`: selector
+- `::step-control`: selector
+- `::step-down`: selector
+- `::step-up`: selector
+- `:high-value`: selector
+- `:low-value`: selector
+- `:optimal-value`: selector
 
 ### Inline (8, 2 everywhere, 1 most, 1 half)
 
@@ -473,10 +470,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Syntax (1, 1 everywhere, 0 most, 0 half)
 
 - `@charset`: at-rule, **everywhere**
-
-### Transitions (1, 1 everywhere, 0 most, 0 half)
-
-- `@starting-style`: at-rule, **everywhere**
 
 ### Viewport (1, 1 everywhere, 0 most, 0 half)
 

@@ -1,0 +1,183 @@
+//! Rules for `::placeholder` and `::selection`, which only some properties apply to: a rule for one keeps those of
+//! its declarations, the others reported, apart from the rule for the elements its other selectors style.
+
+use super::{Declaration, Rule};
+use crate::dom::{Diagnostic, SourceId};
+use crate::style::props::{self, Decl};
+use crate::style::selector::{PseudoElement, Selector};
+use crate::style::token::lowercase;
+
+/// Appends `rule` to `rules`: as it is, or as a rule for each kind of what its selectors style where declarations of
+/// its don't apply to one. `text` is the sheet's, from byte `base` of `source`.
+pub(super) fn push(
+    rules: &mut Vec<Rule>,
+    mut rule: Rule,
+    text: &str,
+    source: SourceId,
+    base: u32,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if rule.starting {
+        // Only an element's own transitions start from what it's given here.
+        let element = |s: &Selector| matches!(s.element, PseudoElement::None | PseudoElement::Placeholder);
+        if !rule.selectors.iter().all(element) {
+            diags.push(
+                Diagnostic::warning(
+                    "pseudo-element-in-starting-style",
+                    source,
+                    rule.span,
+                    "`@starting-style` doesn't start a pseudo-element's transitions yet; its rule is ignored",
+                )
+                .with_help("use a real element, or an animation with a `from` keyframe"),
+            );
+            rule.selectors.retain(element);
+            if rule.selectors.is_empty() {
+                return;
+            }
+        }
+    }
+    let limited = |s: &Selector| matches!(s.element, PseudoElement::Placeholder | PseudoElement::Selection);
+    if !rule.selectors.iter().any(limited) {
+        rules.push(rule);
+        return;
+    }
+    let (special, own): (Vec<_>, Vec<_>) = std::mem::take(&mut rule.selectors).into_iter().partition(limited);
+    let (placeholder, selection): (Vec<_>, Vec<_>) = special
+        .into_iter()
+        .partition(|s| s.element == PseudoElement::Placeholder);
+    if !own.is_empty() {
+        rules.push(Rule {
+            selectors: own,
+            ..rule.clone()
+        });
+    }
+    for (selectors, element) in [
+        (placeholder, PseudoElement::Placeholder),
+        (selection, PseudoElement::Selection),
+    ] {
+        if selectors.is_empty() {
+            continue;
+        }
+        let kept: Vec<Declaration> = rule
+            .declarations
+            .iter()
+            .filter(|d| applies(element, &d.decl))
+            .cloned()
+            .collect();
+        // Each declaration left out is reported once, however many longhands it sets, and not at all when what it
+        // sets that applies is all it says (`background: red`).
+        let mut reported = None;
+        for d in rule.declarations.iter() {
+            if applies(element, &d.decl) || reported == Some(d.span) {
+                continue;
+            }
+            let whole = kept.iter().any(|k| k.span == d.span) && !matches!(&d.decl, Decl::BackgroundImage(Some(_)));
+            if whole {
+                continue;
+            }
+            reported = Some(d.span);
+            let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
+            let property = written.split(':').next().unwrap_or(written).trim();
+            let (name, help) = match element {
+                PseudoElement::Placeholder => (
+                    "::placeholder",
+                    "it takes the font, text, color, background and opacity properties, transitions and animations; the field's own rule sets the rest",
+                ),
+                _ => ("::selection", "it takes `color` and `background-color`"),
+            };
+            diags.push(
+                Diagnostic::warning(
+                    "not-in-pseudo-element",
+                    source,
+                    d.span,
+                    format!("`{property}` doesn't apply to `{name}`; it's ignored"),
+                )
+                .with_help(help),
+            );
+        }
+        rules.push(Rule {
+            selectors,
+            declarations: kept.into(),
+            ..rule.clone()
+        });
+    }
+}
+
+/// Whether a declaration applies to `element`, a `::placeholder` or `::selection`.
+fn applies(element: PseudoElement, decl: &Decl) -> bool {
+    if matches!(decl, Decl::Custom(..) | Decl::CustomWide(..)) {
+        return true;
+    }
+    let name = decl.longhand_name();
+    if element == PseudoElement::Selection {
+        // A `background` with a `var()` is read for its color once that's known.
+        return matches!(name, "color" | "background-color" | "background");
+    }
+    match props::lookup(&lowercase(name)).map(|p| p.group) {
+        Ok("text") => !matches!(
+            name,
+            "content"
+                | "counter-reset"
+                | "counter-increment"
+                | "counter-set"
+                | "text-overflow"
+                | "line-clamp"
+                | "writing-mode"
+                | "text-orientation"
+                | "direction"
+        ),
+        Ok("motion") => true,
+        Ok("paint") => name == "opacity" || name.starts_with("background"),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::dom::{Atoms, SourceId};
+    use crate::style::selector::PseudoElement;
+    use crate::style::sheet::{Origin, parse_sheet};
+
+    #[test]
+    fn rules_keep_what_applies() {
+        let css = "input, input::placeholder { color: red; padding: 1px 2px; font: 12px serif }
+            p::selection { background: var(--b); color: blue; text-shadow: none; --x: 1 }
+            a::selection { background: red } b::selection { background: url(x.png) red }";
+        let mut diags = Vec::new();
+        let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
+        let said: Vec<_> = diags.iter().map(|d| (d.code, &*d.message)).collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    "not-in-pseudo-element",
+                    "`padding` doesn't apply to `::placeholder`; it's ignored"
+                ),
+                (
+                    "not-in-pseudo-element",
+                    "`text-shadow` doesn't apply to `::selection`; it's ignored"
+                ),
+                (
+                    "not-in-pseudo-element",
+                    "`background` doesn't apply to `::selection`; it's ignored"
+                ),
+            ]
+        );
+        let rules: Vec<_> = sheet
+            .rules
+            .iter()
+            .map(|r| (r.selectors[0].element, r.selectors.len(), r.declarations.len()))
+            .collect();
+        let all = sheet.rules[0].declarations.len();
+        assert_eq!(
+            rules,
+            [
+                (PseudoElement::None, 1, all),
+                (PseudoElement::Placeholder, 1, all - 4),
+                (PseudoElement::Selection, 1, 3),
+                (PseudoElement::Selection, 1, 1),
+                (PseudoElement::Selection, 1, 1),
+            ]
+        );
+    }
+}

@@ -371,6 +371,22 @@ pub enum PseudoElement {
     BeforeMarker = 4,
     /// `::after::marker` of a generated list item.
     AfterMarker = 5,
+    /// `::selection`: the text a user selected in the element, colored without a box of its own.
+    Selection = 6,
+    /// `::placeholder` of a text field: the element the field shows its text in, while that's its placeholder. A
+    /// selector ending in it is `:placeholder-shown > ruin-text`, and styles that element as any other.
+    Placeholder = 7,
+}
+
+impl PseudoElement {
+    /// What tells a matched rule for it from the element's own rules: 0 for those of an element, `::placeholder`'s
+    /// among them.
+    pub(crate) fn kind(self) -> u32 {
+        match self {
+            PseudoElement::Placeholder => 0,
+            other => other as u32,
+        }
+    }
 }
 
 /// A complex selector, stored right to left: `parts[0]` is the subject, and `parts[i].1` says how `parts[i + 1]`
@@ -549,6 +565,12 @@ fn parse_one(
                     Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
                         Some(PseudoElement::Marker)
                     }
+                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "selection") => {
+                        Some(PseudoElement::Selection)
+                    }
+                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "placeholder") => {
+                        Some(PseudoElement::Placeholder)
+                    }
                     _ => None,
                 };
                 if let Some(e) = named {
@@ -567,7 +589,7 @@ fn parse_one(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
                         Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker and ::after::marker; use a real element for anything else",
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder and ::selection; use a real element for anything else",
                         ),
                     ));
                 }
@@ -803,6 +825,20 @@ fn parse_one(
     }
     if cur_empty {
         return Err(err(first.span, "selector ends with a combinator", None));
+    }
+    if element == PseudoElement::Placeholder {
+        // The element the field shows its text in, while that's the placeholder.
+        push(&mut cur.pseudos, Pseudo::PlaceholderShown);
+        parts.reserve_exact(2);
+        let field = std::mem::replace(
+            &mut cur,
+            Compound {
+                tag: Some(atoms.intern("ruin-text")),
+                ..Compound::default()
+            },
+        );
+        parts.push((field, pending.unwrap_or(Combinator::Descendant)));
+        pending = Some(Combinator::Child);
     }
     parts.reserve_exact(1);
     parts.push((cur, pending.unwrap_or(Combinator::Descendant)));
@@ -1090,6 +1126,30 @@ mod tests {
         assert_eq!(bare[0].element, PseudoElement::After);
         assert_eq!(bare[0].subject(), &Compound::default());
         assert_eq!(sel("p", &mut a).unwrap()[0].element, PseudoElement::None);
+        assert_eq!(
+            sel("p::Selection", &mut a).unwrap()[0].element,
+            PseudoElement::Selection
+        );
+        // The old one-colon spelling is of the first pseudo-elements alone.
+        assert!(sel("p:selection", &mut a).is_err());
+        assert!(sel("p::selection:hover", &mut a).is_err());
+        assert!(sel(":not(p::selection)", &mut a).is_err());
+    }
+
+    /// `::placeholder` is the element a field shows its text in, while that's its placeholder.
+    #[test]
+    fn placeholders_are_the_text_of_a_field() {
+        let mut a = Atoms::default();
+        let one = &sel("form > input.x::placeholder", &mut a).unwrap()[0];
+        assert_eq!(one.element, PseudoElement::Placeholder);
+        assert_eq!(one.specificity, (1 << 10) | 3);
+        assert_eq!(one.subject().tag, a.get("ruin-text"));
+        assert_eq!(one.parts.len(), 3);
+        assert_eq!(one.parts[0].1, Combinator::Child);
+        assert_eq!(one.parts[1].0.pseudos, [Pseudo::PlaceholderShown]);
+        assert_eq!(one.parts[1].1, Combinator::Child);
+        assert!(sel(":not(input::placeholder)", &mut a).is_err());
+        assert!(sel("input::placeholder:hover", &mut a).is_err());
     }
 
     #[test]
@@ -1097,7 +1157,7 @@ mod tests {
         let mut a = Atoms::default();
         assert!(sel("a + > b", &mut a).is_err());
         assert!(
-            sel("p::placeholder", &mut a)
+            sel("p::first-letter", &mut a)
                 .unwrap_err()
                 .message
                 .contains("isn't a pseudo-element")

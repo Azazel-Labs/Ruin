@@ -2,6 +2,7 @@
 mod cascader;
 pub(crate) mod functions;
 mod has;
+mod highlight;
 mod inline_checks;
 mod siblings;
 pub use siblings::SiblingRestyle;
@@ -13,6 +14,7 @@ mod rollback;
 
 use cascader::*;
 pub(crate) use functions::check_light_dark;
+pub use highlight::{SelectionColors, selection_colors};
 pub(crate) use resolve::*;
 
 use crate::hash::{FastHasher, FastMap, FastSet};
@@ -57,6 +59,11 @@ pub struct RuleIndex {
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
+    /// The rules in `@starting-style`, which an element that starts being rendered matches too, for what it was
+    /// before.
+    starting: Vec<Entry>,
+    /// The rules for `::selection`, matched for the elements that selected text is in ([`selection_colors`]).
+    selection: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -111,6 +118,8 @@ impl Default for RuleIndex {
             by_class: FastMap::default(),
             by_tag: FastMap::default(),
             universal: Vec::new(),
+            starting: Vec::new(),
+            selection: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -286,6 +295,15 @@ impl RuleIndex {
                         key: (origin, sel.specificity, order),
                     };
                     index.selector_dependencies(sel);
+                    // Neither is part of an element's style: each is looked at when it's asked about.
+                    if rule.starting {
+                        index.starting.push(e);
+                        continue;
+                    }
+                    if sel.element == PseudoElement::Selection {
+                        index.selection.push(e);
+                        continue;
+                    }
                     let s = sel.subject();
                     keys.clear();
                     if !s.candidate_keys(&mut keys) {
@@ -302,6 +320,8 @@ impl RuleIndex {
                 }
             }
         }
+        // Looked through as they are: the others are put in order with an element's other candidates.
+        index.selection.sort_by_key(|e| e.key);
         index
     }
 

@@ -348,6 +348,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
   generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
+  `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
+  `::selection` the text a user selected, on the page or in a field: its `color` and `background-color`, each from the
+  nearest element that sets it. With either set, a selection shows only what the page says; with neither, it's in the
+  user's own color. Anything else in a `::selection` rule is a warning.
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
@@ -491,6 +495,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
   inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
   not listed here, in `transition-property` or a keyframe is a warning.
+  `@starting-style` says what an element transitions from when it first shows, added to the page or no longer
+  `display: none`: `.toast { transition: opacity 0.3s; @starting-style { opacity: 0 } }` fades each toast in, with no
+  keyframes and nothing for the app to do.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
   percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
   every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update
@@ -528,7 +535,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `inputmode`, `enterkeyhint`, `autocapitalize` and `autocorrect` choose its keys, its Enter key and its Shift
   ([keyboards a field asks for](#keyboards-a-field-asks-for)).
   Carets, selections and keys are elements (`ruin-caret`, `ruin-selection`, `ruin-key`), so a page restyles
-  them with CSS, and a caret moving repaints only itself. `examples/players.html` is a character select with a
+  them with CSS (`::selection` colors selected text itself), and a caret moving repaints only itself. `examples/players.html` is a character select with a
   name field per player. A `<textarea>` is the same over several lines: its text wraps, Enter types a line break,
   Up and Down move a line, Home and End go to the line's ends, it scrolls to keep the caret in view, and a
   selection over lines is drawn on each. Its text in markup is its starting value.

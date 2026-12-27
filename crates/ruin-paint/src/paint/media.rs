@@ -133,15 +133,20 @@ pub struct ParamRamp {
     pub ramp: crate::fx::effect::Ramp,
 }
 
-/// Text selected on the page: bytes of one of the layout's texts, drawn under in a color. Only the glyphs of
-/// elements whose `user-select` is `text` are covered.
+/// Text selected on the page: bytes of one of the layout's texts, drawn over a color. Only the glyphs of
+/// elements whose `user-select` is `text` are covered, but for a text field's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Highlight {
     /// The text, an index into the layout's texts.
     pub text: u32,
     /// The bytes selected.
     pub range: Range<u32>,
+    /// What's behind the glyphs.
     pub color: Color,
+    /// The glyphs' color, where `::selection` gives them one.
+    pub ink: Option<Color>,
+    /// Whether it's of a text field's value, selected whatever its `user-select`.
+    pub field: bool,
 }
 
 /// An image, or the region of one that an address's `#xywh=` fragment names: a sprite on a sheet. Drawn, it's as

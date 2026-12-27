@@ -838,6 +838,10 @@ child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combina
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
+The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the element a field shows its text in, while
+that's its placeholder) and `::selection` (`color` and `background-color`; it's no box, so its rules are matched when a
+selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last two keeps the
+declarations that apply to it, and warns about the rest.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -2109,6 +2113,11 @@ A box that transitions its opacity and opens what a renderer can't splice into a
 filter, a mask, a blend mode or `isolation: isolate`: a hover card, say) keeps its fade drawn between tracks too, at
 opacity 0 and 1, so a fade starting or ending patches its opacity rather than drawing the box again; faded out, the
 renderers draw nothing of it, its backdrop included.
+An element that starts being rendered (added, no longer `display: none`, on the first frame) has no value before, but for
+what `@starting-style` rules give it: the cascade styles it a second time with those rules among its others, against its
+parent's new style, only when it has transitions and rules of that kind are in effect, and its transitions start from
+there. A `transform` in percentages waits until the element's first layout says what they're of. Rules for
+pseudo-elements in `@starting-style` are a warning, as is one for `::selection`.
 
 **Border colors.** Each side has its own clock, delay, easing, reversal and keyframe track. `border-color`,
 `border` and side shorthands select the supported color longhands without expanding the timing lists: the
@@ -3158,6 +3167,9 @@ differences, not a claim of complete browser compatibility. The
   document clears its local focus styling/editing/keyboard at its next update or input. Domains do not route keys.
 - **Selection defaults:** the user-agent sheet favors application behavior: the page is non-selectable by default,
   with designated text elements selectable. This differs from browser page-wide selection defaults.
+- **Styled selections and placeholders:** `::selection` takes `color` and `background-color`; `text-shadow` and text
+  decorations in it are a warning. An element's own selected images and boxes aren't tinted. `::placeholder` styles the
+  box that holds the field's text and its carets, so its `opacity` fades the caret of whoever is in the empty field too.
 - **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
   capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
 - **Letter spacing:** applied after clusters, including a ligature as one cluster, without disabling ligatures.

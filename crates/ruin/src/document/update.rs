@@ -90,7 +90,7 @@ impl Document {
         // Carets and on-screen keyboards go where the text and fields were laid out, an open select's list
         // under it, and labels pinned in 3D views where their points are seen: translates, painted by a second pass with nothing to restyle or lay out but a selection's
         // width.
-        let marks = self.fields.placing() && self.place_marks();
+        let marks = (self.fields.placing() || self.selections.in_fields()) && self.place_marks();
         let pickers = self.selects.any_open() && self.place_pickers();
         // What a finger selected has its handles where the carets and the scrolls just put its ends.
         let tools = self.placing_touch_tools() && self.place_touch_tools();
@@ -314,6 +314,9 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
+            // What's restyled may match other `::selection` rules, though its own style stay as it is.
+            let index = self.index.as_ref().expect("the rule index");
+            self.selections.stale |= index.styles_selections() && self.selections.any();
             profiling::scope!("ruin restyle", &format!("{} roots", roots.len()));
             crate::style::restyle_into(
                 CascadeInput {
@@ -508,6 +511,8 @@ impl Document {
                     tree: &self.tree,
                     styles: &frame.styles,
                     layout: &frame.layout,
+                    fresh: None,
+                    late: false,
                     viewport: (viewport.width, viewport.height),
                     registry: &registry,
                 },
@@ -576,6 +581,9 @@ impl Document {
             });
         }
         let relayout = resized || spliced || !moved.is_empty();
+        if !relayout {
+            frame.styles.transition_from.clear();
+        }
         let size = (viewport.width, viewport.height);
         // What paint has to redo: the restyled elements, and what moved.
         nodes.extend(changes.iter().map(|c| c.node));
@@ -684,6 +692,26 @@ impl Document {
                 Some(layout) => {
                     replaced = true;
                     let old = std::mem::replace(&mut frame.layout, layout);
+                    // What came in by a transform of its own size has one now.
+                    let mut late = std::mem::take(&mut frame.styles.transition_from);
+                    if !late.is_empty() {
+                        transition(
+                            &mut self.media,
+                            TransitionCtx {
+                                tree: &self.tree,
+                                styles: &frame.styles,
+                                layout: &old,
+                                fresh: Some(&frame.layout),
+                                late: true,
+                                viewport: (viewport.width, viewport.height),
+                                registry: &registry,
+                            },
+                            &mut late,
+                            false,
+                            nodes,
+                        );
+                        frame.styles.transition_from = late;
+                    }
                     let (restyled, laid_out) = (nodes.len(), texts.len());
                     patchable = layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
                     if !patchable {
@@ -753,6 +781,7 @@ impl Document {
                 }
                 None => {}
             }
+            frame.styles.transition_from.clear();
             watch.lap(Stage::Layout);
             // Transform animations of percentages of boxes that changed size are worked out again, and
             // scroll-driven ones follow their timelines as this layout has them.
@@ -852,8 +881,18 @@ impl Document {
             self.selections.stale = false;
             let changed = select::highlights(
                 &self.selections,
+                CascadeInput {
+                    tree: &self.tree,
+                    atoms: &mut self.atoms,
+                    sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
+                    source: self.page,
+                    viewport: (viewport.width, viewport.height),
+                    fonts: None,
+                },
                 &frame.layout,
-                &frame.styles,
+                &mut frame.styles,
+                &mut frame.diagnostics,
                 &mut self.media.highlights,
                 texts,
             );
@@ -1025,68 +1064,6 @@ impl Document {
     pub fn current_with_engine(&mut self) -> Option<(&Frame, &mut TextEngine)> {
         Some((&self.current.as_ref()?.0, &mut self.engine))
     }
-}
-
-impl Document {
-    /// Records that `node` must be restyled at the next update, with its whole subtree when selectors test any
-    /// of `features` from an ancestor's position.
-    pub(crate) fn restyle_from(&mut self, node: NodeId, features: &[Feature]) {
-        if let Some(&f) = features.first() {
-            self.history.cause(node, f.into());
-        }
-        let deep = self
-            .index
-            .as_ref()
-            .is_some_and(|i| features.iter().any(|&f| i.affects_descendants(f)));
-        let mut siblings = crate::style::cascade::SiblingRestyle::default();
-        if let Some(index) = &self.index {
-            for &feature in features {
-                siblings.include(index.affects_siblings(feature));
-            }
-        }
-        self.queue_restyle(node, deep);
-        // What a `:has()` above (or before) it finds can change too.
-        if let Some(index) = &self.index {
-            let mut anchors = Vec::new();
-            index.restyle_has(&self.tree, node, features, |n, deep| anchors.push((n, deep)));
-            for (n, deep) in anchors {
-                self.queue_restyle(n, deep);
-            }
-        }
-        for (forward, mut left) in [(true, siblings.following), (false, siblings.preceding)] {
-            let next = |tree: &Tree, node| {
-                if forward {
-                    tree.node(node).next_sibling()
-                } else {
-                    tree.node(node).prev_sibling()
-                }
-            };
-            let mut cur = next(&self.tree, node);
-            while left > 0 {
-                let Some(n) = cur else { break };
-                cur = next(&self.tree, n);
-                if self.tree.element(n).is_some() {
-                    self.queue_restyle(n, siblings.deep);
-                    left -= 1;
-                }
-            }
-        }
-    }
-
-    /// Whether the next update has styles to compute: something restyled, added or moved since the last.
-    pub(crate) fn style_pending(&self) -> bool {
-        !self.restyle.is_empty() || !self.splices.is_empty() || self.restructured || self.index.is_none()
-    }
-
-    pub(crate) fn queue_restyle(&mut self, node: NodeId, deep: bool) {
-        match self.restyle_at.get(&node) {
-            Some(&at) => self.restyle[at as usize].deep |= deep,
-            None => {
-                self.restyle_at.insert(node, self.restyle.len() as u32);
-                self.restyle.push(RestyleRoot { node, deep });
-            }
-        }
-    }
 
     /// Computes styles, lays out and paints, from scratch.
     /// Runs the whole pipeline. `live` keeps its layout tree for updates; otherwise it's built aside.
@@ -1103,14 +1080,13 @@ impl Document {
         let environment = self.media_environment(viewport);
         let sheets = &self.sheets;
         // A fresh frame at another viewport must not replace the live frame's rule index.
-        let mut aside_index;
+        let mut aside_index = None;
         let index = if live {
             let index = self.index.get_or_insert_with(|| RuleIndex::new(sheets, environment));
             index.update_media(sheets, environment);
             index
         } else {
-            aside_index = RuleIndex::new(sheets, environment);
-            &mut aside_index
+            aside_index.insert(RuleIndex::new(sheets, environment))
         };
         index.set_registered(sheets, self.registered.clone());
         let mut aside = Layouter::default();
@@ -1193,6 +1169,7 @@ impl Document {
             }
         };
         watch.lap(Stage::Layout);
+        let mut starting = std::mem::take(&mut styles.transition_from);
         // Every element's animations, those already running going on as they were (a transform's percentages of
         // the boxes just laid out).
         if live {
@@ -1230,7 +1207,13 @@ impl Document {
             self.animating
                 .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
             // Full restyles must reconcile the same transition state as incremental edits.
-            // Initial/newly rendered elements have no before-change style to transition from.
+            // Initial/newly rendered elements have no before-change style to transition from, but for what
+            // `@starting-style` says.
+            starting.retain(|&(n, _)| {
+                self.current
+                    .as_ref()
+                    .is_none_or(|(before, _)| before.styles.get(n).is_none() || !rendered(tree, &before.styles, n))
+            });
             let mut from: Vec<_> = match &self.current {
                 Some((before, _)) => tree
                     .descendants(tree.root())
@@ -1247,6 +1230,7 @@ impl Document {
                     .collect(),
                 None => Vec::new(),
             };
+            from.append(&mut starting);
             from.sort_unstable_by_key(|(node, _)| *node);
             from.dedup_by_key(|(node, _)| *node);
             // The custom properties this restyle started transitions or animations of: their elements are restyled
@@ -1303,6 +1287,8 @@ impl Document {
                     tree,
                     styles: &styles,
                     layout: self.current.as_ref().map_or(&layout, |(before, _)| &before.layout),
+                    fresh: Some(&layout),
+                    late: false,
                     viewport: (viewport.width, viewport.height),
                     registry: &registry,
                 },
@@ -1387,7 +1373,23 @@ impl Document {
         }
         // Selected text is highlighted; aside, afresh, the live highlights kept.
         let mut lit = Vec::new();
-        select::highlights(&self.selections, &layout, &styles, &mut lit, &mut Vec::new());
+        select::highlights(
+            &self.selections,
+            CascadeInput {
+                tree: &self.tree,
+                atoms: &mut self.atoms,
+                sheets: &self.sheets,
+                index: aside_index.as_ref().or(self.index.as_ref()).expect("the rule index"),
+                source: self.page,
+                viewport: (viewport.width, viewport.height),
+                fonts: None,
+            },
+            &layout,
+            &mut styles,
+            &mut diagnostics,
+            &mut lit,
+            &mut Vec::new(),
+        );
         let kept_lit = if live {
             self.selections.stale = false;
             self.media.highlights = lit;
