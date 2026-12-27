@@ -62,6 +62,12 @@ A few things CI or a review will ask for:
 
 [AGENTS.md](AGENTS.md) has all the rules, for people and coding agents alike.
 
+### Correcting a translation
+
+The README's translations in [`docs/i18n`](docs/i18n) were made by a machine, so a native speaker's corrections are very welcome.
+Edit the words of the page for your language and open a pull request: later updates keep what you wrote, for as long as
+the English it translates stays the same.
+
 ## Commits and credit
 
 Write a commit's subject as a sentence about what changed for someone using Ruin. Using AI tools is fine: you answer

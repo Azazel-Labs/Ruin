@@ -1,0 +1,585 @@
+<!-- From README.md 9e3c98d70d3f2872e766c38183c5b966acc13a26, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+
+<!-- languages -->
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.zh-Hans.md">简体中文</a> ·
+  <a href="README.zh-Hant.md">繁體中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.pt-BR.md">Português (Brasil)</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.it.md">Italiano</a> ·
+  <b>Polski</b> ·
+  <a href="README.ru.md">Русский</a> ·
+  <a href="README.tr.md">Türkçe</a> ·
+  <a href="README.ar.md">العربية</a> ·
+  <a href="README.hi.md">हिन्दी</a> ·
+  <a href="README.id.md">Bahasa Indonesia</a> ·
+  <a href="README.vi.md">Tiếng Việt</a>
+</p>
+<!-- /languages -->
+
+> Ta strona to tłumaczenie maszynowe [angielskiego README](../../README.md) z 2026-12-27. W razie różnic obowiązuje wersja angielska. Widzisz błąd? [Daj nam znać](https://github.com/Azazel-Labs/Ruin/issues) albo popraw tę stronę.
+
+<img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
+
+<p align="center">
+  <!-- Try it, and the proof -->
+  <a href="https://azazel-labs.github.io/Ruin/"><img alt="Try it in your browser" src="https://img.shields.io/badge/try_it-in_your_browser-ff8a3d?logo=webassembly&logoColor=white"></a>
+  <a href="https://azazel-labs.github.io/Ruin/conform/#standards"><img alt="Web standards tests that Ruin passes" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
+  <a href="https://azazel-labs.github.io/Ruin/history/"><img alt="Performance history" src="https://img.shields.io/badge/perf-measured_every_release-8a63d2"></a>
+  <br>
+  <!-- What it works with -->
+  <a href="https://www.rust-lang.org"><img alt="Rust 1.93 or later" src="https://img.shields.io/badge/rust-1.93%2B-dea584?logo=rust&logoColor=white"></a>
+  <a href="../../crates/ruin-capi/include/ruin.h"><img alt="C API" src="https://img.shields.io/badge/C%2FC%2B%2B-ruin.h-00599c"></a>
+  <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
+  <br>
+  <!-- The engines it draws in -->
+  <a href="../../examples/unreal/README.md"><img alt="Unreal Engine" src="https://img.shields.io/badge/Unreal_Engine-5-0e1128?logo=unrealengine&logoColor=white"></a>
+  <a href="../../examples/unity/README.md"><img alt="Unity 6" src="https://img.shields.io/badge/Unity-6-222c37?logo=unity&logoColor=white"></a>
+  <a href="../../examples/godot/README.md"><img alt="Godot 4" src="https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white"></a>
+  <a href="../../examples/bevy/README.md"><img alt="Bevy 0.20" src="https://img.shields.io/badge/Bevy-0.20-232326?logo=bevy&logoColor=white"></a>
+  <a href="../../examples/macroquad/README.md"><img alt="macroquad 0.4" src="https://img.shields.io/badge/macroquad-0.4-3f5fbf"></a>
+  <a href="../../examples/lumina/README.md"><img alt="Lumina 0.1" src="https://img.shields.io/badge/Lumina-0.1-1f2129?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkxIDkxIDMzMCAzMzAiPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0yNTEgOTRDMjQ5IDEyNSAyMTkgMTM1IDIxNyAxNjJDMjI2IDIxNSAyMjYgMjcwIDIxNyAzMjNDMjUwIDM0MyAzMTAgMzQyIDM1MiAzMzNDMzcyIDMyNSAzODcgMzA4IDM5MyAyODhDMzkwIDM1MCAzNTUgNDAwIDI5NyA0MTlDMzEyIDQxMSAzMjMgMzk3IDMyMiAzODRDMjkwIDM2NyAxODAgMzc1IDEzMCA0MTBDMTY1IDM1MCAxNzggMjYwIDE2NSAxNzhDMTYwIDE2MyAxMzAgMTcwIDExOSAxOTJDMTI1IDE2OCAxNDAgMTUyIDE2MCAxNDdDMTk1IDEzOCAyMjUgMTI1IDI1MSA5NHoiLz48L3N2Zz4%3D"></a>
+  <br>
+  <!-- The project -->
+  <a href="https://github.com/Azazel-Labs/Ruin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Azazel-Labs/Ruin?label=release&color=2ea44f"></a>
+  <a href="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="../../LICENSE"><img alt="License: MIT-0" src="https://img.shields.io/badge/license-MIT--0-blue"></a>
+  <a href="https://discord.gg/utUp8xXV9e"><img alt="Chat on Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
+</p>
+
+<h3 align="center">UI do gier, aplikacji i gadżetów. GPU, CPU, tinyU. Rysowane od nowa tylko tam, gdzie coś się zmieniło. Pisz jak w webie, jak w imgui albo (mniej więcej) jak w Slate. Nie musi działać na wątku gry ani na głównym, rysuje je GPU, albo CPU, jeśli nic innego nie masz, i jest piekielnie szybkie.</h3>
+
+<p align="center">
+  <a href="https://azazel-labs.github.io/Ruin/"><b>Wypróbuj w przeglądarce</b></a> ·
+  <a href="#how-it-works-by-a-button">Jak to działa, film</a> ·
+  <a href="#see-it-in-action">Zobacz w akcji</a> ·
+  <a href="#write-it-your-way">Pisz po swojemu</a> ·
+  <a href="#put-it-in-your-engine">W twoim silniku</a> ·
+  <a href="#tried-by-humans">Sprawdzone przez ludzi</a> ·
+  <a href="#fast-and-measured">Szybkie</a> ·
+  <a href="#web-standards">Standardy webowe</a> ·
+  <a href="https://azazel-labs.github.io/Ruin/press/">Materiały prasowe</a>
+</p>
+
+**Ruin** to system UI do gier i aplikacji. Piszesz HTML i CSS, albo Rust w trybie natychmiastowym, albo trwałe widżety, albo wszystko troje na jednej stronie. Ruin układa stronę według reguł CSS, rysuje ją na GPU, a potem robi już tylko to, czego wymaga zmiana: najechanie kursorem odmalowuje jeden przycisk, licznik składa na nowo jedną linię tekstu, a klatka bez zmian kosztuje ułamek mikrosekundy.
+
+Mówi ci też dokładnie, czego nie potrafi. Każda właściwość, którą pomija, i każda wartość, której nie umie odczytać, to komunikat z linią, kolumną i poprawką, więc ty (albo [twój agent do kodu](../../llms.txt)) dowiadujesz się, co działa, zamiast zgadywać.
+
+<a id="who-and-why"></a>
+
+## Kto i dlaczego???
+
+Cześć, jestem [Nick](https://www.nickdarnell.com/), człowiek, i chcę *zrujnować* twoje UI. Od jakichś 20 lat siedzę w branży gier i piszę oprogramowanie (rękami). Większość tego czasu zeszła mi na pisaniu UI, naprawdę mnóstwa UI. Co najmniej dekadę z tego spędziłem w Epic Games, a sporą jej część na pracy nad Slate i tworzeniu UMG. Słuchaj, jeśli kiedykolwiek robiłeś coś tak złożonego jak gra, kończysz z co najmniej dwoma systemami UI. Unreal ma Slate + SlateIM + UMG, Canvas UI, Motion Graphics i WebView. To strasznie dużo różnych systemów UI. Większość gier kończy z tym, czego używa do UI samej gry, plus dear imgui do debugowania albo do UI edytora. Z aplikacjami jest podobnie, ale inaczej: mają działać wszędzie i sprawiać wrażenie natywnych.
+
+Na potrzeby tego projektu zbudowałem kilka prototypów i zachowałem parę mniejszych kawałków, jak [Glyphux](https://github.com/Azazel-Labs/Glyphux), ale w końcu uznałem, że podstawą stylów powinno być HTML/CSS. Da się to rozszerzać i, nie oszukujmy się, prawie nic innego nie pochłonęło tyle ludzkiej pracy i dyskusji, żeby znaleźć sposób na wizualne przekazanie wszystkich informacji w sieci. Cokolwiek innego byłoby tylko gorszą wersją z większą dawką czyichś upodobań.
+
+Ale gdybym zostawił to TYLKO jako webview albo coś w stylu libRocket, byłby to po prostu kolejny silnik UI, obok którego prędzej czy później trzeba postawić drugi system UI do całej reszty.
+
+No i oto jesteśmy. Spróbuję zbudować ostatni system UI, jakiego będziesz potrzebować do swojej gry czy aplikacji. Potrzebujesz UI do debugowania? Masz to jak w banku. Minimapy w 3D? Masz to jak w banku. Wymyślne, stylizowane UI? Masz to jak w banku. Bardzo przenośne? Masz to jak w banku. Szybkie? Masz to jak w banku. Działające we wszystkich językach świata? Masz to jak w banku. Chcesz porządnych wbudowanych narzędzi do debugowania, podglądu widżetów, debugera stylów, nagrywania osi czasu do badania klatek? Masz to jak w banku. UI do urządzeń wbudowanych? Czytnik e-booków? VR? UI do samochodu? Masz to jak w banku.
+
+Chodź, dołącz do mnie, *zrujnujmy* UI na zawsze.
+
+Czekaj, jeszcze jedno: nie naprawiaj tego w UI, *Ruin* it.
+
+<a id="why-ruin"></a>
+
+## Dlaczego Ruin
+
+Jeden system UI do HUD-u, paneli debugowania, edytora i aplikacji, na wszystkim, na co wydajesz:
+
+| | Gdzie działa |
+|---|---|
+| 🖥️ **Komputery** | Windows, macOS i Linux, a także [Linux bez żadnego pulpitu](../../examples/installer/README.md), do kiosków i instalatorów |
+| 📱 **Telefony i tablety** | [Android](../../docs/guide.md#an-android-app) i [iOS](../../docs/guide.md#an-ios-app), z systemową klawiaturą, schowkiem, czcionkami i rozmiarem tekstu |
+| 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), na WebGPU tam, gdzie przeglądarka je ma |
+| 🎮 **Silniki gier** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md) albo [twój własny](../../docs/engines.md), z Rusta lub C |
+| ⌚ **Zegarki i samochody** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) i [Android Automotive](../../examples/car/README.md), dotykiem, koronką albo pokrętłem samochodu |
+| 🥽 **Gogle** | [VR w przeglądarce](../../docs/guide.md#in-a-headset), kontrolerem, dłonią albo obrotem głowy, oraz aplikacja z iPada w oknie na [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro), wzrokiem i szczypnięciem |
+| 🎹 **Wtyczki audio** | [VST3 i CLAP](../../examples/audio-plugin/README.md), w oknie samego programu muzycznego, z pokrętłami powiązanymi z parametrami wtyczki |
+| 📟 **Terminale** | [W znakach](../../examples/terminal/README.md) albo w prawdziwych pikselach, gdy terminal pokazuje obrazy, także przez SSH |
+| 🕹️ **Maleństwa** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Pebble](../../examples/pebble/README.md) i papier elektroniczny, [uśpiony na baterii](../../examples/epaper/README.md) albo [pod palcem](../../examples/papers3/README.md): strona jest kompilowana z wyprzedzeniem, a cały program ma od 57 do 240 KB |
+
+Aplikacje na telefony, zegarki, samochody, gogle i maleństwa działały na razie tylko w emulatorach i symulatorach, a prawdziwego gamepada ani Steam Decka nikt jeszcze nie wypróbował. Masz coś takiego? [Opowiedz nam, jak poszło](#tried-by-humans).
+
+- ✍️ **Trzy sposoby pisania, dowolnie mieszane.** HTML i CSS do ekranów i menu, tryb natychmiastowy do paneli debugowania i narzędzi, a trwałe widżety z makrem `ui!` sprawdzanym przy kompilacji do aplikacji.
+- 🔗 **Znaczniki, które wywołują twój kod.** `{{money(gold)}}` pokazuje, co odpowiada twoja funkcja, a `data-on-activated="buy(item.id)"` wywołuje twój handler, w Ruście, C, C#, Lua, Python, Godocie albo skrypcie ([jak](../../docs/binding.md)).
+- 📐 **Układ według standardów samego webu.** Flexbox, grid, elementy pływające, pozycjonowanie i tekst w linii, sprawdzane testami, które współdzielą twórcy przeglądarek. Ruin przechodzi ponad połowę z 21 317 testów CSS, które nie wymagają JavaScriptu ([co obejmują](#web-standards)).
+- ⚡ **Szybko, i to w każdej klatce.** Od nowa stylowane, układane i malowane jest tylko to, do czego zmiana dociera. Przejścia, klatki kluczowe i obroty 3D biegną według zegara GPU, a niczego nie trzeba układać od nowa. Klatka bez zmian zajmuje mniej niż mikrosekundę.
+- 🎮 **Zrobione do gier.** Okno samego Ruina [czyta gamepady](../../docs/guide.md#gamepads-in-the-window), a strony pokazują [przyciski](../../docs/input.md#pictures-of-the-buttons) tego, który gracz trzyma w rękach. Na podzielonym ekranie każdy gracz ma własny kursor tekstowy i własną klawiaturę ekranową, a `ruin check --deck` znajduje tekst za mały na Steam Decka. W twoim silniku Ruin może używać twojego systemu zadań i twojego renderera.
+- 🛰️ **UI, które stoi w świecie.** W [każdym z powyższych silników poza macroquad](../../docs/world.md) strona może wisieć w scenie 3D, rysowana prosto do jej klatki, bez tekstury po drodze: ostra z każdej odległości, wygięta wokół czytającego, z odstającymi warstwami i rzeczami z gry przed sobą. W Unrealu jej dźwignia czy wskaźnik może być [prawdziwym przedmiotem w tym świecie](../../examples/unreal/README.md#controls-the-game-draws): [Cold Berth](../../examples/unreal/README.md#cold-berth) to gra bez żadnego innego HUD-u.
+- 🏠 **U siebie na każdym systemie.** Jeden styl, `ruin:native`, wygląda jak Windows 11, macOS, GNOME, KDE, iOS albo Android, zależnie od tego, gdzie jest, i podąża za trybem ciemnym użytkownika. Na komputerach czytniki ekranu czytają stronę w oknie Ruina. Albo zignoruj system i spraw, żeby wyglądało jak nic innego.
+- 🔌 **GPU niepotrzebne.** Renderer CPU w Ruinie rysuje te same strony i, tak jak ten na GPU, rysuje od nowa tylko to, co się zmieniło. Zbudowany bez kodu GPU pasuje też do wbudowanych urządzeń z Linuksem: kiosków, paneli sterowania, małych płytek.
+- 🌍 **Prawdziwy tekst.** Tekst składany w każdym piśmie, strony od prawej do lewej z tego samego arkusza stylów, kolorowe emoji, matematyka, tekst MSDF ostry w każdej skali oraz tekst, który kurczy się albo rośnie, żeby zmieścić się w swoim polu w każdym języku.
+- ✨ **Same dobre rzeczy.** Rozmycie tła, filtry, przekształcenia i widoki 3D, obramowania z obrazków, SVG, Lottie, gradienty, własne efekty GPU pisane w Ruście i ustawiane z CSS, dokowanie, wirtualizowane tabele po 100 000 wierszy oraz przeciągnij i upuść.
+- 🔍 **Wbudowany inspektor i debuger klatek.** Naciśnij Ctrl+Shift+W w oknie Ruina albo w swojej grze w dowolnym z powyższych silników, żeby wybrać element i zobaczyć jego style, animacje oraz linię znaczników lub kodu, która go stworzyła. Nagraj klatki wokół przycięcia i cofaj się po nich, żeby zobaczyć, ile kosztowała każda, albo przechwyć jedną i odtwórz ją rysowanie po rysowaniu. Mała nakładka wydajności pokazuje ostatnie 120 klatek i nazywa element, który stoi za ostatnią przebudową, a `ruin capture` odczytuje później zapisaną klatkę lub nagranie ([jak](../../docs/inspector.md)).
+
+<a id="how-it-works-by-a-button"></a>
+
+## Jak to działa, opowiada przycisk
+
+<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+
+[**▶ Odtwórz film**](https://azazel-labs.github.io/Ruin/film/): dwadzieścia cztery minuty o tym, jak przycisk przechodzi drogę od znaczników do pikseli, a kliknięcie wraca do strony. To nie jest wideo. Ruin rysuje każdą klatkę, gdy oglądasz, a film, jego narrator, dźwięki i odtwarzacz to [jeden plik HTML](../../examples/film/player), który nie potrzebuje żadnego innego.
+
+<a id="see-it-in-action"></a>
+
+## Zobacz w akcji
+
+W każdym klipie poniżej rysuje sam Ruin: strona albo aplikacja w Ruście używana tak, jak używałby jej człowiek, wskaźnikiem, klawiszami i pisaniem, nagrana klatka po klatce.
+
+<table>
+<tr><td colspan="2"><img src="../../docs/readme/layout.webp" width="100%" alt="Three profile cards side by side; the page narrows and they wrap to two in a row, then stack one above another at a phone's width, and widen back into a row, their text wrapping again at each width"><br>
+<b>Układ według reguł CSS</b>: zawijanie flex, siatki i tekst układane od nowa przy każdej szerokości (<a href="../../examples/flex-cards.html"><code>flex-cards.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#flex-cards.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/dashboard.webp" width="100%" alt="A dark dashboard of stat tiles, a page list and a bar chart whose bars rise and fall live; the window narrows and the grid goes from four columns to two, then to one at a phone's width with the chart moved to the top, and widens back"><br>
+<b>Responsywne siatki</b>: media queries, rozpiętości i <code>order</code> przenoszą żywy pulpit z czterech kolumn do jednej, a jego słupki przez cały czas animuje GPU (<a href="../../examples/grid-dashboard.html"><code>grid-dashboard.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#grid-dashboard.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
+<b>100 000 wierszy</b> w trybie natychmiastowym, budowanych po jednym ekranie naraz: sortowanie, szerokość kolumn, filtrowanie i wybieranie (<a href="../../examples/rust/table_demo.rs"><code>table_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#table.rs">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/hud.webp" width="100%" alt="A game's HUD over a dusk battlefield with a glowing rift: health, shield and mana bars drain and refill behind trailing damage, the boss bar ticks down, eight ability slots sweep through their cooldowns, a radar full of red blips turns with the player, damage numbers pop over drifting foes, kills slide into a feed and a combat log scrolls. The x4 and x16 buttons fill the radar, the field and the air with ever more foes, blips and embers while a performance panel graphs each frame and counts thousands of elements changed in it. Esc opens a pause menu over a blurred, dimmed game; the arrow keys walk its settings, nudging the field of view, turning V-Sync off and moving to the Controls tab, and Esc resumes the game"><br>
+<b>HUD gry, który nigdy nie stoi w miejscu</b>: paski, czasy odnowienia, radar z 2400 punktami, wrogowie i liczby obrażeń, tysiące elementów zapisywanych przez aplikację w każdej klatce szybkimi ścieżkami Ruina, oraz menu pauzy na strzałki albo krzyżak, nad światem, który gra rysuje sama na canvasie, w jednym przebiegu shadera (<a href="../../examples/rust/hud_demo.rs"><code>hud_demo.rs</code></a>, <a href="../../examples/rust/hud_world.wgsl"><code>hud_world.wgsl</code></a>, <a href="https://azazel-labs.github.io/Ruin/#hud.rs">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/stress.webp" width="100%" alt="A field of 4,800 small tiles, each turning, scaling, changing color and fading in waves across the grid"><br>
+<b>14 400 animacji naraz</b>: 4800 kafelków obraca się, zmienia kolor i blednie według zegara GPU, a w tym czasie nic nie jest układane od nowa (<a href="../../examples/stress.html"><code>stress.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#stress.html">▶ na żywo</a>).</td></tr>
+<tr><td width="50%"><img src="../../docs/readme/input.webp" width="100%" alt="Buttons light up under the pointer and press, a name and an email address are typed into fields, Tab moves between them"><br>
+<b>Pola i fokus</b>: najedź, naciśnij, pisz, Tab (<a href="../../examples/input.html"><code>input.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#input.html">▶ na żywo</a>).</td>
+<td width="50%"><img src="../../docs/readme/menu.webp" width="100%" alt="A game's main menu: the pointer moves over Continue, New game and Quit, then the arrow keys move the focus into the settings"><br>
+<b>Menu gry</b>, myszą i klawiszami, tak jak zrobiłby to krzyżak gamepada (<a href="../../examples/menu.html"><code>menu.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#menu.html">▶ na żywo</a>).</td></tr>
+<tr><td width="50%"><img src="../../docs/readme/drag.webp" width="100%" alt="A board of To do, Doing and Done columns: a card is dragged to Done, an urgent card is refused by Done and dropped in Doing, and a card is reordered"><br>
+<b>Przeciągnij i upuść</b> bez kodu: <code>draggable</code>, <code>dropzone</code> i <code>drop-action="move"</code> (<a href="../../examples/drag.html"><code>drag.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#drag.html">▶ na żywo</a>).</td>
+<td width="50%"><img src="../../docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
+<b>Wszystkie kontrolki</b>, jeden arkusz stylów z tokenami (<a href="../../examples/rust/gallery_demo.rs"><code>gallery_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#gallery.rs">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/directions.webp" width="100%" alt="A messages app with a sidebar, a chat and Archive and Reply buttons; a checkbox is clicked and the whole page turns to Arabic, right to left, the sidebar moving to the right, avatars and times swapping sides and the buttons moving left; clicking it again turns it back to English"><br>
+<b>Od prawej do lewej</b> z tego samego arkusza stylów: właściwości logiczne (<code>margin-inline</code>, <code>border-inline-start</code>, <code>border-start-end-radius</code>) podążają za <code>direction</code>, a tekst arabski jest składany i przestawiany (<a href="../../examples/directions.html"><code>directions.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#directions.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/loadout.webp" width="100%" alt="A game's loadout screen of eight item cards in four rarities, each colored from one oklch tier color; cards are clicked and each checked card lifts, glows and fills with its tier's color, the count below reads up to 4 of 4 slots, and the Equip button turns blue, then gold while a legendary item is picked, and back to blue when it's unchecked"><br>
+<b>Nowoczesny CSS, bez kodu</b>: <code>:has(input:checked)</code> styluje każdą kartę, licznik i przycisk według tego, co jest zaznaczone, każdy kolor to <code>oklch()</code> albo powstaje z niego przez <code>color-mix()</code> i kolory względne, a reguły są zagnieżdżone (<a href="../../examples/loadout.html"><code>loadout.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#loadout.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/squad.webp" width="100%" alt="A game's squad screen with a roster panel and a mission panel holding the same unit card; when Fold roster is checked the roster slides narrower and, as it goes, its cards turn into compact portraits while the mission board's cards spread into two columns of full cards with stats and descriptions, and as the window narrows the mission cards drop to a compact layout while the roster's keep theirs"><br>
+<b>Container queries</b>: jedna karta jednostki, trzy układy, każdy wybierany przez <code>@container</code> według szerokości panelu, w którym leży, a nie okna, oraz składanie włączane przez <code>:has()</code> na polu wyboru, które przesuwa skład drużyny przejściem <code>width</code>, a karty zmieniają układ w połowie drogi (<a href="../../examples/squad.html"><code>squad.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#squad.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/heroes.webp" width="100%" alt="A hero select screen with five tall character panels, each a glowing vector silhouette (a horned knight with a tower shield, a hooded mage with a lightning staff, a ranger with a bow and arrows, a masked rogue with crossed blades, a haloed cleric with a sun staff) over a spinning sigil; the pointer moves across them and each hovered panel swells while its neighbors give way, its name and class growing with it and a stat block appearing once it is wide enough; clicking Wren keeps that panel wide and lit, and the Lock In button lights up"><br>
+<b>Przejścia flex</b>: wybór bohatera z sylwetek w osadzonym SVG z poświatą <code>drop-shadow</code>, gdzie najechanie uruchamia przejście <code>flex-grow</code>, a każdy panel skaluje swoje imię w jednostkach <code>cqi</code> i poszerzając się, pokazuje statystyki przez <code>@container</code>, wszystko w ruchu; wybór bohatera to przycisk opcji i <code>:has()</code>, bez kodu (<a href="../../examples/heroes.html"><code>heroes.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#heroes.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/leaderboard.webp" width="100%" alt="A season leaderboard of eight players with gold, silver and bronze medals on the first three places; the pointer clicks Kills, Win rate, Time played and Score in turn, and each time the rows slide up and down past each other to their new places while the medals and rank numbers stay put, the sorted column turning gold and the player's own highlighted row, Nyx, climbing to first by win rate and dropping to seventh by time played"><br>
+<b>Przejścia układu</b>: każdy wiersz trzyma swoje miejsce w każdym sortowaniu jako właściwość własną, a jego <code>top</code> podąża za wybranym; <code>top</code> ma przejście, więc strona układa się od nowa w każdej klatce, a wiersze suną na nowe miejsca, z przyciskiem opcji i <code>:has()</code>, bez kodu (<a href="../../examples/leaderboard.html"><code>leaderboard.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#leaderboard.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/settings.webp" width="100%" alt="A game's options screen driven by a pad: the highlight walks down the rows with up and down while left and right change each one, from difficulty radio buttons to sliders, a subtitles switch, subtitle size, a language drop-down, a color filter and a minimap switch; a preview scene beside the list answers each change, its subtitles growing, its foes recoloring and its minimap disappearing, while a help box describes the focused row"><br>
+<b>Nawigacja gamepadem</b>: <code>navkeys="dpad"</code> chodzi po liście ustawień w górę i w dół, przez suwaki, przyciski opcji i listę rozwijaną, które reagują na lewo i prawo, a Enter przełącza przełącznik; podgląd i pomoc odpowiadają przez <code>:has()</code>, bez kodu (<a href="../../examples/settings.html"><code>settings.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#settings.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/splitscreen.webp" width="100%" alt="Four players share one screen split into quarters, each over their own scene: desert dunes at dusk, a lighthouse by the sea, snowy pines under stars and a night forest of glowing mushrooms. Each player opens their own on-screen keyboard inside their quarter with a pad and spells a search into their stash, one key at a time, and the list beside it narrows as they type: Rook on QWERTY finds iron, deletes it and finds copper; Wren on French AZERTY finds tonics; Moth on an A to Z grid finds shards; Juno on a D-pad grid finds glow caps, then salt. All four type at once and each keyboard stays in its own view"><br>
+<b>Klawiatury na podzielonym ekranie</b>: czworo graczy przeszukuje każdy własną skrytkę własnym gamepadem i własną klawiaturą ekranową, w układzie QWERTY, AZERTY, w siatce od A do Z i w siatce ułożonej pod krzyżak, wszyscy naraz i bez klawiatury systemowej; każda klawiatura zostaje w widoku swojego gracza (<a href="../../examples/splitscreen.html"><code>splitscreen.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#splitscreen.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/anchors.webp" width="100%" alt="A game's inventory of item slots beside a scrolling quest log. The pointer moves to slots at each corner and the item's tooltip opens beside its slot, above and to the right in the open, below near the top edge, to the left near the right edge; clicking a slot opens its menu of Equip, Compare, Mark as junk and Drop the same way. The quest log scrolls and a gold Tracked tag stays beside the tracked quest as it moves, vanishing once the quest scrolls out of the log and coming back with it"><br>
+<b>Pozycjonowanie względem kotwic</b>: każda podpowiedź i każde menu jest ustawione przy swoim polu przez <code>position-area</code> i odwraca się przy krawędziach dzięki <code>position-try-fallbacks</code>, a etykieta podąża za zadaniem, które oznacza, gdy dziennik się przewija, i jest ukrywana przez <code>position-visibility</code>, gdy zadanie znika z widoku, bez kodu (<a href="../../examples/anchors.html"><code>anchors.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#anchors.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/text-fit.webp" width="100%" alt="A game's pause menu shown twice, side by side; a checkbox switches it to German: on the left the long labels are cut short with an ellipsis, on the right each label shrinks just enough to fit its button and the title grows to fill its width, and the long tip below wraps again at a smaller size that fits its box where the left one is cut off; switching back to English, the labels return to full size"><br>
+<b>Tekst, który się mieści</b>, w każdym języku: <code>text-fit: shrink</code> zmniejsza każdą etykietę akurat tyle, by weszła na przycisk, <code>text-fit: grow</code> powiększa tytuł na całą szerokość, a własne <code>text-fit: shrink box</code> Ruina zawija poradę od nowa w rozmiarze, który mieści się w jej polu (<a href="../../examples/text-fit.html"><code>text-fit.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#text-fit.html">▶ na żywo</a>).</td></tr>
+<tr><td width="50%"><img src="../../docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
+<b>Tryb natychmiastowy</b>, pisany jak w ImGui (<a href="../../examples/rust/im_demo.rs"><code>im_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#im.rs">▶ na żywo</a>).</td>
+<td width="50%"><img src="../../docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
+<b>Trwałe widżety</b> z makrem <code>ui!</code> i wiązaniem danych (<a href="../../examples/rust/widgets_demo.rs"><code>widgets_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#widgets.rs">▶ na żywo</a>).</td></tr>
+<tr><td width="50%"><img src="../../docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; the inspector's divider is dragged and every row follows it, Glass is picked as the material, a tint goes back to its default, a search leaves only the shadow properties, of a crate and then of the sun, and the File menu opens"><br>
+<b>Edytor gier</b> w trybie natychmiastowym: drzewo, listy rozwijane, menu i inspektor zbudowany <a href="../../docs/properties.md">ze struktury</a> (<a href="../../examples/rust/editor_demo.rs"><code>editor_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#editor.rs">▶ na żywo</a>).</td>
+<td width="50%"><img src="../../docs/readme/animation.webp" width="100%" alt="Keyframe animations: a spinner, a sliding bar, a bouncing ball, a pulsing dot, a ticking clock hand and color-changing squares"><br>
+<b>Klatki kluczowe i przejścia</b> według zegara GPU, nic nie jest układane od nowa (<a href="../../examples/animation.html"><code>animation.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#animation.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/property.webp" width="100%" alt="Three ability slots whose cooldown rings sweep round, a loot badge whose gradient border spins, a Shield low alert pulsing red, and three stat meters; the pointer hovers Power, Speed and Armor in turn and each meter's bar fills smoothly toward full, then drains back as the pointer leaves"><br>
+<b>Zarejestrowane właściwości własne</b> (<code>@property</code>) mają przejścia i animacje, więc kąt gradientu czy postęp pierścienia zmienia się płynnie (<a href="../../examples/property.html"><code>property.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#property.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/cards-3d.webp" width="100%" alt="Four game cards flip over in perspective one after another, each showing its name and stats on the back, beside a quest log panel turned toward them that sways a little"><br>
+<b>Przekształcenia 3D</b> w perspektywie, ze ściankami, które znikają, gdy są odwrócone (<a href="../../examples/cards-3d.html"><code>cards-3d.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#cards-3d.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/library.webp" width="100%" alt="A game library's cover flow of seven game covers (a volcano at sunset, a lighthouse over waves, a ringed planet, a moonlit pine forest, a neon sun over a grid road, snowy peaks, desert dunes with a pyramid) over a dark reflective floor; the picked cover faces front while the others turn away in perspective on either side, their reflections glowing below; clicks pick covers to the right and to the far left, and every cover glides and turns to its new place at once, a glint sweeps the front cover, and its title, playtime, achievements and Play button show beneath"><br>
+<b>Perspektywa</b>: każda okładka obrócona w 3D jest rysowana prosto przez swoją projekcję, więc tytuły i grafika są ostre na każdej głębokości; to, dokąd się obraca, wynika z jej miejsca obok wybranej, przez <code>:has()</code> i kombinatory rodzeństwa, a suną tam przejściem <code>transform</code> (<a href="../../examples/library.html"><code>library.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#library.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/radar.webp" width="100%" alt="A tactical radar game screen: a teal scope seen at an angle, with dashed range rings, a rotating sweep trailing a fading wedge, and five contacts floating above it on dashed stalks, each with a heading arrow and a small callsign label riding over it; a drag turns the whole scope round, clicks on Bandit A and Unknown in the contact list ring the picked contact and fill the track readout with its range, bearing, altitude and heading, TOP swings the camera up to look straight down, LOW drops it near the horizon and ORBIT brings it back, while an axis gizmo in the corner turns with the view"><br>
+<b>Widoki 3D</b>: pole elementu dostaje własną kamerę, a kilka linii Rusta rysuje w nim w każdej klatce pierścienie, łuki, dyski i strzałki, rzutowane dokładnie pod dowolnym kątem; kliknięcia trafiają w kształt pod sobą, a znaki wywoławcze to zwykłe znaczniki przypięte do punktów sceny (<a href="../../examples/radar.html"><code>radar.html</code></a>, <a href="../../examples/rust/radar_demo.rs"><code>radar_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#radar.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/molecule.webp" width="100%" alt="A molecule viewer showing caffeine in ball and stick: glossy blue nitrogen, red oxygen, gray carbon and white hydrogen balls joined by two-tone rods, double bonds drawn as pairs, all lit from the upper left with a soft shadow below, turning slowly; a drag turns it round, a click on an oxygen and then a carbon rings it, pins its name over it and fills the panel with its element, ring and bonds, then Space filling swells every atom to its full size, Sticks thins them to rods and Ball and stick brings it back"><br>
+<b>Oświetlone kule i kapsuły</b>: w widoku 3D kula to jej dokładny obrys wypełniony gradientem, który cieniuje ją od jednego światła, razem z odblaskiem, a kapsuła jest cieniowana w poprzek jak pręt; mała aplikacja w Ruście sortuje atomy i wiązania kofeiny od tyłu do przodu i rysuje je w każdej klatce, a etykieta nad wybranym atomem to przypięte do niego znaczniki (<a href="../../examples/molecule.html"><code>molecule.html</code></a>, <a href="../../examples/rust/molecule_demo.rs"><code>molecule_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#molecule.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/city.webp" width="100%" alt="A game's map of a whole island, Saltmere: a gray port city on a bay, farmland and pine woods round it, snowy mountains, a red desert, a salt marsh and a chain of keys in pale water, with names, icons and a legend over it. The wheel zooms in on the desert, and as it nears the map tilts and red mesas rise out of it over a small town; a drag on the compass turns it. The legend lists the safehouses, and picking one flies to a beach resort of pastel hotels, draws an orange route to it and lists the turns. Then the camera drops behind the car, which drives over a red suspension bridge across the bay, with the next turn and a small tilted map, and back up to the whole island"><br>
+<b>Cała wyspa jako jedna mapa</b>: jeden widok 3D prowadzi od wybrzeża po ulice, bez ładowania po drodze. Aplikacja w Ruście tworzy wyspę i przekazuje ją jako modele, które GPU przechowuje, zgrubne w oddali i dokładniejsze z bliska; nazwy i ikony to znaczniki przypięte do ziemi, które robią sobie nawzajem miejsce, a nawigacja po złym skręcie znajduje inną drogę. Działa z myszą, palcami i gamepadem (<a href="../../examples/city.html"><code>city.html</code></a>, <a href="../../examples/rust/city_demo.rs"><code>city_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#city.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/voxels.webp" width="100%" alt="An island cut out of the sea as a block, with a snowy peak, pine trees, caves, and layers of soil, rock and gold showing in its cut sides. The pointer drags a trench across the meadow, down through brown soil to the water; a drag on the sky turns the island, a lump of gold is dug out of its side, and two smooth hills of gold are built up on the grass, the trees riding up on them"><br>
+<b>Ziemia, w której można kopać</b>: teren z wokseli w widoku 3D, z powierzchnią wyznaczaną metodą marching cubes, więc ma jaskinie i nawisy, a pozostaje gładki. Kopanie, budowanie i wygładzanie przerabia tylko tę część, której dotyka (<a href="../../examples/voxels.html"><code>voxels.html</code></a>, <a href="../../examples/rust/voxels_demo.rs"><code>voxels_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#voxels.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/loot.webp" width="100%" alt="An action RPG's vault seen from above: two piles of loot on a dark tiled floor by torchlight, each item's name on a small dark label over it in its rarity's color, none covering another. The pointer clicks the orange Crown of the Drowned King and the hero walks over and takes it, the other names staying over their items; then the hero fells a pack of red foes and the names of what they drop find room of their own. The camera zooms out and turns with the names still apart, then Off drops them all into an unreadable heap and Steady spreads them out again"><br>
+<b>Nazwy łupów, które stoją w miejscu</b>: każda nazwa to przycisk, który aplikacja tworzy, gdy przedmiot wypada, ustawiony nad nim w widoku 3D. Zajmuje najbliższe wolne miejsce i trzyma je, gdy kamera podąża za bohaterem; podniesienie przedmiotu nie przesuwa żadnej innej nazwy. Rozmieszczanie to mały osobny plik, który możesz sobie pożyczyć (<a href="../../examples/loot.html"><code>loot.html</code></a>, <a href="../../examples/rust/loot_labels.rs"><code>loot_labels.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#loot.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/visual-novel.webp" width="100%" alt="A visual novel in a railway station's lost property office at night, a train passing in the arched window. Wren, the clerk, stands on the left as a paper luggage tag along the bottom types out: Lost Property. We close in five minutes. A click brings in Dame Ottoline, a big knight in polished armor; the word WAIT! shakes in red and Wren jumps, hands to cheeks, an exclamation mark popping over their head. A click on Arabic partway turns the tag round and goes on typing from the same place, right to left, and English turns it back"><br>
+<b>Powieść wizualna, wystukiwana na ekranie</b>: każda litera pojawia się z własnym opóźnieniem animacji, więc pisana właśnie linia nie kosztuje nic poza zegarem, a postacie reagują, gdy pisanie dochodzi do słowa, które je do tego skłania. Fabuła to też znaczniki, po angielsku, niemiecku i arabsku, z odpowiedziami do wyboru i dwoma zakończeniami; czyta ją mała aplikacja w Ruście (<a href="../../examples/visual-novel.html"><code>visual-novel.html</code></a>, <a href="../../examples/rust/novel_demo.rs"><code>novel_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#visual-novel.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/orbits.webp" width="100%" alt="A ringed blue planet named Veyra with four moons, its latitude and longitude grid turning, golden rings round it and dashed orbits looping out to the moons, each moon's name set over it; where the grid, rings and orbits pass behind the planet they show through faintly. A click on the orange moon Corvo rings it in gold, brightens its orbit and fills the panel with its orbit, period and tilt; a drag tips the view over the poles, then Hidden leaves the lines behind the planet out, X-ray draws them whole, and Faded brings back the default"><br>
+<b>Ukryte linie, przygaszone</b>: w widoku 3D wypełnione kule i kapsuły zasłaniają linie za sobą, a Ruin dzieli każdą linię, pierścień i orbitę tam, gdzie znika z oczu, i rysuje tę część blado, więc drugą stronę planety i orbity biegnące za nią wciąż widać; nazwy księżyców to tekst ustawiony w 3D (<a href="../../examples/orbits.html"><code>orbits.html</code></a>, <a href="../../examples/rust/orbits_demo.rs"><code>orbits_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#orbits.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/achievements.webp" width="100%" alt="An achievements screen of twelve gilt badges cut as hexagons, diamonds, six-pointed stars, a triangle and a scalloped seal, beside a large emblem; an Achievement unlocked toast slides in as its badge's flame irises open in a circle and the progress bar fills from 8 to 9 of 12; clicking Crowned, Deathless and Night Owl morphs the big emblem from a hexagon into a star, a triangle and a seal, its points sweeping round one after another while the new badge's art irises open over the old; the pointer passes over three locked badges and a colored star, heart and compass iris open under it and close again; then Hoarder, Stormborn and Dragonfall morph it into a diamond, a star and back to a hexagon"><br>
+<b>Kształty clip-path</b>: <code>polygon()</code>, <code>circle()</code> i <code>inset()</code> wyliczane w shaderze dokładnie dla każdego piksela, ostre w każdym rozmiarze, bez masek; dwanaście wierzchołków emblematu leży na zarejestrowanych właściwościach własnych, więc zmienia się on z kształtu w kształt przejściem (<a href="../../examples/achievements.html"><code>achievements.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#achievements.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
+<b>Dokowanie</b>: przeciągnij kartę na krawędź panelu, żeby go podzielić, między jego karty, żeby ją tam dołożyć, albo na jej własny panel, żeby unosiła się w oknie, które przesuwasz i skalujesz; układ to wartość, którą aplikacja przechowuje i zapisuje jako jedną linię tekstu (<a href="../../examples/rust/editor_demo.rs"><code>editor_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#editor.rs">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector docked at the right of the README's poster; it opens picking, and the pointer glides to the 'Immediate, like ImGui' label and clicks it, which outlines it and shows its box, source line and styles; the panel's title bar is dragged and it comes off as a floating window, the PLAY button under where it was is picked, the window is sized larger by its corner and moved by its bar, then Dock puts it back and Escape closes it"><br>
+<b>Inspektor widżetów</b>: Ctrl+Shift+W w każdym oknie Ruina albo, przez API C, w oknie gry. Wybierz element, żeby zobaczyć jego pole, miejsce, w którym został napisany, jego style, kaskadę i animacje, zadokowany przy krawędzi albo unoszący się jako okno, które przesuwasz i skalujesz (<a href="../../docs/inspector.md">inspekcja</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/code-inspector.webp" width="100%" alt="The inspector over the game editor, which is built in Rust: it opens picking, and the pointer glides over Main camera, Crate A, the File menu and Crate B, and the outline opens to each widget as it's pointed at, its row lit and the line of editor_demo.rs that built it shown; a click keeps Crate B, then typing editor_demo.rs:533 in the filter leaves just the tree rows that line built, and pointing at those rows outlines each item in the hierarchy, dashed"><br>
+<b>Zna twój kod.</b> W UI zbudowanym w Ruście lub C inspektor pokazuje linię, która zbudowała każdy widżet. Wskaż coś w aplikacji, a on podąży za tobą; kliknij linię, żeby otworzyć ją w edytorze, albo filtruj po niej, żeby znaleźć wszystko, co zbudowała (<a href="../../docs/inspector.md#where-code-built-a-widget">miejsca w kodzie</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/flavors.webp" width="100%" alt="The control gallery restyled from its Flavor menu: Editor light, App, App dark, then HUD with large bold type, square corners and amber accents over a dusky game scene, and back to the dense dark Editor flavor"><br>
+<b>Flavors</b>: jedno wywołanie zmienia styl wszystkich kontrolek, od gęstego edytora po HUD gry nad sceną (<code>set_flavor</code>, <a href="../../examples/rust/gallery_demo.rs"><code>gallery_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#gallery.rs">▶ na żywo</a>).</td></tr>
+<tr><td width="50%"><img src="../../docs/readme/lottie.webp" width="100%" alt="A Lottie animation of a glowing orb with a ring, drawn at three sizes"><br>
+Animacje <b>Lottie</b>, jako element (<a href="../../examples/loader.html"><code>loader.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#loader.html">▶ na żywo</a>).</td>
+<td width="50%"><img src="../../docs/readme/glass.webp" width="100%" alt="A frosted glass panel slides back and forth over sharp diagonal stripes and labels; only what is behind it blurs and fades, more as it goes, while its own text stays sharp"><br>
+<b>Filtry tła</b>: rozmycie i nasycenie, które się animują (<a href="../../examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#backdrop-animation.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
+<b>Efekty pisane w Ruście</b>, rejestrowane pod nazwą i ustawiane z CSS: <code>effect: lightning</code>, z właściwościami własnymi na kolor, liczbę i zasięg, które przejścia zmieniają płynnie (<a href="../../examples/effects.html"><code>effects.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#effects.html">▶ na żywo</a>).</td></tr>
+<tr><td colspan="2"><img src="../../docs/readme/blend.webp" width="100%" alt="A four by four grid of tiles, each the same sunset over a striped sea with two glowing rings, cyan and magenta, and the letters Aa drifting across it; each tile mixes the rings and letters into the sunset by a different blend mode, from normal, multiply and screen to difference, hue and luminosity, and tiles lift as the pointer passes over them"><br>
+<b>Tryby mieszania</b>: wszystkie szesnaście wartości <code>mix-blend-mode</code> z CSS, od multiply po luminosity, tak samo na GPU i na CPU (<a href="../../examples/blend.html"><code>blend.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#blend.html">▶ na żywo</a>).</td></tr>
+</table>
+
+<a id="write-it-your-way"></a>
+
+## Pisz po swojemu
+
+**HTML i CSS**, przeładowywane na żywo podczas edycji, ze standardowym CSS tam, gdzie Ruin je obsługuje:
+
+```html
+<div class="menu">
+  <h1>Paused</h1>
+  <button>Resume</button>
+  <button>Settings</button>
+  <button class="quit">Quit</button>
+</div>
+<style>
+  .menu { display: grid; gap: 12px; padding: 32px; backdrop-filter: blur(12px); }
+  .menu button { padding: 12px 24px; border-radius: 10px; transition: background-color 0.2s; }
+  .menu button:hover, .menu button:focus { background: #ff8a3d; }
+  .menu h1 { text-fit: grow; }
+</style>
+```
+
+Żeby to zobaczyć, zapisz stronę jako `menu.html` i otwórz ją poleceniem `ruin`, które instaluje [Rust](https://rustup.rs) 1.93 lub nowszy:
+
+```sh
+cargo install ruin --features cli,inspector
+ruin view menu.html    # opens it in a window, drawn again each time you save
+ruin check menu.html   # lists what Ruin can't use in it: the line, and what to write instead
+```
+
+Na Linuksie najpierw zainstaluj nagłówki libudev (`apt install libudev-dev` albo `dnf install systemd-devel`): dzięki nim okno czyta gamepady.
+
+Albo edytuj stronę [w przeglądarce](https://azazel-labs.github.io/Ruin/), bez instalowania czegokolwiek. W aplikacji w Ruście to jedna linia:
+
+```rust
+ruin::window::run(std::path::Path::new("menu.html"), ruin::window::Options::default())?;
+```
+
+**Tryb natychmiastowy**, pisany jak w Dear ImGui. Klatka, która buduje to samo UI, niczego nie zmienia:
+
+```rust
+im.frame(&mut doc, |ui| {
+    ui.window("Settings", |ui| {
+        ui.text(format_args!("{fps} fps"));
+        if ui.button("Reset").clicked() { volume = 0.5; }
+        ui.checkbox("Vsync", &mut vsync);
+        ui.slider("Volume", &mut volume, 0.0..=1.0);
+    });
+});
+```
+
+**Trwałe widżety**, które podążają za twoimi danymi, z błędami wychwytywanymi przy kompilacji:
+
+```rust
+ui! { &mut ui, &mut doc, app; [volume, muted, players]
+    window("Settings") {
+        slider("Volume", volume, 0.0..=1.0)
+        checkbox("Muted", muted)
+        for p in players by p.id {
+            text("{} ({} pts)", p.get().name, p.get().score)
+        }
+        button("Reset") => volume.set(0.5)
+    }
+}
+```
+
+<a id="put-it-in-your-engine"></a>
+
+## W twoim silniku
+
+Dla Unreala, Unity, Godota, Bevy, macroquada i Luminy [każde wydanie](https://github.com/Azazel-Labs/Ruin/releases/latest) ma wtyczkę do pobrania: rozpakuj ją i uruchom jej `setup.bat` lub `setup.sh` z folderem swojej gry. Zainstaluje Rusta, jeśli go potrzebujesz, zbuduje wszystko ze źródeł i umieści wtyczkę tam, gdzie szuka jej silnik.
+
+- **Rust:** jeden crate, `ruin`, z oknem, rendererem GPU i każdym sposobem pisania za osobnym feature. Bez nich nie kompiluje żadnego kodu GPU ani okien.
+- **Twój własny renderer:** czytaj display listę Ruina albo deltę każdej klatki i rysuj po swojemu.
+- **C i C++:** podłącz jedną bibliotekę, wywołuj ją raz na klatkę i rysuj to, co zwraca, jednym shaderem, jak przy Dear ImGui. [`ruin.h`](../../crates/ruin-capi/include/ruin.h) jest generowany i sprawdzany w CI.
+- **C# i Unity:** wiązania P/Invoke całego API C, generowane razem z nagłówkiem i testowane w CI ([dokumentacja](../../docs/csharp.md)), oraz komponent Unity, który pokazuje stronę ([przykład](../../examples/unity/README.md)).
+- **Lua:** strona, która pokazuje zwykłą tablicę Lua, dla LuaJIT i LÖVE, na całym API C ([dokumentacja](../../docs/lua.md)).
+- **Python:** okna i obrazy, których wartościami są zwykłe listy, słowniki i dataclasses, z dekoratorami dla tego, co wywołuje strona ([dokumentacja](../../docs/python.md)).
+- **Każdy inny język:** API C jest opisane w jednym pliku JSON, przygotowanym do generowania z niego nakładki ([przewodnik](../../docs/other-languages.md)).
+- **Godot 4:** węzeł `RuinView` rysowany przez własny `RenderingDevice` Godota, nad twoją sceną 3D, oraz `RuinPage`, to samo w C# ([przykład](../../examples/godot/README.md)).
+- **Bevy 0.20:** komponent `RuinPage`, rysowany na urządzeniu GPU samego Bevy, z kliknięciami jako zdarzeniami Bevy ([przykład](../../examples/bevy/README.md)).
+- **Unreal Engine 5:** `URuinView` napisany w Ruście z [Ferreal](https://github.com/Azazel-Labs/Ferreal), rysowany własnym shaderem Ruina na GPU Unreala ([przykład](../../examples/unreal/README.md)). Wtyczka w samym C++ bierze zamiast tego gotową bibliotekę i nie potrzebuje Rusta ([jak](../../docs/consoles.md#in-unreal-engine)).
+- **Lumina 0.1:** strona nad oknem albo stojąca w świecie, rysowana przez renderer Vulkan silnika w C++ przez API C, z shaderami w Slangu ([przykład](../../examples/lumina/README.md)).
+- **macroquad 0.4:** `RuinPage`, którą aktualizujesz i rysujesz w pętli gry, na komputerach, w przeglądarkach i na telefonach ([przykład](../../examples/macroquad/README.md)).
+- **Wtyczki audio:** strona jako edytor wtyczki VST3 lub CLAP, w oknie samego programu muzycznego, z pokrętłami powiązanymi z parametrami wtyczki ([przykład](../../examples/audio-plugin/README.md)).
+- **Urządzenia wbudowane:** na Linuksie z X11 lub Waylandem feature `window-software` otwiera okno rysowane przez sam CPU, bez wgpu w kompilacji. Potrzebuje standardowej biblioteki Rusta, więc jest dla płytek z systemem operacyjnym, a nie dla gołych mikrokontrolerów. Canvas rysowany twoim własnym shaderem nadal potrzebuje GPU.
+- **Linux bez pulpitu:** instalator, kiosk albo panel sterowania, bez X11 i Waylanda. Z feature `linux-console-kms` strona trafia prosto na ekran (KMS), a Ruin sam czyta klawiaturę, mysz i ekran dotykowy ([przykład](../../examples/installer/README.md), [jak](../../docs/guide.md#on-linux-without-a-desktop)). Gdziekolwiek indziej rysuj do pamięci przez `ruin::paint::cpu::Renderer` i kopiuj piksele RGBA8 na swój ekran.
+- **Terminal:** ta sama strona narysowana tekstem, ramkami i znakami blokowymi, z myszą, także przez SSH, albo w prawdziwych pikselach, gdy terminal pokazuje obrazy ([przykład](../../examples/terminal/README.md), [jak](../../docs/guide.md#in-a-terminal)).
+- **Playdate:** konsola za mała na całego Ruina, więc [strona jest kompilowana z wyprzedzeniem](../../examples/small/README.md), a układ flexbox Ruina i mały program rysujący pokazują ją w 66 KB. Działa w symulatorze firmy Panic, a na Playdate jeszcze nie działała ([przykład](../../examples/playdate/README.md)).
+- **Game Boy Advance:** tak samo, w 116 KB, przy 60 klatkach na sekundę. Co noc gra w to emulator, a na samej konsoli jeszcze nie działało ([przykład](../../examples/gba/README.md)).
+- **ESP32-C3:** ekran dotykowy na układzie z 400 KB pamięci i bez systemu operacyjnego, zrobiony tak samo w około 125 KB. Co noc działa w symulatorze Wokwi, a na prawdziwej płytce jeszcze nie działał ([przykład](../../examples/esp32/README.md)).
+- **Papier elektroniczny:** domowy pulpit na panelu 7,5 cala, zrobiony tak samo dla zasilanego baterią ESP32-C3, który śpi między odświeżeniami. Ruin rysuje kilkoma tuszami panelu i odświeża tylko to, co się zmieniło. Działa w symulatorze, a na prawdziwym panelu jeszcze nie działał ([przykład](../../examples/epaper/README.md), [jak](../../docs/guide.md#electronic-paper)).
+- **Papier elektroniczny, który się rusza:** lista zakupów dla M5Stack PaperS3, która przewija się pod palcem i sunie dalej. Program sam steruje gołym panelem, a każda kropka tuszu zawraca, gdziekolwiek akurat jest, bez czekania na odświeżenie. Działa na symulowanym panelu, a na prawdziwym jeszcze nie działała ([przykład](../../examples/papers3/README.md)).
+- **Pebble Time 2:** tak samo, aplikacja na zegarek z dotykiem w 57 KB. Działa w emulatorze Pebble, a na zegarku jeszcze nie działała ([przykład](../../examples/pebble/README.md)).
+- **Apple Watch:** strona w aplikacji SwiftUI, rysowana przez CPU, bo Apple Watch nie daje aplikacjom Metala, i przewijana koronką. Działała w symulatorze Apple, ale jeszcze nie na zegarku ([przykład](../../examples/apple-watch/README.md)).
+- **Platformy:** CI testuje Ruina na Windowsie (x86-64 i ARM), macOS (układy Apple i Intel), Linuksie (x86-64, 64- i 32-bitowy ARM, glibc i musl) oraz w przeglądarce. Co noc uruchamia też aplikacje w symulatorze iPhone’a oraz w emulatorach zegarka i samochodu z Androidem. Dla Linuksa RISC-V i FreeBSD sprawdza tylko, że Ruin się kompiluje. Ruin może narysować całą aplikację na [Androidzie](../../examples/android/README.md) i [iPhonie](../../examples/ios/README.md), w wyglądzie samego telefonu, na [zegarku z Wear OS](../../examples/wear/README.md) i na [ekranie samochodu](../../examples/car/README.md). Aplikacja z iPhone’a otwiera się też na iPadzie i w oknie na [Apple Vision Pro](../../docs/guide.md#an-ios-app). Działała tam w symulatorze Apple, ale jeszcze nie na prawdziwym Vision Pro.
+- **Web:** ten sam renderer jako WebAssembly, na WebGPU tam, gdzie przeglądarka je ma ([plac zabaw](https://azazel-labs.github.io/Ruin/)).
+
+[`docs/engines.md`](../../docs/engines.md) prowadzi krok po kroku przez wstawienie Ruina do własnego silnika, a [`docs/input.md`](../../docs/input.md) przez podłączenie wejścia.
+
+W pięciu silnikach. Ruin rysuje stronę, a resztą zajmuje się gra:
+
+<table>
+<tr><td width="50%"><a href="../../examples/unreal/README.md"><img src="../../examples/unreal/fight.webp" width="100%" alt="Manny fights three rivals at once: health bars drain, hits count up to a combo, and K.O. is stamped over the screen"></a><br>
+<b>Unreal Engine 5</b>, nad szablonem Third Person</td>
+<td width="50%"><a href="../../examples/unity/README.md"><img src="../../examples/unity/boat-attack.webp" width="100%" alt="Four boats race between cliffs: the countdown ends, the order of the race changes as they overtake, and the map and the speedometer follow"></a><br>
+<b>Unity 6</b>, nad Boat Attack</td></tr>
+<tr><td width="50%"><a href="../../examples/godot/README.md"><img src="../../examples/godot/shooter.webp" width="100%" alt="The player's robot fights red ones in a reactor hall: each has its health over its head, hits and kills are marked, and the radar turns with the camera"></a><br>
+<b>Godot 4</b>, nad demem Third Person Shooter</td>
+<td width="50%"><a href="../../examples/bevy/README.md"><img src="../../examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
+<b>Bevy</b>, nad Alien Cake Addict</td></tr>
+<tr><td colspan="2"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>, ze stroną stojącą w świecie, za mechanicznym planetarium, za którym podąża</td></tr>
+</table>
+
+Pierwsze cztery dema są dziełem swoich twórców: README każdego przykładu mówi czyim, na jakiej licencji i jak położyć na nim stronę.
+
+<a id="skeuomorphic-controls-made-of-your-games-meshes"></a>
+
+## Skeuomorficzne kontrolki z siatek twojej gry
+
+Kontrolki strony nie muszą być na stronie. W [Cold Berth](../../examples/unreal/README.md#cold-berth), przykładzie dla Unreala, sklep jest hologramem, a dwie z jego kontrolek to rzeczy na ladzie: dźwignia, która go przyciemnia, i duży przycisk, który kupuje.
+
+<a href="../../examples/unreal/README.md#cold-berth"><img src="../../examples/unreal/cold-berth-counter.webp" width="100%" alt="A pilot in a dark ship walks up to a counter and a store opens over it as a hologram. By gamepad, the lever on the counter lights up and is pulled one way and the other, and the hologram brightens and dims with it; then the big yellow button is pressed: it sinks, turns green, and the rounds are bought"></a>
+
+Dźwignia i przycisk to siatki samego Unreala, z jego światłami i cieniami. Są też zwykłym suwakiem i zwykłym przyciskiem w HTML sklepu:
+
+```html
+<style>
+  @property --in { syntax: "<number>"; inherits: false; initial-value: 0; }
+  #dimmer { appearance: host(lever); }
+  #pay { appearance: host(big-button); transition: --in 70ms; }
+  #pay:active { --in: 1; }
+</style>
+<input id="dimmer" type="range" min="25" max="160" data-value="light">
+<button id="pay" data-on-activated="deal()">Buy</button>
+```
+
+- **Ruin ma kontrolkę.** `appearance: host(...)` mówi mu, żeby nic tam nie malował. Nadal pilnuje wartości suwaka, obsługuje najechanie, naciśnięcie, fokus, mysz i gamepad, i wywołuje grę po naciśnięciu przycisku.
+- **Unreal ma przedmiot.** Dźwignia wychyla się, gdy zmienia się wartość suwaka, a myszą można chwycić samą siatkę.
+- **CSS ma wyczucie.** To, jak szybko przycisk się zapada i jak świeci, gdy ma fokus, jest naciśnięty albo kosztuje za dużo, to właściwości własne z przejściami, które Unreal odczytuje na bieżąco.
+
+Światła wzdłuż pleców pilota działają tak samo: to siatki na skafandrze, podświetlane przez stronę, która pokazuje zdrowie. [Zrobienie własnych](../../examples/unreal/README.md#controls-the-game-draws) wymaga jednego komponentu i kilku linii C++, a [każdy silnik](../../docs/engines.md#controls-the-engine-draws) może zrobić to samo przez API Ruina.
+
+<a id="on-devices-large-and-small"></a>
+
+## Na dużych i małych urządzeniach
+
+Te małe, telefony, zegarki, samochód i gogle, każde nagrane w swoim emulatorze lub symulatorze:
+
+<table>
+<tr><td width="34%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<b>Playdate</b></td>
+<td width="32%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<b>Game Boy Advance</b></td>
+<td width="34%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<b>Papier elektroniczny</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="32%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<b>ESP32-C3</b></td>
+<td width="20%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<b>Pebble Time 2</b></td>
+<td width="16%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<b>M5Stack PaperS3</b></td>
+<td width="16%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
+<b>iPhone</b></td>
+<td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="48%"><a href="../../examples/car/README.md"><img src="../../examples/car/rest-stop.webp" width="100%" alt="A game of pairs in the emulator: a finger finds two tents, the car's control knob finds two waves, and the game turns dark with the car"></a><br>
+<b>Android Automotive</b></td>
+<td width="28%"><a href="../../examples/wear/README.md"><img src="../../examples/wear/clock.webp" width="100%" alt="A world clock in the emulator: the crown scrolls from the time down to Tokyo, a tap puts it under the time, another picks 24 hours, and the screen dims"></a><br>
+<b>Wear OS</b></td>
+<td width="24%"><a href="../../examples/apple-watch/README.md"><img src="../../examples/apple-watch/clock.webp" width="100%" alt="The same clock in the simulator: the crown scrolls down to Sydney, a tap puts it under the time, and another picks 24 hours"></a><br>
+<b>Apple Watch</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/ios/README.md#on-an-apple-vision-pro"><img src="../../examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
+<b>Apple Vision Pro</b>, gdzie przykład z iPhone’a otwiera się bez zmian</td>
+</tr>
+</table>
+
+I w terminalu, najpierw w znakach, potem w pikselach, które część terminali potrafi pokazać. Program może być na innym komputerze, przez SSH:
+
+<a href="../../examples/terminal/README.md"><img src="../../examples/terminal/noodles.webp" width="100%" alt="A noodle counter in Windows Terminal: a mouse picks the broth and the toppings, which land in the bowl, a name is typed, and the order is cooked and called out; on the way the page goes from characters to pixels and back"></a>
+
+I na Linuksie bez żadnego pulpitu, gdzie strona ma dla siebie cały ekran, klawiaturę i mysz:
+
+<a href="../../examples/installer/README.md"><img src="../../examples/installer/installer.webp" width="100%" alt="An operating system's installer in a virtual machine: from a text sign-in prompt to the page, where a mouse picks the German keyboard and a disk, a name and a password are typed, a bar fills as it installs, and the sign-in prompt is back"></a>
+
+Żeby zacząć własną aplikację:
+
+```sh
+cargo add ruin --features window,im,widgets
+```
+
+<a id="tried-by-humans"></a>
+
+## Sprawdzone przez ludzi
+
+Testy mogą powiedzieć, że Ruin gdzieś działa, ale nie, czy jest tam dobry. Dlatego oceniają go ludzie. Używasz go w którymś z tych miejsc? Kliknij je i powiedz, jak poszło:
+
+<table>
+<tr>
+<td rowspan="2"><b>🖥️ Komputery</b></td>
+<td nowrap>Windows<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Windows&amp;place=Windows"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/windows-dark.svg"><img alt="Rating for Windows" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/windows.svg"></picture></a></td>
+<td nowrap>macOS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20macOS&amp;place=macOS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/macos-dark.svg"><img alt="Rating for macOS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/macos.svg"></picture></a></td>
+<td nowrap>Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux&amp;place=Linux"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-dark.svg"><img alt="Rating for Linux" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>Linux bez pulpitu<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20with%20no%20desktop&amp;place=Linux%20with%20no%20desktop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console-dark.svg"><img alt="Rating for Linux with no desktop" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console.svg"></picture></a></td>
+<td nowrap>Steam Deck<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Steam%20Deck&amp;place=Steam%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck-dark.svg"><img alt="Rating for Steam Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>📱 Telefony i tablety</b></td>
+<td nowrap>Aplikacja na Androida<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
+<td nowrap>Aplikacja na iPhone’a lub iPada<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>🌐 Web</b></td>
+<td nowrap>Przeglądarka na komputerze<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20computer&amp;place=Browser%20on%20a%20computer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-dark.svg"><img alt="Rating for Browser on a computer" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web.svg"></picture></a></td>
+<td nowrap>Przeglądarka na telefonie lub tablecie<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20phone%20or%20tablet&amp;place=Browser%20on%20a%20phone%20or%20tablet"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone-dark.svg"><img alt="Rating for Browser on a phone or tablet" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="3"><b>🎮 Silniki gier</b></td>
+<td nowrap>Unreal Engine<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Unreal%20Engine&amp;place=Unreal%20Engine"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/unreal-dark.svg"><img alt="Rating for Unreal Engine" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/unreal.svg"></picture></a></td>
+<td nowrap>Unity<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Unity&amp;place=Unity"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/unity-dark.svg"><img alt="Rating for Unity" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/unity.svg"></picture></a></td>
+<td nowrap>Godot<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Godot&amp;place=Godot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/godot-dark.svg"><img alt="Rating for Godot" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/godot.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>Bevy<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Bevy&amp;place=Bevy"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/bevy-dark.svg"><img alt="Rating for Bevy" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/bevy.svg"></picture></a></td>
+<td nowrap>Lumina<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Lumina&amp;place=Lumina"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/lumina-dark.svg"><img alt="Rating for Lumina" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/lumina.svg"></picture></a></td>
+<td nowrap>macroquad<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20macroquad&amp;place=macroquad"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/macroquad-dark.svg"><img alt="Rating for macroquad" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/macroquad.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>Twój własny silnik<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Your%20own%20engine&amp;place=Your%20own%20engine"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/c-api-dark.svg"><img alt="Rating for Your own engine" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/c-api.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>🧩 Inne języki</b></td>
+<td nowrap>Python<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Python&amp;place=Python"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/python-dark.svg"><img alt="Rating for Python" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/python.svg"></picture></a></td>
+<td nowrap>Lua lub LÖVE<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Lua%20or%20L%C3%96VE&amp;place=Lua%20or%20L%C3%96VE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/lua-dark.svg"><img alt="Rating for Lua or LÖVE" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/lua.svg"></picture></a></td>
+<td nowrap>C# bez silnika<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20C%23%20without%20an%20engine&amp;place=C%23%20without%20an%20engine"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/csharp-dark.svg"><img alt="Rating for C# without an engine" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/csharp.svg"></picture></a></td>
+</tr>
+<tr>
+<td rowspan="1"><b>🪟 W innych programach</b></td>
+<td nowrap>Wtyczka audio<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Audio%20plugin&amp;place=Audio%20plugin"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/audio-plugin-dark.svg"><img alt="Rating for Audio plugin" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/audio-plugin.svg"></picture></a></td>
+<td nowrap>Terminal<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Terminal&amp;place=Terminal"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/terminal-dark.svg"><img alt="Rating for Terminal" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/terminal.svg"></picture></a></td>
+<td nowrap>Nakładka w OBS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Overlay%20in%20OBS&amp;place=Overlay%20in%20OBS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs-dark.svg"><img alt="Rating for Overlay in OBS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs.svg"></picture></a></td>
+</tr>
+<tr>
+<td rowspan="1"><b>⌚ Zegarki i samochody</b></td>
+<td nowrap>Zegarek z Wear OS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Wear%20OS%20watch&amp;place=Wear%20OS%20watch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear-dark.svg"><img alt="Rating for Wear OS watch" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear.svg"></picture></a></td>
+<td nowrap>Apple Watch<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Apple%20Watch&amp;place=Apple%20Watch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/apple-watch-dark.svg"><img alt="Rating for Apple Watch" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/apple-watch.svg"></picture></a></td>
+<td nowrap>Samochód z Android Automotive<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20Automotive%20car&amp;place=Android%20Automotive%20car"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/car-dark.svg"><img alt="Rating for Android Automotive car" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/car.svg"></picture></a></td>
+</tr>
+<tr>
+<td rowspan="1"><b>🥽 Gogle</b></td>
+<td nowrap>Przeglądarka w goglach VR<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20VR%20headset%27s%20browser&amp;place=VR%20headset%27s%20browser"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vr-dark.svg"><img alt="Rating for VR headset's browser" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vr.svg"></picture></a></td>
+<td nowrap>Apple Vision Pro<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Apple%20Vision%20Pro&amp;place=Apple%20Vision%20Pro"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vision-pro-dark.svg"><img alt="Rating for Apple Vision Pro" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vision-pro.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="2"><b>🕹️ Maleństwa</b></td>
+<td nowrap>Wbudowane urządzenie z Linuksem<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
+<td nowrap>Playdate<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Playdate&amp;place=Playdate"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/playdate-dark.svg"><img alt="Rating for Playdate" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/playdate.svg"></picture></a></td>
+<td nowrap>Game Boy Advance<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Game%20Boy%20Advance&amp;place=Game%20Boy%20Advance"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba-dark.svg"><img alt="Rating for Game Boy Advance" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>ESP32<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>Papier elektroniczny<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+</tr>
+</table>
+
+*Not on a real one yet* (jeszcze nie na prawdziwym) znaczy, że Ruin działał tam co najwyżej w emulatorze, symulatorze lub maszynie wirtualnej. Pierwsza osoba, która go tam oceni, to zmieni.
+
+Każde konto liczy się raz na miejsce, z najnowszą oceną, przez sześć miesięcy. Przeczytaj, [co powiedzieli ludzie](https://github.com/Azazel-Labs/Ruin/issues?q=label%3Arating), dobrego i złego, albo [tę samą tabelę słowami](https://github.com/Azazel-Labs/Ruin/blob/ratings/README.md).
+
+<a id="fast-and-measured"></a>
+
+## Szybkie i zmierzone
+
+Każda scena jest zbudowana tak samo w Ruinie, Dear ImGui i egui i mierzona w CI przy każdym wydaniu: czas CPU na klatkę, razem z przekazaniem jej do GPU. To mediany dla `main` z 25 grudnia 2026 (afa0df68) na runnerze z Linuksem hostowanym przez GitHub (AMD EPYC 9V45), łącznie z porażkami:
+
+| Scena | Ruin | Dear ImGui | egui |
+|---|---:|---:|---:|
+| Pulpit bez zmian | **0.4 µs** | 1,013 µs | 11,507 µs |
+| Najechanie na przycisk | **16 µs** | 184 µs | 1,300 µs |
+| Przewijanie długiej listy | **10 µs** | 13 µs | 78 µs |
+| Siatka animowanych wskaźników ładowania | **30 µs** | 36 µs | 92 µs |
+| Zmiana motywu | **0.9 ms** | 1.0 ms | 20.5 ms |
+| Tykające liczby na żywo | 233 µs | **207 µs** | 4,067 µs |
+| Zmiana rozmiaru okna | 1.6 ms | **1.0 ms** | 11.0 ms |
+
+[Historia wydajności](https://azazel-labs.github.io/Ruin/history/) ma każde wydanie na każdym runnerze, etap po etapie, a [`bench/`](../../bench/README.md) wyjaśnia, jak mierzona jest każda scena.
+
+<a id="web-standards"></a>
+
+## Standardy webowe
+
+Twórcy przeglądarek mają wspólny zestaw testów standardów webu, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin uruchamia z niego testy CSS, które nie wymagają JavaScriptu: każdy to strona, która musi wyjść piksel w piksel tak samo jak druga strona, napisana prostszym CSS. 26 grudnia 2026 Ruin przeszedł **11 467 z 21 317**, czyli 54%. To 745 z 933 dla flexboxa, 348 z 487 dla teł i 495 z 1678 dla gridu. Testy obejmują cały CSS, więc także to, czego Ruinowi brakuje, jak tekst pionowy i podziały stron.
+
+[Wyniki dla każdej części CSS](https://azazel-labs.github.io/Ruin/conform/#standards) pochodzą z nowego przebiegu przy każdej zmianie w `main`, a nocne sprawdzenie zgłasza błąd, gdy test, który przechodził, przestaje przechodzić.
+
+[Raport zgodności](https://azazel-labs.github.io/Ruin/conform/#compatibility) wymienia każdą właściwość, selektor, regułę @ i funkcję CSS, które definiuje W3C, czy Ruin je obsługuje i czy ma je każda duża przeglądarka.
+
+<a id="learn-more"></a>
+
+## Dowiedz się więcej
+
+- [Korzystanie z Ruina](../../docs/guide.md): API Rusta, tryb natychmiastowy, widżety, wiązanie danych, efekty, osadzanie z C i narzędzia deweloperskie.
+- [Projekt](../../docs/design.md): plan, podzbiór CSS i to, co dziś różni się od przeglądarki.
+- [Silniki](../../docs/engines.md), [strony w świecie 3D](../../docs/world.md), [wejście](../../docs/input.md), [wątki i zadania](../../docs/jobs.md), [inspektor](../../docs/inspector.md) i [lokalizacja](../../docs/localization.md).
+- [Lista zmian](../../CHANGELOG.md).
+- [Współtworzenie](../../CONTRIBUTING.md) i prywatne [zgłaszanie problemów z bezpieczeństwem](../../SECURITY.md).
+- Pytania, pomysły albo coś, co udało ci się z tym zrobić: [wpadnij się przywitać na Discordzie](https://discord.gg/utUp8xXV9e).
+
+<a id="license"></a>
+
+## Licencja
+
+[MIT-0](../../LICENSE): używaj do czego chcesz, bez podawania autorstwa. Jeśli mimo to chcesz wspomnieć o Ruinie w napisach końcowych swojej gry, [materiały prasowe](https://azazel-labs.github.io/Ruin/press/) mają logo i gotowe linijki do wklejenia.
+
+Wbudowana czcionka Inter jest na licencji SIL Open Font License ([`crates/ruin/fonts/Inter-OFL.txt`](../../crates/ruin/fonts/Inter-OFL.txt)), tak jak STIX Two Math, którą składane są wzory ([`crates/ruin/fonts/STIXTwoMath-OFL.txt`](../../crates/ruin/fonts/STIXTwoMath-OFL.txt)). Strony do testów układu pochodzą z Taffy, na jego licencji MIT ([`conform/taffy/LICENSE`](../../conform/taffy/LICENSE)), a ich czcionka Ahem jest w domenie publicznej ([`conform/fonts/COPYING`](../../conform/fonts/COPYING)). Resztę wymienia [Notices.md](../../Notices.md).

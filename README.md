@@ -40,6 +40,28 @@
   <a href="https://azazel-labs.github.io/Ruin/press/">Press kit</a>
 </p>
 
+<!-- languages -->
+<p align="center">
+  <b>English</b> ·
+  <a href="docs/i18n/README.zh-Hans.md">简体中文</a> ·
+  <a href="docs/i18n/README.zh-Hant.md">繁體中文</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.es.md">Español</a> ·
+  <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
+  <a href="docs/i18n/README.de.md">Deutsch</a> ·
+  <a href="docs/i18n/README.it.md">Italiano</a> ·
+  <a href="docs/i18n/README.pl.md">Polski</a> ·
+  <a href="docs/i18n/README.ru.md">Русский</a> ·
+  <a href="docs/i18n/README.tr.md">Türkçe</a> ·
+  <a href="docs/i18n/README.ar.md">العربية</a> ·
+  <a href="docs/i18n/README.hi.md">हिन्दी</a> ·
+  <a href="docs/i18n/README.id.md">Bahasa Indonesia</a> ·
+  <a href="docs/i18n/README.vi.md">Tiếng Việt</a>
+</p>
+<!-- /languages -->
+
 **Ruin** is a UI system for games and apps. You write HTML and CSS, or Rust in immediate mode, or retained
 widgets, or all three on one page. Ruin lays the page out by the rules of CSS, draws it on the GPU, and after
 that does only the work a change needs: a hover repaints one button, a counter reshapes one line of text, and an
