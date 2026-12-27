@@ -78,7 +78,8 @@ function compatibilityRows(spec, data) {
   // Nonstandard syntax is never quietly counted as standards support.
   for (const addition of data.audit.additions) {
     const prop = props.get(addition.name);
-    rows.push({...addition, status: "extension", accepted: prop?.values || "", definitions: []});
+    rows.push({...addition, status: "extension", accepted: prop?.values || "",
+      definitions: addition.proposal ? [{href: addition.proposal.href}] : []});
   }
   rows.push({kind: "property", name: "--* (custom properties)", status: "subset", accepted: spec.custom_properties,
     note: "Unregistered inherited token values; @property registration is missing.",
@@ -109,6 +110,13 @@ const everywhere = row => ["high", "low"].includes(row.ships);
 const most = row => everywhere(row) || row.browsers >= MOST;
 const half = row => most(row) || row.browsers >= HALF;
 const REACH = {everywhere, most, half};
+
+/* What proposal for CSS an addition of Ruin's is based on or closest to, how far along it is, and how Ruin's differs. */
+function proposalHtml({proposal}, link, esc) {
+  if (proposal === undefined) return "";
+  if (!proposal) return "<p>No proposal for CSS found that does this.</p>";
+  return `<p><b>Closest proposal:</b> ${link(proposal.href, proposal.name)}. ${esc(proposal.stage)}</p><p>${esc(proposal.differs)}</p>`;
+}
 
 /* Which browsers don't ship a row, for one that most ship: "Safari", "Firefox and Safari". */
 function lacking(row) {
@@ -274,6 +282,7 @@ function renderCompatibility(spec, data) {
   $("compat-half").addEventListener("click", () => show("gaps", "half", true));
   for (const [id, entries] of [["compat-additions", data.audit.additions], ["compat-differences", data.audit.differences]]) {
     $(id).innerHTML = entries.map(entry => `<article class="panel"><h3>${esc(entry.name)}</h3><p>${esc(entry.note)}</p>` +
+      proposalHtml(entry, link, esc) +
       `<p class="muted">${link(source(entry.evidence), "Implementation / documentation")}</p></article>`).join("");
   }
   draw();
@@ -284,4 +293,4 @@ function renderCompatibility(spec, data) {
   });
 }
 
-if (typeof module !== "undefined") module.exports = {HALF, MOST, compatibilityRows, everywhere, filterCompatibility, half, lacking, moduleCoverage, moduleName, moduleOf, most, renderCompatibility, shipping, shipsText};
+if (typeof module !== "undefined") module.exports = {HALF, MOST, compatibilityRows, everywhere, filterCompatibility, half, lacking, moduleCoverage, moduleName, moduleOf, most, proposalHtml, renderCompatibility, shipping, shipsText};

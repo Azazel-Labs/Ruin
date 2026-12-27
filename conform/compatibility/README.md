@@ -79,7 +79,11 @@ then regenerate the [CSS backlog](../../docs/css-backlog.md) from a fresh report
 (`node conform/compatibility/backlog.js`): every feature not yet supported, by module, what
 every browser ships first, then what most of them ship, then half. `report.test.cjs` fails when it's out of date.
 Unknown standard properties must stay in the inventory. Document new nonstandard
-properties in `audit.json`; a Rust test rejects unexplained additions. Keep test
+properties in `audit.json`; a Rust test rejects unexplained additions. Each addition
+has a `proposal`: the closest one for CSS, a link to it, how far along it is and how
+Ruin's differs, or `null` when a search found none. `view.test.cjs` asks for it. Before
+adding something, look for a proposal: what browsers ship gets the standard name alone,
+and what's only proposed gets the proposal's name with `-ruin-` in front. Keep test
 coverage for real value behavior in the style/document crates.
 
 To refresh the upstream data, review the new package/version/checksum and update
