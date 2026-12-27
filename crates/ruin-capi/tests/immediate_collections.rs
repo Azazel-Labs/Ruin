@@ -1,3 +1,4 @@
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
 use ruin_capi::{
     document::*, ffi::*, immediate::*, immediate_collections::*, immediate_layout::*, immediate_widgets::*,

@@ -57,6 +57,7 @@ pub use lists::{
     Column, MIN_COLUMN, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
 pub use place::{PopupSide, place_popup, set_icon};
+#[cfg(any(feature = "im", feature = "widgets"))]
 pub(crate) use props::disable_controls;
 pub use props::{PropsView, filter_props, props_split, stripe_props, write_props_style};
 pub use resize::{Edge, resize_rect};

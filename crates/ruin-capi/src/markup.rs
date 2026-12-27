@@ -1,9 +1,8 @@
-//! Reading and driving markup from a C host: values, attributes, text, scrolling and component themes.
+//! Reading and driving markup from a C host: values, attributes, text and scrolling.
 //! These calls share the document used by immediate mode. Change markup outside its owned root.
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
-use crate::immediate_widgets::finite;
+use crate::ffi::{Fail, RuinStatus, RuinStr, finite, keep, put, utf8, with, with_status};
 use ruin::dom::NodeKind;
 use std::ffi::c_char;
 
@@ -85,28 +84,6 @@ pub unsafe extern "C" fn ruin_document_text_content(doc: *mut RuinDocument, node
                 }
             }
             Ok(keep(&mut d.out, &text))
-        })
-    }
-}
-
-/// Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.
-/// Markup using the component classes can share the immediate-mode UI's styling.
-///
-/// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_theme(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller provides a live handle and readable string.
-    unsafe {
-        with_status(doc, |d| {
-            let name = utf8(name, len, "theme")?;
-            let flavor = ruin::im::Flavor::from_name(name).ok_or_else(|| Fail::range("unknown component theme"))?;
-            ruin::im::set_flavor(&mut d.doc, flavor);
-            Ok(())
         })
     }
 }

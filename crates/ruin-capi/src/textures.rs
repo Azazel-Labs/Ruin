@@ -2,8 +2,7 @@
 #![cfg_attr(abi, flags(RuinTextureFlags = RUIN_TEXTURE_*))]
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RuinStatus, RuinStr, with_status};
-use crate::immediate_widgets::{slice, string};
+use crate::ffi::{Fail, RuinStatus, RuinStr, slice, string, with_status};
 
 /// A texture's texels aren't multiplied by their alpha ([`ruin_document_set_image_texture_as`]).
 pub const RUIN_TEXTURE_STRAIGHT: u32 = 1;

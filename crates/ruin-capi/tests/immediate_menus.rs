@@ -1,4 +1,5 @@
 //! Menu keyboard behavior through the exported C ABI and host input route.
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
 use ruin_capi::{
     document::*, domain::*, ffi::*, immediate::*, immediate_layout::*, immediate_widgets::*, input::*, tree::*,

@@ -1,8 +1,8 @@
 //! Containers, stable IDs and styling for the C immediate-mode builder.
 use crate::document::RuinNode;
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, finite, string};
 use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build, with_ui};
-use crate::immediate_widgets::{finite, string, value};
+use crate::immediate_widgets::value;
 use crate::input_hints::{RuinInputHints, hints_of};
 use std::ffi::c_void;
 

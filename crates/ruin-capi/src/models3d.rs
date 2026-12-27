@@ -31,8 +31,7 @@ use ruin::view3d::{Mesh, Model3d};
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::color;
-use crate::ffi::{Fail, RuinStatus, free, guard, put, status, with, with_status};
-use crate::immediate_widgets::slice;
+use crate::ffi::{Fail, RuinStatus, free, guard, put, slice, status, with, with_status};
 use crate::scenes3d::{self, RuinTransform3d, transform};
 use crate::views3d::{RuinVec3, add, begin_model, end_model, from_vec3, vec3};
 

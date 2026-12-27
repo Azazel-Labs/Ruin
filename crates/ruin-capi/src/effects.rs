@@ -10,8 +10,7 @@ use std::ffi::c_void;
 
 use crate::document::{RuinDocument, RuinNode, RuinRect};
 use crate::effect_shapes::{RuinFx, color, finite, pack};
-use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, utf8, with, with_status};
-use crate::immediate_widgets::{slice, string};
+use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, slice, string, utf8, with, with_status};
 use ruin::fx::effect::{Effect, Frame, Inputs, Param, Value};
 
 /// Unitless number parameter.

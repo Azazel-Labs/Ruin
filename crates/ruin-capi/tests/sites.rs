@@ -1,7 +1,8 @@
 //! C callers say where in their code widgets and nodes are built, for the inspector.
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
-use ruin_capi::{document::*, ffi::*, immediate::*, immediate_widgets::*, site::*};
+use ruin_capi::{document::*, ffi::*, immediate::*, immediate_site::*, immediate_widgets::*, site::*};
 use std::ffi::{CStr, c_void};
 
 fn s(s: &CStr) -> RuinStr {

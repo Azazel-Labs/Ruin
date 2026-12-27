@@ -101,6 +101,7 @@ impl Perf {
     }
 
     /// What the core drawing `page` did with its newest update: where it built it again, the overlay says so.
+    #[cfg(feature = "gpu")]
     pub(crate) fn rendered(&mut self, page: &Document, note: ruin::document::RenderNote) {
         if !self.overlay.is_shown() {
             return;

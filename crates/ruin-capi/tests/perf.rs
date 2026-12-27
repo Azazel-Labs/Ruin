@@ -1,3 +1,4 @@
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 use ruin_capi::{document::*, ffi::*, input::*, markup::*, perf::*, render::*, tree::*};
 

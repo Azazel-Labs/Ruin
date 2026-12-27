@@ -39,6 +39,7 @@
 // The header has the modules in this order, each after those it uses: keep them apart so rustfmt doesn't sort them.
 pub mod ffi;
 
+#[cfg(feature = "gpu")]
 pub mod records;
 
 pub mod document;
@@ -93,34 +94,52 @@ pub mod text;
 
 pub mod window;
 
+#[cfg(feature = "im")]
 pub mod strings;
 
+#[cfg(feature = "im")]
 pub mod immediate;
 
+#[cfg(feature = "im")]
 pub mod immediate_props;
+#[cfg(feature = "im")]
 pub mod immediate_spin;
+#[cfg(feature = "im")]
 pub mod immediate_widgets;
 
+#[cfg(feature = "im")]
 pub mod immediate_layout;
 
+#[cfg(feature = "im")]
 pub mod immediate_collections;
 
+#[cfg(feature = "im")]
 pub mod immediate_dock;
 
 pub mod site;
 
+#[cfg(feature = "im")]
+pub mod immediate_site;
+
 pub mod markup;
+
+#[cfg(feature = "components")]
+pub mod theme;
 
 pub mod custom;
 
 #[cfg(feature = "browser")]
 pub mod browser;
 
+#[cfg(feature = "bind")]
 pub mod model;
 
+#[cfg(feature = "bind")]
 pub mod model_calls;
+#[cfg(feature = "bind")]
 pub mod model_lists;
 
+#[cfg(feature = "bind")]
 pub mod translation;
 
 pub mod effect_shapes;
@@ -131,24 +150,33 @@ pub mod layouts;
 
 pub mod looks;
 
+#[cfg(feature = "views3d")]
 pub mod views3d;
 
+#[cfg(feature = "views3d")]
 pub mod scenes3d;
 
+#[cfg(feature = "views3d")]
 pub mod models3d;
 
+#[cfg(feature = "views3d")]
 pub mod voxels3d;
 
+#[cfg(feature = "gpu")]
 pub mod render;
 
+#[cfg(feature = "gpu")]
 pub mod frames;
 
+#[cfg(feature = "gpu")]
 pub mod passes3d;
 
+#[cfg(feature = "gpu")]
 pub mod world;
 
 pub mod shapes;
 
+#[cfg(feature = "gpu")]
 pub mod shaders;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader

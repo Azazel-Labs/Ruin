@@ -159,6 +159,7 @@ fn find(doc: &Document, at: NodeId, view: &PropsView, named: bool, marks: &mut V
 
 /// Turns the controls in `node` off or back on, all but the arrow back to the default and a list's cross: a property's
 /// while its checkbox is off.
+#[cfg(any(feature = "im", feature = "widgets"))]
 pub(crate) fn disable_controls(doc: &mut Document, node: NodeId, off: bool) {
     let keeps = doc.atoms().get("ru-reset");
     let tree = doc.tree();

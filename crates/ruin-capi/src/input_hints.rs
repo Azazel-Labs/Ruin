@@ -245,6 +245,7 @@ pub unsafe extern "C" fn ruin_document_keyboard_mode(doc: *mut RuinDocument, use
 }
 
 /// The Rust hints for C's, for the immediate-mode API.
+#[cfg(feature = "im")]
 pub(crate) fn hints_of(h: &RuinInputHints) -> Result<TextInputHints, Fail> {
     h.hints()
 }

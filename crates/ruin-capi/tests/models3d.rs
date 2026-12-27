@@ -1,5 +1,6 @@
 //! Meshes, models and voxels through the C boundary: what they draw is what the same calls in Rust draw, and what they
 //! refuse.
+#![cfg(feature = "views3d")]
 #![allow(unsafe_code)]
 use ruin::view3d::scene::{Shape, Transform};
 use ruin::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Stroke, Voxel, Voxels};

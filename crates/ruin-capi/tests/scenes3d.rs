@@ -1,4 +1,5 @@
 //! Scenes in 3D views through the C boundary: nodes, properties, picking, pins and their errors.
+#![cfg(feature = "views3d")]
 #![allow(unsafe_code)]
 use ruin_capi::{document::*, events::*, ffi::*, input::*, scenes3d::*, views3d::*};
 

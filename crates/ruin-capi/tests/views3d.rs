@@ -1,4 +1,5 @@
 //! 3D views through the C boundary: a camera, a recorded frame, picking and its errors.
+#![cfg(feature = "views3d")]
 #![allow(unsafe_code)]
 use ruin_capi::{custom::*, document::*, ffi::*, views3d::*};
 

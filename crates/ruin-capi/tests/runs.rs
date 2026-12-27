@@ -1,4 +1,5 @@
 //! `ruin_core_runs`: a pass's instances cut into runs, each with the fragment function to draw it with.
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 use std::collections::BTreeSet;
 

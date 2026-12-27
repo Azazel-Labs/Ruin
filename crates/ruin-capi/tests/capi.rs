@@ -1,6 +1,7 @@
 //! The C API called as a C program calls it: through the extern functions, with raw pointers. Also checks that the
 //! committed header is current and that the contract's numbers are the shaders' own.
 
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 
 use std::path::Path;

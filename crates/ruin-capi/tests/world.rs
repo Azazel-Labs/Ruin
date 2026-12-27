@@ -1,4 +1,5 @@
 //! A page in a 3D world, from C: what it's told, what the shaders get, and which pass reads the scene.
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 
 use ruin_capi::document::{ruin_document_free, ruin_document_from_html, ruin_document_update};

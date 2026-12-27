@@ -19,8 +19,7 @@
 #![cfg_attr(abi, flags(RuinSceneStates = RUIN_SCENE_HOVERED RUIN_SCENE_PRESSED))]
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RuinStatus, put, utf8, with_status};
-use crate::immediate_widgets::slice;
+use crate::ffi::{Fail, RuinStatus, put, slice, utf8, with_status};
 use crate::views3d::{
     RUIN_ORIENT3D_FACING, RUIN_ORIENT3D_GROUND, RUIN_ORIENT3D_NORMAL, RuinLength3d, RuinVec3, length, vec3,
 };

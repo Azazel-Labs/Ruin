@@ -11,8 +11,7 @@ use std::ffi::c_void;
 
 use crate::document::RuinDocument;
 use crate::effects::{RuinEffectParam, RuinEffectValue, identifier, owned_params, value};
-use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, run, utf8, with, with_status};
-use crate::immediate_widgets::string;
+use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, run, string, utf8, with, with_status};
 use ruin::fx::effect::Param;
 use ruin::layout::custom::{CustomLayout, Extent, Items, Room, Space};
 

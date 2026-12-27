@@ -1,3 +1,4 @@
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
 use ruin_capi::{document::*, domain::*, ffi::*, immediate::*, immediate_spin::*, input::*, tree::*};

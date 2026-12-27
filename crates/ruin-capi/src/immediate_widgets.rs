@@ -1,7 +1,7 @@
 //! Immediate-mode widgets: the same components and behavior as `ruin::im`.
 //! All string arguments are borrowed UTF-8 views; `RUIN_NUL` reads a NUL-terminated string.
 
-use crate::ffi::{Fail, RuinStr, handle, utf8};
+use crate::ffi::{Fail, RuinStr, finite, handle, slice, string};
 use crate::immediate::{RuinUi, RuinUiResponse, with_ui};
 use crate::strings::RuinString;
 use ruin::im::DragSpec;
@@ -49,36 +49,9 @@ pub extern "C" fn ruin_ui_drag_defaults() -> RuinDragSpec {
     }
 }
 
-pub(crate) fn finite(value: f32) -> Result<(), Fail> {
-    if value.is_finite() {
-        Ok(())
-    } else {
-        Err(Fail::range("a UI number must be finite"))
-    }
-}
-
-pub(crate) unsafe fn string<'a>(value: RuinStr) -> Result<&'a str, Fail> {
-    // SAFETY: callers promise readable string arguments for the duration of the call.
-    unsafe { utf8(value.ptr, value.len, "UI text") }
-}
-
 pub(crate) unsafe fn value<'a, T>(value: *mut T) -> Result<&'a mut T, Fail> {
     // SAFETY: callers promise a properly aligned, exclusively writable value, or null.
     unsafe { value.as_mut() }.ok_or_else(|| Fail::null("value"))
-}
-
-pub(crate) unsafe fn slice<'a, T>(items: *const T, count: usize) -> Result<&'a [T], Fail> {
-    if count == 0 {
-        return Ok(&[]);
-    }
-    if items.is_null() {
-        return Err(Fail::null("items"));
-    }
-    if count > isize::MAX as usize / size_of::<T>().max(1) {
-        return Err(Fail::range("too many items"));
-    }
-    // SAFETY: the caller promises count initialized, aligned items; byte size was checked above.
-    Ok(unsafe { std::slice::from_raw_parts(items, count) })
 }
 
 pub(crate) unsafe fn strings<'a>(items: *const RuinStr, count: usize) -> Result<Vec<&'a str>, Fail> {

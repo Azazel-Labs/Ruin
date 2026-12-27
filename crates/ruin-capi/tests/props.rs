@@ -1,4 +1,5 @@
 //! Property grids from C: the host keeps the divider and the search, and hears of resets.
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
 use ruin_capi::{document::*, ffi::*, immediate::*, immediate_layout::*, immediate_props::*, input::*};

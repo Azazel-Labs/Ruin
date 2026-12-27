@@ -21,8 +21,7 @@ use ruin::view3d::{Voxel, Voxels};
 
 use crate::document::RuinDocument;
 use crate::effect_shapes::{color, pack};
-use crate::ffi::{Fail, Handle, RuinStatus, free, guard, handle, put, with, with_status};
-use crate::immediate_widgets::slice;
+use crate::ffi::{Fail, Handle, RuinStatus, free, guard, handle, put, slice, with, with_status};
 use crate::models3d::{RuinModel3d, place};
 use crate::scenes3d::RuinTransform3d;
 use crate::views3d::{RuinVec3, add, from_vec3, vec3};

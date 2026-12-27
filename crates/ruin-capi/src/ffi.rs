@@ -118,6 +118,7 @@ pub(crate) fn run<T>(f: impl FnOnce() -> Result<T, Fail>) -> Result<T, RuinStatu
 }
 
 /// Propagates a nested boundary failure without losing its diagnostic.
+#[cfg(any(feature = "bind", feature = "im"))]
 pub(crate) fn last_failure(status: RuinStatus) -> Fail {
     LAST.with(|last| Fail::new(status, last.borrow().1.trim_end_matches('\0')))
 }
@@ -238,6 +239,44 @@ pub(crate) unsafe fn utf8<'a>(ptr: *const c_char, len: usize, what: &str) -> Res
         unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len) }
     };
     std::str::from_utf8(bytes).map_err(|e| Fail::new(RUIN_ERROR_UTF8, format!("{what} isn't UTF-8: {e}")))
+}
+
+/// Refuses a number that's infinite or isn't one.
+pub(crate) fn finite(value: f32) -> Result<(), Fail> {
+    if value.is_finite() {
+        Ok(())
+    } else {
+        Err(Fail::range("a UI number must be finite"))
+    }
+}
+
+/// The text of a [`RuinStr`] that's borrowed for a call.
+///
+/// # Safety
+///
+/// It's readable, and stays unchanged while the text is used.
+pub(crate) unsafe fn string<'a>(value: RuinStr) -> Result<&'a str, Fail> {
+    // SAFETY: callers promise readable string arguments for the duration of the call.
+    unsafe { utf8(value.ptr, value.len, "UI text") }
+}
+
+/// `count` items that are borrowed for a call; null is fine for none.
+///
+/// # Safety
+///
+/// `items` is null or points to `count` initialized, aligned items that stay unchanged while the slice is used.
+pub(crate) unsafe fn slice<'a, T>(items: *const T, count: usize) -> Result<&'a [T], Fail> {
+    if count == 0 {
+        return Ok(&[]);
+    }
+    if items.is_null() {
+        return Err(Fail::null("items"));
+    }
+    if count > isize::MAX as usize / size_of::<T>().max(1) {
+        return Err(Fail::range("too many items"));
+    }
+    // SAFETY: the caller promises count initialized, aligned items; byte size was checked above.
+    Ok(unsafe { std::slice::from_raw_parts(items, count) })
 }
 
 /// Writes `value` to `out`, unless `out` is null.

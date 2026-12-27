@@ -10,8 +10,7 @@
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::color;
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, utf8, with_status};
-use crate::immediate_widgets::slice;
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, slice, utf8, with_status};
 use ruin::NodeId;
 use ruin::view3d::scene::SceneNode;
 use ruin::view3d::{

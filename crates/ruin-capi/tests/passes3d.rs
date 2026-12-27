@@ -1,4 +1,5 @@
 //! 3D views for a backend that draws them on its GPU: what the core lists is whole, and it's asked for.
+#![cfg(all(feature = "gpu", feature = "views3d"))]
 #![allow(unsafe_code)]
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*};
 use std::collections::HashMap;

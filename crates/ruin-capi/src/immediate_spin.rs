@@ -1,8 +1,8 @@
 //! Shared numeric spin boxes for C immediate-mode hosts.
 
-use crate::ffi::{Fail, RuinStr};
+use crate::ffi::{Fail, RuinStr, string};
 use crate::immediate::{RuinUi, RuinUiResponse, with_ui};
-use crate::immediate_widgets::{string, value};
+use crate::immediate_widgets::value;
 use ruin::im::SpinSpec;
 
 /// A positive finite increment, inclusive bounds (infinity for unbounded), and zero to nine decimals.

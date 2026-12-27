@@ -1,6 +1,7 @@
 //! The C API's help for a host's window (key names, wheel lines, the screen's density) and the canvas place's
 //! target, called as a C program calls them.
 
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 
 use ruin_capi::density::*;

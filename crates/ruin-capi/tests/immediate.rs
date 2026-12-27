@@ -1,9 +1,10 @@
 //! C callers can combine retained markup and immediate UI without rebuilding or losing input.
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
 use ruin_capi::{
     document::*, ffi::*, immediate::*, immediate_layout::*, immediate_widgets::*, input::*, markup::*, strings::*,
-    tree::*,
+    theme::*, tree::*,
 };
 use std::ffi::{CStr, c_void};
 use std::ptr;

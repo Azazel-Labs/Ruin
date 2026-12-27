@@ -1,3 +1,4 @@
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 use ruin_capi::{document::*, ffi::*, records::*, render::*, textures::*};
 use std::ptr;

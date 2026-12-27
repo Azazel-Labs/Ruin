@@ -22,7 +22,7 @@ fn inspector_is_an_explicit_build_and_document_capability() {
     }
 }
 
-#[cfg(feature = "inspector")]
+#[cfg(all(feature = "gpu", feature = "inspector"))]
 mod enabled {
     use super::*;
     use ruin_capi::{domain::*, events::*, input::*, markup::*, render::*, text::*, tree::*};

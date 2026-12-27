@@ -49,6 +49,7 @@ pub struct RuinDocument {
     /// The perf overlay, once it's been asked for.
     pub(crate) perf: Option<Box<crate::perf::Perf>>,
     /// A 3D view's frame being recorded (`ruin_view3d_begin`).
+    #[cfg(feature = "views3d")]
     pub(crate) drawing3d: Option<Box<crate::views3d::Drawing3d>>,
     /// What the page drew, when the host last asked.
     pub(crate) shapes: crate::shapes::Shapes,
@@ -85,6 +86,7 @@ impl RuinDocument {
             inspector: None,
             look_changes: Default::default(),
             perf: None,
+            #[cfg(feature = "views3d")]
             drawing3d: None,
             shapes: Default::default(),
             poisoned: false,

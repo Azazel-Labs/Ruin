@@ -1,4 +1,5 @@
 //! A C-style custom effect: CSS inputs, animation, CPU/GPU data, lifetime and callback failures.
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 use ruin_capi::{document::*, effect_shapes::*, effects::*, ffi::*, records::*, render::*};
 use std::ffi::{CStr, c_void};

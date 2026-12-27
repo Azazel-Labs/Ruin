@@ -14,9 +14,23 @@ publish = false
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
-# What a desktop game wants. `--no-default-features` leaves all of it out, for a platform where Ruin may start no threads
-# and ask the system nothing about its screens; name those you keep (`--no-default-features --features threads`).
-default = ["math", "screen", "threads"]
+# What a desktop game wants. `--no-default-features` leaves all of it out: name what you keep. For a platform where Ruin may
+# start no threads and ask the system nothing about its screens, that's `--no-default-features --features api`.
+default = ["api", "math", "screen", "threads"]
+# Everything ruin.h declares, but for what's experimental. These five add functions: a library without one of them doesn't
+# have its functions. `cargo xtask wrappers` makes a header and wrappers with only what a library has.
+api = ["bind", "components", "gpu", "im", "views3d"]
+# Values, lists and functions that a page's markup reads and calls (`ruin_model_*`).
+bind = ["ruin/bind"]
+# The look of Ruin's own components, for markup that uses their classes (`ruin_document_set_theme`).
+components = ["ruin/components"]
+# Drawing pages with the program's own GPU code: the render core, its records and passes, and the shaders (`ruin_core_*`).
+# Without it, a page is drawn on the CPU (`ruin_document_render_cpu`).
+gpu = []
+# Immediate mode, a UI built from code every frame (`ruin_im_*` and `ruin_ui_*`).
+im = ["components", "ruin/im"]
+# 3D views in a page, with their meshes, models and voxels (`ruin_view3d_*`).
+views3d = []
 # MathML, with its font built in (400 KB).
 math = ["ruin/math"]
 # `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.
@@ -31,7 +45,7 @@ emoji = ["dep:ruin-emoji"]
 inspector = ["ruin/reflector"]
 # Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
 # in any release; ruin.h declares them when RUIN_FEATURE_BROWSER is defined.
-browser = ["ruin/browser"]
+browser = ["components", "ruin/browser"]
 # Ruin's stages in Tracy, on the engine's timeline (docs/profiling.md). Compiles Tracy's client into the library: an
 # engine with a Tracy client of its own would have two.
 tracy = ["ruin/tracy"]
@@ -39,8 +53,7 @@ tracy = ["ruin/tracy"]
 tracy-lan = ["ruin/tracy-lan"]
 
 [dependencies]
-# Immediate mode and data binding are part of ruin.h, so the library always has them.
-ruin = { workspace = true, features = ["im", "bind"] }
+ruin.workspace = true
 ruin-emoji = { path = "../ruin-emoji", optional = true }
 
 [dev-dependencies]

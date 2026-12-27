@@ -9,8 +9,7 @@ use std::ffi::c_char;
 use ruin::CodeSite;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
-use crate::immediate::{RuinUi, with_ui};
+use crate::ffi::{Fail, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
 
 /// A place in the app's code: `file` and `function` are NUL-terminated (`function` may be null), `line` is
 /// one-based, and `column` is one-based or 0 when unknown. Ruin copies the strings.
@@ -29,7 +28,7 @@ pub struct RuinSite {
 /// # Safety
 ///
 /// The strings are null or NUL-terminated and readable for the call.
-unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
+pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
     // SAFETY: the caller promises NUL-terminated, readable strings or null.
     let (file, function) = unsafe {
         (
@@ -46,24 +45,6 @@ unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
         column: site.column,
         function: (!function.is_empty()).then(|| Cow::Owned(function.to_owned())),
     })
-}
-
-/// Says where in the app's code the next widget of `ui` is built: `ruin_ui_site(ui, RUIN_HERE)`, or
-/// `RUIN_UI_SITE(ui)`. The inspector shows it as where the widget was built.
-///
-/// # Safety
-///
-/// `ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for
-/// the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_ui_site(ui: *mut RuinUi, site: RuinSite) -> RuinStatus {
-    // SAFETY: the caller supplies the scoped builder and readable strings, as described above.
-    unsafe {
-        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
-            ui.site(code_site(site)?);
-            Ok(crate::ffi::RUIN_OK)
-        })
-    }
 }
 
 /// Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,
