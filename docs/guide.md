@@ -411,7 +411,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   #444)`; `rule-break` says whether a line goes on past the gaps it meets and the items over it, `rule-inset` and its
   longhands how far short of its ends it stops, or how far it reaches to join another's (`overlap-join`),
   `rule-visibility-items` whether it's drawn where there's no item beside it, and `rule-overlap` which are on top; a
-  line takes no room, and scrolls with what it's between), `overflow`
+  line takes no room, and scrolls with what it's between; a page's lines go between up to 262,144 cells, empty ones
+  too, and a box past that has none, with a warning), `overflow`
   (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and

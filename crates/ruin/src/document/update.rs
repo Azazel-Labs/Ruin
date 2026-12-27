@@ -1452,6 +1452,7 @@ impl Document {
             (self.media.follow, self.media.hidden) = (follow, hidden);
         }
         self.layout_diagnostics(if live { &self.layouter } else { &aside }, &styles, &mut diagnostics);
+        self.line_diagnostics(&layout, &mut diagnostics);
         let looks = looks::Looks::find(&self.tree, &styles);
         self.look_diagnostics(&looks, &styles, &mut diagnostics);
         if live {

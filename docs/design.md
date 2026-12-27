@@ -2826,7 +2826,8 @@ differences, not a claim of complete browser compatibility. The
 - **Gap decorations:** a grid or flex box is moved whole into a column rather than broken, so its gaps' lines aren't
   either. Their colors, widths and insets don't move in a transition or an animation: they change at once. A line no wider than 1px
   is moved onto a whole pixel of its box, as browsers do with every line; a grid's goes from its first track to its last,
-  as the web's tests have it. `subgrid`, `grid-lanes`, `column-wrap` and `column-height`, which most of the module's other
+  as the web's tests have it. A page has lines between 262,144 cells of its grids and columns at most, shared out in
+  order: a box that would go past that has none (`too-many-lines`). `subgrid`, `grid-lanes`, `column-wrap` and `column-height`, which most of the module's other
   tests are about, aren't supported.
 - **Anchor positioning:** a box with fallbacks starts from its own style on every layout rather than from the last one that fit, and
   `@position-try` declarations win over the box's own even when those are `!important`. `position-area`'s `self-` keywords count in the containing block's direction, not the box's,

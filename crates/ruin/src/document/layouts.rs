@@ -120,6 +120,23 @@ impl Document {
         }
     }
 
+    /// The elements whose gaps `layout` has no lines in, as the page would have too many, as warnings.
+    pub(crate) fn line_diagnostics(&self, layout: &LayoutResult, out: &mut Vec<Diagnostic>) {
+        for (n, cells) in layout.without_lines() {
+            let node = self.tree.node(n);
+            let most = crate::layout::MOST_CELLS;
+            let message = format!(
+                "no lines are drawn in the gaps of `{}`: it has {cells} cells between them, and lines are drawn for up \
+                 to {most} on a page",
+                self.selector(n)
+            );
+            out.push(
+                Diagnostic::warning("too-many-lines", node.source.unwrap_or(self.page), node.span, message)
+                    .with_help("cells with nothing in them count too: give it fewer rows or columns"),
+            );
+        }
+    }
+
     /// The elements `layouter` laid out as `display: layout(<name>)` of a layout that isn't defined, styled
     /// `styles`, as warnings: each lays its children out as `flow-root` does until it is.
     pub(crate) fn layout_diagnostics(&self, layouter: &Layouter, styles: &Styles, out: &mut Vec<Diagnostic>) {

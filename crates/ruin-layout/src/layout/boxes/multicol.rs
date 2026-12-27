@@ -449,6 +449,16 @@ impl<M: Measure> View<'_, M> {
             gaps: Default::default(),
         };
         let ruled = self.boxes.frag(n).rules;
+        if ruled {
+            let first = if rtl {
+                x_of(0) - 0.5 * gap
+            } else {
+                x_of(0) + column + 0.5 * gap
+            };
+            plan.gaps.first = inset.left + first;
+            plan.gaps.step = if rtl { -pitch } else { pitch };
+            plan.gaps.size = gap;
+        }
         // The content's height so far, set by set.
         let mut y = 0.0f32;
         let mut gathered = Pieces::default();
@@ -497,15 +507,12 @@ impl<M: Measure> View<'_, M> {
             let between = (count as usize).max(runs.len()) - 1;
             if ruled && height > 0.0 {
                 let top = inset.top + y;
-                plan.gaps
-                    .between_columns(between, [top, top + height], runs.len(), |j| {
-                        let x = if rtl {
-                            x_of(j) - 0.5 * gap
-                        } else {
-                            x_of(j) + column + 0.5 * gap
-                        };
-                        (inset.left + x, gap)
-                    });
+                plan.gaps.sets.push(crate::layout::ColumnSet {
+                    top,
+                    bottom: top + height,
+                    gaps: between,
+                    filled: runs.len(),
+                });
             }
             y += height;
             gathered.pieces.clear();

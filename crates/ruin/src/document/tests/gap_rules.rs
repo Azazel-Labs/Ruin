@@ -108,3 +108,32 @@ fn lines_scroll_with_what_is_between_them() {
     assert!(moved > 0.0, "nothing to scroll");
     assert_eq!(row(&doc), was - moved);
 }
+
+#[test]
+fn grids_that_grow_past_the_most_lines_draw_as_a_fresh_frame_does() {
+    let grid = r#"<div class="g"><b>a</b><b class="far">b</b></div>"#;
+    let html = format!(
+        r#"<html><head><style>
+            body {{ margin: 0 }} .g {{ display: grid; gap: 1px; rule: 1px solid #00f; height: 60px; overflow: hidden }}
+            .far {{ grid-area: 300 / 300 }}
+            .more .far {{ grid-area: 400 / 400 }}
+            .huge .far {{ grid-area: 30000 / 30000 }}
+        </style></head><body><i id="i"></i>{grid}{grid}</body></html>"#
+    );
+    let mut doc = Document::from_html("gaps.html", &html);
+    doc.update(viewport());
+    let g = doc.element_by_id("i").unwrap();
+    let body = doc.tree().node(g).parent().unwrap();
+    let left_out = |doc: &mut Document| {
+        let found = doc.frame(viewport()).diagnostics;
+        assert!(found.iter().all(|d| d.code == "too-many-lines"), "{found:?}");
+        found.len()
+    };
+    assert_eq!((left_out(&mut doc), lines(&doc)), (0, 4 * 299));
+    for (name, without, drawn) in [("more", 1, 2 * 399), ("huge", 2, 0)] {
+        step(&mut doc, |d| assert!(d.set_class(body, name, true)));
+        assert_eq!((left_out(&mut doc), lines(&doc)), (without, drawn), "{name}");
+        step(&mut doc, |d| assert!(d.set_class(body, name, false)));
+        assert_eq!((left_out(&mut doc), lines(&doc)), (0, 4 * 299));
+    }
+}

@@ -766,6 +766,7 @@ impl Built {
         out.by_node.clear();
         out.by_node.resize(tree.capacity(), None);
         out.gaps.clear();
+        (out.cells, out.lines_left_out) = (0, false);
         out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();
@@ -794,6 +795,7 @@ impl Built {
             carried: false,
             cols: None,
             claims: Claims::default(),
+            grown: 0,
             texts: 0,
             last,
         };

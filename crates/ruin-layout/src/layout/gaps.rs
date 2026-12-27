@@ -9,6 +9,12 @@ use super::*;
 use crate::flow::{DetailedGridInfo, DetailedGridTracksInfo, FlexLines};
 use crate::style::computed::RuleAxis;
 
+/// The most cells between gaps, in all of a page's boxes, that lines are drawn between. What's kept of a grid's gaps
+/// grows with its cells, and those with nothing in them count too, so a page of few elements could ask for any number.
+/// A box that would go past this has no lines, and the page a warning (see [`LayoutResult::without_lines`]).
+#[doc(hidden)]
+pub const MOST_CELLS: usize = 1 << 18;
+
 /// A box's gaps, in the frame its content is laid out in: from its border box's top left, columns across and rows down.
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +24,10 @@ pub struct Gaps {
     columns: Vec<Gap>,
     rows: Vec<Gap>,
     pub joints: Vec<Joint>,
+    /// How many cells there are between the gaps; none for a flex box, whose gaps are no more than its items.
+    pub cells: usize,
+    /// Whether the gaps are left out for how many cells the page has (see [`MOST_CELLS`]).
+    pub left_out: bool,
     /// The frame, with the box's size in it, when it isn't the page's.
     turned: Option<(Frame, crate::flow::Size<f32>)>,
 }
@@ -104,7 +114,19 @@ impl Gaps {
     }
 
     fn is_empty(&self) -> bool {
-        self.columns.is_empty() && self.rows.is_empty()
+        self.columns.is_empty() && self.rows.is_empty() && !self.left_out
+    }
+
+    fn new(kind: GapKind, cells: usize) -> Gaps {
+        Gaps {
+            kind,
+            columns: Vec::new(),
+            rows: Vec::new(),
+            joints: Vec::new(),
+            cells,
+            left_out: false,
+            turned: None,
+        }
     }
 }
 
@@ -112,8 +134,8 @@ impl Gaps {
 type Content = [f32; 4];
 
 impl Boxes {
-    /// Where box `n`'s gaps are, if it has lines in them.
-    pub(crate) fn gaps(&self, n: crate::flow::NodeId) -> Option<Gaps> {
+    /// Where box `n`'s gaps are, if it has lines in them; left out if there are more than `room` cells between them.
+    pub(crate) fn gaps(&self, n: crate::flow::NodeId, room: usize) -> Option<Gaps> {
         let Kind::Element(dom) = self.kind(n) else { return None };
         if !self.frag_of(dom).rules || self.kids_of(n).is_empty() {
             return None;
@@ -128,18 +150,12 @@ impl Boxes {
         let rtl = self.style(n).direction == crate::flow::Direction::Rtl;
         let mut gaps = if self.multicol(n).is_some() {
             let plan = self.plans().iter().find(|p| p.dom == dom)?;
-            Gaps {
-                kind: GapKind::Columns,
-                columns: plan.gaps.0.clone(),
-                rows: Vec::new(),
-                joints: Vec::new(),
-                turned: None,
-            }
+            plan.gaps.laid_out(room)
         } else {
             match self.style(n).display {
                 crate::flow::Display::Flex => flex(self.flex_lines(n)?, content, rtl),
                 crate::flow::Display::Grid => match self.detailed(n) {
-                    crate::flow::DetailedLayoutInfo::Grid(info) => grid(info, rtl),
+                    crate::flow::DetailedLayoutInfo::Grid(info) => grid(info, rtl, room),
                     _ => return None,
                 },
                 _ => return None,
@@ -154,42 +170,52 @@ impl Boxes {
 /// The gaps between a multi-column box's columns, each with a segment for every set of columns, one over and one under
 /// each box that spans them all.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct ColumnGaps(Vec<Gap>);
+pub(crate) struct ColumnGaps {
+    /// The middle of the first gap, how far on each next one is, and how wide they are.
+    pub(crate) first: f32,
+    pub(crate) step: f32,
+    pub(crate) size: f32,
+    pub(crate) sets: Vec<ColumnSet>,
+}
+
+/// A set of columns from `top` to `bottom`, with `gaps` between them and something in the first `filled`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ColumnSet {
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    pub(crate) gaps: usize,
+    pub(crate) filled: usize,
+}
 
 impl ColumnGaps {
-    /// Adds a set of columns from `top` to `bottom`, the first `filled` with something in them: `count` gaps, `place`
-    /// saying where the middle of each is and how wide it is.
-    pub(crate) fn between_columns(
-        &mut self,
-        count: usize,
-        [top, bottom]: [f32; 2],
-        filled: usize,
-        place: impl Fn(usize) -> (f32, f32),
-    ) {
-        for j in self.0.len()..count {
-            let (middle, size) = place(j);
-            self.0.push(Gap {
-                at: [j as u32, 0],
-                middle,
-                size,
+    fn laid_out(&self, room: usize) -> Gaps {
+        let cells = self.sets.iter().map(|s| s.gaps).sum();
+        let mut gaps = Gaps::new(GapKind::Columns, cells);
+        if cells > room {
+            gaps.left_out = true;
+            return gaps;
+        }
+        let all = self.sets.iter().map(|s| s.gaps).max().unwrap_or(0);
+        gaps.columns.extend((0..all).map(|j| {
+            Gap {
+                at: [j as u32, all as u32],
+                middle: self.first + j as f32 * self.step,
+                size: self.size,
                 backwards: false,
-                segments: Vec::with_capacity(1),
-            });
-        }
-        let all = self.0.len() as u32;
-        for (j, gap) in self.0.iter_mut().enumerate() {
-            gap.at[1] = all;
-            if j < count {
-                gap.segments.push(GapSegment {
-                    start: top,
-                    end: bottom,
-                    joints: [None; 2],
-                    beside: [j < filled, j + 1 < filled],
-                    crossed: false,
-                    flanked: false,
-                });
+                segments: (self.sets.iter())
+                    .filter(|s| j < s.gaps)
+                    .map(|s| GapSegment {
+                        start: s.top,
+                        end: s.bottom,
+                        joints: [None; 2],
+                        beside: [j < s.filled, j + 1 < s.filled],
+                        crossed: false,
+                        flanked: false,
+                    })
+                    .collect(),
             }
-        }
+        }));
+        gaps
     }
 }
 
@@ -254,18 +280,16 @@ impl Flags {
     }
 }
 
-/// A grid's gaps, each as long as the tracks across it reach.
-fn grid(info: &DetailedGridInfo, rtl: bool) -> Gaps {
+/// A grid's gaps, each as long as the tracks across it reach; left out if it has more than `room` cells.
+fn grid(info: &DetailedGridInfo, rtl: bool, room: usize) -> Gaps {
     let (cols, rows) = (Tracks::of(&info.columns), Tracks::of(&info.rows));
-    let mut gaps = Gaps {
-        kind: GapKind::Grid,
-        columns: Vec::new(),
-        rows: Vec::new(),
-        joints: Vec::new(),
-        turned: None,
-    };
     let (w, h) = (cols.len(), rows.len());
-    if w == 0 || h == 0 || info.items.is_empty() {
+    let mut gaps = Gaps::new(GapKind::Grid, w.saturating_mul(h));
+    if gaps.cells <= 1 || info.items.is_empty() {
+        return gaps;
+    }
+    if gaps.cells > room {
+        gaps.left_out = true;
         return gaps;
     }
     let (across, down) = (w - 1, h - 1);
@@ -363,13 +387,7 @@ fn merged(mut gaps: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
 
 fn flex(flex: &FlexLines, [left, top, right, bottom]: Content, rtl: bool) -> Gaps {
     let column = flex.is_column;
-    let mut gaps = Gaps {
-        kind: GapKind::Flex,
-        columns: Vec::new(),
-        rows: Vec::new(),
-        joints: Vec::new(),
-        turned: None,
-    };
+    let mut gaps = Gaps::new(GapKind::Flex, 0);
     // Gaps between items as `[near, far]` edges, near the one further left or up; items may overlap.
     let between = |a: crate::flow::Line<f32>, b: crate::flow::Line<f32>| {
         let (p, q) = if a.start <= b.start {
@@ -494,6 +512,33 @@ impl LayoutResult {
         }
         let at = self.gaps.binary_search_by_key(&b, |(at, _)| *at as usize).ok()?;
         Some(&self.gaps[at].1)
+    }
+
+    /// The boxes whose lines are left out, as the page has too many cells between its gaps (see [`MOST_CELLS`]), with how
+    /// many each has.
+    #[doc(hidden)]
+    pub fn without_lines(&self) -> impl Iterator<Item = (NodeId, usize)> + '_ {
+        let boxes = self.gaps.iter().filter(|(_, g)| g.left_out);
+        boxes.map(|(b, g)| (self.boxes[*b as usize].node, g.cells))
+    }
+
+    /// Adds box `b`'s gaps, after those of the boxes before it.
+    pub(crate) fn push_gaps(&mut self, b: u32, gaps: Gaps) {
+        match gaps.left_out {
+            true => self.lines_left_out = true,
+            false => self.cells += gaps.cells,
+        }
+        self.gaps.push((b, gaps));
+    }
+
+    /// Whether a page whose box with the gaps `old` has `cells` between them now, others having `grown` by as many as
+    /// that, still has every line it would have if it were laid out anew.
+    pub(crate) fn same_lines(&self, old: &Gaps, cells: usize, grown: &mut usize) -> bool {
+        if cells == old.cells {
+            return true;
+        }
+        *grown += cells.saturating_sub(old.cells);
+        !self.lines_left_out && self.cells + *grown <= MOST_CELLS
     }
 
     pub(crate) fn gaps_mut(&mut self, b: usize) -> Option<&mut Gaps> {

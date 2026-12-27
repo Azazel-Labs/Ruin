@@ -206,3 +206,48 @@ fn only_boxes_with_lines_in_their_gaps_have_them_noted() {
     );
     assert!(gaps(FOUR, "").is_none());
 }
+
+#[test]
+fn a_page_has_lines_between_so_many_cells_and_no_more() {
+    use crate::layout::MOST_CELLS;
+    let grid = |id: &str, at: &str| format!(r#"<div id="{id}" class="g"><b></b><b style="grid-area: {at}"></b></div>"#);
+    let css = "body { margin: 0 } .g { display: grid; rule: 1px solid; gap: 1px }";
+    let shown = |html: &str| {
+        let p = page(html, css, fixed(800.0, 600.0));
+        let of = |id: &str| {
+            p.result
+                .gaps(p.result.box_index(p.by_id(id).node).unwrap())
+                .unwrap()
+                .clone()
+        };
+        let (a, b, c) = (of("a"), of("b"), of("c"));
+        let out: Vec<_> = p.result.without_lines().collect();
+        assert_eq!(
+            out.len(),
+            usize::from(a.left_out) + usize::from(b.left_out) + usize::from(c.left_out)
+        );
+        [a, b, c].map(|g| (g.cells, g.axis(RuleAxis::Column).len(), g.left_out))
+    };
+    // A box with too many has none, however many it has, and those after it have theirs.
+    let html = [grid("a", "2 / 2"), grid("b", "30000 / 30000"), grid("c", "3 / 2")].concat();
+    assert_eq!(shown(&html), [(4, 1, false), (10_000 * 10_000, 0, true), (6, 1, false)]);
+    // All the page's boxes share them out, in order.
+    assert_eq!(MOST_CELLS, 512 * 512);
+    let html = [grid("a", "512 / 511"), grid("b", "512 / 2"), grid("c", "512 / 1")].concat();
+    assert_eq!(
+        shown(&html),
+        [(512 * 511, 510, false), (1024, 0, true), (512, 0, false)]
+    );
+}
+
+#[test]
+fn many_sets_of_many_columns_have_no_lines() {
+    let html = format!(
+        r#"<div id="m">{}</div>"#,
+        r#"<div>a</div><div class="all"></div>"#.repeat(300)
+    );
+    let css = "#m { columns: 1000; column-gap: 1px } #m div { height: 9px } .all { column-span: all }";
+    let g = gaps(&html, css).unwrap();
+    assert_eq!((g.cells, g.left_out), (300 * 999, true));
+    assert!(g.axis(RuleAxis::Column).is_empty());
+}

@@ -40,6 +40,8 @@ pub(crate) struct Walk<'a> {
     /// The out-of-flow boxes among those being read that go in a box between them and the one they're placed against
     /// (see [`Walk::claims_of`]).
     pub(crate) claims: Claims,
+    /// How many more cells there are between the gaps of the boxes [`Walk::reread`] checked than there were.
+    pub(crate) grown: usize,
     /// The texts of the layout the last pass made, for a whole readout to take those that stay the same from
     /// (see [`Walk::text`]); empty otherwise.
     pub(crate) last: &'a mut [TextLayout],
@@ -326,8 +328,8 @@ impl Walk<'_> {
                     self.clipped |= fixed;
                     self.cols = placed.cols;
                     self.enter_columns(child, rect, border[0] + padding[0]);
-                    if let Some(gaps) = boxes.gaps(child) {
-                        self.out.gaps.push((index as u32, gaps));
+                    if let Some(gaps) = boxes.gaps(child, MOST_CELLS - self.out.cells) {
+                        self.out.push_gaps(index as u32, gaps);
                     }
                     #[cfg(feature = "math")]
                     if let Some(marks) = boxes.math_marks(child) {
@@ -641,10 +643,25 @@ impl Walk<'_> {
                     (None, None) => {}
                     _ => return false,
                 }
-                match (boxes.gaps(node), self.out.gaps_mut(index)) {
+                let room = match self.out.gaps(index) {
+                    Some(old) if old.left_out => 0,
+                    _ => MOST_CELLS,
+                };
+                let gaps = boxes.gaps(node, room);
+                if check
+                    && let (Some(new), Some(old)) = (&gaps, self.out.gaps(index))
+                    && !self.out.same_lines(old, new.cells, &mut self.grown)
+                {
+                    return false;
+                }
+                match (gaps, self.out.gaps_mut(index)) {
                     (Some(new), Some(old)) => {
                         if !check && *old != new {
+                            let (was, is) = (old.cells, new.cells);
                             *old = new;
+                            if was != is {
+                                self.out.cells = self.out.cells - was + is;
+                            }
                             if moved.last() != Some(&dom) {
                                 moved.push(dom);
                             }

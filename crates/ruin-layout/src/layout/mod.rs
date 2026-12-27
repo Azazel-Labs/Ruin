@@ -54,9 +54,9 @@ mod text_box;
 mod vertical;
 mod walk;
 
-pub(crate) use gaps::ColumnGaps;
+pub(crate) use gaps::{ColumnGaps, ColumnSet};
 #[doc(hidden)]
-pub use gaps::{Gap, GapKind, GapSegment, Gaps, Joint};
+pub use gaps::{Gap, GapKind, GapSegment, Gaps, Joint, MOST_CELLS};
 #[doc(hidden)]
 pub use table::{TableLine, TableLines, TableMark};
 
@@ -588,6 +588,9 @@ pub struct LayoutResult {
     by_node: Vec<Option<u32>>,
     /// Where the gaps of each box with lines in them are, by box index (see [`LayoutResult::gaps`]).
     gaps: Vec<(u32, Gaps)>,
+    /// How many cells there are between those that aren't left out, and whether any are (see [`MOST_CELLS`]).
+    cells: usize,
+    lines_left_out: bool,
     /// Out-of-flow boxes, each with a box that it's in and may fade with, though it isn't drawn in it: in order (see
     /// [`LayoutResult::faded_with`]).
     faded: Vec<(NodeId, NodeId)>,

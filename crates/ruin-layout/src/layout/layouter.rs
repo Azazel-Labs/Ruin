@@ -568,6 +568,7 @@ impl Layouter {
             carried: false,
             cols: None,
             claims: Claims::default(),
+            grown: 0,
             texts: read_out,
             last: &mut [],
         };
