@@ -161,6 +161,60 @@ fn a_font_s_size_and_lines_can_be_adjusted_on_a_live_page() {
 }
 
 #[test]
+fn letters_adjusted_to_any_size_say_how_big_they_are_drawn() {
+    let page = |css: &str| {
+        let html = format!(
+            "<style>@font-face {{ font-family: Big; src: url(ahem.ttf); size-adjust: 99999% }}
+             @font-face {{ font-family: Own; src: url(ahem.ttf) }} p {{ margin: 0; {css} }}</style><p id=p>w</p>"
+        );
+        let mut doc = Document::from_html("faces.html", &html);
+        doc.load_fonts_with(|_| Ok(AHEM.to_vec()));
+        doc.update(viewport());
+        doc
+    };
+    let run = |doc: &Document| {
+        let list = &doc.current().unwrap().display_list;
+        let cmds = &mut list.cmds.iter();
+        cmds.find_map(|c| match c {
+            &Cmd::Glyphs { font, size, .. } => Some((font, size)),
+            _ => None,
+        })
+        .unwrap()
+    };
+    let (own, _) = run(&page("font: 20px Own"));
+    for (css, size) in [
+        ("font: 20px Big", 19999.8),
+        ("font: 100px Own; font-size-adjust: 1e38", 100_000.0),
+        ("font: 20px Own; font-size-adjust: 1.6", 40.0),
+    ] {
+        let mut doc = page(css);
+        let (font, drawn) = run(&doc);
+        assert!((drawn / size - 1.0).abs() < 1e-3, "{css}: {drawn}");
+        assert!(
+            font == own || css.contains("Big"),
+            "{css}: one font's letters, whatever its size"
+        );
+        // Drawn from its letters' fields, as text of that `font-size` is.
+        let frame = doc.frame(Viewport {
+            width: 60.0,
+            height: 60.0,
+            auto_height: false,
+        });
+        let image = doc.render(&frame, 1.0);
+        assert!((image.width, image.height) == (60, 60), "{css}");
+        // Changed in place, it's drawn as a page that starts so.
+        let p = doc.element_by_id("p").unwrap();
+        step(&mut doc, |doc| {
+            doc.set_text(p, "xw");
+        });
+        step(&mut doc, |doc| {
+            doc.set_attr(p, "style", Some("color: red"));
+        });
+        assert_eq!(run(&doc), (font, drawn), "{css}");
+    }
+}
+
+#[test]
 fn a_font_face_none_of_whose_files_loads_is_an_error() {
     let html = r#"<html><head><style>
         @font-face { font-family: Gone; src: url(a.ttf), url(b.woff2) }

@@ -73,7 +73,9 @@ impl Document {
                     if height < 0.5 {
                         continue;
                     }
-                    let font_size = size;
+                    // As the page has it, whatever `size-adjust` or `font-size-adjust` makes of it.
+                    let own = frame.styles.get(owner).map(|s| self.engine.choose_for(s).font);
+                    let font_size = size / own.map_or(1.0, |f| self.engine.drawn(f).1);
                     let new = Small { height, font_size };
                     match found.entry(owner) {
                         std::collections::hash_map::Entry::Vacant(e) => {

@@ -398,7 +398,19 @@ impl TextEngine {
         };
         let id = self.make_instance(face, weight, making);
         self.tuned.insert((face, key), id);
+        if scale != 1.0 && scale > 0.0 {
+            let (as_is, _) = self.tuned_at(face, wanted, details, size, 1.0);
+            self.drawn.insert(id, (as_is, scale));
+        }
         (id, sized)
+    }
+
+    /// The font whose glyphs text laid out in `font` is drawn with, and how much bigger than the text's size: `font`
+    /// itself, or for one that `size-adjust` or `font-size-adjust` scales the same font unscaled. So what's drawn says
+    /// how big its letters are, which renderers go by, and letters adjusted to many sizes are kept once.
+    #[doc(hidden)]
+    pub fn drawn(&self, font: FontId) -> (FontId, f32) {
+        self.drawn.get(&font).copied().unwrap_or((font, 1.0))
     }
 }
 

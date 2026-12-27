@@ -130,7 +130,10 @@ fn a_name_means_what_the_strongest_rule_that_has_it_says() {
         "@font-feature-values other { @styleset { foo: 9 } @swash { foo: 8 } }
          @media (min-width: 1px) { @font-feature-values fwf { @styleset { foo: 7 } } }",
     ]);
-    let of = |kind, name: &str, family: &str| rules.numbers(kind, name, family).map(<[u32]>::to_vec);
+    let of = |kind, name: &str, family: &str| {
+        let names = [(kind, Arc::from(name))];
+        rules.numbers(&names, family).first().map(|(_, n)| n.to_vec())
+    };
     assert_eq!(of(Alternate::Styleset, "foo", "FWF"), Some(vec![1]));
     assert_eq!(of(Alternate::Styleset, "baz", "fwf"), Some(vec![3]));
     assert_eq!(of(Alternate::Styleset, "Foo", "fwf"), None);
@@ -171,4 +174,44 @@ fn names_stand_for_opentype_features() {
         of(&[(Ornaments, "a"), (Annotation, "a")]),
         [(*b"ornm", 0), (*b"nalt", 4)]
     );
+    // One that's there twice counts where it's last, as the later of two settings does.
+    let rules = in_force(&["@font-feature-values F { @character-variant { a: 5 1; b: 5 2 } @styleset { c: 3 3 3 } }"]);
+    let names = [CharacterVariant, CharacterVariant, CharacterVariant, Styleset].into_iter();
+    let details = FontDetails {
+        alternates: Some(names.zip(["a", "b", "a", "c"].map(Arc::from)).collect()),
+        rules: Some(rules),
+        ..FontDetails::default()
+    };
+    assert_eq!(
+        details.alternate_features("f"),
+        [(*b"cv05", 2), (*b"cv05", 1), (*b"ss03", 1)]
+    );
+}
+
+#[test]
+fn any_number_of_names_and_numbers_are_gone_over_once() {
+    const MANY: usize = 100_000;
+    let details = |names: Vec<(Alternate, Arc<str>)>, css: &str| FontDetails {
+        alternates: Some(names.into_iter().collect()),
+        rules: Some(in_force(&[css])),
+        ..FontDetails::default()
+    };
+    let numbers: String = (0..MANY).map(|i| format!(" {}", i % 30)).collect();
+    let one = details(
+        vec![(Alternate::Styleset, "a".into()); MANY],
+        &format!("@font-feature-values F {{ @styleset {{ a:{numbers} }} }}"),
+    );
+    assert_eq!(one.alternate_features("f").len(), 20);
+    let named = |i: usize| format!("n{i}");
+    let values: String = (0..MANY).map(|i| format!("{}: {};", named(i), 1 + i % 99)).collect();
+    let many = details(
+        (0..MANY)
+            .map(|i| (Alternate::CharacterVariant, named(i).into()))
+            .collect(),
+        &format!("@font-feature-values F {{ @character-variant {{ {values} }} }}"),
+    );
+    let began = std::time::Instant::now();
+    assert_eq!(many.alternate_features("f").len(), MANY);
+    // Each name against each value would be ten thousand million steps.
+    assert!(began.elapsed().as_secs() < 20);
 }

@@ -663,7 +663,7 @@ pub(crate) fn patch_with(
             && laid_out
             && !lit
             && !b.animated_stroke(&layout.texts[t as usize])
-            && lane_text(layout, index, list, t as usize, &mut origins, changed)
+            && lane_text(b.engine, layout, index, list, t as usize, &mut origins, changed)
         {
             continue;
         }

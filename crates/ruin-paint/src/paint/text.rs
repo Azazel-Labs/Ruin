@@ -102,6 +102,7 @@ pub(crate) fn moved_text_in_place(
 /// style, on one line with nothing cut: every other command it could draw depends on its style alone. Pushes its
 /// command to `changed` if it changed; returns false, changing nothing, when the text isn't drawn so.
 pub(crate) fn lane_text(
+    engine: &TextEngine,
     layout: &LayoutResult,
     index: &mut PaintIndex,
     list: &mut DisplayList,
@@ -153,7 +154,9 @@ pub(crate) fn lane_text(
         x: g.x + shift,
         y: g.y,
     };
-    let mut same = *font == first.font && *size == first.size && *origin == now;
+    let (drawn, scale) = engine.drawn(first.font);
+    let drawn = (drawn, first.size * scale);
+    let mut same = (*font, *size) == drawn && *origin == now;
     // The glyphs past the run's end that are its room, in no run (and so counted dead).
     let n = p.glyphs.len();
     let room = match index.glyph_room.get(t) {
@@ -199,7 +202,7 @@ pub(crate) fn lane_text(
     // Drawn now from a layout its key may not say, as [`patch_with`] has it.
     index.keys[t] = NO_KEY;
     if !same {
-        (*font, *size, *origin) = (first.font, first.size, now);
+        (*font, *size, *origin) = (drawn.0, drawn.1, now);
         changed.push(at..at + 1);
     }
     true
@@ -1309,6 +1312,7 @@ impl<'a> Builder<'a> {
             } else {
                 0.0
             };
+            let (drawn, scale) = self.engine.drawn(first.font);
             match old.next() {
                 Some((
                     k,
@@ -1319,7 +1323,7 @@ impl<'a> Builder<'a> {
                         glyphs,
                         ..
                     },
-                )) if (*font, *size, *s, glyphs.len()) == (first.font, first.size, skew, end - g) => {
+                )) if (*font, *size, *s, glyphs.len()) == (drawn, first.size * scale, skew, end - g) => {
                     out.push((start + k, style.text_color()));
                 }
                 _ => {
@@ -1335,7 +1339,8 @@ impl<'a> Builder<'a> {
         true
     }
 
-    /// Pushes a glyph run, its glyphs at the end of the builder's.
+    /// Pushes a glyph run, its glyphs at the end of the builder's: in `font` at `size` as it's laid out, which may be
+    /// drawn in another at another ([`TextEngine::drawn`]).
     pub(crate) fn push_glyphs(
         &mut self,
         font: FontId,
@@ -1345,6 +1350,8 @@ impl<'a> Builder<'a> {
         origin: [f32; 2],
         positions: impl Iterator<Item = GlyphPos>,
     ) {
+        let (font, scale) = self.engine.drawn(font);
+        let size = size * scale;
         let start = self.glyphs.len() as u32;
         // A run with glyphs cut for an ellipsis can't say how many it keeps, only how many at most: room for that
         // many at once, not growing a few at a time.

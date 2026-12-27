@@ -534,7 +534,11 @@ impl TextEngine {
     pub(super) fn copy_of(&mut self, font: FontId) -> FontId {
         let (face, weight) = self.instance_of[font.0 as usize];
         let made = self.glyphs.fonts()[font.0 as usize].clone();
-        self.make_instance(face, weight, made.made())
+        let copy = self.make_instance(face, weight, made.made());
+        if let Some(&drawn) = self.drawn.get(&font) {
+            self.drawn.insert(copy, drawn);
+        }
+        copy
     }
 
     /// A new font: `face` as `making` has it, `weight` the one it stands for.

@@ -879,6 +879,8 @@ pub struct TextEngine {
     instances: FastMap<(usize, u16), FontId>,
     /// The instances that are more than a face at a weight.
     tuned: FastMap<(usize, tuned::Tuned), FontId>,
+    /// What the instances bigger or smaller than their files have them are drawn as (see [`TextEngine::drawn`]).
+    drawn: FastMap<FontId, (FontId, f32)>,
     /// Each font instance's face and weight, in `fonts`' order.
     instance_of: Vec<(usize, u16)>,
     /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
@@ -1419,6 +1421,7 @@ impl TextEngine {
             fonts: Vec::new(),
             instances: FastMap::default(),
             tuned: FastMap::default(),
+            drawn: FastMap::default(),
             instance_of: Vec::new(),
             ranges: Vec::new(),
             segments: FastMap::default(),

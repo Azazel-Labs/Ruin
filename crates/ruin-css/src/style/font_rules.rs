@@ -12,6 +12,7 @@ use crate::style::computed::{FontDetails, FontPalette};
 use crate::style::layers::LayerOrder;
 use crate::style::media::Matches;
 use crate::style::values::Color;
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 /// A sheet's `@font-palette-values` and `@font-feature-values` rules, each kind in source order.
@@ -119,10 +120,17 @@ impl Alternate {
             Self::Swash => out.extend([(*b"swsh", first), (*b"cswh", first)]),
             Self::Ornaments => out.push((*b"ornm", first)),
             Self::Annotation => out.push((*b"nalt", first)),
-            Self::Styleset => out.extend(numbers.iter().filter(|n| (1..=20).contains(*n)).map(|&n| {
-                let [a, b] = digits(n);
-                ([b's', b's', a, b], 1)
-            })),
+            Self::Styleset => {
+                // There are twenty, however many numbers a name has.
+                let mut had = 0u32;
+                for &n in numbers.iter().filter(|n| (1..=20).contains(*n)) {
+                    if had & 1 << n == 0 {
+                        had |= 1 << n;
+                        let [a, b] = digits(n);
+                        out.push(([b's', b's', a, b], 1));
+                    }
+                }
+            }
             Self::CharacterVariant if (1..=99).contains(&first) => {
                 let [a, b] = digits(first);
                 out.push(([b'c', b'v', a, b], numbers.get(1).copied().unwrap_or(1)));
@@ -174,13 +182,28 @@ impl FontRules {
         self.palettes.iter().rev().find(of)
     }
 
-    /// The numbers `name` stands for in `family`.
-    fn numbers(&self, kind: Alternate, name: &str, family: &str) -> Option<&[u32]> {
+    /// What `names` stand for in `family`: each name's numbers once, where it's last, and none for one no rule gives it.
+    /// Goes over the names and the rules once, as a page may have any number of either.
+    fn numbers<'a>(&'a self, names: &'a [(Alternate, Arc<str>)], family: &str) -> Vec<(Alternate, &'a [u32])> {
+        let mut found: HashMap<(Alternate, &str), Option<&[u32]>> =
+            names.iter().map(|(kind, name)| ((*kind, &**name), None)).collect();
+        let mut left = found.len();
         let rules = self.features.iter().rev().filter(|r| among(&r.families, family));
-        rules
-            .flat_map(|r| r.values.iter().rev())
-            .find(|v| v.kind == kind && *v.name == *name)
-            .map(|v| &v.numbers[..])
+        for v in rules.flat_map(|r| r.values.iter().rev()) {
+            if left == 0 {
+                break;
+            }
+            if let Some(numbers @ None) = found.get_mut(&(v.kind, &*v.name)) {
+                *numbers = Some(&v.numbers);
+                left -= 1;
+            }
+        }
+        let last_first = names.iter().rev();
+        let mut out: Vec<_> = last_first
+            .filter_map(|(kind, name)| Some((*kind, found.get_mut(&(*kind, &**name))?.take()?)))
+            .collect();
+        out.reverse();
+        out
     }
 
     /// Gives `details` the rules if it has names for them to say.
@@ -205,10 +228,8 @@ impl FontDetails {
     pub fn alternate_features(&self, family: &str) -> Vec<([u8; 4], u32)> {
         let mut out = Vec::new();
         if let (Some(names), Some(rules)) = (&self.alternates, &self.rules) {
-            for (kind, name) in names.iter() {
-                if let Some(numbers) = rules.numbers(*kind, name, family) {
-                    kind.features(numbers, &mut out);
-                }
+            for (kind, numbers) in rules.numbers(names, family) {
+                kind.features(numbers, &mut out);
             }
         }
         out
