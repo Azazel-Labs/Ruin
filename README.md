@@ -23,7 +23,7 @@
   <a href="https://github.com/Azazel-Labs/Ruin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Azazel-Labs/Ruin?label=release&color=2ea44f"></a>
   <a href="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT-0" src="https://img.shields.io/badge/license-MIT--0-blue"></a>
-  <a href="https://discord.gg/DCkpByRua"><img alt="Chat on Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
+  <a href="https://discord.gg/utUp8xXV9e"><img alt="Chat on Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <h3 align="center">UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed.  Write like the web or imgui or Slate(ish), does not need to run on the game/main thread, drawn on the GPU, or the CPU if that's all you've got - fast as hell.</h3>
@@ -79,7 +79,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Pebble](examples/pebble/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
 The phone apps, watches, cars, headsets and tiny things have only run in emulators and simulators so far, and nobody has
-tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://discord.gg/DCkpByRua).
+tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://discord.gg/utUp8xXV9e).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
@@ -513,7 +513,7 @@ it.
   [the inspector](docs/inspector.md) and [localization](docs/localization.md).
 - [Changelog](CHANGELOG.md).
 - [Contributing](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md) privately.
-- Questions, ideas or something you made with it: [come say hi on Discord](https://discord.gg/DCkpByRua).
+- Questions, ideas or something you made with it: [come say hi on Discord](https://discord.gg/utUp8xXV9e).
 
 ## License
 

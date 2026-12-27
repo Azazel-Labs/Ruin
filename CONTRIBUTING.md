@@ -6,7 +6,7 @@ Thanks for looking. Bug reports, small fixes and large ideas are all welcome.
   or code that shows it. That's as useful as a fix.
 - **Tried Ruin somewhere?** [Rate it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml). It takes a
   minute.
-- **Want to add something, or a dependency?** Ask first, in an issue or on [Discord](https://discord.gg/DCkpByRua).
+- **Want to add something, or a dependency?** Ask first, in an issue or on [Discord](https://discord.gg/utUp8xXV9e).
   Ruin supports the part of CSS that runs fast, so some features are left out on purpose:
   [docs/design.md](docs/design.md) says which and why.
 - **Found a security problem?** Please [report it privately](SECURITY.md).
