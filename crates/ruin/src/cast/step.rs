@@ -59,7 +59,7 @@ pub enum Change {
     Offset { id: u32, by: Translate },
     /// How far an element is scrolled. `["scroll", 7, 0, 120]`
     Scroll { id: u32, x: f32, y: f32 },
-    /// What a field, a slider or a select has. Never sent for a password. `["value", 7, "Ada"]`
+    /// What a field, a slider or a select has. Never sent for a field that is or was a password's. `["value", 7, "Ada"]`
     Value { id: u32, value: String },
     /// Whether a checkbox or radio button is checked. `["checked", 7, true]`
     Checked { id: u32, on: bool },

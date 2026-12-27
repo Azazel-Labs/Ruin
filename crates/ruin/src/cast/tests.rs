@@ -3,6 +3,7 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 
+use super::host::plain;
 use super::*;
 use crate::document::{Button, Document, Input, KeyOutcome, Pointer, User, Viewport};
 use crate::dom::{NodeId, NodeKind};
@@ -319,6 +320,41 @@ fn what_stays_here_never_goes() {
     assert!(!sent.contains("secret"), "{sent}");
 }
 
+/// Showing it here, with the button many pages have, shows it to nobody else.
+#[test]
+fn a_shown_password_stays_here() {
+    let page = r#"<body><div id=d><input id=p type="password" value="secret-1"></div><input id=n value="Ada"></body>"#;
+    let mut pair = Pair::new(page);
+    let (d, p, n) = (pair.id("d"), pair.id("p"), pair.id("n"));
+    let mut sent = pair.source.whole(&pair.app).to_json();
+    pair.app.set_value(p, "secret-2");
+    pair.app.set_attr(p, "type", Some("text"));
+    let step = pair.step().unwrap().to_json();
+    assert!(step.contains(r#""type","text""#), "{step}");
+    sent += &step;
+    pair.app.set_value(p, "secret-3");
+    pair.app.set_attr(p, "value", Some("secret-4"));
+    // A copy of it, and what's typed there.
+    let body = pair.app.body().unwrap();
+    let copy = pair.app.insert_clone(body, None, d).unwrap();
+    let copied = pair.app.tree().children(copy).next().unwrap();
+    pair.app.set_value(copied, "secret-5");
+    pair.app.set_attr(n, "type", Some("search"));
+    pair.app.set_value(n, "Grace");
+    sent += &pair.step().unwrap().to_json();
+    sent += &pair.source.whole(&pair.app).to_json();
+    // The page is read again while it shows.
+    let mut again = Document::from_html("p.html", &page.replace("password", "text"));
+    again.keep_state_from(&pair.app);
+    let mut whole = Source::new();
+    whole.step(&mut again);
+    let read_again = whole.whole(&again).to_json();
+    assert!(read_again.contains("\"text\""), "{read_again}");
+    sent += &read_again;
+    assert!(!sent.contains("secret"), "{sent}");
+    assert!(sent.contains("Grace"), "{sent}");
+}
+
 /// A player keeps to it as well, whoever made the stream.
 #[test]
 fn a_player_takes_no_handlers() {
@@ -509,6 +545,9 @@ fn the_host_has_the_page_and_only_that() {
         ("/../Cargo.toml", "404"),
         ("/..%2ffonts/InterVariable.ttf", "404"),
         ("/none.png", "404"),
+        ("/%5C%5C192.0.2.1%5Cshare%5Cx.png", "404"),
+        ("/%2F%2F192.0.2.1/share/x.png", "404"),
+        ("/C:/x.png", "404"),
     ] {
         let request = get(&host, path);
         let got = ask_for(&mut host, &mut doc, &request);
@@ -558,6 +597,32 @@ fn the_host_has_the_page_and_only_that() {
         }
     }
     panic!("a viewer who left is still there");
+}
+
+/// Refused by its name, so nothing is opened to find out.
+#[test]
+fn only_a_plain_name_is_looked_for() {
+    for name in ["x.png", "img/a b.png", "img/..a/x..png", "img//x.png"] {
+        assert!(plain(name), "{name}");
+    }
+    for name in [
+        r"\\192.0.2.1\share\x.png",
+        "//192.0.2.1/share/x.png",
+        r"/\192.0.2.1\share\x.png",
+        r"\\?\C:\x.png",
+        r"\\.\pipe\x.png",
+        "C:/x.png",
+        r"C:\x.png",
+        "C:x.png",
+        "x.txt:y.png",
+        "/x.png",
+        r"\x.png",
+        "../x.png",
+        "img/../../x.png",
+        r"img\..\..\x.png",
+    ] {
+        assert!(!plain(name), "{name}");
+    }
 }
 
 #[test]

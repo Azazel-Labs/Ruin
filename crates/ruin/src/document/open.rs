@@ -85,6 +85,8 @@ impl Document {
         let mut doc = Document {
             #[cfg(feature = "inspect")]
             motion_captures: Default::default(),
+            #[cfg(feature = "cast")]
+            passwords: Default::default(),
             handle_scope: classes::new_scope(),
             media_preferences: MediaPreferences::default(),
             media_input: MediaInput::default(),

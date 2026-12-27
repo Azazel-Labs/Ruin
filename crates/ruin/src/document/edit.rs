@@ -305,6 +305,8 @@ impl Document {
             return Err(EditError::Root);
         }
         let copy = self.tree.clone_subtree(template);
+        #[cfg(feature = "cast")]
+        self.copy_passwords(template, copy);
         match before {
             Some(b) => self.tree.insert_before(b, copy),
             None => self.tree.append(parent, copy),
@@ -413,6 +415,8 @@ impl Document {
             self.imgs.retain(live);
             self.media.images.retain(|n, _| live(n));
         }
+        #[cfg(feature = "cast")]
+        self.passwords.retain(live);
         self.media.scroll.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));

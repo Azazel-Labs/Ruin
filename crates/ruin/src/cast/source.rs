@@ -15,7 +15,7 @@ use super::{Ask, Change, Step, attr_goes, pseudo_name, tag_goes};
 /// to everyone who has the page. Someone new gets [`Source::whole`] first.
 ///
 /// An element with `data-cast="none"` stays here, with everything in it: what only the player should see, such as a
-/// chat or an address. Passwords, scripts and handlers never go.
+/// chat or an address. Scripts and handlers never go, nor what's in a password field, even once a button shows it here.
 #[derive(Debug, Default)]
 pub struct Source {
     /// How far the tree's changes were read. `None` before the first step.
@@ -99,10 +99,7 @@ fn look(doc: &Document, node: NodeId) -> What {
     };
     let name = |a| doc.atoms().name(a);
     let tag = name(e.tag).to_owned();
-    let secret = tag == "input"
-        && doc
-            .attr(node, "type")
-            .is_some_and(|t| t.trim().eq_ignore_ascii_case("password"));
+    let secret = tag == "input" && doc.was_password(node);
     let mut attrs: Vec<(String, String)> = e
         .attrs
         .iter()
