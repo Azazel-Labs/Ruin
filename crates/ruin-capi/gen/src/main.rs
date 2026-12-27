@@ -5,12 +5,23 @@
 //! `ruin_view3d.hlsl`, from their WGSL.
 //! `-- --check` writes nothing and fails when a committed file isn't what it would write.
 //! `-- --list` prints the header's functions.
+//! `-- wrappers` writes them for one app, with the features it needs: `cargo xtask wrappers` runs it.
 
 use std::path::Path;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some((_, rest)) = args.split_first().filter(|(first, _)| *first == "wrappers") {
+        return match ruin_capi_gen::app::run(&crate_dir, rest) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("wrappers: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let outputs = match ruin_capi_gen::outputs(&crate_dir) {
         Ok(o) => o,
         Err(e) => {
@@ -18,7 +29,6 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--list") {
         for f in ruin_capi_gen::functions(&outputs[0].1) {
             println!("{f}");

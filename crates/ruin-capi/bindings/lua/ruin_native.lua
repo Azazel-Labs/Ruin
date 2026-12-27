@@ -791,17 +791,19 @@ struct RuinSite {
     uint32_t column;
     const char *function;
 };
-RuinStatus ruin_ui_site(RuinUi *ui, RuinSite site);
 RuinStatus ruin_document_set_site(RuinDocument *doc, RuinNode node, RuinSite site);
 RuinStr ruin_document_site(RuinDocument *doc, RuinNode node, uint32_t *line, uint32_t *column);
+
+RuinStatus ruin_ui_site(RuinUi *ui, RuinSite site);
 
 bool ruin_document_set_value(RuinDocument *doc, RuinNode node, const char *text, size_t len);
 RuinStr ruin_document_attr(RuinDocument *doc, RuinNode node, const char *name, size_t len);
 RuinStr ruin_document_text_content(RuinDocument *doc, RuinNode node);
-RuinStatus ruin_document_set_theme(RuinDocument *doc, const char *name, size_t len);
 bool ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y);
 RuinStatus ruin_document_scroll_offset(RuinDocument *doc, RuinNode node, float *x, float *y);
 RuinNode ruin_document_hit_test(RuinDocument *doc, float x, float y);
+
+RuinStatus ruin_document_set_theme(RuinDocument *doc, const char *name, size_t len);
 
 bool ruin_document_emit(RuinDocument *doc, RuinNode node, const char *name, size_t name_len, const char *detail, size_t detail_len);
 bool ruin_document_set_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len, bool on);

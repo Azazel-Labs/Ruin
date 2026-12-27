@@ -39,6 +39,13 @@ cargo xtask TASK
 
   For example:  cargo xtask tracy examples/map.html
 
+  wrappers [FILE [--check | --no-library]]
+      Builds the C library with only the features an app needs, and writes the header and the wrappers that go with it.
+      FILE is the app's ruin.toml, which names the features and the languages (docs/wrappers.md). Without one, it
+      lists them.
+        --check           write nothing, and fail when what's there isn't current
+        --no-library      only write the text, and don't build the library
+
 ";
 
 fn main() -> ExitCode {
@@ -50,6 +57,7 @@ fn main() -> ExitCode {
         Some("package") => kit::package(args),
         Some("sdks") => sdks::run(args),
         Some("tracy") => tracy::run(args),
+        Some("wrappers") => wrappers(args),
         None | Some("help" | "-h" | "--help") => {
             print!("{HELP}{}{}", kit::HELP, sdks::HELP);
             Ok(())
@@ -63,6 +71,25 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The C API's generator does it, as it reads the C API's sources.
+fn wrappers(args: impl Iterator<Item = String>) -> Result<(), String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut cmd = Command::new(cargo);
+    cmd.args([
+        "run",
+        "--quiet",
+        "--manifest-path",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.toml"),
+    ])
+    .args(["-p", "ruin-capi-gen", "--", "wrappers"])
+    .args(args);
+    let status = cmd.status().map_err(|e| format!("can't run cargo: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or("the wrappers aren't made".to_owned())
 }
 
 /// Runs `cmd`, whose own output says what went wrong.

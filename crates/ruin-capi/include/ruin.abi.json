@@ -153,6 +153,7 @@
   {
    "name": "records",
    "docs": "The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.\n\nA backend owns nine buffers (`RUIN_BUFFER_INSTANCES` to `RUIN_BUFFER_EFFECT_GLOBALS`), an atlas texture,\nan image atlas texture, pictures' textures and the layer passes' textures. After each `ruin_core_update` (and `ruin_core_set_view`, `ruin_core_set_time`)\nit:\n\n1. makes each buffer at least `ruin_core_capacity` bytes, replacing a smaller one (its contents are written\n   whole after any growth, so the new one can start empty), and the atlas texture a 2D array of\n   `ruin_core_atlas_layers` layers `ruin_core_atlas_size` texels square, R8 unorm (one replaced for another size\n   starts empty, and the core sends every mask again; one with more layers of the same size starts with the old\n   one's layers copied into its first), and, once `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8\n   unorm (likewise);\n2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed, into layer `layer`), `ruin_core_image_writes` (rows of\n   `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the\n   textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of\n   `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the\n   host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after\n   `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;\n3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target\n   format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);\n4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,\n   begun at its start even when all it holds is a host canvas, with the viewport the target's size from its\n   top-left corner. A layer target is cleared to transparent (a backend that opens a target at its first draw\n   must still clear it). Target 0 is loaded, so the page draws over what the engine drew there, or cleared to a\n   backdrop of the host's own (white, as a browser's) when nothing is: the page's canvas color, when it has\n   one, is pass 0's first instance, not a clear. In each, it draws the passes whose `target` it is (but not\n   those whose `composited` is 2: a backdrop item draws those),\n   from the last pass to the first (pass 0 is target 0's only pass), each with its globals at\n   `globals_offset`, and, for layer targets, the scissor its rectangle (`offset`, `size`). A pass draws its\n   items in order:\n\n   - `RUIN_ITEM_INSTANCES`: instances `first` to `end` of the paint pipeline, with a 1 by 1 texture as\n     both the layer and the mask texture;\n   - `RUIN_ITEM_IMAGE`: instances `first` to `end`, with the texture of id `texture`\n     (`ruin_core_texture_writes`) as the picture. It's bound beside the image atlas, which stays;\n   - `RUIN_ITEM_LAYER`: instance `first` alone, with pass `pass`'s target texture as the layer texture\n     (skipped when that pass has no texture: it isn't composited);\n   - `RUIN_ITEM_MASKED`: instance `first` alone, with pass `pass`'s target texture as the layer texture and\n     pass `mask_pass`'s as the mask texture (a 1 by 1 transparent texture when it's `RUIN_NO_PASS` or\n     wasn't composited);\n   - `RUIN_ITEM_HOST`: the host's own drawing for canvas `index`, placed by `ruin_core_host_place`: the\n     render pass is ended for it and begun again after, keeping what's drawn (load, not clear);\n   - `RUIN_ITEM_EFFECT`: effect `index`'s shapes with the effect pipeline (below), placed\n     by `ruin_core_effect_place`, then back to the paint pipeline and the pass's bindings and scissor;\n   - `RUIN_ITEM_BACKDROP`: a backdrop filter, over all that's drawn in the target by then (the engine's\n     drawing too). The render pass is ended (begun first if it wasn't, so a target that clears is cleared);\n     the rectangle `ruin_core_backdrop_copy` gives for backdrop `index` is copied from this pass's target\n     texture into pass `pass`'s texture (cleared to transparent first, unless the copy covers its rectangle);\n     then passes `first_pass` to `end_pass` are drawn in order, each as a layer target is, a render pass of\n     its own into its own texture; and the render pass is begun again, keeping what's drawn. A target that\n     can't be copied from leaves the copy transparent: the glass shows nothing under it.\n\nThe paint pipeline draws four vertices per instance, as a triangle strip, blended with premultiplied alpha (src\nfactor one, dst factor one minus src alpha, for color and alpha) into a non-sRGB RGBA target: Ruin blends in\nsRGB, as browsers do, so the hardware mustn't convert. No depth or stencil. Its shader is math that reads\nrecords through accessors (`shaders`), and what each one reads is the contract:\n\n- the vertex math's `Instance`: `rect` and `head` from record `instance` of `RUIN_BUFFER_INSTANCES`\n  (`RuinInstance`, `RUIN_INSTANCE_STRIDE` bytes each), and `color` from `RUIN_BUFFER_COLORS`\n  (`RUIN_COLOR_STRIDE` bytes each), with the vertex's number, 0 to 3;\n- `ruin_globals()`: the pass's `RuinGlobals`, `RUIN_GLOBALS_SIZE` bytes at its `globals_offset` in\n  `RUIN_BUFFER_GLOBALS`;\n- `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of `RUIN_BUFFER_CLIPS`,\n  `RUIN_BUFFER_STOPS`, `RUIN_BUFFER_XFORMS` and `RUIN_BUFFER_COLDS` (`RuinClip`, `RuinStop`,\n  `RuinXform`, `RuinCold`; the transition records that follow the colds are read as colds);\n- `ruin_atlas(p)`: the red of texel (`p.x`, `p.y & 4095`) in layer `p.y >> 12` of the atlas\n  (`RUIN_ATLAS_LAYER_ROWS`); `ruin_image(p, source)`: texel `p` of the image atlas (a 1 by 1\n  texture before there's one) when `source` is 0, or else of the item's picture. A backend using\n  `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`\n  after `ruin_vertex`; IMAGE instances select their external source or the atlas,\n  and FIELD glyphs always select the image atlas. The fragment accessor uses that\n  selector with the backend's non-uniform texture indexing annotation;\n- `ruin_picture(p, source)`: the item's picture at `p`, in texels, blended between the four around. The HLSL has\n  one made of `ruin_image`, unless you define `RUIN_PICTURE` and your own, which samples the texture linearly once;\n- `ruin_layer(p, source)` and `ruin_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).\n  Uniform backends ignore `source`. With `ruin_core_pass_items_bindless`, resolve\n  `ruin_core_texture_sources` into the same primary selector in `Varyings.tail.z`:\n  LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the\n  atlas. MASKED keeps its per-draw layer selector and separate mask binding. The\n  layer accessor also annotates non-uniform indexing. Neither selector changes\n  pass order, target offsets or when a late backdrop pass is rendered.\n\n`ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A\nbackend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,\n`ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and\n`ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the\nruns `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.\n\nEvery texel is read whole, at an integer position inside its texture: no sampler, no filtering.\n\nThe wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a\nregister's number is the binding and its space the group):\n\n- Vertex buffer 0 is `RUIN_BUFFER_INSTANCES`, stepped per instance: a `float32x4` at location\n  `RUIN_LOCATION_RECT` (offset 0) and a `uint32x4` at `RUIN_LOCATION_HEAD` (offset 16). Vertex buffer 1\n  is `RUIN_BUFFER_COLORS`, stepped per instance: a `uint32` at `RUIN_LOCATION_COLOR`. In HLSL the\n  locations are semantics `LOC0` to `LOC2`.\n- Group `RUIN_GROUP_PAINT`: `RUIN_BINDING_GLOBALS` is `RUIN_BUFFER_GLOBALS`, a uniform buffer bound\n  `RUIN_GLOBALS_SIZE` bytes at a time at a dynamic offset; `RUIN_BINDING_CLIPS`,\n  `RUIN_BINDING_STOPS`, `RUIN_BINDING_XFORMS` and `RUIN_BINDING_COLDS` are read-only storage buffers;\n  `RUIN_BINDING_ATLAS` is the atlas, a 2D array float texture (an array even with one layer), and\n  `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The\n  uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by\n  the fragment stage.\n- Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.\n- Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture, and\n  `RUIN_BINDING_PICTURE_SAMPLER`, a sampler that filters linearly and clamps at the edges.\n\nThe effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its\n`Inst` is record `instance` of `RUIN_BUFFER_EFFECTS` (`RuinFxInstance`, `RUIN_FX_INSTANCE_STRIDE`\nbytes each), and `ruin_fx_globals()` is the effect's `RuinFxGlobals`, `RUIN_FX_GLOBALS_SIZE` bytes at\nits offset in `RUIN_BUFFER_EFFECT_GLOBALS`. With wgpu's binding: vertex buffer 0, stepped per instance, a\n`uint32x4` at location 0 and four `float32x4` at locations 1 to 4; group 0's binding\n`RUIN_FX_BINDING_GLOBALS` a uniform buffer at a dynamic offset.\n\nBoth vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a\nVulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or\nflips its viewport. A backend that draws on the CPU, as `examples/c/backend.h` does, reads the records below.\n\nThe records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a\n`uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel\n(0, 0) at the page's top-left corner.",
+   "default_feature": "gpu",
    "items": [
     {
      "kind": "enum",
@@ -6386,6 +6387,7 @@
   {
    "name": "strings",
    "docs": "Growable UTF-8 strings owned by the host, for immediate-mode text fields. No fixed buffer or truncation.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "handle",
@@ -6439,6 +6441,7 @@
   {
    "name": "immediate",
    "docs": "ImGui-style UI through the same retained document, CSS, input, focus and renderer as markup.\n\nMount a context in a dedicated element, send input to its document, call `ruin_im_frame` each frame,\nthen update the document and render core. A callback builds widgets in order; container callbacks nest\nthem. Stable labels (`##id`, `###id`) and scopes identify widgets. Omitted widgets are removed.\n\nCallbacks are synchronous. Only the `RuinUi` passed to the current callback may be used, only on this\nthread, and only until it returns. Do not call document, context, or render-core functions on this page\nfrom a callback: use the UI functions. Do not throw C++ exceptions or longjmp through Ruin. Inputs and\nvalues are borrowed only for their call; no host string or value pointer is retained.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "handle",
@@ -6527,6 +6530,7 @@
   {
    "name": "immediate_props",
    "docs": "Property grids for C immediate-mode hosts: beyond `ruin_ui_props`, `ruin_ui_prop` and `ruin_ui_prop_group`, a grid\nwhose divider and search the host keeps, and rows with defaults, checkboxes and rows of their own.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "struct",
@@ -6687,6 +6691,7 @@
   {
    "name": "immediate_spin",
    "docs": "Shared numeric spin boxes for C immediate-mode hosts.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "struct",
@@ -6725,6 +6730,7 @@
   {
    "name": "immediate_widgets",
    "docs": "Immediate-mode widgets: the same components and behavior as `ruin::im`.\nAll string arguments are borrowed UTF-8 views; `RUIN_NUL` reads a NUL-terminated string.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "struct",
@@ -7129,6 +7135,7 @@
   {
    "name": "immediate_layout",
    "docs": "Containers, stable IDs and styling for the C immediate-mode builder.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "function",
@@ -7476,6 +7483,7 @@
   {
    "name": "immediate_collections",
    "docs": "Multi-selection, virtualized tables and logs. Table callbacks build only visible cells.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "constant",
@@ -7618,6 +7626,7 @@
   {
    "name": "immediate_dock",
    "docs": "Docked panels in immediate mode: the layout is its saved text, in a string the host keeps, and what the user may\ndo to it is the host's options, given each frame.",
+   "default_feature": "im",
    "items": [
     {
      "kind": "callback",
@@ -7892,16 +7901,6 @@
     },
     {
      "kind": "function",
-     "name": "ruin_ui_site",
-     "docs": "Says where in the app's code the next widget of `ui` is built: `ruin_ui_site(ui, RUIN_HERE)`, or\n`RUIN_UI_SITE(ui)`. The inspector shows it as where the widget was built.\n\n# Safety\n\n`ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for\nthe call.",
-     "params": [
-      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
-      {"name": "site", "type": "RuinSite"}
-     ],
-     "returns": {"type": "RuinStatus", "is": "status"}
-    },
-    {
-     "kind": "function",
      "name": "ruin_document_set_site",
      "docs": "Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,\nRUIN_HERE)`. Copies keep their original's site; it changes nothing drawn.\n\n# Safety\n\n`doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the\ncall.",
      "params": [
@@ -7932,8 +7931,25 @@
    ]
   },
   {
+   "name": "immediate_site",
+   "docs": "Where in the app's code an immediate-mode widget was built.",
+   "default_feature": "im",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_ui_site",
+     "docs": "Says where in the app's code the next widget of `ui` is built: `ruin_ui_site(ui, RUIN_HERE)`, or\n`RUIN_UI_SITE(ui)`. The inspector shows it as where the widget was built.\n\n# Safety\n\n`ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for\nthe call.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "site", "type": "RuinSite"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
    "name": "markup",
-   "docs": "Reading and driving markup from a C host: values, attributes, text, scrolling and component themes.\nThese calls share the document used by immediate mode. Change markup outside its owned root.",
+   "docs": "Reading and driving markup from a C host: values, attributes, text and scrolling.\nThese calls share the document used by immediate mode. Change markup outside its owned root.",
    "items": [
     {
      "kind": "function",
@@ -7983,17 +7999,6 @@
     },
     {
      "kind": "function",
-     "name": "ruin_document_set_theme",
-     "docs": "Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.\nMarkup using the component classes can share the immediate-mode UI's styling.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
-     "params": [
-      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
-     ],
-     "returns": {"type": "RuinStatus", "is": "status"}
-    },
-    {
-     "kind": "function",
      "name": "ruin_document_scroll_to",
      "docs": "Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Returns whether it\nchanged. Update before the first call and after any change, as with other document edits.\n\n# Safety\n`doc` is null or a live document exclusively used during this call.",
      "params": [
@@ -8026,6 +8031,24 @@
       {"name": "y", "type": "f32"}
      ],
      "returns": {"type": "RuinNode", "failure": 0}
+    }
+   ]
+  },
+  {
+   "name": "theme",
+   "docs": "The look of Ruin's own components (buttons, fields, windows and the rest), for markup that uses their classes.",
+   "default_feature": "components",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_set_theme",
+     "docs": "Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.\nMarkup using the component classes can share the immediate-mode UI's styling.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
     }
    ]
   },
@@ -8622,6 +8645,7 @@
   {
    "name": "model",
    "docs": "Reactive markup values and translations. A model belongs to one document and the thread that creates it.\nRegister values and a translator, bind once, then set values/notify locale changes and flush before updating\nthe document. Free the model when finished. Its last document edits remain. Callbacks are synchronous;\ndo not reenter the model/document, throw exceptions or longjmp through Ruin. Models cannot cross threads.",
+   "default_feature": "bind",
    "items": [
     {
      "kind": "struct",
@@ -8757,6 +8781,7 @@
   {
    "name": "model_calls",
    "docs": "Functions and handlers of the host's that markup calls by name.\n\nA function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.\nName it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when\nan argument differs or `ruin_model_function_changed` says to.\n\nA handler is called by an event: `<button data-on-activated=\"buy(item.id)\">`. Name it with `ruin_model_handler`,\nthen after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what\neach says. No callback is running then, so anything can be called, `ruin_model_set` included.\n\nAn argument is a boolean, a number or a string. A list is how many records it has, and a record is an empty string:\ngive a function the record's fields.",
+   "default_feature": "bind",
    "items": [
     {
      "kind": "struct",
@@ -8904,6 +8929,7 @@
   {
    "name": "model_lists",
    "docs": "Lists and records for markup: what `data-for=\"item in items\"` copies its element for, and what `{{item.name}}`\nreads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.\nGiving the same table again changes nothing, and only what differs is written to the page, so a host can hand its\nlist over whenever it may have changed. One value of a long list can be set on its own.\n\nAs with `ruin_model_set`, name everything before `ruin_model_bind`, an empty list too, then flush after changes.",
+   "default_feature": "bind",
    "items": [
     {
      "kind": "function",
@@ -9008,6 +9034,7 @@
   {
    "name": "translation",
    "docs": "Host-owned message formatting for reactive markup. Strings passed into the callback are length-delimited\nUTF-8 views, not necessarily NUL terminated, borrowed only until it returns. Numeric arguments remain f64.\nDo not reenter the model or document from the callback. Write only through the supplied output handle;\ntemporary host strings are copied by ruin_translation_write before that call returns.",
+   "default_feature": "bind",
    "items": [
     {
      "kind": "struct",
@@ -10071,6 +10098,7 @@
   {
    "name": "views3d",
    "docs": "3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,\nsectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a\ncamera with `ruin_view3d_set_camera`, then record a frame's shapes between `ruin_view3d_begin` and\n`ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the\nlast repaints nothing. What doesn't change from frame to frame is kept as a model instead (`ruin_model3d_begin`),\nand terrain is a mesh (`ruin_mesh3d_new`) or voxels (`ruin_voxels_new`).",
+   "default_feature": "views3d",
    "items": [
     {
      "kind": "constant",
@@ -10629,6 +10657,7 @@
   {
    "name": "scenes3d",
    "docs": "Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again\neach frame between `ruin_view3d_begin` and `ruin_view3d_end`. Each node is a group or a shape\n(`RuinShape3d`), placed by its transform in its parent's space, with a name, classes and properties written\nas CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, \"stroke-width\", RUIN_NUL,\n\"2px\", RUIN_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view\nat each update it changed; what `ruin_view3d_begin` records in a view with a scene is drawn over it.\n\nThe view's pointer events go to the node under the pointer, as `RUIN_EVENT_SCENE` events in the event log:\na press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has\nvalues of its own while a pointer is on it or presses it (`RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`).\n\nNodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of\nthe scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.\n\nMeshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.",
+   "default_feature": "views3d",
    "items": [
     {
      "kind": "constant",
@@ -11145,6 +11174,7 @@
   {
    "name": "models3d",
    "docs": "Meshes and models: triangles, and drawings kept to draw again. A 3D view records its shapes afresh each frame, which\nis cheap for a gizmo and dear for a town. A mesh (`ruin_mesh3d_new`) is triangles handed over once, and a model\n(`ruin_model3d_begin`) is any shapes recorded once, drawn from then on for the cost of a line, wherever it's put, in\nas many views and documents as want it.\n\n```c\nRuinMesh3d *hills = ruin_mesh3d_new(&data);\nruin_model3d_begin(doc, view);              // the ruin_view3d_ shapes go to the model until it's ended\nruin_view3d_style(doc, white);\nruin_view3d_mesh(doc, hills);\nRuinModel3d *tile = ruin_model3d_end(doc);\nruin_mesh3d_free(hills);                    // the model keeps what it draws\n// Each frame:\nruin_view3d_begin(doc, view);\nruin_view3d_model(doc, tile, where, 1.0f);\nruin_view3d_end(doc, NULL);\n```\n\nNeither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what\nalready draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.\n\nThe scene's axes are right-handed, y up. A left-handed, y-up engine (Unity) gives (x, y, -z) for its points, normals\nand places, and (-x, -y, z, w) for its quaternions. A left-handed, z-up one (Unreal) gives (y, z, -x) and\n(-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs\nno change.",
+   "default_feature": "views3d",
    "items": [
     {
      "kind": "handle",
@@ -11345,6 +11375,7 @@
   {
    "name": "voxels3d",
    "docs": "Voxel terrain: ground with caves and overhangs that can be dug into and built on. A `RuinVoxels` is a box of cells\nwith, at each of their corners, how deep inside the solid that point is (over 0 inside, under 0 in the air) and what\ncolor it is there. Ruin finds the surface between them by marching cubes, smooth however coarse the cells are, and\nkeeps it in chunks, so an edit makes and sends only the part it touched.\n\n```c\nRuinVoxelBox3d all = {{0, 0, 0}, {97, 33, 97}};          // a corner more than cells each way\nRuinVoxels *ground = ruin_voxels_new(&grid);             // 96 by 32 by 96 cells\nruin_voxels_write(ground, all, depths, colors, 97 * 33 * 97); // x fastest, then y, then z\n// Each frame, between ruin_view3d_begin and _end:\nruin_view3d_voxels(doc, ground, where, 1.0f);\n// A click digs where it lands:\nruin_view3d_ray(doc, view, x, y, &eye, &way);\nruin_voxels_hit(ground, eye, way, &hit);\nif (hit.hit) ruin_voxels_dig(ground, hit.at, 4.0f);\n```\n\nVoxels aren't a document's: any thread may work on them, one at a time, and any document's views draw them.",
+   "default_feature": "views3d",
    "items": [
     {
      "kind": "handle",
@@ -11548,6 +11579,7 @@
   {
    "name": "render",
    "docs": "The render core: a document's draw data, for a backend to upload and draw (see `records` for\nthe contract).\n\nArrays a core returns (writes, atlas writes, targets, a pass' items, runs) stay valid until the next call that\nchanges it (`ruin_core_update`, `ruin_core_apply_frame`, `ruin_core_clear_writes`, `ruin_core_set_view`, `ruin_core_set_time`,\n`ruin_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes\nthey point to as long. The ordinary, trimmed and batched pass-item getters share scratch storage;\ncalling any invalidates the array returned by any pass-item getter.",
+   "default_feature": "gpu",
    "items": [
     {
      "kind": "handle",
@@ -12443,6 +12475,7 @@
   {
    "name": "frames",
    "docs": "Owned frame handoff: record on the document owner, apply on the render owner. Recycle frame handles after\nconsumption to reuse their storage. Frames own their commands, image data and fonts; they never borrow the\ndocument. Host texture IDs and canvas node IDs still need host-owned resources kept alive through GPU use.\nA recorder produces an ordered stream; apply every incremental packet, or request a full snapshot to resync.",
+   "default_feature": "gpu",
    "items": [
     {
      "kind": "handle",
@@ -12543,6 +12576,7 @@
   {
    "name": "passes3d",
    "docs": "## 3D views on the backend's GPU\n\nA 3D view is a picture with a texture of its own, and to begin with the core draws it on the CPU:\n`ruin_core_texture_writes` has its pixels, all of them whenever the view\nchanges or its camera moves. A backend that draws views itself gets their geometry instead: buffers that change only\nwhere a shape did, and a list of draws, so a camera that moves costs a few hundred bytes. It's what the wgpu renderer\ndoes, and the pictures are the same.\n\nAsk for it once with `ruin_core_set_draws_3d`. Then after each `ruin_core_update` (`_apply_frame`, `_set_view`):\n\n1. `ruin_core_passes3d`, before `ruin_core_texture_writes`: the views to draw again.\n2. Let go of the buffers `ruin_core_buffer_drops3d` names, once the GPU is done with them.\n3. Copy `ruin_core_buffer_writes3d`, in order, making a buffer of `size` bytes the first time its id comes.\n4. Put `ruin_core_uniforms3d` where the shader reads them: a constant buffer each, or all in one.\n5. For each texture write with no pixels, make its texture (or keep the one it has) as something to draw into, and\n   draw the pass whose `texture` is its id, before the page: into a color target (RGBA8 unorm) and a depth target (32-bit float) of\n   the pass' size and samples, cleared to transparent and to 0, its `RuinCall3d`s in order, resolved into the texture.\n6. `ruin_core_clear_writes`, as always, which clears these too.\n\nThe shader is `ruin_view3d_shader_wgsl` or `ruin_view3d_shader_hlsl`, whole: uniforms at group 0 binding 0 (register\nb0), `RUIN_UNIFORMS3D_FLOATS` floats, and no textures. Its positions have +y up, as Direct3D, Metal and wgpu want. The\npipelines draw triangles from 32-bit indices:\n\n| Pipeline | Stages | Buffer 0, a vertex | Buffer 1, an instance | Depth test | Culls |\n| --- | --- | --- | --- | --- | --- |\n| `RUIN_PIPELINE3D_BLOCK` | `vs_block`, `fs_lit` | 24 bytes: float3 at 0 and 1 | 96 bytes: float4 at 2 to 7 | greater, writes | nothing |\n| `RUIN_PIPELINE3D_ROUND` | `vs_round`, `fs_lit` | 16 bytes: float4 at 0 | 64 bytes: float4 at 1 to 4 | greater, writes | back faces |\n| `RUIN_PIPELINE3D_MESH` | `vs_mesh`, `fs_lit` | 24 bytes: float3 at 0, unorm8x4 at 1, snorm8x4 at 2 and 3 | none | greater, writes | nothing |\n| `RUIN_PIPELINE3D_FLAT` | `vs_flat`, `fs_flat` | 160 bytes: float4 at 0 to 8, uint4 at 9 | none | greater, doesn't write | nothing |\n| `RUIN_PIPELINE3D_HIDDEN` | `vs_hidden`, `fs_flat` | as flat's | none | less, doesn't write | nothing |\n\nThe first three replace what's drawn. `RUIN_PIPELINE3D_FADED_BLOCK`, `_FADED_ROUND` and `_FADED_MESH` are the same, blended\nover it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise\nseen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.",
+   "default_feature": "gpu",
    "items": [
     {
      "kind": "constant",
@@ -12862,6 +12896,7 @@
   {
    "name": "world",
    "docs": "## Pages in a 3D world\n\nA page can be drawn straight into a scene's frame, as a panel with its place in the world, with no texture of it\nbetween: sharp at any distance, what its `translateZ` lifts standing off it, and hidden by what's in front. Say so with\n`ruin_document_set_in_world`. Then the core's passes are drawn as ever, but for pass 0, which goes into the scene:\n\n- after the scene's own passes and before bloom and the tonemapper, into linear light, blending premultiplied, with no\n  depth test and no culling;\n- with `ruin_world_shader_hlsl` after `ruin_shader_hlsl`, and bindings that\n  define `ruin_world`, whose rows `ruin_world_record` writes, and `ruin_world_depths`, how far away the scene is;\n- with `RUIN_WORLD_VERTICES` vertices of a triangle strip for each instance, and best with a pipeline of each kind of\n  run (`ruin_core_world_runs`);\n- and for a `RUIN_ITEM_BACKDROP` of pass 0, with the scene drawn into its copy\n  pass as `ruin_core_backdrop_in_world` says.\n\nMoving the camera or the panel changes the record alone: nothing of the page is uploaded again. docs/world.md has the\nwhole of it.",
+   "default_feature": "gpu",
    "items": [
     {
      "kind": "constant",
@@ -13349,6 +13384,7 @@
   {
    "name": "shaders",
    "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
+   "default_feature": "gpu",
    "items": [
     {
      "kind": "function",

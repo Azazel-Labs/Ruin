@@ -322,6 +322,15 @@ pub extern "C" fn ruin_version() -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, fails(never), returns(forever))]
 pub extern "C" fn ruin_build() -> RuinStr {
+    macro_rules! feature {
+        ($name:tt) => {
+            if cfg!(feature = $name) {
+                concat!(" feature=", $name)
+            } else {
+                ""
+            }
+        };
+    }
     /// The words, one after the other.
     const WORDS: &[&str] = &[
         "ruin-build version=",
@@ -335,29 +344,19 @@ pub extern "C" fn ruin_build() -> RuinStr {
         } else {
             " panic=abort"
         },
-        if cfg!(feature = "math") { " feature=math" } else { "" },
-        if cfg!(feature = "screen") {
-            " feature=screen"
-        } else {
-            ""
-        },
-        if cfg!(feature = "threads") {
-            " feature=threads"
-        } else {
-            ""
-        },
-        if cfg!(feature = "emoji") { " feature=emoji" } else { "" },
-        if cfg!(feature = "inspector") {
-            " feature=inspector"
-        } else {
-            ""
-        },
-        if cfg!(feature = "browser") {
-            " feature=browser"
-        } else {
-            ""
-        },
-        if cfg!(feature = "tracy") { " feature=tracy" } else { "" },
+        feature!("bind"),
+        feature!("browser"),
+        feature!("components"),
+        feature!("emoji"),
+        feature!("gpu"),
+        feature!("im"),
+        feature!("inspector"),
+        feature!("math"),
+        feature!("screen"),
+        feature!("threads"),
+        feature!("tracy"),
+        feature!("tracy-lan"),
+        feature!("views3d"),
         "\0",
     ];
     const LEN: usize = {

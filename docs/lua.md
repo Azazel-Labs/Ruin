@@ -56,6 +56,7 @@ The library is `ruin_capi.dll` on Windows and `libruin_capi.dylib` on macOS.
 Copy `ruin.lua` and `ruin_native.lua` from [crates/ruin-capi/bindings/lua](../crates/ruin-capi/bindings/lua) to where
 `require` finds them, and put the library where the system finds libraries, or its path in `RUIN_CAPI_LIB`. Use all three
 from the same release: `require "ruin"` stops if the library's version is another one.
+[`cargo xtask wrappers`](wrappers.md) writes all three for you, with only the features your game needs.
 
 ## Pages
 

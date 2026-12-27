@@ -4,7 +4,7 @@
 #     scripts/c-examples.sh target/release/libruin_capi.a OUT
 #
 # OUT gets the programs, and the frames main.c draws (frames-gcc and frames-clang). CI runs it for the library as it
-# comes and for the one built with none of its features (docs/guide.md, "Embedding from C").
+# comes and for the lean one, built with `api` alone (docs/guide.md, "Embedding from C").
 set -euo pipefail
 
 lib="$1"

@@ -72,6 +72,9 @@ has the size and offsets the JSON gives.
   the file. A new key isn't a new format, so ignore keys you don't know, and stop at a `format` you don't know.
 - `abi_version` is the C API's, `RUIN_ABI_VERSION`.
 - A module with a `feature` is only in a library built with that Cargo feature. A normal library has the rest.
+- A module with a `default_feature` can be left out of a library: `im`, say, is immediate mode. A normal library has it.
+  [`cargo xtask wrappers`](wrappers.md) writes this file for a library with only the features an app names: it has only
+  their modules, and `built_with` lists the features.
 - `docs` anywhere is Markdown, the text of `ruin.h`'s comments.
 
 Each item has a `kind`, a `name` and `docs`:

@@ -8357,17 +8357,6 @@ namespace Ruin
         // that has one.
 
         /// <summary>
-        /// Says where in the app's code the next widget of `ui` is built: `ruin_ui_site(ui, RUIN_HERE)`, or
-        /// `RUIN_UI_SITE(ui)`. The inspector shows it as where the widget was built.
-        ///
-        /// Safety:
-        /// `ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for
-        /// the call.
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_ui_site(RuinUi* ui, RuinSite site);
-
-        /// <summary>
         /// Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,
         /// RUIN_HERE)`. Copies keep their original's site; it changes nothing drawn.
         ///
@@ -8389,9 +8378,24 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_document_site(RuinDocument* doc, ulong node, uint* line, uint* column);
 
+        // immediate_site ------------------------------------------------------------------------------------------
+        //
+        // Where in the app's code an immediate-mode widget was built.
+
+        /// <summary>
+        /// Says where in the app's code the next widget of `ui` is built: `ruin_ui_site(ui, RUIN_HERE)`, or
+        /// `RUIN_UI_SITE(ui)`. The inspector shows it as where the widget was built.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for
+        /// the call.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_site(RuinUi* ui, RuinSite site);
+
         // markup --------------------------------------------------------------------------------------------------
         //
-        // Reading and driving markup from a C host: values, attributes, text, scrolling and component themes.
+        // Reading and driving markup from a C host: values, attributes, text and scrolling.
         // These calls share the document used by immediate mode. Change markup outside its owned root.
 
         /// <summary>
@@ -8427,16 +8431,6 @@ namespace Ruin
         public static extern RuinStr ruin_document_text_content(RuinDocument* doc, ulong node);
 
         /// <summary>
-        /// Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.
-        /// Markup using the component classes can share the immediate-mode UI's styling.
-        ///
-        /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
-        /// </summary>
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_set_theme(RuinDocument* doc, byte* name, nuint len);
-
-        /// <summary>
         /// Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Returns whether it
         /// changed. Update before the first call and after any change, as with other document edits.
         ///
@@ -8464,6 +8458,20 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern ulong ruin_document_hit_test(RuinDocument* doc, float x, float y);
+
+        // theme ---------------------------------------------------------------------------------------------------
+        //
+        // The look of Ruin's own components (buttons, fields, windows and the rest), for markup that uses their classes.
+
+        /// <summary>
+        /// Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.
+        /// Markup using the component classes can share the immediate-mode UI's styling.
+        ///
+        /// Safety:
+        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_theme(RuinDocument* doc, byte* name, nuint len);
 
         // custom --------------------------------------------------------------------------------------------------
         //

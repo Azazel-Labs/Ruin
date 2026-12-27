@@ -76,7 +76,7 @@ namespace Ruin
     /// model.Bind();
     /// </code>
     /// </summary>
-    public sealed unsafe class Model : IDisposable
+    public sealed unsafe partial class Model : IDisposable
     {
         readonly Document document;
         readonly Pack pack = new Pack();
@@ -103,9 +103,17 @@ namespace Ruin
         /// <summary>Lets go of the page, which keeps what it shows. Do it before disposing of the document.</summary>
         public void Dispose()
         {
+            Unfollow();
             Free();
             GC.SuppressFinalize(this);
         }
+
+        // What Follow.cs does at each step, where it's compiled too: stops, takes what was typed, and gives what changed.
+        partial void Unfollow();
+
+        partial void Typed();
+
+        partial void Show();
 
         void Free()
         {
@@ -373,6 +381,7 @@ namespace Ruin
         /// <summary>Writes what changed to the page: once a frame, before the document's update.</summary>
         public void Flush()
         {
+            Show();
             Check(RuinNative.ruin_model_flush(Raw, document.Raw), "ruin_model_flush");
             GC.KeepAlive(document);
         }
@@ -385,6 +394,7 @@ namespace Ruin
         {
             Check(RuinNative.ruin_model_take_events(Raw, document.Raw), "ruin_model_take_events");
             GC.KeepAlive(document);
+            Typed();
             RuinCall call;
             // A handler can dispose of this.
             while (handle != null && RuinNative.ruin_model_next_call(handle, &call))
@@ -443,7 +453,7 @@ namespace Ruin
                 }
                 int start = Name(name);
                 fieldStarts[FieldCount] = start;
-                Fields[FieldCount].len = (nuint)(used - 1 - start);
+                Fields[FieldCount].len = (nuint)Length(start);
                 FieldCount++;
             }
 
@@ -462,9 +472,12 @@ namespace Ruin
                     kind = value.Kind,
                     boolean = value.Kind == RuinNative.RUIN_VALUE_BOOL && value.Boolean ? (byte)1 : (byte)0,
                     number = value.Kind == RuinNative.RUIN_VALUE_NUMBER ? value.Number : 0,
-                    text = new RuinStr { len = text == null ? 0 : (nuint)(used - 1 - start) },
+                    text = new RuinStr { len = text == null ? 0 : (nuint)Length(start) },
                 };
             }
+
+            /// <summary>The length of the string packed last, at <paramref name="start"/>.</summary>
+            public int Length(int start) => used - 1 - start;
 
             /// <summary>A string packed by <see cref="Name"/>, in the pinned bytes.</summary>
             public RuinStr View(byte* bytes, int start) =>

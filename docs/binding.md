@@ -207,7 +207,7 @@ A runtime for another language gives the page its values with `Cx::set`, and nam
 ### C# and Godot
 
 C# has a `Model` with the same calls as C's, except that a handler is a delegate `TakeEvents` calls:
-[csharp.md](csharp.md#values-in-markup). In Unity, the overlay component has one:
+[csharp.md](csharp.md#values-in-markup). It can also [follow a view model](csharp.md#a-view-model). In Unity, the overlay component has one:
 [examples/unity](../examples/unity/README.md). In Godot, GDScript and C# give the node its values with `set_data`,
 `set_function` and `set_handler`: [examples/godot](../examples/godot/README.md).
 

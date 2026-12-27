@@ -35,6 +35,9 @@ static unsafe class Program
         Run("typing edits a text field", Typing);
         Run("markup shows a model's values and lists", Markup);
         Run("markup calls C# functions and handlers", MarkupCalls);
+        Run("a page follows a view model", FollowTests.PageFollows);
+        Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
+        Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);
         Run("the render core prepares passes", Core);

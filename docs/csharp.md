@@ -2,8 +2,11 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs` and `View3D.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `Follow.cs` and `View3D.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
+
+For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
+the app needs, and a project to refer to. [examples/csharp](../examples/csharp/README.md) is one.
 
 ## How they're made
 
@@ -51,6 +54,17 @@ model.Flush();
 ```
 
 [binding.md](binding.md) has what markup can say.
+
+### A view model
+
+An app that has its state in a view model (`INotifyPropertyChanged`, `ObservableCollection`, `ICommand`) needn't set
+anything. With `Follow.cs`, a page follows it, and what's typed goes into it:
+
+```csharp
+using var model = Model.Follow(doc, shop); // then TakeEvents and Flush each frame, as above
+```
+
+[wrappers.md](wrappers.md#mvvm-for-c) says what it does with each kind of property.
 
 ## 3D views
 
@@ -110,7 +124,7 @@ beside the program, in a NuGet package's `runtimes/<rid>/native`, or in Unity's 
 ## Using it
 
 Compile `Ruin.g.cs` and `Ruin.cs` into the program, with unsafe code allowed (or reference
-`crates/ruin-capi/bindings/csharp/Ruin.csproj`). `Document` covers what a host does every frame; anything else is a
+`crates/ruin-capi/bindings/csharp/Ruin.csproj`, or [your app's own](wrappers.md)). `Document` covers what a host does every frame; anything else is a
 `RuinNative` call with `doc.Raw`:
 
 ```csharp

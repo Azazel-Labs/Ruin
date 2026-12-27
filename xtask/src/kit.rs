@@ -108,6 +108,9 @@ const FORMAT: u32 = 1;
 /// The features to build a package with. The C API's others are for development.
 const FEATURES: [&str; 4] = ["emoji", "math", "screen", "threads"];
 
+/// The features that `api` in ruin-capi's Cargo.toml stands for: a kit's header declares the functions of all of them.
+const API: [&str; 5] = ["bind", "components", "gpu", "im", "views3d"];
+
 #[derive(Debug, Default, PartialEq)]
 struct Args {
     library: Option<PathBuf>,
@@ -256,6 +259,17 @@ pub(crate) fn package(args: impl Iterator<Item = String>) -> Result<(), String> 
             built.panic
         ));
     }
+    let missing: Vec<_> = API
+        .into_iter()
+        .filter(|f| !built.features.iter().any(|b| b == f))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} was built without {}, whose functions the kit's header declares: build it with --features api",
+            library.display(),
+            missing.join(", ")
+        ));
+    }
     let to = args
         .to
         .unwrap_or_else(|| root.join(format!("target/ruin-package-{}-{platform}-{configuration}", is.ruin)));
@@ -297,6 +311,10 @@ fn build(root: &Path, args: &mut Args) -> Result<PathBuf, String> {
     // A folder of its own, as the usual one can have a dynamic library beside it that a linker would rather take.
     let target = root.join("target/package");
     let needs = target.join("native-static-libs.txt");
+    let features: Vec<_> = ["api"]
+        .into_iter()
+        .chain(args.features.iter().map(String::as_str))
+        .collect();
     let mut cmd = Command::new(cargo);
     cmd.args([
         "rustc",
@@ -306,7 +324,7 @@ fn build(root: &Path, args: &mut Args) -> Result<PathBuf, String> {
         "--release",
         "--no-default-features",
     ])
-    .args(["--crate-type", "staticlib", "--features", &args.features.join(",")])
+    .args(["--crate-type", "staticlib", "--features", &features.join(",")])
     .arg("--target-dir")
     .arg(&target)
     .arg("--")
@@ -583,6 +601,13 @@ mod tests {
         };
         assert_eq!(Built::read(said), Some(want));
         assert_eq!(Built::read(b"!<arch>\n"), None);
+    }
+
+    #[test]
+    fn a_package_has_every_function_of_the_header() {
+        let toml = text(&root().unwrap().join("crates/ruin-capi/Cargo.toml")).unwrap();
+        let api = toml.lines().find_map(|l| l.strip_prefix("api = ")).unwrap();
+        assert_eq!(api, format!("{API:?}"));
     }
 
     #[test]

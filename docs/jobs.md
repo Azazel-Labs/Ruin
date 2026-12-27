@@ -5,8 +5,8 @@ work on that caller, use its default workers, or dispatch eligible text batches 
 This does not split parsing, style, layout and paint into independent tasks. Small batches stay on the caller.
 
 Rust hosts use `Document::set_jobs(Pool::new(host_jobs))` or `Pool::serial()`, and inspect `Document::jobs()`.
-The default uses rayon with the `threads` feature and serial execution without it. The C library has the feature
-on unless it's built with `--no-default-features`, which leaves rayon out of it altogether: Ruin then starts no
+The default uses rayon with the `threads` feature and serial execution without it. The C library has it on
+by default. Built without it, there's no rayon in the library at all: Ruin then starts no
 threads, and a document given the engine's workers still uses those. With rayon in the library, C hosts can explicitly
 select serial execution:
 

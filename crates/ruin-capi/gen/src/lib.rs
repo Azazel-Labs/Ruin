@@ -14,7 +14,8 @@
 //! - the `///` docs of each, as comments, with rustdoc's links turned into plain code spans.
 //!
 //! A module declared under `#[cfg(feature = "name")]` is declared only when `RUIN_FEATURE_NAME` is defined, as
-//! its functions are only in a library built with that feature.
+//! its functions are only in a library built with that feature. One whose feature is on by default is declared as any
+//! other is: [`app`] writes a header with only what a library with some other features has.
 //!
 //! Anything else (private items, impls, statics, other assertions) is Rust's alone. A type it doesn't know how to
 //! write in C is an error, not a guess.
@@ -23,13 +24,16 @@
 //! and `lua` write their bindings from that: `bindings/csharp/Ruin.g.cs` and `bindings/lua/ruin_native.lua`.
 
 pub mod abi;
+pub mod app;
 mod csharp;
+pub mod features;
 mod json;
 mod lua;
 mod notes;
 pub mod shaders;
+mod toml;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -83,7 +87,11 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
             .map(|s| s.replace("\r\n", "\n"))
             .map_err(|e| format!("can't read {}: {e}", path.display()))
     };
-    let header = header(&crate_dir.join("src"))?;
+    let modules = whole(
+        modules(&crate_dir.join("src"))?,
+        &features::Features::of(crate_dir)?.default()?,
+    );
+    let header = header(&modules, None)?;
     let blend = read("ruin/src/render/blend_srgb.wgsl")?;
     let core = read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?;
     let picture = read("ruin/src/render/picture_one.wgsl")?;
@@ -107,9 +115,9 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         "RUIN_FX_HLSL",
     )?;
     let view3d = shaders::whole_hlsl(&read("ruin/src/render/view3d.wgsl")?, VIEW3D)?;
-    let abi = abi::description(&crate_dir.join("src"))?;
-    let csharp = csharp::bindings(&abi)?;
-    let lua = lua::bindings(&abi)?;
+    let abi = abi::description(&modules, None)?;
+    let csharp = csharp::bindings(&abi, None)?;
+    let lua = lua::bindings(&abi, None)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
@@ -131,8 +139,10 @@ struct Module {
     docs: Vec<String>,
     /// Its `#![...]` attributes.
     attrs: Vec<Attribute>,
-    /// The feature it's declared under, if any.
+    /// The feature it's declared under, if any, where it may be missing from the library that this is written for.
     feature: Option<String>,
+    /// The same, where it's on by default.
+    default_feature: Option<String>,
     items: Vec<Item>,
 }
 
@@ -161,6 +171,7 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
                 docs: docs(&file.attrs),
                 attrs: file.attrs,
                 feature: feature(&m.attrs)?,
+                default_feature: None,
                 items: file.items,
             });
         }
@@ -172,20 +183,39 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
             docs: docs(&lib.attrs),
             attrs: lib.attrs,
             feature: None,
+            default_feature: None,
             items: lib.items,
         },
     );
     Ok(modules)
 }
 
-/// The header for the crate whose sources are in `src`: its `lib.rs` and the modules it declares in files beside
-/// it.
-pub fn header(src: &Path) -> Result<String, String> {
-    let modules = modules(src)?;
+/// The modules for whoever builds the library with the `default` features, or adds to them: what those have is there.
+fn whole(mut modules: Vec<Module>, default: &BTreeSet<String>) -> Vec<Module> {
+    for m in &mut modules {
+        if m.feature.as_ref().is_some_and(|f| default.contains(f)) {
+            m.default_feature = m.feature.take();
+        }
+    }
+    modules
+}
+
+/// The modules in a library built with the features `on`, and no others.
+fn built(mut modules: Vec<Module>, on: &BTreeSet<String>) -> Vec<Module> {
+    modules.retain(|m| m.feature.as_ref().is_none_or(|f| on.contains(f)));
+    for m in &mut modules {
+        m.feature = None;
+    }
+    modules
+}
+
+/// The header for the crate's `lib.rs` and the modules it declares. `made` says where it's from, when it isn't the one
+/// beside the crate.
+fn header(modules: &[Module], made: Option<&str>) -> Result<String, String> {
     let mut h = Header::default();
     for (i, m) in modules.iter().enumerate() {
         if i == 0 {
-            h.preamble(&m.docs);
+            h.preamble(&m.docs, made);
         } else {
             h.section(&m.name, &m.docs);
         }
@@ -238,14 +268,31 @@ struct Header {
     integers: Vec<(String, String)>,
     /// The constants written so far.
     consts: HashSet<String>,
+    /// Whether it has `ruin_ui_site`, for `RUIN_UI_SITE`.
+    ui_site: bool,
 }
 
 const TOP: &str = "\
 // ruin.h: Ruin's C API.
 //
+";
+
+const MADE: &str = "\
 // Generated by ruin-capi-gen from crates/ruin-capi/src. Don't edit it by hand: change the Rust sources and run
 // `cargo run -p ruin-capi-gen` (CI fails when this file isn't what that writes).
-//";
+";
+
+/// Where a generated file is from: `made` as a comment whose lines start with `start`, or what `ours` says of the one
+/// beside the crate.
+fn provenance(start: &str, made: Option<&str>, ours: &str) -> String {
+    match made {
+        None => ours.to_owned(),
+        Some(made) => app::lines(made, 110)
+            .iter()
+            .map(|line| format!("{start} {line}\n"))
+            .collect(),
+    }
+}
 
 const OPEN: &str = "
 #ifndef RUIN_H
@@ -287,7 +334,10 @@ const SITE_MACROS: &str = "
 #else
 #define RUIN_HERE ((RuinSite){__FILE__, (uint32_t)__LINE__, 0u, __func__})
 #endif
+";
 
+/// Immediate mode's use of it, written once the header has `ruin_ui_site`.
+const UI_SITE_MACRO: &str = "
 // Says the next widget of `ui` is built here: `RUIN_UI_SITE(ui); ruin_ui_button(ui, ...);`.
 #define RUIN_UI_SITE(ui) ruin_ui_site((ui), RUIN_HERE)
 ";
@@ -354,9 +404,10 @@ inline RuinSite ruin_site(std::source_location at = std::source_location::curren
 ";
 
 impl Header {
-    fn preamble(&mut self, docs: &[String]) {
+    fn preamble(&mut self, docs: &[String], made: Option<&str>) {
         self.out.push_str(TOP);
-        self.out.push('\n');
+        self.out.push_str(&provenance("//", made, MADE));
+        self.out.push_str("//\n");
         comment(&mut self.out, "", docs);
         self.out.push_str(OPEN);
     }
@@ -374,6 +425,9 @@ impl Header {
         let sites = self.types.contains("RuinSite");
         if sites {
             self.out.push_str(SITE_MACROS);
+            if self.ui_site {
+                self.out.push_str(UI_SITE_MACRO);
+            }
         }
         if self.types.contains("RuinModelValue") {
             self.out.push_str(VALUE_HELPERS);
@@ -486,6 +540,7 @@ impl Header {
                     let c = self.c_type(&arg.ty).map_err(|e| format!("{name}({}): {e}", p.ident))?;
                     params.push(declare(&c, &p.ident.to_string()));
                 }
+                self.ui_site |= name == "ruin_ui_site";
                 self.gap();
                 comment(&mut self.out, "", &docs(&f.attrs));
                 let head = if ret.ends_with('*') {
