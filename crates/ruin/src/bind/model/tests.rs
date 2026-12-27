@@ -87,15 +87,15 @@ fn parse(src: &str) -> Result<Expr, expr::ParseError> {
 struct Names;
 
 impl expr::Names for Names {
-    fn value(&self, name: &str, field: Option<&str>) -> Value {
-        match (name, field) {
+    fn value(&self, name: &expr::Name, field: Option<&str>) -> Value {
+        match (&**name, field) {
             ("score", None) => Value::Num(250.0),
             ("item", Some("name")) => Value::from("Ada"),
             _ => Value::from(""),
         }
     }
 
-    fn data(&self, name: &str, field: Option<&str>) -> Data {
+    fn data(&self, name: &expr::Name, field: Option<&str>) -> Data {
         self.value(name, field).into()
     }
 
@@ -128,7 +128,7 @@ fn expressions_read_names_and_work_out_values() {
     assert_eq!(eval("t('points', count: score)"), "250 points");
     assert_eq!(eval("\"a\" == 'a'"), "true");
     assert_eq!(eval("add(1 + 1, item.name) + up(add())"), "add0(2,Ada)up2(add1())");
-    assert!(matches!(parse("item.name"), Ok(Expr::Name(n, Some(f))) if n == "item" && f == "name"));
+    assert!(matches!(parse("item.name"), Ok(Expr::Name(n, Some(f))) if &*n == "item" && f == "name"));
     for bad in [
         "1 +", "(1", "'open", "f(1", "f(1 2)", "f(,)", "a ? b", "1 2", "fixed(1)", "round()",
     ] {

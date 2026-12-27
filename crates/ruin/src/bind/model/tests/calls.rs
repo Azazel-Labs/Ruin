@@ -290,3 +290,48 @@ fn a_handler_has_what_was_typed_before_it() {
     binds.flush(&mut doc);
     assert_eq!((taken(&log), doc.value(field)), (vec!["Lamp".into()], Some("")));
 }
+
+#[test]
+fn values_named_after_the_page_is_bound_are_found_everywhere() {
+    let mut doc = open(
+        "<p>{{late}} {{who.name}} {{rows}}</p>\
+         <div data-for='late, i in rows'>{{i}} {{late}} {{who.name}}\
+         <button data-attr-id=\"'b' + i\" data-on-activated='pick(late, i, who, rows)'>Pick</button></div>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model.accept_late_names(true);
+    let log = Log::default();
+    let heard = log.clone();
+    model.handler_with("pick", None, move |args| {
+        heard.borrow_mut().push(format!("{args:?}"));
+        Ok(())
+    });
+    bind(&model, &mut binds, &mut doc);
+    let names = format!("{model:?}");
+    assert!(
+        !names.contains("late") && !model.has("late"),
+        "a name that's only read isn't there: {names}"
+    );
+
+    let (late, rows) = (binds.var(2), binds.var(Data::List(vec!["a".into(), "b".into()])));
+    let who = binds.var(item("Ada", 1.0));
+    model.value("late", &late).data("rows", &rows).data("who", &who);
+    binds.flush(&mut doc);
+    let page = |late: &str| {
+        let row = |i: u32, name: &str| format!("<div>{i} {name} Ada<button id=b{i}>Pick</button></div>");
+        format!("<p>{late} Ada 2</p>{}{}", row(0, "a"), row(1, "b"))
+    };
+    // In a list, a row's own name hides the page's.
+    assert_fresh(&mut doc, &page("2"));
+    activate(&mut doc, &mut binds, "b1");
+    let given = format!("{:?}", [Data::from("b"), 1.into(), item("Ada", 1.0), rows.get()]);
+    assert_eq!(taken(&log), [given]);
+
+    // The name is another value's from now on.
+    let other = binds.var(5);
+    model.value("late", &other);
+    late.set(3);
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, &page("5"));
+}

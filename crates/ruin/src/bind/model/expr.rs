@@ -5,6 +5,7 @@
 
 use std::cell::Cell;
 use std::fmt;
+use std::ops::Deref;
 
 use super::{Data, Translation, TranslationArg, Value};
 
@@ -13,7 +14,7 @@ use super::{Data, Translation, TranslationArg, Value};
 pub(crate) enum Expr {
     Lit(Value),
     /// A name, and the field read from it (`item.name`), if any.
-    Name(String, Option<String>),
+    Name(Name, Option<String>),
     Not(Box<Expr>),
     Neg(Box<Expr>),
     Bin(Op, Box<Expr>, Box<Expr>),
@@ -30,6 +31,38 @@ pub(crate) enum Expr {
         attribute: Option<Box<Expr>>,
         args: Vec<(String, Expr)>,
     },
+}
+
+/// A name as it's written, and where what it names is.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Name {
+    text: String,
+    /// Set when the expression is bound, so that running it looks nothing up.
+    pub place: Cell<Place>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// In the model, at this place of its sources.
+    Model(u32),
+    /// The record of the list the expression is in.
+    Item,
+    /// That record's index.
+    Index,
+}
+
+impl Deref for Name {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl fmt::Display for Name {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,7 +291,9 @@ impl Parser<'_> {
             return Ok(Expr::Call(func, args));
         }
         let field = if self.eat(".") { Some(self.name()?) } else { None };
-        Ok(Expr::Name(name, field))
+        // Nowhere, until the expression is bound.
+        let place = Cell::new(Place::Model(u32::MAX));
+        Ok(Expr::Name(Name { text: name, place }, field))
     }
 
     fn translation(&mut self, has_attribute: bool) -> Result<Expr, ParseError> {
@@ -344,9 +379,9 @@ pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
 /// What an expression reads.
 pub(crate) trait Names {
     /// The value of a name, or of a field of it.
-    fn value(&self, name: &str, field: Option<&str>) -> Value;
+    fn value(&self, name: &Name, field: Option<&str>) -> Value;
     /// The same with a list or a record whole, for a function's argument.
-    fn data(&self, name: &str, field: Option<&str>) -> Data;
+    fn data(&self, name: &Name, field: Option<&str>) -> Data;
     /// What the app's function `name` answers, called from `site`.
     fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value;
     fn translate(&self, request: Translation<'_>) -> String;

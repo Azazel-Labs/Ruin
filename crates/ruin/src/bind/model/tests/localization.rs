@@ -155,7 +155,7 @@ fn translation_argument_errors_are_reported_when_binding() {
     let mut names = Vec::new();
     expr::walk(&e, &mut |e| {
         if let Expr::Name(n, f) = e {
-            names.push((n.as_str(), f.as_deref()));
+            names.push((&**n, f.as_deref()));
         }
     });
     assert_eq!(names, [("key", None), ("attr", None), ("missing", None)]);
