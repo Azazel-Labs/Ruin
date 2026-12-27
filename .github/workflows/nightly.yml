@@ -700,6 +700,51 @@ jobs:
           path: examples/3ds/out
           if-no-files-found: ignore
 
+  # The PS Vita example, played in the Vita3K emulator on a screen of no one's: after each step, by button and by touch, the
+  # console's screen must show what Ruin draws.
+  vita:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/vita
+    env:
+      VITASDK: /usr/local/vitasdk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/vita
+            examples/vita/game
+          save-if: false
+      - name: Get VitaSDK
+        run: docker run --rm --entrypoint tar vitasdk/vitasdk:nightly-20261227 -cC /usr/local vitasdk | sudo tar -xC /usr/local
+      - name: Get cargo-vita and the emulator
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool ffmpeg libegl1 libopengl0 mesa-vulkan-drivers python3-pil
+          cargo xtask sdks install cargo-vita vita3k --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: ./build.sh
+      - name: Play it
+        run: ./play.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vita
+          path: |
+            examples/vita/out
+            !examples/vita/out/vita3k/cache
+          if-no-files-found: ignore
+
   # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
   # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
   # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
@@ -1290,8 +1335,9 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, linux-phone, terminal, gba, n3ds, esp32,
-      epaper, papers3, pebble, calculator, standard, package, ios, wear, car, harmony, godot, engines]
+    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
+      linux-phone, terminal, gba, n3ds, vita, esp32, epaper, papers3, pebble, calculator, standard, package, ios, wear,
+      car, harmony, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

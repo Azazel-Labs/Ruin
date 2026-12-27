@@ -242,6 +242,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
     platform("gba", "Game Boy Advance", &[SMALL_CHIPS, &["rust-for-gba"]], &["mgba"]),
     platform("3ds", "Nintendo 3DS", &[&["rust-for-gba", "devkitarm"]], &["azahar"]),
     platform(
+        "vita",
+        "PS Vita",
+        &[&["rust-for-vita", "vitasdk", "cargo-vita"]],
+        &["vita3k"],
+    ),
+    platform(
         "esp32",
         "ESP32-C3",
         &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
@@ -331,8 +337,16 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "rust-for-gba",
-        title: "The Rust that the libraries for the Game Boy Advance and the Nintendo 3DS build with",
+        title: "The Rust that the samples for the Game Boy Advance and the Nintendo 3DS build with",
         version: Version::Is("1.100.0"),
+        how: How::Rust(RustPart::Toolchain),
+        disk: 1000,
+        ..TOOL
+    },
+    Tool {
+        name: "rust-for-vita",
+        title: "The Rust that the PS Vita's sample builds with",
+        version: Version::In("examples/vita/game/rust-toolchain.toml", "\nchannel = \""),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
         ..TOOL
@@ -797,6 +811,96 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 180,
         found_by: FoundBy::Program("AZAHAR"),
         newest: Newest::LeadsTo("https://github.com/azahar-emu/azahar/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "vitasdk",
+        title: "VitaSDK, the tools and libraries for the PS Vita",
+        by_hand: &[(
+            "",
+            "Install it as its page says (https://vitasdk.org), with its library sdl2",
+        )],
+        found_by: FoundBy::Folder("VITASDK"),
+        ..TOOL
+    },
+    Tool {
+        name: "cargo-vita",
+        title: "cargo-vita, which packs a program for the PS Vita",
+        version: Version::Is("0.2.2"),
+        how: How::Archive {
+            from: "https://github.com/vita-rust/cargo-vita/releases/download/v{v}/cargo-vita-v{v}-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    1_377_142,
+                    "x86_64-pc-windows-msvc.zip",
+                    "5cf5c79e6fcfb48d0fa6b9a9fc779c2355970ce017e30d0caef996a3f30084d7",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    1_563_227,
+                    "aarch64-apple-darwin.tar.gz",
+                    "337d098adfabeda268dc0794c6472b7dafc401d2652b0bebfec2e6b27edc2bb8",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    1_648_182,
+                    "x86_64-apple-darwin.tar.gz",
+                    "aa9e636f72dd4c9651fa219f6dba1b5c2bd17e9a7b89feebd12cf1a2dfb4c310",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    1_580_315,
+                    "x86_64-unknown-linux-musl.tar.gz",
+                    "74d2489bd2a24a876993a7e475fa48c056b6ac600d1c69a474fe91c77214929c",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    1_460_203,
+                    "aarch64-unknown-linux-musl.tar.gz",
+                    "e80919bf0146c4c3781fe73c75023b441f36bf5975a71bad67bd90a701319400",
+                ),
+            ],
+            program: "cargo-vita",
+        },
+        disk: 5,
+        found_by: FoundBy::Path,
+        newest: Newest::LeadsTo("https://github.com/vita-rust/cargo-vita/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "vita3k",
+        title: "Vita3K, the PS Vita emulator",
+        version: Version::Is("4789"),
+        how: How::Archive {
+            from: "https://github.com/Vita3K/Vita3K-builds/releases/download/{v}/Vita3K-",
+            files: &[
+                file(
+                    LINUX,
+                    X64,
+                    91_239_846,
+                    "x86_64.AppImage",
+                    "e03422f1d0de02fd768b770a26ab511aa8b46aa0bb5a20716a20625faa33eb9b",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    91_687_143,
+                    "aarch64.AppImage",
+                    "111af38713199ffa5ad4f4e7bf881868d153803c8ae46cba45b1c273b885d247",
+                ),
+            ],
+            program: "Vita3K",
+        },
+        by_hand: &[("", "Get it from https://vita3k.org")],
+        disk: 100,
+        found_by: FoundBy::Program("VITA3K"),
+        newest: Newest::LeadsTo("https://github.com/Vita3K/Vita3K-builds/releases/latest"),
         ..TOOL
     },
     Tool {

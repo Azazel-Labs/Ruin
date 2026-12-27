@@ -628,6 +628,49 @@ jobs:
           name: satchel-3ds
           path: examples/3ds/out/satchel.3dsx
 
+  # The PS Vita example: its pages checked and played, and the program built with VitaSDK. An emulator plays that each night
+  # (nightly.yml).
+  vita:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/vita
+    env:
+      VITASDK: /usr/local/vitasdk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/vita
+            examples/vita/game
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Get VitaSDK
+        run: docker run --rm --entrypoint tar vitasdk/vitasdk:nightly-20261227 -cC /usr/local vitasdk | sudo tar -xC /usr/local
+      - name: Get cargo-vita
+        working-directory: .
+        run: |
+          cargo xtask sdks install cargo-vita --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path game/Cargo.toml
+      - run: |
+          cargo clippy --all-targets --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build it for the console
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voyages-vita
+          path: examples/vita/out/voyages.vpk
+
   # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
   # its C header, and the Rust half for the watch's chip.
   pebble:
@@ -1008,8 +1051,8 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, n3ds, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
+    needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web, playdate,
+      gba, n3ds, vita, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
