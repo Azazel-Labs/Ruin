@@ -1005,7 +1005,7 @@ jobs:
             run: cargo test --locked
           - sample: android
             run: cargo check --locked --target aarch64-linux-android
-          # The plugin's Rust, which needs Ferreal but not Unreal: what's drawn is checked by its selftest, in the engine.
+          # The plugin's Rust, which needs no Unreal: what's drawn is checked by its selftest, in the engine.
           - sample: unreal/Plugins/RuinUnreal/Rust
             run: cargo test --locked && cargo check --locked --no-default-features
     runs-on: ubuntu-latest
@@ -1019,13 +1019,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
-      - name: Get Ferreal, beside Ruin
-        if: startsWith(matrix.sample, 'unreal/')
-        run: |
-          git clone --filter=blob:none https://github.com/Azazel-Labs/Ferreal ../Ferreal
-          git -C ../Ferreal checkout --detach "$FERREAL"
-        env:
-          FERREAL: 16fee3cc28d2eb09e365b086b2463ba5d2045d92
       # A test of Bevy's crashed here once and never again, with nothing said of where.
       - name: Build and test it
         working-directory: examples/${{ matrix.sample }}

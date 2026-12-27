@@ -136,6 +136,11 @@ def bumped(text, old, new):
     return re.sub(rf'^(.*path = .*version = "=?){pin}"', rf'\g<1>{new}"', text, flags=re.M)
 
 
+def required(text, old, new):
+    """An engine integration's Cargo.toml, which asks crates.io for Ruin, asking for `new` rather than `old`."""
+    return re.sub(rf'^(ruin = \{{ version = "=?){re.escape(old)}"', rf'\g<1>{new}"', text, flags=re.M)
+
+
 def relocked(text, crates, old, new):
     """A Cargo.lock with Ruin's own `crates` moved from `old` to `new`: they have no source, as they're found by path."""
     def one(m):
@@ -228,6 +233,11 @@ def cut(repo, patch=False, version=None):
             os.remove(os.path.join(repo.root, "changes", name))
     if new != old:
         repo.write("Cargo.toml", bumped(repo.read("Cargo.toml"), old, new))
+        # The checkout's own Ruin stands in for crates.io's only at a version they ask for (their .cargo/config.toml).
+        for path in git("ls-files", "*/Cargo.toml", root=repo.root).split():
+            text = repo.read(path)
+            if (moved := required(text, old, new)) != text:
+                repo.write(path, moved)
         locks = git("ls-files", "Cargo.lock", "*/Cargo.lock", root=repo.root).split()
         crates = sorted(set(re.findall(r'^name = "([^"]+)"\nversion = "' + re.escape(old) + r'"\n(?!source)', repo.read("Cargo.lock"), re.M)))
         for path in locks:

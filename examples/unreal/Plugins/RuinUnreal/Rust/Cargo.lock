@@ -117,6 +117,7 @@ dependencies = [
 [[package]]
 name = "ferreal"
 version = "0.1.1"
+source = "git+https://github.com/Azazel-Labs/Ferreal?tag=v0.1.1#6aae24c39704198dc0625dd229f0255a3674c403"
 dependencies = [
  "ferreal-macros",
 ]
@@ -124,6 +125,7 @@ dependencies = [
 [[package]]
 name = "ferreal-build"
 version = "0.1.1"
+source = "git+https://github.com/Azazel-Labs/Ferreal?tag=v0.1.1#6aae24c39704198dc0625dd229f0255a3674c403"
 dependencies = [
  "ferreal-model",
  "proc-macro2",
@@ -136,6 +138,7 @@ dependencies = [
 [[package]]
 name = "ferreal-macros"
 version = "0.1.1"
+source = "git+https://github.com/Azazel-Labs/Ferreal?tag=v0.1.1#6aae24c39704198dc0625dd229f0255a3674c403"
 dependencies = [
  "ferreal-model",
  "proc-macro2",
@@ -146,6 +149,7 @@ dependencies = [
 [[package]]
 name = "ferreal-model"
 version = "0.1.1"
+source = "git+https://github.com/Azazel-Labs/Ferreal?tag=v0.1.1#6aae24c39704198dc0625dd229f0255a3674c403"
 dependencies = [
  "proc-macro2",
  "quote",

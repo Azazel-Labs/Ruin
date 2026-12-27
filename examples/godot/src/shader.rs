@@ -230,30 +230,6 @@ mod tests {
         assert!(reads(Part::Pictures, 1) && reads(Part::Pictures, 2) && reads(Part::Backdrop, 1));
     }
 
-    #[test]
-    fn the_shaders_are_made_of_this_ruins_math() {
-        let paint = include_str!(concat!(env!("OUT_DIR"), "/paint.math.wgsl"));
-        let effects = include_str!(concat!(env!("OUT_DIR"), "/effects.math.wgsl"));
-        assert!(
-            paint == ruin::render::SHADER_CORE,
-            "build.rs reads other files than ruin::render::SHADER_CORE"
-        );
-        assert!(
-            effects == ruin::fx::SHADER_CORE,
-            "build.rs reads other files than ruin::fx::SHADER_CORE"
-        );
-        let views = include_str!(concat!(env!("OUT_DIR"), "/view3d.math.wgsl"));
-        assert!(
-            views == ruin::render::VIEW3D_SHADER,
-            "build.rs reads another file than ruin::render::VIEW3D_SHADER"
-        );
-        let world = include_str!(concat!(env!("OUT_DIR"), "/world.math.wgsl"));
-        assert!(
-            world.strip_prefix(ruin::render::SHADER_CORE) == Some(ruin::render::WORLD_CORE),
-            "build.rs reads other files than ruin::render::WORLD_CORE"
-        );
-    }
-
     /// The size of the struct `name` in the shader of `math` and `bindings`, as a storage buffer lays it out.
     fn size_of_struct(math: &str, bindings: &str, name: &str) -> u32 {
         let source = format!("{math}\n{bindings}");

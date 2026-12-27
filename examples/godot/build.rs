@@ -1,27 +1,15 @@
 //! Translates Ruin's shaders to SPIR-V for RenderingDevice as the extension builds, so a game never does: their math
-//! (the WGSL the wgpu renderer runs) with Godot's bindings (paint_godot.wgsl and the others beside it). Each stage is a module
-//! of its own whose entry point is `main`, as RenderingDevice's drivers look it up. src/shader.rs has the result.
+//! (the WGSL the wgpu renderer runs, of the `ruin` this is built with) with Godot's bindings (paint_godot.wgsl and the
+//! others beside it). Each stage is a module of its own whose entry point is `main`, as RenderingDevice's drivers look it
+//! up. src/shader.rs has the result.
 
 use std::path::Path;
 use std::{env, fs};
 
-/// Ruin's paint math: what `ruin::render::SHADER_CORE` is made of.
-const PAINT: [&str; 2] = [
-    "../../crates/ruin/src/render/paint.wgsl",
-    "../../crates/ruin/src/render/paths.wgsl",
-];
-/// The same, and what draws a page into a 3D scene: `ruin::render::SHADER_CORE` and `ruin::render::WORLD_CORE`.
-const IN_WORLD: [&str; 3] = [PAINT[0], PAINT[1], "../../crates/ruin/src/render/world.wgsl"];
-/// Its effects': `ruin::fx::SHADER_CORE`.
-const EFFECTS: [&str; 1] = ["../../crates/ruin-layout/src/fx/fx.wgsl"];
-
-/// Its 3D views': `ruin::render::VIEW3D_SHADER`.
-const VIEW3D: [&str; 1] = ["../../crates/ruin/src/render/view3d.wgsl"];
-
 /// The name of a shader's modules, its math, its bindings, and its vertex and fragment entry points.
 type Source = (
     &'static str,
-    &'static [&'static str],
+    &'static str,
     &'static str,
     &'static [&'static str],
     &'static [&'static str],
@@ -32,7 +20,7 @@ type Source = (
 const SHADERS: [Source; 6] = [
     (
         "paint",
-        &PAINT,
+        ruin::render::SHADER_CORE,
         "src/paint_godot.wgsl",
         &["vs"],
         &[
@@ -49,7 +37,7 @@ const SHADERS: [Source; 6] = [
     ),
     (
         WORLD,
-        &IN_WORLD,
+        ruin::render::WORLD_CORE,
         "src/world_godot.wgsl",
         &["vs", "vs_mark", "vs_backdrop"],
         &[
@@ -64,12 +52,12 @@ const SHADERS: [Source; 6] = [
             "fs_backdrop",
         ],
     ),
-    ("effects", &EFFECTS, "src/fx_godot.wgsl", &["vs"], &["fs"]),
-    ("scene", &[], "src/scene_godot.wgsl", &["vs"], &["fs"]),
-    ("depth", &[], "src/depth_godot.wgsl", &["vs"], &["fs"]),
+    ("effects", ruin::fx::SHADER_CORE, "src/fx_godot.wgsl", &["vs"], &["fs"]),
+    ("scene", "", "src/scene_godot.wgsl", &["vs"], &["fs"]),
+    ("depth", "", "src/depth_godot.wgsl", &["vs"], &["fs"]),
     (
         VIEWS,
-        &VIEW3D,
+        ruin::render::VIEW3D_SHADER,
         "src/view3d_godot.wgsl",
         &["vs_round", "vs_block", "vs_mesh", "vs_stored_flat", "vs_stored_hidden"],
         &["fs_lit", "fs_flat"],
@@ -86,13 +74,11 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     let mut hash = FNV;
     for (name, math, bindings, vertices, fragments) in SHADERS {
-        let math: String = math.iter().map(|path| read(path)).collect();
-        // src/shader.rs's tests compare it with the math of the `ruin` this is built with.
-        write(&format!("{name}.math.wgsl"), math.as_bytes());
         let math = match name {
-            VIEWS => with_placements(&math),
-            WORLD => math + &records(),
-            _ => math,
+            VIEWS => with_placements(math),
+            // It draws what the page's math does.
+            WORLD => ruin::render::SHADER_CORE.to_owned() + math + &records(),
+            _ => math.to_owned(),
         };
         let source = format!("{math}\n{}", read(bindings));
         write(&format!("{name}.wgsl"), source.as_bytes());

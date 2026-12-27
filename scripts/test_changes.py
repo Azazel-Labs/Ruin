@@ -4,6 +4,13 @@ import os, shutil, subprocess, tempfile, unittest
 import changes
 from changes import Repo, blocks, changelog, cut, next_version, problems, render, section
 
+# An engine integration's, which asks crates.io for Ruin.
+ENGINE = """[dependencies]
+ruin = { version = "0.5.0", features = ["bind"] }
+other = { version = "0.5.0" }
+[build-dependencies]
+ruin = { version = "0.5.0" }
+"""
 CARGO = """\
 [workspace.package]
 # The version.
@@ -100,6 +107,7 @@ class Releases(unittest.TestCase):
         self.repo.write("Cargo.toml", CARGO)
         self.repo.write("Cargo.lock", LOCK)
         self.repo.write("bench/Cargo.lock", LOCK)
+        self.repo.write("bench/Cargo.toml", ENGINE)
         self.repo.write("CHANGELOG.md", "# Changelog\n\n## 0.5.0\n\n- Five.\n")
         self.commit("Release 0.5.0")
         self.git("tag", "v0.5.0")
@@ -136,6 +144,7 @@ class Releases(unittest.TestCase):
         self.note("a.fix.md", "Fixed.")
         self.assertEqual(self.release(), "0.5.1")
         self.assertEqual(self.repo.read("Cargo.toml"), CARGO.replace('0.5.0"\ned', '0.5.1"\ned').replace('0.5.0" }', '0.5.1" }'))
+        self.assertEqual(self.repo.read("bench/Cargo.toml"), ENGINE.replace('ruin = { version = "0.5.0"', 'ruin = { version = "0.5.1"'))
         lock = self.repo.read("bench/Cargo.lock")
         self.assertEqual(lock, self.repo.read("Cargo.lock"))
         self.assertIn('name = "other"\nversion = "0.5.0"', lock)

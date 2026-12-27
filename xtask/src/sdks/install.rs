@@ -4,7 +4,7 @@ use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::find::{Places, beside, exe, inside};
+use super::find::{Places, exe, inside};
 use super::list::{File, FoundBy, How, RustPart, Tool, Way, tool};
 use super::{Row, State, size};
 use crate::{get, ran};
@@ -138,7 +138,6 @@ fn goes_to(places: &Places, row: &Row) -> Result<PathBuf, String> {
     };
     Ok(match (row.tool.name, &row.way) {
         ("android-tools", _) => android()?.join("cmdline-tools").join(&row.wanted),
-        ("ferreal", _) => beside(&places.main, "Ferreal"),
         (_, Way::Android(..)) => android()?,
         (_, Way::Rust(_)) => super::find::env("RUSTUP_HOME")
             .or_else(|| Some(super::find::home()?.join(".rustup")))
@@ -223,7 +222,6 @@ fn vendor(tool: &'static Tool) -> &'static str {
 
 fn own_vendor(name: &str) -> &'static str {
     match name {
-        "ferreal" => "github.com/Azazel-Labs",
         "mgba" => "github.com/mgba-emu, then built here",
         "pebble-tool" => "pypi.org, by uv",
         _ => "repebble.com, by Pebble's tool",
@@ -384,11 +382,6 @@ fn android_parts(places: &Places, jobs: &[&Job]) -> Result<(), String> {
 fn own(places: &Places, name: &str, version: &str, to: &Path, options: &Options) -> Result<(), String> {
     let mut cmd;
     match name {
-        "ferreal" => {
-            cmd = Command::new("git");
-            cmd.args(["clone", "https://github.com/Azazel-Labs/Ferreal.git"])
-                .arg(to);
-        }
         "mgba" => {
             cmd = Command::new("bash");
             cmd.arg(places.root.join("examples").join("gba").join("mgba.sh"))

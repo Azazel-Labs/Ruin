@@ -209,7 +209,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["xcode", "aarch64-apple-watchos", "aarch64-apple-watchos-sim"]],
         NONE,
     ),
-    platform("unreal", "Unreal Engine", &[&["unreal", "ferreal"]], NONE),
+    platform("unreal", "Unreal Engine", &[&["unreal"]], NONE),
     platform("unity", "Unity", &[&["unity"]], NONE),
     platform("godot", "Godot, with GDScript and C#", &[&["godot", "dotnet"]], NONE),
     platform("bevy", "Bevy", &[&["rust"]], NONE),
@@ -557,13 +557,6 @@ pub(crate) const TOOLS: &[Tool] = &[
                  Unreal Engine > Library. Its options have the folder, and platforms to leave out",
             ),
         ],
-        ..TOOL
-    },
-    Tool {
-        name: "ferreal",
-        title: "Ferreal, in a folder beside Ruin's, for the Unreal plugin",
-        how: How::Own(&[WINDOWS, MAC, LINUX], 5_000_000),
-        disk: 20,
         ..TOOL
     },
     Tool {

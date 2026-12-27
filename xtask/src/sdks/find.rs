@@ -8,9 +8,8 @@ use crate::{android, newer, said, version};
 
 /// Where to look.
 pub(crate) struct Places {
-    /// The repository, and its main checkout when this one is a worktree.
+    /// The repository.
     pub(crate) root: PathBuf,
-    pub(crate) main: PathBuf,
     /// The folder tools are installed in, once one was chosen.
     pub(crate) sdks: Option<PathBuf>,
     /// The Android SDK, there or where Android Studio put it.
@@ -44,13 +43,7 @@ fn found(version: impl Into<String>, at: PathBuf) -> Option<Found> {
 
 impl Places {
     pub(crate) fn new(root: &Path, sdks: Option<PathBuf>) -> Places {
-        let git = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-        let main = said(Command::new("git").current_dir(root).args(git))
-            .ok()
-            // Git writes Windows' paths with slashes.
-            .and_then(|dir| Some(Path::new(dir.trim()).parent()?.components().collect()));
         Places {
-            main: main.unwrap_or_else(|| root.to_owned()),
             android: android::root(sdks.as_deref()),
             rust: rust(root),
             root: root.to_owned(),
@@ -183,10 +176,6 @@ impl Places {
                 .into_iter()
                 .filter_map(|at| found(unreal(&at)?, at))
                 .max_by_key(|f| version(&f.version)),
-            "ferreal" => {
-                let at = beside(&self.main, "Ferreal");
-                at.join("Cargo.toml").is_file().then(|| found("", at))?
-            }
             "pebble-tool" => {
                 let at = on_path("pebble").or_else(|| {
                     let at = home?.join(".local").join("bin").join("pebble");
@@ -445,11 +434,6 @@ fn matches(pattern: &str, name: &str) -> bool {
             .strip_prefix(start)
             .is_some_and(|n| (0..=n.len()).any(|i| n.is_char_boundary(i) && matches(rest, &n[i..]))),
     }
-}
-
-/// The folder called `name` next to `dir`.
-pub(crate) fn beside(dir: &Path, name: &str) -> PathBuf {
-    dir.parent().unwrap_or(dir).join(name)
 }
 
 pub(crate) fn env(name: &str) -> Option<PathBuf> {

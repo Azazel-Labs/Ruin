@@ -60,6 +60,14 @@ def main():
     # A sample's new files would be built with its old ones otherwise.
     shutil.rmtree(os.path.join(new, "examples"))
     subprocess.run(["git", "checkout", "--quiet", last, "--", *there], cwd=new, check=True)
+    # The engine integrations ask crates.io for the last release's Ruin. Someone who upgrades asks for this one, which
+    # their .cargo/config.toml then takes from this checkout.
+    now = common.changes.Repo(new).version()
+    for path in glob.glob(f"{new}/examples/**/Cargo.toml", recursive=True):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(common.changes.required(text, last[1:], now))
     library = ["cargo", "build", "--release", "--locked", "-p", "ruin-capi"]
     subprocess.run(library, cwd=new, check=True)
     old_library = False
