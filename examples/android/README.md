@@ -34,4 +34,11 @@ what a real one needs.
 
 The animation is [`film/film.py`](film/film.py)'s, from an emulator with a screen of 720 by 1600.
 
+## On a cheap phone
+
+It runs on Android 8 and later, and needs no graphics driver: where there's none, or one that lacks what Ruin's shaders
+need, the CPU draws the page. In Google's emulator, with a 720 by 1600 screen, two processors and no GPU, the app takes
+about 60 MB of memory on Android 8 and 72 MB on Android 16. Installed on a phone, it's 17 MB. How fast it is on a slow
+chip isn't known yet, as an emulator can't say.
+
 This is a workspace of its own, so Ruin's crates never depend on it. It isn't made or endorsed by Google.

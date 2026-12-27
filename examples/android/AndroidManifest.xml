@@ -5,7 +5,7 @@
   <!-- enableOnBackInvokedCallback: an app for Android 16 hears of the back gesture through Java alone, unless it
        says no here. Then it's a key, as before. -->
   <application android:label="Ruin" android:theme="@style/App" android:hasCode="false"
-      android:enableOnBackInvokedCallback="false">
+      android:enableOnBackInvokedCallback="false" android:extractNativeLibs="false">
     <!-- configChanges names every change, so Android tells the app of it. It would close and open the activity for
          one that isn't here, which the window can't follow. singleTask keeps to one activity however the app is
          opened, for the same reason. -->

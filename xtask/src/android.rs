@@ -242,11 +242,12 @@ fn build(sdk: &Sdk, app: &Path, abi: &Abi, inspect: bool) -> Result<(PathBuf, St
         .arg("-o")
         .arg(&bare)
         .arg(&resources))?;
-    // Uncompressed, on 16 KB pages, so Android runs the library from the APK as it is.
+    // Uncompressed (`-0` with no ending is for every file), on 16 KB pages, so Android runs the library from the APK as
+    // it is.
     ran(sdk
         .tool("aapt")
         .current_dir(&out)
-        .args(["add", "-0", "so", "bare.apk", &inside]))?;
+        .args(["add", "-0", "", "bare.apk", &inside]))?;
     let aligned = out.join("aligned.apk");
     ran(sdk
         .tool("zipalign")
@@ -328,5 +329,15 @@ mod tests {
         let listens = listening(&xml);
         assert_eq!(listens.matches("android.permission.INTERNET").count(), 1);
         assert_eq!(listening(&listens), listens);
+    }
+
+    /// Without it, a phone unpacks a second copy of the library, though the APK has it uncompressed.
+    #[test]
+    fn the_samples_run_their_library_from_the_apk() {
+        for app in ["android", "car", "wear"] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples").join(app);
+            let xml = std::fs::read_to_string(path.join("AndroidManifest.xml")).unwrap();
+            assert_eq!(value(&xml, "android:extractNativeLibs="), Some("false"), "{app}");
+        }
     }
 }

@@ -1353,6 +1353,11 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
   reach beside a camera cutout, which the safe area then covers.
 - When the keyboard would cover the field being typed in, the page scrolls to keep it in sight. A page with fixed bars
   of its own says how much they cover with `scroll-padding` on `html`, as the native style does for its tabs.
+- `cargo xtask android` puts the library in the APK uncompressed, and with `android:extractNativeLibs="false"` in the
+  manifest, as in the sample's, Android runs it from there. Without that line the phone keeps a second copy, 17 MB for
+  the sample.
+- A phone without Vulkan needs an OpenGL ES driver with storage buffers in vertex shaders, which Arm's Mali drivers don't
+  have. There, and where there's no driver at all, the CPU draws the page.
 - The back button and gesture are the key `BrowserBack`: go back a page, or `frame.close()` on the first. winit runs
   one event loop in a process, so end the process when `run_app` returns, as the sample does, or the app won't open
   again.
