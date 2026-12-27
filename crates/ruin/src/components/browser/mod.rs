@@ -85,8 +85,8 @@ pub use request::{Request, RequestId, RequestKind, Responder, Response};
 pub use script::{Script, Scripting};
 
 /// What a [`Browser`] adds to Ruin's user-agent style sheet for pages written for browsers, under
-/// [`BROWSER_CSS_NAME`]: the page scrolls in the browser's box, elements browsers hide are hidden, what Ruin
-/// doesn't play (video, frames) gets a stand-in of about the right size, and a table's cells share its rows' width.
+/// [`BROWSER_CSS_NAME`]: the page scrolls in the browser's box, elements browsers hide are hidden, and what
+/// Ruin doesn't play (video, frames) gets a stand-in of about the right size.
 pub const BROWSER_CSS: &str = include_str!("browser.css");
 
 /// The name [`BROWSER_CSS`] is added under, as a user-agent sheet.

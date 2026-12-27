@@ -1677,8 +1677,8 @@ whichever page is shown. Fonts given with `ruin_browser_add_font` (`Browser::add
 host's media and job settings carry from page to page.
 
 The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
-the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
-about the right size: a table's rows share their width evenly among their cells, and frames and video are gray boxes.
+the host's page (`browser::BROWSER`) with `Renderer::render_with`. Frames and video get
+stand-ins of about the right size, as gray boxes.
 
 ### 3D views
 

@@ -271,6 +271,35 @@ fn a_fragment_scrolls_the_page_once_its_laid_out() {
     assert!(r.y >= 0.0 && r.y < VIEW.height, "{r:?}");
 }
 
+#[test]
+fn a_table_has_columns_as_wide_as_what_they_hold() {
+    let site = Site::with(&[(
+        "https://x.org/table",
+        "<body style=\"margin: 0\"><table cellpadding=0><tr><td id=a><div style=\"width: 20px; height: 10px\"></div>\
+         <td id=b><div style=\"width: 120px; height: 10px\"></div></tr>\
+         <tr><td id=c><div style=\"width: 50px; height: 10px\"></div><td id=d>x</tr>\
+         <tr><td id=e colspan=2>both</tr></table></body>",
+    )]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/table").unwrap();
+    b.document_mut().update(VIEW);
+    let rect = |id: &str| {
+        let doc = b.document();
+        doc.element_rect(doc.element_by_id(id).unwrap()).unwrap()
+    };
+    // A column is as wide as its widest cell, in every row, with 2px around each.
+    for (id, x, width) in [
+        ("a", 2., 50.),
+        ("b", 54., 120.),
+        ("c", 2., 50.),
+        ("d", 54., 120.),
+        ("e", 2., 172.),
+    ] {
+        let r = rect(id);
+        assert_eq!((r.x, r.w), (x, width), "{id}: {r:?}");
+    }
+}
+
 /// An engine that keeps what it's given.
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<Ran>>>);
