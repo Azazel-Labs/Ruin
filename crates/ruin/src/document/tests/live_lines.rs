@@ -207,3 +207,43 @@ fn text_beside_a_box_with_a_percent_height_stays_in_place_as_a_sibling_changes()
         }
     }
 }
+
+/// A box in a line of text that's a block, a flex box or a grid while it isn't positioned or floated: put in the line's
+/// place, or out of it, it splits the text around it into lines of their own, or joins them.
+#[test]
+fn a_block_in_a_line_that_changes_position_or_float_draws_as_a_fresh_frame() {
+    const WAYS: [&str; 6] = ["", "abs", "fix", "rel", "fl", "none"];
+    for body in [
+        r#"<p>word <b id="x" class="blk C">q</b> on</p>"#,
+        r#"<p>word <b id="x" class="flex C">q</b> on</p>"#,
+        r#"<p>word <b id="x" class="grid C">q</b> on</p>"#,
+        r#"<p>word <span id="x" class="blk C">some words</span> on</p>"#,
+        r#"<div>word <div id="x" class="C">q</div> on</div>"#,
+        r#"<div>word <div id="x" class="C">q</div></div>"#,
+        r#"<div><div id="x" class="C">q</div> word</div>"#,
+        r#"<div><p>a</p><div id="x" class="C">q</div><p>b</p></div>"#,
+        r#"<div style="display:flex"><div>one</div><div>word <div id="x" class="C">q</div> on</div></div>"#,
+        r#"<div>word <canvas id="x" class="blk C" width="20" height="20"></canvas> on</div>"#,
+    ] {
+        for from in WAYS {
+            for then in WAYS.into_iter().filter(|&then| then != from) {
+                let html = format!(
+                    "<style>.abs {{ position: absolute }} .fix {{ position: fixed }} .rel {{ position: relative }} \
+                     .fl {{ float: left }} .blk {{ display: block }} .flex {{ display: flex }} \
+                     .grid {{ display: grid }} #x {{ background: gold }} b.none, div.none, .none.none {{ display: none }}\
+                     </style>{}<p>below</p>",
+                    body.replace('C', from)
+                );
+                let mut doc = Document::from_html("block.html", &html);
+                doc.update(viewport());
+                // For a failure to say where.
+                println!("{body}: {from:?} to {then:?}");
+                let el = doc.element_by_id("x").unwrap();
+                step(&mut doc, |doc| {
+                    doc.set_class(el, from, false);
+                    doc.set_class(el, then, true);
+                });
+            }
+        }
+    }
+}
