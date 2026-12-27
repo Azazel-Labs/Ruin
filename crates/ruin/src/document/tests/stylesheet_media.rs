@@ -106,6 +106,30 @@ fn pending_links_use_current_order_and_skip_removed_owners() {
 }
 
 #[test]
+fn linked_sheets_handed_over_one_at_a_time_keep_the_pages_order() {
+    let mut d = Document::from_html(
+        "links.html",
+        r"
+        <link rel='stylesheet' href='a.css'>
+        <style>#c {width:20px;height:10px}</style>
+        <link rel='stylesheet' href='b.css'><link rel='stylesheet' href='gone.css'><div id='c'></div>",
+    );
+    assert_eq!(d.wanted_stylesheets(), ["a.css", "b.css", "gone.css"]);
+    // The last on the page comes first, and still beats the others.
+    d.load_stylesheet("b.css", "#c {width:60px}");
+    d.stylesheet_failed("gone.css", "not in the game's files");
+    d.load_stylesheet("never.css", "#c {width:1px}");
+    assert_eq!(d.wanted_stylesheets(), ["a.css"]);
+    check(&mut d, 800.0, 60.0);
+    d.load_stylesheet("a.css", "#c {width:40px}");
+    assert!(d.wanted_stylesheets().is_empty());
+    check(&mut d, 800.0, 60.0);
+    let found = d.diagnostics();
+    assert_eq!(found.iter().map(|d| d.code).collect::<Vec<_>>(), ["missing-stylesheet"]);
+    assert!(found[0].message.contains("not in the game's files"), "{found:?}");
+}
+
+#[test]
 fn media_attribute_mutations_start_transitions_and_match_fresh_frames() {
     let mut d = Document::from_html(
         "transition.html",

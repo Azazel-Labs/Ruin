@@ -671,15 +671,26 @@ jobs:
           fi
       - name: Build and run C99 and C23 examples with gcc and clang
         run: scripts/c-examples.sh target/lean/release/libruin_capi.a "$RUNNER_TEMP"
-      # What the symbols can't say: Glyphux can share a glyph's rows among threads, which Ruin never asks it to.
-      - name: Check that it starts no threads
+      # What the symbols can't say: Glyphux can share a glyph's rows among threads, which Ruin never asks it to, and
+      # Rust's own library can open files. main.c draws a whole page, and first.c a page whose files are in the program,
+      # here in an empty folder, where nothing is opened but the system's libraries that it's linked to.
+      - name: Check that it starts no threads and opens no files
         run: |
           sudo apt-get update
           sudo apt-get install -y strace
-          strace -f -e trace=clone,clone3 -o "$RUNNER_TEMP/clones.txt" "$RUNNER_TEMP/ruin-main-gcc" "$RUNNER_TEMP/frames-gcc"
-          grep -q 'exited with 0' "$RUNNER_TEMP/clones.txt"
-          if grep clone "$RUNNER_TEMP/clones.txt"; then
+          strace -f -e trace=clone,clone3 -o "$RUNNER_TEMP/main.txt" "$RUNNER_TEMP/ruin-main-gcc" "$RUNNER_TEMP/frames-gcc"
+          mkdir "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          strace -f -e trace=clone,clone3,open,openat,stat,newfstatat,socket,connect -o "$RUNNER_TEMP/first.txt" \
+            "$RUNNER_TEMP/ruin-first-gcc"
+          grep -q 'exited with 0' "$RUNNER_TEMP/main.txt"
+          grep -q 'exited with 0' "$RUNNER_TEMP/first.txt"
+          if grep clone "$RUNNER_TEMP/main.txt" "$RUNNER_TEMP/first.txt"; then
             echo 'The lean C library started a thread'
+            exit 1
+          fi
+          if grep -vE 'exited with 0|\.so[.0-9a-z]*"|AT_EMPTY_PATH' "$RUNNER_TEMP/first.txt"; then
+            echo 'The lean C library asked the system for a file'
             exit 1
           fi
 

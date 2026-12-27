@@ -38,6 +38,8 @@ pub struct RuinDocument {
     pub(crate) templates: Vec<Template>,
     /// Registered class handles, addressed by the C class value.
     pub(crate) classes: Vec<ruin::ClassId>,
+    /// The files the host said it can't have.
+    pub(crate) refused: crate::files::Refused,
     /// The strings of the last dropped item handed out.
     pub(crate) item_out: [String; 4],
     #[cfg(feature = "inspector")]
@@ -75,6 +77,7 @@ impl RuinDocument {
             out: String::new(),
             templates: Vec::new(),
             classes: Vec::new(),
+            refused: Default::default(),
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
@@ -128,6 +131,7 @@ impl RuinDocument {
         self.damage = None;
         self.templates.clear();
         self.classes.clear();
+        self.refused = Default::default();
         self.item_out = Default::default();
         self.look_changes.clear();
         // A shown perf overlay starts over on the new page.
@@ -316,8 +320,9 @@ pub(crate) const FAILED: RuinResponse = RuinResponse {
 };
 
 /// Makes a document from a page's HTML (`len` bytes, or [`RUIN_NUL`](crate::ffi::RUIN_NUL) for a NUL-terminated
-/// string), with its `<style>` elements. Problems in it are diagnostics ([`ruin_document_diagnostics`]), not
-/// failures. Returns null on a failure (the HTML isn't UTF-8).
+/// string), with its `<style>` elements. It opens no files: hand over those that the page names
+/// ([`ruin_document_wanted_file`](crate::files::ruin_document_wanted_file)), or draw it without them. Problems in it are
+/// diagnostics ([`ruin_document_diagnostics`]), not failures. Returns null on a failure (the HTML isn't UTF-8).
 ///
 /// # Safety
 ///
@@ -544,7 +549,7 @@ pub unsafe extern "C" fn ruin_document_remove_image(
 /// # Safety
 ///
 /// `ptr` is null or points to `len` readable bytes that stay unchanged while they're used.
-unsafe fn byte_slice<'a>(ptr: *const u8, len: usize, what: &str) -> Result<&'a [u8], Fail> {
+pub(crate) unsafe fn byte_slice<'a>(ptr: *const u8, len: usize, what: &str) -> Result<&'a [u8], Fail> {
     match ptr.is_null() {
         true if len == 0 => Ok(&[]),
         true => Err(Fail::null(what)),

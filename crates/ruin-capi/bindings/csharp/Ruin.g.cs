@@ -4343,8 +4343,9 @@ namespace Ruin
 
         /// <summary>
         /// Makes a document from a page's HTML (`len` bytes, or `RUIN_NUL` for a NUL-terminated
-        /// string), with its `&lt;style&gt;` elements. Problems in it are diagnostics (`ruin_document_diagnostics`), not
-        /// failures. Returns null on a failure (the HTML isn't UTF-8).
+        /// string), with its `&lt;style&gt;` elements. It opens no files: hand over those that the page names
+        /// (`ruin_document_wanted_file`), or draw it without them. Problems in it are
+        /// diagnostics (`ruin_document_diagnostics`), not failures. Returns null on a failure (the HTML isn't UTF-8).
         ///
         /// Safety:
         /// `html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
@@ -4607,6 +4608,86 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void ruin_image_free(RuinImage* image);
+
+        // files ---------------------------------------------------------------------------------------------------
+        //
+        // A page's files from memory: which style sheets, animations, images and fonts it names, and handing over each, for a
+        // game that keeps its files in an archive of its own. Ruin opens no file for a document made by
+        // `ruin_document_from_html`: it's given them, or draws without them.
+        //
+        //     RuinStr name;
+        //     for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
+        //         Bytes b = my_archive_read(name.ptr);
+        //         if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
+        //         else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+        //     }
+
+        /// <summary>
+        /// No file: the page has been given, or refused, every file it names.
+        /// </summary>
+        public const uint RUIN_FILE_NONE = 0;
+
+        /// <summary>
+        /// A style sheet, which a `link` names.
+        /// </summary>
+        public const uint RUIN_FILE_STYLESHEET = 1;
+
+        /// <summary>
+        /// A Lottie animation, which a `lottie` element's `src` names.
+        /// </summary>
+        public const uint RUIN_FILE_ANIMATION = 2;
+
+        /// <summary>
+        /// An image, which an `img`'s `src`, a `url()` in the styles or a loaded animation names.
+        /// </summary>
+        public const uint RUIN_FILE_IMAGE = 3;
+
+        /// <summary>
+        /// A font, which an `@font-face` rule's `src` names.
+        /// </summary>
+        public const uint RUIN_FILE_FONT = 4;
+
+        /// <summary>
+        /// The next file the page names that it hasn't been given yet, one of the `RUIN_FILE_*`: its name goes to `out`, as the
+        /// page writes it, and is valid until the next call on the document, which may be the one that hands the file over
+        /// (`ruin_document_load_file`) or says that there is none (`ruin_document_file_failed`). Each file is named until
+        /// one of those is called for it, style sheets first, as they and animations name more files. `RUIN_FILE_NONE` when no
+        /// file is left. A change to the page can make it name others: ask again after one that adds markup.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern uint ruin_document_wanted_file(RuinDocument* doc, RuinStr* @out);
+
+        /// <summary>
+        /// Gives the page the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), from its `len` bytes, which are
+        /// copied or decoded before this returns: a style sheet or an animation as UTF-8, an image or a font in a format that
+        /// `ruin_document_load_image` or
+        /// `ruin_document_load_font` reads. Fails with
+        /// `RUIN_ERROR_FORMAT` when the bytes aren't that, which also counts as
+        /// `ruin_document_file_failed`, and with `RUIN_ERROR_RANGE` for a kind there isn't.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` and `bytes` point to as many readable bytes as their lengths say.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_load_file(RuinDocument* doc, uint kind, byte* name, nuint name_len, byte* bytes, nuint len);
+
+        /// <summary>
+        /// Says that the page can't have the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), and `why`, for
+        /// people to read: the page's diagnostics have it as an error
+        /// (`ruin_document_diagnostics`), `missing-stylesheet`,
+        /// `missing-animation`, `missing-image` or `missing-font`, and it's drawn without the file. For a font, the next file of
+        /// its rule is wanted instead, and the error comes once none is left. A file that turns up after all can still be
+        /// loaded, but for a style sheet, which `ruin_document_set_stylesheet`
+        /// adds. Fails with `RUIN_ERROR_RANGE` for a kind there isn't.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` and `why` point to as many readable bytes as their lengths say.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_file_failed(RuinDocument* doc, uint kind, byte* name, nuint name_len, byte* why, nuint why_len);
 
         // textures ------------------------------------------------------------------------------------------------
         //

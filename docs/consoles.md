@@ -1,0 +1,91 @@
+# Ruin on a console
+
+A game studio that's licensed for a console can bring Ruin to it without changing Ruin: the library, its header and its
+shaders are public, and what belongs to the console (its compiler, its SDK, its graphics API) stays with the studio.
+This page says what Ruin needs of a platform, how to find out whether one has it, and what's known of each.
+
+## What's known of each console
+
+| Platform | Compiles | Links | Runs | Draws |
+|---|---|---|---|---|
+| PlayStation 5 | unverified | unverified | unverified | unverified |
+| Nintendo Switch 2 | unverified | unverified | unverified | unverified |
+| Xbox Series X and S | unverified | unverified | unverified | unverified |
+
+Nobody has told us of a run on any of them, and nothing here says that one works. We have no console SDK, and couldn't
+publish what we learned with one. What's tested is the same library, header and programs on desktop Windows and Linux.
+
+## The library to build
+
+`cargo build -p ruin-capi --release --no-default-features` makes the lean C library. It has no thread pool, asks nothing
+about screens, and leaves out the font for formulas. With `--features threads`, `screen` or `math` each comes back. Only
+the static library, with nothing for a dynamic one to link:
+
+```sh
+cargo rustc -p ruin-capi --release --no-default-features --crate-type staticlib
+```
+
+It has to be compiled for the console, with a Rust compiler and standard library that know it. Rust has no public target
+for these consoles, so that part is the studio's, with what the console's maker or another licensee gives it. Don't link a
+library built for desktop Windows or for ARM Linux instead: that it links says nothing about whether it may ship or will
+run.
+
+## What it needs of the platform
+
+Always, for any page:
+
+| Service | For | On Windows |
+|---|---|---|
+| Memory | Everything. Rust's standard allocator, which can ask for alignment | `HeapAlloc`, `HeapReAlloc`, `HeapFree` |
+| Atomics, of 8 to 64 bits | Shared fonts and pictures | instructions |
+| Locks that sleep | The same. Never waited on with one thread | `WaitOnAddress`, `WakeByAddressSingle`, `WakeByAddressAll` |
+| Thread-local storage, with destructors | The last error, and Rust's own panic count | `FlsAlloc`, `FlsSetValue`, `FlsFree` |
+| Random bytes | The seeds of Rust's hash tables, once a thread | `ProcessPrng` |
+| Unwinding | Turning a bug in Ruin into `RUIN_ERROR_PANIC` | `RtlVirtualUnwind`, `__CxxFrameHandler3` |
+| Math on floats | Layout, curves and color | the C runtime: `sinf`, `powf`, `cbrtf` and the like |
+
+Only when you ask for it:
+
+| Service | For | When |
+|---|---|---|
+| Threads | Splitting big work | The feature `threads`. Without it, your own workers do it: [`ruin_jobs_new`](jobs.md) |
+| Files | `ruin_document_open`, installed fonts, saved captures | You call `ruin_document_open`, `ruin_document_set_system_fonts`, `ruin_document_save_frame_capture` or `ruin_document_save_perf_overlay` |
+| A clock | Measuring updates | `ruin_document_set_update_timing`, or the perf overlay. What moves on a page goes by `ruin_document_set_time` |
+| Environment variables | Where the perf overlay saves, and which desktop a page's `ruin:native` style should look like on Linux | Its Save button is pressed, or a page on Linux links that style |
+| A console to print to | The message of a panic, on standard error | There's a bug in Ruin; `ruin_last_error` has the message too |
+
+Rust's standard library brings the code for files, threads and printing whether Ruin calls it or not, so a linker asks for
+those functions even in a program that never uses them. On desktop Windows the lean library imports 59 functions of the
+system. Compiled one at a time against the part of Microsoft's public Windows SDK that's open to games
+(`WINAPI_FAMILY_GAMES`), 52 are there. Seven aren't, all of them Rust's standard library's:
+
+- `GetConsoleMode`, `GetConsoleOutputCP` and `WriteConsoleW`, which print to a console window;
+- `NtReadFile`, `NtWriteFile` and `RtlNtStatusToDosError`, which read and write files;
+- `ProcessPrng`, for the random bytes above. No public header declares it, nor the two `Nt` functions.
+
+A standard library made for the platform has its own answer to each. If yours doesn't, they're the ones to look at first.
+
+## Rules
+
+- **Panics unwind.** Build Ruin with `panic = "unwind"`, Rust's default. A bug then fails the call it happened in and
+  leaves that one document or core unusable, and the game goes on. With `panic = "abort"` it would end the game. No panic
+  and no C++ exception may cross the boundary: a callback of yours mustn't throw into Ruin.
+- **Who allocates, frees.** What you give Ruin is copied before the call returns. What Ruin gives you is freed by the
+  function its documentation names (`ruin_document_free`, `ruin_image_free`), never by your own `free`.
+- **One thread at a time.** A document or core may move between threads, but only one may use it at once.
+  [Frame handoff](frames.md) draws on another.
+- **Check the version first.** Call `ruin_abi_version()` before anything else and compare it with the header's
+  `RUIN_ABI_VERSION`. When they differ, make nothing.
+
+## The first thing to run
+
+[`examples/c/first.c`](../examples/c/first.c) asks for only the first table. Its page, style sheet, font and picture are
+in the program, and it draws on the CPU, so it needs no files, window, GPU or threads. It checks the version, hands over
+the page's files, draws two moments of an animation, looks at the pixels and frees everything. One picture is missing on
+purpose, and has to be reported. Where there's no `main` or nowhere to print, compile it with `-DRUIN_FIRST_NO_MAIN`, call
+`ruin_first(&why)` and show `why` however you can.
+
+Once it returns 0, go on to [`examples/c/main.c`](../examples/c/main.c), which drives a page and shows what a GPU backend
+does, and [`examples/c/jobs.c`](../examples/c/jobs.c), which gives Ruin the game's own workers.
+
+CI runs all three with the lean library on Linux, and checks that `main.c` starts no thread and `first.c` opens no file.

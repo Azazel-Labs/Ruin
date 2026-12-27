@@ -2547,7 +2547,8 @@ what it hands back with your own GPU code. Build the static library with `cargo 
 then link `target/release/libruin_capi.a` (`ruin_capi.lib` on Windows) and include
 [`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h). With `--no-default-features` the library starts no
 threads, asks the system nothing about its screens and has no formulas: add back what you want of `threads`, `screen` and
-`math` with `--features`. The header is the same either way.
+`math` with `--features`. The header is the same either way. [Ruin on a console](consoles.md) says what such a library
+needs of the platform under it.
 
 ```c
 #include "ruin.h"
@@ -2562,6 +2563,21 @@ for (;;) {
     my_backend_draw(core);
 }
 ```
+
+A page made of a string opens no files. Ask it for the style sheets, animations, images and fonts it names, and hand over
+each from wherever your game keeps them, or say that it hasn't got it, which becomes one of the page's diagnostics:
+
+```c
+RuinStr name;
+for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
+    Bytes b = my_archive_read(name.ptr);
+    if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
+    else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+}
+```
+
+[`examples/c/first.c`](../examples/c/first.c) is the smallest whole program: a page and its files from memory, drawn on
+the CPU and checked. Run it first on a platform that's new to you.
 
 `my_backend_draw` is yours, and it's short:
 

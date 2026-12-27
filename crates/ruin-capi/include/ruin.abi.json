@@ -1926,7 +1926,7 @@
     {
      "kind": "function",
      "name": "ruin_document_from_html",
-     "docs": "Makes a document from a page's HTML (`len` bytes, or `RUIN_NUL` for a NUL-terminated\nstring), with its `<style>` elements. Problems in it are diagnostics (`ruin_document_diagnostics`), not\nfailures. Returns null on a failure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "Makes a document from a page's HTML (`len` bytes, or `RUIN_NUL` for a NUL-terminated\nstring), with its `<style>` elements. It opens no files: hand over those that the page names\n(`ruin_document_wanted_file`), or draw it without them. Problems in it are\ndiagnostics (`ruin_document_diagnostics`), not failures. Returns null on a failure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
      "params": [
       {"name": "html", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
       {"name": "len", "type": "usize", "is": "count", "of": ["html"]}
@@ -2316,6 +2316,118 @@
      "type": "u32",
      "in_c": false,
      "constants": ["RUIN_ORIGIN_USER_AGENT", "RUIN_ORIGIN_USER", "RUIN_ORIGIN_AUTHOR"]
+    }
+   ]
+  },
+  {
+   "name": "files",
+   "docs": "A page's files from memory: which style sheets, animations, images and fonts it names, and handing over each, for a\ngame that keeps its files in an archive of its own. Ruin opens no file for a document made by\n`ruin_document_from_html`: it's given them, or draws without them.\n\n```c\nRuinStr name;\nfor (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {\n    Bytes b = my_archive_read(name.ptr);\n    if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);\n    else ruin_document_file_failed(doc, kind, name.ptr, name.len, \"not in the archive\", RUIN_NUL);\n}\n```",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_FILE_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "No file: the page has been given, or refused, every file it names."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_FILE_STYLESHEET",
+     "type": "u32",
+     "value": 1,
+     "docs": "A style sheet, which a `link` names."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_FILE_ANIMATION",
+     "type": "u32",
+     "value": 2,
+     "docs": "A Lottie animation, which a `lottie` element's `src` names."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_FILE_IMAGE",
+     "type": "u32",
+     "value": 3,
+     "docs": "An image, which an `img`'s `src`, a `url()` in the styles or a loaded animation names."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_FILE_FONT",
+     "type": "u32",
+     "value": 4,
+     "docs": "A font, which an `@font-face` rule's `src` names."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_wanted_file",
+     "docs": "The next file the page names that it hasn't been given yet, one of the `RUIN_FILE_*`: its name goes to `out`, as the\npage writes it, and is valid until the next call on the document, which may be the one that hands the file over\n(`ruin_document_load_file`) or says that there is none (`ruin_document_file_failed`). Each file is named until\none of those is called for it, style sheets first, as they and animations name more files. `RUIN_FILE_NONE` when no\nfile is left. A change to the page can make it name others: ask again after one that adds markup.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinStr"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "valid": {"until": "next_call", "on": "doc"}
+      }
+     ],
+     "returns": {"type": "u32", "values": "RuinFileKind", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_load_file",
+     "docs": "Gives the page the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), from its `len` bytes, which are\ncopied or decoded before this returns: a style sheet or an animation as UTF-8, an image or a font in a format that\n`ruin_document_load_image` or\n`ruin_document_load_font` reads. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't that, which also counts as\n`ruin_document_file_failed`, and with `RUIN_ERROR_RANGE` for a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document; `name` and `bytes` point to as many readable bytes as their lengths say.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "kind", "type": "u32", "values": "RuinFileKind"},
+      {
+       "name": "name",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "name_len",
+       "null": "empty"
+      },
+      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
+      {
+       "name": "bytes",
+       "type": {"pointer": "u8", "const": true},
+       "is": "array",
+       "count": "len",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "len", "type": "usize", "is": "count", "of": ["bytes"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file_failed",
+     "docs": "Says that the page can't have the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), and `why`, for\npeople to read: the page's diagnostics have it as an error\n(`ruin_document_diagnostics`), `missing-stylesheet`,\n`missing-animation`, `missing-image` or `missing-font`, and it's drawn without the file. For a font, the next file of\nits rule is wanted instead, and the error comes once none is left. A file that turns up after all can still be\nloaded, but for a style sheet, which `ruin_document_set_stylesheet`\nadds. Fails with `RUIN_ERROR_RANGE` for a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document; `name` and `why` point to as many readable bytes as their lengths say.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "kind", "type": "u32", "values": "RuinFileKind"},
+      {
+       "name": "name",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "name_len",
+       "null": "empty"
+      },
+      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "why", "type": {"pointer": "char", "const": true}, "is": "string", "count": "why_len", "null": "empty"},
+      {"name": "why_len", "type": "usize", "is": "count", "of": ["why"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinFileKind",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_FILE_NONE", "RUIN_FILE_STYLESHEET", "RUIN_FILE_ANIMATION", "RUIN_FILE_IMAGE", "RUIN_FILE_FONT"]
     }
    ]
   },

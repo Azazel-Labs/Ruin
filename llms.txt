@@ -74,6 +74,7 @@ Each release has the plugins for Unreal, Unity, Godot, Bevy, macroquad and Lumin
 - [Any other language](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/other-languages.md): the C API as JSON, [`ruin.abi.json`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.abi.json), to generate a wrapper from
 - [Pages in a 3D world](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/world.md): panels in a game's world, drawn straight into its frame, with widgets that stand off them, and curves
 - [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer, and [its 3D views](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/backend3d/README.md) on your own GPU
+- [Consoles](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/consoles.md): for a licensed studio, what the C library needs of a platform and [what to run there first](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/first.c); no console has been tested
 - [Controls the engine draws](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#controls-your-app-draws): a lever or gauge that is a mesh in the game's world and a control of the page
 - [Small devices](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/small/README.md): pages compiled ahead for chips with too little memory for all of Ruin
 

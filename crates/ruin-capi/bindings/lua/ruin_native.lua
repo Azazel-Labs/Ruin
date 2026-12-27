@@ -284,6 +284,10 @@ RuinStatus ruin_document_render_cpu(RuinDocument *doc, RuinImage *out);
 RuinStatus ruin_document_render_cpu_over(RuinDocument *doc, uint32_t background, RuinImage *out);
 void ruin_image_free(RuinImage *image);
 
+uint32_t ruin_document_wanted_file(RuinDocument *doc, RuinStr *out);
+RuinStatus ruin_document_load_file(RuinDocument *doc, uint32_t kind, const char *name, size_t name_len, const uint8_t *bytes, size_t len);
+RuinStatus ruin_document_file_failed(RuinDocument *doc, uint32_t kind, const char *name, size_t name_len, const char *why, size_t why_len);
+
 RuinStatus ruin_document_set_image_texture(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, const uint8_t *reference, size_t reference_len);
 RuinStatus ruin_document_set_image_texture_as(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, uint32_t levels, uint32_t flags, const uint8_t *reference, size_t reference_len);
 
@@ -1594,6 +1598,11 @@ return {
     RUIN_ORIGIN_USER_AGENT = 0,
     RUIN_ORIGIN_USER = 1,
     RUIN_ORIGIN_AUTHOR = 2,
+    RUIN_FILE_NONE = 0,
+    RUIN_FILE_STYLESHEET = 1,
+    RUIN_FILE_ANIMATION = 2,
+    RUIN_FILE_IMAGE = 3,
+    RUIN_FILE_FONT = 4,
     RUIN_TEXTURE_STRAIGHT = 1,
     RUIN_TEXTURE_LINEAR = 2,
     RUIN_TEXTURE_OPAQUE = 4,

@@ -363,7 +363,9 @@ impl Document {
     }
 
     /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
-    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`], [`TOUCH_STYLE`]) aren't among them.
+    /// not loaded yet, in page order. For a host that reads them in its own time and hands each to
+    /// [`Document::load_stylesheet`] as it comes, or says why it can't with [`Document::stylesheet_failed`]. Ruin's own
+    /// ([`NATIVE_STYLE`], [`TOUCH_STYLE`]) aren't among them.
     pub fn wanted_stylesheets(&self) -> Vec<String> {
         self.pending_links
             .iter()
@@ -687,22 +689,53 @@ impl Document {
     /// host that keeps its files somewhere other than a directory. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
     /// there from the start, and aren't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
-        // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
         for link in std::mem::take(&mut self.pending_links) {
             if self.tree.get(link.node).is_none() {
                 continue;
             }
-            match read(&link.href) {
-                Ok((name, css)) => {
-                    self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
-                }
-                Err(e) => self.parse_diagnostics.push(Diagnostic::error(
-                    "missing-stylesheet",
-                    self.page,
-                    link.span,
-                    format!("can't read the style sheet `{}`: {e}", link.href),
-                )),
+            let sheet = read(&link.href);
+            self.link_read(&link, sheet);
+        }
+    }
+
+    /// Loads the style sheet that `link` elements name as `href` and that isn't loaded yet, from its text: for a host
+    /// that reads them in its own time (see [`Document::wanted_stylesheets`]).
+    pub fn load_stylesheet(&mut self, href: &str, css: &str) {
+        for link in self.take_links(href) {
+            self.link_read(&link, Ok((href.to_owned(), css.to_owned())));
+        }
+    }
+
+    /// Notes that the style sheet `href` couldn't be had, for `why`: an error on each `link` that names it, for a host
+    /// that reads them in its own time (see [`Document::wanted_stylesheets`], which no longer names it).
+    pub fn stylesheet_failed(&mut self, href: &str, why: &str) {
+        for link in self.take_links(href) {
+            self.link_read(&link, Err(why.to_owned()));
+        }
+    }
+
+    /// Takes the links to `href` out of those waiting for their sheets.
+    fn take_links(&mut self, href: &str) -> Vec<StyleLink> {
+        let (taken, left) = std::mem::take(&mut self.pending_links)
+            .into_iter()
+            .partition(|l| l.href == href && self.tree.get(l.node).is_some());
+        self.pending_links = left;
+        taken
+    }
+
+    /// Installs the sheet `link` names, its name and text, or says why there's none.
+    fn link_read(&mut self, link: &StyleLink, sheet: Result<(String, String), String>) {
+        match sheet {
+            // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
+            Ok((name, css)) => {
+                self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
             }
+            Err(e) => self.parse_diagnostics.push(Diagnostic::error(
+                "missing-stylesheet",
+                self.page,
+                link.span,
+                format!("can't read the style sheet `{}`: {e}", link.href),
+            )),
         }
     }
 

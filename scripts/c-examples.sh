@@ -22,8 +22,8 @@ for cc in gcc clang; do
       test "$standard" = c23
       flag=-std=c2x
     fi
-    # main.c is first: world.c reads the frames folder that it's given too.
-    for example in main immediate effects localization binding classes jobs frames layouts looks world; do
+    # main.c comes before world.c, which reads the frames folder that it's given too.
+    for example in first main immediate effects localization binding classes jobs frames layouts looks world; do
       echo "-- $example.c, $cc $flag"
       "$cc" "$flag" -O2 "${strict[@]}" "examples/c/$example.c" -Icrates/ruin-capi/include \
         "$lib" -lpthread -ldl -lm -o "$out/ruin-$example-$cc"
@@ -37,6 +37,6 @@ for cc in gcc clang; do
 done
 
 # And each as C++, but main.c, which is C alone.
-for example in immediate effects localization binding classes jobs frames layouts looks world; do
+for example in first immediate effects localization binding classes jobs frames layouts looks world; do
   g++ -x c++ -std=c++11 "${strict[@]}" -fsyntax-only "examples/c/$example.c" -Icrates/ruin-capi/include
 done

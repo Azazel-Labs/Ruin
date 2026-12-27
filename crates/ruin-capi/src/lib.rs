@@ -42,6 +42,7 @@ pub mod ffi;
 pub mod records;
 
 pub mod document;
+pub mod files;
 pub mod textures;
 
 pub mod input;
