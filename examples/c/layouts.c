@@ -46,10 +46,10 @@ static RuinRect rect(RuinDocument *doc, const char *id) {
 
 int main(void) {
     const char *html = "<body style='margin:0'>"
-        "<div id='wheel' style='display:layout(radial);--radial-radius:60px;width:160px;height:160px'>"
+        "<div id='wheel' style='display:-ruin-layout(radial);--radial-radius:60px;width:160px;height:160px'>"
         "<p id='n' style='margin:0;width:20px;height:20px'></p><p style='margin:0;width:20px;height:20px'></p>"
         "<p id='s' style='margin:0;width:20px;height:20px'></p><p style='margin:0;width:20px;height:20px'></p></div>"
-        "<div id='hand' style='display:layout(arc);--arc-gap:4px;--arc-dip:12px;width:fit-content'>"
+        "<div id='hand' style='display:-ruin-layout(arc);--arc-gap:4px;--arc-dip:12px;width:fit-content'>"
         "<p id='first' style='margin:0;width:30px;height:40px'></p><p id='mid' style='margin:0;width:30px;height:40px'></p>"
         "<p id='last' style='margin:0;width:30px;height:40px'></p></div></body>";
     RuinDocument *doc = ruin_document_from_html(ruin_str(html));

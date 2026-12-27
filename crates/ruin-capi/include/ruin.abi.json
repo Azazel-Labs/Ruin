@@ -11320,7 +11320,7 @@
   },
   {
    "name": "layouts",
-   "docs": "Custom layouts authored in C or C++: an element styled `display: layout(name)` has its children placed by a\nhost callback. Callbacks must be deterministic and thread-safe: they can run on any thread, more than once\nper frame (to size the box, then to place its items), and must not re-enter document/core functions, retain\nborrowed arguments, throw exceptions or longjmp across Rust. They may call ruin_layout_items_* on the items\nthey're given, during the call.",
+   "docs": "Custom layouts authored in C or C++: an element styled `display: -ruin-layout(name)` has its children placed by a\nhost callback. Callbacks must be deterministic and thread-safe: they can run on any thread, more than once\nper frame (to size the box, then to place its items), and must not re-enter document/core functions, retain\nborrowed arguments, throw exceptions or longjmp across Rust. They may call ruin_layout_items_* on the items\nthey're given, during the call.",
    "items": [
     {
      "kind": "constant",
@@ -11464,7 +11464,7 @@
     {
      "kind": "function",
      "name": "ruin_document_define_layout",
-     "docs": "Defines a host-authored layout under an ASCII identifier, replacing any defined there before: an element\nstyled `display: layout(name)` has its children placed by `layout`. Layout \"dial\" with parameter \"radius\"\nreads the box's `--dial-radius`, and item parameter \"turn\" reads each child's `--dial-turn`; the two lists'\nnames must be distinct. Params and their names are copied. After successful registration, data belongs to\nthis registration until release; a rejected registration does not call release. If release is null, the\nhost must keep data alive until every document referencing it is freed. Update the page afterwards.\n\nA failed callback, or a failed call on its items, poisons the invoking document and returns\nRUIN_ERROR_PANIC from that outer C call; no panic unwinds through the host callback.\n\n# Safety\ndoc is null or live and exclusive. Name and params are readable for their lengths. The callback and data\nremain live until release and obey this module's deterministic, concurrent, thread-safe callback contract.",
+     "docs": "Defines a host-authored layout under an ASCII identifier, replacing any defined there before: an element\nstyled `display: -ruin-layout(name)` has its children placed by `layout`. Layout \"dial\" with parameter \"radius\"\nreads the box's `--dial-radius`, and item parameter \"turn\" reads each child's `--dial-turn`; the two lists'\nnames must be distinct. Params and their names are copied. After successful registration, data belongs to\nthis registration until release; a rejected registration does not call release. If release is null, the\nhost must keep data alive until every document referencing it is freed. Update the page afterwards.\n\nA failed callback, or a failed call on its items, poisons the invoking document and returns\nRUIN_ERROR_PANIC from that outer C call; no panic unwinds through the host callback.\n\n# Safety\ndoc is null or live and exclusive. Name and params are readable for their lengths. The callback and data\nremain live until release and obey this module's deterministic, concurrent, thread-safe callback contract.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -11495,7 +11495,7 @@
     {
      "kind": "function",
      "name": "ruin_document_define_radial_layout",
-     "docs": "Defines Ruin's radial layout under `name`, replacing any layout defined there before: an element styled\n`display: layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.\nIts custom properties start with `--name-`: radius (a length), start (degrees the first item is turned by)\nand spread (degrees between items; 0 shares the whole circle); each child's `--name-turn` turns it on by\nthat many degrees more. For example, define \"radial\", then use\n`display: layout(radial); --radial-radius: 120px`. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
+     "docs": "Defines Ruin's radial layout under `name`, replacing any layout defined there before: an element styled\n`display: -ruin-layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.\nIts custom properties start with `--name-`: radius (a length), start (degrees the first item is turned by)\nand spread (degrees between items; 0 shares the whole circle); each child's `--name-turn` turns it on by\nthat many degrees more. For example, define \"radial\", then use\n`display: -ruin-layout(radial); --radial-radius: 120px`. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}

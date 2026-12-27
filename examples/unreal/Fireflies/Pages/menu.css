@@ -68,10 +68,10 @@ h2 + label { margin-top: 42px; }
 label span { width: 280px; }
 label:focus-within, label:hover { color: var(--ember); }
 input[type="range"] { flex: 1; height: 44px; padding: 0 20px; background: none; outline: none; }
-ruin-track { height: 4px; border-radius: 2px; background: #4d6b2c; }
-ruin-fill { background: #b99240; }
-ruin-thumb { width: 26px; height: 26px; border-radius: 50%; background: #000; border: 5px solid var(--moss); transition: width .25s, height .25s, background-color .25s; }
-input:hover ruin-thumb, input:focus ruin-thumb { width: 40px; height: 40px; background: var(--ember); border-color: var(--ember); }
+::-ruin-slider-track { height: 4px; border-radius: 2px; background: #4d6b2c; }
+::-ruin-slider-fill { background: #b99240; }
+::-ruin-slider-thumb { width: 26px; height: 26px; border-radius: 50%; background: #000; border: 5px solid var(--moss); transition: width .25s, height .25s, background-color .25s; }
+input:hover::-ruin-slider-thumb, input:focus::-ruin-slider-thumb { width: 40px; height: 40px; background: var(--ember); border-color: var(--ember); }
 .settings nav { margin-top: 30px; }
 
 .chapter { justify-content: center; padding: 0 0 40px; gap: 26px; }

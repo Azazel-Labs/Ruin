@@ -1,4 +1,4 @@
-//! Custom layouts (`display: layout(<name>)`): the radial layout places items where its inputs say, changes to
+//! Custom layouts (`display: -ruin-layout(<name>)`): the radial layout places items where its inputs say, changes to
 //! those inputs draw as a fresh frame does, and a layout that isn't defined is a warning.
 
 use super::*;
@@ -6,7 +6,7 @@ use crate::layout::custom::{CustomLayout, Extent, Items, Radial, Room};
 
 const PAGE: &str = r#"<html><head><style>
     body { margin: 0 }
-    #w { display: layout(radial); --radial-radius: 100px; width: 300px; height: 300px }
+    #w { display: -ruin-layout(radial); --radial-radius: 100px; width: 300px; height: 300px }
     #w > p { margin: 0; width: 20px; height: 20px; background: #08f }
     .far #w { --radial-radius: 120px }
     .turned #w { --radial-start: 45 }
@@ -158,7 +158,7 @@ impl CustomLayout for Row {
 fn an_apps_layout_reads_its_inputs_and_its_items_text_is_laid_out() {
     let page = r#"<html><head><style>
         body { margin: 0; font-size: 16px; line-height: 20px }
-        #r { display: layout(row); --row-gap: 8px; width: fit-content }
+        #r { display: -ruin-layout(row); --row-gap: 8px; width: fit-content }
         #r > span { display: block; width: 30px; height: 10px }
         #s { --row-drop: 5px }
     </style></head><body><div id="r"><span id="f"></span><span id="s"></span>text</div></body></html>"#;
@@ -197,4 +197,22 @@ fn a_positioned_child_isnt_an_item_and_is_placed_as_in_a_block() {
     assert_eq!((x, y, w, h), (130.0, 140.0, 40.0, 20.0));
     let body = doc.tree().node(doc.element_by_id("w").unwrap()).parent().unwrap();
     step(&mut doc, |d| assert!(d.set_class(body, "far", true).changed()));
+}
+
+/// What `-ruin-layout()` was called before it followed the CSS Layout API with a prefix.
+#[test]
+fn the_old_name_still_works() {
+    let laid = |css: &str| {
+        let html = format!(
+            "<div id=r style='display:{css};--radial-radius:60px;width:160px;height:160px'><p>A</p><p>B</p></div>"
+        );
+        let mut doc = Document::from_html("old", &html);
+        doc.define_layout("radial", Radial);
+        doc.update(viewport());
+        let r = doc.element_by_id("r").unwrap();
+        doc.tree().children(r).map(|c| doc.element_rect(c)).collect::<Vec<_>>()
+    };
+    let new = laid("-ruin-layout(radial)");
+    assert_eq!(new, laid("layout(radial)"));
+    assert_ne!(new, laid("block"));
 }

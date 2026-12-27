@@ -98,7 +98,7 @@ unsafe fn define(doc: *mut RuinDocument, audit: Arc<Audit>, fail: bool) -> RuinS
     }
 }
 
-const PAGE: &str = "<body style='margin:0'><div id='r' style='display:layout(step);--step-gap:8px;width:fit-content'><p id='a' style='margin:0;width:30px;height:10px'></p><p id='b' style='margin:0;width:30px;height:10px;--step-drop:5px'></p></div></body>";
+const PAGE: &str = "<body style='margin:0'><div id='r' style='display:-ruin-layout(step);--step-gap:8px;width:fit-content'><p id='a' style='margin:0;width:30px;height:10px'></p><p id='b' style='margin:0;width:30px;height:10px;--step-drop:5px'></p></div></body>";
 
 unsafe fn rect(doc: *mut RuinDocument, id: &str) -> RuinRect {
     let mut r = RuinRect {
@@ -211,7 +211,7 @@ fn the_radial_layout_sets_items_around_a_circle() {
     // SAFETY: borrowed strings and outputs live through their calls.
     unsafe {
         let doc = ruin_document_from_html(RuinStr::of(
-            "<body style='margin:0'><div id='w' style='display:layout(wheel);--wheel-radius:50px;width:200px;height:200px'><p id='a' style='margin:0;width:20px;height:20px'></p><p id='b' style='margin:0;width:20px;height:20px'></p></div></body>",
+            "<body style='margin:0'><div id='w' style='display:-ruin-layout(wheel);--wheel-radius:50px;width:200px;height:200px'><p id='a' style='margin:0;width:20px;height:20px'></p><p id='b' style='margin:0;width:20px;height:20px'></p></div></body>",
         ));
         assert_eq!(ruin_document_define_radial_layout(doc, RuinStr::of("wheel")), RUIN_OK);
         assert_ne!(ruin_document_update(doc, 300, 300, 1.0), RUIN_DAMAGE_ERROR);

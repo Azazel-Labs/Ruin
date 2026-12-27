@@ -431,7 +431,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   of its family on any element; `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
   `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. See
   [tables](tables.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
@@ -662,11 +662,12 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   the pointer pressed or dragged on it (a touch moving along it, not across), its arrow keys move it by its
   `step`, Page Up and Down by a tenth, Home and End to its ends. Each change is `KeyOutcome::Edited`;
   `Document::checked`, `set_checked`, `value`, `set_value` and `range` read and set them, from C too. `:checked`
-  matches, and the marks are elements (`ruin-check`, `ruin-track`, `ruin-fill`, `ruin-thumb`) a page
-  restyles. A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
+  matches, and a page restyles the marks with `::checkmark`, `::-ruin-slider-track`, `::-ruin-slider-fill` and
+  `::-ruin-slider-thumb`, which is a switch\'s knob too (CSS Form Control Styling\'s names, with a prefix where no
+  browser has them yet). A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
   browsers, but with its background and border, which browsers leave out: write a text field's look as
   `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
-  on `ruin-check`.
+  on its `::-ruin-slider-thumb`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
   other, as Ruin sends no forms, so ask before the app acts on it.
@@ -677,9 +678,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or relabeled are taken in. Typing searches display labels, repeated letters cycle, and rapid text extends
   the prefix; each user has a separate one-second search. Open pickers highlight matches until committed.
   Each choice is `KeyOutcome::Edited`; `value`, `set_value`, `selected_option`,
-  `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and the box,
-  arrow and list are elements (`ruin-shown`, `ruin-arrow`, `ruin-picker`, `ruin-option`, `ruin-group`) a
-  page restyles. A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
+  `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and a page
+  restyles the arrow with `::picker-icon`, the open list with `::picker(select)`, and the box and what\'s in the list as
+  elements (`ruin-shown`, `ruin-option`, `ruin-group`). A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
   `size` rows of them (4 by default) in a `ruin-list` that scrolls. A click chooses one; in a `multiple` one,
   Ctrl and Shift clicks add, let go and choose a run, Shift and Ctrl with the arrow keys do the same, Space adds
   or lets go and Ctrl+A chooses all. `selected_options`, `option_selected` and `set_option_selected` read and
@@ -701,7 +702,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   [Touch game controls](touch-controls.md) has all of it, and `examples/touch-controls.html` is a small game.
 - **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
   target takes them in, where they were let go: boards and lists to reorder, with no code), and the system's drags (files
-  from the desktop, text, links) dropped on the same targets, with `:dragging`, `:drop` and `:drop(active)` to
+  from the desktop, text, links) dropped on the same targets, with `:-ruin-drag`, `:-ruin-drop` and `:-ruin-drop(active)` to
   style them. `Document::drag` lets an app inspect what's being dragged, a file's name, type and path, before it
   lands. The window and the playground pass the system's drags in; `examples/drag.html` shows it.
   See [`docs/input.md`](input.md).
@@ -2660,7 +2661,7 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 ### Custom layouts
 
 An app can lay an element's children out itself: it defines a layout under a name, and a page names it in CSS,
-`display: layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
+`display: -ruin-layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
 and `--<name>-<input>` on each child for its item inputs, so they cascade and a class, `:hover` or an inline
 style changes them; they change at once rather than transition. It's handed the items (the children, but for
 those positioned out of flow or not drawn) and the room the box has, measures them, places each relative to the
@@ -2673,7 +2674,7 @@ doc.define_layout("radial", ruin::layout::custom::Radial); // or your own `impl 
 ```
 
 ```css
-.wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
+.wheel { display: -ruin-layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
 .wheel > .picked { --radial-turn: -6 }
 ```
 

@@ -140,11 +140,11 @@ impl ElementState {
     pub const FOCUS_WITHIN: ElementState = ElementState(16);
     /// A text field showing its placeholder: it has one, and its value is empty (`:placeholder-shown`).
     pub const PLACEHOLDER_SHOWN: ElementState = ElementState(32);
-    /// Being dragged (`:dragging`).
+    /// Being dragged (`:-ruin-drag`).
     pub const DRAGGING: ElementState = ElementState(64);
-    /// A drop target that takes the drag going on (`:drop`).
+    /// A drop target that takes the drag going on (`:-ruin-drop`).
     pub const DROP: ElementState = ElementState(128);
-    /// The drop target the drag going on would land on now (`:drop(active)`).
+    /// The drop target the drag going on would land on now (`:-ruin-drop(active)`).
     pub const DROP_ACTIVE: ElementState = ElementState(256);
     /// A checkbox or radio button that's checked, or a select's chosen option (`:checked`).
     pub const CHECKED: ElementState = ElementState(512);

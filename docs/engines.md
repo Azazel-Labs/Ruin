@@ -363,7 +363,7 @@ painter order with paint, layer composition and backdrop capture. The game draws
 
 ### Custom layouts
 
-An element styled `display: layout(name)` has its children placed by a layout the host defines:
+An element styled `display: -ruin-layout(name)` has its children placed by a layout the host defines:
 `ruin_document_define_layout` takes the layout's parameters (read from the element's `--name-<param>`), its
 item parameters (read from each child's), and a callback. The callback gets the items and the room the box has
 (its content size where that's known, NaN where the callback's answer sets it), measures items with

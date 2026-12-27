@@ -539,8 +539,8 @@ text or a link from another program) coming over the window. Either way the page
   children that comes after the point it was let go, read across a row of them or down a column, or after the
   last of them. A board of cards, a list to reorder or an inventory works with no code; the drop is still
   reported, after the move. Any other value is an error.
-- CSS shows it: `:dragging` on the element dragged, `:drop` (or `:drop(valid)`) on every target that takes
-  what's dragged, while it's dragged, and `:drop(active)` on the one it would land on now.
+- CSS shows it: `:-ruin-drag` on the element dragged, `:-ruin-drop` (or `:-ruin-drop(valid)`) on every target that takes
+  what's dragged, while it's dragged, and `:-ruin-drop(active)` on the one it would land on now.
 - Events, in the log: `DragStart` and `DragEnd { dropped }` on the element dragged, `DragEnter` and `DragLeave`
   on targets as the pointer comes over and leaves them, and `Drop { x, y }` on the target it landed on.
   `Document::dropped(user)` has what was dropped and where, until the next update, and the drop's response is

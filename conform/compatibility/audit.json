@@ -873,6 +873,17 @@
     {
       "kind": "selector",
       "names": [
+        "::checkmark",
+        "::picker-icon",
+        "::picker()"
+      ],
+      "status": "subset",
+      "note": "::checkmark is a checkbox's or radio button's mark, not an option's; ::picker-icon a select's arrow; ::picker(select) its open list. A pseudo-class or ::before can't follow them. Ruin's controls always have these parts, where browsers want appearance: base or base-select first.",
+      "evidence": "crates/ruin-css/src/style/selector/part.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "::placeholder"
       ],
       "status": "subset",
@@ -2039,14 +2050,14 @@
     },
     {
       "kind": "selector",
-      "name": ":dragging :drop :drop()",
-      "note": "Host drag/drop states, including :drop(valid) and :drop(active).",
+      "name": ":-ruin-drag :-ruin-drop :-ruin-drop()",
+      "note": "Host drag/drop states, including :-ruin-drop(valid) and :-ruin-drop(active). Their old names, :dragging and :drop, still work.",
       "evidence": "crates/ruin-css/src/style/selector.rs",
       "proposal": {
         "name": ":drop and :drop(), Selectors Level 4 of 2018",
         "href": "https://www.w3.org/TR/2018/WD-selectors-4-20180201/#drag-pseudos",
         "stage": "Removed from Selectors 4 later. The CSS Working Group resolved in December 2025 to take drop targets up in Selectors 5 (csswg-drafts issue 11834), and :drag is an open issue (11584).",
-        "differs": ":drop follows the 2018 text. :dragging is what the open issue calls :drag."
+        "differs": "The names have Ruin's prefix until the group writes them down. :-ruin-drop() takes active and valid, as in the 2018 text, but not invalid."
       }
     },
     {
@@ -2099,14 +2110,14 @@
     },
     {
       "kind": "value",
-      "name": "display: layout(<name>)",
-      "note": "A block that lays its children out with the layout the app defined under that name.",
+      "name": "display: -ruin-layout(<name>)",
+      "note": "A block that lays its children out with the layout the app defined under that name. Its old name, layout(<name>), still works.",
       "evidence": "crates/ruin/src/document/tests/custom_layouts.rs",
       "proposal": {
         "name": "layout(), CSS Layout API Level 1",
         "href": "https://www.w3.org/TR/css-layout-api-1/",
         "stage": "A Working Draft from 2018; no browser has it on by default.",
-        "differs": "The syntax is the draft's. The app registers the layout, in Rust or C, where a browser would run a worklet's script."
+        "differs": "The syntax is the draft's, with Ruin's prefix. The app registers the layout, in Rust or C, where a browser would run a worklet's script."
       }
     },
     {
@@ -2117,15 +2128,15 @@
       "proposal": null
     },
     {
-      "kind": "element",
-      "name": "ruin-check ruin-track ruin-fill ruin-thumb ruin-arrow ruin-picker",
-      "note": "The parts of a check box, radio button, switch, range slider and select, as elements that selectors reach inside the control.",
-      "evidence": "crates/ruin/src/document/controls.rs",
+      "kind": "selector",
+      "name": "::-ruin-slider-track ::-ruin-slider-fill ::-ruin-slider-thumb",
+      "note": "The parts of a range slider, and with ::-ruin-slider-thumb the knob of a switch. The elements they style, ruin-track, ruin-fill and ruin-thumb, can still be selected by name, as can ruin-check, ruin-arrow and ruin-picker, which ::checkmark, ::picker-icon and ::picker(select) style.",
+      "evidence": "crates/ruin-css/src/style/selector/part.rs",
       "proposal": {
-        "name": "::checkmark, ::slider-track, ::slider-fill, ::slider-thumb, ::picker-icon and ::picker(), CSS Form Control Styling Level 1",
+        "name": "::slider-track, ::slider-fill and ::slider-thumb, CSS Form Control Styling Level 1",
         "href": "https://www.w3.org/TR/css-forms-1/",
-        "stage": "A Working Draft. Chrome, Edge and Safari ship the check mark and picker parts, and no browser the slider's.",
-        "differs": "The draft's parts are pseudo-elements of the control. Ruin's are elements in it."
+        "stage": "A Working Draft; no browser ships these three.",
+        "differs": "The names have Ruin's prefix until a browser has them. A switch has a thumb alone, and is an input with role=\"switch\"."
       }
     },
     {

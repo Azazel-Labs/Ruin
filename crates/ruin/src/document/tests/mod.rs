@@ -38,6 +38,7 @@ mod clip_path_animation;
 mod code_made;
 mod containers;
 mod containment;
+mod control_parts;
 mod cooked;
 mod corner_shapes;
 mod counters;

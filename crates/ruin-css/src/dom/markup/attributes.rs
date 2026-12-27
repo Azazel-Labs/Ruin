@@ -116,7 +116,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("hidden", "Removes the element from rendering, like `display: none`"),
     (
         "draggable",
-        "`true` lets the pointer drag the element onto a `dropzone`; it follows the pointer and matches `:dragging`",
+        "`true` lets the pointer drag the element onto a `dropzone`; it follows the pointer and matches `:-ruin-drag`",
     ),
     (
         "drag-type",
@@ -132,7 +132,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "dropzone",
-        "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:drop`, and `:drop(active)` under the drag",
+        "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:-ruin-drop`, and `:-ruin-drop(active)` under the drag",
     ),
     (
         "drop-action",

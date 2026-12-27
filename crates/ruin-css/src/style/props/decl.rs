@@ -73,7 +73,7 @@ pub enum Decl {
     Rotate(Arc<[TransformFn]>),
     Scale(Arc<[TransformFn]>),
     Display(Display),
-    /// `display: layout(<name>)`: [`Display::Layout`], with the layout's name.
+    /// `display: -ruin-layout(<name>)`: [`Display::Layout`], with the layout's name.
     DisplayLayout(Arc<str>),
     /// `appearance`: the look in its `host(<name>)`, `None` for `auto`.
     Appearance(Option<Arc<str>>),

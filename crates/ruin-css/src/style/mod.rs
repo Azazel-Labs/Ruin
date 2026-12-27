@@ -71,7 +71,7 @@ pub const USER_AGENT_CSS: &str = r#"
 head, title, meta, link, style, script, [hidden] { display: none }
 [dir="rtl"] { direction: rtl }
 [dir="ltr"] { direction: ltr }
-:dragging { position: relative; z-index: 2147483647 }
+:-ruin-drag { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form,
 address, blockquote, figure, figcaption, dl, dt, dd,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
@@ -512,7 +512,7 @@ mod tests {
     // 1472: `color-scheme`, `accent-color`, `print-color-adjust` and `forced-color-adjust`, all in one group.
     // 1480: the text spacing, justification, wrapping style and hyphenation properties, all in one group.
     // 1488: the mask longhands, all in one group.
-    // 1496: `display: layout(<name>)`'s layout and the layout its parent is, in one group.
+    // 1496: `display: -ruin-layout(<name>)`'s layout and the layout its parent is, in one group.
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.

@@ -199,7 +199,7 @@ pub(crate) struct Built {
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
     pub(crate) layouts: custom::Layouts,
     pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
-    /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
+    /// Elements built as `display: -ruin-layout(<name>)` of a layout that isn't defined, once each, some of which may
     /// not be any more (see [`Layouter::undefined_layouts`]).
     pub(crate) undefined_layouts: Vec<NodeId>,
     /// The leaves an update takes in, kept for the next.
@@ -319,7 +319,7 @@ impl Layouter {
         self.scrollbar
     }
 
-    /// Lays `display: layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
+    /// Lays `display: -ruin-layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
     /// The next pass lays everything out again, unless they're the same set.
     pub fn set_layouts(&mut self, layouts: custom::Layouts) -> Change {
         if custom::Layouts::same(&self.layouts, &layouts) {
@@ -342,7 +342,7 @@ impl Layouter {
         &self.layouts
     }
 
-    /// The elements of the last pass whose `display: layout(<name>)` named a layout that isn't defined, some
+    /// The elements of the last pass whose `display: -ruin-layout(<name>)` named a layout that isn't defined, some
     /// more than once, and some that may have been restyled since: they're laid out as `flow-root`.
     #[doc(hidden)]
     pub fn undefined_layouts(&self) -> &[NodeId] {

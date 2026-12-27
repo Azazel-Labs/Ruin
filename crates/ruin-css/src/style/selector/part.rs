@@ -58,7 +58,7 @@ impl PseudoElement {
 
     /// Whether it's a box with a state of its own, which selectors can test after it.
     pub fn has_state(self) -> bool {
-        self as u32 >= Self::ScrollMarkerGroup as u32
+        (Self::ScrollMarkerGroup as u32..=Self::ScrollButtons as u32).contains(&(self as u32))
     }
 
     /// The scroll button that is slot `slot` of the four, in box order.

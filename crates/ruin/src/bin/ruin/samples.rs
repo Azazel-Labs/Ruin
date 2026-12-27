@@ -411,7 +411,7 @@ doc.set_effects(effects);
 "#;
 
 /// How the playground defines its layouts, shown with them.
-const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: layout(radial)`), and gives
+const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: -ruin-layout(radial)`), and gives
 // the set to its documents. The playground does this for every page:
 let mut layouts = Layouts::new();
 layouts.define("radial", Radial);
@@ -597,7 +597,7 @@ pub fn effects() -> ruin::fx::effect::Effects {
     effects
 }
 
-/// The layouts the playground's pages can name in CSS: `display: layout(radial)`.
+/// The layouts the playground's pages can name in CSS: `display: -ruin-layout(radial)`.
 pub fn layouts() -> ruin::layout::custom::Layouts {
     let mut layouts = ruin::layout::custom::Layouts::new();
     layouts.define("radial", ruin::layout::custom::Radial);

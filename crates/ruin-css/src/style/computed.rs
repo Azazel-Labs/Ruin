@@ -110,7 +110,7 @@ pub enum Display {
     Math,
     /// `math` or `inline math`: a formula in a line of text, on its baseline.
     InlineMath,
-    /// `layout(<name>)`: a block that lays its children out with the layout an app defined as `name` (see
+    /// `-ruin-layout(<name>)`: a block that lays its children out with the layout an app defined as `name` (see
     /// `ruin::layout::custom`), named by [`ComputedStyle::layout_name`]. Each child is an item, as a flex
     /// container's are. Until a layout of that name is defined it lays them out as `flow-root` does.
     Layout,
@@ -769,7 +769,7 @@ pub struct ComputedStyle {
     pub backdrop_filter: Arc<[FilterFn]>,
     /// `effect`: the registered effects drawn over the element, in order; `None` for none.
     pub effect: Option<Arc<[Arc<str>]>>,
-    /// The custom layout of `display: layout(<name>)`, and the one the element is an item of; `None` for
+    /// The custom layout of `display: -ruin-layout(<name>)`, and the one the element is an item of; `None` for
     /// neither (not inherited). See [`ComputedStyle::layout_name`].
     pub custom_layout: Option<Arc<CustomLayoutUse>>,
     /// `appearance: host(<name>)`: the look the app draws the element in; `None` for one Ruin draws (not

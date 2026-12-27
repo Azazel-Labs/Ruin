@@ -7,9 +7,12 @@ use crate::dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS}
 
 use crate::style::token::{Tok, Token, lowercase};
 
+mod control;
 mod sibling;
 pub(crate) use sibling::matches_indexed;
 mod attribute;
+#[cfg(test)]
+mod drag_tests;
 #[cfg(test)]
 mod sibling_tests;
 use attribute::attribute;
@@ -132,6 +135,9 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("checked", Pseudo::Checked),
     ("open", Pseudo::Open),
     ("placeholder-shown", Pseudo::PlaceholderShown),
+    ("-ruin-drag", Pseudo::Dragging),
+    ("-ruin-drop", Pseudo::Drop),
+    // What the two above were called before they followed the proposals for CSS.
     ("dragging", Pseudo::Dragging),
     ("drop", Pseudo::Drop),
     ("nav-blocked", Pseudo::NavBlocked(ElementState::NAV_BLOCKED)),
@@ -203,6 +209,7 @@ const PSEUDOS_BY: &[(&str, ElementState)] = &[
 /// The pseudo-classes Ruin supports, for the spec: the ones that take a user end in `()`.
 pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
     PSEUDOS.iter().map(|(n, _)| *n).chain([
+        "-ruin-drop()",
         "drop()",
         "nav-blocked()",
         "lang()",
@@ -359,14 +366,17 @@ pub enum PseudoElement {
     ScrollButtonBlockEnd = 17,
     /// `::scroll-button(*)`: the four of them.
     ScrollButtons = 18,
+    /// A part of a form control (`::checkmark`, `::picker(select)`, `::-ruin-slider-thumb`): an element in the control,
+    /// which the selector ends in and styles as any other.
+    ControlPart = 19,
 }
 
 impl PseudoElement {
     /// What tells a matched rule for it from the element's own rules: 0 for those of an element, `::placeholder`'s
-    /// among them.
+    /// and a control's parts' among them.
     pub(crate) fn kind(self) -> u32 {
         match self {
-            PseudoElement::Placeholder => 0,
+            PseudoElement::Placeholder | PseudoElement::ControlPart => 0,
             other => other as u32,
         }
     }
@@ -440,7 +450,9 @@ pub fn parse_list_reported(
 ) -> Result<Vec<Selector>, SelectorError> {
     let mut list = Vec::with_capacity(logical::items(toks).count());
     for part in logical::items(toks) {
-        list.push(parse_one(part, atoms, 0, warnings)?);
+        let (one, another) = parse_any(part, atoms, 0, warnings)?;
+        list.push(one);
+        list.extend(another);
     }
     Ok(list)
 }
@@ -454,12 +466,23 @@ fn push<T>(list: &mut Vec<T>, item: T) {
     list.push(item);
 }
 
+/// Parses a selector in another's function, which takes no pseudo-elements: its caller refuses one that has any.
 fn parse_one(
     toks: &[Token<'_>],
     atoms: &mut Atoms,
     depth: u32,
     warnings: &mut Vec<SelectorError>,
 ) -> Result<Selector, SelectorError> {
+    Ok(parse_any(toks, atoms, depth, warnings)?.0)
+}
+
+/// Parses a selector, which may stand for two: the thumb of a slider and of a switch are different elements.
+fn parse_any(
+    toks: &[Token<'_>],
+    atoms: &mut Atoms,
+    depth: u32,
+    warnings: &mut Vec<SelectorError>,
+) -> Result<(Selector, Option<Selector>), SelectorError> {
     let toks = trim_ws(toks);
     let Some(first) = toks.first() else {
         return Err(err(Span::default(), "empty selector", Some("remove the extra comma")));
@@ -473,6 +496,7 @@ fn parse_one(
     let (mut ids, mut classes, mut types) = (0u32, 0u32, 0u32);
     let mut element = PseudoElement::None;
     let mut part_tests = Vec::new();
+    let mut control = None;
     while i < toks.len() {
         let t = toks[i];
         if element.has_state() && t.tok == Tok::Colon {
@@ -622,7 +646,20 @@ fn parse_one(
                     cur_empty = false;
                     continue;
                 }
+                if double && let Some((p, len)) = control::named(&toks[at.min(toks.len())..]) {
+                    control = Some(p);
+                    element = PseudoElement::ControlPart;
+                    types += 1;
+                    i = at + len;
+                    cur_empty = false;
+                    continue;
+                }
                 if double {
+                    let meant = match toks.get(at).map(|t| t.tok) {
+                        Some(Tok::Ident(n) | Tok::Function(n)) => control::meant(&lowercase(n)),
+                        _ => None,
+                    };
+                    let meant = meant.map(|m| format!("write `{m}`"));
                     let name = match toks.get(at).map(|t| t.tok) {
                         Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", lowercase(n)),
                         _ => "that pseudo-element".to_owned(),
@@ -630,9 +667,9 @@ fn parse_one(
                     return Err(err(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
-                        Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group and ::view-transition's; use a real element for anything else",
-                        ),
+                        Some(meant.as_deref().unwrap_or(
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
+                        )),
                     ));
                 }
                 let (name, span) = match toks.get(i + 1) {
@@ -756,13 +793,13 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
-                        if n == "drop" {
-                            // `:drop(active)`, the target a drag would land on; `:drop(valid)`, any that takes it.
+                        if matches!(n, "-ruin-drop" | "drop") {
+                            // `:-ruin-drop(active)`, the target a drag would land on; `(valid)`, any that takes it.
                             let close = toks[i..]
                                 .iter()
                                 .position(|t| t.tok == Tok::RParen)
                                 .map(|p| i + p)
-                                .ok_or_else(|| err(*span, "`:drop(` is never closed", None))?;
+                                .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
                             let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
                             let pseudo = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) if crate::style::token::name_eq(w, "active") => {
@@ -772,8 +809,8 @@ fn parse_one(
                                 _ => {
                                     return Err(err(
                                         *span,
-                                        "`:drop()` takes `active` or `valid`",
-                                        Some("`:drop(active)` is the target a drag would land on"),
+                                        format!("`:{n}()` takes `active` or `valid`"),
+                                        Some("`:-ruin-drop(active)` is the target a drag would land on"),
                                     ));
                                 }
                             };
@@ -905,16 +942,30 @@ fn parse_one(
         parts.push((field, pending.unwrap_or(Combinator::Descendant)));
         pending = Some(Combinator::Child);
     }
-    parts.reserve_exact(1);
-    parts.push((cur, pending.unwrap_or(Combinator::Descendant)));
-    // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
-    parts.reverse();
-    Ok(Selector {
-        parts,
-        specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),
-        element,
-        part: part_tests,
-    })
+    let specificity = (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023);
+    let finish = |mut parts: Vec<(Compound, Combinator)>, last: Compound, how: Combinator| {
+        parts.reserve_exact(1);
+        parts.push((last, how));
+        // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
+        parts.reverse();
+        Selector {
+            parts,
+            specificity,
+            element,
+            part: part_tests.clone(),
+        }
+    };
+    let how = pending.unwrap_or(Combinator::Descendant);
+    let Some(part) = control else {
+        return Ok((finish(parts, cur, how), None));
+    };
+    let another = (part == control::Part::SliderThumb).then(|| {
+        let mut parts = parts.clone();
+        let last = control::descend(&mut parts, cur.clone(), how, part, true, atoms);
+        finish(parts, last, Combinator::Child)
+    });
+    let last = control::descend(&mut parts, cur, how, part, false, atoms);
+    Ok((finish(parts, last, Combinator::Child), another))
 }
 
 fn trim_ws<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {

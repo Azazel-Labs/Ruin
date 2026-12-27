@@ -1,4 +1,4 @@
-//! Layouts an app defines: `display: layout(<name>)` lays an element's children out with the [`CustomLayout`]
+//! Layouts an app defines: `display: -ruin-layout(<name>)` lays an element's children out with the [`CustomLayout`]
 //! defined as `name` ([`Layouts::define`], or `Document::define_layout`), beside the block, flex and grid layouts
 //! CSS has. The radial menu of a game, a dial's ticks, a hexagonal grid of tiles: each is a few lines that place
 //! the items, and everything else (their content, their sizes, painting and input) stays Ruin's.
@@ -26,7 +26,7 @@ use crate::fx::effect::{Inputs, Param, Value};
 use crate::style::computed::ComputedStyle;
 use crate::style::values::LengthCtx;
 
-/// A layout an app defines, which `display: layout(<name>)` lays an element's children out with. Define it with
+/// A layout an app defines, which `display: -ruin-layout(<name>)` lays an element's children out with. Define it with
 /// [`Layouts::define`] or `Document::define_layout`.
 pub trait CustomLayout: Send + Sync + 'static {
     /// The element's inputs, in the order [`Items::inputs`] has them, each read from `--<name>-<param>` on it.
@@ -239,7 +239,7 @@ impl Layouts {
         Layouts::default()
     }
 
-    /// Defines `layout` as `name`, which `display: layout(name)` lays out with and its inputs' custom properties
+    /// Defines `layout` as `name`, which `display: -ruin-layout(name)` lays out with and its inputs' custom properties
     /// start with; it replaces one defined as `name` before.
     pub fn define(&mut self, name: &str, layout: impl CustomLayout) {
         self.define_shared(name, Arc::new(layout));
@@ -331,7 +331,7 @@ pub(crate) fn custom_box(
 /// Define it as any layout is: `doc.define_layout("radial", Radial)`.
 ///
 /// ```css
-/// .wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
+/// .wheel { display: -ruin-layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
 /// ```
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Radial;

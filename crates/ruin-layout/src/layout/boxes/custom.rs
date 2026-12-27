@@ -1,4 +1,4 @@
-//! Custom layouts (`display: layout(<name>)`, see [`crate::layout::custom`]): a box whose items an app's layout
+//! Custom layouts (`display: -ruin-layout(<name>)`, see [`crate::layout::custom`]): a box whose items an app's layout
 //! places, laid out here, where `ruin::flow` would lay a flow root out.
 //!
 //! The box sizes itself as a leaf does (its own `width`, `height`, their minimums and maximums, padding and

@@ -19,7 +19,12 @@ pub(super) fn push(
 ) {
     if rule.moment != Moment::Always {
         // Only an element's own transitions start from, or go to, what it's given here.
-        let element = |s: &Selector| matches!(s.element, PseudoElement::None | PseudoElement::Placeholder);
+        let element = |s: &Selector| {
+            matches!(
+                s.element,
+                PseudoElement::None | PseudoElement::Placeholder | PseudoElement::ControlPart
+            )
+        };
         if !rule.selectors.iter().all(element) {
             diags.push(match rule.moment {
                 Moment::Exit => Diagnostic::warning(
