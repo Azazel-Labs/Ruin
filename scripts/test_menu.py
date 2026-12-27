@@ -73,6 +73,12 @@ class Menu(unittest.TestCase):
         self.assertLess(report.index(menu.END), report.index("<p>hello"))
         self.assertIn('const a = "<body>"', report)
 
+    def test_leaves_the_phones_app_alone(self):
+        app = "<style></style></head>\n<body>\ntill"
+        self.write("cloud-phone/index.html", app)
+        self.run_it()
+        self.assertEqual(self.read("cloud-phone/index.html"), app)
+
     def test_fails_when_a_link_leads_nowhere(self):
         (self.site / "history/index.html").unlink()
         self.assertIn("notes/0.219/index.html: its link to ../../history/ leads nowhere", self.fails())

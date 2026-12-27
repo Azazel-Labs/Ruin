@@ -44,6 +44,7 @@ GROUPS = {
     "🌐 The web": {
         "web": "Browser on a computer",
         "web-phone": "Browser on a phone or tablet",
+        "cloud-phone": "Cloud Phone",
     },
     "🎮 Game engines": {
         "unreal": "Unreal Engine",
@@ -103,7 +104,7 @@ OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
 # nothing here has to change for it. Take a place out once one of us has tried it.
 UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "linux-phone", "harmony", "wear",
            "apple-watch", "car", "vr", "vision-pro", "ray-ban-display", "even-g2", "3ds", "vita", "psp", "handheld",
-           "embedded", "playdate", "gba", "esp32", "pico", "ti89", "pebble", "epaper"}
+           "cloud-phone", "embedded", "playdate", "gba", "esp32", "pico", "ti89", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,
     "4 stars: good, with rough edges": 4,

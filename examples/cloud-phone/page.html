@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Market stall</title>
+<style>
+  * { box-sizing: border-box }
+  /* 240 by 320, and below, 128 by 160. Nothing moves by itself: each picture is a trip over the network. */
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; color: #fff6e6;
+    background: #2b1631; font: 600 14px/1.2 sans-serif }
+  button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit }
+  button:focus { outline: none }
+
+  header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 36px;
+    padding: 0 10px; background: #d9382f }
+  #said { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  #total { font-size: 24px; font-weight: 800 }
+  #awning { flex: none; display: flex; height: 13px; margin-bottom: 5px }
+  #awning i { flex: 1; border-radius: 0 0 9px 9px; background: #d9382f }
+  #awning i:nth-child(even) { background: #fff6e6 }
+
+  main { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 6px 6px }
+  body.shop #shop, body.bill #bill, body.pay #pay { display: flex }
+
+  .row { flex: 1; min-height: 0; display: flex; gap: 5px; margin-bottom: 5px }
+  .good { position: relative; flex: 1; border-radius: 9px; background: #45264d }
+  .good svg { position: absolute; left: 50%; top: 45%; width: 38px; height: 38px; margin: -19px 0 0 -19px }
+  .good b { position: absolute; left: 7px; top: 4px; font-size: 12px; color: #d8b9dd }
+  .good span { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 13px }
+  .good em { position: absolute; right: 3px; top: 3px; min-width: 19px; height: 19px; padding: 0 4px; border-radius: 10px;
+    background: #ffd23f; color: #2b1631; font: 800 13px/19px sans-serif; text-align: center }
+  .good em:empty { display: none }
+  .good:focus, .line:focus { background: #fff6e6; color: #2b1631 }
+  .good:focus b { color: #8a5a92 }
+
+  .keys { flex: none; display: flex; gap: 5px; height: 30px }
+  .keys span { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px;
+    background: #1a0b1f }
+  .keys b { color: #ffd23f }
+
+  #lines { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none }
+  .line { display: flex; width: 100%; height: 32px; padding: 0 9px; align-items: center; gap: 8px; border-radius: 9px;
+    text-align: left }
+  .line span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .line em { font-style: normal; font-weight: 400 }
+  .line b { min-width: 40px; text-align: right }
+  #today { flex: none; margin: 0; padding: 7px 9px; font-weight: 400; color: #d8b9dd }
+
+  .sum { display: flex; flex: 1; align-items: center; justify-content: space-between; padding: 0 9px; font-size: 16px }
+  .sum b { font-size: 30px; font-weight: 800 }
+  .sum.typed { flex: none; height: 58px; margin-bottom: 5px; border-radius: 9px; background: #fff6e6; color: #2b1631 }
+  #change { color: #7ee08a }
+  .short #change { color: #ffab91 }
+
+  @media (max-width: 200px) {
+    body { font-size: 10px }
+    header { height: 19px; padding: 0 5px; gap: 3px }
+    #total { font-size: 14px }
+    #awning { height: 6px; margin-bottom: 2px }
+    #awning i { border-radius: 0 0 5px 5px }
+    main { padding: 0 2px 2px }
+    .row { gap: 2px; margin-bottom: 2px }
+    .good, .line, .keys span, .sum.typed { border-radius: 4px }
+    .good svg { left: 58%; top: 38%; width: 21px; height: 21px; margin: -10px 0 0 -10px }
+    .good b { left: 3px; top: 1px; font-size: 9px }
+    .good span { bottom: 0; font-size: 10px }
+    .good em { right: 1px; top: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: 6px; font-size: 9px;
+      line-height: 12px }
+    .keys { gap: 2px; height: 16px }
+    .keys span { gap: 3px }
+    .line { height: 18px; padding: 0 4px; gap: 4px }
+    .line b { min-width: 22px }
+    #today { padding: 3px 4px }
+    .sum { padding: 0 5px; font-size: 11px }
+    .sum b { font-size: 18px }
+    .sum.typed { height: 32px; margin-bottom: 2px }
+  }
+</style>
+</head>
+<body class="shop">
+  <header><span id="said">Tomatoes</span><b id="total">0</b></header>
+  <div id="awning"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <!-- Where each thing is on the screen is where its key is on the phone. -->
+  <main id="shop">
+    <div class="row">
+      <button class="good" id="good-1"><b>1</b><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.5" fill="#e5392e"/><path d="M12 7l-5-1.500 3.500-1L12 2l1.500 2.500 3.500 1z" fill="#4c9a3f"/></svg><span>20</span><em></em></button>
+      <button class="good" id="good-2"><b>2</b><svg viewBox="0 0 24 24"><path d="M12 2c0 4 8 6 8 12 0 5-4 7.500-8 7.500S4 19 4 14c0-6 8-8 8-12z" fill="#c9762b"/><path d="M12 6c-3 4-4 6-4 9s1.500 5 4 6.500c2.500-1.500 4-3.500 4-6.500s-1-5-4-9z" fill="#e8a552"/></svg><span>15</span><em></em></button>
+      <button class="good" id="good-3"><b>3</b><svg viewBox="0 0 24 24"><path d="M4 15C3 9 9 5 15 5c5 0 7 5 5 10s-6 7-10 6-6-3-6-6z" fill="#ffa62b"/><path d="M15 5c0-2 2-3.500 5-3-0.500 2.500-2 4-5 3z" fill="#4c9a3f"/></svg><span>30</span><em></em></button>
+    </div>
+    <div class="row">
+      <button class="good" id="good-4"><b>4</b><svg viewBox="0 0 24 24"><path d="M18 2l2.500 1c1.500 9-4 18-15 18.500L3 19c9-1.500 14-7 15-17z" fill="#ffd23f"/><path d="M18 2l2.500 1-0.300 2.500-2.400-0.500z" fill="#7a5230"/></svg><span>10</span><em></em></button>
+      <button class="good" id="good-5"><b>5</b><svg viewBox="0 0 24 24"><path d="M12 2.500c4 0 7.500 6 7.500 11S16 21.500 12 21.500 4.500 18.500 4.500 13.500 8 2.500 12 2.500z" fill="#f3d9b8"/></svg><span>8</span><em></em></button>
+      <button class="good" id="good-6"><b>6</b><svg viewBox="0 0 24 24"><path d="M2 12c4-6 11-7 15-2l5-4v12l-5-4c-4 5-11 4-15-2z" fill="#5cb8d6"/><circle cx="7" cy="11" r="1.300" fill="#2b1631"/></svg><span>90</span><em></em></button>
+    </div>
+    <div class="row">
+      <button class="good" id="good-7"><b>7</b><svg viewBox="0 0 24 24"><path d="M3 10c0-4 4-5 9-5s9 1 9 5c0 1.500-1 2.500-2 3v6H5v-6c-1-0.500-2-1.500-2-3z" fill="#d08b45"/><path d="M8 9l1.500 3M12 8.500l1.500 3.500M16 9l1 3" stroke="#8f5a26" stroke-width="1.500" fill="none"/></svg><span>25</span><em></em></button>
+      <button class="good" id="good-8"><b>8</b><svg viewBox="0 0 24 24"><path d="M9 2h6v4l3 4v12H6V10l3-4z" fill="#e9f1f7"/><path d="M6 13h12v5H6z" fill="#3b82c4"/></svg><span>35</span><em></em></button>
+      <button class="good" id="good-9"><b>9</b><svg viewBox="0 0 24 24"><rect x="2" y="10" width="20" height="10" rx="4" fill="#8fd6a9"/><circle cx="8" cy="6" r="2.500" fill="#d8f0ff"/><circle cx="14" cy="4.500" r="1.800" fill="#d8f0ff"/></svg><span>40</span><em></em></button>
+    </div>
+    <div class="keys"><span><b>*</b>Less</span><span><b>0</b>Pay</span><span><b>#</b>Bill</span></div>
+  </main>
+
+  <main id="bill">
+    <div id="lines"></div>
+    <p id="today">Nothing sold yet today</p>
+    <div class="keys"><span><b>*</b>Less</span><span><b>0</b>Pay</span><span><b>#</b>Shop</span></div>
+  </main>
+
+  <main id="pay">
+    <div class="sum"><span>To pay</span><b id="owed">0</b></div>
+    <div class="sum typed"><span>Given</span><b id="given">0</b></div>
+    <div class="sum"><span id="left">Change</span><b id="change">0</b></div>
+    <div class="keys"><span><b>*</b>Erase</span><span><b>OK</b>Sold</span><span><b>#</b>Shop</span></div>
+  </main>
+</body>
+</html>

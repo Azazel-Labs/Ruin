@@ -3734,6 +3734,9 @@ differences, not a claim of complete browser compatibility. The
   numbered and in order; a list that grew too long, or another document, compares everything. Tests make random changes
   and compare the player's page and pixels with the source's after each, for someone who came late too. Canvases, 3D
   views and app-drawn controls don't go. A binary form of a step, the C API and the engines remain open.
+- **Cloud Phone:** [the sample](../examples/cloud-phone/README.md) puts a `cast::Source` and `player.js` in one web page, so
+  that the browser on Cloud Phone's servers draws text and boxes of its own rather than a canvas. Focus goes beside the
+  steps, by `Source::id`. WebAssembly runs there; the sample has run only in Chrome set up like the phone.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. `ruin::window::pads` reads gamepads with gilrs on a

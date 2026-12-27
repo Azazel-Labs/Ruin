@@ -182,6 +182,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         NONE,
     ),
     platform(
+        "cloud-phone",
+        "Cloud Phone, a browser on a server for phones with buttons",
+        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node", "chrome"]],
+        NONE,
+    ),
+    platform(
         "android",
         "Android phones and tablets",
         &[ANDROID, &["aarch64-linux-android"]],

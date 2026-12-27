@@ -98,7 +98,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 |---|---|
 | 🖥️ **Computers** | Windows, macOS and Linux, and [Linux with no desktop at all](examples/installer/README.md), for kiosks and installers |
 | 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, [HarmonyOS](examples/harmony/README.md), with all but the clipboard so far, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
-| 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them |
+| 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them, and [phones with buttons](examples/cloud-phone/README.md) that get their apps from Cloud Phone's servers |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
@@ -110,8 +110,8 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
 The phone apps, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only run
-in emulators and simulators so far, and nobody has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it
-went](#tried-by-humans).
+in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody has tried a
+real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
@@ -403,6 +403,10 @@ need it, builds from source, and puts the plugin where the engine looks.
   hasn't run on a Huawei phone yet ([example](examples/harmony/README.md)).
 - **The web:** the same renderer as WebAssembly, on WebGPU or WebGL 2, or the CPU without them
   ([playground](https://azazel-labs.github.io/Ruin/)).
+- **Cloud Phone:** a till for a market stall on cheap phones with buttons, whose apps run in a browser on a server that sends
+  the phone what to draw. Ruin has the page and the keys as WebAssembly, and the browser's own text and boxes show it, at 240 by
+  320 and 128 by 160. It runs in Chrome set up like the phone, and hasn't run on Cloud Phone yet
+  ([example](examples/cloud-phone/README.md)).
 
 [`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
 [`docs/input.md`](docs/input.md) wiring up its input.
@@ -461,7 +465,7 @@ make your own](examples/unreal/README.md#controls-the-game-draws) takes a compon
 ## On devices, large and small
 
 The small ones, the phones, the watches, a car, a headset and glasses, each recorded in its emulator or simulator, or for
-Meta's glasses in Chrome at their size:
+Meta's glasses and Cloud Phone in Chrome at their size:
 
 <table>
 <tr><td width="27%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -500,8 +504,10 @@ Meta's glasses in Chrome at their size:
 </tr>
 </table>
 <table>
-<tr><td><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<tr><td width="57%"><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
 <b>Linux phones</b></td>
+<td width="43%"><a href="examples/cloud-phone/README.md"><img src="examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
+<b>Cloud Phone</b></td>
 </tr>
 </table>
 <table>
@@ -619,7 +625,8 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20computer&amp;place=Browser%20on%20a%20computer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-dark.svg"><img alt="Rating for Browser on a computer" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web.svg"></picture></a></td>
 <td nowrap>Browser on a phone or tablet<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20phone%20or%20tablet&amp;place=Browser%20on%20a%20phone%20or%20tablet"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone-dark.svg"><img alt="Rating for Browser on a phone or tablet" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone.svg"></picture></a></td>
-<td></td>
+<td nowrap>Cloud Phone<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Cloud%20Phone&amp;place=Cloud%20Phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/cloud-phone-dark.svg"><img alt="Rating for Cloud Phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/cloud-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="3"><b>🎮 Game engines</b></td>

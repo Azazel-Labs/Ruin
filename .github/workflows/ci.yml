@@ -4,7 +4,7 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89, Stream Deck and smart glasses examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
+# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89, Stream Deck, smart glasses and Cloud Phone examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
 # builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
 # nightly.yml.
 #
@@ -1163,6 +1163,42 @@ jobs:
             examples/glasses/target/g2/*.ppm
           if-no-files-found: ignore
 
+  # The Cloud Phone example, in Chrome set up like the phone: its till worked by the phone's keys, on both sizes of screen.
+  cloud-phone:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' cloud-phone ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/cloud-phone
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/cloud-phone
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: node build.mjs
+      - name: Use it by the phone's keys
+        run: node check.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cloud-phone-screens
+          path: examples/cloud-phone/out/shots/*.png
+          if-no-files-found: ignore
+
   # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
   # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
@@ -1424,7 +1460,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
-      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, glasses, c-api, c-api-lean, python, hlsl, bench, msrv]
+      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: >-
       always() && !inputs.commit &&
       (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())
