@@ -3713,6 +3713,12 @@ differences, not a claim of complete browser compatibility. The
   between the keys included, and sends the keys that `Renderer::redrawn` covers. Its keys are touches, each by a user of its
   own. CI runs it over USB against a virtual one (Linux's `uhid`); no real one has been tried, so how fast one takes
   pictures in isn't known. Decks of other sizes, their knobs and their touch strips aren't covered.
+- **Smart glasses:** [the sample](../examples/glasses/README.md) has its page compiled ahead of time, as the other small
+  devices do (`examples/small`), since all of Ruin takes too long to download over the glasses' link. Meta Ray-Ban Display
+  runs it in its browser, in a canvas. For the Even Realities G2, a page on the phone draws, brings colors to 16 levels of
+  light and sends the four pictures that fill the screen, each only when it changed. CI compares every pixel in Chrome and
+  in Even's simulator. No real pair has been tried: whether Meta's browser runs WebAssembly isn't documented, and how fast
+  a G2 takes pictures in isn't known.
 - **A page shown somewhere else:** the feature `cast` ([guide](cast.md)). It's one stream with different players at its
   end: a browser's (`player.js`, for OBS and Twitch) and Ruin's own (`cast::Player`). The tree keeps a list of the nodes
   touched since the last look (`ruin-css`'s `dom::touched`, off until something watches), and `cast::Source` compares

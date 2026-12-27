@@ -4,7 +4,7 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89 and Stream Deck examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
+# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89, Stream Deck and smart glasses examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
 # builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
 # nightly.yml.
 #
@@ -1112,6 +1112,57 @@ jobs:
             examples/calculator/ti89/target/elemdata.89y
           if-no-files-found: error
 
+  # The smart glasses example: its page compiled by Ruin and its screens checked, then used in Chrome as Meta says to test
+  # an app for its glasses, and in Even's own simulator, where each pixel must be the ones `cargo test` drew.
+  glasses:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' glasses ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/glasses
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/glasses
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version its Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --features g2 --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo test --features g2 --locked
+      - name: Build it for both
+        run: |
+          npm ci --ignore-scripts --prefix g2
+          node build.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Use it in Chrome
+        run: node ray-ban/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Use it in Even's simulator
+        if: success() || failure()
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb xauth libwebkit2gtk-4.1-0 libasound2t64
+          xvfb-run -a node g2/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: glasses-screens
+          path: |
+            examples/glasses/target/tmp/*.ppm
+            examples/glasses/target/ray-ban/*.ppm
+            examples/glasses/target/g2/*.ppm
+          if-no-files-found: ignore
+
   # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
   # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
@@ -1373,7 +1424,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
-      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
+      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, glasses, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: >-
       always() && !inputs.commit &&
       (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())

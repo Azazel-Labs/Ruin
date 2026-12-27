@@ -102,14 +102,15 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
+| 👓 **Smart glasses** | [Meta Ray-Ban Display and the Even Realities G2](examples/glasses/README.md), in thin lines of light with nothing behind them, by a swipe and a pinch or a tap |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 👾 **Handheld consoles** | [Nintendo 3DS](examples/3ds/README.md), with a page on each screen and real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
-The phone apps, watches, cars, headsets, handheld consoles, the Stream Deck and tiny things have only run in emulators
-and simulators so far, and nobody has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it
+The phone apps, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only run
+in emulators and simulators so far, and nobody has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it
 went](#tried-by-humans).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
@@ -366,6 +367,9 @@ need it, builds from source, and puts the plugin where the engine looks.
   An emulator plays it every night, and it hasn't run on the console itself yet ([example](examples/vita/README.md)).
 - **Sony PSP:** the whole of Ruin on a console from 2004. An emulator plays it every night, and it hasn't run on the console
   itself yet ([example](examples/psp/README.md)).
+- **Smart glasses:** the page as light over what you see, on Meta Ray-Ban Display (83 KB to download) and the Even Realities
+  G2, which shows pictures that Ruin draws on the phone. It runs in Chrome at the glasses' size and in Even's simulator, and
+  hasn't run on real ones yet ([example](examples/glasses/README.md)).
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
   and Ruin's flexbox layout and a small painter show it in 66 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).
@@ -456,7 +460,8 @@ make your own](examples/unreal/README.md#controls-the-game-draws) takes a compon
 
 ## On devices, large and small
 
-The small ones, the phones, the watches, a car and a headset, each recorded in its emulator or simulator:
+The small ones, the phones, the watches, a car, a headset and glasses, each recorded in its emulator or simulator, or for
+Meta's glasses in Chrome at their size:
 
 <table>
 <tr><td width="27%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -506,6 +511,13 @@ The small ones, the phones, the watches, a car and a headset, each recorded in i
 <b>Stream Deck</b></td>
 <td><a href="examples/calculator/README.md"><img src="examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
 <b>TI-89</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="34%"><a href="examples/glasses/README.md"><img src="examples/glasses/ray-ban.webp" width="100%" alt="A guide to the stars in lines of light on black: Orion is drawn line by line, a ring closes on Betelgeuse, and Cassiopeia, the Big Dipper, Cygnus and Scorpius follow"></a><br>
+<b>Meta Ray-Ban Display</b></td>
+<td width="66%"><a href="examples/glasses/README.md"><img src="examples/glasses/g2.webp" width="100%" alt="The same guide in the simulator, in shades of green with the constellation beside the words"></a><br>
+<b>Even Realities G2</b></td>
 </tr>
 </table>
 <table>
@@ -665,6 +677,14 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20VR%20headset%27s%20browser&amp;place=VR%20headset%27s%20browser"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vr-dark.svg"><img alt="Rating for VR headset's browser" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vr.svg"></picture></a></td>
 <td nowrap>Apple Vision Pro<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Apple%20Vision%20Pro&amp;place=Apple%20Vision%20Pro"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vision-pro-dark.svg"><img alt="Rating for Apple Vision Pro" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vision-pro.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>👓 Smart glasses</b></td>
+<td nowrap>Meta Ray-Ban Display<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Meta%20Ray-Ban%20Display&amp;place=Meta%20Ray-Ban%20Display"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ray-ban-display-dark.svg"><img alt="Rating for Meta Ray-Ban Display" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ray-ban-display.svg"></picture></a></td>
+<td nowrap>Even Realities G2<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Even%20Realities%20G2&amp;place=Even%20Realities%20G2"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/even-g2-dark.svg"><img alt="Rating for Even Realities G2" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/even-g2.svg"></picture></a></td>
 <td></td>
 </tr>
 <tr>

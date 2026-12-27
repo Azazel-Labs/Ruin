@@ -300,6 +300,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
     ),
     platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
     platform("streamdeck", "A Stream Deck", &[&["rust", "linux-usb"]], &[]),
+    platform(
+        "glasses",
+        "Smart glasses: Meta Ray-Ban Display and the Even Realities G2",
+        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node"]],
+        &["chrome"],
+    ),
 ];
 
 pub(crate) const TOOLS: &[Tool] = &[
@@ -401,14 +407,14 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "node",
-        title: "Node.js, for the web checks and the Pico's emulator",
+        title: "Node.js, for the web checks, the Pico's emulator and the glasses",
         version: Version::Is("22"),
         by_hand: &[("", "Install version 22 or later: https://nodejs.org/en/download")],
         ..TOOL
     },
     Tool {
         name: "chrome",
-        title: "Chrome, for the web checks",
+        title: "Chrome, for the web checks and the glasses'",
         by_hand: &[(
             "",
             "Install it from https://www.google.com/chrome/, or set CHROME to a Chromium you have",
