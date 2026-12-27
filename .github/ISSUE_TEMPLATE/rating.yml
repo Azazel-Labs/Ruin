@@ -17,20 +17,43 @@ body:
     id: place
     attributes:
       label: Where did you use Ruin?
-      description: Used it in more than one place? Send a rating for each.
+      description: >-
+        On the real thing, please, not in an emulator or a simulator. Used it in more than one place? Send a rating for
+        each.
       options:
         - Windows
         - macOS
         - Linux
-        - Web browser on a computer
-        - Web browser on a phone or tablet
+        - Linux with no desktop
+        - Steam Deck
+        - Android app
+        - iPhone or iPad app
+        - Browser on a computer
+        - Browser on a phone or tablet
         - Unreal Engine
         - Unity
         - Godot
         - Bevy
         - Lumina
-        - A custom engine, through the C API
+        - macroquad
+        - Your own engine
+        - Python
+        - Lua or LÖVE
+        - C# without an engine
+        - Audio plugin
+        - Terminal
+        - Overlay in OBS
+        - Wear OS watch
+        - Apple Watch
+        - Android Automotive car
+        - VR headset's browser
+        - Apple Vision Pro
         - Embedded Linux device
+        - Playdate
+        - Game Boy Advance
+        - ESP32
+        - Pebble
+        - Electronic paper
     validations:
       required: true
   - type: dropdown

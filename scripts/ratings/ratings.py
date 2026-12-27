@@ -10,6 +10,9 @@ compared with the form's own options, and what comes out is the names below and 
 
 An account counts once in each place, with its newest rating there. A rating counts for six months, as Ruin changes
 quickly. Labeling an issue `invalid`, or deleting it, takes its rating out.
+
+A place where Ruin has only run in an emulator, a simulator or a virtual machine says so in its picture, until the first
+person rates it there.
 """
 
 import json
@@ -21,22 +24,70 @@ from urllib.parse import quote
 REPO = "Azazel-Labs/Ruin"
 COUNTS_FOR = timedelta(days=183)
 
-# Where Ruin runs today: the name of its pictures, and the form's option. Add a place here and in the form, and paste
-# what `ratings.py table` prints into the README.
-PLACES = {
-    "windows": "Windows",
-    "macos": "macOS",
-    "linux": "Linux",
-    "web": "Web browser on a computer",
-    "web-phone": "Web browser on a phone or tablet",
-    "unreal": "Unreal Engine",
-    "unity": "Unity",
-    "godot": "Godot",
-    "bevy": "Bevy",
-    "lumina": "Lumina",
-    "c-api": "A custom engine, through the C API",
-    "embedded": "Embedded Linux device",
+# Where Ruin runs today, in the groups of the README's "Why Ruin" and a few more: the name of each place's pictures, and
+# the form's option. Add a place here and in the form, and paste what `ratings.py table` prints into the README.
+GROUPS = {
+    "🖥️ Computers": {
+        "windows": "Windows",
+        "macos": "macOS",
+        "linux": "Linux",
+        "linux-console": "Linux with no desktop",
+        "steam-deck": "Steam Deck",
+    },
+    "📱 Phones and tablets": {
+        "android": "Android app",
+        "ios": "iPhone or iPad app",
+    },
+    "🌐 The web": {
+        "web": "Browser on a computer",
+        "web-phone": "Browser on a phone or tablet",
+    },
+    "🎮 Game engines": {
+        "unreal": "Unreal Engine",
+        "unity": "Unity",
+        "godot": "Godot",
+        "bevy": "Bevy",
+        "lumina": "Lumina",
+        "macroquad": "macroquad",
+        "c-api": "Your own engine",
+    },
+    "🧩 Other languages": {
+        "python": "Python",
+        "lua": "Lua or LÖVE",
+        "csharp": "C# without an engine",
+    },
+    "🪟 In other programs": {
+        "audio-plugin": "Audio plugin",
+        "terminal": "Terminal",
+        "obs": "Overlay in OBS",
+    },
+    "⌚ Watches and cars": {
+        "wear": "Wear OS watch",
+        "apple-watch": "Apple Watch",
+        "car": "Android Automotive car",
+    },
+    "🥽 Headsets": {
+        "vr": "VR headset's browser",
+        "vision-pro": "Apple Vision Pro",
+    },
+    "🕹️ Tiny things": {
+        "embedded": "Embedded Linux device",
+        "playdate": "Playdate",
+        "gba": "Game Boy Advance",
+        "esp32": "ESP32",
+        "pebble": "Pebble",
+        "epaper": "Electronic paper",
+    },
 }
+PLACES = {place: option for group in GROUPS.values() for place, option in group.items()}
+# What the form called a place before, so that a rating sent then still counts.
+OLD_OPTIONS = {"Web browser on a computer": "web", "Web browser on a phone or tablet": "web-phone",
+               "A custom engine, through the C API": "c-api"}
+OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
+# Where nobody has used Ruin on the real thing, as far as we know. The first rating of a place shows instead of this, so
+# nothing here has to change for it. Take a place out once one of us has tried it.
+UNTRIED = {"linux-console", "steam-deck", "android", "ios", "wear", "apple-watch", "car", "vr", "vision-pro", "embedded",
+           "playdate", "gba", "esp32", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,
     "4 stars: good, with rough edges": 4,
@@ -47,11 +98,14 @@ STARS = {
 PLACE_QUESTION = "### Where did you use Ruin?"
 STARS_QUESTION = "### How did it go?"
 
+# Three pictures and a group's name fit the width of GitHub's page, or it would shrink them.
+WIDTH = 194
+ACROSS = 3
 STAR = "M8 .9l2.2 4.5 4.9.7-3.6 3.4.9 4.9L8 12.1l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"
-# GitHub's own text and muted colors in each theme.
+# GitHub's own text, muted and link colors in each theme.
 THEMES = {
-    "": {"text": "#1f2328", "muted": "#59636e", "full": "#bf8700", "empty": "#d1d9e0"},
-    "-dark": {"text": "#f0f6fc", "muted": "#9198a1", "full": "#e3b341", "empty": "#3d444d"},
+    "": {"text": "#1f2328", "muted": "#59636e", "link": "#0969da", "full": "#bf8700", "empty": "#d1d9e0"},
+    "-dark": {"text": "#f0f6fc", "muted": "#9198a1", "link": "#4493f8", "full": "#e3b341", "empty": "#3d444d"},
 }
 
 
@@ -60,7 +114,7 @@ def answer(body):
     lines = [line.strip() for line in (body or "").splitlines() if line.strip()][:4]
     if len(lines) < 4 or lines[0] != PLACE_QUESTION or lines[2] != STARS_QUESTION:
         return None
-    place = next((key for key, option in PLACES.items() if option == lines[1]), None)
+    place = OPTIONS.get(lines[1])
     stars = STARS.get(lines[3])
     return (place, stars) if place and stars else None
 
@@ -83,8 +137,10 @@ def count(issues, now):
     newest = {}
     for issue, place, stars in ratings(issues):
         newest[place, issue["user"]["id"]] = (stars, datetime.fromisoformat(issue["created_at"]))
-    totals = {place: {"people": 0, "stars": 0} for place in PLACES}
+    # `ever` counts the ratings that are too old to show as well.
+    totals = {place: {"people": 0, "stars": 0, "ever": 0} for place in PLACES}
     for (place, _), (stars, sent) in newest.items():
+        totals[place]["ever"] += 1
         if now - sent <= COUNTS_FOR:
             totals[place]["people"] += 1
             totals[place]["stars"] += stars
@@ -102,33 +158,45 @@ def checked(totals):
     if set(totals) != set(PLACES):
         raise ValueError("The totals don't list the places Ruin runs")
     for total in totals.values():
-        people, stars = total["people"], total["stars"]
-        if type(people) is not int or type(stars) is not int or not 0 <= people <= stars <= 5 * people:
+        people, stars, ever = total["people"], total["stars"], total["ever"]
+        if any(type(number) is not int for number in (people, stars, ever)):
+            raise ValueError("A total isn't a number")
+        if not 0 <= people <= stars <= 5 * people or people > ever:
             raise ValueError("A total isn't a possible one")
-    return {place: (totals[place]["people"], totals[place]["stars"]) for place in PLACES}
+    return {place: (totals[place]["people"], totals[place]["stars"], totals[place]["ever"]) for place in PLACES}
 
 
-def words(people, stars):
-    if not people:
-        return "", "Be the first"
-    return f"{stars / people:.1f}", f"{people:,} {'person' if people == 1 else 'people'}"
+def words(place, people, stars, ever):
+    """The average, what's said beside it, and what asks for a rating when there's none."""
+    if people:
+        many = f"{people / 1000:.1f}k" if people >= 1000 else people
+        return f"{stars / people:.1f}", f"{many} {'person' if people == 1 else 'people'}", ""
+    if ever:
+        return "", "", "Rate it again"
+    if place in UNTRIED:
+        return "", "Not on a real one yet", "Got one?"
+    return "", "", "Be the first"
 
 
-def picture(people, stars, theme):
-    average, who = words(people, stars)
+def picture(place, people, stars, ever, theme):
+    average, who, ask = words(place, people, stars, ever)
     filled = 0
     if people:
         # The stars are 16 wide and 18 apart: whole ones and their gaps, then the part of the next.
         whole, part = divmod(stars / people, 1)
         filled = whole * 18 + part * 16
     row = "".join(f'<path transform="translate({18 * i})" d="{STAR}"/>' for i in range(5))
-    text = (f'<tspan font-weight="600" fill="{theme["text"]}">{average}</tspan> · ' if people else "") + who
+    # Empty stars would say that people rate it there, so a place that nobody has tried has none.
+    left = 0 if who and ask else 97
+    drawn = (f'<clipPath id="c"><rect width="{filled:.2f}" height="20"/></clipPath>'
+             f'<g transform="translate(0 2)"><g fill="{theme["empty"]}">{row}</g>'
+             f'<g fill="{theme["full"]}" clip-path="url(#c)">{row}</g></g>') if left else ""
+    text = " · ".join(part for part in [
+        average and f'<tspan font-weight="600" fill="{theme["text"]}">{average}</tspan>', who,
+        ask and f'<tspan fill="{theme["link"]}">{ask}</tspan>'] if part)
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="220" height="20" viewBox="0 0 220 20">'
-        f'<clipPath id="c"><rect width="{filled:.2f}" height="20"/></clipPath>'
-        f'<g transform="translate(0 2)"><g fill="{theme["empty"]}">{row}</g>'
-        f'<g fill="{theme["full"]}" clip-path="url(#c)">{row}</g></g>'
-        f'<text x="98" y="15" font-size="14" fill="{theme["muted"]}" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="20" viewBox="0 0 {WIDTH} 20">{drawn}'
+        f'<text x="{left}" y="15" font-size="13" fill="{theme["muted"]}" '
         f'font-family="-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'Noto Sans\',Helvetica,Arial,sans-serif">{text}</text>'
         f"</svg>\n")
 
@@ -140,25 +208,37 @@ def draw(totals, out):
             "Ratings workflow (`.github/workflows/ratings.yml`) writes this branch, a single commit that is replaced each",
             "time, and the README on `main` shows its pictures. Nothing here is edited by hand.", "",
             "| Where | Average | From |", "|---|---:|---|"]
-    for place, (people, stars) in checked(totals).items():
+    for place, total in checked(totals).items():
         for name, theme in THEMES.items():
-            (out / f"{place}{name}.svg").write_text(picture(people, stars, theme), encoding="utf-8", newline="\n")
-        average, who = words(people, stars)
-        page.append(f"| {PLACES[place]} | {average} | {who} |")
+            drawn = picture(place, *total, theme)
+            (out / f"{place}{name}.svg").write_text(drawn, encoding="utf-8", newline="\n")
+        average, who, ask = words(place, *total)
+        page.append(f"| {PLACES[place]} | {average} | {who or ask} |")
     (out / "README.md").write_text("\n".join(page) + "\n", encoding="utf-8", newline="\n")
 
 
 def table():
-    rows = ["| Where | What people think | |", "|---|---|---|"]
-    for place, option in PLACES.items():
-        # GitHub fills in the title, and the place where it lets a link choose a dropdown's option.
-        form = (f"https://github.com/{REPO}/issues/new?template=rating.yml"
-                f"&title={quote('Rating: ' + option)}&place={quote(option)}")
-        image = f"https://raw.githubusercontent.com/{REPO}/ratings/{place}"
-        rows.append(f'| {option} | <a href="{form.replace("&", "&amp;")}"><picture>'
-                    f'<source media="(prefers-color-scheme: dark)" srcset="{image}-dark.svg">'
-                    f'<img alt="Rating for {option}" src="{image}.svg"></picture></a> | [Rate&nbsp;it]({form}) |')
-    return "\n".join(rows)
+    """Three places to a line, each group on lines of its own. As names don't wrap, a phone scrolls the table: else it
+    would shrink the pictures until nobody could read them. A place's name is alone on its line, which is
+    how scripts/readme_languages.py finds the words to translate."""
+    rows = ["<table>"]
+    for group, places in GROUPS.items():
+        places = list(places.items())
+        lines = [places[at:at + ACROSS] for at in range(0, len(places), ACROSS)]
+        for at, line in enumerate(lines):
+            rows.append("<tr>")
+            if at == 0:
+                rows.append(f'<td rowspan="{len(lines)}"><b>{group}</b></td>')
+            for place, option in line:
+                # GitHub fills in the title, and the place where it lets a link choose a dropdown's option.
+                form = (f"https://github.com/{REPO}/issues/new?template=rating.yml"
+                        f"&amp;title={quote('Rating: ' + option)}&amp;place={quote(option)}")
+                image = f"https://raw.githubusercontent.com/{REPO}/ratings/{place}"
+                rows += [f"<td nowrap>{option}<br>",
+                         f'<a href="{form}"><picture><source media="(prefers-color-scheme: dark)" srcset="{image}-dark.svg">'
+                         f'<img alt="Rating for {option}" src="{image}.svg"></picture></a></td>']
+            rows += ["<td></td>"] * (ACROSS - len(line)) + ["</tr>"]
+    return "\n".join([*rows, "</table>"])
 
 
 def main(args):

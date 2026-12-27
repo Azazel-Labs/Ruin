@@ -43,6 +43,11 @@ class Agree(unittest.TestCase):
     def test_readme(self):
         self.assertIn(ratings.table(), (ROOT / "README.md").read_text("utf-8"))
 
+    def test_places(self):
+        self.assertEqual(len(ratings.PLACES), sum(map(len, ratings.GROUPS.values())))
+        self.assertEqual(len(ratings.OPTIONS), len(ratings.PLACES) + len(ratings.OLD_OPTIONS))
+        self.assertLessEqual(ratings.UNTRIED | set(ratings.OLD_OPTIONS.values()), set(ratings.PLACES))
+
 
 class Count(unittest.TestCase):
     def test_newest_of_each_account_in_each_place(self):
@@ -57,6 +62,19 @@ class Count(unittest.TestCase):
         self.assertEqual(total([issue(1, body(), days=183)]), (1, 4))
         self.assertEqual(total([issue(1, body(), days=184)]), (0, 0))
 
+    def test_what_the_form_asked_before_still_counts(self):
+        # The form's options on December 24, 2026, when it was new.
+        for place, option in {
+                "windows": "Windows", "macos": "macOS", "linux": "Linux", "web": "Web browser on a computer",
+                "web-phone": "Web browser on a phone or tablet", "unreal": "Unreal Engine", "unity": "Unity",
+                "godot": "Godot", "bevy": "Bevy", "lumina": "Lumina", "c-api": "A custom engine, through the C API",
+                "embedded": "Embedded Linux device"}.items():
+            with self.subTest(option):
+                self.assertEqual(total([issue(1, body(place=option))], place), (1, 4))
+        # One account's old and new names for a place are the same place.
+        both = [issue(1, body(place="A custom engine, through the C API")), issue(2, body(place="Your own engine"))]
+        self.assertEqual(total(both, "c-api"), (1, 4))
+
     def test_only_people_s_ratings(self):
         ghost, bot = ({"id": 9, "login": login, "type": kind} for login, kind in [("ghost", "User"), ("a[bot]", "Bot")])
         for changes in [{"labels": []}, {"labels": [{"name": "rating"}, {"name": "invalid"}]}, {"pull_request": {}},
@@ -68,7 +86,7 @@ class Count(unittest.TestCase):
         self.assertEqual(total([issue(1, body().replace("\n", "\r\n"))]), (1, 4))
 
     def test_text_that_is_not_the_form_s(self):
-        for text in [None, "", "hello", body(place="Playdate"), body(place="$(id)"), body(stars="500 stars"),
+        for text in [None, "", "hello", body(place="Commodore 64"), body(place="$(id)"), body(stars="500 stars"),
                      body(stars="5"), body(stars="-5 stars: great"), body(place="Windows\n\nLinux"), "x\n\n" + body(),
                      body(place='Windows"><script>alert(1)</script>'), body(stars="`curl evil`"), "### " * 10000]:
             with self.subTest(text and text[:60]):
@@ -97,18 +115,26 @@ class Settled(unittest.TestCase):
 
 class Draw(unittest.TestCase):
     def test_words(self):
-        self.assertEqual(ratings.words(0, 0), ("", "Be the first"))
-        self.assertEqual(ratings.words(1, 4), ("4.0", "1 person"))
-        self.assertEqual(ratings.words(1200, 5400), ("4.5", "1,200 people"))
+        self.assertEqual(ratings.words("windows", 0, 0, 0), ("", "", "Be the first"))
+        self.assertEqual(ratings.words("windows", 1, 4, 1), ("4.0", "1 person", ""))
+        self.assertEqual(ratings.words("windows", 1200, 5400, 1300), ("4.5", "1.2k people", ""))
+
+    def test_a_place_nobody_has_tried_until_somebody_does(self):
+        def words(*issues):
+            return ratings.words("playdate", *ratings.checked(ratings.count(issues, NOW))["playdate"])
+        self.assertEqual(words(), ("", "Not on a real one yet", "Got one?"))
+        self.assertEqual(words(issue(1, body(place="Playdate"))), ("4.0", "1 person", ""))
+        self.assertEqual(words(issue(1, body(place="Playdate"), days=300)), ("", "", "Rate it again"))
 
     def test_only_possible_totals(self):
         good = ratings.count([], NOW)
         ratings.checked(good)
-        for people, stars in [(1, 0), (1, 6), (-1, -3), (True, 3), ("1", 3), (1, 4.5), (0, 1), ("<b>", 3)]:
-            with self.subTest((people, stars)), self.assertRaises((ValueError, TypeError)):
-                ratings.checked(good | {"windows": {"people": people, "stars": stars}})
+        for people, stars, ever in [(1, 0, 1), (1, 6, 1), (-1, -3, 1), (True, 3, 1), ("1", 3, 1), (1, 4.5, 1), (0, 1, 1),
+                                    ("<b>", 3, 1), (2, 6, 1), (0, 0, -1), (0, 0, "<b>"), (0, 0, True)]:
+            with self.subTest((people, stars, ever)), self.assertRaises(ValueError):
+                ratings.checked(good | {"windows": {"people": people, "stars": stars, "ever": ever}})
         with self.assertRaises(ValueError):
-            ratings.checked(good | {"../../x": {"people": 1, "stars": 3}})
+            ratings.checked(good | {"../../x": {"people": 1, "stars": 3, "ever": 1}})
 
     def test_pictures(self):
         with tempfile.TemporaryDirectory() as out:
@@ -117,7 +143,9 @@ class Draw(unittest.TestCase):
                              {"README.md", *(f"{place}{theme}.svg" for place in ratings.PLACES for theme in ("", "-dark"))})
             for path in Path(out).glob("*.svg"):
                 ElementTree.parse(path)
-            self.assertIn("| Windows | 4.0 | 1 person |", (Path(out) / "README.md").read_text("utf-8"))
+            page = (Path(out) / "README.md").read_text("utf-8")
+            self.assertIn("| Windows | 4.0 | 1 person |", page)
+            self.assertIn("| Playdate |  | Not on a real one yet |", page)
 
 
 if __name__ == "__main__":
