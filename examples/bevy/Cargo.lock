@@ -5027,7 +5027,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.219.0"
+version = "0.220.0"
 dependencies = [
  "bytemuck",
  "image-webp",
@@ -5043,14 +5043,14 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.219.0"
+version = "0.220.0"
 dependencies = [
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "ruin-layout"
-version = "0.219.0"
+version = "0.220.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -5063,7 +5063,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.219.0"
+version = "0.220.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5073,7 +5073,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.219.0"
+version = "0.220.0"
 dependencies = [
  "gif",
  "image-webp",
@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.219.0"
+version = "0.220.0"
 dependencies = [
  "naga 31.0.1",
  "wgpu",

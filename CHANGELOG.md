@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.220.0
+
+**Show a live page in OBS, a browser or another program.** `ruin view page.html --cast` prints an address to add to OBS as
+a browser source: the page is there as it runs, sharp at any size and transparent where it is. In an app it's
+`ruin::cast::Host`, a line a frame (feature `cast`). Only the page's changes go over, and `data-cast="none"` keeps an
+element to the player. The same stream feeds a Twitch extension or another Ruin over your own network, with clicks and
+typing coming back if you let them ([guide](docs/cast.md)).
+
+- Breaking: in Rust, `ruin::text::Line` gains `rtl`, whether its paragraph runs right to left: give it `false` where
+  you build a `Line` yourself for left-to-right text.
+- Breaking: `window::Options` gains `cast` when the feature `cast` is on. Code that writes out every field needs it,
+  or `..Options::default()`.
+- Breaking: an `img`, `svg`, `canvas` or `lottie` sits in its line of text by default, as in browsers, its bottom edge on the line's baseline, where it used to take a line of its own. So a picture alone in a block now leaves the room below the baseline under it, and pictures side by side share a line. A page that wants the old layout gives them `display: block`: `img, svg, canvas, lottie { display: block }`.
+- Breaking: a `canvas` is as big as its `width` and `height` attributes say, 300 by 150 without them, and a size CSS gives one side keeps their proportions, as in browsers. It used to be 300 by 150 unless CSS sized it. A page that wants that back styles it `width: 300px; height: 150px`.
+- Breaking: the C library built with `--no-default-features` (`ruin-capi`) leaves out more than `math`: `threads`,
+  Ruin's own thread pool, and `screen`, with which `ruin_screen_density_for_window` measures a window's screen, are
+  features now. Add `--features threads,screen` for the library that you had. A build with the default features is as
+  it was.
+- Breaking: `PaintIndex::svg_shape_at` and `PaintIndex::box_shows` take the frame's `LayoutResult` after the display list, so they hit an svg's shapes and a box's `clip-path` and `mask` where they are drawn in a box that holds others too. Pass the `LayoutResult` the display list was painted from; `Document`'s own hit testing needs nothing.
+- The C library builds without a thread pool or questions about the system's screens: `cargo build -p ruin-capi
+  --release --no-default-features`. Ruin then starts no threads, a document given the engine's own workers
+  (`ruin_jobs_new`) still uses them, and the header is the same.
+- An absolutely positioned box in a line of text no longer ends the line: it goes where it is in the text unless its insets place it, under the line if it was a block, and an inline element with `position: relative` around it is its containing block, as in browsers.
+- `position: relative` moves inline boxes, buttons and checkboxes in a line of text. It used to leave them where the line put them.
+- A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
+- A positioned inline box, button or checkbox in a line of text is drawn among the positioned boxes around it in tree order, as in browsers: over an absolutely positioned box before it, where it used to be drawn under it.
+- A shape in an svg is hit where it is drawn when the svg shares its box with other boxes or text, and so is a box with a `clip-path` or `mask` there: the pointer used to find them as far off as that box was from the top-left of the page. `Document::drawn_rect` of a shape there is right too.
+- A box that shrinks to fit (absolutely positioned, floated, an inline block, a flex item) is never narrower than its longest word, which may overflow the room it has, as CSS says: it used to be squeezed to the room, as narrow as nothing, its text spilling out of it. An absolutely positioned box in its text no longer squeezes it either.
+- A line breaks between two pictures or inline blocks side by side when a box is measured at its narrowest, as it does when laid out, so a row of pictures in a flex item or a box that shrinks to fit wraps instead of overflowing.
+
 ## 0.219.0
 
 **Ruin works from Lua, and from any language you make a wrapper for.** [Lua](docs/lua.md) shows a plain table on a page
