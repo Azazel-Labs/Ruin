@@ -1,5 +1,4 @@
 use crate::document::RuinDocument;
-use ruin::document::RenderNote;
 use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
 use ruin::{Document, Input, User};
 
@@ -68,7 +67,7 @@ impl State {
 
     /// What the core drawing `page` did with its newest update.
     #[cfg(feature = "gpu")]
-    pub(crate) fn rendered(&mut self, page: &mut Document, note: RenderNote) {
+    pub(crate) fn rendered(&mut self, page: &mut Document, note: ruin::document::RenderNote) {
         if let Some(o) = self.overlay.as_mut()
             && let Some(frame) = page.frame_history().last().map(|r| r.frame)
         {
