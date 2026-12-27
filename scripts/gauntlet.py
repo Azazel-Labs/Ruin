@@ -630,7 +630,9 @@ def fixed(repo, commits, newest=False, made=None, untested=None):
     if old:
         repo.set_mark("retry", main if newest else made)
         print(f"{repo.version(old)} goes on as " + (f"main's newest, {main[:8]}" if newest else f"{made[:8]}: {old[:8]} with its fixes"))
-    if faulty:
+    if faulty and old and not newest and not repo.follows(faulty, old):
+        print(f"What a review found in {faulty[:8]}, which isn't in it, still holds the release after it: once that's fixed on main, say so too")
+    elif faulty:
         repo.set_mark("faulty", None)
         print(f"What a review found in {faulty[:8]} no longer holds the next release")
     print(f"The next step is within half an hour, or now: gh workflow run gauntlet.yml --repo {REPO} --ref main")

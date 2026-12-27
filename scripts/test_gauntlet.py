@@ -519,6 +519,14 @@ class Fixes(unittest.TestCase):
         self.assertIsNone(self.repo.mark("faulty"))
         self.assertEqual(self.repo.git("diff", "--name-only", faulty, self.repo.mark("retry")), "tests/b.rs")
 
+    def test_a_mistake_that_landed_after_the_stopped_one_holds_the_next(self):
+        faulty = self.land("b.rs", "1")
+        self.repo.set_mark("faulty", faulty)
+        self.fixed([self.land("tests/a.rs", "1")])
+        self.assertEqual(self.repo.mark("faulty"), faulty)
+        self.fixed([], newest=True)
+        self.assertIsNone(self.repo.mark("faulty"))
+
 
 class Words(unittest.TestCase):
     """A repository of its own, where runs passed on the commits in `passed`."""
