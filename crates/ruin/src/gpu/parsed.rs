@@ -1,6 +1,6 @@
-//! Shaders parsed once in the process. Every renderer's device takes the same module, so the first renderer
-//! parses the text and the rest are handed the module it made (native only: on the web, the browser is handed
-//! the text, which it compiles itself).
+//! Shaders parsed for every renderer in the process. The first renderer parses the text, and most programs have no other,
+//! so the module, 2 MB, goes with it to the device. A second one parses it again and keeps it, for all those after to be
+//! handed the same (native only: on the web, the browser is handed the text, which it compiles itself).
 //!
 //! The text is put together from its parts here. Each constant in [`crate::render`] has all of it, 200 KB, and with those a
 //! program would carry it six times over.
@@ -8,7 +8,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{
     OnceLock,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, Ordering},
 };
 
 use crate::paint::Blend;
@@ -70,13 +70,12 @@ impl Shader {
     }
 }
 
-/// How many times this process parsed a shader's text.
-#[cfg(not(target_arch = "wasm32"))]
-static PARSES: AtomicUsize = AtomicUsize::new(0);
-
-/// A shader's WGSL, in parts, and the module parsed from it the first time it's asked for.
+/// A shader's WGSL, in parts, and the module parsed from it, once it's been asked for twice.
 pub(crate) struct Parsed {
     parts: &'static [&'static str],
+    /// Whether it's been asked for.
+    #[cfg(not(target_arch = "wasm32"))]
+    asked: AtomicBool,
     /// The module, or `None` when the text doesn't parse.
     #[cfg(not(target_arch = "wasm32"))]
     module: OnceLock<Option<wgpu::naga::Module>>,
@@ -87,6 +86,8 @@ impl Parsed {
         Parsed {
             parts,
             #[cfg(not(target_arch = "wasm32"))]
+            asked: AtomicBool::new(false),
+            #[cfg(not(target_arch = "wasm32"))]
             module: OnceLock::new(),
         }
     }
@@ -96,16 +97,19 @@ impl Parsed {
         self.parts.concat()
     }
 
-    /// The shader as a module's source: the module parsed the first time, or the text when it doesn't parse, for
-    /// the device to say why.
+    /// The shader as a module's source: the module parsed, kept from the second time on, or the text when it doesn't
+    /// parse, for the device to say why.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn source(&'static self) -> wgpu::ShaderSource<'static> {
-        let module = self.module.get_or_init(|| {
-            PARSES.fetch_add(1, Ordering::Relaxed);
-            wgpu::naga::front::wgsl::parse_str(&self.wgsl()).ok()
-        });
+        use std::borrow::Cow;
+        let parse = || wgpu::naga::front::wgsl::parse_str(&self.wgsl()).ok();
+        let module = if self.asked.swap(true, Ordering::Relaxed) {
+            self.module.get_or_init(parse).as_ref().map(Cow::Borrowed)
+        } else {
+            parse().map(Cow::Owned)
+        };
         match module {
-            Some(module) => wgpu::ShaderSource::Naga(std::borrow::Cow::Borrowed(module)),
+            Some(module) => wgpu::ShaderSource::Naga(module),
             None => wgpu::ShaderSource::Wgsl(self.wgsl().into()),
         }
     }
@@ -170,16 +174,18 @@ mod tests {
         }
     }
 
-    /// Two renderers parse the paint and effects shaders once between them, and both compile their pipelines from
-    /// the parsed modules.
+    /// The first renderer's module is its own, and the second's is kept for all those after.
     #[test]
-    fn renderers_parse_their_shaders_once() {
-        let Some((device, _)) = crate::gpu::headless_device() else {
-            return;
+    fn a_shader_asked_for_again_is_parsed_once_more_and_kept() {
+        use std::borrow::Cow;
+        static ONE: Parsed = Parsed::new(&["fn a() -> f32 ", "{ return 1.0; }"]);
+        let first = ONE.source();
+        assert!(matches!(first, wgpu::ShaderSource::Naga(Cow::Owned(_))));
+        assert!(ONE.module.get().is_none(), "kept for one renderer");
+        let kept = |source| match source {
+            wgpu::ShaderSource::Naga(Cow::Borrowed(module)) => std::ptr::from_ref::<naga::Module>(module),
+            _ => panic!("not the module kept"),
         };
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        let _first = crate::gpu::Renderer::new(&device, format);
-        let _second = crate::gpu::Renderer::new(&device, format);
-        assert_eq!(PARSES.load(Ordering::Relaxed), 2);
+        assert_eq!(kept(ONE.source()), kept(ONE.source()));
     }
 }
