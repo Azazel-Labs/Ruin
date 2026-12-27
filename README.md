@@ -97,7 +97,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | | Where it runs |
 |---|---|
 | 🖥️ **Computers** | Windows, macOS and Linux, and [Linux with no desktop at all](examples/installer/README.md), for kiosks and installers |
-| 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
+| 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, [HarmonyOS](examples/harmony/README.md), with all but the clipboard so far, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
@@ -389,6 +389,9 @@ need it, builds from source, and puts the plugin where the engine looks.
   in the phone's own look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own
   screen](examples/car/README.md). The iPhone's app opens on the iPad and in a window on [Apple Vision
   Pro](docs/guide.md#an-ios-app) too. It has run there in Apple's simulator, but not on a real Vision Pro yet.
+- **HarmonyOS:** an app of the system's own kind, with no Android in it: the page takes touch, the phone's keyboard, its
+  font and emoji and its dark mode. It runs in an emulator of OpenHarmony, the open-source system under HarmonyOS, and
+  hasn't run on a Huawei phone yet ([example](examples/harmony/README.md)).
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
@@ -465,16 +468,18 @@ The small ones, the phones, the watches, a car and a headset, each recorded in i
 </tr>
 </table>
 <table>
-<tr><td width="32%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<tr><td width="26%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="20%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="17%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
-<td width="16%"><a href="examples/papers3/README.md"><img src="examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<td width="14%"><a href="examples/papers3/README.md"><img src="examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
 <b>M5Stack PaperS3</b></td>
-<td width="16%"><a href="examples/ios/README.md"><img src="examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
+<td width="14%"><a href="examples/ios/README.md"><img src="examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
 <b>iPhone</b></td>
-<td width="16%"><a href="examples/android/README.md"><img src="examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<td width="14%"><a href="examples/android/README.md"><img src="examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+<td width="15%"><a href="examples/harmony/README.md"><img src="examples/harmony/market.webp" width="100%" alt="A shopping list in the emulator: a finger puts the bread and the lemons in the basket, kiwis are typed on the system's keyboard and join the list, and Clear empties the basket"></a><br>
+<b>HarmonyOS</b></td>
 </tr>
 </table>
 <table>
@@ -540,13 +545,19 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
-<td rowspan="1"><b>📱 Phones and tablets</b></td>
+<td rowspan="2"><b>📱 Phones and tablets</b></td>
 <td nowrap>Android app<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone or iPad app<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
 <td nowrap>Linux phone<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>HarmonyOS app<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20HarmonyOS%20app&amp;place=HarmonyOS%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony-dark.svg"><img alt="Rating for HarmonyOS app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 The web</b></td>

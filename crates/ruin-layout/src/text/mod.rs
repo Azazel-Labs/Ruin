@@ -971,10 +971,12 @@ const CHOSEN_KEPT: usize = 8;
 fn platform_families(family: &str) -> Option<&'static [&'static str]> {
     let (windows, mac) = (cfg!(windows), cfg!(target_os = "macos"));
     let (android, ios) = (cfg!(target_os = "android"), cfg!(target_os = "ios"));
+    let harmony = cfg!(target_env = "ohos");
     Some(match family {
         "sans-serif" | "ui-sans-serif" if windows => &["arial"],
         "sans-serif" | "ui-sans-serif" if mac => &["helvetica", "arial"],
         "sans-serif" | "ui-sans-serif" | "system-ui" if android => &["roboto"],
+        "sans-serif" | "ui-sans-serif" | "system-ui" if harmony => &["harmonyos sans", "noto sans"],
         // San Francisco, New York and San Francisco Mono, whose names start with a dot as apps aren't meant to pick
         // them by name.
         "ui-sans-serif" | "system-ui" | "-apple-system" | "blinkmacsystemfont" if ios => &[".sf ui", "helvetica neue"],
@@ -1099,6 +1101,25 @@ fn fallback_families() -> &'static [&'static str] {
             "noto sans lao",
             "noto sans khmer",
             "noto sans myanmar",
+        ]
+    } else if cfg!(target_env = "ohos") {
+        &[
+            "harmonyos sans",
+            "noto sans",
+            "noto sans symbols",
+            "noto sans symbols2",
+            "hmos color emoji",
+            "harmonyos sans sc",
+            "noto sans cjk jp",
+            "harmonyos sans naskh arabic",
+            "noto sans hebrew",
+            "noto sans devanagari",
+            "noto sans thai",
+            "noto sans bengali",
+            "noto sans tamil",
+            "noto sans armenian",
+            "noto sans georgian",
+            "noto sans ethiopic",
         ]
     } else {
         &[

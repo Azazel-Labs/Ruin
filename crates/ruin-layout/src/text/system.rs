@@ -115,6 +115,8 @@ fn font_dirs() -> Vec<PathBuf> {
     } else if cfg!(target_os = "android") {
         // The system's, the phone maker's, and those that arrived with an update. An app can't read the user's.
         dirs.extend(["/system/fonts", "/product/fonts", "/data/fonts/files"].map(PathBuf::from));
+    } else if cfg!(target_env = "ohos") {
+        dirs.push("/system/fonts".into());
     } else {
         let home = env("HOME");
         dirs.extend(

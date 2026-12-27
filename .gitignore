@@ -14,6 +14,7 @@
 /examples/terminal/target
 /examples/handheld/vm/out
 /examples/installer/vm/out
+/examples/harmony/target
 /examples/ios/target
 __pycache__/
 /examples/android/film/out

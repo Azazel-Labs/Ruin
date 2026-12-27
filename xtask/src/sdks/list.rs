@@ -186,6 +186,18 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["x86_64-linux-android", "android-emulator", "android-phone-image"],
     ),
     platform(
+        "harmony",
+        "HarmonyOS phones and tablets",
+        &[&[
+            "aarch64-unknown-linux-ohos",
+            "openharmony-sdk",
+            "openharmony-ability",
+            "java",
+            "node",
+        ]],
+        &["x86_64-unknown-linux-ohos", "oniro-emulator", "qemu"],
+    ),
+    platform(
         "wear",
         "Wear OS watches",
         &[ANDROID, &["armv7-linux-androideabi"]],
@@ -295,6 +307,8 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("aarch64-linux-android", "Rust for Android phones"),
     target("armv7-linux-androideabi", "Rust for 32-bit Android, as on many watches"),
     target("x86_64-linux-android", "Rust for the Android emulator on a PC"),
+    target("aarch64-unknown-linux-ohos", "Rust for HarmonyOS phones"),
+    target("x86_64-unknown-linux-ohos", "Rust for the HarmonyOS emulator on a PC"),
     target("aarch64-apple-ios", "Rust for iPhone"),
     target("aarch64-apple-ios-sim", "Rust for the iPhone simulator"),
     target("aarch64-apple-watchos", "Rust for Apple Watch"),
@@ -946,6 +960,58 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "openharmony-sdk",
+        title: "OpenHarmony's SDK, which makes apps for HarmonyOS",
+        version: Version::Is("26.0.0.38"),
+        how: How::Own(&[WINDOWS, LINUX], 3_384_355_680),
+        elsewhere: "OpenHarmony's SDK for a Mac hasn't been tried",
+        disk: 3400,
+        found_by: FoundBy::Folder("OHOS_NDK_HOME"),
+        ..TOOL
+    },
+    Tool {
+        name: "openharmony-ability",
+        title: "openharmony-ability, which gives a Rust library its window",
+        // Its crate and its pages must match.
+        version: Version::Exactly("examples/harmony/Cargo.toml", "\nopenharmony-ability = \"="),
+        how: How::Own(&[WINDOWS, MAC, LINUX], 1_172_297),
+        disk: 5,
+        ..TOOL
+    },
+    Tool {
+        name: "oniro-emulator",
+        title: "Oniro's emulator of OpenHarmony",
+        version: Version::Is("7.0.7"),
+        how: How::Archive {
+            from: "https://github.com/eclipse-oniro4openharmony/device_board_oniro/releases/download/v{v}/",
+            files: &[
+                file(WINDOWS, "", 966_031_088, "oniro_emulator.zip", ONIRO),
+                file(MAC, "", 966_031_088, "oniro_emulator.zip", ONIRO),
+                file(LINUX, "", 966_031_088, "oniro_emulator.zip", ONIRO),
+            ],
+            program: if cfg!(windows) { "run" } else { "run.sh" },
+        },
+        disk: 6000,
+        newest: Newest::LeadsTo("https://github.com/eclipse-oniro4openharmony/device_board_oniro/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "qemu",
+        title: "QEMU, which runs that emulator",
+        by_hand: &[
+            (
+                WINDOWS,
+                "Install it as its page says (https://www.qemu.org/download/), and add it to the PATH",
+            ),
+            (MAC, "brew install qemu"),
+            (
+                LINUX,
+                "sudo apt-get install qemu-system-x86, or your system's name for it",
+            ),
+        ],
+        ..TOOL
+    },
+    Tool {
         name: "clang",
         title: "clang, for the Pebble's chip",
         by_hand: &[
@@ -1038,6 +1104,8 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
 ];
+
+const ONIRO: &str = "35ffe1c830e4e6bbdf9908a5c61c4a9df074b9c71da200b7c912ba7ced903b56";
 
 const GODOT: &str = if cfg!(target_os = "macos") {
     "Godot_mono.app/Contents/MacOS/Godot"

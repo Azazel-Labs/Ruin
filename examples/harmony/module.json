@@ -1,0 +1,43 @@
+{
+  "app": {
+    "bundleName": "dev.ruin.market",
+    "bundleType": "app",
+    "vendor": "Ruin",
+    "versionCode": 1,
+    "versionName": "1.0.0",
+    "icon": "$media:icon",
+    "label": "$string:app_name",
+    "minAPIVersion": 26,
+    "targetAPIVersion": 26,
+    "apiReleaseType": "Beta1",
+    "compileSdkVersion": "26.0.0.38",
+    "compileSdkType": "OpenHarmony",
+    "debug": false
+  },
+  "module": {
+    "name": "entry",
+    "packageName": "entry",
+    "type": "entry",
+    "mainElement": "EntryAbility",
+    "deviceTypes": ["default", "tablet"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "virtualMachine": "ark13.0.1.0",
+    "compileMode": "esmodule",
+    "dependencies": [],
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "icon": "$media:icon",
+        "label": "$string:app_name",
+        "startWindowIcon": "$media:icon",
+        "startWindowBackground": "$color:ground",
+        "exported": true,
+        "orientation": "auto_rotation_restricted",
+        "skills": [{ "entities": ["entity.system.home"], "actions": ["action.system.home"] }]
+      }
+    ]
+  }
+}

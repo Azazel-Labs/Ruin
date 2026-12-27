@@ -1,0 +1,41 @@
+[package]
+name = "ruin-harmony"
+description = "A sample app for HarmonyOS phones and tablets: a shopping list, drawn whole by Ruin"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as the app builds for HarmonyOS only. Its tests run on any computer.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["bind"] }
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["bind", "threads", "wgpu"] }
+# The window: winit's next version takes a backend from outside, and ohos-rs makes one for HarmonyOS. These go together.
+winit = { version = "=0.31.0-beta.5", default-features = false }
+winit-ohos = "=0.31.0-beta.5"
+openharmony-ability = "=1.0.0-beta.6"
+# From 0.6.8 on, this one's window types are no longer openharmony-ability's.
+ohos-arkui-binding = "=0.6.7"
+# What `#[ability]` writes calls these.
+napi-ohos = "1.2"
+napi-derive-ohos = "1.2"
+log = "0.4"
+# The app's own messages, in the system's log.
+ohos-hilog-binding = { version = "0.2", features = ["log"] }
+# The window's pixels, where there's no GPU.
+ohos-native-window-binding = "0.3"
+
+[build-dependencies]
+napi-build-ohos = "1.2"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

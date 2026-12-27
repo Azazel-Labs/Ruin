@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 
 use super::find::{Places, exe, inside};
 use super::list::{File, FoundBy, How, RustPart, Tool, Way, tool};
+use super::openharmony;
 use super::{Row, State, size};
 use crate::{get, ran};
 
@@ -224,6 +225,8 @@ fn own_vendor(name: &str) -> &'static str {
     match name {
         "mgba" => "github.com/mgba-emu, then built here",
         "pebble-tool" => "pypi.org, by uv",
+        "openharmony-sdk" => "github.com/openharmony-rs",
+        "openharmony-ability" => "github.com/harmony-contrib",
         _ => "repebble.com, by Pebble's tool",
     }
 }
@@ -397,6 +400,8 @@ fn own(places: &Places, name: &str, version: &str, to: &Path, options: &Options)
             cmd = Command::new(pebble.ok_or("Pebble's SDK needs its tool")?.at);
             cmd.args(["sdk", "install", version]);
         }
+        "openharmony-sdk" => return openharmony::install_sdk(version, to),
+        "openharmony-ability" => return openharmony::install_ability(version, to),
         _ => return Err(format!("nothing here installs {name}")),
     }
     if options.yes {

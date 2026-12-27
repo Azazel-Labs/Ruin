@@ -90,6 +90,7 @@ fn versions_in_files_are_found() {
         ("unity", "6000."),
         ("unreal", "5."),
         ("mgba", "0."),
+        ("openharmony-ability", "1."),
     ] {
         let version = tool(name).unwrap().wanted(root()).unwrap();
         assert!(version.starts_with(part), "{name} {version}");
@@ -157,6 +158,7 @@ fn every_target_the_samples_name_is_in_the_list() {
         ("examples/apple-watch/README.md", "aarch64-apple-watchos"),
         ("examples/wear/README.md", "armv7-linux-androideabi"),
         ("examples/ios/README.md", "aarch64-apple-ios-sim"),
+        ("examples/harmony/README.md", "aarch64-unknown-linux-ohos"),
     ] {
         assert!(read(sample).contains(target), "{sample}");
         assert!(matches!(tool(target).unwrap().how, How::Rust(RustPart::Target)));

@@ -13,6 +13,8 @@ const PLATFORM: &[&str] = if cfg!(windows) {
     &["segoe ui emoji"]
 } else if cfg!(target_vendor = "apple") {
     &["apple color emoji"]
+} else if cfg!(target_env = "ohos") {
+    &["hmos color emoji"]
 } else {
     &[
         "noto color emoji",

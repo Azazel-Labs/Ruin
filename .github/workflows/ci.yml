@@ -393,8 +393,8 @@ jobs:
         include:
           - name: macOS and iOS
             targets: aarch64-apple-darwin aarch64-apple-ios
-          - name: Android
-            targets: aarch64-linux-android armv7-linux-androideabi
+          - name: Android and HarmonyOS
+            targets: aarch64-linux-android armv7-linux-androideabi aarch64-unknown-linux-ohos
           - name: musl and RISC-V Linux
             targets: x86_64-unknown-linux-musl riscv64gc-unknown-linux-gnu
           - name: Windows on ARM and FreeBSD
@@ -442,6 +442,12 @@ jobs:
           ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
+              # Its window is the sample's own until winit's next version (examples/harmony), which the nightly builds.
+              *ohos*)
+                echo "-- $target without a window"
+                cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
+                continue
+                ;;
               # An Android app picks its kind of activity; the other, a GameActivity, compiles C++.
               *android*) window=ruin/android-native-activity,ruin/system-clipboard ;;
               *) window=ruin/system-clipboard ;;

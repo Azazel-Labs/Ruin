@@ -1140,6 +1140,52 @@ jobs:
           path: examples/car/target/check
           if-no-files-found: ignore
 
+  # The HarmonyOS sample (examples/harmony) in Oniro's emulator of OpenHarmony, the open-source system under HarmonyOS: a
+  # finger, the system's keyboard, dark mode, the phone on its side, Back, and the list it keeps. It's built for a real
+  # phone's processor too, which nothing here can run. The emulator has no GPU, so the CPU draws.
+  harmony:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-unknown-linux-ohos x86_64-unknown-linux-ohos
+      - name: Test the list and its page
+        working-directory: examples/harmony
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - name: Get OpenHarmony's SDK and the emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils python3-pil
+          cargo xtask sdks install openharmony-sdk openharmony-ability oniro-emulator --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - run: cargo xtask harmony --abi arm64-v8a
+      - run: cargo xtask harmony --abi x86_64
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          nohup examples/harmony/emulator/start.sh "$RUNNER_TEMP"/sdks/oniro-emulator/* > emulator.log 2>&1 &
+      - name: Use the app on it
+        env:
+          HDC: 127.0.0.1:55555
+        run: python3 examples/harmony/emulator/check.py
+      - if: failure()
+        run: tail -40 emulator.log; tail -60 examples/harmony/target/emulator/serial.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harmony-screens
+          path: examples/harmony/target/check
+          if-no-files-found: ignore
+
   # The Godot sample: built, imported and played in Godot itself, with GDScript and C#. Godot's own renderer draws its
   # pages with lavapipe, and each frame must match Ruin's CPU renderer (examples/godot/src/selftest.rs).
   godot:
@@ -1244,7 +1290,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, linux-phone, terminal, gba, n3ds, esp32,
-      epaper, papers3, pebble, calculator, standard, package, ios, wear, car, godot, engines]
+      epaper, papers3, pebble, calculator, standard, package, ios, wear, car, harmony, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

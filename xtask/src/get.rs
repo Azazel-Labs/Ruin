@@ -98,9 +98,7 @@ pub(crate) fn unpack(archive: &Path, to: &Path) -> Result<(), String> {
         cmd = Command::new("unzip");
         cmd.arg("-q").arg(archive).arg("-d").arg(&aside);
     } else {
-        // Windows' own tar and macOS's read zips; another on the PATH (Git's) may not.
-        let windows = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32").join("tar.exe"));
-        cmd = Command::new(windows.unwrap_or_else(|| "tar".into()));
+        cmd = tar();
         // -P unpacks through a link, as `target` can be; the archive is the one its checksum says.
         cmd.arg("-xPf").arg(archive).arg("-C").arg(&aside);
     }
@@ -110,6 +108,12 @@ pub(crate) fn unpack(archive: &Path, to: &Path) -> Result<(), String> {
     std::fs::rename(&whole, to).map_err(failed)?;
     _ = std::fs::remove_dir_all(&aside);
     Ok(())
+}
+
+/// Windows' own tar and macOS's read zips; another on the PATH (Git's) may not.
+pub(crate) fn tar() -> Command {
+    let windows = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32").join("tar.exe"));
+    Command::new(windows.unwrap_or_else(|| "tar".into()))
 }
 
 /// The one folder that is all there is in `dir`. A Mac's app is a folder too, but one to keep.

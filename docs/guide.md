@@ -1456,6 +1456,36 @@ run_app("Plot 14", doc, options, make)?;
 It's tried every night on virtual phones, one with Phosh and one with Plasma Mobile, where the CPU draws. No real phone has
 run it yet.
 
+### A HarmonyOS app
+
+Since HarmonyOS 5, Huawei's phones and tablets don't run Android's apps. Here an app is a Rust library that a few lines of ArkTS load,
+as [the sample](../examples/harmony/README.md) does. `ruin::window` doesn't open its window: winit has HarmonyOS only in
+the beta of its next version, so the app brings winit's beta itself, and gives the page what it hears. Take the sample's
+[`src/app.rs`](../examples/harmony/src/app.rs) and [`src/screen`](../examples/harmony/src/screen) as they are, and put a
+page of your own in place of its list.
+
+```sh
+cargo xtask sdks install harmony        # OpenHarmony's SDK, with no account
+cargo xtask harmony --run               # the sample; a folder's name after it builds an app of your own
+```
+
+- With `Document::set_system_fonts(true)`, `sans-serif` and `system-ui` are the phone's HarmonyOS Sans, other
+  scripts come from its fonts, and emoji are its own.
+- The page fills the window, under the system's bars, and `env(safe-area-inset-*)` is how far they and the keyboard reach
+  in. Without `setKeyboardAvoidMode` in the ArkTS the system shrinks the window instead, and stretches the page meanwhile.
+- `env(preferred-text-scale)` is the text size set on the phone, and `prefers-color-scheme` its dark mode. The page
+  has to say it's both, with `color-scheme: light dark`.
+- The system stops an app whose main thread is busy for 6 seconds, and each word with its keyboard is a wait. Tell it
+  where the caret is only when that changed.
+- The ArkTS side names all six of the plugins that winit asks the system through, or the window never opens.
+- Where there's no GPU, as in the emulator, the sample draws on the CPU straight into the window's own buffer.
+
+Not there yet: the phone's clipboard, and screen readers.
+
+**It has run in an emulator of OpenHarmony**, the open-source system under HarmonyOS, which takes an app that isn't
+signed. It hasn't run on a real phone or in Huawei's emulator, which both need a Huawei developer's account, and drawing with
+a phone's GPU is built but untried.
+
 ### On Linux without a desktop
 
 An installer, a kiosk or a machine's own panel often runs where there's no X11 or Wayland. With the feature

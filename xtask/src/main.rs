@@ -3,6 +3,7 @@
 
 mod android;
 mod get;
+mod harmony;
 mod ios;
 mod kit;
 mod sdks;
@@ -28,6 +29,14 @@ cargo xtask TASK
         --run             install it in the simulator that's running, and open it
         --inspect         build it with its feature `inspect`, for `ruin inspect` to look into
 
+  harmony [--run] [--abi ABI] [APP]
+      Builds a HarmonyOS app drawn by Ruin into a HAP, with OpenHarmony's SDK, Java, Node.js and Rust's target for the
+      ABI, and no account. APP is a folder with a Cargo.toml, a module.json, an ets and a resources: examples/harmony
+      when it isn't given.
+        --run             install it on the device or emulator that hdc finds (the variable HDC can name one), and open
+                          it. A real phone takes only what's signed with a Huawei account
+        --abi ABI         arm64-v8a (phones) or x86_64 (the emulator on a PC); the connected one's with --run
+
   tracy [--fetch | --capture FILE [--seconds N]] [PAGE [VIEW OPTIONS]]
       Opens Tracy, the profiler, downloading the version Ruin's markers talk to the first time (about 16 MB, from
       its GitHub releases, into target/tracy). It connects to a program on this machine built with Ruin's
@@ -52,6 +61,7 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let done = match args.next().as_deref() {
         Some("android") => android::run(args),
+        Some("harmony") => harmony::run(args),
         Some("ios") => ios::run(args),
         Some("kit") => kit::kit(args),
         Some("package") => kit::package(args),
