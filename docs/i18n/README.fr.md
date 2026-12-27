@@ -1,4 +1,4 @@
-<!-- From README.md 9e3c98d70d3f2872e766c38183c5b966acc13a26, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -102,9 +102,11 @@ Un seul système d’UI pour le HUD, les panneaux de débogage, l’éditeur et 
 | 🥽 **Casques** | [La VR dans le navigateur](../../docs/guide.md#in-a-headset), à la manette, à la main ou en tournant la tête, et une appli iPad dans une fenêtre sur [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro), avec les yeux et un pincement |
 | 🎹 **Plug-ins audio** | [VST3 et CLAP](../../examples/audio-plugin/README.md), dans la fenêtre du logiciel de musique, avec des potentiomètres liés aux paramètres du plug-in |
 | 📟 **Terminaux** | [En caractères](../../examples/terminal/README.md), ou en vrais pixels là où le terminal affiche des images, y compris par SSH |
-| 🕹️ **Tout petits appareils** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Pebble](../../examples/pebble/README.md) et le papier électronique, [endormi sur batterie](../../examples/epaper/README.md) ou [sous le doigt](../../examples/papers3/README.md) : la page est compilée à l’avance, et tout le programme fait de 57 à 240 Ko |
+| 👾 **Consoles portables** | [Celles d’Anbernic et d’autres sous Linux](../../examples/handheld/README.md), avec leurs propres boutons, sans bureau ni GPU |
+| 🎛️ **Stream Deck** | [Une seule page derrière toutes ses touches](../../examples/streamdeck/README.md) : ce qu’elle montre continue d’une touche à l’autre, et seul ce qui a changé passe par l’USB |
+| 🕹️ **Tout petits appareils** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md) et le papier électronique, [endormi sur batterie](../../examples/epaper/README.md) ou [sous le doigt](../../examples/papers3/README.md) : la page est compilée à l’avance, et tout le programme fait de 57 à 240 Ko |
 
-Les applis de téléphone, les montres, les voitures, les casques et les tout petits appareils n’ont tourné pour l’instant que dans des émulateurs et des simulateurs, et personne n’a encore essayé avec une vraie manette ou un vrai Steam Deck. Tu en as ? [Raconte-nous comment ça s’est passé](#tried-by-humans).
+Les applis de téléphone, les montres, les voitures, les casques, les consoles portables, le Stream Deck et les tout petits appareils n’ont tourné pour l’instant que dans des émulateurs et des simulateurs, et personne n’a encore essayé avec une vraie manette ou un vrai Steam Deck. Tu en as ? [Raconte-nous comment ça s’est passé](#tried-by-humans).
 
 - ✍️ **Trois façons de l’écrire, à mélanger librement.** HTML et CSS pour les écrans et les menus, le mode immédiat pour les panneaux de débogage et les outils, et des widgets persistants avec une macro `ui!` vérifiée à la compilation pour les applis.
 - 🔗 **Un balisage qui appelle ton code.** `{{money(gold)}}` affiche ce que répond ta fonction, et `data-on-activated="buy(item.id)"` appelle ton gestionnaire, en Rust, C, C#, Lua, Python, Godot ou dans un script ([comment](../../docs/binding.md)).
@@ -303,10 +305,13 @@ Pour Unreal, Unity, Godot, Bevy, macroquad et Lumina, [chaque version](https://g
 - **Plug-ins audio :** une page comme éditeur d’un plug-in VST3 ou CLAP, dans la fenêtre du logiciel de musique, avec des potentiomètres liés aux paramètres du plug-in ([exemple](../../examples/audio-plugin/README.md)).
 - **Appareils embarqués :** sous Linux avec X11 ou Wayland, la feature `window-software` ouvre une fenêtre dessinée par le CPU seul, sans wgpu dans la compilation. Il lui faut la bibliothèque standard de Rust : c’est donc pour les cartes qui font tourner un système d’exploitation, pas pour les microcontrôleurs nus. Un canvas dessiné par ton propre shader a toujours besoin d’un GPU.
 - **Linux sans bureau :** un programme d’installation, une borne ou un panneau de commande, sans X11 ni Wayland. Avec la feature `linux-console-kms`, la page va directement à l’écran (KMS), et Ruin lit lui-même le clavier, la souris et l’écran tactile ([exemple](../../examples/installer/README.md), [comment](../../docs/guide.md#on-linux-without-a-desktop)). Partout ailleurs, dessine en mémoire avec `ruin::paint::cpu::Renderer` et copie les pixels RGBA8 vers ton écran.
+- **Consoles portables rétro sous Linux :** un lanceur de jeux pour celles d’Anbernic et leurs semblables, dessiné par le CPU directement dans le framebuffer du noyau et piloté avec les boutons de la console. Une machine virtuelle dotée du même processeur y joue chaque nuit, et il n’a pas encore tourné sur une vraie ([exemple](../../examples/handheld/README.md)).
 - **Un terminal :** la même page dessinée en texte, en bordures et en caractères de blocs, avec la souris, y compris par SSH, ou en vrais pixels là où le terminal affiche des images ([exemple](../../examples/terminal/README.md), [comment](../../docs/guide.md#in-a-terminal)).
+- **Stream Deck :** une seule page derrière les quinze touches, ce qui tombe entre elles étant caché, et seul ce qui a changé passe par l’USB. Elle tourne avec un appareil virtuel que Linux croit branché, et pas encore sur un vrai ([exemple](../../examples/streamdeck/README.md)).
 - **Playdate :** une console trop petite pour Ruin tout entier, alors [la page est compilée à l’avance](../../examples/small/README.md), et la mise en page flexbox de Ruin et un petit moteur de dessin l’affichent en 66 Ko. Ça tourne dans le simulateur de Panic, et pas encore sur une Playdate ([exemple](../../examples/playdate/README.md)).
 - **Game Boy Advance :** de la même façon, en 116 Ko, à 60 images par seconde. Un émulateur y joue chaque nuit, et ça n’a pas encore tourné sur la console elle-même ([exemple](../../examples/gba/README.md)).
 - **ESP32-C3 :** un écran tactile sur une puce avec 400 Ko de mémoire et sans système d’exploitation, fait de la même façon en 125 Ko environ. Ça tourne chaque nuit dans le simulateur Wokwi, et pas encore sur une vraie carte ([exemple](../../examples/esp32/README.md)).
+- **Raspberry Pi Pico :** de la même façon, en 76 Ko, sur un écran enfichable à quatre boutons. Un émulateur de sa puce le fait tourner à chaque changement, et il n’a pas encore tourné sur un vrai Pico ([exemple](../../examples/pico/README.md)).
 - **Papier électronique :** un tableau de bord pour la maison sur un panneau de 7,5 pouces, fait de la même façon pour un ESP32-C3 sur batterie qui dort entre deux rafraîchissements. Ruin dessine avec les quelques encres du panneau et ne rafraîchit que ce qui a changé. Ça tourne dans un simulateur, et pas encore sur un vrai panneau ([exemple](../../examples/epaper/README.md), [comment](../../docs/guide.md#electronic-paper)).
 - **Du papier électronique qui bouge :** une liste de courses pour le M5Stack PaperS3 qui défile sous le doigt et continue sur sa lancée. Le programme pilote lui-même le panneau nu, et chaque point d’encre fait demi-tour où qu’il soit, sans rafraîchissement à attendre. Ça tourne sur un panneau simulé, et pas encore sur un vrai ([exemple](../../examples/papers3/README.md)).
 - **Pebble Time 2 :** de la même façon, une appli de montre tactile en 57 Ko. Elle tourne dans l’émulateur de Pebble, et pas encore sur une montre ([exemple](../../examples/pebble/README.md)).
@@ -367,11 +372,13 @@ Les lumières le long du dos du pilote marchent de la même façon : ce sont des
 Les tout petits, les téléphones, les montres, une voiture et un casque, chacun enregistré dans son émulateur ou son simulateur :
 
 <table>
-<tr><td width="34%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="32%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="24%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="34%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<td width="22%"><a href="../../examples/handheld/README.md"><img src="../../examples/handheld/handheld.webp" width="100%" alt="The launcher on a handheld's screen: the buttons move between games, and Snake, a puzzle of merging tiles and a game of bricks are played, each opening from the menu and going back to it"></a><br>
+<b>Console portable rétro sous Linux</b></td>
+<td width="27%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>Papier électronique</b></td>
 </tr>
 </table>
@@ -386,6 +393,13 @@ Les tout petits, les téléphones, les montres, une voiture et un casque, chacun
 <b>iPhone</b></td>
 <td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/pico/README.md"><img src="../../examples/pico/tea-timer.webp" width="320" alt="A tea timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out"></a><br>
+<b>Raspberry Pi Pico</b></td>
+<td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>Stream Deck</b></td>
 </tr>
 </table>
 <table>
@@ -438,7 +452,8 @@ Les tests peuvent dire que Ruin marche quelque part, mais pas si c’est bien l�
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20with%20no%20desktop&amp;place=Linux%20with%20no%20desktop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console-dark.svg"><img alt="Rating for Linux with no desktop" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console.svg"></picture></a></td>
 <td nowrap>Steam Deck<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Steam%20Deck&amp;place=Steam%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck-dark.svg"><img alt="Rating for Steam Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck.svg"></picture></a></td>
-<td></td>
+<td nowrap>Elgato Stream Deck<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>📱 Téléphones et tablettes</b></td>
@@ -515,7 +530,14 @@ Les tests peuvent dire que Ruin marche quelque part, mais pas si c’est bien l�
 <td></td>
 </tr>
 <tr>
-<td rowspan="2"><b>🕹️ Tout petits appareils</b></td>
+<td rowspan="1"><b>👾 Consoles portables</b></td>
+<td nowrap>Console rétro sous Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="3"><b>🕹️ Tout petits appareils</b></td>
 <td nowrap>Appareil Linux embarqué<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -526,10 +548,16 @@ Les tests peuvent dire que Ruin marche quelque part, mais pas si c’est bien l�
 <tr>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
+<td nowrap>Raspberry Pi Pico<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Papier électronique<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 </table>
 

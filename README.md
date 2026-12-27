@@ -99,11 +99,13 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
+| 👾 **Handheld consoles** | [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Pebble](examples/pebble/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
-The phone apps, watches, cars, headsets, the Stream Deck and tiny things have only run in emulators and simulators so
-far, and nobody has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
+The phone apps, watches, cars, headsets, handheld consoles, the Stream Deck and tiny things have only run in emulators
+and simulators so far, and nobody has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it
+went](#tried-by-humans).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
@@ -340,6 +342,9 @@ need it, builds from source, and puts the plugin where the engine looks.
   `linux-console-kms` feature the page goes straight on the screen (KMS), and Ruin reads the keyboard, mouse and touch
   screen itself ([example](examples/installer/README.md), [how](docs/guide.md#on-linux-without-a-desktop)). Anywhere
   else, draw into memory with `ruin::paint::cpu::Renderer` and copy the RGBA8 pixels to your screen.
+- **Linux retro handhelds:** a game launcher for the likes of Anbernic's, drawn by the CPU straight into the kernel's
+  framebuffer, and played by the handheld's own buttons. A virtual machine with their processor plays it every night, and
+  it hasn't run on a real one yet ([example](examples/handheld/README.md)).
 - **A terminal:** the same page drawn in text, borders and block characters, with the mouse, over SSH too, or in real
   pixels where the terminal shows images ([example](examples/terminal/README.md), [how](docs/guide.md#in-a-terminal)).
 - **Stream Deck:** one page behind all fifteen keys, with what's between them hidden, sent over USB only where it changed. It
@@ -431,11 +436,13 @@ make your own](examples/unreal/README.md#controls-the-game-draws) takes a compon
 The small ones, the phones, the watches, a car and a headset, each recorded in its emulator or simulator:
 
 <table>
-<tr><td width="34%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="27%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="32%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="24%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="34%"><a href="examples/epaper/README.md"><img src="examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<td width="22%"><a href="examples/handheld/README.md"><img src="examples/handheld/handheld.webp" width="100%" alt="The launcher on a handheld's screen: the buttons move between games, and Snake, a puzzle of merging tiles and a game of bricks are played, each opening from the menu and going back to it"></a><br>
+<b>Linux retro handheld</b></td>
+<td width="27%"><a href="examples/epaper/README.md"><img src="examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>Electronic paper</b></td>
 </tr>
 </table>
@@ -584,6 +591,13 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20VR%20headset%27s%20browser&amp;place=VR%20headset%27s%20browser"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vr-dark.svg"><img alt="Rating for VR headset's browser" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vr.svg"></picture></a></td>
 <td nowrap>Apple Vision Pro<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Apple%20Vision%20Pro&amp;place=Apple%20Vision%20Pro"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vision-pro-dark.svg"><img alt="Rating for Apple Vision Pro" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vision-pro.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>👾 Handheld consoles</b></td>
+<td nowrap>Linux retro handheld<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
+<td></td>
 <td></td>
 </tr>
 <tr>

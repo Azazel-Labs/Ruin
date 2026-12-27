@@ -1,4 +1,4 @@
-<!-- From README.md 9e3c98d70d3f2872e766c38183c5b966acc13a26, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -102,9 +102,11 @@ HUD、调试面板、编辑器和应用共用一套 UI 系统，你在哪里发�
 | 🥽 **头显** | [浏览器里的 VR](../../docs/guide.md#in-a-headset)，用手柄、双手或转头操作；[Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro)，iPad 应用放在窗口里，用眼睛和捏合手势操作 |
 | 🎹 **音频插件** | [VST3 和 CLAP](../../examples/audio-plugin/README.md)，就在音乐软件自己的窗口里，旋钮和插件参数连在一起 |
 | 📟 **终端** | [用文字](../../examples/terminal/README.md)，或者在能显示图片的终端里用真正的像素，通过 SSH 也行 |
-| 🕹️ **小不点** | [Playdate](../../examples/playdate/README.md)、[Game Boy Advance](../../examples/gba/README.md)、[ESP32](../../examples/esp32/README.md)、[Pebble](../../examples/pebble/README.md) 和电子纸，可以[靠电池休眠](../../examples/epaper/README.md)，也可以[跟着手指动](../../examples/papers3/README.md)。页面提前编译好，整个程序只有 57 到 240 KB |
+| 👾 **掌机** | [Anbernic 等运行 Linux 的掌机](../../examples/handheld/README.md)，用机身按键操作，不需要桌面，也不需要 GPU |
+| 🎛️ **Stream Deck** | [所有按键背后是同一个页面](../../examples/streamdeck/README.md)，画面从一个键延续到下一个键，只有变化的地方才通过 USB 发送 |
+| 🕹️ **小不点** | [Playdate](../../examples/playdate/README.md)、[Game Boy Advance](../../examples/gba/README.md)、[ESP32](../../examples/esp32/README.md)、[Raspberry Pi Pico](../../examples/pico/README.md)、[Pebble](../../examples/pebble/README.md) 和电子纸，可以[靠电池休眠](../../examples/epaper/README.md)，也可以[跟着手指动](../../examples/papers3/README.md)。页面提前编译好，整个程序只有 57 到 240 KB |
 
-手机应用、手表、汽车、头显和小不点们，目前都只在模拟器里跑过，也还没有人试过真正的手柄或 Steam Deck。你有吗？[告诉我们效果怎么样](#tried-by-humans)。
+手机应用、手表、汽车、头显、掌机、Stream Deck 和小不点们，目前都只在模拟器里跑过，也还没有人试过真正的手柄或 Steam Deck。你有吗？[告诉我们效果怎么样](#tried-by-humans)。
 
 - ✍️ **三种写法，随意混用。** 画面和菜单用 HTML 和 CSS，调试面板和工具用立即模式，应用用保留式控件，配上编译时检查的 `ui!` 宏。
 - 🔗 **能调用你代码的标记。** `{{money(gold)}}` 显示你的函数给出的答案，`data-on-activated="buy(item.id)"` 调用你的处理函数，在 Rust、C、C#、Lua、Python、Godot 或脚本里都行（[怎么做](../../docs/binding.md)）。
@@ -303,10 +305,13 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **音频插件：** 用页面当 VST3 或 CLAP 插件的编辑器，就在音乐软件自己的窗口里，旋钮和插件参数连在一起（[示例](../../examples/audio-plugin/README.md)）。
 - **嵌入式设备：** 在有 X11 或 Wayland 的 Linux 上，`window-software` 这个 feature 会打开一个只用 CPU 绘制的窗口，构建里没有 wgpu。Ruin 需要 Rust 标准库，所以适合跑操作系统的板子，不适合裸机微控制器。用你自己的 GPU 着色器绘制的 canvas 仍然需要 GPU。
 - **没有桌面的 Linux：** 安装程序、自助终端和控制面板，不需要 X11 或 Wayland。打开 `linux-console-kms` 这个 feature，页面直接输出到屏幕（KMS），键盘、鼠标和触摸屏由 Ruin 自己读取（[示例](../../examples/installer/README.md)、[怎么做](../../docs/guide.md#on-linux-without-a-desktop)）。在别的地方，用 `ruin::paint::cpu::Renderer` 画到内存里，再把 RGBA8 像素复制到你的屏幕。
+- **Linux 复古掌机：** 一个面向 Anbernic 这类掌机的游戏启动器，由 CPU 直接画进内核的帧缓冲，用掌机自己的按键操作。每天晚上，一台装着同款处理器的虚拟机都会玩一遍；它还没有在真机上跑过（[示例](../../examples/handheld/README.md)）。
 - **终端：** 同样的页面，用文字、边框和方块字符画出来，支持鼠标，通过 SSH 也能用。终端能显示图片的话，就用真正的像素（[示例](../../examples/terminal/README.md)、[怎么做](../../docs/guide.md#in-a-terminal)）。
+- **Stream Deck：** 十五个按键背后是同一个页面，按键之间的部分被遮住，只有变化的地方才通过 USB 发送。它在一个让 Linux 以为已经插上的虚拟设备上运行，还没在真机上跑过（[示例](../../examples/streamdeck/README.md)）。
 - **Playdate：** 这台游戏机太小，装不下整个 Ruin，所以[页面提前编译好](../../examples/small/README.md)，由 Ruin 的弹性盒布局和一个小小的绘制程序显示出来，一共 66 KB。它在 Panic 的模拟器里能跑，还没在真的 Playdate 上跑过（[示例](../../examples/playdate/README.md)）。
 - **Game Boy Advance：** 同样的办法，116 KB，每秒 60 帧。每天晚上都有模拟器来玩一遍，还没在真机上跑过（[示例](../../examples/gba/README.md)）。
 - **ESP32-C3：** 一块触摸屏，接在只有 400 KB 内存、没有操作系统的芯片上，同样的办法，大约 125 KB。它每天晚上在 Wokwi 模拟器里运行，还没在真正的板子上跑过（[示例](../../examples/esp32/README.md)）。
+- **Raspberry Pi Pico：** 同样的办法，76 KB，显示在一块插上去、带四个按键的屏幕上。每次改动都会在它芯片的模拟器里跑一遍，还没在真正的 Pico 上跑过（[示例](../../examples/pico/README.md)）。
 - **电子纸：** 7.5 英寸面板上的家庭仪表盘，用同样的办法做给一块靠电池供电、两次刷新之间会休眠的 ESP32-C3。Ruin 用面板仅有的几种墨色来画，只刷新变了的地方。它在模拟器里能跑，还没在真正的面板上跑过（[示例](../../examples/epaper/README.md)、[怎么做](../../docs/guide.md#electronic-paper)）。
 - **会动的电子纸：** 给 M5Stack PaperS3 做的购物清单，跟着手指滚动，松手还会继续滑。程序自己驱动面板，所以每个墨点在哪儿都能当场掉头，不用等一次刷新。它在模拟的面板上能跑，还没在真机上跑过（[示例](../../examples/papers3/README.md)）。
 - **Pebble Time 2：** 同样的办法，一个支持触摸的手表应用，57 KB。它在 Pebble 的模拟器里能跑，还没在手表上跑过（[示例](../../examples/pebble/README.md)）。
@@ -367,11 +372,13 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 小不点、手机、手表、汽车和头显，每一个都在自己的模拟器里录制：
 
 <table>
-<tr><td width="34%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="32%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="24%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="34%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<td width="22%"><a href="../../examples/handheld/README.md"><img src="../../examples/handheld/handheld.webp" width="100%" alt="The launcher on a handheld's screen: the buttons move between games, and Snake, a puzzle of merging tiles and a game of bricks are played, each opening from the menu and going back to it"></a><br>
+<b>Linux 复古掌机</b></td>
+<td width="27%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>电子纸</b></td>
 </tr>
 </table>
@@ -386,6 +393,13 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <b>iPhone</b></td>
 <td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/pico/README.md"><img src="../../examples/pico/tea-timer.webp" width="320" alt="A tea timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out"></a><br>
+<b>Raspberry Pi Pico</b></td>
+<td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>Stream Deck</b></td>
 </tr>
 </table>
 <table>
@@ -438,7 +452,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20with%20no%20desktop&amp;place=Linux%20with%20no%20desktop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console-dark.svg"><img alt="Rating for Linux with no desktop" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console.svg"></picture></a></td>
 <td nowrap>Steam Deck<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Steam%20Deck&amp;place=Steam%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck-dark.svg"><img alt="Rating for Steam Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck.svg"></picture></a></td>
-<td></td>
+<td nowrap>Elgato Stream Deck<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>📱 手机和平板</b></td>
@@ -515,7 +530,14 @@ cargo add ruin --features window,im,widgets
 <td></td>
 </tr>
 <tr>
-<td rowspan="2"><b>🕹️ 小不点</b></td>
+<td rowspan="1"><b>👾 掌机</b></td>
+<td nowrap>Linux 复古掌机<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="3"><b>🕹️ 小不点</b></td>
 <td nowrap>嵌入式 Linux 设备<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -526,10 +548,16 @@ cargo add ruin --features window,im,widgets
 <tr>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
+<td nowrap>Raspberry Pi Pico<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>电子纸<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 </table>
 

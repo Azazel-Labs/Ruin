@@ -258,6 +258,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["linux-screen"]],
         &["linux-vm"],
     ),
+    platform(
+        "handheld",
+        "A Linux retro handheld",
+        &[&["linux-buttons"]],
+        &["linux-vm"],
+    ),
     platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
     platform("streamdeck", "A Stream Deck", &[&["rust", "linux-usb"]], &[]),
 ];
@@ -921,8 +927,15 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "linux-buttons",
+        title: "The headers of the library that finds gamepads on Linux",
+        by_hand: &[(LINUX, "sudo apt-get install libudev-dev, or your system's name for it")],
+        elsewhere: "Only a handheld runs it with no desktop. Here it opens a window, and needs only Rust",
+        ..TOOL
+    },
+    Tool {
         name: "linux-vm",
-        title: "A virtual machine to try the installer in",
+        title: "A virtual machine to try the installer and the handhelds' launcher in",
         by_hand: &[(
             LINUX,
             "sudo apt-get install qemu-system-x86 qemu-utils ovmf cloud-image-utils python3-pil, or your system's names \

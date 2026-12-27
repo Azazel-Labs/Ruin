@@ -1,4 +1,4 @@
-<!-- From README.md 9e3c98d70d3f2872e766c38183c5b966acc13a26, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -102,9 +102,11 @@ Satu sistem UI untuk HUD, panel debug, editor, dan aplikasimu, di mana pun kamu 
 | 🥽 **Headset** | [VR di browser](../../docs/guide.md#in-a-headset), dengan kontroler, tangan, atau gerakan kepala, dan [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro), dengan aplikasi iPad di dalam jendela, lewat mata dan cubitan jari |
 | 🎹 **Plugin audio** | [VST3 dan CLAP](../../examples/audio-plugin/README.md), di jendela program musiknya sendiri, dengan kenop yang terhubung ke parameter plugin |
 | 📟 **Terminal** | [Sebagai teks](../../examples/terminal/README.md), atau piksel sungguhan di terminal yang bisa menampilkan gambar, juga lewat SSH |
-| 🕹️ **Yang mungil-mungil** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Pebble](../../examples/pebble/README.md), dan kertas elektronik, yang [tidur dengan tenaga baterai](../../examples/epaper/README.md) atau [bergerak di bawah jari](../../examples/papers3/README.md). Halamannya dikompilasi lebih dulu, dan seluruh programnya hanya 57 sampai 240 KB |
+| 👾 **Konsol genggam** | [Buatan Anbernic dan lainnya yang menjalankan Linux](../../examples/handheld/README.md), dengan tombolnya sendiri, tanpa desktop dan tanpa GPU |
+| 🎛️ **Stream Deck** | [Satu halaman di balik semua tombolnya](../../examples/streamdeck/README.md): gambarnya berlanjut dari tombol ke tombol, dan hanya yang berubah yang dikirim lewat USB |
+| 🕹️ **Yang mungil-mungil** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md), dan kertas elektronik, yang [tidur dengan tenaga baterai](../../examples/epaper/README.md) atau [bergerak di bawah jari](../../examples/papers3/README.md). Halamannya dikompilasi lebih dulu, dan seluruh programnya hanya 57 sampai 240 KB |
 
-Aplikasi ponsel, jam tangan, mobil, headset, dan yang mungil-mungil sejauh ini baru berjalan di emulator dan simulator, dan belum ada yang mencoba gamepad sungguhan atau Steam Deck. Kamu punya? [Ceritakan hasilnya](#tried-by-humans).
+Aplikasi ponsel, jam tangan, mobil, headset, konsol genggam, Stream Deck, dan yang mungil-mungil sejauh ini baru berjalan di emulator dan simulator, dan belum ada yang mencoba gamepad sungguhan atau Steam Deck. Kamu punya? [Ceritakan hasilnya](#tried-by-humans).
 
 - ✍️ **Tiga cara menulis, campur sesukamu.** HTML dan CSS untuk layar dan menu, mode langsung untuk panel debug dan alat bantu, widget yang menetap untuk aplikasi, dengan makro `ui!` yang diperiksa saat kompilasi.
 - 🔗 **Markup yang memanggil kodemu.** `{{money(gold)}}` menampilkan jawaban fungsimu dan `data-on-activated="buy(item.id)"` memanggil handler-mu, di Rust, C, C#, Lua, Python, Godot, atau skrip ([caranya](../../docs/binding.md)).
@@ -303,10 +305,13 @@ Untuk Unreal, Unity, Godot, Bevy, macroquad, dan Lumina, [setiap rilis](https://
 - **Plugin audio:** halaman sebagai editor plugin VST3 atau CLAP, di jendela program musiknya sendiri, dengan kenop yang terhubung ke parameter plugin ([contoh](../../examples/audio-plugin/README.md)).
 - **Perangkat tertanam:** di Linux dengan X11 atau Wayland, feature `window-software` membuka jendela yang hanya digambar oleh CPU, tanpa wgpu di build-nya. Ia butuh pustaka standar Rust, jadi cocok untuk papan yang menjalankan sistem operasi, bukan mikrokontroler bare-metal. Canvas yang digambar dengan shader GPU buatanmu sendiri tetap butuh GPU.
 - **Linux tanpa desktop:** program instalasi, kios, dan panel kendali, tanpa X11 atau Wayland. Dengan feature `linux-console-kms`, halaman langsung tampil ke layar (KMS), dan Ruin membaca sendiri papan ketik, mouse, dan layar sentuhnya ([contoh](../../examples/installer/README.md), [caranya](../../docs/guide.md#on-linux-without-a-desktop)). Di tempat lain, gambar ke memori dengan `ruin::paint::cpu::Renderer` dan salin piksel RGBA8 ke layarmu.
+- **Konsol genggam retro Linux:** peluncur game untuk konsol seperti buatan Anbernic, digambar CPU langsung ke framebuffer kernel dan dimainkan dengan tombol konsol itu sendiri. Mesin virtual dengan prosesor yang sama memainkannya setiap malam, dan ia belum pernah berjalan di konsol sungguhan ([contoh](../../examples/handheld/README.md)).
 - **Terminal:** halaman yang sama sebagai teks, bingkai, dan karakter blok, dengan mouse, juga lewat SSH, atau piksel sungguhan di terminal yang bisa menampilkan gambar ([contoh](../../examples/terminal/README.md), [caranya](../../docs/guide.md#in-a-terminal)).
+- **Stream Deck:** satu halaman di balik kelima belas tombolnya, dengan bagian di antaranya tersembunyi, dan hanya yang berubah yang dikirim lewat USB. Ia berjalan dengan yang virtual, yang oleh Linux dikira terpasang, dan belum berjalan di yang sungguhan ([contoh](../../examples/streamdeck/README.md)).
 - **Playdate:** konsol genggam yang terlalu kecil untuk seluruh Ruin, jadi [halamannya dikompilasi lebih dulu](../../examples/small/README.md), lalu tata letak flexbox Ruin dan penggambar kecil menampilkannya dalam 66 KB. Ia berjalan di simulator Panic, belum di Playdate sungguhan ([contoh](../../examples/playdate/README.md)).
 - **Game Boy Advance:** dengan cara yang sama, dalam 116 KB pada 60 frame per detik. Emulator memainkannya setiap malam, belum konsol sungguhan ([contoh](../../examples/gba/README.md)).
 - **ESP32-C3:** layar sentuh pada cip dengan memori 400 KB dan tanpa sistem operasi, dengan cara yang sama, sekitar 125 KB. Ia berjalan setiap malam di simulator Wokwi, belum di papan sungguhan ([contoh](../../examples/esp32/README.md)).
+- **Raspberry Pi Pico:** dengan cara yang sama, dalam 76 KB, di layar tancap dengan empat tombol. Emulator chipnya menjalankannya pada setiap perubahan, dan ia belum berjalan di Pico sungguhan ([contoh](../../examples/pico/README.md)).
 - **Kertas elektronik:** dasbor rumah di panel 7,5 inci, dengan cara yang sama, untuk ESP32-C3 bertenaga baterai yang tidur di antara penyegaran. Ruin menggambar dengan tinta panel yang hanya beberapa dan hanya menyegarkan yang berubah. Ia berjalan di simulator, belum di panel sungguhan ([contoh](../../examples/epaper/README.md), [caranya](../../docs/guide.md#electronic-paper)).
 - **Kertas elektronik yang bergerak:** daftar belanja untuk M5Stack PaperS3 yang bergulir di bawah jarimu dan terus meluncur. Programnya menggerakkan panel sendiri, jadi setiap titik tinta bisa berbalik di mana pun ia berada, tanpa menunggu penyegaran. Ia berjalan di panel simulasi, belum di yang sungguhan ([contoh](../../examples/papers3/README.md)).
 - **Pebble Time 2:** aplikasi jam tangan dengan cara yang sama, dengan sentuhan, dalam 57 KB. Ia berjalan di emulator Pebble, belum di jam tangan ([contoh](../../examples/pebble/README.md)).
@@ -367,11 +372,13 @@ Lampu di sepanjang tulang punggung sang pilot bekerja dengan cara yang sama: mes
 Yang mungil-mungil, ponsel, jam tangan, mobil, dan headset, masing-masing direkam di emulator atau simulatornya sendiri:
 
 <table>
-<tr><td width="34%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="32%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="24%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="34%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<td width="22%"><a href="../../examples/handheld/README.md"><img src="../../examples/handheld/handheld.webp" width="100%" alt="The launcher on a handheld's screen: the buttons move between games, and Snake, a puzzle of merging tiles and a game of bricks are played, each opening from the menu and going back to it"></a><br>
+<b>Konsol genggam retro Linux</b></td>
+<td width="27%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>Kertas elektronik</b></td>
 </tr>
 </table>
@@ -386,6 +393,13 @@ Yang mungil-mungil, ponsel, jam tangan, mobil, dan headset, masing-masing direka
 <b>iPhone</b></td>
 <td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/pico/README.md"><img src="../../examples/pico/tea-timer.webp" width="320" alt="A tea timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out"></a><br>
+<b>Raspberry Pi Pico</b></td>
+<td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>Stream Deck</b></td>
 </tr>
 </table>
 <table>
@@ -438,7 +452,8 @@ Tes memberi tahu kita bahwa Ruin berjalan di suatu tempat, tapi bukan apakah ia 
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20with%20no%20desktop&amp;place=Linux%20with%20no%20desktop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console-dark.svg"><img alt="Rating for Linux with no desktop" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console.svg"></picture></a></td>
 <td nowrap>Steam Deck<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Steam%20Deck&amp;place=Steam%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck-dark.svg"><img alt="Rating for Steam Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck.svg"></picture></a></td>
-<td></td>
+<td nowrap>Elgato Stream Deck<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>📱 Ponsel dan tablet</b></td>
@@ -515,7 +530,14 @@ Tes memberi tahu kita bahwa Ruin berjalan di suatu tempat, tapi bukan apakah ia 
 <td></td>
 </tr>
 <tr>
-<td rowspan="2"><b>🕹️ Yang mungil-mungil</b></td>
+<td rowspan="1"><b>👾 Konsol genggam</b></td>
+<td nowrap>Konsol genggam retro Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="3"><b>🕹️ Yang mungil-mungil</b></td>
 <td nowrap>Perangkat Linux tertanam<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -526,10 +548,16 @@ Tes memberi tahu kita bahwa Ruin berjalan di suatu tempat, tapi bukan apakah ia 
 <tr>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
+<td nowrap>Raspberry Pi Pico<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Kertas elektronik<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 </table>
 

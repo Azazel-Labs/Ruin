@@ -7,8 +7,10 @@
 /examples/android/target
 /examples/car/target
 /examples/film/player/target
+/examples/handheld/target
 /examples/installer/target
 /examples/terminal/target
+/examples/handheld/vm/out
 /examples/installer/vm/out
 /examples/ios/target
 __pycache__/

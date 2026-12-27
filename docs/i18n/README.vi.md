@@ -1,4 +1,4 @@
-<!-- From README.md 9e3c98d70d3f2872e766c38183c5b966acc13a26, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -102,9 +102,11 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 | 🥽 **Kính thực tế ảo** | [VR trong trình duyệt](../../docs/guide.md#in-a-headset), bằng tay cầm, bàn tay hoặc cử động đầu, và [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro), với ứng dụng iPad trong một cửa sổ, bằng mắt và động tác chụm ngón tay |
 | 🎹 **Plugin âm thanh** | [VST3 và CLAP](../../examples/audio-plugin/README.md), ngay trong cửa sổ của chính chương trình làm nhạc, với các núm gắn vào tham số của plugin |
 | 📟 **Terminal** | [Dưới dạng chữ](../../examples/terminal/README.md), hoặc điểm ảnh thật trong những terminal hiển thị được hình, qua SSH cũng được |
-| 🕹️ **Mấy thứ tí hon** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Pebble](../../examples/pebble/README.md) và giấy điện tử, [ngủ bằng pin](../../examples/epaper/README.md) hoặc [chuyển động dưới ngón tay](../../examples/papers3/README.md). Trang được biên dịch từ trước, và cả chương trình chỉ nặng từ 57 đến 240 KB |
+| 👾 **Máy chơi game cầm tay** | [Máy của Anbernic và các máy khác chạy Linux](../../examples/handheld/README.md), bằng chính các nút của máy, không cần desktop lẫn GPU |
+| 🎛️ **Stream Deck** | [Một trang duy nhất phía sau mọi phím](../../examples/streamdeck/README.md): hình chạy liền từ phím này sang phím kia, và chỉ chỗ thay đổi mới được gửi qua USB |
+| 🕹️ **Mấy thứ tí hon** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md) và giấy điện tử, [ngủ bằng pin](../../examples/epaper/README.md) hoặc [chuyển động dưới ngón tay](../../examples/papers3/README.md). Trang được biên dịch từ trước, và cả chương trình chỉ nặng từ 57 đến 240 KB |
 
-Ứng dụng điện thoại, đồng hồ, ô tô, kính và mấy thứ tí hon đến nay mới chỉ chạy trong trình giả lập và mô phỏng, và chưa ai thử tay cầm thật hay Steam Deck. Bạn có không? [Kể cho chúng tôi nghe nó chạy thế nào](#tried-by-humans).
+Ứng dụng điện thoại, đồng hồ, ô tô, kính, máy chơi game cầm tay, Stream Deck và mấy thứ tí hon đến nay mới chỉ chạy trong trình giả lập và mô phỏng, và chưa ai thử tay cầm thật hay Steam Deck. Bạn có không? [Kể cho chúng tôi nghe nó chạy thế nào](#tried-by-humans).
 
 - ✍️ **Ba cách viết, trộn tùy ý.** HTML và CSS cho màn hình và menu, kiểu tức thời cho bảng gỡ lỗi và công cụ, widget được giữ lại cho ứng dụng, với macro `ui!` được kiểm tra khi biên dịch.
 - 🔗 **Mã đánh dấu gọi được mã của bạn.** `{{money(gold)}}` hiển thị câu trả lời từ hàm của bạn và `data-on-activated="buy(item.id)"` gọi trình xử lý của bạn, bằng Rust, C, C#, Lua, Python, Godot hoặc script ([cách làm](../../docs/binding.md)).
@@ -303,10 +305,13 @@ Với Unreal, Unity, Godot, Bevy, macroquad và Lumina, [mỗi bản phát hành
 - **Plugin âm thanh:** một trang làm trình chỉnh của plugin VST3 hoặc CLAP, ngay trong cửa sổ của chính chương trình làm nhạc, với các núm gắn vào tham số của plugin ([ví dụ](../../examples/audio-plugin/README.md)).
 - **Thiết bị nhúng:** trên Linux có X11 hoặc Wayland, feature `window-software` mở một cửa sổ chỉ vẽ bằng CPU, không có wgpu trong bản dựng. Nó cần thư viện chuẩn của Rust, nên hợp với các bo mạch chạy hệ điều hành, không phải vi điều khiển chạy trần. Canvas vẽ bằng shader GPU của riêng bạn thì vẫn cần GPU.
 - **Linux không có màn hình nền:** trình cài đặt, ki-ốt và bảng điều khiển, không cần X11 hay Wayland. Với feature `linux-console-kms`, trang đi thẳng ra màn hình (KMS), còn bàn phím, chuột và màn hình cảm ứng do chính Ruin đọc ([ví dụ](../../examples/installer/README.md), [cách làm](../../docs/guide.md#on-linux-without-a-desktop)). Ở nơi khác, hãy vẽ vào bộ nhớ bằng `ruin::paint::cpu::Renderer` và chép các điểm ảnh RGBA8 ra màn hình của bạn.
+- **Máy chơi game cầm tay retro chạy Linux:** một trình khởi chạy game cho các máy như của Anbernic, được CPU vẽ thẳng vào framebuffer của kernel và điều khiển bằng chính các nút của máy. Một máy ảo có cùng loại bộ xử lý chơi nó mỗi đêm, và nó chưa chạy trên máy thật nào ([ví dụ](../../examples/handheld/README.md)).
 - **Terminal:** cùng những trang đó dưới dạng chữ, khung và ký tự khối, có chuột, qua SSH cũng được, hoặc điểm ảnh thật trong một terminal hiển thị được hình ([ví dụ](../../examples/terminal/README.md), [cách làm](../../docs/guide.md#in-a-terminal)).
+- **Stream Deck:** một trang duy nhất phía sau cả mười lăm phím, phần nằm giữa các phím được ẩn đi, và chỉ chỗ thay đổi mới được gửi qua USB. Nó chạy với một thiết bị ảo mà Linux tưởng là đang cắm, chưa chạy trên máy thật ([ví dụ](../../examples/streamdeck/README.md)).
 - **Playdate:** một máy chơi game quá nhỏ cho toàn bộ Ruin, nên [các trang được biên dịch từ trước](../../examples/small/README.md), rồi bộ dàn flexbox của Ruin và một trình vẽ nhỏ hiển thị chúng trong 66 KB. Nó chạy trong trình mô phỏng của Panic, chưa chạy trên Playdate thật ([ví dụ](../../examples/playdate/README.md)).
 - **Game Boy Advance:** cũng theo cách đó, trong 116 KB ở 60 khung hình mỗi giây. Một trình giả lập chơi nó mỗi đêm, máy thật thì chưa ([ví dụ](../../examples/gba/README.md)).
 - **ESP32-C3:** một màn hình cảm ứng trên con chip có 400 KB bộ nhớ và không có hệ điều hành, cũng theo cách đó, khoảng 125 KB. Nó chạy mỗi đêm trong trình mô phỏng Wokwi, chưa chạy trên bo mạch thật ([ví dụ](../../examples/esp32/README.md)).
+- **Raspberry Pi Pico:** cũng theo cách đó, trong 76 KB, trên một màn hình cắm thêm có bốn nút. Trình giả lập chip của nó chạy chương trình ở mỗi lần thay đổi, và nó chưa chạy trên một chiếc Pico thật ([ví dụ](../../examples/pico/README.md)).
 - **Giấy điện tử:** một bảng thông tin gia đình trên tấm nền 7,5 inch, cũng theo cách đó, cho một ESP32-C3 chạy pin và ngủ giữa các lần làm mới. Ruin vẽ bằng vài màu mực ít ỏi của tấm nền và chỉ làm mới những gì thay đổi. Nó chạy trong trình mô phỏng, chưa chạy trên tấm nền thật ([ví dụ](../../examples/epaper/README.md), [cách làm](../../docs/guide.md#electronic-paper)).
 - **Giấy điện tử biết chuyển động:** một danh sách mua sắm cho M5Stack PaperS3, cuộn dưới ngón tay bạn rồi tiếp tục trượt. Chương trình tự điều khiển tấm nền, nên mỗi chấm mực có thể quay đầu ngay tại chỗ, không phải chờ một lần làm mới. Nó chạy trên tấm nền mô phỏng, chưa chạy trên máy thật ([ví dụ](../../examples/papers3/README.md)).
 - **Pebble Time 2:** một ứng dụng đồng hồ cũng theo cách đó, có cảm ứng, trong 57 KB. Nó chạy trong trình giả lập của Pebble, chưa chạy trên đồng hồ ([ví dụ](../../examples/pebble/README.md)).
@@ -367,11 +372,13 @@ Dãy đèn dọc sống lưng của phi công cũng hoạt động y như vậy:
 Mấy thứ tí hon, điện thoại, đồng hồ, ô tô và kính, mỗi thứ được ghi lại trong trình giả lập hoặc mô phỏng của riêng nó:
 
 <table>
-<tr><td width="34%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="32%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="24%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="34%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<td width="22%"><a href="../../examples/handheld/README.md"><img src="../../examples/handheld/handheld.webp" width="100%" alt="The launcher on a handheld's screen: the buttons move between games, and Snake, a puzzle of merging tiles and a game of bricks are played, each opening from the menu and going back to it"></a><br>
+<b>Máy cầm tay retro chạy Linux</b></td>
+<td width="27%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>Giấy điện tử</b></td>
 </tr>
 </table>
@@ -386,6 +393,13 @@ Mấy thứ tí hon, điện thoại, đồng hồ, ô tô và kính, mỗi th�
 <b>iPhone</b></td>
 <td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/pico/README.md"><img src="../../examples/pico/tea-timer.webp" width="320" alt="A tea timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out"></a><br>
+<b>Raspberry Pi Pico</b></td>
+<td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>Stream Deck</b></td>
 </tr>
 </table>
 <table>
@@ -438,7 +452,8 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20with%20no%20desktop&amp;place=Linux%20with%20no%20desktop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console-dark.svg"><img alt="Rating for Linux with no desktop" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console.svg"></picture></a></td>
 <td nowrap>Steam Deck<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Steam%20Deck&amp;place=Steam%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck-dark.svg"><img alt="Rating for Steam Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck.svg"></picture></a></td>
-<td></td>
+<td nowrap>Elgato Stream Deck<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>📱 Điện thoại và máy tính bảng</b></td>
@@ -515,7 +530,14 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <td></td>
 </tr>
 <tr>
-<td rowspan="2"><b>🕹️ Mấy thứ tí hon</b></td>
+<td rowspan="1"><b>👾 Máy chơi game cầm tay</b></td>
+<td nowrap>Máy retro chạy Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="3"><b>🕹️ Mấy thứ tí hon</b></td>
 <td nowrap>Thiết bị Linux nhúng<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -526,10 +548,16 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <tr>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
+<td nowrap>Raspberry Pi Pico<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Giấy điện tử<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 </table>
 

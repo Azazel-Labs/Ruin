@@ -71,6 +71,9 @@ GROUPS = {
         "vr": "VR headset's browser",
         "vision-pro": "Apple Vision Pro",
     },
+    "👾 Handheld consoles": {
+        "handheld": "Linux retro handheld",
+    },
     "🕹️ Tiny things": {
         "embedded": "Embedded Linux device",
         "playdate": "Playdate",
@@ -89,7 +92,7 @@ OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
 # Where nobody has used Ruin on the real thing, as far as we know. The first rating of a place shows instead of this, so
 # nothing here has to change for it. Take a place out once one of us has tried it.
 UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "wear", "apple-watch", "car", "vr", "vision-pro",
-           "embedded", "playdate", "gba", "esp32", "pico", "pebble", "epaper"}
+           "handheld", "embedded", "playdate", "gba", "esp32", "pico", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,
     "4 stars: good, with rough edges": 4,

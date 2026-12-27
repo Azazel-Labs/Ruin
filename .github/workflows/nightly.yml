@@ -5,10 +5,11 @@ name: Nightly
 # every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
-# with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
-# and e-paper examples a run in a simulator of their boards, the PaperS3's program a run in one of its chip, the watch
-# and car samples a run in Google's emulators, and the terminal's a run in Kitty and xterm. The samples for Godot, Bevy,
-# macroquad and Rhai are built and tested in their engines. The CSS tests that browser makers share run too.
+# with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
+# Advance and Pebble examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
+# boards, the PaperS3's program a run in one of its chip, the watch and car samples a run in Google's emulators, and
+# the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
+# their engines. The CSS tests that browser makers share run too.
 #
 # Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -502,6 +503,42 @@ jobs:
           path: |
             examples/installer/vm/out/*.png
             examples/installer/vm/out/*.log
+
+  # The launcher for handhelds, played with an Anbernic's buttons in a virtual machine that has a handheld's kind of
+  # processor and screen. It's built on an old system, as a program needs the C library it was built with or a newer one.
+  handheld:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Install what runs the machine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils cloud-image-utils python3-pil
+      - name: Test it and build it on an old system
+        run: |
+          docker run --rm -v "$PWD:/ruin" -v "$HOME/.rustup:/root/.rustup" -v "$HOME/.cargo:/root/.cargo" \
+            -w /ruin/examples/handheld ubuntu:20.04 bash -c '
+              set -e
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -q && apt-get install -qy gcc pkg-config libudev-dev ca-certificates
+              export PATH=/root/.cargo/bin:$PATH
+              cargo test --locked
+              cargo build --release --no-default-features --locked'
+      - name: Play it
+        run: examples/handheld/vm/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: handheld
+          path: |
+            examples/handheld/vm/out/*.png
+            examples/handheld/vm/out/*.log
 
   # The sample for terminals in a real Kitty and xterm on a screen of no one's, in characters and in pixels, and over SSH:
   # it's used with a mouse and keys, and the shell must be back as it was.
@@ -1067,7 +1104,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, terminal, gba, esp32,
+    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, terminal, gba, esp32,
       epaper, papers3, pebble, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest

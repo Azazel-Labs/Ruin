@@ -324,6 +324,14 @@ jobs:
           cargo clippy --all-targets --locked -- -D warnings
           cargo clippy --no-default-features --all-targets --locked -- -D warnings
           cargo test --no-default-features --locked
+      # The nightly plays it in a virtual machine with a handheld's buttons.
+      - name: Check the sample launcher for handhelds
+        working-directory: examples/handheld
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --no-default-features --all-targets --locked -- -D warnings
+          cargo test --no-default-features --locked
       # The nightly uses it in real terminals.
       - name: Check the sample for terminals
         working-directory: examples/terminal

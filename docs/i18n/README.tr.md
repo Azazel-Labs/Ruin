@@ -1,4 +1,4 @@
-<!-- From README.md 9e3c98d70d3f2872e766c38183c5b966acc13a26, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -102,9 +102,11 @@ HUD, hata ayıklama panelleri, editör ve uygulama için tek bir UI sistemi, ür
 | 🥽 **Başlıklar** | [Tarayıcıda VR](../../docs/guide.md#in-a-headset), kumandayla, elle ya da başı çevirerek, ve [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro) üzerinde bir pencerede iPad uygulaması, gözle ve parmak kıstırarak |
 | 🎹 **Ses eklentileri** | [VST3 ve CLAP](../../examples/audio-plugin/README.md), müzik programının kendi penceresinde, eklentinin parametrelerine bağlı düğmelerle |
 | 📟 **Terminaller** | [Karakterlerle](../../examples/terminal/README.md), ya da terminal görüntü gösterebiliyorsa gerçek piksellerle, SSH üzerinden de |
-| 🕹️ **Minik şeyler** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Pebble](../../examples/pebble/README.md) ve elektronik kâğıt, [pille uykuda](../../examples/epaper/README.md) ya da [parmağın altında](../../examples/papers3/README.md): sayfa önceden derlenir ve programın tamamı 57 ile 240 KB arasındadır |
+| 👾 **El konsolları** | [Anbernic’inkiler ve Linux çalıştıran diğerleri](../../examples/handheld/README.md), kendi düğmeleriyle, masaüstü ve GPU olmadan |
+| 🎛️ **Stream Deck** | [Bütün tuşlarının arkasında tek bir sayfa](../../examples/streamdeck/README.md): üzerindekiler tuştan tuşa sürer, USB’den yalnızca değişen yer gönderilir |
+| 🕹️ **Minik şeyler** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md) ve elektronik kâğıt, [pille uykuda](../../examples/epaper/README.md) ya da [parmağın altında](../../examples/papers3/README.md): sayfa önceden derlenir ve programın tamamı 57 ile 240 KB arasındadır |
 
-Telefon uygulamaları, saatler, arabalar, başlıklar ve minik şeyler şimdiye kadar yalnızca emülatör ve simülatörlerde çalıştı, gerçek bir oyun kolunu ya da Steam Deck’i de henüz kimse denemedi. Sizde var mı? [Nasıl gittiğini anlatın](#tried-by-humans).
+Telefon uygulamaları, saatler, arabalar, başlıklar, el konsolları, Stream Deck ve minik şeyler şimdiye kadar yalnızca emülatör ve simülatörlerde çalıştı, gerçek bir oyun kolunu ya da Steam Deck’i de henüz kimse denemedi. Sizde var mı? [Nasıl gittiğini anlatın](#tried-by-humans).
 
 - ✍️ **Yazmanın üç yolu, dilediğiniz gibi karışık.** Ekranlar ve menüler için HTML ve CSS, hata ayıklama panelleri ve araçlar için anlık mod, uygulamalar için de derlemede denetlenen `ui!` makrosuyla kalıcı widget’lar.
 - 🔗 **Kodunuzu çağıran işaretleme.** `{{money(gold)}}` fonksiyonunuzun yanıtını gösterir, `data-on-activated="buy(item.id)"` ise işleyicinizi çağırır; Rust, C, C#, Lua, Python, Godot ya da bir betikte ([nasıl](../../docs/binding.md)).
@@ -303,10 +305,13 @@ Unreal, Unity, Godot, Bevy, macroquad ve Lumina için [her sürümde](https://gi
 - **Ses eklentileri:** müzik programının kendi penceresinde, VST3 ya da CLAP eklentisinin düzenleyicisi olarak bir sayfa, eklentinin parametrelerine bağlı düğmelerle ([örnek](../../examples/audio-plugin/README.md)).
 - **Gömülü cihazlar:** X11 ya da Wayland’lı Linux’ta `window-software` feature’ı, derlemede wgpu olmadan, yalnızca CPU’nun çizdiği bir pencere açar. Rust’ın standart kitaplığını gerektirir, yani çıplak mikrodenetleyiciler için değil, işletim sistemi çalıştıran kartlar içindir. Kendi gölgelendiricinizin çizdiği bir canvas için yine GPU gerekir.
 - **Masaüstüsüz Linux:** X11 ya da Wayland olmadan bir kurulum programı, kiosk ya da kontrol paneli. `linux-console-kms` feature’ıyla sayfa doğrudan ekrana gider (KMS), klavyeyi, fareyi ve dokunmatik ekranı da Ruin kendisi okur ([örnek](../../examples/installer/README.md), [nasıl](../../docs/guide.md#on-linux-without-a-desktop)). Başka her yerde `ruin::paint::cpu::Renderer` ile belleğe çizin ve RGBA8 pikselleri ekranınıza kopyalayın.
+- **Linux’lu retro el konsolları:** Anbernic’inkiler gibi cihazlar için bir oyun başlatıcı. CPU onu doğrudan çekirdeğin kare arabelleğine çizer, konsolun kendi düğmeleriyle yönetilir. Aynı işlemciye sahip bir sanal makine onu her gece oynuyor, gerçek bir konsolda ise henüz çalışmadı ([örnek](../../examples/handheld/README.md)).
 - **Bir terminal:** aynı sayfa metin, kenarlık ve blok karakterleriyle çizilir, fareyle çalışır, SSH üzerinden de; ya da terminal görüntü gösterebiliyorsa gerçek piksellerle ([örnek](../../examples/terminal/README.md), [nasıl](../../docs/guide.md#in-a-terminal)).
+- **Stream Deck:** on beş tuşun hepsinin arkasında tek bir sayfa, tuşların arasında kalanlar gizli, USB’den yalnızca değişen yer gönderilir. Linux’un takılı sandığı sanal bir aygıtla çalışıyor, gerçeğinde henüz çalışmadı ([örnek](../../examples/streamdeck/README.md)).
 - **Playdate:** Ruin’in tamamı için fazla küçük bir konsol, bu yüzden [sayfa önceden derlenir](../../examples/small/README.md), Ruin’in flexbox yerleşimi ve küçük bir çizici onu 66 KB’de gösterir. Panic’in simülatöründe çalışıyor, henüz bir Playdate’te çalışmadı ([örnek](../../examples/playdate/README.md)).
 - **Game Boy Advance:** aynı yolla, 116 KB’de, saniyede 60 kareyle. Her gece bir emülatör onu oynuyor, konsolun kendisinde henüz çalışmadı ([örnek](../../examples/gba/README.md)).
 - **ESP32-C3:** 400 KB belleği olan, işletim sistemsiz bir çipte dokunmatik ekran, aynı yolla yaklaşık 125 KB’de yapıldı. Her gece Wokwi simülatöründe çalışıyor, gerçek bir kartta henüz çalışmadı ([örnek](../../examples/esp32/README.md)).
+- **Raspberry Pi Pico:** aynı yolla, 76 KB’de, dört düğmeli takılabilir bir ekranda. Yongasının emülatörü onu her değişiklikte çalıştırıyor, gerçek bir Pico’da henüz çalışmadı ([örnek](../../examples/pico/README.md)).
 - **Elektronik kâğıt:** 7,5 inçlik bir panelde ev panosu; yenilemeler arasında uyuyan, pille çalışan bir ESP32-C3 için aynı yolla yapıldı. Ruin, panelin birkaç mürekkebiyle çizer ve yalnızca değişeni yeniler. Bir simülatörde çalışıyor, gerçek bir panelde henüz çalışmadı ([örnek](../../examples/epaper/README.md), [nasıl](../../docs/guide.md#electronic-paper)).
 - **Hareket eden elektronik kâğıt:** M5Stack PaperS3 için, parmağın altında kayan ve süzülmeye devam eden bir alışveriş listesi. Program çıplak paneli kendisi sürer ve her mürekkep noktası, yenileme beklemeden, nerede olursa olsun geri döner. Simüle edilmiş bir panelde çalışıyor, gerçeğinde henüz çalışmadı ([örnek](../../examples/papers3/README.md)).
 - **Pebble Time 2:** aynı yolla, 57 KB’de dokunmatik bir saat uygulaması. Pebble’ın emülatöründe çalışıyor, bir saatte henüz çalışmadı ([örnek](../../examples/pebble/README.md)).
@@ -367,11 +372,13 @@ Pilotun sırtı boyunca uzanan ışıklar da aynı şekilde çalışır: giysini
 Minikler, telefonlar, saatler, bir araba ve bir başlık, her biri kendi emülatöründe ya da simülatöründe kaydedildi:
 
 <table>
-<tr><td width="34%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="32%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="24%"><a href="../../examples/gba/README.md"><img src="../../examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="34%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<td width="22%"><a href="../../examples/handheld/README.md"><img src="../../examples/handheld/handheld.webp" width="100%" alt="The launcher on a handheld's screen: the buttons move between games, and Snake, a puzzle of merging tiles and a game of bricks are played, each opening from the menu and going back to it"></a><br>
+<b>Linux’lu retro el konsolu</b></td>
+<td width="27%"><a href="../../examples/epaper/README.md"><img src="../../examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
 <b>Elektronik kâğıt</b></td>
 </tr>
 </table>
@@ -386,6 +393,13 @@ Minikler, telefonlar, saatler, bir araba ve bir başlık, her biri kendi emülat
 <b>iPhone</b></td>
 <td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/pico/README.md"><img src="../../examples/pico/tea-timer.webp" width="320" alt="A tea timer in the emulator: buttons pick Oolong and start it, the tea sinks in the cup as three minutes go by quickly, picking another tea says to stop it first, and at zero it says to take the leaves out"></a><br>
+<b>Raspberry Pi Pico</b></td>
+<td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>Stream Deck</b></td>
 </tr>
 </table>
 <table>
@@ -438,7 +452,8 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20with%20no%20desktop&amp;place=Linux%20with%20no%20desktop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console-dark.svg"><img alt="Rating for Linux with no desktop" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-console.svg"></picture></a></td>
 <td nowrap>Steam Deck<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Steam%20Deck&amp;place=Steam%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck-dark.svg"><img alt="Rating for Steam Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/steam-deck.svg"></picture></a></td>
-<td></td>
+<td nowrap>Elgato Stream Deck<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>📱 Telefonlar ve tabletler</b></td>
@@ -515,7 +530,14 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <td></td>
 </tr>
 <tr>
-<td rowspan="2"><b>🕹️ Minik şeyler</b></td>
+<td rowspan="1"><b>👾 El konsolları</b></td>
+<td nowrap>Linux’lu retro konsol<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="3"><b>🕹️ Minik şeyler</b></td>
 <td nowrap>Gömülü Linux cihazı<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -526,10 +548,16 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <tr>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
+<td nowrap>Raspberry Pi Pico<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Elektronik kâğıt<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 </table>
 

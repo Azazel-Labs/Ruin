@@ -1442,6 +1442,10 @@ ignored. What only a window has does nothing: a title, full screen, a locked mou
 in the page). It has run on a simulated screen and in a virtual machine, which CI and the nightly use, and not yet on
 a real computer's screen.
 
+Many Linux handhelds for old games have a kernel too old for that, and only its framebuffer to draw on, `/dev/fb0`.
+[The sample launcher](../examples/handheld) does it with Ruin's CPU renderer and ordinary file writes, one file of code
+([`fb.rs`](../examples/handheld/src/fb.rs)) to take into a program of your own, and reads the handheld's buttons.
+
 ### In a terminal
 
 With the feature `terminal`, a page runs in a terminal: the same HTML and CSS, laid out on the terminal's grid and
