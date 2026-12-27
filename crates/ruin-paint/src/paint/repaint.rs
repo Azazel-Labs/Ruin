@@ -416,6 +416,12 @@ pub(crate) fn patch_with(
         if !bc.is_painted() && in_undrawn(b.tree, layout, index, node) {
             continue;
         }
+        // One drawn with its parent boxed whose parent has no box now (a floated or positioned span back in its
+        // line) is drawn again whole: the inline elements it's in now may fade it, and may later.
+        if bc.has(BoxCmds::BOXED_PARENT) && !b.parent_boxed(node) {
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
+        }
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node) || fade::keeps_fade(style);
         let (opacity, faded) = b.drawn_fade(bc, node, style, fades);
