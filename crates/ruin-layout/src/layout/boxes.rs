@@ -1161,6 +1161,18 @@ impl Boxes {
         self.unstretch_up(n);
     }
 
+    /// Whether box `n` is as tall as its style says, however many lines its text has.
+    pub(crate) fn height_hides_lines(&self, n: NodeId) -> bool {
+        let s = self.style_at(n);
+        !s.size.height.is_auto() || !s.min_size.height.is_auto() || !s.max_size.height.is_auto()
+    }
+
+    /// Whether box `n` is in a line of text, or in a box that is.
+    pub(crate) fn in_line(&self, n: NodeId) -> bool {
+        std::iter::successors(self.nodes[index(n)].parent, |&p| self.nodes[index(p)].parent)
+            .any(|p| matches!(self.nodes[index(p)].kind, Kind::Text(_) | Kind::TextBox(..)))
+    }
+
     /// What new text in leaf `n` may measure as and leave its records' answers as they are.
     pub(crate) fn envelope(&self, n: NodeId) -> Option<Envelope> {
         self.nodes[index(n)].envelope
