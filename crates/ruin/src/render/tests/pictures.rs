@@ -117,6 +117,61 @@ fn a_texture_goes_with_its_picture_and_a_few_stay_while_their_pictures_do() {
     assert_eq!(core.image_stats().bytes, 0);
 }
 
+/// How big the levels `core` draws its pictures from are, in the order it draws them.
+fn drawn_from(core: &RenderCore) -> Vec<u32> {
+    let drawn = core.cpu_hot.iter().filter(|h| h.kind & KIND == IMAGE);
+    drawn
+        .map(|h| core.cpu_colds[h.more as usize].aux1[1] & 0xffff)
+        .collect()
+}
+
+/// Only the transform's record changes while an animation runs, so a picture that grows from nothing has the level it
+/// needs at its biggest from the start: not its last, a flat square of its average color.
+#[test]
+fn a_picture_that_pops_in_is_drawn_from_the_level_it_is_shown_at() {
+    let html = "<style>body { margin: 0 } img { display: block; width: 256px; height: 256px }
+        #a { animation: in 1s linear both, out 1s linear 9s forwards }
+        #b { animation: big 1s linear infinite }
+        @keyframes in { from { transform: scale(0) } } @keyframes out { to { opacity: 0 } }
+        @keyframes big { to { transform: scale(4) } }</style>
+        <img id='a' src='photo'><img id='b' src='photo'><img src='photo'>";
+    let mut doc = Document::from_html("pops.html", html);
+    doc.set_image("photo", solid(1024, 1024, [200, 30, 30]));
+    let (mut core, mut list) = (RenderCore::new(8192), DisplayList::default());
+    follow(&mut core, &mut list, &mut doc);
+    assert_eq!(drawn_from(&core), [256, 1024, 256]);
+}
+
+/// A page scaled by its own code each frame, from nothing: patches rewrite the transform alone while its pictures' levels
+/// suit it, and build them again when they don't.
+#[test]
+fn a_picture_scaled_by_patches_changes_level_as_a_fresh_core_does() {
+    let html = "<style>body { margin: 0 } img { display: block; width: 256px; height: 256px }
+        .pix { image-rendering: pixelated }</style>
+        <div id='box' style='transform: scale(0)'><img src='photo'><img class='pix' src='photo'><img class='pix' src='tiny'></div>";
+    let mut doc = Document::from_html("zoom.html", html);
+    doc.set_image("photo", solid(1024, 1024, [200, 30, 30]));
+    doc.set_image("tiny", solid(16, 16, [30, 160, 30]));
+    let holder = doc.element_by_id("box").unwrap();
+    let (mut core, mut list, mut patched) = (RenderCore::new(8192), DisplayList::default(), 0);
+    follow(&mut core, &mut list, &mut doc);
+    for step in 0..60 {
+        let scale = if step < 40 {
+            step as f32 * 0.13
+        } else {
+            (60 - step) as f32 * 0.26
+        };
+        doc.set_attr(holder, "style", Some(&format!("transform: scale({scale})")));
+        patched += usize::from(follow(&mut core, &mut list, &mut doc) == RenderPath::Patch);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        if scale > 0.0 {
+            assert_eq!(drawn_from(&core), drawn_from(&fresh), "at {scale}");
+        }
+    }
+    assert!(patched > 10, "{patched} patched");
+}
+
 #[test]
 fn spare_textures_take_a_sixteenth_of_the_budget_at_most() {
     let mut doc = Document::from_html("spare.html", "<style>body { margin: 0 }</style><img id='i' src='0'>");

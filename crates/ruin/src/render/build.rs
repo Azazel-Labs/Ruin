@@ -799,6 +799,18 @@ impl Build {
         false
     }
 
+    /// Whether a transition moves an open transform.
+    pub(crate) fn moving_here(&self) -> bool {
+        let mut x = self.xform as usize;
+        while x != 0 && self.any_moving {
+            if self.xf_info[x].moving {
+                return true;
+            }
+            x = self.xf_info[x].parent as usize;
+        }
+        false
+    }
+
     /// Pins the open transforms a transition moves where they are now: something inside them can't be moved by
     /// rewriting their records (paint repaints it each frame instead).
     pub(crate) fn pin_motions(&mut self) {
@@ -855,12 +867,8 @@ impl Build {
         if self.patch.is_some() || self.xform == 0 {
             return;
         }
-        let mut x = self.xform as usize;
-        while x != 0 {
-            if self.xf_info[x].moving {
-                return;
-            }
-            x = self.xf_info[x].parent as usize;
+        if self.moving_here() {
+            return;
         }
         let mut x = self.xform as usize;
         while x != 0 {
@@ -915,7 +923,7 @@ impl Build {
 
     /// How little and how much the open transforms scale what's inside them, whatever the time: each as it is, or
     /// one a transition moves over all of it, multiplied together (as far as they could go at once).
-    fn motion_range(&self) -> [f32; 2] {
+    pub(crate) fn motion_range(&self) -> [f32; 2] {
         let mut x = self.xform as usize;
         let [mut least, mut most] = [1.0f32; 2];
         while x != 0 {
@@ -930,7 +938,7 @@ impl Build {
         [least, most]
     }
 
-    /// Marks the open transforms transitions move as ones a path is drawn inside ([`XfInfo::motion_paths`]).
+    /// Marks the open transforms transitions move as ones a path or picture is drawn inside ([`XfInfo::motion_paths`]).
     pub(crate) fn mark_motion_paths(&mut self) {
         let mut x = self.xform as usize;
         while x != 0 {

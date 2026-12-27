@@ -137,8 +137,8 @@ use std::sync::Arc;
 
 use crate::paint::cpu::{
     Emoji, Emojis, GlyphMask, MaskScratch, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key, clip_mask_with, glyph_mask,
-    host_shape, image_sampling, level_sampling, path_mask_with, round_px, snap_glyph, snap_glyph_at, snap_glyph_x,
-    snap_glyph_y, snap_path,
+    host_shape, image_sampling, level_sampling, path_mask_with, round_px, sampling_scales, snap_glyph, snap_glyph_at,
+    snap_glyph_x, snap_glyph_y, snap_path,
 };
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};

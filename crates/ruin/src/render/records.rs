@@ -554,7 +554,7 @@ pub(crate) struct XfInfo {
     /// How little and how much its transition scales it, at any time (`Track::scales`), when it's
     /// [`XfInfo::moving`]: what the paths inside it are made for (`Build::units`), so they hold as it runs.
     pub(crate) motion: [f32; 2],
-    /// Whether a path was drawn inside it, moving: another transition of it that scales it past
+    /// Whether a path or picture was drawn inside it, moving: another transition of it that scales it past
     /// [`XfInfo::motion`] builds it again.
     pub(crate) motion_paths: bool,
     /// Whether a patch had changed it before it was built (a map panned by setting its transform each frame): the
@@ -567,7 +567,8 @@ pub(crate) struct XfInfo {
     pub(crate) zoomed: bool,
     /// How much a patch may scale it from `built` with what's inside it drawn as a build would draw it, at least
     /// and at most: a path covered from its edges is made for some scales, one drawn from its mask for scales
-    /// that don't magnify it, text from bitmaps or from fields as its size on the screen says.
+    /// that don't magnify it, text from bitmaps or from fields as its size on the screen says, a picture from one of
+    /// its levels.
     pub(crate) scales: [f32; 2],
     /// How much it scaled lengths at most and at least when it was built.
     pub(crate) built: [f32; 2],
@@ -653,6 +654,8 @@ impl XfInfo {
         (0..2).all(|i| {
             let c = if self.built[i] > 0.0 {
                 now[i] / self.built[i]
+            } else if now[i] == self.built[i] {
+                1.0
             } else {
                 f32::NAN
             };

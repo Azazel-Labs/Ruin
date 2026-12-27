@@ -73,6 +73,46 @@ pub fn image_sampling(
     s
 }
 
+/// How much smaller and bigger than at `scale` an image may be drawn with [`image_sampling`] still sampling it as it
+/// does there, as factors of `scale`: from the same level. A pixelated one drawn bigger is sampled in squares of a whole
+/// number of pixels, which is another number at nearly every scale: within a doubling, the squares it has only make its
+/// edges a pixel softer. Only 1 where it's drawn with no size at all.
+pub fn sampling_scales(
+    image: &crate::image::Image,
+    region: [u32; 4],
+    tile: &Tile,
+    scale: f32,
+    filter: ImageFilter,
+) -> [f32; 2] {
+    if filter == ImageFilter::Crisp {
+        return [0.0, f32::INFINITY];
+    }
+    let per = |n: u32, len: f32| n as f32 / (len * scale).abs();
+    let per_axis = [per(region[2], tile.size[0]), per(region[3], tile.size[1])];
+    let shrink = per_axis[0].min(per_axis[1]);
+    if !(shrink > 0.0 && per_axis.iter().all(|t| t.is_finite())) {
+        return [1.0; 2];
+    }
+    let mut out = [0.0, f32::INFINITY];
+    if filter == ImageFilter::Pixelated && shrink <= 1.0 {
+        out = [shrink.max(0.5), 2.0];
+    } else {
+        let level = image.level_for(shrink);
+        let at = |level: u32| shrink / (level as f32).exp2();
+        if level + 1 < image.levels() {
+            out[0] = at(level + 1);
+        }
+        if level > 0 {
+            out[1] = at(level);
+        }
+        if filter == ImageFilter::Pixelated {
+            out[1] = out[1].min(shrink);
+        }
+    }
+    // Give or take rounding, so one drawn at exactly half its size and turned stays where it is.
+    [out[0] * (1.0 - 1e-5), out[1] * (1.0 + 1e-5)]
+}
+
 /// [`image_sampling`] from mip `level`.
 pub fn level_sampling(
     image: &crate::image::Image,

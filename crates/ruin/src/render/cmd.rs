@@ -576,8 +576,21 @@ impl Build {
         if !(r.w > 0.0 && r.h > 0.0) {
             return;
         }
-        let mut s = image_sampling(image, region, tile, self.xf().scale, filter);
         let host = image.texture_key().is_some();
+        // Its level is picked here alone: inside a transform a transition moves, for the biggest it's ever drawn, as
+        // only the transform's record is rewritten while it runs; elsewhere, for as far as a patch may scale it.
+        let xf = self.xf();
+        let mut scale = xf.scale;
+        if self.xform != 0 && xf.persp.is_none() && !host {
+            if self.moving_here() {
+                self.mark_motion_paths();
+                scale = Some(self.motion_range()[1]).filter(|m| m.is_finite()).unwrap_or(scale);
+            } else {
+                let [lo, hi] = sampling_scales(image, region, tile, scale, filter);
+                self.keep_scales(lo, hi);
+            }
+        }
+        let mut s = image_sampling(image, region, tile, scale, filter);
         if !host {
             atlas.textures.want(image, s.level);
         }
