@@ -128,6 +128,7 @@ public partial class BindingSelftest : Node
         await Frames();
         Check("changed", (page["health"].Text, page["kinds"].Text), ("10/120 120 8%", "2.5 Angry 42"));
         Check("a property worked out from another", (page["low"].Text, page["low"].HasClass("on")), ("true", true));
+        Check("a style", page["low"].GetAttribute("style"), "width: 5%");
         Check("a record", page["hero"].Text, "Ada 7");
         Check("in the list", (page["shop"].Text, page["cheap"].Text, page["tags"].Text),
             ("Lamp 12BuyRope 30BuyMap 4Buy", "Map;", "a;c;"));

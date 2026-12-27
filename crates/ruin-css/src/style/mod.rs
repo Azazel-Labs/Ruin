@@ -45,7 +45,7 @@ pub use cascade::{
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
 #[doc(hidden)]
-pub use sheet::with_declaration;
+pub use sheet::{MOST_NUMBERS, NumberValue, ReadStyle, with_declaration};
 pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
 
 use crate::dom::Status;

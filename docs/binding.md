@@ -208,7 +208,9 @@ A runtime for another language gives the page its values with `Cx::set`, and nam
 
 C# has a `Model` with the same calls as C's, except that a handler is a delegate `TakeEvents` calls:
 [csharp.md](csharp.md#values-in-markup). It can also [follow a view model](csharp.md#a-view-model). In Unity, the overlay component has one:
-[examples/unity](../examples/unity/README.md). In Godot, GDScript and C# give the node its values with `set_data`,
+[examples/unity](../examples/unity/README.md). In Godot, a C# class that inherits
+`RuinPage` has the page's values and handlers as its own properties and methods, with nothing to set up
+([how](../examples/godot/README.md#your-class-is-the-page)), and GDScript gives the node its values with `set_data`,
 `set_function` and `set_handler`: [examples/godot](../examples/godot/README.md).
 
 ## What markup can say
@@ -219,6 +221,7 @@ C# has a `Model` with the same calls as C's, except that a handler is a delegate
 | `data-if="expr"` | the element is `hidden` unless the expression is true |
 | `data-class-NAME="expr"` | the class `NAME` is on while the expression is true |
 | `data-attr-NAME="expr"` | the attribute `NAME` is the value: `false` leaves it off, and `true` sets it empty, as `disabled` wants |
+| `data-style-PROPERTY="expr"` | that CSS property in the element's `style`: `data-style-width="health + '%'"`. `false` or nothing leaves it to the page's CSS |
 | `data-value="expr"` | what a text field, slider, select or text area holds |
 | `data-checked="expr"` | whether a checkbox or radio button is checked |
 | `data-for="item in items"` | the element is copied for each record of a list; `"item, i in items"` names its index too, from 0 |
@@ -229,6 +232,13 @@ C# has a `Model` with the same calls as C's, except that a handler is a delegate
 row, say, add `[hidden] { display: none !important }`.
 
 `{{ }}` goes in text, not in attributes: write `data-attr-title="name"`, not `title="{{name}}"`.
+
+**`data-style-…` is made for what changes every frame:** a bar's width, a marker's place, a needle's turn. In
+`x + 'px ' + y + 'px'` everything but the numbers is read once, as the page is bound. From then on the numbers go to the
+style as they are, and no CSS is parsed again. That's so for any property, and inside `translate(...)`, `calc(...)` or a
+gradient too. A value that's text by itself, such as `tint` or `fixed(x, 1) + 'px'`, is read again when it changes, and so
+is one with a `var()` and a custom property (`data-style---full`). A value CSS doesn't take, such as a width of -4px, is a
+problem, and the style stays what it was.
 
 `data-value` and `data-checked` go **both ways** when the expression is only a name. `data-value="name"` shows `name` in
 the field, and typing changes `name`. A field for a number takes only what's a number: with anything else typed,
@@ -395,10 +405,11 @@ Nothing in the markup stops the page. What's wrong is told once, with its place,
 | a function or handler the model doesn't have | ``there's no function `mony` `` |
 | the wrong number of arguments | `` `money` takes 1 argument, not 2 `` |
 | an event there isn't | ``there's no event `clicked` ``, and the names there are |
+| a style CSS doesn't take | `` `data-style-width`: `` and what's wrong with it |
 | a function or handler that failed | `` `money` failed: `` and its message |
 
-The first five are found when the page is bound: `Bound::errors` in Rust, `ruin_model_problems` in C, an exception in C#.
-A failure is found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
+The first five, and a property there isn't, are found when the page is bound: `Bound::errors` in Rust,
+`ruin_model_problems` in C, an exception in C#. The others are found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
 frame while you make the page. A script's are all in `Scripts::take_problems`, and Godot prints them as warnings.
 
 Markup that's wrong when the page is bound stays as it's written, so `{{glod}}` on the screen is a sign of it too. A

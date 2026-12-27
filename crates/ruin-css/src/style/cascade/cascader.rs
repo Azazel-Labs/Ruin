@@ -746,6 +746,7 @@ impl<'a> Cascader<'a> {
             reads_environment,
             container_units,
             custom_samples,
+            read_styles,
             tree_counting,
             ..
         } = styles;
@@ -774,7 +775,13 @@ impl<'a> Cascader<'a> {
         let source = tree.node(node).source.unwrap_or(self.source);
         let mut inline_decls = std::mem::take(&mut self.scratch.inline);
         inline_decls.clear();
-        if let Some(a) = element.and_then(|e| e.attr(self.style_attr)) {
+        let attribute = element.and_then(|e| e.attr(self.style_attr));
+        let read = attribute
+            .filter(|_| !read_styles.is_empty())
+            .and_then(|a| read_styles.get(&node).filter(|r| *r.text() == *a.value));
+        if let Some(read) = read {
+            *container_units |= read.container_units;
+        } else if let Some(a) = attribute {
             let mut found = Vec::new();
             *container_units |= parse_inline_into(
                 &a.value,
@@ -861,7 +868,7 @@ impl<'a> Cascader<'a> {
                     )
                 }))
                 .chain(decls_of(0).filter(|d| d.3.origin == Origin::Author))
-                .chain(inline_decls.iter().map(|d| {
+                .chain(read.map_or(&inline_decls, |r| &r.declarations).iter().map(|d| {
                     (
                         source,
                         d,

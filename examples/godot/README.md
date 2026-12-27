@@ -271,8 +271,7 @@ func _ready() -> void:
 
 Set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
 and changed in place. A function works out what to show from its arguments, and a handler does something when an element
-is used. In C#, `page.SetList("shop", shop.Items, ("name", i => i.Name), ("price", i => i.Price))` makes
-the rows from your own objects. A name the page reads and the game never gave is a warning with its line.
+is used. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
 [docs/binding.md](../../docs/binding.md) has everything markup can say.
 
 A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_process`, `_draw` and `_gui_input`
@@ -301,29 +300,61 @@ by is `take_look()`, each frame. The controls hide while the player uses a gamep
 
 ## C#
 
-In a .NET project the node is `RuinPage`, a Godot C# class like one of your own:
+In a .NET project the node is `RuinPage`, a Godot C# class like one of your own.
 
+### Your class is the page
+
+Inherit `RuinPage`, and the page beside your class shows its properties and calls its methods, by their names:
+
+<!-- examples/godot/project/shop/Shop.cs -->
 ```csharp
-using Ruin;
+public record Item(string Name, int Price);
 
-public partial class Hud : RuinPage
+public partial class Shop : RuinPage
 {
-    private int _presses;
+    public int Gold { get; set; } = 25;
+    public List<Item> Items { get; } = [new("Lamp", 12), new("Rope", 3), new("Map", 40)];
 
-    public override void _Ready()
+    private void Buy(Item item)
     {
-        Activated += OnActivated;
-    }
-
-    private void OnActivated(string id)
-    {
-        if (id == "press")
-        {
-            this["count"].Text = $"Pressed {++_presses} times";
-        }
+        Gold -= item.Price;
+        Items.Remove(item);
     }
 }
 ```
+
+<!-- examples/godot/project/shop/shop.html -->
+```html
+<h1>{{gold}} gold</h1>
+<div class="item" data-for="item in items">
+  <span>{{item.name}}, {{item.price}} gold</span>
+  <button data-on-activated="buy(item)" data-attr-disabled="item.price > gold">Buy</button>
+</div>
+<p data-if="!items">Sold out</p>
+```
+
+`AddChild(new Shop())` shows it, or add the class to a scene as any node. That's all of it: [the scene](project/shop.tscn)
+is `godot --path project res://shop.tscn`.
+
+- **The page is found by the class's name.** `PauseMenu.cs` shows `PauseMenu.html`, `pause_menu.html` or `pause-menu.html` in
+  the same folder, unless you set `Page`. It fills its parent, unless you give it a size or anchors.
+- **An ordinary property is enough,** or a field, private ones too. `{{max_health}}` and `{{maxHealth}}` are both `MaxHealth`.
+  Each frame, Ruin reads the ones the page uses and compares them with what it shows, so there's nothing to call when one
+  changes, and `bool Low => Health < 20` works. You can set them before the page is open, or without one.
+- **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{{item.name}}` is the object's `Name`.
+- **`buy(item)` gives your method the object itself,** out of your list. Numbers, texts and bools go as they are.
+- **`{{percent(health, max)}}`** shows what your `Percent` returns.
+- **`data-value="volume"`** goes both ways: a slider moves, and `Volume` is set. If its setter clamps it, the slider follows.
+- **`data-style-width="health + '%'"`** sets a style, every frame if you like ([how](../../docs/binding.md#what-markup-can-say)).
+- **A button by its id** is `this["pause"].Pressed += Pause;`, at any time, before the page is open too.
+- **A wrong name is a warning** with its line: ``hud.html:3:4: `helth`: Hud has no Helth. Did you mean Health?``
+
+Reading a list of a thousand rows every frame takes time and makes garbage, so page through one that long. `SetData`,
+`SetList`, `SetFunction` and `SetHandler` are there as well, and win over a member of the same name.
+
+[docs/binding.md](../../docs/binding.md) has everything markup can say.
+
+### The node
 
 - It's in the Add Node dialog and has the same properties in the inspector. `new RuinPage { Page = "res://hud.html" }`
   and `GetNode<RuinPage>("Hud")` work too.
@@ -399,20 +430,21 @@ godot --path project res://inspector-selftest.tscn
 
 ## The self-tests
 
-Two play a page through the node's API and as a user, in each language, and need no window:
+Three play a page through the node's API and as a user, and need no window:
 
 ```sh
 godot --headless --path project res://api-selftest.tscn
 godot --headless --path project res://csharp-selftest.tscn  # Godot's .NET build, after dotnet build
+godot --headless --path project res://binding-selftest.tscn  # the same, for a class that is its page
 ```
 
-The third checks the drawing:
+The next checks the drawing:
 
 ```sh
 godot --path project res://selftest.tscn [--rendering-driver d3d12] [-- --ruin-save]
 ```
 
-So does the fourth, for pages in the world: it reads what cameras see, with and without MSAA, and uses a panel with the mouse
+So does the last, for pages in the world: it reads what cameras see, with and without MSAA, and uses a panel with the mouse
 and with a ray. Run it with `--rendering-method mobile` too.
 
 ```sh

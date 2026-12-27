@@ -427,6 +427,10 @@ pub struct Styles {
     /// element (or generated box): restyles give them to the elements in place of their own (see
     /// [`crate::style::property::Sample`]). The document sets them before each restyle.
     pub custom_samples: crate::style::property::Samples,
+    /// The `style` attributes a program changes the numbers of, as they were read. One counts while its text is what
+    /// the element's attribute says.
+    #[doc(hidden)]
+    pub read_styles: FastMap<NodeId, crate::style::ReadStyle>,
     /// What a restyle keeps for the next.
     scratch: Scratch,
 }

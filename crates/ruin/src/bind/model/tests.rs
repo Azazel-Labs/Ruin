@@ -166,6 +166,117 @@ fn text_classes_attributes_and_visibility_follow_the_model() {
     assert_eq!(binds.flush(&mut doc), 0, "a clean flush runs nothing");
 }
 
+#[test]
+fn a_style_follows_its_value() {
+    let mut doc = open(
+        "<div style='height: 8px' data-style-width=\"health + '%'\"></div>\
+         <div id=tint data-style-color=\"health < 20 && 'red'\" data-style---full=\"health / 100\"></div>\
+         <ul><li data-for='n in rows' data-style-left=\"n * 10 + 'px'\">{{n}}</li></ul>",
+    );
+    let mut binds = Bindings::new();
+    let (health, rows) = (binds.var(100u8), binds.var(vec![1u32, 2]));
+    let model = Model::new(&binds);
+    model.value("health", &health).list("rows", &rows);
+    bind(&model, &mut binds, &mut doc);
+    assert_fresh(
+        &mut doc,
+        "<div style='height: 8px; width: 100%'></div><div id=tint style='--full: 1'></div>\
+         <ul><li style='left: 10px'>1</li><li style='left: 20px'>2</li></ul>",
+    );
+
+    health.set(10);
+    rows.set(vec![3]);
+    binds.flush(&mut doc);
+    assert_fresh(
+        &mut doc,
+        "<div style='height: 8px; width: 10%'></div><div id=tint style='color: red; --full: 0.1'></div>\
+         <ul><li style='left: 30px'>3</li></ul>",
+    );
+
+    health.set(50);
+    binds.flush(&mut doc);
+    let tint = doc.element_by_id("tint").unwrap();
+    assert_eq!(doc.attr(tint, "style"), Some("--full: 0.5"), "false takes it away");
+    assert!(model.take_problems().is_empty());
+}
+
+/// Numbers go to the style without their text being read, so what's drawn is compared with a fresh page's after each.
+#[test]
+fn a_styles_numbers_follow_every_frame() {
+    let page = |x: f64, tint: &str, class: &str, more: &str| {
+        let px = x / 2.0;
+        format!(
+            "<div id=a{class} style='background: #00f; height: 5px; margin: 1px; width: {x}%{more}'></div>\
+             <div style='background: #0f0; height: 5px; translate: {x}px {px}px; opacity: {tint}'></div>"
+        )
+    };
+    let mut doc = open(
+        "<div id=a style='background: #00f; height: 5px; margin: 1px' data-style-width=\"x + '%'\"></div>\
+         <div style='background: #0f0; height: 5px' data-style-translate=\"x + 'px ' + x / 2 + 'px'\" data-style-opacity=tint></div>",
+    );
+    let mut binds = Bindings::new();
+    let (x, tint) = (binds.var(10.0f64), binds.var(Data::from(0.5)));
+    let model = Model::new(&binds);
+    model.value("x", &x).data("tint", &tint);
+    bind(&model, &mut binds, &mut doc);
+    assert_fresh(&mut doc, &page(10.0, "0.5", "", ""));
+    for at in [20.0, 0.25, -4.0, 20.0, 30.5] {
+        x.set(at);
+        tint.set(Data::from(at / 100.0));
+        binds.flush(&mut doc);
+        // A width can't be less than nothing: it stays what it was, and says so.
+        let width = if at < 0.0 { 0.25 } else { at };
+        let page =
+            page(at, &(at / 100.0).to_string(), "", "").replace(&format!("width: {at}%"), &format!("width: {width}%"));
+        assert_fresh(&mut doc, &page);
+        assert_eq!(model.take_problems().len(), usize::from(at < 0.0));
+    }
+
+    // Others change the element between two frames.
+    let a = doc.element_by_id("a").unwrap();
+    doc.set_style(a, "min-height", Some("9px")).unwrap();
+    doc.set_class(a, "low", true);
+    tint.set(Data::from("inherit"));
+    x.set(40.0);
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, &page(40.0, "inherit", " class=low", "; min-height: 9px"));
+    doc.set_attr(a, "style", Some("background: #00f; height: 5px; margin: 1px"));
+    x.set(50.0);
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, &page(50.0, "inherit", " class=low", ""));
+}
+
+#[test]
+fn a_style_that_isnt_one_is_reported() {
+    let mut doc =
+        open("<p id=p data-style-widht='size' data-style-height='size'></p><p data-style-width=\"late + '%'\"></p>");
+    let mut binds = Bindings::new();
+    let size = binds.var("4px".to_owned());
+    let model = Model::new(&binds);
+    model.accept_late_names(true);
+    model.value("size", &size);
+    let root = doc.tree().root();
+    let errors = model.bind(&mut binds, &mut doc, root).errors;
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].message.contains("widht") && errors[0].message.contains("width"),
+        "{}",
+        errors[0]
+    );
+    let told: Vec<String> = model.take_problems().iter().map(|p| p.message.clone()).collect();
+    assert!(
+        told.len() == 1 && told[0].contains("`late`"),
+        "a value that's missing says so, and no more: {told:?}"
+    );
+
+    size.set("4 px".into());
+    binds.flush(&mut doc);
+    let told: Vec<String> = model.take_problems().iter().map(|p| p.message.clone()).collect();
+    assert!(told.len() == 1 && told[0].contains("data-style-height"), "{told:?}");
+    let p = doc.element_by_id("p").unwrap();
+    assert_eq!(doc.attr(p, "style"), Some("height: 4px"), "it stays what it was");
+}
+
 #[derive(Clone, PartialEq)]
 struct Task {
     title: &'static str,

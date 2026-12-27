@@ -13,9 +13,10 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
-use crate::document::{Document, EVENTS, NodeId, Template, is_event_name};
+use crate::document::{Document, EVENTS, NodeId, StyleError, Template, is_event_name};
 
 use crate::bind::{Binding, Bindings, Var};
+use crate::style::{MOST_NUMBERS, NumberValue};
 use calls::{Calls, Memos, Named};
 use expr::{Expr, Names as _};
 
@@ -238,6 +239,8 @@ impl Record for bool {
 /// - `data-if="expr"`: the element is `hidden` unless the expression is true.
 /// - `data-class-NAME="expr"`: class `NAME` is on while the expression is true.
 /// - `data-attr-NAME="expr"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
+/// - `data-style-PROPERTY="expr"`: the CSS property in its `style` is the expression, `data-style-width="health + '%'"`;
+///   `false` or nothing leaves it to the page's CSS.
 /// - `data-value="expr"`: a text field's, slider's, select's or text area's value. When the expression is just a
 ///   name, the binding goes both ways: what the user types or picks is written to the value, given the
 ///   document's events with [`Bindings::take_events`].
@@ -339,6 +342,19 @@ impl Shared {
             self.problem(node, format!("nothing has given the page a value named `{name}` yet"));
         }
         source
+    }
+
+    /// Whether every name `e` reads has been given a value. While one hasn't, what it makes says nothing.
+    fn knows(&self, e: &Expr, scope: Option<&Scope>) -> bool {
+        let names = self.names.borrow();
+        let mut all = true;
+        expr::walk(e, &mut |e| {
+            if let Expr::Name(name, _) = e {
+                let row = scope.is_some_and(|s| *s.item == **name || s.index.as_deref() == Some(name.as_str()));
+                all &= row || names.contains_key(name.as_str());
+            }
+        });
+        all
     }
 }
 
@@ -851,6 +867,12 @@ impl Model {
                         self.expr(doc, node, src, scope).map(|e| Op::Class(class.into(), e))
                     } else if let Some(attr) = what.strip_prefix("attr-") {
                         self.expr(doc, node, src, scope).map(|e| Op::Attr(attr.into(), e))
+                    } else if let Some(property) = what.strip_prefix("style-") {
+                        // Any property takes `inherit`, so what's wrong with that is the property's name.
+                        crate::style::with_declaration("", property, Some("inherit"))
+                            .map_err(|problem| StyleError::from_problem(problem).to_string())
+                            .and_then(|_| self.expr(doc, node, src, scope))
+                            .map(|e| Op::Style(Rc::new(Style::new(property, e))))
                     } else if let Some(event) = what.strip_prefix("on-") {
                         self.calls(doc, node, event, src, scope).map(Op::On)
                     } else {
@@ -1025,11 +1047,46 @@ enum Op {
     Show(Expr),
     Class(Rc<str>, Expr),
     Attr(Rc<str>, Expr),
+    /// A CSS property in the element's `style`.
+    Style(Rc<Style>),
     Value(Expr),
     Checked(Expr),
     T(Rc<str>),
     /// Nothing until its event: see [`Bindings::add_listener`].
     On(Rc<Calls>),
+}
+
+struct Style {
+    property: Box<str>,
+    value: Expr,
+    /// The value taken apart, `x + 'px'`, when all that can change in it is numbers.
+    numbers: Option<(NumberValue, Vec<Expr>)>,
+}
+
+impl Style {
+    fn new(property: &str, value: Expr) -> Style {
+        let (around, numbers) = expr::joined(&value);
+        Style {
+            property: property.into(),
+            numbers: NumberValue::new(property, around).map(|v| (v, numbers)),
+            value,
+        }
+    }
+
+    /// Gives the element's style the value's numbers as they are. Whether it could: not when one is text just now.
+    fn give_numbers(&self, node: NodeId, doc: &mut Document, env: &Env<'_>) -> bool {
+        let Some((value, exprs)) = &self.numbers else {
+            return false;
+        };
+        let mut numbers = [0.0; MOST_NUMBERS];
+        for (n, e) in numbers.iter_mut().zip(exprs) {
+            match env.eval(e) {
+                Value::Num(v) if (v as f32).is_finite() => *n = v as f32,
+                _ => return false,
+            }
+        }
+        doc.set_style_numbers(node, value, &numbers[..exprs.len()]).is_ok()
+    }
 }
 
 enum Seg {
@@ -1295,6 +1352,22 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
                 doc.set_attr(node, name, Some(buf));
             }
         },
+        Op::Style(style) => {
+            if style.give_numbers(node, doc, env) {
+                return;
+            }
+            let Style { property, value, .. } = &**style;
+            let v = env.eval(value);
+            buf.clear();
+            if v != Value::Bool(false) {
+                _ = write!(buf, "{v}");
+            }
+            if let Err(StyleError::Invalid(why)) = doc.set_style(node, property, Some(buf))
+                && env.shared.knows(value, env.item.as_ref().map(|i| i.scope))
+            {
+                env.shared.problem(node, format!("`data-style-{property}`: {why}"));
+            }
+        }
         Op::Value(e) => {
             buf.clear();
             _ = write!(buf, "{}", env.eval(e));

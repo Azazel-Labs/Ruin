@@ -79,6 +79,34 @@ pub(crate) fn parse(src: &str, sites: &Cell<u32>) -> Result<Expr, ParseError> {
     Ok(e)
 }
 
+/// A text made of pieces, `x + 'px ' + y + 'px'`: the text around its values, one more than there are values, and
+/// those. Any other expression is one value with nothing around it.
+pub(crate) fn joined(e: &Expr) -> (Vec<String>, Vec<Expr>) {
+    fn is_text(e: &Expr) -> bool {
+        match e {
+            Expr::Lit(v) => matches!(v, Value::Str(_)),
+            Expr::Bin(Op::Add, a, b) => is_text(a) || is_text(b),
+            _ => false,
+        }
+    }
+    fn add(e: &Expr, around: &mut Vec<String>, values: &mut Vec<Expr>) {
+        match e {
+            Expr::Lit(v) => around.last_mut().expect("there's always one").push_str(&v.to_string()),
+            Expr::Bin(Op::Add, a, b) if is_text(e) => {
+                add(a, around, values);
+                add(b, around, values);
+            }
+            _ => {
+                values.push(e.clone());
+                around.push(String::new());
+            }
+        }
+    }
+    let (mut around, mut values) = (vec![String::new()], Vec::new());
+    add(e, &mut around, &mut values);
+    (around, values)
+}
+
 struct Parser<'a> {
     src: &'a str,
     pos: usize,

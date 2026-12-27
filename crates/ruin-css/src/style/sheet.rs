@@ -6,12 +6,14 @@ pub(crate) mod components;
 mod inline;
 mod layers;
 mod nesting;
+mod numbers;
 mod pseudo;
 mod shared;
 mod supports;
 
 #[doc(hidden)]
 pub use inline::with_declaration;
+pub use numbers::{MOST_NUMBERS, NumberValue, ReadStyle};
 pub use shared::{SharedSheet, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};

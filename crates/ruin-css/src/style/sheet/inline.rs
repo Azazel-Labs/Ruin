@@ -142,13 +142,19 @@ fn only_comments(rest: &str) -> bool {
 }
 
 /// A property's name as declarations are compared by: in lowercase, but a custom property's has case.
-fn property_name(raw: &str) -> String {
+pub(super) fn property_name(raw: &str) -> String {
     let name = name_value(raw);
     if name.starts_with("--") {
         name.into_owned()
     } else {
         lowercase(raw).as_str().to_owned()
     }
+}
+
+/// Whether two properties may set some of the same.
+pub(super) fn overlap(a: &str, b: &str) -> bool {
+    let (a, b) = (props::longhands(a), props::longhands(b));
+    a.iter().any(|a| b.iter().any(|b| props::may_overlap(a, b)))
 }
 
 /// The declarations of a `style` attribute, and what's in it that isn't one, in order.

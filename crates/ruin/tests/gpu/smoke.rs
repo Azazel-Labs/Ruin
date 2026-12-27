@@ -231,7 +231,8 @@ fn values_in_markup() {
          <div class=t id=text>{{word(count)}} of {{steps}}</div>
          <div class=t id=if><div data-if='count > 3'><i></i></div><i class=ok></i></div>
          <div class=t id=list><i data-for='step, at in steps' data-class-ok='step == at * 2'></i></div>
-         <div class=t id=handler><button data-on-activated='add(1)'>+</button><i data-class-ok='count == 2'></i></div>",
+         <div class=t id=handler><button data-on-activated='add(1)'>+</button><i data-class-ok='count == 2'></i></div>
+         <div class=t id=style><i data-style-background='count == 2 && \"#0a0\"' data-style-width='count * 10 + \"px\"'></i></div>",
     );
     let viewport = Viewport {
         width: 300.0,
@@ -266,8 +267,8 @@ fn values_in_markup() {
     let mut failures = Vec::new();
     no_red(&doc, &cpu, "CPU", &mut failures);
     let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
-    if green < 5 * 20 * 20 {
-        failures.push(format!("{green} green pixels, fewer than five boxes of them"));
+    if green < 6 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than six boxes of them"));
     }
     report(failures);
     if let Some(mut gpu) = common::gpu() {
