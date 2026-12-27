@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Ruin;
+
+public enum Mood { Calm, Angry }
+
+/// <summary>What a page's values can be, for BindingSelftest. Its page is selftest_bound.html, found by its name.</summary>
+public partial class SelftestBound : RuinPage
+{
+    public class Hero
+    {
+        public string Name { get; set; } = "Ada";
+        public int Health = 7;
+    }
+
+    public class Thing(string name, int price)
+    {
+        public string Name { get; set; } = name;
+        public int Price { get; set; } = price;
+    }
+
+    public int Health { get; set; } = 100;
+    public int MaxHealth { get; set; } = 120;
+    public float Speed { get; set; } = 0.1f;
+    public Mood Mood { get; set; }
+    public string PlayerName { get; set; } = "Nick";
+    private int _volume = 5;
+    public int Volume { get => _volume; set => _volume = Math.Clamp(value, 0, 8); }
+    public bool Sound { get; set; }
+    public bool Low => Health < 20;
+    public Hero? Player { get; set; }
+    public List<Thing> Shop { get; } = [new("Lamp", 12), new("Rope", 3)];
+    public string[] Tags = ["a", "b"];
+    public IEnumerable<string> Cheap => Shop.Where(t => t.Price < 10).Select(t => t.Name);
+    private int _secret = 42;
+
+    /// <summary>The game gives this one itself.</summary>
+    public int Given { get; set; } = 1;
+
+    public List<string> Calls { get; } = [];
+
+    public override void _Ready() => SetData("given", "the game's");
+
+    private void Buy(Thing thing)
+    {
+        Calls.Add($"buy {thing.Name} {Shop.IndexOf(thing)}");
+        Shop.Remove(thing);
+        Health -= _secret;
+    }
+
+    private void Heal(Hero hero, int by = 5) => hero.Health += by;
+
+    private void Hit(int i) => Calls.Add($"hit {i}");
+
+    private void NameTyped() => Calls.Add($"typed {PlayerName}");
+
+    private static string Percent(int a, int b) => $"{100 * a / b}%";
+}

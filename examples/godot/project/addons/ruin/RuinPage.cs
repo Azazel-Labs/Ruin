@@ -44,6 +44,7 @@ public partial class RuinPage : Control
         {
             _view = this;
             Ready += TakeProperties;
+            Bind();
             return;
         }
         if (!ClassDB.ClassExists(NativeClass))
@@ -54,6 +55,7 @@ public partial class RuinPage : Control
         }
         _view = ClassDB.Instantiate(NativeClass).As<Control>();
         _view.Call("_attach", this);
+        Bind();
     }
 
     /// <summary>

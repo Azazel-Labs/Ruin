@@ -280,6 +280,8 @@ struct Shared {
     added: Var<u64>,
     /// The names the markup bound so far reads.
     read: RefCell<HashSet<String>>,
+    /// Every use of a name, while [`Model::uses`] reads markup for them.
+    uses: RefCell<Option<Vec<Use>>>,
     /// What went wrong while bindings ran, until [`Model::take_problems`], and every message there has been, so
     /// that each is told once.
     problems: RefCell<Vec<BindError>>,
@@ -405,6 +407,38 @@ impl fmt::Display for BindError {
 
 impl std::error::Error for BindError {}
 
+/// A name that markup uses, as [`Model::uses`] lists them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Use {
+    pub name: String,
+    pub what: Used,
+    /// The element or the text it's in, and its place in the page: `hud.html:12:5`, or nothing for markup made as the
+    /// program runs.
+    pub node: NodeId,
+    pub place: String,
+}
+
+/// What markup uses a name as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Used {
+    /// `{{gold}}`
+    Value,
+    /// `{{hero.name}}`: this field of it.
+    Field(String),
+    /// `data-value="gold"` or `data-checked="on"`: a control that writes it too.
+    Edited,
+    /// `data-for="item in shop"`
+    List,
+    /// `{{item}}` in such a list: a record of it, whole.
+    Item,
+    /// `{{item.price}}` in such a list: this field of its records.
+    ItemField(String),
+    /// `{{money(gold)}}`: a function, called with this many arguments.
+    Function(usize),
+    /// `data-on-activated="buy(item)"`: a handler, called with this many arguments.
+    Handler(usize),
+}
+
 /// What [`Model::bind`] made: its bindings, to stop with [`Bindings::remove`], and what it couldn't bind.
 #[derive(Debug, Default)]
 pub struct Bound {
@@ -424,6 +458,7 @@ impl Model {
                 late: Cell::new(false),
                 added: binds.var(0),
                 read: RefCell::default(),
+                uses: RefCell::default(),
                 problems: RefCell::default(),
                 told: RefCell::default(),
                 found: RefCell::default(),
@@ -454,6 +489,39 @@ impl Model {
     /// convert, can pass over those nothing shows.
     pub fn is_read(&self, name: &str) -> bool {
         self.shared.read.borrow().contains(name)
+    }
+
+    /// Every name the markup of `root` and what's in it uses, in the page's order, known to the model or not: for a host
+    /// that finds its values by the names a page asks for, before it binds the page. A name is there once for each place
+    /// it's used in. Markup that can't be read is left to [`Model::bind`] to tell of.
+    ///
+    /// ```
+    /// use ruin::bind::{Bindings, Model, Used};
+    /// use ruin::document::Document;
+    ///
+    /// let doc = Document::from_html("shop.html", "<p>{{gold}}</p><button data-on-activated='buy(3)'>Buy</button>");
+    /// let uses = Model::new(&Bindings::new()).uses(&doc, doc.tree().root());
+    /// assert_eq!((uses[0].name.as_str(), &uses[0].what), ("gold", &Used::Value));
+    /// assert_eq!((uses[1].name.as_str(), &uses[1].what), ("buy", &Used::Handler(1)));
+    /// assert_eq!(uses[1].place, "shop.html:1:16");
+    /// ```
+    pub fn uses(&self, doc: &Document, root: NodeId) -> Vec<Use> {
+        *self.shared.uses.borrow_mut() = Some(Vec::new());
+        let late = self.shared.late.replace(true);
+        self.walk(doc, root, &mut Vec::new(), None, &mut Found::default());
+        self.shared.late.set(late);
+        self.shared.uses.take().unwrap_or_default()
+    }
+
+    fn used(&self, doc: &Document, node: NodeId, name: &str, what: Used) {
+        if let Some(uses) = self.shared.uses.borrow_mut().as_mut() {
+            uses.push(Use {
+                name: name.to_owned(),
+                what,
+                node,
+                place: doc.written_at(node).unwrap_or_default(),
+            });
+        }
     }
 
     /// What went wrong while bindings ran, since the last call: names nothing has given yet. Each is told once,
@@ -712,7 +780,7 @@ impl Model {
         let Some(n) = tree.get(node) else { return };
         if let Some(text) = n.text() {
             if text.contains("{{") {
-                match self.segments(text, scope) {
+                match self.segments(doc, node, text, scope) {
                     Ok(segs) => found.push(scope, node, path, Op::Text(segs)),
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
                 }
@@ -727,7 +795,7 @@ impl Model {
         let atoms = doc.atoms();
         let tag = atoms.name(e.tag);
         if let Some(a) = e.attrs.iter().find(|a| atoms.name(a.name) == "data-for") {
-            match (scope, self.scope_of(a.value.as_str())) {
+            match (scope, self.scope_of(doc, node, a.value.as_str())) {
                 (Some(_), _) => {
                     let message = "a `data-for` inside another isn't bound: the inner list stays as written";
                     found.errors.push(BindError::at(doc, node, message));
@@ -775,23 +843,30 @@ impl Model {
             let src = a.value.as_str();
             let op = match what {
                 "t" => Ok(Op::T(src.into())),
-                "if" => self.expr(src, scope).map(Op::Show),
-                "value" => self.expr(src, scope).map(Op::Value),
-                "checked" => self.expr(src, scope).map(Op::Checked),
+                "if" => self.expr(doc, node, src, scope).map(Op::Show),
+                "value" => self.expr(doc, node, src, scope).map(Op::Value),
+                "checked" => self.expr(doc, node, src, scope).map(Op::Checked),
                 _ => {
                     if let Some(class) = what.strip_prefix("class-") {
-                        self.expr(src, scope).map(|e| Op::Class(class.into(), e))
+                        self.expr(doc, node, src, scope).map(|e| Op::Class(class.into(), e))
                     } else if let Some(attr) = what.strip_prefix("attr-") {
-                        self.expr(src, scope).map(|e| Op::Attr(attr.into(), e))
+                        self.expr(doc, node, src, scope).map(|e| Op::Attr(attr.into(), e))
                     } else if let Some(event) = what.strip_prefix("on-") {
-                        self.calls(event, src, scope).map(Op::On)
+                        self.calls(doc, node, event, src, scope).map(Op::On)
                     } else {
                         continue;
                     }
                 }
             };
             match op {
-                Ok(op) => found.push(scope, node, path, op),
+                Ok(op) => {
+                    if let (None, Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None))) =
+                        (scope, &op)
+                    {
+                        self.used(doc, node, name, Used::Edited);
+                    }
+                    found.push(scope, node, path, op);
+                }
                 Err(m) => {
                     let message = format!("`{name}=\"{src}\"`: {m}");
                     found.errors.push(BindError::at(doc, node, message));
@@ -801,7 +876,7 @@ impl Model {
     }
 
     /// The parts of text with `{{expr}}` in it.
-    fn segments(&self, text: &str, scope: Option<&Scope>) -> Result<Vec<Seg>, String> {
+    fn segments(&self, doc: &Document, node: NodeId, text: &str, scope: Option<&Scope>) -> Result<Vec<Seg>, String> {
         let mut segs = Vec::new();
         let mut rest = text;
         while let Some(open) = rest.find("{{") {
@@ -813,7 +888,7 @@ impl Model {
                 return Err(format!("`{{{{` with no `}}}}` in \"{}\"", text.trim()));
             };
             let e = self
-                .expr(&after[..close], scope)
+                .expr(doc, node, &after[..close], scope)
                 .map_err(|m| format!("`{{{{{}}}}}`: {m}", &after[..close]))?;
             segs.push(Seg::Expr(e));
             rest = &after[close + 2..];
@@ -825,14 +900,21 @@ impl Model {
     }
 
     /// Parses an expression and checks the names it reads.
-    fn expr(&self, src: &str, scope: Option<&Scope>) -> Result<Expr, String> {
+    fn expr(&self, doc: &Document, node: NodeId, src: &str, scope: Option<&Scope>) -> Result<Expr, String> {
         let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
-        self.check(&e, scope)?;
+        self.check(doc, node, &e, scope)?;
         Ok(e)
     }
 
     /// Reads `data-on-EVENT`'s `handler(argument, ...)`.
-    fn calls(&self, event: &str, src: &str, scope: Option<&Scope>) -> Result<Rc<Calls>, String> {
+    fn calls(
+        &self,
+        doc: &Document,
+        node: NodeId,
+        event: &str,
+        src: &str,
+        scope: Option<&Scope>,
+    ) -> Result<Rc<Calls>, String> {
         if !is_event_name(event) {
             let known = EVENTS.join(", ");
             return Err(format!(
@@ -843,8 +925,9 @@ impl Model {
         let Expr::App { name, args, .. } = e else {
             return Err("write a handler's name and its arguments, as in `buy(item.id)`".into());
         };
+        self.used(doc, node, &name, Used::Handler(args.len()));
         self.shared.check_handler(&name, args.len())?;
-        args.iter().try_for_each(|a| self.check(a, scope))?;
+        args.iter().try_for_each(|a| self.check(doc, node, a, scope))?;
         Ok(Rc::new(Calls {
             event: event.into(),
             handler: name.into(),
@@ -853,7 +936,7 @@ impl Model {
     }
 
     /// Checks the names an expression reads and the functions it calls.
-    fn check(&self, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
+    fn check(&self, doc: &Document, node: NodeId, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
         let mut names = Vec::new();
         let mut calls = Vec::new();
         expr::walk(e, &mut |e| match e {
@@ -862,12 +945,15 @@ impl Model {
             _ => {}
         });
         for (name, given) in calls {
+            self.used(doc, node, name, Used::Function(given));
             self.shared.check_function(name, given)?;
         }
         let known = self.shared.names.borrow();
         for (name, field) in names {
             if let Some(s) = scope {
                 if *name == *s.item {
+                    let what = field.map_or(Used::Item, |f| Used::ItemField(f.to_owned()));
+                    self.used(doc, node, &s.list, what);
                     continue;
                 }
                 if s.index.as_deref() == Some(name) {
@@ -878,6 +964,8 @@ impl Model {
                 }
             }
             self.shared.read.borrow_mut().insert(name.to_owned());
+            let what = field.map_or(Used::Value, |f| Used::Field(f.to_owned()));
+            self.used(doc, node, name, what);
             match known.get(name) {
                 None if self.shared.late.get() => {}
                 None => return Err(format!("the model has no value named `{name}`")),
@@ -901,7 +989,7 @@ impl Model {
     }
 
     /// Reads `data-for`'s `item in items` or `item, i in items`.
-    fn scope_of(&self, src: &str) -> Result<Scope, String> {
+    fn scope_of(&self, doc: &Document, node: NodeId, src: &str) -> Result<Scope, String> {
         let bad = || format!("`data-for=\"{src}\"`: write `item in items` or `item, index in items`");
         let (names, list) = src.split_once(" in ").ok_or_else(bad)?;
         let (item, index) = match names.split_once(',') {
@@ -914,6 +1002,7 @@ impl Model {
         }
         let list = list.trim();
         self.shared.read.borrow_mut().insert(list.to_owned());
+        self.used(doc, node, list, Used::List);
         match self.shared.names.borrow().get(list) {
             Some(Source::List(_)) => {}
             Some(Source::Data(var, _)) if var.with(|d| matches!(d, Data::Null | Data::List(_))) => {}

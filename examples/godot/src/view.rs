@@ -5,7 +5,8 @@
 //! host's input from its signals and draws into a canvas item under the host's, so a script on the host can have
 //! any of Godot's callbacks (`_ready`, `_process`, `_draw`, `_gui_input`) without taking one from Ruin.
 
-use godot::classes::control::{CursorShape, FocusMode, MouseFilter};
+use godot::builtin::Side;
+use godot::classes::control::{CursorShape, FocusMode, LayoutPreset, MouseFilter};
 use godot::classes::node::InternalMode;
 use godot::classes::notify::ControlNotification;
 use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton, InputEventScreenTouch};
@@ -85,6 +86,8 @@ pub struct RuinView {
     panel: Option<Gd<RuinPanel3D>>,
     /// Whether the host's input is connected.
     connected: bool,
+    /// Whether the host has had its first frame, before which it may be given its place.
+    placed: bool,
     surface: Surface,
     cursor: CursorShape,
     time: f64,
@@ -117,6 +120,7 @@ impl IControl for RuinView {
             host: None,
             panel: None,
             connected: false,
+            placed: false,
             surface: Surface::new(),
             cursor: CursorShape::ARROW,
             time: 0.0,
@@ -298,6 +302,14 @@ impl RuinView {
         if self.page_mut().is_none() {
             return;
         }
+        self.ask_follower();
+        // Reading the game's values may have opened another page.
+        if self.page_mut().is_none() {
+            return;
+        }
+        if !std::mem::replace(&mut self.placed, true) {
+            self.fill_parent();
+        }
         // On a panel it's the panel's size, with as many pixels as it asks for.
         let on = self.panel.as_ref().map(|panel| panel.bind().layout());
         let (size, resolution) = on.unwrap_or_else(|| (host.get_size(), 1.0));
@@ -318,8 +330,9 @@ impl RuinView {
         let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());
         let happened = page.happened();
-        for e in wrong {
-            godot_warn!("Ruin: {}", e.message);
+        let warnings = std::mem::take(&mut self.data.warnings);
+        for message in warnings.into_iter().chain(wrong.into_iter().map(|e| e.message)) {
+            godot_warn!("Ruin: {message}");
         }
         self.show_page(size, host.get_self_modulate(), drew);
         if self.cursor != cursor {
@@ -443,6 +456,18 @@ impl RuinView {
             && panel.is_instance_valid()
         {
             panel.bind_mut().view.take_if(|view| *view == this);
+        }
+    }
+
+    /// Fills what the host is in when nothing gave it a size, as one made in a script has none and would show nothing.
+    fn fill_parent(&mut self) {
+        let host = self.host();
+        let placed = [Side::LEFT, Side::TOP, Side::RIGHT, Side::BOTTOM]
+            .iter()
+            .any(|&s| host.get_anchor(s) != 0.0);
+        let held = host.get_parent().is_some_and(|p| p.is_class("Container"));
+        if self.panel.is_none() && !placed && !held && host.get_size() == Vector2::ZERO {
+            self.with_host(|host| host.set_anchors_and_offsets_preset(LayoutPreset::FULL_RECT));
         }
     }
 

@@ -49,7 +49,7 @@ use std::rc::Rc;
 pub use crate::document::Document;
 use crate::document::{Event, EventKind, NodeId, event_name};
 pub use model::{
-    Answer, Argument, BindError, Bound, Data, Function, Handler, Model, Outcome, Record, ToValue, Translation,
+    Answer, Argument, BindError, Bound, Data, Function, Handler, Model, Outcome, Record, ToValue, Translation, Use, Used,
     TranslationArg, Value,
 };
 

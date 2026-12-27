@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -16,6 +17,17 @@ public sealed record RuinElement(RuinPage Page, string Id)
 {
     /// <summary>Whether the page has it.</summary>
     public bool Exists => Page.HasElement(Id);
+
+    /// <summary>
+    /// It was pressed: clicked, or activated by a key or a gamepad. Unlike the rest here it can be asked for before the page
+    /// is open, and holds for the pages opened after it. A page without the element is a warning when it opens.
+    /// <code>this["pause"].Pressed += Pause;</code>
+    /// </summary>
+    public event Action Pressed
+    {
+        add => Page.Listen(Id, value);
+        remove => Page.Unlisten(Id, value);
+    }
 
     /// <summary>Its text. See <see cref="RuinPage.SetElementText"/> for one with other elements in it.</summary>
     public string Text
