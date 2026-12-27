@@ -3,6 +3,7 @@ mod cells;
 mod chain;
 mod distribute;
 mod features;
+mod languages;
 mod line_metrics;
 mod spacing;
 mod trim;
@@ -17,6 +18,7 @@ pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
         font: f,
         size,
         style: 0,
+        language: Default::default(),
         letter_spacing: 0.0,
         inline_box: None,
         vertical_align: VerticalAlign::default(),
@@ -646,6 +648,7 @@ fn finds_installed_families_only_when_asked() {
         font: upright.font,
         size: 16.0,
         style: 0,
+        language: Default::default(),
         letter_spacing: 0.0,
         inline_box: None,
         vertical_align: VerticalAlign::default(),

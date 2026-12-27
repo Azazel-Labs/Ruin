@@ -1057,6 +1057,7 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
+            language: style.text_spacing().language,
             features: font_features(style, self.engine, choice.font),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,
@@ -1420,6 +1421,7 @@ impl InlineBuilder {
                     size,
                     style,
                     letter_spacing: s.letter_spacing,
+                    language: s.language,
                     inline_box,
                     vertical_align: s.align.text(),
                     spacing: crate::text::RunSpacing {

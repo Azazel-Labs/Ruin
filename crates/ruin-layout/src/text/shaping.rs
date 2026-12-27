@@ -496,6 +496,7 @@ impl TextEngine {
                 fonts: k,
                 size: r.size,
                 style: r.style,
+                language: spoken(r.language),
                 letter_spacing: r.letter_spacing,
                 inline_box: r.inline_box.as_deref().copied(),
                 vertical_align: r.vertical_align,
@@ -661,7 +662,15 @@ impl TextEngine {
         // Characters no font in the lists has come out as glyph 0: laid out again with the fallback fonts that
         // have them (the host's, then with installed fonts the platform's) after the built-in.
         let extra = if self.falls_back() && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
-            self.fallbacks_for(text, ids)
+            // Nastaliq when all of its Arabic letters are in a language read in it.
+            let nastaliq = spans
+                .iter()
+                .any(|s| s.language.as_ref().is_some_and(|l| in_nastaliq(l.as_str())))
+                && spans.iter().all(|s| {
+                    s.language.as_ref().is_some_and(|l| in_nastaliq(l.as_str()))
+                        || !text.get(s.range.clone()).is_some_and(|t| t.contains(arabic_letter))
+                });
+            self.fallbacks_for(text, ids, nastaliq)
         } else {
             Vec::new()
         };

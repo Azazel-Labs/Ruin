@@ -19,8 +19,9 @@ use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
 use crate::style::values::Color;
 use crate::style::{CascadeInput, SelectionColors, Styles};
 
-use crate::document::characters::{nearest, word_at};
+use crate::document::characters::word_at;
 use crate::document::focus::User;
+use crate::document::letters::{self, caret, letters, nearest};
 use crate::document::{Document, NodeId};
 
 #[cfg(test)]
@@ -308,9 +309,8 @@ fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
     let Some(line) = lines.iter().find(|l| y < l.top + l.height).or(lines.last()) else {
         return 0;
     };
-    let shift = t.shift(line);
-    let glyphs = &p.glyphs[line.glyphs.clone()];
-    if let Some(at) = nearest(glyphs, &t.content.text, x - shift) {
+    let letters = letters(p, line, &t.content.text);
+    if let Some(at) = nearest(&letters, x - t.shift(line)).filter(|at| letters.iter().any(|l| l.range.start == *at)) {
         return at as u32;
     }
     let end = line.range.end as u32;
@@ -336,11 +336,12 @@ fn mark_at(t: &TextLayout, at: u32, end: bool) -> Option<Rect> {
         .find(|l| (at as usize) < l.range.end + usize::from(end))
         .or(p.lines.last())?;
     let shift = t.shift(line);
-    let glyphs = &p.glyphs[line.glyphs.clone()];
-    let x = match glyphs.iter().find(|g| g.cluster >= at) {
-        Some(g) => g.x,
-        None => glyphs.last().map_or(line.x, |g| g.x + g.advance),
-    };
+    let letters = letters(p, line, &t.content.text);
+    // In text of both directions the end of a selection may be drawn away from what follows it.
+    let x = letters::end_of(&letters, at as usize)
+        .filter(|_| end)
+        .or_else(|| caret(&letters, at as usize, usize::MAX))
+        .unwrap_or(line.x);
     let r = t.rect_to_page(Rect::new(x + shift, line.top, 0.0, line.height));
     Some(Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h))
 }

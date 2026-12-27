@@ -23,7 +23,9 @@ use std::sync::Arc;
 
 use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId, Tree};
 
-use crate::style::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
+use crate::style::computed::{
+    ComputedStyle, Content, DecorationLines, Display, Float, Generated, Language, affects_layout,
+};
 use crate::style::props::{self, Decl};
 use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
 use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
@@ -524,6 +526,7 @@ struct Shared {
 #[derive(Clone, Debug)]
 struct KnownAtoms {
     style: Atom,
+    lang: Atom,
     forms: crate::style::selector::FormAtoms,
     replaced: [Option<Atom>; 3],
     caret: Option<Atom>,

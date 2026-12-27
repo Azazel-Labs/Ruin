@@ -582,13 +582,13 @@ pub(crate) enum TextRun {
     Fade { node: NodeId, command: u32 },
 }
 
-/// Where a line of text overflowing a container that asks for an ellipsis is cut: its glyphs from `glyph` on
-/// aren't drawn, and the ellipsis is, from `x` on the baseline at `y` (in the paragraph, aligned), shaped in the
+/// Where a line of text overflowing a container that asks for an ellipsis is cut: its glyphs `hidden`, its last or
+/// for text read from the right its first, aren't drawn, and the ellipsis is, from `x` on the baseline at `y` (in the paragraph, aligned), shaped in the
 /// font, size and style of the glyph that crossed the edge.
 #[derive(Clone, Debug)]
 pub(crate) struct Cut {
     pub(crate) line: usize,
-    pub(crate) glyph: usize,
+    pub(crate) hidden: Range<usize>,
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) style: u32,
@@ -598,7 +598,7 @@ pub(crate) struct Cut {
 impl Cut {
     /// Whether glyph `g` of line `line` is cut, by any of `cuts`.
     pub(crate) fn hides(cuts: &[Cut], line: usize, g: usize) -> bool {
-        cuts.iter().any(|c| c.line == line && g >= c.glyph)
+        cuts.iter().any(|c| c.line == line && c.hidden.contains(&g))
     }
 
     /// The ellipsis's glyphs, placed in the paragraph.

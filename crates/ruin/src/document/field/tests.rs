@@ -548,7 +548,8 @@ fn an_empty_fields_caret_is_where_its_text_is_aligned() {
         ("text-align: right", 200.0),
         ("text-align: center", 100.0),
         ("text-align: end", 200.0),
-        ("direction: rtl", 200.0),
+        // In view: a caret is drawn to the right of its place, and here nothing is right of it.
+        ("direction: rtl", 199.0),
         ("direction: rtl; text-align: end", 0.0),
     ] {
         let mut doc = Document::from_html("p.html", &html(style));

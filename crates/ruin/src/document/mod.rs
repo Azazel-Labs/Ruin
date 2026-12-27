@@ -147,6 +147,7 @@ mod inline_style;
 mod input;
 mod keep;
 mod layouts;
+mod letters;
 mod lint;
 mod looks;
 pub use looks::{ControlTrack, HostControl, LookChange, Pointing};

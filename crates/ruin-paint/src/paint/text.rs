@@ -437,6 +437,16 @@ pub(crate) fn glyph_runs(p: &Paragraph) -> impl Iterator<Item = (usize, usize)> 
     })
 }
 
+/// Whether `line`, moved right by `shift`, runs past the end of a box from one of `limits` to the other: its left in a
+/// box that ends there (`rtl`).
+fn past(line: &Line, shift: f32, [left, right]: [f32; 2], rtl: bool) -> bool {
+    if rtl {
+        line.x + shift < left - 0.01
+    } else {
+        line.x + shift + line.width > right + 0.01
+    }
+}
+
 impl<'a> Builder<'a> {
     pub(crate) fn text(&mut self, i: usize) {
         let layout = self.layout;
@@ -633,20 +643,25 @@ impl<'a> Builder<'a> {
         for h in lit {
             for line in &p.lines {
                 let shift = t.shift(line);
-                let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
-                for g in &p.glyphs[line.glyphs.clone()] {
-                    if h.range.contains(&g.cluster) && (h.field || self.selectable(t, g.style)) {
-                        x0 = x0.min(g.x + shift);
-                        x1 = x1.max(g.x + shift + g.advance);
+                // In text of both directions, what's selected may be drawn with some that isn't between.
+                for glyphs in p.glyphs[line.glyphs.clone()]
+                    .chunk_by(|a, b| h.range.contains(&a.cluster) == h.range.contains(&b.cluster))
+                {
+                    let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+                    for g in glyphs {
+                        if h.range.contains(&g.cluster) && (h.field || self.selectable(t, g.style)) {
+                            x0 = x0.min(g.x + shift);
+                            x1 = x1.max(g.x + shift + g.advance);
+                        }
                     }
-                }
-                if x0 < x1 && h.color.a > 0.0 {
-                    let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
-                    self.cmds.push(Cmd::Fill {
-                        joins: [false; 4],
-                        shape: RRect::new(rect, [0.0; 4]),
-                        paint: Paint::Solid(h.color),
-                    });
+                    if x0 < x1 && h.color.a > 0.0 {
+                        let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
+                        self.cmds.push(Cmd::Fill {
+                            joins: [false; 4],
+                            shape: RRect::new(rect, [0.0; 4]),
+                            paint: Paint::Solid(h.color),
+                        });
+                    }
                 }
             }
         }
@@ -846,17 +861,26 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Where text `t`'s lines end, in its paragraph, when its container clips it and asks for an ellipsis and
-    /// a line runs past that end, or when a `line-clamp` cut lines after its last: the container's content
-    /// edge. None otherwise.
-    pub(crate) fn cut_limit(&self, t: &TextLayout) -> Option<f32> {
+    /// The left and right edges text `t`'s lines end at, in its paragraph, when its container clips it and asks for an
+    /// ellipsis and a line runs past its end, or when a `line-clamp` cut lines after its last: the container's
+    /// content edges. None otherwise.
+    pub(crate) fn cut_limit(&self, t: &TextLayout) -> Option<[f32; 2]> {
         if !self.may_cut(t) {
             return None;
         }
         let b = self.layout.box_of(t.owner)?;
-        let limit = b.rect.right() - b.border[1] - b.padding[1] - t.rect.x;
-        let over = |l: &Line| l.x + t.shift(l) + l.width > limit + 0.01;
-        (t.paragraph.clamped || t.paragraph.lines.iter().any(over)).then_some(limit)
+        let right = b.rect.right() - b.border[1] - b.padding[1] - t.rect.x;
+        let left = b.rect.x + b.border[3] + b.padding[3] - t.rect.x;
+        let (limits, rtl) = ([left, right], self.ends_left(t));
+        let over = |l: &Line| past(l, t.shift(l), limits, rtl);
+        (t.paragraph.clamped || t.paragraph.lines.iter().any(over)).then_some(limits)
+    }
+
+    /// Whether the lines of text `t`'s container end at its left.
+    fn ends_left(&self, t: &TextLayout) -> bool {
+        self.styles
+            .get(t.owner)
+            .is_some_and(|s| s.direction == crate::style::computed::TextDirection::Rtl)
     }
 
     /// Whether text `t`'s lines may be cut short with an ellipsis: when its container clips it and asks for
@@ -877,24 +901,32 @@ impl<'a> Builder<'a> {
     /// [`Builder::cut_limit`]) keeps the glyphs that fit with the ellipsis after them.
     pub(crate) fn cut_lines(&mut self, t: &TextLayout) {
         self.cuts.clear();
-        let Some(limit) = self.cut_limit(t) else {
+        let Some(limits) = self.cut_limit(t) else {
             return;
         };
+        let ends_left = self.ends_left(t);
         let p = &t.paragraph;
         let each = self.ellipsizes(t);
         for (n, line) in p.lines.iter().enumerate() {
             let shift = t.shift(line);
             // A clamped paragraph's last line always ends in one, after its last letter if there's room.
             let clamp = p.clamped && n + 1 == p.lines.len();
-            if !clamp && (!each || line.x + shift + line.width <= limit + 0.01) {
+            if !clamp && (!each || !past(line, shift, limits, ends_left)) {
                 continue;
             }
+            // A clamp's goes where the line's own text ends, which may differ from its container's.
+            let rtl = if clamp { line.rtl } else { ends_left };
+            let [left, right] = limits;
             let glyphs = &p.glyphs[line.glyphs.clone()];
-            let Some(over) = glyphs
-                .iter()
-                .find(|g| g.x + shift + g.advance > limit)
-                .or(glyphs.last())
-            else {
+            let over = if rtl {
+                glyphs.iter().rev().find(|g| g.x + shift < left).or(glyphs.first())
+            } else {
+                glyphs
+                    .iter()
+                    .find(|g| g.x + shift + g.advance > right)
+                    .or(glyphs.last())
+            };
+            let Some(over) = over else {
                 continue;
             };
             let run = [crate::text::TextRun {
@@ -904,6 +936,7 @@ impl<'a> Builder<'a> {
                 font: over.font,
                 size: over.size,
                 style: over.style,
+                language: Default::default(),
                 letter_spacing: 0.0,
                 inline_box: None,
                 vertical_align: crate::text::VerticalAlign::default(),
@@ -925,15 +958,27 @@ impl<'a> Builder<'a> {
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);
             let width = ellipsis.lines.first().map_or(0.0, |l| l.width);
             // The glyphs that fit before it, without the spaces that end the line.
-            let ink = line.x + line.width + 0.01;
-            let keep = glyphs
-                .iter()
-                .position(|g| g.x + shift + g.advance > limit - width || g.x + g.advance > ink)
-                .unwrap_or(glyphs.len());
-            let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance) + shift;
+            let (from, to) = (line.glyphs.start, line.glyphs.end);
+            let (hidden, x) = if rtl {
+                let ink = line.x - 0.01;
+                let gone = glyphs
+                    .iter()
+                    .rposition(|g| g.x + shift < left + width || g.x < ink)
+                    .map_or(0, |i| i + 1);
+                let x = glyphs.get(gone).map_or(line.x + line.width, |g| g.x);
+                (from..from + gone, x + shift - width)
+            } else {
+                let ink = line.x + line.width + 0.01;
+                let keep = glyphs
+                    .iter()
+                    .position(|g| g.x + shift + g.advance > right - width || g.x + g.advance > ink)
+                    .unwrap_or(glyphs.len());
+                let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance);
+                (from + keep..to, x + shift)
+            };
             self.cuts.push(Cut {
                 line: n,
-                glyph: line.glyphs.start + keep,
+                hidden,
                 x,
                 y: over.y,
                 style: over.style,
@@ -1010,8 +1055,15 @@ impl<'a> Builder<'a> {
         let vertical = self.vertical_typography(t);
         let mut drawn = Vec::new();
         for (n, line) in p.lines.iter().enumerate() {
-            let end = cuts.iter().find(|c| c.line == n).map_or(line.glyphs.end, |c| c.glyph);
-            let (a, b) = (line.glyphs.start.max(glyphs.start), end.min(glyphs.end));
+            // What a cut leaves of the line is before what it hides, or after it.
+            let shown = match cuts.iter().find(|c| c.line == n) {
+                Some(c) if c.hidden.start == line.glyphs.start && c.hidden.end < line.glyphs.end => {
+                    c.hidden.end..line.glyphs.end
+                }
+                Some(c) if !c.hidden.is_empty() => line.glyphs.start..c.hidden.start,
+                _ => line.glyphs.clone(),
+            };
+            let (a, b) = (shown.start.max(glyphs.start), shown.end.min(glyphs.end));
             if a >= b {
                 continue;
             }

@@ -20,13 +20,14 @@ use std::ops::Range;
 use ruin_css::grapheme;
 
 use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
-use crate::layout::{LayoutResult, Rect};
+use crate::layout::Rect;
 
-use crate::document::characters::{self, backspace, floor, word_at};
+use crate::document::characters::{backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
 use crate::document::select::FieldSelection;
-use crate::document::{Damage, Document, Frame, Splice};
+use crate::document::{Damage, Document, Splice};
+use lines::Rows;
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
 pub(crate) use hints::{hint_problems, is_hint_attr};
@@ -83,9 +84,9 @@ struct Marks {
     more: Option<[NodeId; 2]>,
 }
 
-/// Where each editing user's caret and selection go in a field: the caret's x, and the selection's left and
-/// right, in pixels from the text box's left.
-type Places = [Option<(f32, f32, f32)>; USER_COUNT];
+/// Where each editing user's caret and selection go in a field: the caret's x, and the selection's pieces, in pixels
+/// from the text box's left.
+type Places = [Option<(f32, Vec<[f32; 2]>)>; USER_COUNT];
 
 /// An `input` element and the anonymous content that shows its value.
 #[derive(Debug)]
@@ -255,49 +256,6 @@ impl Fields {
     pub(crate) fn placing(&self) -> bool {
         self.edits.iter().any(Option::is_some)
     }
-}
-
-/// Where byte `at` of a text box's text is laid out, in pixels from the box's padding edge, and where its text
-/// ends; both where its first character would go when it has no text.
-fn text_x(frame: &Frame, inner: NodeId, at: usize) -> (f32, f32) {
-    let layout = &frame.layout;
-    let Some(left) = layout.box_of(inner).map(|b| b.padding_box().x) else {
-        return (0.0, 0.0);
-    };
-    let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
-        let x = lines::empty_left(frame, inner);
-        return (x, x);
-    };
-    let p = &t.paragraph;
-    let (mut x, mut end) = (None, 0.0f32);
-    for line in &p.lines {
-        let shift = t.rect.x + t.shift(line) - left;
-        for g in &p.glyphs[line.glyphs.clone()] {
-            if x.is_none() && g.cluster as usize >= at {
-                x = Some(g.x + shift);
-            }
-            end = end.max(g.x + shift + g.advance);
-        }
-    }
-    (x.unwrap_or(end), end)
-}
-
-/// The byte of a text box's text nearest `x` pixels from its padding edge, at a character's start or the end.
-fn text_at(layout: &LayoutResult, inner: NodeId, x: f32) -> usize {
-    let Some(left) = layout.box_of(inner).map(|b| b.padding_box().x) else {
-        return 0;
-    };
-    let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
-        return 0;
-    };
-    let (p, text) = (&t.paragraph, &t.content.text);
-    p.lines
-        .iter()
-        .find_map(|line| {
-            let shift = t.rect.x + t.shift(line) - left;
-            characters::nearest(&p.glyphs[line.glyphs.clone()], text, x - shift)
-        })
-        .unwrap_or(text.len())
 }
 
 /// HTML's other input types, which are text fields here until they're built.
@@ -877,78 +835,71 @@ impl Document {
         let Some(width) = layout.box_of(f.node).map(|b| b.content_box().w) else {
             return (false, false);
         };
-        let mut places: Places = [None; USER_COUNT];
-        let mut end = 0.0;
+        let Some(rows) = Rows::of(frame, f.inner) else {
+            return (false, false);
+        };
+        let mut places: Places = Default::default();
+        let mut edited = false;
         // A composition: its underline from start to end, and its user's caret at its cursor.
         let p = &f.preedit;
         let mut underline = None;
         if let Some(pu) = p.user {
-            let x = |b: usize| text_x(frame, f.inner, b).0;
             let start = Self::shown_at(f, p.at);
-            underline = Some((x(start), x(start + p.text.len())));
-            let caret = x(start + p.cursor.1);
-            let (x0, x1) = (
-                x(start + p.cursor.0.min(p.cursor.1)),
-                x(start + p.cursor.0.max(p.cursor.1)),
-            );
-            places[pu.index()] = Some((caret.round(), x0, x1));
+            underline = Some(rows.pieces(0, start..start + p.text.len()));
+            let caret = rows.caret(start + p.cursor.1).0;
+            let (from, to) = (p.cursor.0.min(p.cursor.1), p.cursor.0.max(p.cursor.1));
+            places[pu.index()] = Some((caret.round(), rows.pieces(0, start + from..start + to)));
         }
         for (u, e) in self.fields.edits.iter().enumerate() {
             let Some(e) = e.filter(|e| e.field == f.node) else {
                 continue;
             };
-            let at = |b: usize| text_x(frame, f.inner, Self::shown_at(f, b));
-            let (caret, text_end) = at(e.caret);
-            end = text_end;
+            edited = true;
             if places[u].is_some() {
                 continue;
             }
+            let caret = rows.caret(Self::shown_at(f, e.caret)).0;
             let r = e.range();
-            let (x0, x1) = if r.is_empty() {
-                (caret, caret)
-            } else {
-                (at(r.start).0, at(r.end).0)
-            };
-            places[u] = Some((caret.round(), x0, x1));
+            let selected = rows.pieces(0, Self::shown_at(f, r.start)..Self::shown_at(f, r.end));
+            places[u] = Some((caret.round(), selected));
         }
-        // The followed caret in view, with room for it at the end, and no further than the text needs.
+        // The followed caret in view, with room for it at the end, and no further than the text needs: to the left of
+        // the box too for text read from the right, which starts at its right.
+        let [left, right] = if edited { rows.extent(0) } else { [0.0; 2] };
+        let room = if rows.rtl(0) { 0.0 } else { 1.0 };
         let mut scroll = f.scroll;
-        if let Some((c, _, _)) = f.follow.and_then(|u| places[u.index()]) {
-            if c + 1.0 - scroll > width {
-                scroll = c + 1.0 - width;
-            }
-            if c < scroll {
-                scroll = c;
-            }
+        if let Some((c, _)) = f.follow.and_then(|u| places[u.index()].as_ref()) {
+            scroll = scroll.max(c + 1.0 - width).min(*c);
         }
-        let scroll = scroll.min(end + 1.0 - width).max(0.0).round();
+        let scroll = scroll.min((right + room - width).max(0.0)).max(left.min(0.0)).round();
         let inner = f.inner;
         let marks = f.marks;
         let mark = f.preedit.mark;
         self.fields.list[i].scroll = scroll;
         let mut moved = self.set_translate(inner, (scroll != 0.0).then_some((-scroll, 0.0)));
         if let Some(m) = mark {
-            if let Some((x0, x1)) = underline {
-                moved |= self.set_translate(m, Some((x0, 0.0)));
-                let style = format!("width: {}px", x1 - x0);
+            if let Some(pieces) = &underline {
+                let (x, style) = lines::over(pieces);
+                moved |= self.set_translate(m, Some((x, 0.0)));
                 moved |= self.set_attr(m, "style", Some(&style));
             }
             moved |= self.set_class(m, "on", underline.is_some());
         }
         let mut carets = false;
         for (u, place) in places.iter().enumerate() {
-            let Some((caret, x0, x1)) = *place else {
+            let Some((caret, pieces)) = place else {
                 continue;
             };
+            let caret = *caret;
             self.fields.list[i].carets[u] = caret - scroll;
             let Some(m) = marks[u] else {
                 continue;
             };
             carets |= self.set_translate(m.caret, Some((caret, 0.0)));
-            let selected = boxed && x1 > x0;
+            let selected = boxed && !pieces.is_empty();
             if selected {
-                moved |= self.set_translate(m.selection, Some((x0, 0.0)));
-                let style = format!("width: {}px", x1 - x0);
+                let (x, style) = lines::over(pieces);
+                moved |= self.set_translate(m.selection, Some((x, 0.0)));
                 moved |= self.set_attr(m.selection, "style", Some(&style));
             }
             moved |= self.set_class(m.selection, "on", selected);
@@ -1071,7 +1022,7 @@ impl Document {
         }
         let (frame, _) = self.current.as_ref()?;
         let f = &self.fields.list[i];
-        Some(Self::value_at(f, text_at(&frame.layout, inner, x + f.scroll)))
+        Some(Self::value_at(f, Rows::of(frame, inner)?.byte_in_row(0, x + f.scroll)))
     }
 }
 
@@ -1161,6 +1112,8 @@ mod layouts;
 #[cfg(test)]
 mod layouts_tests;
 mod lines;
+#[cfg(test)]
+mod rtl_tests;
 #[cfg(test)]
 mod tests;
 mod validity;

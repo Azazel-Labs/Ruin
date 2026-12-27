@@ -23,8 +23,8 @@ use crate::jobs::{Jobs, Pool};
 use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
-    GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection, TextTransform,
-    VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
+    GridAutoFlow, ItemAlign, Language, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
+    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
 };
 use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
@@ -225,6 +225,7 @@ pub struct RunStyle {
     pub synthetic_italic: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
+    pub language: Language,
     /// Its resolved OpenType feature settings.
     pub features: crate::text::FontFeatures,
     /// In pixels; `None` for `normal`, the natural height of each font its text is drawn in.

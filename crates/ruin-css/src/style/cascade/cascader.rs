@@ -16,6 +16,8 @@ pub(crate) struct Cascader<'a> {
     pub(crate) environment: crate::style::media::Environment,
     pub(crate) ma: MatchAtoms,
     pub(crate) style_attr: Atom,
+    /// `lang`, which declares its element's language.
+    lang_attr: Atom,
     /// The replaced elements' tags other than svg's (`img`, `canvas`, `lottie`): made inline, each is a box.
     replaced: [Option<Atom>; 3],
     /// A field's caret's tag, `ruin-caret`: its `currentColor` is its field's `caret-color`.
@@ -62,10 +64,12 @@ impl<'a> Cascader<'a> {
                     .presentation
                     .extend(PRESENTATION.iter().filter_map(|&n| Some((atoms.get(n)?, n))));
                 let style = atoms.intern("style");
+                let lang = atoms.intern("lang");
                 let forms = crate::style::selector::FormAtoms::new(atoms);
                 let list_hints = crate::style::lists::hints::Hints::new(atoms);
                 KnownAtoms {
                     style,
+                    lang,
                     forms,
                     replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
                     caret: atoms.get("ruin-caret"),
@@ -76,9 +80,10 @@ impl<'a> Cascader<'a> {
                 }
             }
         };
-        let (ma, style_attr, replaced, caret, list_hints, table_hints, math) = (
+        let (ma, style_attr, lang_attr, replaced, caret, list_hints, table_hints, math) = (
             MatchAtoms::with(known.forms.clone()),
             known.style,
+            known.lang,
             known.replaced,
             known.caret,
             known.list_hints,
@@ -118,6 +123,7 @@ impl<'a> Cascader<'a> {
             environment,
             ma,
             style_attr,
+            lang_attr,
             replaced,
             caret,
             list_hints,
@@ -399,9 +405,10 @@ impl<'a> Cascader<'a> {
         Some(crate::style::transition::AnimatedValues::of(&style))
     }
 
-    /// Whether HTML attributes of `node`, `element`, are declarations: a list's, or a table's or its cell's.
+    /// Whether HTML attributes of `node`, `element`, are declarations: its language, a list's, or a table's or its cell's.
     fn hinted(&self, node: NodeId, element: &crate::dom::Element) -> bool {
-        self.list_hints.applies(element)
+        element.attr(self.lang_attr).is_some()
+            || self.list_hints.applies(element)
             || self
                 .table_hints
                 .as_ref()
@@ -751,6 +758,13 @@ impl<'a> Cascader<'a> {
         // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
         let mut presentation_decls = Vec::new();
         if let Some(e) = element {
+            if let Some(a) = e.attr(self.lang_attr) {
+                presentation_decls.push(Declaration {
+                    decl: Decl::Spacing(props::Spacing::Language(Language::new(&a.value))),
+                    span: a.value_span,
+                    important: false,
+                });
+            }
             self.list_hints.append(e, &mut presentation_decls);
             if let Some(tables) = &self.table_hints {
                 tables.append(tree, node, e, &mut presentation_decls);

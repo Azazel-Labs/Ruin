@@ -762,5 +762,14 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="grid-lines" data-color="56 72 #00aa00; 56 48 #00aa00; 56 20 #0000ff"><i class="u"></i><i class="u"></i><i class="u"></i></div>
 <div class="t" id="flex-lines" data-color="56 20 #0000ff; 53 20 #ffffff; 20 48 #00aa00; 56 72 #ffffff"><i class="y"></i><i class="y"></i><i class="y"></i></div>
 <!-- lines in gaps: end -->
+<!-- languages: start (letters that join stay joined, Urdu's digits, and a line cut short at its left) -->
+<style>
+#languages { font-size: 24px; line-height: 30px; }
+#languages p { margin: 0; width: max-content; }
+#languages .spaced { letter-spacing: 20px; }
+#languages .cut { width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>
+<div class="t" id="languages" dir="rtl"><p class="spaced" data-ink data-size="49.656 30">كتاب</p><p lang="ur" data-ink data-size="70.704 30">۴۶۷۴۶۷</p><p class="cut" data-ink data-size="100 30">تمام انسان آزاد اور حقوق</p></div>
+<!-- languages: end -->
 </body>
 </html>

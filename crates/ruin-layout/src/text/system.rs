@@ -63,6 +63,15 @@ impl Fonts {
         fonts
     }
 
+    /// These, all of them faces of `family`: how a test has a platform's font without its file.
+    #[cfg(test)]
+    pub fn all_as(self, family: &str) -> Fonts {
+        let faces = self.families.into_values().flatten().collect();
+        Fonts {
+            families: HashMap::from([(family.to_string(), faces)]),
+        }
+    }
+
     /// The installed faces of `family`, any case.
     pub fn faces(&self, family: &str) -> &[Installed] {
         let family = family.trim().to_lowercase();

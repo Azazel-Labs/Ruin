@@ -86,7 +86,7 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
                 WordBreak::BreakAll => WordBreaking::BreakAll,
             },
             // Only where it's asked for, so that text in any language is shaped once.
-            chinese_or_japanese: spacing.chinese_or_japanese
+            chinese_or_japanese: spacing.language.chinese_or_japanese()
                 && matches!(spacing.line_break, LineBreak::Loose | LineBreak::Normal),
         }
         .into(),

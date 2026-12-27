@@ -779,7 +779,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Turn on system fonts (`Document::set_system_fonts`, `--system-fonts` in the CLI) and Ruin finds families
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
-  font lacks (CJK, Hangul, Devanagari, symbols) drawn from the platform's fallback fonts. Fonts the host adds
+  font lacks (CJK, Hangul, Devanagari, Bengali, Tamil, Ethiopic, symbols) drawn from the platform's fallback fonts.
+  Say a text's language with `lang`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
+  (`lang="ur"`) is drawn in the sloping Nastaliq style where the machine has such a font. Fonts the host adds
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.

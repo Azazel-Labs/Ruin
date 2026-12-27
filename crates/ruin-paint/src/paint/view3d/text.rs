@@ -53,6 +53,7 @@ impl<'a> Letters<'a> {
             font: self.font,
             size: SET_SIZE,
             style: 0,
+            language: Default::default(),
             letter_spacing: 0.0,
             inline_box: None,
             vertical_align: crate::text::VerticalAlign::default(),

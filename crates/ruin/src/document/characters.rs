@@ -4,8 +4,6 @@ use std::ops::Range;
 
 use ruin_css::grapheme::{self, next, prev};
 
-use crate::text::Glyph;
-
 /// Where Backspace at byte `at` of `s` deletes from, as browsers do: a whole emoji, however many code points it's
 /// made of, but of a letter with marks on it the last mark alone, so that a mistyped accent or vowel sign doesn't
 /// cost the letter. (Delete, and the caret, take whole characters.)
@@ -79,28 +77,6 @@ pub(crate) fn word_at(s: &str, at: usize) -> Range<usize> {
     }
     let end = word_end(s, at);
     word_start(s, end)..end
-}
-
-/// The start of the character of `text` nearest `x`, where `glyphs` (a line's) are laid out: the one after `x` when
-/// it's past a character's middle. A character of several glyphs is as wide as they are together. `None` past the
-/// middle of the last.
-pub(crate) fn nearest(glyphs: &[Glyph], text: &str, x: f32) -> Option<usize> {
-    let mut rest = glyphs;
-    while let Some(first) = rest.first() {
-        let start = grapheme::floor(text, first.cluster as usize);
-        let n = rest
-            .iter()
-            .take_while(|g| grapheme::floor(text, g.cluster as usize) == start)
-            .count();
-        let (left, right) = rest[..n]
-            .iter()
-            .fold((first.x, first.x), |(l, r), g| (l.min(g.x), r.max(g.x + g.advance)));
-        if x < 0.5 * (left + right) {
-            return Some(start);
-        }
-        rest = &rest[n..];
-    }
-    None
 }
 
 #[cfg(test)]

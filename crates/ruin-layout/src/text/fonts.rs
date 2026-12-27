@@ -427,14 +427,27 @@ impl TextEngine {
     }
 
     /// The fallback fonts that have characters of `text` no font in `ids` nor the built-in has: the host's, then
-    /// with installed fonts the platform's, in its order, loading more of them as needed. Empty when every
-    /// character is covered.
-    pub(crate) fn fallbacks_for(&mut self, text: &str, ids: &[FontId]) -> Vec<FontId> {
+    /// with installed fonts the platform's, in its order, loading more of them as needed, those of Nastaliq first
+    /// when the text is read in it (`nastaliq`). Empty when every character is covered.
+    pub(crate) fn fallbacks_for(&mut self, text: &str, ids: &[FontId], nastaliq: bool) -> Vec<FontId> {
         let builtin = self.instance(self.builtin, 400);
         let mut missing = self.missing(text, ids, Some(builtin));
         let mut extra = Vec::new();
-        let mut i = 0;
         let added = self.added_fallbacks.len();
+        if nastaliq
+            && self.system_fonts
+            && missing.iter().any(|&c| arabic_letter(c))
+            && !self
+                .added_fallbacks
+                .iter()
+                .any(|f| self.fonts[f.0 as usize].has_glyph('\u{6d2}'))
+            && let Some(font) = self.nastaliq()
+        {
+            let f = &self.fonts[font.0 as usize];
+            missing.retain(|&c| !f.has_glyph(c));
+            extra.push(font);
+        }
+        let mut i = 0;
         while !missing.is_empty() {
             let font = if i < added {
                 self.added_fallbacks[i]
@@ -472,6 +485,13 @@ impl TextEngine {
             let e = if weighted { self.instance(face, weight) } else { e };
             out.push(self.adjusted_like(font, e));
         }
+    }
+
+    /// The first of [`NASTALIQ_FAMILIES`] that's installed.
+    fn nastaliq(&mut self) -> Option<FontId> {
+        let name = NASTALIQ_FAMILIES.iter().find(|name| self.load_system(name))?;
+        let face = self.registered_face(name, tuned::Wanted::REGULAR)?;
+        Some(self.instance(face, 400))
     }
 
     /// Loads the next of the platform's fallback fonts that's installed.

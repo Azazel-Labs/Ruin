@@ -24,7 +24,7 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
-use crate::style::computed::FontDetails;
+use crate::style::computed::{FontDetails, Language};
 
 mod cells;
 mod chain;
@@ -215,8 +215,11 @@ pub struct TextRun {
     pub line_height: Option<f32>,
     /// The caller's style index, carried to the run's glyphs.
     pub style: u32,
-    /// Pixels added after each character (a cluster: a ligature or a letter with its marks takes it once).
+    /// Pixels added after each character (a cluster: a ligature or a letter with its marks takes it once), but for
+    /// those of scripts whose letters join, such as Arabic: they stay joined.
     pub letter_spacing: f32,
+    /// The language it's in, for the shapes a font has for it.
+    pub language: Language,
     /// A box laid out in the line as one glyph, if the run is one: its text is one U+FFFC, and it's laid out as a
     /// glyph of id [`INLINE_BOX`] (CSS `inline-block`). Boxed: few runs are one, and the rest stay small.
     pub inline_box: Option<Box<InlineBox>>,
@@ -550,6 +553,11 @@ pub enum OutlineSegment {
 /// A glyph's closed contours.
 pub type Outline = Arc<[Vec<OutlineSegment>]>;
 
+/// `language` as the shaper has it.
+fn spoken(language: Language) -> Option<glyphux_gpu::shaping::harfrust::Language> {
+    glyphux_gpu::shaping::harfrust::Language::new(language.as_str())
+}
+
 /// Lays out a single run of printable ASCII on one line straight into `out`, when `run`'s font has every
 /// character: false otherwise, with `out` holding nothing to use.
 fn ascii_line(
@@ -585,6 +593,7 @@ fn ascii_line(
     out.glyphs.clear();
     let (id, size, style) = (run.font, run.size, run.style);
     // Shaped straight into the glyphs, one a character, made room for at once (and none left on failure).
+    shaper.language = spoken(run.language);
     let laid = paragraph::ascii_line_into_with_metrics(
         shaper,
         text,
@@ -604,6 +613,7 @@ fn ascii_line(
             cluster,
         },
     );
+    shaper.language = None;
     let Some(line) = laid else { return false };
     out.id = paragraph_id();
     out.one_style = true;
@@ -823,6 +833,7 @@ impl SharedFonts<'_> {
             fonts: 0,
             size: run.size,
             style: run.style,
+            language: spoken(run.language),
             letter_spacing: run.letter_spacing,
             inline_box: None,
             vertical_align: run.vertical_align,
@@ -1022,6 +1033,20 @@ fn fallback_families() -> &'static [&'static str] {
             "kohinoor devanagari",
             "thonburi",
             "geeza pro",
+            "kohinoor bangla",
+            "tamil sangam mn",
+            "kohinoor telugu",
+            "kohinoor gujarati",
+            "gurmukhi mn",
+            "kannada sangam mn",
+            "malayalam sangam mn",
+            "oriya sangam mn",
+            "sinhala sangam mn",
+            "lao sangam mn",
+            "khmer sangam mn",
+            "myanmar sangam mn",
+            "mshtakan",
+            "kefa",
             "arial unicode ms",
             "apple color emoji",
         ]
@@ -1043,6 +1068,11 @@ fn fallback_families() -> &'static [&'static str] {
             ".sf armenian",
             ".sf georgian",
             "kefa iii",
+            "gurmukhi mn",
+            "noto sans kannada",
+            "malayalam sangam mn",
+            "noto sans oriya",
+            "sinhala sangam mn",
         ]
     } else if cfg!(target_os = "android") {
         &[
@@ -1059,6 +1089,16 @@ fn fallback_families() -> &'static [&'static str] {
             "noto sans armenian",
             "noto sans georgian",
             "noto sans ethiopic",
+            "noto sans telugu",
+            "noto sans gujarati",
+            "noto sans gurmukhi",
+            "noto sans kannada",
+            "noto sans malayalam",
+            "noto sans oriya",
+            "noto sans sinhala",
+            "noto sans lao",
+            "noto sans khmer",
+            "noto sans myanmar",
         ]
     } else {
         &[
@@ -1070,10 +1110,49 @@ fn fallback_families() -> &'static [&'static str] {
             "noto color emoji",
             "droid sans fallback",
             "wenquanyi micro hei",
+            "noto sans arabic",
+            "noto naskh arabic",
+            "noto sans hebrew",
+            "noto sans devanagari",
+            "noto sans bengali",
+            "noto sans tamil",
+            "noto sans telugu",
+            "noto sans gujarati",
+            "noto sans gurmukhi",
+            "noto sans kannada",
+            "noto sans malayalam",
+            "noto sans oriya",
+            "noto sans sinhala",
+            "noto sans thai",
+            "noto sans lao",
+            "noto sans khmer",
+            "noto sans myanmar",
+            "noto sans armenian",
+            "noto sans georgian",
+            "noto sans ethiopic",
+            "lohit devanagari",
+            "lohit bengali",
+            "lohit tamil",
+            "abyssinica sil",
             "freesans",
             "unifont",
         ]
     }
+}
+
+/// The installed families of Nastaliq, the sloping style of Arabic's letters that Urdu is read in, in order: looked in
+/// before [`fallback_families`] for text in a language that's written in it. Windows has the last, when it's added.
+const NASTALIQ_FAMILIES: &[&str] = &["noto nastaliq urdu", "jameel noori nastaleeq", "urdu typesetting"];
+
+/// Whether `language`, a tag, is one whose Arabic letters are read in Nastaliq: Urdu, and its neighbors Kashmiri,
+/// Punjabi and Saraiki as they're written with those letters.
+fn in_nastaliq(language: &str) -> bool {
+    matches!(language.split('-').next(), Some("ur" | "ks" | "pnb" | "skr"))
+}
+
+/// Whether `c` is a letter of the Arabic script.
+fn arabic_letter(c: char) -> bool {
+    matches!(c, '\u{620}'..='\u{64a}' | '\u{66e}'..='\u{6d3}' | '\u{6d5}' | '\u{6fa}'..='\u{6ff}' | '\u{750}'..='\u{77f}' | '\u{8a0}'..='\u{8c7}')
 }
 
 /// Characters that draw nothing, which no font is expected to have: joiners, direction marks, variation
@@ -1087,7 +1166,7 @@ const STACK_FONTS: usize = 8;
 
 /// A paragraph shaped once, kept for laying it out again.
 ///
-/// There's one for every paragraph laid out, so it's kept small (184 bytes): its line height and min-content width
+/// There's one for every paragraph laid out, so it's kept small (192 bytes): its line height and min-content width
 /// are kept with sentinels rather than as `Option`s, and its wrapped layouts, which most paragraphs never have,
 /// behind a pointer.
 pub(crate) struct Shaped {
@@ -1168,7 +1247,7 @@ fn line_bits(line_height: Option<f32>) -> u32 {
     }
 }
 
-const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 184);
+const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 192);
 
 fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();
@@ -1182,6 +1261,7 @@ fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Optio
         line_bits(r.line_height).hash(&mut h);
         r.style.hash(&mut h);
         r.letter_spacing.to_bits().hash(&mut h);
+        r.language.hash(&mut h);
         if let Some(b) = &r.inline_box {
             [b.width, b.ascent, b.descent].map(f32::to_bits).hash(&mut h);
         }

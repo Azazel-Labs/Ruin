@@ -3022,7 +3022,10 @@ differences, not a claim of complete browser compatibility. The
   end of a block's text adds no line, but in a text field. An ideographic space at the end of a line that doesn't
   wrap hangs, where CSS keeps it, and one at a wrap in `pre-wrap` can start the next line. The space a line ends with
   inside an inline element's border or padding isn't taken out. Full bidi whitespace trimming also needs work.
-  `unicode-bidi` and `dir="auto"` aren't supported, nor direction-aware ellipsis and editing.
+  `unicode-bidi` and `dir="auto"` aren't supported. A line read from the right ends in its ellipsis at the left. In
+  a field, Left and Right move the way they point along a line of one direction; in a line of both, by the line's own.
+  A selection over both directions lights only what's in it, but an inline element's background there is one box, from
+  its leftmost letter to its rightmost, and an input method's underline in a text area covers its first line alone.
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Where lines break:** by Unicode 18's rules, which `line-break: strict` and `auto` are; `normal` and `loose` ease
   them as CSS Text says, more in text whose nearest `lang` is Chinese or Japanese (`ja`, `zh` or `yue`). A small kana
@@ -3071,7 +3074,11 @@ differences, not a claim of complete browser compatibility. The
   box that holds the field's text and its carets, so its `opacity` fades the caret of whoever is in the empty field too.
 - **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
   capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
-- **Letter spacing:** applied after clusters, including a ligature as one cluster, without disabling ligatures.
+- **Languages:** a text's nearest `lang` picks the shapes its font has for that language, such as Urdu's 4, 6 and 7,
+  and Urdu, Kashmiri, Saraiki and Western Punjabi are drawn in an installed Nastaliq font when the page's own fonts lack
+  their letters. A word broken inside keeps the shapes its letters have joined.
+- **Letter spacing:** applied after clusters, including a ligature as one cluster, without disabling ligatures, and
+  not between letters that join, as in Arabic's scripts, which it would part.
   It contributes after the final character; ellipsis itself is not spaced.
 - **Decorations:** `text-decoration-thickness` and its shorthand component support lengths, percentages, `auto`,
   `from-font` and draft width keywords. Explicit thickness and from-font metrics propagate from the declaring

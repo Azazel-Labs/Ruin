@@ -578,6 +578,7 @@ fn shape(
             font,
             size: 100.0,
             style: 0,
+            language: Default::default(),
             letter_spacing: 0.0,
             inline_box: None,
             vertical_align: crate::text::VerticalAlign::default(),

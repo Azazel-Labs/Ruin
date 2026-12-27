@@ -9,6 +9,7 @@ mod decor;
 mod font_details;
 mod font_features;
 mod image;
+mod language;
 mod look;
 mod mask;
 mod math;
@@ -35,6 +36,7 @@ pub use font_details::{
 };
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use language::Language;
 pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use math::{Math, MathShift, MathStyle};

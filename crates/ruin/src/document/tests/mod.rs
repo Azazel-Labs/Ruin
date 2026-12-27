@@ -115,6 +115,7 @@ mod registered;
 mod restyle;
 mod ruby;
 mod scenes3d;
+mod scripts;
 mod scroll_animation;
 mod scroll_snap;
 mod scrolling;
