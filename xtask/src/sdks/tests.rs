@@ -153,6 +153,7 @@ fn every_target_the_samples_name_is_in_the_list() {
             "examples/epaper/board/.cargo/config.toml",
             "riscv32imc-unknown-none-elf",
         ),
+        ("examples/pico/board/.cargo/config.toml", "thumbv6m-none-eabi"),
         ("examples/apple-watch/README.md", "aarch64-apple-watchos"),
         ("examples/wear/README.md", "armv7-linux-androideabi"),
         ("examples/ios/README.md", "aarch64-apple-ios-sim"),

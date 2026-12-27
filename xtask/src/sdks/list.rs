@@ -229,6 +229,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["wokwi-cli"],
     ),
     platform(
+        "pico",
+        "Raspberry Pi Pico",
+        &[&["thumbv6m-none-eabi", "llvm-tools", "picotool"]],
+        &["node"],
+    ),
+    platform(
         "epaper",
         "Electronic paper, on an ESP32-C3",
         &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
@@ -274,6 +280,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("aarch64-apple-watchos", "Rust for Apple Watch"),
     target("aarch64-apple-watchos-sim", "Rust for the Apple Watch simulator"),
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
+    target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
     Tool {
         name: "rust-src",
         title: "The source of Rust's library, to build it for small chips",
@@ -335,7 +342,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "node",
-        title: "Node.js, for the web checks",
+        title: "Node.js, for the web checks and the Pico's emulator",
         version: Version::Is("22"),
         by_hand: &[("", "Install version 22 or later: https://nodejs.org/en/download")],
         ..TOOL
@@ -765,6 +772,49 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 20,
         found_by: FoundBy::Path,
         newest: Newest::LeadsTo("https://github.com/esp-rs/espflash/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "picotool",
+        title: "picotool, which puts a program on the Pico",
+        version: Version::Is("2.3.1"),
+        how: How::Archive {
+            from: "https://github.com/raspberrypi/pico-sdk-tools/releases/download/v{v}-0/picotool-{v}-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    1_733_188,
+                    "x64-win.zip",
+                    "68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b",
+                ),
+                file(
+                    MAC,
+                    "",
+                    1_894_547,
+                    "mac.zip",
+                    "7bb3cea5d9f1b000fc758cf4b54774fda5c16a9899d342ef6b0c30138988793b",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    1_027_494,
+                    "x86_64-lin.tar.gz",
+                    "878a1a1e7d8336b8be60300c7218f366d9790c0d3a211b181d6d172e80b1248e",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    970_927,
+                    "aarch64-lin.tar.gz",
+                    "8cce5579c92e77c0439f34d4f49d37b1dc7d1e7c455233398f2e7b49599f67aa",
+                ),
+            ],
+            program: "picotool",
+        },
+        disk: 10,
+        found_by: FoundBy::Path,
+        newest: Newest::LeadsTo("https://github.com/raspberrypi/picotool/releases/latest"),
         ..TOOL
     },
     Tool {

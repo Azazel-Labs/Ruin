@@ -1,5 +1,5 @@
 //! Draws the page in the display's colors, five bits of red, six of green and five of blue, a strip at a time. It uses
-//! whole numbers only, as the ESP32-C3 has no floating point of its own.
+//! whole numbers only, as the ESP32-C3 has no floating point of its own. The Raspberry Pi Pico's sample draws with it too.
 use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
 use ruin_small::{Area, Compiled, Page, St, lines};
 

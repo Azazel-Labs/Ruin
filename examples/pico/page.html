@@ -1,0 +1,58 @@
+<style>
+  /* Boxes whose text changes have a width and height of their own, so that nothing around them is laid out again. */
+  body { margin: 0; width: 320px; height: 240px; display: flex; background: #f7ebde; color: #2b2118;
+    font: 14px/20px Inter; font-feature-settings: "calt" 0, "liga" 0 }
+  /* What each button does is beside it: A and B are left of the screen, X and Y right. */
+  .rail { display: flex; flex-direction: column; justify-content: center; gap: 58px; width: 34px; flex-shrink: 0 }
+  .right { width: 62px; align-items: flex-end }
+  .key { display: flex; align-items: center; justify-content: center; width: 28px; height: 48px; flex-shrink: 0;
+    margin: 0 0 0 -8px; padding: 0 0 0 8px; border-radius: 10px; background: #2b2118; color: #f7ebde; font-weight: 600;
+    font-size: 18px; line-height: 24px }
+  .far { width: 54px; margin: 0 -8px 0 0; padding: 0 8px 0 0; font-size: 14px }
+  .down { background: #b5561c }
+  .off { background: #d9ccb4; color: #8d7f69 }
+  .middle { display: flex; flex-direction: column; justify-content: space-between; flex-grow: 1; padding: 16px 0 14px 12px }
+  .top { display: flex; justify-content: space-between; align-items: center }
+  .name { display: flex; width: 130px; height: 32px; flex-shrink: 0; font-size: 25px; font-weight: 700; line-height: 32px }
+  .heat { display: flex; justify-content: center; width: 62px; height: 24px; flex-shrink: 0; border-radius: 12px;
+    background: #e4d6bb; font-weight: 600; line-height: 24px }
+  .brew { display: flex; justify-content: space-between; align-items: center }
+  .art { display: flex; flex-direction: column; align-items: center; width: 88px }
+  .steam { display: flex; gap: 9px; height: 18px; margin: 0 0 4px 14px }
+  .puff { width: 4px; height: 12px; border-radius: 2px; background: #f7ebde }
+  .up { background: #cdbd9f }
+  .late { margin: 6px 0 0 0 }
+  .cup { display: flex; align-items: center }
+  .ear { width: 26px; height: 32px; box-sizing: border-box; flex-shrink: 0; margin: 0 -10px 0 0; border: 5px solid #ffffff; background: #f7ebde;
+    border-radius: 13px }
+  .bowl { display: flex; flex-direction: column; width: 60px; height: 48px; flex-shrink: 0; padding: 6px;
+    border-radius: 16px; background: #ffffff }
+  /* The tea sinks from the top of the water. */
+  .water { height: 4px; flex-shrink: 0; background: #cfe2e0 }
+  .tea { background: #c4762b }
+  .plate { width: 82px; height: 5px; margin: 3px 0 0 8px; border-radius: 2px; background: #d9ccb4 }
+  .clock { display: flex; justify-content: flex-end; width: 116px; height: 56px; flex-shrink: 0; font-size: 50px;
+    font-weight: 600; line-height: 56px }
+  .foot { display: flex; flex-direction: column }
+  .note { display: flex; width: 206px; height: 20px; flex-shrink: 0; color: #75664f }
+  .teas { display: flex; gap: 6px; margin: 4px 0 0 0 }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: #d9ccb4 }
+  .this { background: #b5561c }
+</style>
+<body>
+  <div class="rail"><div class="key" id="a" data-alt="key down"><div>↑</div></div><div class="key" id="b" data-alt="key down"><div>↓</div></div></div>
+  <div class="middle">
+    <div class="top"><div class="name" id="name" data-also="Sencha Oolong Assam Rooibos White">Sencha</div><div class="heat" id="heat" data-also="0123456789">80 °C</div></div>
+    <div class="brew">
+      <div class="art">
+        <div class="steam"><div class="puff late" id="puff1" data-alt="puff late up"></div><div class="puff" id="puff2" data-alt="puff up"></div><div class="puff late" id="puff3" data-alt="puff late up"></div></div>
+        <div class="cup"><div class="ear"></div><div class="bowl" id="bowl"><div class="water" id="w1" data-alt="water tea"></div><div class="water" id="w2" data-alt="water tea"></div><div class="water" id="w3" data-alt="water tea"></div><div class="water" id="w4" data-alt="water tea"></div><div class="water" id="w5" data-alt="water tea"></div><div class="water" id="w6" data-alt="water tea"></div><div class="water" id="w7" data-alt="water tea"></div><div class="water" id="w8" data-alt="water tea"></div><div class="water" id="w9" data-alt="water tea"></div><div class="water" id="w10" data-alt="water tea"></div><div class="water" id="w11" data-alt="water tea"></div><div class="water" id="w12" data-alt="water tea"></div></div></div>
+        <div class="plate"></div>
+      </div>
+      <div class="clock" id="clock" data-also="0123456789">2:00</div>
+    </div>
+    <div class="foot"><div class="note" id="note" data-also="Pour, then press Start. Steeping. Take the leaves out! Stop it to pick another tea.">Pour, then press Start.</div>
+    <div class="teas"><div class="dot" id="tea1" data-alt="dot this"></div><div class="dot" id="tea2" data-alt="dot this"></div><div class="dot" id="tea3" data-alt="dot this"></div><div class="dot" id="tea4" data-alt="dot this"></div><div class="dot" id="tea5" data-alt="dot this"></div></div></div>
+  </div>
+  <div class="rail right"><div class="key far" id="x" data-alt="key far down"><div class="says" id="x_says" data-also="Start Stop Done">Start</div></div><div class="key far" id="y" data-alt="key far down"><div>+30 s</div></div></div>
+</body>
