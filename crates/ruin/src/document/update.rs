@@ -19,6 +19,7 @@ impl Document {
         if let Some((tracks, animating)) = live {
             (self.media.tracks, self.animating) = (tracks, animating);
         }
+        self.show_films(&mut frame.display_list);
         frame
     }
 
@@ -104,6 +105,7 @@ impl Document {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
         damage = self.joined(damage, Self::paint_page_bar, viewport);
+        damage = self.play_films(damage, viewport);
         self.sync_look_warnings();
         self.sync_transition_events();
         self.drop_gone_touch_controls();

@@ -187,7 +187,7 @@ namespace Ruin.Unity
             uint height = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.y * resolution), 1);
             var damage = doc.Update(width, height, resolution);
             pageCurve = PageCurve(doc);
-            bool changed = damage != RuinDamage.None || doc.IsAnimating || width != drawnWidth || height != drawnHeight;
+            bool changed = damage != RuinDamage.None || doc.MovesEachFrame || width != drawnWidth || height != drawnHeight;
             if (Painter != null && !Painter.IsIntact)
             {
                 Painter.Dispose();

@@ -51,7 +51,7 @@ png = "0.18"
 image-webp = "0.2"
 # Reads every kind of image file (ruin::image): the kinds the web has, and the ones games keep textures in. An app that
 # turns on more of its features, such as `tiff`, has those too.
-pixelsmelt = { version = "0.1.4", default-features = false, features = [
+pixelsmelt = { version = "0.1.5", default-features = false, features = [
     "png",
     "jpeg",
     "webp",

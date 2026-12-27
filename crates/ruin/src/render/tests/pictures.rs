@@ -117,6 +117,36 @@ fn a_texture_goes_with_its_picture_and_a_few_stay_while_their_pictures_do() {
     assert_eq!(core.image_stats().bytes, 0);
 }
 
+/// Each frame of an animated picture is another texture, in place of the last: however long it plays, they don't add up, and
+/// only what draws it is sent again.
+#[test]
+fn an_animated_picture_keeps_no_more_than_a_frame_or_two() {
+    let gif = include_bytes!("../../../../ruin-paint/tests/image/fixtures/animated.gif");
+    let html = "<style>body { margin: 0 } img { width: 300px } div { height: 90px; background: url(a.gif) }</style>
+        <p>Words</p><img src='a.gif'><div></div>";
+    let mut doc = Document::from_html("film.html", html);
+    doc.load_image("a.gif", gif).unwrap();
+    let (mut core, mut list) = (RenderCore::new(8192), DisplayList::default());
+    let mut atlas = AtlasReplay::default();
+    follow(&mut core, &mut list, &mut doc);
+    atlas.apply(&core);
+    core.clear_writes();
+    let mut played = 0;
+    for step in 0..60 {
+        let Some(next) = doc.next_frame_at() else { break };
+        doc.set_time(next);
+        let path = follow(&mut core, &mut list, &mut doc);
+        assert_ne!(path, RenderPath::None, "frame {step} changes nothing");
+        atlas.apply(&core);
+        let (kept, bytes) = (textures(&core).len(), core.image_stats().bytes);
+        assert!(kept <= 2, "{kept} textures, {bytes} bytes at frame {step}");
+        check_fresh(&core, &atlas, &list, &mut doc, "a frame");
+        core.clear_writes();
+        played += 1;
+    }
+    assert!(played > 1);
+}
+
 /// How big the levels `core` draws its pictures from are, in the order it draws them.
 fn drawn_from(core: &RenderCore) -> Vec<u32> {
     let drawn = core.cpu_hot.iter().filter(|h| h.kind & KIND == IMAGE);

@@ -399,8 +399,15 @@ class Page:
 
     @property
     def is_animating(self) -> bool:
-        """Whether an animation or a transition is running, so that the page needs another update as time goes on."""
+        """Whether an animation, a transition or an animated picture plays, so that the page needs another update as time
+        goes on."""
         return _ask(self._page.is_animating)
+
+    @property
+    def next_frame_at(self) -> float | None:
+        """When the page next changes by itself, in seconds on its own clock: the current time while something moves with
+        every frame, the time of its next frame when only animated pictures play, and `None` when nothing does."""
+        return _ask(self._page.next_frame_at)
 
     def text(self, id: str) -> str:
         """The text inside the element whose `id` is `id`."""

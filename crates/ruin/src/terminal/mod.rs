@@ -487,9 +487,12 @@ impl Host {
 
             // A size nothing tells of is looked for.
             let look = (watch.is_some() || cfg!(windows)).then_some(look);
-            let frame = self
-                .moves()
-                .then(|| held.unwrap_or(last.map_or(now, |at| at + between)));
+            let frame = match self.moves() {
+                true => Some(held.unwrap_or(last.map_or(now, |at| at + between))),
+                // An animated picture's next frame.
+                false => (self.page.doc.next_frame_at())
+                    .map(|t| now + Duration::try_from_secs_f64(t - self.page.now()).unwrap_or_default()),
+            };
             let until = [look, again, frame].into_iter().flatten().min();
             match tty.hear(until, &mut said) {
                 Woke::Time => {}
@@ -501,7 +504,7 @@ impl Host {
 
     /// Whether there's another frame to show.
     fn moves(&self) -> bool {
-        self.page.redraw || self.page.doc.is_animating()
+        self.page.redraw || self.page.doc.next_frame_at().is_some_and(|t| t <= self.page.now())
     }
 
     fn replace(&mut self, doc: Document) {

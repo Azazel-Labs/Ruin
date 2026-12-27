@@ -180,7 +180,7 @@ namespace Ruin.Unity
             textures.Update(doc);
             var damage = doc.Update(width, height, Scale);
             // A running transition can move with the clock alone.
-            bool changed = damage != RuinDamage.None || doc.IsAnimating || width != drawnWidth || height != drawnHeight;
+            bool changed = damage != RuinDamage.None || doc.MovesEachFrame || width != drawnWidth || height != drawnHeight;
             picture.Draw(doc.Raw, changed, drawOnCpu);
             drawnWidth = width;
             drawnHeight = height;

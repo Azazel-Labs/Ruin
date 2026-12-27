@@ -503,12 +503,19 @@ struct Page {
 impl Page {
     /// Both host threading models use the same decision, including the optional inspector's clock.
     fn needs_frame(&self) -> bool {
-        let active = !self.options.event_driven || self.redraw || self.doc.is_animating();
+        let active =
+            !self.options.event_driven || self.redraw || self.doc.moves() || self.picture_due() == Some(Duration::ZERO);
         #[cfg(feature = "inspector")]
         let active = active || self.inspector.as_ref().is_some_and(|i| i.is_animating());
         #[cfg(feature = "remote")]
         let active = active || self.remote_waits();
         active
+    }
+
+    /// How long until an animated picture's next frame, for a page that draws only what changes.
+    fn picture_due(&self) -> Option<Duration> {
+        let at = self.doc.next_frame_at().filter(|_| self.options.event_driven)?;
+        Some(Duration::try_from_secs_f64(at - self.now()).unwrap_or_default())
     }
 
     /// How long until the page's files, and what's on another device, are looked at again.
@@ -1149,6 +1156,14 @@ impl App {
         if let Some(repaint) = &self.page.options.repaint {
             self.page.redraw |= repaint.take_due(Instant::now());
             deadline = deadline.into_iter().chain(repaint.deadline()).min();
+        }
+        if !self.page.doc.moves()
+            && let Some(due) = self.page.picture_due()
+        {
+            // Its next frame is drawn when it's time for it.
+            self.page.redraw |= due.is_zero();
+            let at = (!due.is_zero()).then(|| Instant::now() + due);
+            deadline = deadline.into_iter().chain(at).min();
         }
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         if self.page.exit {

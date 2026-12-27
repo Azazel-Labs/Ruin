@@ -121,7 +121,7 @@ struct Page {
     order: i32,
     /// The viewport, in the camera's picture.
     rect: URect,
-    animating: bool,
+    moves: bool,
     /// The game's images on it, and the textures of them its renderer has, by their keys.
     images: Vec<Bound>,
     bound: HashMap<u64, wgpu::Texture>,
@@ -354,8 +354,8 @@ impl Page {
             self.rect = place.rect;
         }
         // Once more after the last of an animation, for where it ended.
-        self.dirty |= self.animating || drawn.animating;
-        self.animating = drawn.animating;
+        self.dirty |= self.moves || drawn.moves;
+        self.moves = drawn.moves;
         self.images.clone_from(&drawn.images);
         if let Some(note) = self.note.take() {
             drawn.noted = Some(note);

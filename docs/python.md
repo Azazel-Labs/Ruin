@@ -117,6 +117,7 @@ itself.
 | `page.pad_button(index, down)`, `page.pad_axis(index, value)` | A gamepad |
 | `page.update(width, height, scale, time)` | Calls the handlers, shows the values and lays the page out. Returns whether it looks different |
 | `page.is_animating` | Whether it changes by itself as time goes on |
+| `page.next_frame_at` | When it next does, in seconds on its clock, or `None`: sleep until then, or until there's input |
 
 The input calls return whether the page took it.
 

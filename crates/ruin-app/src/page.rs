@@ -431,6 +431,12 @@ impl Page {
         self.with(|p| Ok(p.doc.is_animating()))
     }
 
+    /// When the page next changes by itself, in seconds on its own clock: the current time while something moves with every
+    /// frame, the time of its next frame when only animated pictures play, and nothing when nothing does.
+    pub fn next_frame_at(&self) -> Result<Option<f64>, PageError> {
+        self.with(|p| Ok(p.doc.next_frame_at()))
+    }
+
     /// Draws the page as it was last updated, on the CPU.
     pub fn draw(&self) -> Result<Image, PageError> {
         self.with(|p| {

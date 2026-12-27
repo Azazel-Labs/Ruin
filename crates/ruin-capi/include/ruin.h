@@ -1281,11 +1281,20 @@ RuinStatus ruin_document_remove_image(RuinDocument *doc, const char *src, size_t
 // `doc` is null or a live document.
 RuinStatus ruin_document_set_time(RuinDocument *doc, double seconds);
 
-// Whether a transition or animation is running, so the clock moving changes what's drawn.
+// Whether a transition or animation is running or an animated picture plays, so the clock moving changes what's drawn.
 //
 // Safety:
 // `doc` is null or a live document.
 bool ruin_document_is_animating(RuinDocument *doc);
+
+// When the document next changes by itself, in seconds on its own clock (`ruin_document_set_time`): the current time
+// while something moves with every frame, the time of its next frame when only animated pictures (GIF, WebP or PNG files)
+// play, and -1 when nothing does. A host that sleeps until then, unless there's input, draws no more often than the
+// document changes. It holds from an update to the next change.
+//
+// Safety:
+// `doc` is null or a live document.
+double ruin_document_next_frame_at(RuinDocument *doc);
 
 // Brings the document's frame up to date for a target `width` by `height` pixels at `scale` pixels per CSS pixel
 // (the page lays out `width / scale` CSS pixels wide), doing only the work what changed since the last update

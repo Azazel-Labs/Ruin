@@ -55,7 +55,8 @@ impl<T: Target> Painter<T> {
     /// Draws what `doc`'s last update changed, `damage`, at `scale` pixels to a CSS one, into a target of `size`
     /// pixels. Every update's damage has to come here, in order.
     pub fn paint(&mut self, doc: &mut Document, mut damage: Damage, scale: f32, size: (u32, u32)) {
-        let moves = doc.is_animating();
+        // An animated picture between two frames isn't moving.
+        let moves = doc.next_frame_at().is_some_and(|t| t <= doc.time());
         if damage == Damage::None && !moves && !self.moving && self.drawn == Some((scale, size)) {
             return;
         }

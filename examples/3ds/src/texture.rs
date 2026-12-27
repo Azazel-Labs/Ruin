@@ -42,7 +42,8 @@ impl Texture {
 
     /// Draws what `doc`'s last update changed. Returns whether the pixels did.
     pub fn draw(&mut self, doc: &mut Document, mut damage: Damage) -> bool {
-        let moves = doc.is_animating();
+        // An animated picture between two frames isn't moving.
+        let moves = doc.next_frame_at().is_some_and(|t| t <= doc.time());
         if self.drawn && damage == Damage::None && !moves && !self.moving {
             return false;
         }

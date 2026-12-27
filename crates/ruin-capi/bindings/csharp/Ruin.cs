@@ -187,8 +187,13 @@ namespace Ruin
         public string Diagnostics => Keep(RuinNative.ruin_document_diagnostics(Raw).ToString());
 
         /// <summary>Sets the document's clock, in seconds, before the frame's update.</summary>
-        public void SetTime(double seconds) =>
+        public void SetTime(double seconds)
+        {
             RuinException.Check(Keep(RuinNative.ruin_document_set_time(Raw, seconds)), "ruin_document_set_time");
+            time = seconds;
+        }
+
+        double time;
 
         /// <summary>
         /// Brings the frame up to date for a target <paramref name="width"/> by <paramref name="height"/> pixels at
@@ -204,8 +209,30 @@ namespace Ruin
             return damage;
         }
 
-        /// <summary>Whether a transition or animation is running, so the clock moving changes what's drawn.</summary>
+        /// <summary>
+        /// Whether a transition or animation is running or an animated picture plays, so the clock moving changes what's
+        /// drawn.
+        /// </summary>
         public bool IsAnimating => Keep(RuinNative.ruin_document_is_animating(Raw));
+
+        /// <summary>
+        /// When the document next changes by itself, in seconds on its own clock: the current time while something moves
+        /// with every frame, the time of its next frame when only animated pictures play, and null when nothing does.
+        /// </summary>
+        public double? NextFrameAt
+        {
+            get
+            {
+                double at = Keep(RuinNative.ruin_document_next_frame_at(Raw));
+                return at < 0 ? null : (double?)at;
+            }
+        }
+
+        /// <summary>
+        /// Whether something moves with every frame, so that there's one to draw though <see cref="Update"/> changed nothing.
+        /// An animated picture between two of its frames doesn't.
+        /// </summary>
+        public bool MovesEachFrame => NextFrameAt <= time;
 
         /// <summary>The element whose <c>id</c> is <paramref name="id"/>, or <c>RUIN_NO_NODE</c>.</summary>
         public ulong Element(string id)

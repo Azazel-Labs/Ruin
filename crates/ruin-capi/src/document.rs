@@ -582,7 +582,7 @@ pub unsafe extern "C" fn ruin_document_set_time(doc: *mut RuinDocument, seconds:
     }
 }
 
-/// Whether a transition or animation is running, so the clock moving changes what's drawn.
+/// Whether a transition or animation is running or an animated picture plays, so the clock moving changes what's drawn.
 ///
 /// # Safety
 ///
@@ -591,6 +591,21 @@ pub unsafe extern "C" fn ruin_document_set_time(doc: *mut RuinDocument, seconds:
 pub unsafe extern "C" fn ruin_document_is_animating(doc: *mut RuinDocument) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe { with(doc, false, |d| Ok(d.doc.is_animating())) }
+}
+
+/// When the document next changes by itself, in seconds on its own clock (`ruin_document_set_time`): the current time
+/// while something moves with every frame, the time of its next frame when only animated pictures (GIF, WebP or PNG files)
+/// play, and -1 when nothing does. A host that sleeps until then, unless there's input, draws no more often than the
+/// document changes. It holds from an update to the next change.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(-1))]
+pub unsafe extern "C" fn ruin_document_next_frame_at(doc: *mut RuinDocument) -> f64 {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe { with(doc, -1.0, |d| Ok(d.doc.next_frame_at().unwrap_or(-1.0))) }
 }
 
 /// Brings the document's frame up to date for a target `width` by `height` pixels at `scale` pixels per CSS pixel

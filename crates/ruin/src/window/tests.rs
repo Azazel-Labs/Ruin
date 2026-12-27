@@ -208,6 +208,35 @@ fn event_driven_scheduler_runs_transitions_until_they_finish() {
     assert!(page.needs_frame());
 }
 
+/// A page whose only motion is an animated picture sleeps between its frames, and for good once it's scrolled away.
+#[test]
+fn a_window_sleeps_between_the_frames_of_a_picture() {
+    let gif = include_bytes!("../../tests/gpu/smoke/film.gif");
+    let mut page = Page::new(
+        PathBuf::from("film.html"),
+        Options {
+            event_driven: true,
+            ..Options::default()
+        },
+        Document::from_html("film.html", "<img src='film.gif'>"),
+    );
+    page.doc.load_image("film.gif", gif).unwrap();
+    page.watched.clear();
+    page.size = SIZE;
+    page.update(&mut None);
+    page.redraw = false;
+    // Its first frame lasts half a second.
+    assert!(!page.needs_frame());
+    let due = page.picture_due().unwrap();
+    assert!(due > Duration::ZERO && due <= Duration::from_millis(500), "{due:?}");
+    page.started -= Duration::from_millis(500);
+    assert!(page.needs_frame());
+    page.update(&mut None);
+    // The second is its last, and stays.
+    assert!(!page.needs_frame());
+    assert_eq!(page.picture_due(), None);
+}
+
 /// The page as a document of the test's own draws it after the same changes: the mirror must match.
 fn check(mirror: &Mirror, reference: &mut Document) {
     let viewport = Viewport {

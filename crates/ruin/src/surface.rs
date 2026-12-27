@@ -190,7 +190,7 @@ impl Picture {
 
     /// Draws what changed. Returns whether anything may have.
     fn draw(&mut self, doc: &mut Document, mut damage: Damage, scale: f32, size: (u32, u32)) -> bool {
-        let moves = doc.is_animating();
+        let moves = doc.moves();
         if damage == Damage::None && !moves && !self.moving && self.drawn == Some((scale, size)) {
             return false;
         }

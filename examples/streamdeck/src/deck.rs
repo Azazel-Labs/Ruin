@@ -151,7 +151,8 @@ impl Deck {
     pub fn draw(&mut self, time: f64) -> BTreeSet<usize> {
         self.doc.set_time(time);
         let damage = self.doc.update(self.keys.viewport());
-        let moves = self.doc.is_animating();
+        // An animated picture between two frames isn't moving.
+        let moves = self.doc.next_frame_at().is_some_and(|t| t <= time);
         if self.drawn && damage == Damage::None && !moves && !self.moving {
             return BTreeSet::new();
         }

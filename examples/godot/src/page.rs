@@ -285,6 +285,11 @@ impl Page {
         }
     }
 
+    /// Whether it changes with every frame, as an animated picture doesn't.
+    fn moves(&self) -> bool {
+        self.doc.next_frame_at().is_some_and(|t| t <= self.doc.time())
+    }
+
     /// Brings the page up to `time` seconds on its clock, lays it out `size` device pixels big at `scale`
     /// device pixels per CSS pixel, and draws it when that changed what it shows. Returns whether it drew.
     pub fn frame(&mut self, size: (u32, u32), scale: f32, time: f64) -> bool {
@@ -292,7 +297,7 @@ impl Page {
         // An animation moves to its end in the first frame after it, and back when the clock is set back.
         let ticked = self.time != time;
         self.doc.set_time(time);
-        let moves = ticked && (self.moving || self.doc.is_animating());
+        let moves = ticked && (self.moving || self.moves());
         let damage = self.doc.update(Viewport {
             width: size.0 as f32 / scale,
             height: size.1 as f32 / scale,
@@ -356,7 +361,7 @@ impl Page {
         self.size = size;
         self.scale = scale;
         self.time = time;
-        self.moving = self.doc.is_animating();
+        self.moving = self.moves();
         drew
     }
 

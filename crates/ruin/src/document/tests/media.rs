@@ -962,7 +962,7 @@ fn border_image_pieces_meet_without_seams() {
 }
 
 #[test]
-fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
+fn jpeg_gif_and_webp_files_show_and_an_animation_plays() {
     let page = r#"<html><head><style>div { width: 20px; height: 20px; background: url(anim.gif) }</style></head>
         <body><img src="photo.jpg"><img src="art.webp"><div></div></body></html>"#;
     let mut doc = Document::from_html("formats.html", page);
@@ -987,16 +987,9 @@ fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
             .count(),
         3
     );
-    let warnings: Vec<_> = doc
-        .diagnostics()
-        .into_iter()
-        .filter(|d| d.code == "animated-image")
-        .collect();
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].message.contains("anim.gif"));
-    // Where the page names it: the background declaration, in the page's sheet.
-    let rendered = doc.render_diagnostics(&warnings);
-    assert!(rendered.contains("background: url(anim.gif)"), "{rendered}");
+    // An animation plays, so there's nothing to say of it.
+    assert!(doc.diagnostics().iter().all(|d| d.code != "animated-image"));
+    assert!(doc.is_animating());
 }
 
 /// An animation's image layers show image files named beside it, loaded as the page's images are: wanted until

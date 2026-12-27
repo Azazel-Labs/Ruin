@@ -67,6 +67,8 @@ pub(crate) struct Drawn {
     pub delta: FrameDelta,
     pub waiting: bool,
     pub animating: bool,
+    /// Whether something moves with every frame, as an animated picture doesn't.
+    pub moves: bool,
     /// Physical pixels to a CSS one, at the last update; none for one that wasn't shown.
     pub scale: Option<f32>,
     /// The game's images on the page, kept as they are now for the renderer.
@@ -279,6 +281,7 @@ impl Drawn {
             delta: FrameDelta::new(),
             waiting: false,
             animating: false,
+            moves: false,
             scale: None,
             images: Vec::new(),
             generation: MADE.fetch_add(1, Ordering::Relaxed),
@@ -290,6 +293,7 @@ impl Drawn {
     /// Keeps `doc`'s update, which had `damage`, for a renderer that is `drawing`.
     pub fn record(&mut self, doc: &mut Document, mut damage: Damage, scale: f32, drawing: bool) {
         self.animating = doc.is_animating();
+        self.moves = doc.next_frame_at().is_some_and(|t| t <= doc.time());
         if drawing {
             // Each change is against the one before it: when that one wasn't taken, or was at another scale, the
             // whole list goes.

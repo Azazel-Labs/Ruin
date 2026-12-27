@@ -278,7 +278,7 @@ impl Playground {
                 };
                 gpu.screen.upload(&gpu.device, &gpu.queue, page, damage, canvas.scale);
                 // A page that moves differs each frame, and so does the frame after it stops.
-                let moves = page.is_animating() || page.canvases().is_some();
+                let moves = page.doc.moves() || page.canvases().is_some();
                 gpu.stale |=
                     changed || moves || gpu.top != canvas.top || gpu.page.size() != (canvas.width, canvas.height);
                 // A canvas keeps what it shows until it's drawn into again.

@@ -20,6 +20,13 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Image, Error> {
     let (width, height) = (info.shape.width, info.shape.height);
     check(width, height)?;
     let animated = info.cut_from.is_some_and(|s| s.frames > 1);
+    if animated
+        && u64::from(width) * u64::from(height) <= super::animation::MOST_PIXELS
+        && matches!(info.kind, Some(Kind::Gif | Kind::WebP | Kind::Png))
+        && let Some(first) = super::animation::open(bytes)?
+    {
+        return Ok(first);
+    }
     if let Some(format) = kept(&info) {
         let all = loader.keep(Keep {
             levels: true,
@@ -86,7 +93,7 @@ fn is_linear(info: &Info) -> bool {
         && matches!(sample, Sample::U8 | Sample::U16)
 }
 
-fn error(e: pixelsmelt::Error) -> Error {
+pub(super) fn error(e: pixelsmelt::Error) -> Error {
     let what = e.to_string().into();
     match e.kind() {
         ErrorKind::Unsupported | ErrorKind::UnknownFormat | ErrorKind::FeatureDisabled | ErrorKind::LimitExceeded => {

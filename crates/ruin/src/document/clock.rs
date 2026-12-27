@@ -93,9 +93,35 @@ impl Document {
     }
 
     /// Whether an animation is still playing at the current time: one that loops, or hasn't reached its end, or a
-    /// transition that hasn't; or input moves on by itself (a held direction repeating, a fling, a gamepad's
-    /// stick scrolling). A host keeps advancing the clock and drawing frames while it is.
+    /// transition that hasn't; or an animated picture is in view; or input moves on by itself (a held direction
+    /// repeating, a fling, a gamepad's stick scrolling). A host keeps advancing the clock and drawing frames while it is,
+    /// or sleeps until [`Document::next_frame_at`].
     pub fn is_animating(&self) -> bool {
+        self.films.next().is_finite() || self.moves()
+    }
+
+    /// When the page next changes by itself, on the clock's own time ([`Document::set_time`]): the current time while
+    /// something moves with every frame, the time of its next frame when only animated pictures (GIF, WebP or PNG files)
+    /// play, and `None` when nothing does. A host that sleeps until then, unless there's input, draws no more often than
+    /// the page changes. It holds from an update to the next change of the page.
+    ///
+    /// ```
+    /// # use ruin::document::{Document, Viewport};
+    /// let mut doc = Document::from_html("page.html", "<p>Nothing moves here.</p>");
+    /// doc.update(Viewport { width: 320.0, height: 200.0, auto_height: false });
+    /// assert_eq!(doc.next_frame_at(), None);
+    /// ```
+    pub fn next_frame_at(&self) -> Option<f64> {
+        if self.moves() {
+            return Some(self.media.time);
+        }
+        Some(self.films.next()).filter(|t| t.is_finite())
+    }
+
+    /// Whether anything changes with every frame, as an animation does and a picture doesn't: a renderer that draws those by the
+    /// clock has a new frame to draw, though an update changed nothing.
+    #[doc(hidden)]
+    pub fn moves(&self) -> bool {
         let time = self.media.time;
         self.media
             .playing

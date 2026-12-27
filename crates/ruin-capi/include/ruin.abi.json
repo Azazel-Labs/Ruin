@@ -2092,9 +2092,16 @@
     {
      "kind": "function",
      "name": "ruin_document_is_animating",
-     "docs": "Whether a transition or animation is running, so the clock moving changes what's drawn.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a transition or animation is running or an animated picture plays, so the clock moving changes what's drawn.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
      "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_next_frame_at",
+     "docs": "When the document next changes by itself, in seconds on its own clock (`ruin_document_set_time`): the current time\nwhile something moves with every frame, the time of its next frame when only animated pictures (GIF, WebP or PNG files)\nplay, and -1 when nothing does. A host that sleeps until then, unless there's input, draws no more often than the\ndocument changes. It holds from an update to the next change.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "f64", "failure": -1}
     },
     {
      "kind": "function",

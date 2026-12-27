@@ -212,6 +212,43 @@ fn lossy_files_decode_within_a_few_levels_of_pillow() {
 }
 
 #[test]
+fn an_animation_gives_its_frames_and_their_times() {
+    for name in ["animated.gif", "animated.webp"] {
+        let (bytes, _) = fixture(name, name);
+        let first = Image::decode(&bytes).unwrap();
+        let film = first.animation().unwrap();
+        let all = pixelsmelt::read(&bytes, "").unwrap().to_rgba8();
+        let one = all.data().len() / film.frames() as usize;
+        assert!(film.frames() > 1, "{name}");
+        let mut reel = Reel::new(film).unwrap();
+        // In order, and out of it.
+        for n in (0..film.frames()).chain((0..film.frames()).rev()) {
+            let frame = reel.frame(n).unwrap();
+            let same = Image::from_rgba8(
+                first.width(),
+                first.height(),
+                all.data()[n as usize * one..][..one].to_vec(),
+            );
+            assert_eq!(frame.rgba(0), same.unwrap().rgba(0), "{name} {n}");
+            assert!(Arc::ptr_eq(frame.animation().unwrap(), film));
+            if n == 0 {
+                assert_eq!(frame.rgba(0), first.rgba(0));
+            }
+            // It shows from when it starts until the next does.
+            let (at, next) = film.at(film.starts(n));
+            assert_eq!(at, n, "{name}");
+            if n + 1 < film.frames() {
+                assert!((next - film.starts(n + 1)).abs() < 1e-9);
+                assert_eq!(film.at(next - 0.001).0, n);
+            }
+        }
+        if film.plays().is_none() {
+            assert_eq!(film.at(film.duration() * 1000.0).0, 0);
+        }
+    }
+}
+
+#[test]
 fn animations_show_their_first_frame_and_say_so() {
     for (name, animated) in [
         ("animated.gif", true),

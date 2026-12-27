@@ -63,7 +63,8 @@ never asks, a fling of the page ends by itself.
 
 A game can update its UI each frame; an unchanged document reuses its work and uploads nothing. A desktop app
 can instead sleep when idle, saving update, rendering and presentation work. Keep advancing the clock and
-drawing while `is_animating()` is true, including CSS animations, transitions and timed input. Wake for input,
+drawing while `is_animating()` is true, including CSS animations, transitions and timed input. When only animated
+pictures play, `next_frame_at()` says when the next frame is due, so the app can sleep until then. Wake for input,
 OS repaint/resize, host data changes and app-owned timers. Incremental updates alone do not make an event loop sleep.
 
 ### Waking the bundled window

@@ -414,10 +414,19 @@ function Page:problems()
     return self.model and text(C.ruin_model_take_problems(self.model)) or ""
 end
 
---- Whether an animation or a transition is running, so that it needs another `update` as time goes on.
+--- Whether an animation or a transition is running or an animated picture plays, so that it needs another `update` as time
+--- goes on.
 ---@return boolean
 function Page:is_animating()
     return C.ruin_document_is_animating(self.doc)
+end
+
+--- When it next changes by itself, in seconds on its own clock: the current time while something moves with every frame, the
+--- time of its next frame when only animated pictures play, and nil when nothing does.
+---@return number?
+function Page:next_frame_at()
+    local at = C.ruin_document_next_frame_at(self.doc)
+    return at >= 0 and at or nil
 end
 
 ---------------------------------------------------------------------------------------------------------- elements

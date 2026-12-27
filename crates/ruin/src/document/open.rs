@@ -128,6 +128,7 @@ impl Document {
             generated_context: generated::ContextState::default(),
             features: Vec::new(),
             media: Media::default(),
+            films: Default::default(),
             web_fonts: Default::default(),
             lotties,
             imgs,
@@ -454,8 +455,8 @@ impl Document {
 
     /// Loads (or replaces) the image that `img` elements with `src`, and backgrounds with `url(src)`, show, from an
     /// image file's bytes, in any format [`ruin::image::Image::decode`] reads, or an SVG file, drawn as the shapes
-    /// it is at whatever size it's shown. What an SVG file has that Ruin doesn't draw, and an animation's frames
-    /// after its first, are warnings where it's named.
+    /// it is at whatever size it's shown. An animated GIF, WebP or PNG plays while it's in view. What an SVG file has
+    /// that Ruin doesn't draw, and a texture file's frames after its first, are warnings where it's named.
     pub fn load_image(&mut self, src: &str, bytes: &[u8]) -> Result<(), image::Error> {
         if svg_image::is_svg(bytes) {
             let text = String::from_utf8_lossy(bytes);
@@ -474,8 +475,10 @@ impl Document {
             return Ok(());
         }
         let image = image::Image::decode(bytes)?;
-        if image.is_animated() {
-            let message = format!("`{src}` is an animation; Ruin shows its first frame");
+        if image.is_animated() && image.animation().is_none() {
+            let message = format!(
+                "`{src}` shows only its first frame: Ruin plays GIF, WebP and PNG files of up to 4096 by 4096 pixels"
+            );
             self.warn_where_named(src, false, "animated-image", message);
         }
         self.set_image(src, Arc::new(image));
@@ -508,7 +511,11 @@ impl Document {
     pub fn set_image(&mut self, src: &str, image: Arc<image::Image>) {
         self.set_animation_images(src, &image);
         let picture = self.media.pictures.remove(src);
+        self.films.add(&image, self.media.time);
         let before = self.media.sources.insert(src.to_string(), image);
+        if before.as_ref().is_some_and(|b| b.is_animated()) {
+            self.films.keep(self.media.sources.values());
+        }
         if picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src])) {
             self.find_shown();
             self.repaint_backgrounds(src);
@@ -520,6 +527,7 @@ impl Document {
     pub fn remove_image(&mut self, src: &str) {
         let picture = self.media.pictures.remove(src);
         if self.media.sources.remove(src).is_some() || picture.is_some() {
+            self.films.keep(self.media.sources.values());
             self.find_shown();
             self.repaint_backgrounds(src);
         }

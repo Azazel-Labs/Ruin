@@ -48,6 +48,7 @@ mod effect_inputs;
 mod epaper;
 mod escapes;
 mod fallback_fonts;
+mod films;
 mod filter_animation;
 mod filtered_nth;
 mod float_metrics;

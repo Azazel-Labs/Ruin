@@ -76,6 +76,7 @@ from the same release: `require "ruin"` stops if the library's version is anothe
 | `page:diagnostics()` | What's wrong with the page's HTML and CSS |
 | `page:problems()` | What went wrong in your functions |
 | `page:is_animating()` | Whether it changes by itself as time goes on |
+| `page:next_frame_at()` | When it next does, in seconds on its clock, or `nil`: sleep until then, or until there's input |
 | `page:free()` | Frees it now. Lua's garbage collector does it otherwise |
 
 The input calls return whether the page took it, so that a click on a button doesn't also fire a gun.

@@ -165,7 +165,9 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
 impl Document {
     /// Shows the SVG file `text` where `src` is named, as [`Document::set_image`] shows an image.
     pub(crate) fn set_picture(&mut self, src: &str, picture: Arc<Picture>) {
-        self.media.sources.remove(src);
+        if self.media.sources.remove(src).is_some() {
+            self.films.keep(self.media.sources.values());
+        }
         self.media.pictures.insert(src.to_string(), picture);
         self.find_shown();
         self.repaint_backgrounds(src);

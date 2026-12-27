@@ -130,6 +130,7 @@ mod transition_events;
 pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, TraceSnapshot};
 mod extent;
 mod field;
+mod films;
 mod focus;
 mod generated;
 mod history;
@@ -289,6 +290,8 @@ pub struct Document {
     extents_stale: bool,
     /// Loaded animations, the clock, and the scroll offsets.
     media: Media,
+    /// The animated pictures, and which frame of each shows.
+    films: films::Films,
     /// The font files `@font-face` rules named, and the faces added from them.
     web_fonts: web_fonts::WebFonts,
     /// The `lottie` elements, found again whenever nodes are added.

@@ -23,6 +23,7 @@
 //! assert_eq!(image.levels(), 2);
 //! ```
 
+mod animation;
 mod decode;
 mod orient;
 
@@ -35,6 +36,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::atomic::AtomicU64;
 
+pub use animation::{Animation, Reel};
 pub use decode::decode_blocks;
 
 /// The widest and tallest image there may be, in pixels: wider than any GPU's textures, but past it an image is
@@ -125,8 +127,10 @@ pub struct Image {
     texture: Option<u64>,
     /// How that texture's texels are to be read.
     texels: Texels,
-    /// Whether it's the first frame of an animated file.
+    /// Whether it's the first of a file's several pictures.
     animated: bool,
+    /// The animation it's a frame of, for a file that plays.
+    animation: Option<Arc<Animation>>,
     /// The EXIF orientation (1 to 8) its pixels were turned upright by: 1 when its file recorded none.
     orientation: u8,
     /// The image as its file stored it, before that turn, made the first time it's asked for.
@@ -183,6 +187,7 @@ impl Image {
             texture: None,
             texels: Texels::default(),
             animated: false,
+            animation: None,
             orientation: 1,
             encoded: OnceLock::new(),
             cache: (0..chain(width, height)).map(|_| OnceLock::new()).collect(),
@@ -378,8 +383,8 @@ impl Image {
     /// An image from a file's bytes, whose kind is told by its first ones: PNG, JPEG (baseline or progressive), GIF,
     /// WebP (lossy or lossless), ICO (its largest picture), QOI, BMP, TGA, DDS or KTX2.
     ///
-    /// Of an animation it's the first frame ([`Image::is_animated`] says it was one), and of an array, a cube map or a
-    /// volume, the first picture. It's turned upright by its EXIF orientation, as CSS's default
+    /// Of a GIF, WebP or PNG with several frames it's the first, and [`Image::animation`] is what plays the rest: a page
+    /// that shows it does. Of an array, a cube map or a volume, it's the first picture. It's turned upright by its EXIF orientation, as CSS's default
     /// `image-orientation: from-image` shows it ([`Image::as_encoded`] has it as stored).
     ///
     /// Blocks in a [`Format`] stay as they are, and any others (BC6H, ETC2, EAC, ASTC and PVRTC) are decoded. A KTX2 may
@@ -395,10 +400,20 @@ impl Image {
         decode::decode(bytes)
     }
 
-    /// Whether it's the first frame of an animation (a GIF, WebP or PNG of several frames): Ruin shows only that
-    /// one.
+    /// Whether it's a frame of an animation: a GIF, WebP or PNG that plays ([`Image::animation`]), or a texture file of
+    /// several frames, of which Ruin shows only the first.
     pub fn is_animated(&self) -> bool {
-        self.animated
+        self.animated || self.animation.is_some()
+    }
+
+    /// The animation it's a frame of, for one decoded from a GIF, WebP or PNG of several frames.
+    pub fn animation(&self) -> Option<&Arc<Animation>> {
+        self.animation.as_ref()
+    }
+
+    fn with_animation(mut self, animation: Arc<Animation>) -> Image {
+        self.animation = Some(animation);
+        self
     }
 
     fn with_animated(mut self, animated: bool) -> Image {
@@ -432,7 +447,10 @@ impl Image {
                 .into_parts();
             let image = Image::from_premultiplied_rgba8(info.shape.width, info.shape.height, pixels)
                 .expect("the same pixels, turned");
-            Arc::new(image.with_animated(self.animated))
+            Arc::new(Image {
+                animation: self.animation.clone(),
+                ..image.with_animated(self.animated)
+            })
         }))
     }
 

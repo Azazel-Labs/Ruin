@@ -565,10 +565,14 @@ pub(crate) fn page_thread(
                 TryRecvError::Empty => RecvTimeoutError::Timeout,
                 TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
             })
-        } else if page.needs_poll() {
-            inbox.recv_timeout(next_poll.saturating_duration_since(Instant::now()))
         } else {
-            inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            let poll = (page.needs_poll()).then(|| next_poll.saturating_duration_since(Instant::now()));
+            // A frame that's on its way back is waited for instead.
+            let picture = page.picture_due().filter(|_| !spares.is_empty());
+            match poll.into_iter().chain(picture).min() {
+                Some(wait) => inbox.recv_timeout(wait),
+                None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            }
         };
         let mut message = match first {
             Ok(m) => Some(m),

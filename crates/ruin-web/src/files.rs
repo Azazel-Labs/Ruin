@@ -128,12 +128,12 @@ impl SessionFiles {
 }
 
 /// A file as it's kept: an image decoded, for pages to share, and anything else as it came. So is an image that needs more
-/// than its pixels, for [`ruin::Document::load_image`] to read: an SVG file, drawn as shapes, and an animation, which has a
-/// warning.
+/// than its pixels, for [`ruin::Document::load_image`] to read: an SVG file, drawn as shapes, and a texture of several
+/// frames, which has a warning.
 fn decoded(bytes: Vec<u8>) -> File {
     let svg = bytes.trim_ascii_start().starts_with(b"<") || bytes.starts_with(b"\xef\xbb\xbf");
     match (!svg).then(|| Image::decode(&bytes)) {
-        Some(Ok(image)) if !image.is_animated() => File::Image(Arc::new(image)),
+        Some(Ok(image)) if !image.is_animated() || image.animation().is_some() => File::Image(Arc::new(image)),
         _ => File::Bytes(bytes),
     }
 }
