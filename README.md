@@ -97,7 +97,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | | Where it runs |
 |---|---|
 | 🖥️ **Computers** | Windows, macOS and Linux, and [Linux with no desktop at all](examples/installer/README.md), for kiosks and installers |
-| 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size |
+| 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
@@ -350,6 +350,9 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Linux retro handhelds:** a game launcher for the likes of Anbernic's, drawn by the CPU straight into the kernel's
   framebuffer, and played by the handheld's own buttons. A virtual machine with their processor plays it every night, and
   it hasn't run on a real one yet ([example](examples/handheld/README.md)).
+- **Linux phones:** the same window on a phone with Phosh or Plasma Mobile, in that phone's look, with its own keyboard. It
+  runs on virtual phones every night, and hasn't run on a real one yet ([example](examples/linux-phone/README.md),
+  [how](docs/guide.md#a-linux-phone-app)).
 - **A terminal:** the same page drawn in text, borders and block characters, with the mouse, over SSH too, or in real
   pixels where the terminal shows images ([example](examples/terminal/README.md), [how](docs/guide.md#in-a-terminal)).
 - **Stream Deck:** one page behind all fifteen keys, with what's between them hidden, sent over USB only where it changed. It
@@ -538,7 +541,8 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone or iPad app<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux phone<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 The web</b></td>

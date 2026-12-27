@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ Jeden system UI do HUD-u, paneli debugowania, edytora i aplikacji, na wszystkim,
 | | Gdzie działa |
 |---|---|
 | 🖥️ **Komputery** | Windows, macOS i Linux, a także [Linux bez żadnego pulpitu](../../examples/installer/README.md), do kiosków i instalatorów |
-| 📱 **Telefony i tablety** | [Android](../../docs/guide.md#an-android-app) i [iOS](../../docs/guide.md#an-ios-app), z systemową klawiaturą, schowkiem, czcionkami i rozmiarem tekstu |
+| 📱 **Telefony i tablety** | [Android](../../docs/guide.md#an-android-app) i [iOS](../../docs/guide.md#an-ios-app), z systemową klawiaturą, schowkiem, czcionkami i rozmiarem tekstu, oraz [telefony, na których działa sam Linux](../../examples/linux-phone/README.md), z Phosh lub Plasma Mobile |
 | 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), na WebGPU tam, gdzie przeglądarka je ma |
 | 🎮 **Silniki gier** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md) albo [twój własny](../../docs/engines.md), z Rusta lub C |
 | ⌚ **Zegarki i samochody** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) i [Android Automotive](../../examples/car/README.md), dotykiem, koronką albo pokrętłem samochodu |
@@ -311,6 +311,7 @@ Dla Unreala, Unity, Godota, Bevy, macroquada i Luminy [każde wydanie](https://g
 - **Urządzenia wbudowane:** na Linuksie z X11 lub Waylandem feature `window-software` otwiera okno rysowane przez sam CPU, bez wgpu w kompilacji. Potrzebuje standardowej biblioteki Rusta, więc jest dla płytek z systemem operacyjnym, a nie dla gołych mikrokontrolerów. Canvas rysowany twoim własnym shaderem nadal potrzebuje GPU.
 - **Linux bez pulpitu:** instalator, kiosk albo panel sterowania, bez X11 i Waylanda. Z feature `linux-console-kms` strona trafia prosto na ekran (KMS), a Ruin sam czyta klawiaturę, mysz i ekran dotykowy ([przykład](../../examples/installer/README.md), [jak](../../docs/guide.md#on-linux-without-a-desktop)). Gdziekolwiek indziej rysuj do pamięci przez `ruin::paint::cpu::Renderer` i kopiuj piksele RGBA8 na swój ekran.
 - **Przenośne konsole retro z Linuksem:** launcher gier dla konsol takich jak Anbernic, rysowany przez CPU prosto do bufora ramki jądra i obsługiwany przyciskami konsoli. Maszyna wirtualna z takim samym procesorem gra na nim co noc, a na prawdziwej konsoli jeszcze nie działał ([przykład](../../examples/handheld/README.md)).
+- **Telefony z Linuksem:** to samo okno na telefonie z Phosh lub Plasma Mobile, w wyglądzie tego telefonu i z jego klawiaturą. Co noc działa na wirtualnych telefonach, a na prawdziwym jeszcze nie działało ([przykład](../../examples/linux-phone/README.md), [jak](../../docs/guide.md#a-linux-phone-app)).
 - **Terminal:** ta sama strona narysowana tekstem, ramkami i znakami blokowymi, z myszą, także przez SSH, albo w prawdziwych pikselach, gdy terminal pokazuje obrazy ([przykład](../../examples/terminal/README.md), [jak](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** jedna strona za wszystkimi piętnastoma klawiszami, z ukrytym tym, co wypada między nimi, a przez USB idzie tylko to, co się zmieniło. Działa z wirtualnym, o którym Linux myśli, że jest podłączony, a na prawdziwym jeszcze nie działała ([przykład](../../examples/streamdeck/README.md)).
 - **Playdate:** konsola za mała na całego Ruina, więc [strona jest kompilowana z wyprzedzeniem](../../examples/small/README.md), a układ flexbox Ruina i mały program rysujący pokazują ją w 66 KB. Działa w symulatorze firmy Panic, a na Playdate jeszcze nie działała ([przykład](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ Testy mogą powiedzieć, że Ruin gdzieś działa, ale nie, czy jest tam dobry. 
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>Aplikacja na iPhone’a lub iPada<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Telefon z Linuksem<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>

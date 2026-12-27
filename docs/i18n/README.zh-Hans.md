@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ HUD、调试面板、编辑器和应用共用一套 UI 系统，你在哪里发�
 | | 能在哪里运行 |
 |---|---|
 | 🖥️ **电脑** | Windows、macOS 和 Linux，还有[完全没有桌面的 Linux](../../examples/installer/README.md)，适合自助终端和安装程序 |
-| 📱 **手机和平板** | [Android](../../docs/guide.md#an-android-app) 和 [iOS](../../docs/guide.md#an-ios-app)，用系统自己的键盘、剪贴板、字体和文字大小 |
+| 📱 **手机和平板** | [Android](../../docs/guide.md#an-android-app) 和 [iOS](../../docs/guide.md#an-ios-app)，用系统自己的键盘、剪贴板、字体和文字大小；还有[本身就运行 Linux 的手机](../../examples/linux-phone/README.md)，用 Phosh 或 Plasma Mobile |
 | 🌐 **网页** | [WebAssembly](https://azazel-labs.github.io/Ruin/)，浏览器支持时用 WebGPU |
 | 🎮 **游戏引擎** | [Unreal](../../examples/unreal/README.md)、[Unity](../../examples/unity/README.md)、[Godot](../../examples/godot/README.md)、[Bevy](../../examples/bevy/README.md)、[Lumina](../../examples/lumina/README.md)、[macroquad](../../examples/macroquad/README.md)，或者[你自己的引擎](../../docs/engines.md)，用 Rust 或 C 接入 |
 | ⌚ **手表和汽车** | [Wear OS](../../examples/wear/README.md)、[Apple Watch](../../examples/apple-watch/README.md) 和 [Android Automotive](../../examples/car/README.md)，用触摸、表冠或车上的旋钮操作 |
@@ -311,6 +311,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **嵌入式设备：** 在有 X11 或 Wayland 的 Linux 上，`window-software` 这个 feature 会打开一个只用 CPU 绘制的窗口，构建里没有 wgpu。Ruin 需要 Rust 标准库，所以适合跑操作系统的板子，不适合裸机微控制器。用你自己的 GPU 着色器绘制的 canvas 仍然需要 GPU。
 - **没有桌面的 Linux：** 安装程序、自助终端和控制面板，不需要 X11 或 Wayland。打开 `linux-console-kms` 这个 feature，页面直接输出到屏幕（KMS），键盘、鼠标和触摸屏由 Ruin 自己读取（[示例](../../examples/installer/README.md)、[怎么做](../../docs/guide.md#on-linux-without-a-desktop)）。在别的地方，用 `ruin::paint::cpu::Renderer` 画到内存里，再把 RGBA8 像素复制到你的屏幕。
 - **Linux 复古掌机：** 一个面向 Anbernic 这类掌机的游戏启动器，由 CPU 直接画进内核的帧缓冲，用掌机自己的按键操作。每天晚上，一台装着同款处理器的虚拟机都会玩一遍；它还没有在真机上跑过（[示例](../../examples/handheld/README.md)）。
+- **Linux 手机：** 同一个窗口，开在用 Phosh 或 Plasma Mobile 的手机上，外观随那部手机，用它自己的键盘。它每天晚上都在虚拟手机上运行，还没有在真机上跑过（[示例](../../examples/linux-phone/README.md)、[怎么做](../../docs/guide.md#a-linux-phone-app)）。
 - **终端：** 同样的页面，用文字、边框和方块字符画出来，支持鼠标，通过 SSH 也能用。终端能显示图片的话，就用真正的像素（[示例](../../examples/terminal/README.md)、[怎么做](../../docs/guide.md#in-a-terminal)）。
 - **Stream Deck：** 十五个按键背后是同一个页面，按键之间的部分被遮住，只有变化的地方才通过 USB 发送。它在一个让 Linux 以为已经插上的虚拟设备上运行，还没在真机上跑过（[示例](../../examples/streamdeck/README.md)）。
 - **Playdate：** 这台游戏机太小，装不下整个 Ruin，所以[页面提前编译好](../../examples/small/README.md)，由 Ruin 的弹性盒布局和一个小小的绘制程序显示出来，一共 66 KB。它在 Panic 的模拟器里能跑，还没在真的 Playdate 上跑过（[示例](../../examples/playdate/README.md)）。
@@ -466,7 +467,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone 或 iPad 应用<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux 手机<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 网页</b></td>

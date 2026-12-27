@@ -1,4 +1,4 @@
-<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@
 | | የሚሠራበት ቦታ |
 |---|---|
 | 🖥️ **ኮምፒውተሮች** | Windows፣ macOS እና Linux፣ እንዲሁም ለኪዮስኮችና ለመጫኛዎች [ምንም ዴስክቶፕ የሌለው Linux](../../examples/installer/README.md) |
-| 📱 **ስልኮችና ታብሌቶች** | [Android](../../docs/guide.md#an-android-app) እና [iOS](../../docs/guide.md#an-ios-app)፣ ከሥርዓቱ የራሱ የቁልፍ ሰሌዳ፣ ቅንጥብ ሰሌዳ፣ ፎንቶችና የጽሑፍ መጠን ጋር |
+| 📱 **ስልኮችና ታብሌቶች** | [Android](../../docs/guide.md#an-android-app) እና [iOS](../../docs/guide.md#an-ios-app)፣ ከሥርዓቱ የራሱ የቁልፍ ሰሌዳ፣ ቅንጥብ ሰሌዳ፣ ፎንቶችና የጽሑፍ መጠን ጋር፤ እንዲሁም Phosh ወይም Plasma Mobile ያላቸው [ራሱን Linux የሚያስኬዱ ስልኮች](../../examples/linux-phone/README.md) |
 | 🌐 **ድሩ** | [WebAssembly](https://azazel-labs.github.io/Ruin/)፣ ብራውዘሩ WebGPU ካለው በእሱ ላይ |
 | 🎮 **የጌም ሞተሮች** | [Unreal](../../examples/unreal/README.md)፣ [Unity](../../examples/unity/README.md)፣ [Godot](../../examples/godot/README.md)፣ [Bevy](../../examples/bevy/README.md)፣ [Lumina](../../examples/lumina/README.md)፣ [macroquad](../../examples/macroquad/README.md)፣ ወይም [የራሳችሁ](../../docs/engines.md)፣ ከRust ወይም ከC |
 | ⌚ **ሰዓቶችና መኪናዎች** | [Wear OS](../../examples/wear/README.md)፣ [Apple Watch](../../examples/apple-watch/README.md) እና [Android Automotive](../../examples/car/README.md)፣ በንክኪ፣ በሰዓቱ ዘውድ ወይም በመኪናው የራሱ መዞሪያ |
@@ -311,6 +311,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **የተከተቱ መሣሪያዎች፦** X11 ወይም Wayland ባለው Linux ላይ `window-software` የሚባለው feature በCPU ብቻ የሚሣል መስኮት ይከፍታል፣ በግንባታውም wgpu የለም። የRust መደበኛ ላይብረሪ ያስፈልገዋል፣ ስለዚህ ኦፐሬቲንግ ሲስተም ለሚያስኬዱ ቦርዶች እንጂ ለባዶ ማይክሮኮንትሮለሮች አይደለም። በራሳችሁ የGPU ሼደር የሚሣል canvas አሁንም GPU ያስፈልገዋል።
 - **ዴስክቶፕ የሌለው Linux፦** መጫኛ፣ ኪዮስክ ወይም የመቆጣጠሪያ ፓነል፣ ያለ X11 ወይም Wayland። በ`linux-console-kms` feature ገጹ በቀጥታ ወደ ስክሪኑ ይሄዳል (KMS)፣ Ruin-ም የቁልፍ ሰሌዳውን፣ መዳፊቱንና የንክኪ ስክሪኑን ራሱ ያነባል ([ምሳሌ](../../examples/installer/README.md)፣ [እንዴት](../../docs/guide.md#on-linux-without-a-desktop))። በሌላ በማንኛውም ቦታ በ`ruin::paint::cpu::Renderer` ማህደረ ትውስታ ውስጥ ሣሉና RGBA8 ፒክሰሎቹን ወደ ስክሪናችሁ ቅዱ።
 - **Linux የሚያስኬዱ ሬትሮ የእጅ ኮንሶሎች፦** እንደ Anbernic ላሉት የጌም ማስጀመሪያ፣ CPU-ው በቀጥታ በከርነሉ ፍሬምባፈር ውስጥ የሚሥለው፣ በኮንሶሉም የራሱ አዝራሮች የሚሠራ። የእነሱ ፕሮሰሰር ያለው ቨርቹዋል ማሽን በየሌሊቱ ይጫወተዋል፣ በእውነተኛ ኮንሶል ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/handheld/README.md))።
+- **የLinux ስልኮች፦** Phosh ወይም Plasma Mobile ባለው ስልክ ላይ ያው መስኮት፣ በዚያ ስልክ መልክና በራሱ የቁልፍ ሰሌዳ። በየሌሊቱ በቨርቹዋል ስልኮች ላይ ይሠራል፣ በእውነተኛ ስልክ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/linux-phone/README.md)፣ [እንዴት](../../docs/guide.md#a-linux-phone-app))።
 - **ተርሚናል፦** ያው ገጽ በጽሑፍ፣ በጠርዞችና በብሎክ ፊደላት የሚሣል፣ ከመዳፊት ጋር፣ በSSH በኩልም፣ ወይም ተርሚናሉ ምስል ማሳየት ከቻለ በእውነተኛ ፒክሰሎች ([ምሳሌ](../../examples/terminal/README.md)፣ [እንዴት](../../docs/guide.md#in-a-terminal))።
 - **Stream Deck፦** ከአሥራ አምስቱም ቁልፎች ጀርባ አንድ ገጽ፣ በመካከላቸው ያለው ተደብቆ፣ በUSB የሚላከውም የተለወጠው ብቻ። Linux ተሰክቷል ብሎ ከሚያምነው ቨርቹዋል ጋር ይሠራል፣ በእውነተኛው ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/streamdeck/README.md))።
 - **Playdate፦** ሙሉውን Ruin ለመያዝ በጣም ትንሽ የሆነ ኮንሶል፣ ስለዚህ [ገጹ አስቀድሞ ይጠናቀራል](../../examples/small/README.md)፣ የRuin flexbox አቀማመጥና ትንሽ ሠዓሊም በ66 KB ያሳዩታል። በPanic ሲሙሌተር ውስጥ ይሠራል፣ በPlaydate ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/playdate/README.md))።
@@ -466,7 +467,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>የiPhone ወይም የiPad መተግበሪያ<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>የLinux ስልክ<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 ድሩ</b></td>

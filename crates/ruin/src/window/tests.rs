@@ -1004,6 +1004,46 @@ fn a_tap_on_a_field_asks_for_the_keyboard_again() {
     assert!(!touch(field, (20.0, 90.0)), "nor a drag");
 }
 
+/// A Linux phone is a desktop as far as the window knows: what's typed comes from the keyboard on its screen once a
+/// finger has pressed the page, until a mouse does.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_finger_means_a_keyboard_on_the_screen() {
+    let html = "<style>* { margin: 0 } input { display: block; height: 40px }</style><input type=password>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    page.input(Input::Resized {
+        size: SIZE,
+        scale: 1.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    page.update(&mut None);
+    assert!(!page.types_on_glass());
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        page.input(Input::Touch {
+            id: 1,
+            phase,
+            at: (20.0, 20.0),
+            force: None,
+        });
+    }
+    assert!(page.types_on_glass());
+    assert!(page.wanted_ime().is_some_and(|ime| ime.on), "for a password, too");
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: true,
+    });
+    assert!(!page.types_on_glass());
+    assert!(
+        page.wanted_ime().is_some_and(|ime| !ime.on),
+        "typed with plain keys alone"
+    );
+}
+
 /// A phone's keyboard makes the window shorter: the page scrolls the field over it, clear of the page's own bar.
 #[test]
 fn a_keyboard_doesnt_cover_the_field() {
@@ -1375,4 +1415,44 @@ fn a_title_bar_the_page_draws_moves_the_window() {
     at(&mut page, 200.0, 20.0);
     button(&mut page, Button::Primary, false);
     assert_eq!((asked(&mut page), heard(&mut page)), (vec![], 4));
+}
+
+/// A phone's window system has a pointer though no mouse is plugged in: it lights up nothing until it moves.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_mouse_nobody_moves_hovers_nothing_after_a_finger() {
+    let html = "<style>* { margin: 0 } p { height: 40px } p:hover { color: red }</style><p id=one>One</p>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    page.input(Input::Resized {
+        size: SIZE,
+        scale: 1.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    page.update(&mut None);
+    let p = page.doc.element_by_id("one").unwrap();
+    let lit = |page: &Page| page.doc.hovered(User::FIRST) == Some(p);
+    let tap = |page: &mut Page| {
+        for phase in [TouchPhase::Started, TouchPhase::Ended] {
+            page.input(Input::Touch {
+                id: 1,
+                phase,
+                at: (20.0, 80.0),
+                force: None,
+            });
+        }
+    };
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    assert!(lit(&page), "a desktop's mouse hovers what opens under it");
+    tap(&mut page);
+    assert!(!lit(&page), "a finger takes the mouse's hover away");
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    page.input(Input::Cursor(None));
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    assert!(!lit(&page), "told of again where it lies, it hasn't moved");
+    page.input(Input::Cursor(Some((21.0, 20.0))));
+    assert!(lit(&page), "moved, it hovers again");
 }

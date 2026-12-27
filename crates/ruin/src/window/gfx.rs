@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use winit::dpi::LogicalSize;
 use winit::event_loop::ActiveEventLoop;
+use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use winit::window::{Fullscreen, Icon, Window, WindowLevel};
 
 pub(crate) type View = ((u32, u32), (f32, f32));
@@ -92,11 +93,38 @@ pub(crate) struct Gfx {
     pub(crate) window: Arc<Window>,
     backend: Backend,
     fps: Option<Fps>,
+    /// How many frames in a row weren't shown: see [`OUTGROWN`].
+    outgrown: u32,
     /// The inspector in a window of its own, drawn by this backend.
     #[cfg(feature = "inspector")]
     own: Option<crate::window::inspector::window::Presenter>,
     #[cfg(feature = "window")]
     recovery: Recovery,
+}
+
+/// What the window tells a Linux desktop that its app is.
+#[cfg(target_os = "linux")]
+pub(super) fn app_id(options: &Options) -> Option<String> {
+    options.app_id.clone().or_else(|| {
+        let program = std::env::current_exe().ok()?;
+        Some(program.file_name()?.to_string_lossy().into_owned())
+    })
+}
+
+/// How many frames in a row aren't shown because the window has another size by now ([`outgrew`]). The frame for the window's new size is on its
+/// way, unless the window's sized faster than that.
+const OUTGROWN: u32 = 2;
+
+/// Whether a frame of `size` would be shown stretched, since `window` has another size by now: Wayland fits whatever's
+/// drawn to the size the window was last given, as when a phone's keyboard comes up under it. Until a frame of the new
+/// size it shows the last one as it was.
+fn outgrew(window: &Window, size: (u32, u32)) -> bool {
+    let now = window.inner_size();
+    cfg!(target_os = "linux")
+        && size != (now.width.max(1), now.height.max(1))
+        && window
+            .display_handle()
+            .is_ok_and(|d| matches!(d.as_raw(), RawDisplayHandle::Wayland(_)))
 }
 
 impl Gfx {
@@ -123,6 +151,11 @@ impl Gfx {
             .with_fullscreen(options.fullscreen.then_some(Fullscreen::Borderless(None)))
             // AccessKit's adapter is made before the window's first shown; it shows the window.
             .with_visible(!cfg!(feature = "access"));
+        #[cfg(target_os = "linux")]
+        if let Some(id) = app_id(options) {
+            // The same name for X11, which calls it the window's class.
+            attrs = winit::platform::wayland::WindowAttributesExtWayland::with_name(attrs, id.clone(), id);
+        }
         // A phone's window is its screen; iOS would leave the rest of it black around one of another size.
         if !crate::window::PHONE {
             attrs = attrs.with_inner_size(LogicalSize::new(options.size.0, options.size.1));
@@ -139,6 +172,7 @@ impl Gfx {
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         let backend = Self::backend(window.clone(), options)?;
         Ok(Self {
+            outgrown: 0,
             #[cfg(feature = "window")]
             recovery: Recovery::new(&backend, options),
             window,
@@ -368,14 +402,25 @@ impl Gfx {
         profiling::scope!("ruin present");
         #[cfg(feature = "window")]
         self.recover();
+        let skips = self.outgrown < OUTGROWN;
+        let late = || skips && outgrew(&self.window, view.0);
+        if late() {
+            self.outgrown += 1;
+            return Ok(true);
+        }
         let shown = match &mut self.backend {
             #[cfg(feature = "window")]
             Backend::Gpu(gpu) => gpu.present(list, glyphs, view),
             Backend::Software(cpu) => {
-                cpu.present(list, glyphs, view)?;
+                // The CPU may take long enough to draw it that the window has another size after it.
+                if !cpu.present(list, glyphs, view, late)? {
+                    self.outgrown += 1;
+                    return Ok(true);
+                }
                 true
             }
         };
+        self.outgrown = 0;
         if shown {
             profiling::finish_frame!();
         }

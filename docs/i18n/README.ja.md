@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ HUD も、デバッグパネルも、エディターも、アプリも、出荷�
 | | 動く場所 |
 |---|---|
 | 🖥️ **パソコン** | Windows、macOS、Linux。キオスクやインストーラー向けに、[デスクトップがまったくない Linux](../../examples/installer/README.md) でも |
-| 📱 **スマートフォンとタブレット** | [Android](../../docs/guide.md#an-android-app) と [iOS](../../docs/guide.md#an-ios-app)。キーボード、クリップボード、フォント、文字サイズはシステムのもの |
+| 📱 **スマートフォンとタブレット** | [Android](../../docs/guide.md#an-android-app) と [iOS](../../docs/guide.md#an-ios-app)。キーボード、クリップボード、フォント、文字サイズはシステムのもの。Phosh や Plasma Mobile を載せた、[Linux そのものが動くスマートフォン](../../examples/linux-phone/README.md)でも |
 | 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/)。ブラウザーが対応していれば WebGPU で |
 | 🎮 **ゲームエンジン** | [Unreal](../../examples/unreal/README.md)、[Unity](../../examples/unity/README.md)、[Godot](../../examples/godot/README.md)、[Bevy](../../examples/bevy/README.md)、[Lumina](../../examples/lumina/README.md)、[macroquad](../../examples/macroquad/README.md)、または[自作のエンジン](../../docs/engines.md)。Rust からも C からも |
 | ⌚ **腕時計と車** | [Wear OS](../../examples/wear/README.md)、[Apple Watch](../../examples/apple-watch/README.md)、[Android Automotive](../../examples/car/README.md)。タッチ、リューズ、車のつまみで |
@@ -311,6 +311,7 @@ Unreal、Unity、Godot、Bevy、macroquad、Lumina には、[リリースごと]
 - **組み込み機器：** X11 か Wayland のある Linux では、feature `window-software` が CPU だけで描くウィンドウを開きます。ビルドに wgpu は入りません。Rust の標準ライブラリが要るので、OS の動くボード向けで、ベアメタルのマイコン向けではありません。独自の GPU シェーダーで描く canvas には、やはり GPU が必要です。
 - **デスクトップのない Linux：** インストーラー、キオスク、操作パネルを、X11 も Wayland もなしで。feature `linux-console-kms` を使うと、ページは画面に直接出て（KMS）、キーボード、マウス、タッチスクリーンは Ruin が自分で読み取ります（[サンプル](../../examples/installer/README.md)、[使い方](../../docs/guide.md#on-linux-without-a-desktop)）。それ以外の場所では、`ruin::paint::cpu::Renderer` でメモリーに描き、RGBA8 のピクセルを画面にコピーします。
 - **Linux のレトロ携帯ゲーム機：** Anbernic などに向けたゲームランチャーです。CPU がカーネルのフレームバッファーに直接描き、本体のボタンで操作します。同じプロセッサーの仮想マシンが毎晩遊んで確かめていますが、実機ではまだ動かしていません（[サンプル](../../examples/handheld/README.md)）。
+- **Linux スマートフォン：** 同じウィンドウを、Phosh や Plasma Mobile のスマートフォンで。見た目はその端末に合わせ、キーボードも端末のものを使います。毎晩、仮想のスマートフォンで動かしていますが、実機ではまだ動かしていません（[サンプル](../../examples/linux-phone/README.md)、[使い方](../../docs/guide.md#a-linux-phone-app)）。
 - **ターミナル：** 同じページを文字、罫線、ブロック文字で描きます。マウスも使え、SSH 越しでも動きます。画像を表示できるターミナルなら本物のピクセルで（[サンプル](../../examples/terminal/README.md)、[使い方](../../docs/guide.md#in-a-terminal)）。
 - **Stream Deck：** 15 個のキーすべての後ろに 1 枚のページがあり、キーの間は隠れます。変わったところだけを USB で送ります。Linux がつながっていると思い込む仮想のもので動きますが、実機ではまだ動かしていません（[サンプル](../../examples/streamdeck/README.md)）。
 - **Playdate：** Ruin 全体を載せるには小さすぎるゲーム機なので、[ページは前もってコンパイル](../../examples/small/README.md)し、Ruin のフレックスボックスレイアウトと小さな描画プログラムで、66 KB で表示します。Panic のシミュレーターで動きますが、Playdate の実機ではまだ動かしていません（[サンプル](../../examples/playdate/README.md)）。
@@ -466,7 +467,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone か iPad のアプリ<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux スマートフォン<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>

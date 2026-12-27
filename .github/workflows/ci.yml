@@ -332,6 +332,12 @@ jobs:
           cargo clippy --all-targets --locked -- -D warnings
           cargo clippy --no-default-features --all-targets --locked -- -D warnings
           cargo test --no-default-features --locked
+      # The nightly uses it on virtual phones.
+      - name: Check the sample for Linux phones
+        working-directory: examples/linux-phone
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
       # The nightly uses it in real terminals.
       - name: Check the sample for terminals
         working-directory: examples/terminal

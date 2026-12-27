@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@
 | | यह कहाँ चलता है |
 |---|---|
 | 🖥️ **कंप्यूटर** | Windows, macOS और Linux, यहाँ तक कि कियोस्क और इंस्टॉलर के लिए [बिना किसी डेस्कटॉप वाला Linux](../../examples/installer/README.md) भी |
-| 📱 **फ़ोन और टैबलेट** | [Android](../../docs/guide.md#an-android-app) और [iOS](../../docs/guide.md#an-ios-app), सिस्टम के अपने कीबोर्ड, क्लिपबोर्ड, फ़ॉन्ट और टेक्स्ट के आकार के साथ |
+| 📱 **फ़ोन और टैबलेट** | [Android](../../docs/guide.md#an-android-app) और [iOS](../../docs/guide.md#an-ios-app), सिस्टम के अपने कीबोर्ड, क्लिपबोर्ड, फ़ॉन्ट और टेक्स्ट के आकार के साथ, और Phosh या Plasma Mobile वाले [फ़ोन जो ख़ुद Linux पर चलते हैं](../../examples/linux-phone/README.md) |
 | 🌐 **वेब** | [WebAssembly](https://azazel-labs.github.io/Ruin/), और जहाँ ब्राउज़र में हो वहाँ WebGPU पर |
 | 🎮 **गेम इंजन** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), या [आपका अपना इंजन](../../docs/engines.md), Rust से या C से |
 | ⌚ **घड़ियाँ और कारें** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) और [Android Automotive](../../examples/car/README.md), टच से, घड़ी के क्राउन से या कार के नॉब से |
@@ -311,6 +311,7 @@ Unreal, Unity, Godot, Bevy, macroquad और Lumina के लिए [हर र
 - **एम्बेडेड डिवाइस:** X11 या Wayland वाले Linux पर `window-software` feature ऐसी विंडो खोलता है जिसे सिर्फ़ CPU बनाता है, और बिल्ड में wgpu नहीं होता। इसे Rust की स्टैंडर्ड लाइब्रेरी चाहिए, इसलिए यह उन बोर्ड के लिए है जिन पर ऑपरेटिंग सिस्टम चलता है, बिना ऑपरेटिंग सिस्टम वाले माइक्रोकंट्रोलर के लिए नहीं। आपके अपने GPU शेडर से बनने वाले canvas को अब भी GPU चाहिए।
 - **बिना डेस्कटॉप वाला Linux:** इंस्टॉलर, कियोस्क और कंट्रोल पैनल, बिना X11 या Wayland के। `linux-console-kms` feature के साथ पेज सीधे स्क्रीन पर जाता है (KMS), और कीबोर्ड, माउस और टचस्क्रीन को Ruin ख़ुद पढ़ता है ([उदाहरण](../../examples/installer/README.md), [कैसे](../../docs/guide.md#on-linux-without-a-desktop))। बाक़ी जगहों पर `ruin::paint::cpu::Renderer` से मेमोरी में बनाइए और RGBA8 पिक्सेल अपनी स्क्रीन पर कॉपी कीजिए।
 - **Linux वाले रेट्रो हैंडहेल्ड:** Anbernic जैसे डिवाइस के लिए एक गेम लॉन्चर, जिसे CPU सीधे कर्नेल के फ़्रेमबफ़र में बनाता है और जो हैंडहेल्ड के अपने बटनों से चलता है। उसी प्रोसेसर वाली एक वर्चुअल मशीन इसे हर रात खेलती है, और असली डिवाइस पर यह अभी नहीं चला है ([उदाहरण](../../examples/handheld/README.md))।
+- **Linux फ़ोन:** Phosh या Plasma Mobile वाले फ़ोन पर वही विंडो, उसी फ़ोन के रूप में और उसके अपने कीबोर्ड के साथ। यह हर रात वर्चुअल फ़ोन पर चलती है, और असली फ़ोन पर अभी नहीं चली है ([उदाहरण](../../examples/linux-phone/README.md), [कैसे](../../docs/guide.md#a-linux-phone-app))।
 - **टर्मिनल:** वही पेज टेक्स्ट, बॉर्डर और ब्लॉक अक्षरों में, माउस के साथ, SSH पर भी, या जो टर्मिनल तस्वीरें दिखाता है उसमें असली पिक्सेल ([उदाहरण](../../examples/terminal/README.md), [कैसे](../../docs/guide.md#in-a-terminal))।
 - **Stream Deck:** पंद्रहों बटनों के पीछे एक ही पेज, जिसमें बटनों के बीच का हिस्सा छिपा रहता है, और USB से सिर्फ़ वही जाता है जो बदला। यह एक वर्चुअल डिवाइस के साथ चलता है जिसे Linux जुड़ा हुआ मानता है, असली पर अभी नहीं चला ([उदाहरण](../../examples/streamdeck/README.md))।
 - **Playdate:** यह गेम कंसोल पूरे Ruin के लिए बहुत छोटा है, इसलिए [पेज पहले से कंपाइल होते हैं](../../examples/small/README.md), और Ruin का फ़्लेक्सबॉक्स लेआउट और एक छोटा पेंटर उन्हें 66 KB में दिखाते हैं। यह Panic के सिम्युलेटर में चलता है, असली Playdate पर अभी नहीं चला ([उदाहरण](../../examples/playdate/README.md))।
@@ -466,7 +467,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone या iPad ऐप<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux फ़ोन<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 वेब</b></td>

@@ -209,6 +209,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["xcode", "aarch64-apple-watchos", "aarch64-apple-watchos-sim"]],
         NONE,
     ),
+    platform(
+        "linux-phone",
+        "Linux phones, with Phosh or Plasma Mobile",
+        &[&["rust"]],
+        &["linux-phone-vm"],
+    ),
     platform("unreal", "Unreal Engine", &[&["unreal"]], NONE),
     platform("unity", "Unity", &[&["unity"]], NONE),
     platform("godot", "Godot, with GDScript and C#", &[&["godot", "dotnet"]], NONE),
@@ -984,6 +990,17 @@ pub(crate) const TOOLS: &[Tool] = &[
              for them",
         )],
         elsewhere: "The machine runs on Linux",
+        ..TOOL
+    },
+    Tool {
+        name: "linux-phone-vm",
+        title: "A virtual phone to try the sample on",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install qemu-system-x86 qemu-utils ovmf xz-utils python3-pil docker.io, or your system's names \
+             for them",
+        )],
+        elsewhere: "The phone runs on Linux",
         ..TOOL
     },
     Tool {

@@ -3320,6 +3320,12 @@ differences, not a claim of complete browser compatibility. The
 - **Native software presentation:** in every native window (alone through `window-software`), including the inspector,
   retained viewport drawing, startup GPU fallback and drawing while a lost GPU is away. What isn't tested is under
   [The window host](#the-window-host).
+- **Linux phones:** a Wayland window like any other. What's a phone's (the input method on for passwords, a second tap that
+  brings the keyboard back, the field kept in sight, a resting pointer that hovers nothing) starts with the first finger,
+  or at once where the desktop says it's a phone's (`QT_QUICK_CONTROLS_MOBILE`, which Phosh and Plasma Mobile set).
+  Virtual phones with both use the sample every night, drawn by the CPU. No real phone, GPU drawing on one, Ubuntu Touch
+  or Sailfish OS has been tried, and an input method that asks for text around the caret to be deleted isn't heard, as
+  winit doesn't pass that on.
 - **Linux with no window system:** the feature `linux-console-kms` puts the page straight on the screen, through the
   kernel's display interface (KMS) into two memory buffers shown in turn, with libinput, xkbcommon and libseat for the
   keyboard, mouse, touch and console. The page is the window's own, on the same thread with the same input; only what's

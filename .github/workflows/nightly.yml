@@ -540,6 +540,44 @@ jobs:
             examples/handheld/vm/out/*.png
             examples/handheld/vm/out/*.log
 
+  # The sample for Linux phones on two virtual ones, Nura (postmarketOS before) with Phosh and with Plasma Mobile: a finger
+  # uses it, with the phone's own keyboard.
+  linux-phone:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [phosh, plasma-mobile]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install what runs the phone
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf xz-utils python3-pil
+      # In Alpine, which the phone's system is made of.
+      - run: |
+          docker run --rm -v "$PWD:/ruin" -w /ruin/examples/linux-phone -e RUSTFLAGS="-C target-feature=-crt-static" \
+            -e CARGO_PROFILE_DEV_OPT_LEVEL=1 -e CARGO_PROFILE_DEV_DEBUG=0 rust:alpine \
+            sh -c "apk add -q build-base && cargo build --locked"
+      - name: Use the diary
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          examples/linux-phone/vm/run.sh "$PHONE"
+        env:
+          PHONE: ${{ matrix.phone }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-phone-${{ matrix.phone }}
+          path: |
+            examples/linux-phone/vm/out/*.png
+            examples/linux-phone/vm/out/*.log
+
   # The sample for terminals in a real Kitty and xterm on a screen of no one's, in characters and in pixels, and over SSH:
   # it's used with a mouse and keys, and the shell must be back as it was.
   terminal:
@@ -1149,7 +1187,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, terminal, gba, n3ds, esp32,
+    needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld, linux-phone, terminal, gba, n3ds, esp32,
       epaper, papers3, pebble, standard, package, ios, wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest

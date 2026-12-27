@@ -10,7 +10,9 @@ impl Page {
         let (mut cursor, mut last) = (self.cursor, self.last_cursor);
         let at = self.scale;
         let taken = self.through(input, at, (&mut cursor, &mut last), Self::route_inspector);
-        (self.cursor, self.last_cursor) = (cursor, last);
+        if taken == Some(true) {
+            (self.cursor, self.last_cursor) = (cursor, last);
+        }
         match (taken, input) {
             (Some(taken), _) => taken,
             // A capture dropped with the inspector open opens in it.

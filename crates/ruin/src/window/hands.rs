@@ -20,6 +20,15 @@ impl Page {
         Some(Pointer::mouse(x, y).at_time(self.now()))
     }
 
+    /// Whether the mouse, told of at `at`, only lies there. A phone's window system has a pointer with no mouse
+    /// plugged in, which enters whatever window opens under it: it's the page's once it moves.
+    pub(super) fn rests(&mut self, at: Option<(f32, f32)>) -> bool {
+        let unmoved = cfg!(target_os = "linux") && self.by_finger && self.cursor.is_none();
+        let rests = unmoved && at.is_some() && self.resting.is_none_or(|was| Some(was) == at);
+        self.resting = at.filter(|_| rests);
+        rests
+    }
+
     /// Tells the page where the mouse is on it; it moves `:hover` (and `:active`, with a button down, or a text
     /// selection being dragged) to what's under it.
     pub(super) fn hover(&mut self) {
@@ -42,6 +51,13 @@ impl Page {
         let mut pointer = Pointer::touch(id, x, y).at_time(self.now());
         if let Some(f) = force {
             pointer = pointer.with_pressure(f);
+        }
+        self.by_finger = true;
+        if cfg!(target_os = "linux") && self.cursor.is_some() {
+            // Nothing's under the mouse until it's moved again.
+            self.resting = self.cursor.take();
+            self.app.push(app::AppInput::PointerLeft);
+            self.hover();
         }
         let button = Button::Primary;
         let app_phase = match phase {
@@ -169,4 +185,10 @@ impl Page {
             self.redraw = true;
         }
     }
+}
+
+/// Whether the desktop the program runs on is a phone's: Phosh and Plasma Mobile tell every program so, in the variable
+/// Qt's have for it.
+pub(super) fn phone_shell() -> bool {
+    std::env::var("QT_QUICK_CONTROLS_MOBILE").is_ok_and(|v| v == "true" || v == "1")
 }

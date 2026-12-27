@@ -1,4 +1,4 @@
-<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ HUD, டீபக் பேனல்கள், எடிட்டர், ஆப�
 | | எங்கெல்லாம் ஓடும் |
 |---|---|
 | 🖥️ **கணினிகள்** | Windows, macOS, Linux, மேலும் கியோஸ்க்குகளுக்கும் இன்ஸ்டாலர்களுக்கும் [டெஸ்க்டாப்பே இல்லாத Linux](../../examples/installer/README.md) |
-| 📱 **ஃபோன்களும் டேப்லெட்களும்** | [Android](../../docs/guide.md#an-android-app), [iOS](../../docs/guide.md#an-ios-app), சிஸ்டத்தின் சொந்த கீபோர்டு, கிளிப்போர்டு, ஃபான்ட்கள், எழுத்தளவு ஆகியவற்றோடு |
+| 📱 **ஃபோன்களும் டேப்லெட்களும்** | [Android](../../docs/guide.md#an-android-app), [iOS](../../docs/guide.md#an-ios-app), சிஸ்டத்தின் சொந்த கீபோர்டு, கிளிப்போர்டு, ஃபான்ட்கள், எழுத்தளவு ஆகியவற்றோடு; Phosh அல்லது Plasma Mobile கொண்ட, [Linux-ஐயே இயக்கும் ஃபோன்களும்](../../examples/linux-phone/README.md) |
 | 🌐 **வெப்** | [WebAssembly](https://azazel-labs.github.io/Ruin/), பிரவுசரில் WebGPU இருந்தால் அதன் மேல் |
 | 🎮 **கேம் எஞ்சின்கள்** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), அல்லது [உங்கள் சொந்த எஞ்சின்](../../docs/engines.md), Rust அல்லது C-இலிருந்து |
 | ⌚ **கடிகாரங்களும் கார்களும்** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md), [Android Automotive](../../examples/car/README.md), தொடுதலாலோ, கடிகாரத்தின் கிரவுனாலோ, காரின் சொந்தக் குமிழாலோ |
@@ -311,6 +311,7 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina ஆகியவற்றுக்�
 - **எம்பெடெட் கருவிகள்:** X11 அல்லது Wayland உள்ள Linux-இல், `window-software` என்ற feature CPU மட்டுமே வரையும் விண்டோவைத் திறக்கும், பில்டில் wgpu இருக்காது. அதற்கு Rust-இன் ஸ்டாண்டர்டு லைப்ரரி தேவை, எனவே இது ஆபரேட்டிங் சிஸ்டம் ஓடும் போர்டுகளுக்கானது, வெறும் மைக்ரோகன்ட்ரோலர்களுக்கானது அல்ல. உங்கள் சொந்த GPU ஷேடர் வரையும் canvas-க்கு அப்போதும் GPU தேவை.
 - **டெஸ்க்டாப் இல்லாத Linux:** ஓர் இன்ஸ்டாலர், கியோஸ்க் அல்லது கட்டுப்பாட்டுப் பேனல், X11 அல்லது Wayland இல்லாமல். `linux-console-kms` என்ற feature-ஓடு பக்கம் நேராகத் திரைக்கே செல்லும் (KMS), கீபோர்டு, மவுஸ், தொடுதிரையை Ruin தானே படிக்கும் ([எடுத்துக்காட்டு](../../examples/installer/README.md), [எப்படி](../../docs/guide.md#on-linux-without-a-desktop)). வேறு எங்கேயும், `ruin::paint::cpu::Renderer` மூலம் மெமரியில் வரைந்து, RGBA8 பிக்சல்களை உங்கள் திரைக்குக் காப்பி செய்யுங்கள்.
 - **Linux ஓடும் ரெட்ரோ கையடக்க கன்சோல்கள்:** Anbernic போன்றவற்றுக்கான ஒரு கேம் லாஞ்சர், CPU நேராக கெர்னலின் ஃப்ரேம்பஃபரில் வரைகிறது, கன்சோலின் பட்டன்களாலேயே இயங்குகிறது. அவற்றின் ப்ராசஸர் கொண்ட ஒரு விர்ச்சுவல் மெஷின் ஒவ்வொரு இரவும் அதை ஓட்டுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/handheld/README.md)).
+- **Linux ஃபோன்கள்:** Phosh அல்லது Plasma Mobile கொண்ட ஃபோனில் அதே விண்டோ, அந்த ஃபோனின் தோற்றத்தில், அதன் சொந்த கீபோர்டோடு. ஒவ்வொரு இரவும் விர்ச்சுவல் ஃபோன்களில் ஓடுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/linux-phone/README.md), [எப்படி](../../docs/guide.md#a-linux-phone-app)).
 - **டெர்மினல்:** அதே பக்கம் எழுத்து, எல்லைக் கோடுகள், பிளாக் எழுத்துகளால் வரையப்படும், மவுஸோடு, SSH வழியாகவும், அல்லது டெர்மினல் படங்களைக் காட்டினால் உண்மையான பிக்சல்களில் ([எடுத்துக்காட்டு](../../examples/terminal/README.md), [எப்படி](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** பதினைந்து விசைகளுக்கும் பின்னால் ஒரே பக்கம், விசைகளுக்கு இடையே உள்ள பகுதி மறைந்திருக்கும், மாறியது மட்டுமே USB வழியாகச் செல்லும். செருகியிருப்பதாக Linux நம்பும் ஒரு விர்ச்சுவல் ஒன்றோடு ஓடுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/streamdeck/README.md)).
 - **Playdate:** முழு Ruin-க்கும் போதாத அளவுக்குச் சிறிய கன்சோல், எனவே [பக்கம் முன்கூட்டியே கம்பைல் செய்யப்படுகிறது](../../examples/small/README.md), Ruin-இன் flexbox லேஅவுட்டும் ஒரு சிறிய பெயின்டரும் அதை 66 KB-இல் காட்டுகின்றன. Panic-இன் சிமுலேட்டரில் ஓடுகிறது, Playdate-இல் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ Ruin ஓர் இடத்தில் இயங்குகிறது என
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone அல்லது iPad ஆப்<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux ஃபோன்<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 வெப்</b></td>

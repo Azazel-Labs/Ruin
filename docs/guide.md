@@ -1424,6 +1424,38 @@ looks, and a pinch that moves is a drag. It has run in Apple's simulator, but no
 - In a UIKit app that shows a page in a view of its own, `Document::tap_areas` is where the controls are: give each a
   clear `UIView` with a `hoverStyle`.
 
+### A Linux phone app
+
+On a phone that runs Linux itself, such as one with Phosh or Plasma Mobile, an app is the program you'd open on a Linux
+PC. Its window has the whole screen, at the phone's scale, and turns with it. [The sample](../examples/linux-phone) is a
+whole one.
+
+```rust
+use ruin::window::{Options, run_app};
+
+let options = Options {
+    app_id: Some("org.example.Plot14".into()), // the name of its .desktop file
+    event_driven: true,                        // a page that lies still doesn't use the battery
+    ..Options::default()
+};
+run_app("Plot 14", doc, options, make)?;
+```
+
+- **Its icon.** The phone lists an app that has a `.desktop` file in `/usr/share/applications`, named after the app's id.
+  Without `app_id` the window's id is the program's file name. Say in the file that the app fits a phone
+  (`X-Purism-FormFactor=Workstation;Mobile;`), or Phosh hides it.
+- **Its look.** `ruin:native` is GNOME's on Phosh and KDE's on Plasma Mobile.
+- **The keyboard.** Once a finger has pressed the page, its fields bring up the keyboard on the screen, a password's too,
+  and the page scrolls so that the keyboard doesn't cover the field. `inputmode="none"` keeps it away. A mouse's click
+  makes it a desktop's window again.
+- **The mouse that isn't there.** These phones have a pointer even with no mouse plugged in. Ruin lights nothing up for it
+  until it moves.
+- **Building.** Nura (postmarketOS before) uses musl: build with `RUSTFLAGS="-C target-feature=-crt-static"`, or the
+  program can't open the system's libraries. The feature `gamepads` isn't needed there.
+
+It's tried every night on virtual phones, one with Phosh and one with Plasma Mobile, where the CPU draws. No real phone has
+run it yet.
+
 ### On Linux without a desktop
 
 An installer, a kiosk or a machine's own panel often runs where there's no X11 or Wayland. With the feature

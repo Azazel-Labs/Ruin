@@ -29,6 +29,7 @@ def builds(root):
         ("Godot", "examples/godot", [*CARGO, "--all-targets"]),
         ("The installer", "examples/installer", [*CARGO, "--all-targets"]),
         ("The handhelds' launcher", "examples/handheld", [*CARGO, "--all-targets"]),
+        ("Linux phones", "examples/linux-phone", [*CARGO, "--all-targets"]),
         ("The terminal", "examples/terminal", [*CARGO, "--all-targets"]),
         ("Android", "examples/android", [*CARGO, "--target", "aarch64-linux-android"]),
     ]

@@ -1,4 +1,4 @@
-<!-- From README.md 7ed35992a561da9f854e1fcc2c0f5c07c88ad89b, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ Een UI-stelsel vir die HUD, die ontfoutingspanele, die redigeerder en die app, w
 | | Waar dit loop |
 |---|---|
 | 🖥️ **Rekenaars** | Windows, macOS en Linux, en [Linux sonder enige werkskerm](../../examples/installer/README.md), vir kiosks en installeerders |
-| 📱 **Fone en tablette** | [Android](../../docs/guide.md#an-android-app) en [iOS](../../docs/guide.md#an-ios-app), met die stelsel se eie sleutelbord, knipbord, lettertipes en teksgrootte |
+| 📱 **Fone en tablette** | [Android](../../docs/guide.md#an-android-app) en [iOS](../../docs/guide.md#an-ios-app), met die stelsel se eie sleutelbord, knipbord, lettertipes en teksgrootte, en [fone wat self Linux loop](../../examples/linux-phone/README.md), met Phosh of Plasma Mobile |
 | 🌐 **Die web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), op WebGPU waar die blaaier dit het |
 | 🎮 **Speletjie-enjins** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), of [jou eie](../../docs/engines.md), vanuit Rust of C |
 | ⌚ **Horlosies en motors** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) en [Android Automotive](../../examples/car/README.md), met aanraking, die horlosie se kroon of die motor se eie knop |
@@ -311,6 +311,7 @@ Vir Unreal, Unity, Godot, Bevy, macroquad en Lumina het [elke vrystelling](https
 - **Ingebedde toestelle:** op Linux met X11 of Wayland maak die feature `window-software` 'n venster oop wat deur die CPU alleen geteken word, met geen wgpu in die bou nie. Dit het Rust se standaardbiblioteek nodig, so dis vir borde wat 'n bedryfstelsel loop, nie vir mikrobeheerders sonder een nie. 'n Canvas wat deur jou eie GPU-shader geteken word, het steeds 'n GPU nodig.
 - **Linux sonder 'n werkskerm:** 'n installeerder, 'n kiosk of 'n beheerpaneel, sonder X11 of Wayland. Met die feature `linux-console-kms` gaan die bladsy reguit na die skerm (KMS), en Ruin lees self die sleutelbord, muis en raakskerm ([voorbeeld](../../examples/installer/README.md), [hoe](../../docs/guide.md#on-linux-without-a-desktop)). Enige ander plek, teken in geheue met `ruin::paint::cpu::Renderer` en kopieer die RGBA8-pixels na jou skerm.
 - **Retro-handkonsoles met Linux:** 'n speletjielanseerder vir die soort wat Anbernic maak, deur die CPU reguit in die kern se framebuffer geteken en met die handkonsole se eie knoppies gespeel. 'n Virtuele masjien met hul verwerker speel dit elke nag, en dit het nog nie op 'n regte een geloop nie ([voorbeeld](../../examples/handheld/README.md)).
+- **Linux-fone:** dieselfde venster op 'n foon met Phosh of Plasma Mobile, met daardie foon se voorkoms en sy eie sleutelbord. Dit loop elke nag op virtuele fone, en het nog nie op 'n regte een geloop nie ([voorbeeld](../../examples/linux-phone/README.md), [hoe](../../docs/guide.md#a-linux-phone-app)).
 - **'n Terminaal:** dieselfde bladsy in teks, rande en blokkarakters geteken, met die muis, ook oor SSH, of in regte pixels waar die terminaal beelde wys ([voorbeeld](../../examples/terminal/README.md), [hoe](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** een bladsy agter al vyftien sleutels, met wat tussen hulle is versteek, en net wat verander het, gaan oor USB. Dit loop met 'n virtuele een wat Linux glo ingeprop is, en het nog nie op 'n regte een geloop nie ([voorbeeld](../../examples/streamdeck/README.md)).
 - **Playdate:** 'n konsole te klein vir die hele Ruin, so [die bladsy word vooraf gekompileer](../../examples/small/README.md), en Ruin se flexbox-uitleg en 'n klein tekenaar wys dit in 66 KB. Dit loop in Panic se simulator, en het nog nie op 'n Playdate geloop nie ([voorbeeld](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ Toetse kan sê dat Ruin êrens werk, maar nie of dit daar enigsins goed is nie. 
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone- of iPad-app<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux-foon<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Die web</b></td>

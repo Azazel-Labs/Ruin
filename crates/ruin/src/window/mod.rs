@@ -211,6 +211,10 @@ pub struct Options {
     /// The window's title. `None` (the default) is the page's file name and Ruin's for [`run`], and the name
     /// [`run_app`] is given.
     pub title: Option<String>,
+    /// The app's id on Linux, such as `org.example.Notes`, which is the name of its `.desktop` file without the ending:
+    /// how a desktop or a phone knows that the window is the app it started, and shows its name and icon. `None` (the
+    /// default) is the program's file name. Other systems have no use for it.
+    pub app_id: Option<String>,
     /// The window's icon, where the system shows one (Windows and X11).
     pub icon: Option<Icon>,
     /// Open filling the screen, without a border.
@@ -283,6 +287,7 @@ impl Default for Options {
             #[cfg(feature = "cast")]
             cast: None,
             title: None,
+            app_id: None,
             icon: None,
             fullscreen: false,
             decorations: true,
@@ -386,6 +391,16 @@ fn run_page(page: Box<Page>) -> Result<(), String> {
     }
 }
 
+/// What a window is asked of its input method.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct AskedIme {
+    purpose: ImePurpose,
+    /// Off, a field is typed into with plain keys alone.
+    on: bool,
+    /// Where the caret is, in window pixels.
+    area: (i32, i32, u32, u32),
+}
+
 /// The page and what the window's input did to it: everything but the window and the GPU, so it can run on a
 /// thread of its own.
 struct Page {
@@ -414,11 +429,14 @@ struct Page {
     modifiers: ModifiersState,
     /// The window, once it's open, for what the page wants of it (its input method, its cursor).
     window: Option<Arc<Window>>,
-    /// What the window was last asked of its input method: its purpose (off for a password) and where the caret
-    /// is, while a field's being typed into.
-    asked_ime: Option<(ImePurpose, (i32, i32, u32, u32))>,
+    /// What the window was last asked of its input method, while a field's being typed into.
+    asked_ime: Option<AskedIme>,
     /// A finger tapped a text field since the window last heard what the page wants of it.
     tapped_field: bool,
+    /// The page was last pressed by a finger, not a mouse: see [`Page::types_on_glass`].
+    by_finger: bool,
+    /// Where the pointer lies that nobody has moved since a finger pressed the page: see [`Page::rests`].
+    resting: Option<(f32, f32)>,
     /// The field last kept in sight, and the height it had room in then: see [`Page::keep_typing_in_sight`].
     typed_in: Option<(NodeId, i32)>,
     /// Where the next frame scrolls the page.
@@ -539,6 +557,8 @@ impl Page {
             window: None,
             asked_ime: None,
             tapped_field: false,
+            by_finger: cfg!(target_os = "linux") && hands::phone_shell(),
+            resting: None,
             typed_in: None,
             scroll_next: None,
             shown_cursor: "default".to_owned(),
@@ -672,7 +692,7 @@ impl Page {
         // Where the page ends, so does its fling: the next touch is a tap. The page never scrolls sideways.
         let rest = if dy == 0.0 { 0.0 } else { wanted - self.scroll };
         self.doc.page_stopped((dx, rest));
-        if PHONE {
+        if self.types_on_glass() {
             self.keep_typing_in_sight();
         }
         self.sync_window();
@@ -786,6 +806,9 @@ impl Page {
             Input::Wheel(delta) => self.wheel(delta),
             Input::Dial(dy) => self.dial(dy),
             Input::Cursor(at) => {
+                if self.rests(at) {
+                    return;
+                }
                 self.cursor = at;
                 match at.map(|at| self.on_page(at)) {
                     Some((x, y)) => {
@@ -830,10 +853,12 @@ impl Page {
                 }
             }
             Input::Button { button, down } => {
+                self.cursor = self.cursor.or(self.resting.take());
                 if self.title_bar_button(button, down) {
                     return;
                 }
                 let Some(pointer) = self.mouse() else { return };
+                self.by_finger = false;
                 let (target, ui) = self.ui_at(pointer.x, pointer.y);
                 self.app.button(button, down, (pointer.x, pointer.y), target, ui);
                 let r = if down {
@@ -901,11 +926,14 @@ impl Page {
         self.started.elapsed().as_secs_f64()
     }
 
-    /// Tells the window what the page wants of it: the system's input method on (and where its caret is, for
-    /// the candidates) while a field is being typed into, and the pointer's cursor.
-    fn sync_window(&mut self) {
-        #[cfg(feature = "inspector")]
-        self.sync_inspector_window();
+    /// Whether what's typed comes from a keyboard on the screen: always on a phone, and on a Linux one, which is a
+    /// desktop as far as the window knows, once a finger has pressed the page.
+    fn types_on_glass(&self) -> bool {
+        PHONE || (cfg!(target_os = "linux") && self.by_finger)
+    }
+
+    /// What the page wants of the input method, while a field is being typed into.
+    fn wanted_ime(&self) -> Option<AskedIme> {
         let (doc, scroll) = (&self.doc, self.scroll);
         #[cfg(feature = "inspector")]
         let (doc, scroll) = self
@@ -914,18 +942,35 @@ impl Page {
             .and_then(|i| i.keyboard_document(&self.inspector_input))
             .map_or((doc, scroll), |doc| (doc, 0.0));
         let typing = doc.text_input(User::FIRST);
-        // On a phone the input method is a keyboard on the screen, which the field asks not to have.
-        let typing = typing.filter(|t| !PHONE || t.hints.mode != InputMode::None).map(|t| {
-            let s = self.scale;
-            let c = t.caret;
-            let area = (
-                (c.x * s).round() as i32,
-                ((c.y - scroll) * s).round() as i32,
-                (c.w * s).ceil().max(1.0) as u32,
-                (c.h * s).ceil().max(1.0) as u32,
-            );
-            (input::ime_purpose(t.hints), area)
-        });
+        // There the input method is a keyboard on the screen, which the field asks not to have.
+        let on_glass = self.types_on_glass();
+        typing
+            .filter(|t| !on_glass || t.hints.mode != InputMode::None)
+            .map(|t| {
+                let s = self.scale;
+                let c = t.caret;
+                let area = (
+                    (c.x * s).round() as i32,
+                    ((c.y - scroll) * s).round() as i32,
+                    (c.w * s).ceil().max(1.0) as u32,
+                    (c.h * s).ceil().max(1.0) as u32,
+                );
+                let purpose = input::ime_purpose(t.hints);
+                AskedIme {
+                    purpose,
+                    // Passwords are typed on the keyboard the input method shows, too, but not composed with a real one.
+                    on: on_glass || purpose != ImePurpose::Password,
+                    area,
+                }
+            })
+    }
+
+    /// Tells the window what the page wants of it: the system's input method on (and where its caret is, for
+    /// the candidates) while a field is being typed into, and the pointer's cursor.
+    fn sync_window(&mut self) {
+        #[cfg(feature = "inspector")]
+        self.sync_inspector_window();
+        let (on_glass, typing) = (self.types_on_glass(), self.wanted_ime());
         let cursor = if self.app.cursor_hidden {
             "none"
         } else {
@@ -946,24 +991,25 @@ impl Page {
             return;
         };
         let tapped = std::mem::take(&mut self.tapped_field);
-        if PHONE && tapped && typing.is_some() && self.asked_ime.is_some() {
-            // The user may have put the keyboard away since it was asked for.
+        if on_glass && tapped && typing.is_some() && self.asked_ime.is_some_and(|t| t.on) {
+            // The user may have put the keyboard away since it was asked for. On Linux only a change is heard.
+            if cfg!(target_os = "linux") {
+                window.set_ime_allowed(false);
+            }
             window.set_ime_allowed(true);
         }
         if typing != self.asked_ime {
-            let (was, now) = (self.asked_ime.map(|t| t.0), typing.map(|t| t.0));
-            if was != now {
-                // A phone types passwords on the keyboard the input method shows, too.
-                window.set_ime_allowed(now.is_some_and(|p| PHONE || p != ImePurpose::Password));
+            let (was, now) = (self.asked_ime, typing);
+            if was.map(|t| (t.purpose, t.on)) != now.map(|t| (t.purpose, t.on)) {
+                window.set_ime_allowed(now.is_some_and(|t| t.on));
                 #[cfg(target_os = "android")]
                 android::typing(now.is_some());
-                if let Some(p) = now {
-                    window.set_ime_purpose(p);
+                if let Some(t) = now {
+                    window.set_ime_purpose(t.purpose);
                 }
             }
-            if let Some((p, (x, y, w, h))) = typing
-                && p != ImePurpose::Password
-            {
+            if let Some(AskedIme { on: true, area, .. }) = typing {
+                let (x, y, w, h) = area;
                 window.set_ime_cursor_area(PhysicalPosition::new(x, y), PhysicalSize::new(w, h));
             }
             self.asked_ime = typing;

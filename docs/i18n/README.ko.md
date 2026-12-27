@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ HUD, 디버그 패널, 에디터, 앱을 위한 UI 시스템 하나로, 출시�
 | | 돌아가는 곳 |
 |---|---|
 | 🖥️ **컴퓨터** | Windows, macOS, Linux, 그리고 키오스크와 설치 프로그램을 위한 [데스크톱이 아예 없는 Linux](../../examples/installer/README.md) |
-| 📱 **휴대폰과 태블릿** | [Android](../../docs/guide.md#an-android-app)와 [iOS](../../docs/guide.md#an-ios-app). 시스템의 키보드, 클립보드, 글꼴, 글자 크기를 그대로 씁니다 |
+| 📱 **휴대폰과 태블릿** | [Android](../../docs/guide.md#an-android-app)와 [iOS](../../docs/guide.md#an-ios-app). 시스템의 키보드, 클립보드, 글꼴, 글자 크기를 그대로 씁니다. Phosh나 Plasma Mobile을 쓰는, [Linux가 직접 도는 휴대폰](../../examples/linux-phone/README.md)에서도 돌아갑니다 |
 | 🌐 **웹** | [WebAssembly](https://azazel-labs.github.io/Ruin/). 브라우저가 지원하면 WebGPU로 |
 | 🎮 **게임 엔진** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), 또는 [직접 만든 엔진](../../docs/engines.md). Rust나 C로 |
 | ⌚ **시계와 자동차** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md), [Android Automotive](../../examples/car/README.md). 터치, 용두, 자동차의 다이얼로 |
@@ -311,6 +311,7 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina용으로는 [릴리스마다](http
 - **임베디드 기기:** X11이나 Wayland가 있는 Linux에서 `window-software` feature는 CPU만으로 그리는 창을 엽니다. 빌드에 wgpu가 들어가지 않습니다. Rust 표준 라이브러리가 필요하므로 운영체제가 도는 보드용이고, 베어메탈 마이크로컨트롤러용은 아닙니다. 직접 쓴 GPU 셰이더로 그리는 canvas에는 여전히 GPU가 필요합니다.
 - **데스크톱 없는 Linux:** 설치 프로그램, 키오스크, 제어 패널을 X11이나 Wayland 없이. `linux-console-kms` feature를 쓰면 페이지가 화면에 바로 나가고(KMS), 키보드, 마우스, 터치스크린은 Ruin이 직접 읽습니다([예제](../../examples/installer/README.md), [방법](../../docs/guide.md#on-linux-without-a-desktop)). 그 밖의 곳에서는 `ruin::paint::cpu::Renderer`로 메모리에 그리고 RGBA8 픽셀을 화면으로 복사하세요.
 - **Linux 레트로 휴대용 게임기:** Anbernic 같은 기기를 위한 게임 런처입니다. CPU가 커널의 프레임버퍼에 바로 그리고, 기기의 버튼으로 조작합니다. 같은 프로세서를 갖춘 가상 머신이 매일 밤 플레이하지만, 실제 기기에서는 아직 돌려 보지 못했습니다([예제](../../examples/handheld/README.md)).
+- **Linux 휴대폰:** Phosh나 Plasma Mobile을 쓰는 휴대폰에서 같은 창을, 그 휴대폰의 모양과 키보드로 띄웁니다. 매일 밤 가상 휴대폰에서 돌리지만, 실제 휴대폰에서는 아직 돌려 보지 못했습니다([예제](../../examples/linux-phone/README.md), [방법](../../docs/guide.md#a-linux-phone-app)).
 - **터미널:** 같은 페이지를 글자, 테두리, 블록 문자로 그립니다. 마우스가 되고 SSH로도 됩니다. 이미지를 보여 주는 터미널이라면 진짜 픽셀로([예제](../../examples/terminal/README.md), [방법](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** 열다섯 개의 키 뒤에 한 장의 페이지가 있고, 키 사이는 가려집니다. 바뀐 곳만 USB로 보냅니다. Linux가 연결되어 있다고 믿는 가상 기기에서 돌아가고, 실제 기기에서는 아직 돌려 보지 않았습니다([예제](../../examples/streamdeck/README.md)).
 - **Playdate:** Ruin을 통째로 담기에는 너무 작은 게임기라서 [페이지를 미리 컴파일하고](../../examples/small/README.md), Ruin의 플렉스박스 레이아웃과 작은 그리기 코드가 66 KB로 보여 줍니다. Panic의 시뮬레이터에서 돌아가고, Playdate에서는 아직 돌려 보지 않았습니다([예제](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone 또는 iPad 앱<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux 휴대폰<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 웹</b></td>

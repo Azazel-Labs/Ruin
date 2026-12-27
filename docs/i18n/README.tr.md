@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ HUD, hata ayıklama panelleri, editör ve uygulama için tek bir UI sistemi, ür
 | | Nerede çalışır |
 |---|---|
 | 🖥️ **Bilgisayarlar** | Windows, macOS ve Linux, ayrıca kiosklar ve kurulum programları için [hiç masaüstü olmayan Linux](../../examples/installer/README.md) |
-| 📱 **Telefonlar ve tabletler** | [Android](../../docs/guide.md#an-android-app) ve [iOS](../../docs/guide.md#an-ios-app), sistemin kendi klavyesi, panosu, yazı tipleri ve metin boyutuyla |
+| 📱 **Telefonlar ve tabletler** | [Android](../../docs/guide.md#an-android-app) ve [iOS](../../docs/guide.md#an-ios-app), sistemin kendi klavyesi, panosu, yazı tipleri ve metin boyutuyla; bir de Phosh ya da Plasma Mobile kullanan, [doğrudan Linux çalıştıran telefonlar](../../examples/linux-phone/README.md) |
 | 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), tarayıcıda varsa WebGPU üzerinde |
 | 🎮 **Oyun motorları** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md) ya da [kendi motorunuz](../../docs/engines.md), Rust’tan veya C’den |
 | ⌚ **Saatler ve arabalar** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) ve [Android Automotive](../../examples/car/README.md), dokunarak, kurma koluyla ya da arabanın kendi düğmesiyle |
@@ -311,6 +311,7 @@ Unreal, Unity, Godot, Bevy, macroquad ve Lumina için [her sürümde](https://gi
 - **Gömülü cihazlar:** X11 ya da Wayland’lı Linux’ta `window-software` feature’ı, derlemede wgpu olmadan, yalnızca CPU’nun çizdiği bir pencere açar. Rust’ın standart kitaplığını gerektirir, yani çıplak mikrodenetleyiciler için değil, işletim sistemi çalıştıran kartlar içindir. Kendi gölgelendiricinizin çizdiği bir canvas için yine GPU gerekir.
 - **Masaüstüsüz Linux:** X11 ya da Wayland olmadan bir kurulum programı, kiosk ya da kontrol paneli. `linux-console-kms` feature’ıyla sayfa doğrudan ekrana gider (KMS), klavyeyi, fareyi ve dokunmatik ekranı da Ruin kendisi okur ([örnek](../../examples/installer/README.md), [nasıl](../../docs/guide.md#on-linux-without-a-desktop)). Başka her yerde `ruin::paint::cpu::Renderer` ile belleğe çizin ve RGBA8 pikselleri ekranınıza kopyalayın.
 - **Linux’lu retro el konsolları:** Anbernic’inkiler gibi cihazlar için bir oyun başlatıcı. CPU onu doğrudan çekirdeğin kare arabelleğine çizer, konsolun kendi düğmeleriyle yönetilir. Aynı işlemciye sahip bir sanal makine onu her gece oynuyor, gerçek bir konsolda ise henüz çalışmadı ([örnek](../../examples/handheld/README.md)).
+- **Linux’lu telefonlar:** aynı pencere, Phosh ya da Plasma Mobile kullanan bir telefonda, o telefonun görünümüyle ve kendi klavyesiyle. Her gece sanal telefonlarda çalışıyor, gerçek bir telefonda ise henüz çalışmadı ([örnek](../../examples/linux-phone/README.md), [nasıl](../../docs/guide.md#a-linux-phone-app)).
 - **Bir terminal:** aynı sayfa metin, kenarlık ve blok karakterleriyle çizilir, fareyle çalışır, SSH üzerinden de; ya da terminal görüntü gösterebiliyorsa gerçek piksellerle ([örnek](../../examples/terminal/README.md), [nasıl](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** on beş tuşun hepsinin arkasında tek bir sayfa, tuşların arasında kalanlar gizli, USB’den yalnızca değişen yer gönderilir. Linux’un takılı sandığı sanal bir aygıtla çalışıyor, gerçeğinde henüz çalışmadı ([örnek](../../examples/streamdeck/README.md)).
 - **Playdate:** Ruin’in tamamı için fazla küçük bir konsol, bu yüzden [sayfa önceden derlenir](../../examples/small/README.md), Ruin’in flexbox yerleşimi ve küçük bir çizici onu 66 KB’de gösterir. Panic’in simülatöründe çalışıyor, henüz bir Playdate’te çalışmadı ([örnek](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone ya da iPad uygulaması<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Linux’lu telefon<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>

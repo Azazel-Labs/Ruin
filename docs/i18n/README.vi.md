@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 | | Nơi nó chạy |
 |---|---|
 | 🖥️ **Máy tính** | Windows, macOS và Linux, kể cả [Linux hoàn toàn không có màn hình nền](../../examples/installer/README.md) cho ki-ốt và trình cài đặt |
-| 📱 **Điện thoại và máy tính bảng** | [Android](../../docs/guide.md#an-android-app) và [iOS](../../docs/guide.md#an-ios-app), với bàn phím, bảng nhớ tạm, phông chữ và cỡ chữ của chính hệ thống |
+| 📱 **Điện thoại và máy tính bảng** | [Android](../../docs/guide.md#an-android-app) và [iOS](../../docs/guide.md#an-ios-app), với bàn phím, bảng nhớ tạm, phông chữ và cỡ chữ của chính hệ thống, cùng [những điện thoại chạy chính Linux](../../examples/linux-phone/README.md), với Phosh hoặc Plasma Mobile |
 | 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), trên WebGPU nếu trình duyệt có hỗ trợ |
 | 🎮 **Engine game** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), hoặc [engine của riêng bạn](../../docs/engines.md), từ Rust hoặc C |
 | ⌚ **Đồng hồ và ô tô** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) và [Android Automotive](../../examples/car/README.md), bằng cảm ứng, núm xoay đồng hồ hoặc núm điều khiển trên xe |
@@ -311,6 +311,7 @@ Với Unreal, Unity, Godot, Bevy, macroquad và Lumina, [mỗi bản phát hành
 - **Thiết bị nhúng:** trên Linux có X11 hoặc Wayland, feature `window-software` mở một cửa sổ chỉ vẽ bằng CPU, không có wgpu trong bản dựng. Nó cần thư viện chuẩn của Rust, nên hợp với các bo mạch chạy hệ điều hành, không phải vi điều khiển chạy trần. Canvas vẽ bằng shader GPU của riêng bạn thì vẫn cần GPU.
 - **Linux không có màn hình nền:** trình cài đặt, ki-ốt và bảng điều khiển, không cần X11 hay Wayland. Với feature `linux-console-kms`, trang đi thẳng ra màn hình (KMS), còn bàn phím, chuột và màn hình cảm ứng do chính Ruin đọc ([ví dụ](../../examples/installer/README.md), [cách làm](../../docs/guide.md#on-linux-without-a-desktop)). Ở nơi khác, hãy vẽ vào bộ nhớ bằng `ruin::paint::cpu::Renderer` và chép các điểm ảnh RGBA8 ra màn hình của bạn.
 - **Máy chơi game cầm tay retro chạy Linux:** một trình khởi chạy game cho các máy như của Anbernic, được CPU vẽ thẳng vào framebuffer của kernel và điều khiển bằng chính các nút của máy. Một máy ảo có cùng loại bộ xử lý chơi nó mỗi đêm, và nó chưa chạy trên máy thật nào ([ví dụ](../../examples/handheld/README.md)).
+- **Điện thoại Linux:** vẫn cửa sổ ấy trên điện thoại dùng Phosh hoặc Plasma Mobile, mang giao diện của điện thoại đó và dùng bàn phím của nó. Nó chạy trên điện thoại ảo mỗi đêm, và chưa chạy trên máy thật nào ([ví dụ](../../examples/linux-phone/README.md), [cách làm](../../docs/guide.md#a-linux-phone-app)).
 - **Terminal:** cùng những trang đó dưới dạng chữ, khung và ký tự khối, có chuột, qua SSH cũng được, hoặc điểm ảnh thật trong một terminal hiển thị được hình ([ví dụ](../../examples/terminal/README.md), [cách làm](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** một trang duy nhất phía sau cả mười lăm phím, phần nằm giữa các phím được ẩn đi, và chỉ chỗ thay đổi mới được gửi qua USB. Nó chạy với một thiết bị ảo mà Linux tưởng là đang cắm, chưa chạy trên máy thật ([ví dụ](../../examples/streamdeck/README.md)).
 - **Playdate:** một máy chơi game quá nhỏ cho toàn bộ Ruin, nên [các trang được biên dịch từ trước](../../examples/small/README.md), rồi bộ dàn flexbox của Ruin và một trình vẽ nhỏ hiển thị chúng trong 66 KB. Nó chạy trong trình mô phỏng của Panic, chưa chạy trên Playdate thật ([ví dụ](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>Ứng dụng iPhone hoặc iPad<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Điện thoại Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>

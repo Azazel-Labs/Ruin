@@ -50,11 +50,15 @@ fn exercise(software: &mut Software) {
             .unwrap();
         doc.give_back_damage(damage);
         let list = scaled.get().unwrap().0;
-        software.present(list, doc.engine_mut(), (size, origin)).unwrap();
+        software
+            .present(list, doc.engine_mut(), (size, origin), || false)
+            .unwrap();
         let page_pixels = software.layers.scene.renderer.image().clone();
         assert_buffer(software, &page_pixels);
         // An OS repaint with no new document damage must restore the same pixels.
-        software.present(list, doc.engine_mut(), (size, origin)).unwrap();
+        software
+            .present(list, doc.engine_mut(), (size, origin), || false)
+            .unwrap();
         assert_buffer(software, &page_pixels);
         #[cfg(feature = "inspector")]
         {
@@ -89,7 +93,9 @@ fn exercise(software: &mut Software) {
                 page.doc.give_back_damage(damage);
                 assert_eq!(frame.visible, visible);
                 software.prepare_inspector(&frame).unwrap();
-                software.present(list, doc.engine_mut(), (size, origin)).unwrap();
+                software
+                    .present(list, doc.engine_mut(), (size, origin), || false)
+                    .unwrap();
                 assert_eq!(
                     software.layers.scene.renderer.image(),
                     &page_pixels,

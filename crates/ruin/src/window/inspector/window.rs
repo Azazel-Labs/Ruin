@@ -173,7 +173,9 @@ impl Presenter {
             }
             Presenter::Software(software, mirror, size) => {
                 let Mirror { list, glyphs, .. } = &mut **mirror;
-                software.present(list, glyphs, (*size, (0.0, 0.0)))
+                software
+                    .present(list, glyphs, (*size, (0.0, 0.0)), || false)
+                    .map(|_| ())
             }
         }
     }

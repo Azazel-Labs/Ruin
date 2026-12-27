@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -102,7 +102,7 @@
 | | أين يعمل |
 |---|---|
 | 🖥️ **الحواسيب** | Windows وmacOS وLinux، وحتى [Linux بلا سطح مكتب إطلاقًا](../../examples/installer/README.md) لأكشاك الخدمة وبرامج التثبيت |
-| 📱 **الهواتف والأجهزة اللوحية** | [Android](../../docs/guide.md#an-android-app) و[iOS](../../docs/guide.md#an-ios-app)، بلوحة مفاتيح النظام نفسه وحافظته وخطوطه وحجم نصه |
+| 📱 **الهواتف والأجهزة اللوحية** | [Android](../../docs/guide.md#an-android-app) و[iOS](../../docs/guide.md#an-ios-app)، بلوحة مفاتيح النظام نفسه وحافظته وخطوطه وحجم نصه، و[هواتف تعمل بنظام Linux نفسه](../../examples/linux-phone/README.md)، مع Phosh أو Plasma Mobile |
 | 🌐 **الويب** | [WebAssembly](https://azazel-labs.github.io/Ruin/)، على WebGPU حين يدعمه المتصفح |
 | 🎮 **محركات الألعاب** | [Unreal](../../examples/unreal/README.md) و[Unity](../../examples/unity/README.md) و[Godot](../../examples/godot/README.md) و[Bevy](../../examples/bevy/README.md) و[Lumina](../../examples/lumina/README.md) و[macroquad](../../examples/macroquad/README.md)، أو [محركك الخاص](../../docs/engines.md)، من Rust أو من C |
 | ⌚ **الساعات والسيارات** | [Wear OS](../../examples/wear/README.md) و[Apple Watch](../../examples/apple-watch/README.md) و[Android Automotive](../../examples/car/README.md)، باللمس أو بتاج الساعة أو بمقبض السيارة |
@@ -333,6 +333,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **الأجهزة المدمجة:** على Linux مع X11 أو Wayland تفتح الميزة <span dir="ltr">`window-software`</span> نافذة يرسمها المعالج وحده، دون wgpu في البناء. يحتاج إلى مكتبة Rust القياسية، فهو للّوحات التي تشغّل نظام تشغيل، لا للمتحكمات الدقيقة العارية. أما canvas المرسومة بمظللك الخاص فما زالت تحتاج إلى بطاقة رسوميات.
 - ‏**Linux بلا سطح مكتب:** برامج تثبيت وأكشاك خدمة ولوحات تحكم، بلا X11 ولا Wayland. مع الميزة <span dir="ltr">`linux-console-kms`</span> تذهب الصفحة مباشرة إلى الشاشة (KMS)، ويقرأ Ruin بنفسه لوحة المفاتيح والفأرة وشاشة اللمس ([مثال](../../examples/installer/README.md)، [كيف](../../docs/guide.md#on-linux-without-a-desktop)). وفي غير ذلك ارسم في الذاكرة باستخدام <span dir="ltr">`ruin::paint::cpu::Renderer`</span> وانسخ بكسلات RGBA8 إلى شاشتك.
 - **أجهزة الألعاب المحمولة الكلاسيكية بنظام Linux:** مشغّل ألعاب لأجهزة مثل Anbernic، يرسمه المعالج مباشرة في مخزن الإطارات المؤقت للنواة، وتتحكم به أزرار الجهاز نفسه. تلعب به كل ليلة آلة افتراضية لها المعالج ذاته، ولم يعمل بعد على جهاز حقيقي ([مثال](../../examples/handheld/README.md)).
+- **هواتف Linux:** النافذة نفسها على هاتف يعمل بواجهة Phosh أو Plasma Mobile، بمظهر ذلك الهاتف ولوحة مفاتيحه. تعمل كل ليلة على هواتف افتراضية، ولم تعمل بعد على هاتف حقيقي ([مثال](../../examples/linux-phone/README.md)، [كيف](../../docs/guide.md#a-linux-phone-app)).
 - **الطرفيات:** الصفحات نفسها كنص وإطارات ومحارف كتلية، مع الفأرة، وعبر SSH أيضًا، أو ببكسلات حقيقية في طرفية تعرض الصور ([مثال](../../examples/terminal/README.md)، [كيف](../../docs/guide.md#in-a-terminal)).
 - ‏**Stream Deck:** صفحة واحدة خلف المفاتيح الخمسة عشر كلها، وما يقع بينها مخفي، ولا يُرسَل عبر USB إلا ما تغيّر. تعمل على جهاز افتراضي يظنه Linux موصولًا، ولم تعمل بعد على جهاز حقيقي ([مثال](../../examples/streamdeck/README.md)).
 - ‏**Playdate:** جهاز ألعاب محمول أصغر من أن يتسع لـ Ruin كله، لذلك [تُترجَم الصفحات مسبقًا](../../examples/small/README.md) ويعرضها تنسيق الصناديق المرنة من Ruin مع رسّام صغير في 66 KB. يعمل في محاكي Panic، ولم يعمل بعد على جهاز Playdate حقيقي ([مثال](../../examples/playdate/README.md)).
@@ -496,7 +497,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>تطبيق iPhone أو iPad<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>هاتف Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 الويب</b></td>

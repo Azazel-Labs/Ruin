@@ -1,4 +1,4 @@
-<!-- From README.md 030c25af7d87dfe44f3598b3a26a5c3cf37d32e4, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -100,7 +100,7 @@ Satu sistem UI untuk HUD, panel debug, editor, dan aplikasimu, di mana pun kamu 
 | | Tempat ia berjalan |
 |---|---|
 | 🖥️ **Komputer** | Windows, macOS, dan Linux, bahkan [Linux tanpa desktop sama sekali](../../examples/installer/README.md) untuk kios dan program instalasi |
-| 📱 **Ponsel dan tablet** | [Android](../../docs/guide.md#an-android-app) dan [iOS](../../docs/guide.md#an-ios-app), dengan papan ketik, papan klip, font, dan ukuran teks milik sistem |
+| 📱 **Ponsel dan tablet** | [Android](../../docs/guide.md#an-android-app) dan [iOS](../../docs/guide.md#an-ios-app), dengan papan ketik, papan klip, font, dan ukuran teks milik sistem, serta [ponsel yang menjalankan Linux itu sendiri](../../examples/linux-phone/README.md), dengan Phosh atau Plasma Mobile |
 | 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), di WebGPU kalau browser mendukungnya |
 | 🎮 **Game engine** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), atau [engine buatanmu sendiri](../../docs/engines.md), dari Rust atau C |
 | ⌚ **Jam tangan dan mobil** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md), dan [Android Automotive](../../examples/car/README.md), lewat sentuhan, crown, atau kenop mobil |
@@ -311,6 +311,7 @@ Untuk Unreal, Unity, Godot, Bevy, macroquad, dan Lumina, [setiap rilis](https://
 - **Perangkat tertanam:** di Linux dengan X11 atau Wayland, feature `window-software` membuka jendela yang hanya digambar oleh CPU, tanpa wgpu di build-nya. Ia butuh pustaka standar Rust, jadi cocok untuk papan yang menjalankan sistem operasi, bukan mikrokontroler bare-metal. Canvas yang digambar dengan shader GPU buatanmu sendiri tetap butuh GPU.
 - **Linux tanpa desktop:** program instalasi, kios, dan panel kendali, tanpa X11 atau Wayland. Dengan feature `linux-console-kms`, halaman langsung tampil ke layar (KMS), dan Ruin membaca sendiri papan ketik, mouse, dan layar sentuhnya ([contoh](../../examples/installer/README.md), [caranya](../../docs/guide.md#on-linux-without-a-desktop)). Di tempat lain, gambar ke memori dengan `ruin::paint::cpu::Renderer` dan salin piksel RGBA8 ke layarmu.
 - **Konsol genggam retro Linux:** peluncur game untuk konsol seperti buatan Anbernic, digambar CPU langsung ke framebuffer kernel dan dimainkan dengan tombol konsol itu sendiri. Mesin virtual dengan prosesor yang sama memainkannya setiap malam, dan ia belum pernah berjalan di konsol sungguhan ([contoh](../../examples/handheld/README.md)).
+- **Ponsel Linux:** jendela yang sama di ponsel dengan Phosh atau Plasma Mobile, dengan tampilan ponsel itu dan papan ketiknya sendiri. Ia berjalan di ponsel virtual setiap malam, dan belum pernah berjalan di ponsel sungguhan ([contoh](../../examples/linux-phone/README.md), [caranya](../../docs/guide.md#a-linux-phone-app)).
 - **Terminal:** halaman yang sama sebagai teks, bingkai, dan karakter blok, dengan mouse, juga lewat SSH, atau piksel sungguhan di terminal yang bisa menampilkan gambar ([contoh](../../examples/terminal/README.md), [caranya](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** satu halaman di balik kelima belas tombolnya, dengan bagian di antaranya tersembunyi, dan hanya yang berubah yang dikirim lewat USB. Ia berjalan dengan yang virtual, yang oleh Linux dikira terpasang, dan belum berjalan di yang sungguhan ([contoh](../../examples/streamdeck/README.md)).
 - **Playdate:** konsol genggam yang terlalu kecil untuk seluruh Ruin, jadi [halamannya dikompilasi lebih dulu](../../examples/small/README.md), lalu tata letak flexbox Ruin dan penggambar kecil menampilkannya dalam 66 KB. Ia berjalan di simulator Panic, belum di Playdate sungguhan ([contoh](../../examples/playdate/README.md)).
@@ -466,7 +467,8 @@ Tes memberi tahu kita bahwa Ruin berjalan di suatu tempat, tapi bukan apakah ia 
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>Aplikasi iPhone atau iPad<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
-<td></td>
+<td nowrap>Ponsel Linux<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>

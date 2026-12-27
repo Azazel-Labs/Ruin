@@ -1,0 +1,3 @@
+- On a Linux touch screen, a password field brings up the keyboard on the screen, a second tap brings back a keyboard that was put away, and the page scrolls so that the keyboard doesn't cover the field.
+- On Linux, touching the page takes away the highlight of what the mouse pointer happened to lie on.
+- On Wayland, a window that changes size no longer shows its last picture stretched for a frame or two.

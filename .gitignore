@@ -9,6 +9,8 @@
 /examples/film/player/target
 /examples/handheld/target
 /examples/installer/target
+/examples/linux-phone/target
+/examples/linux-phone/vm/out
 /examples/terminal/target
 /examples/handheld/vm/out
 /examples/installer/vm/out
