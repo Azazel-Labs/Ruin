@@ -112,6 +112,25 @@ pub fn check() -> Vec<String> {
     drop(page);
     rd.free_rid(scene);
 
+    // An animated picture, red for half a second and then green for good: drawn when its next frame is due, not between.
+    let html = "<style>body { margin: 0 }</style><img src='film.gif' width='100' height='100'>";
+    let mut page = Page::from_document(Document::from_html("film", html), true);
+    if let Err(e) = page.gpu().map_or(Ok(()), Gpu::wait) {
+        return vec![e];
+    }
+    let film = include_bytes!("../../../../crates/ruin/src/test/pages/film.gif");
+    page.doc.load_image("film.gif", film).expect("a GIF");
+    let red = frame(&mut page, "a GIF", SIZE, 1.0, 0.0, true);
+    let still = frame(&mut page, "a GIF between frames", SIZE, 1.0, 0.3, false);
+    alike("a GIF between frames", &red, &still, true);
+    let green = frame(&mut page, "a GIF's next frame", SIZE, 1.0, 0.5, true);
+    alike("a GIF's next frame", &red, &green, false);
+    if green.get(..3).is_some_and(|c| c != [0, 170, 0]) {
+        same.push(format!("a GIF's next frame: it starts with {:?}", &green[..3]));
+    }
+    frame(&mut page, "a GIF that ended", SIZE, 1.0, 2.0, false);
+    drop(page);
+
     // The CPU draws until the driver has compiled the shaders, then the GPU takes over although nothing changed.
     let mut page = Page::from_document(Document::from_html("still", PAGE), true);
     let mut handover = Vec::new();

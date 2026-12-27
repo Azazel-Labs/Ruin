@@ -36,6 +36,8 @@ pub struct TestPage {
     /// The width it's laid out in, in CSS pixels, and the height: as high as what's in it when `None`.
     pub width: f32,
     pub height: Option<f32>,
+    /// The files of its pictures, by the names the page has for them. [`TestPage::open`] loads them.
+    pub pictures: &'static [(&'static str, &'static [u8])],
     /// Changes to make one after another, a frame for each: small ones, which a renderer draws by patching what the GPU
     /// holds.
     pub steps: &'static [Step],
@@ -50,7 +52,12 @@ pub struct Step {
 
 impl TestPage {
     pub fn open(&self) -> Document {
-        Document::from_html(&format!("{}.html", self.name), self.html)
+        let mut doc = Document::from_html(&format!("{}.html", self.name), self.html);
+        for (src, file) in self.pictures {
+            doc.load_image(src, file)
+                .unwrap_or_else(|e| panic!("{src} is a picture Ruin reads: {e}"));
+        }
+        doc
     }
 
     pub fn viewport(&self) -> Viewport {
@@ -78,6 +85,7 @@ pub const PAGES: &[TestPage] = &[
         html: include_str!("pages/features.html"),
         width: 900.0,
         height: None,
+        pictures: &[],
         steps: &[],
     },
     // Blurs, drop shadows and color matrices, under clips, transforms and opacity, nested.
@@ -86,6 +94,7 @@ pub const PAGES: &[TestPage] = &[
         html: include_str!("pages/filters.html"),
         width: 460.0,
         height: None,
+        pictures: &[],
         steps: &[],
     },
     // Blurs, a saturate, an invert and a drop shadow of what's under them, turned, faded and clipped.
@@ -94,6 +103,7 @@ pub const PAGES: &[TestPage] = &[
         html: include_str!("pages/backdrops.html"),
         width: 460.0,
         height: None,
+        pictures: &[],
         steps: &[],
     },
     // Each step patches or splices what the GPU holds.
@@ -102,6 +112,7 @@ pub const PAGES: &[TestPage] = &[
         html: include_str!("pages/changes.html"),
         width: 240.0,
         height: Some(200.0),
+        pictures: &[],
         steps: &[
             step("hover", |d| hover(d, Some("a"))),
             step("glass-invert", |d| class(d, "g", "inv", true)),
@@ -123,9 +134,23 @@ pub const PAGES: &[TestPage] = &[
         html: include_str!("pages/growing.html"),
         width: 800.0,
         height: Some(600.0),
+        pictures: &[],
         steps: &[
             step("more", |d| class(d, "all", "on", true)),
             step("fewer", |d| class(d, "all", "on", false)),
+        ],
+    },
+    // A GIF, red for half a second and then green for good, everywhere one can be. Its frames replace one another in
+    // what the GPU holds.
+    TestPage {
+        name: "film",
+        html: include_str!("pages/film.html"),
+        width: 240.0,
+        height: Some(100.0),
+        pictures: &[("film.gif", include_bytes!("pages/film.gif"))],
+        steps: &[
+            step("next-frame", |d| d.set_time(0.5)),
+            step("back-to-the-first", |d| d.set_time(0.0)),
         ],
     },
 ];

@@ -35,7 +35,9 @@ pub fn check() -> Vec<String> {
 fn compare(page: &mut Page, test: &TestPage, scale: f32, what: &str) -> Result<(), String> {
     // High enough for all that's in a page whose height is its own.
     let size = [test.width, test.height.unwrap_or(900.0)].map(|v| (v * scale) as u32);
-    page.frame(size.into(), scale, 0.0);
+    // A step may have moved the page's clock.
+    let time = page.doc.time();
+    page.frame(size.into(), scale, time);
     let cpu = page.cpu_image(scale).ok_or("no frame")?;
     let (w, h, pixels) = page.gpu().and_then(Gpu::read_root).ok_or("no picture")?;
     let drawing = Drawing::premultiplied(w, h, &pixels);

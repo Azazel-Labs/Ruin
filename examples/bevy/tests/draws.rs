@@ -16,7 +16,7 @@ use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::RenderEntity;
-use bevy::window::ExitCondition;
+use bevy::window::{ExitCondition, RequestRedraw};
 use bevy::winit::WinitPlugin;
 use bevy_ruin::{Blend, PageImage, RuinPage, RuinPlugin};
 
@@ -255,6 +255,28 @@ fn a_page_comes_back_after_the_gpu_is_lost() {
         let solid = if other { [0, 200, 100] } else { points[1].1 };
         scene.expect(&[points[0], (points[1].0, solid), points[2], points[3]]);
     }
+}
+
+/// An animated picture plays by itself: red for half a second, then green for good. An app that only runs on events is
+/// asked for frames while it does, and not after.
+#[test]
+fn an_animated_picture_plays() {
+    let mut scene =
+        scene("<img id=\"solid\" style=\"position: absolute; width: 20px; height: 20px\" src=\"film.gif\">");
+    let mut page = scene.app.world_mut().get_mut::<RuinPage>(scene.page).expect("the page");
+    let film = include_bytes!("../../../crates/ruin/tests/gpu/smoke/film.gif");
+    page.doc_mut()
+        .expect("the document")
+        .load_image("film.gif", film)
+        .expect("a GIF");
+    let asked = |app: &mut App| {
+        app.world_mut().resource_mut::<Messages<RequestRedraw>>().clear();
+        app.update();
+        !app.world().resource::<Messages<RequestRedraw>>().is_empty()
+    };
+    assert!(asked(&mut scene.app));
+    scene.expect(&[((14, 14), [0, 170, 0]), ((46, 46), SCENE)]);
+    assert!(!asked(&mut scene.app));
 }
 
 #[test]

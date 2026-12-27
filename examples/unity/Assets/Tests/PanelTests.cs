@@ -26,8 +26,13 @@ public sealed class PanelTests
         #glass { left: 300px; top: 220px; backdrop-filter: blur(4px); background: rgb(255 255 255 / 0.25) }
         #fin { right: 0; top: 160px; background: #ff8000; clip-path: path('M 0 0 H 200 V 100 Q 0 100 0 0 Z') }
         #go { right: 0; bottom: 0; border: 0; border-radius: 20px; background: #ff00ff }
-        </style><body><main><div id='a'></div><div id='b'></div><div id='c'>Berth</div><div id='up'></div><div id='glass'></div><div id='fin'></div>
+        #film { left: 300px; bottom: 0; width: 100px; height: 60px; display: none }
+        #film.on { display: block }
+        </style><body><main><img id='film' src='panel-test.gif'><div id='a'></div><div id='b'></div><div id='c'>Berth</div><div id='up'></div><div id='glass'></div><div id='fin'></div>
         <button id='go'>Go</button></main></body>";
+
+    // Eight texels a side, red for half a second and then green (0, 170, 0) for good.
+    const string Film = "R0lGODlhCAAIAPYAAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqAP8AAACqACH5BAAyAAAALAAAAAAIAAgAAAdCgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBACH5BAAyAAAALAAAAAAIAAgAAAdCgAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBADs=";
 
     static readonly string Pictures = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "panels"));
 
@@ -46,6 +51,7 @@ public sealed class PanelTests
         }
         string file = Path.Combine(Application.streamingAssetsPath, "Ruin", "panel-test.html");
         File.WriteAllText(file, Page);
+        File.WriteAllBytes(Path.ChangeExtension(file, ".gif"), System.Convert.FromBase64String(Film));
         stage = new GameObject("Stage");
         target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
         camera = new GameObject("Camera").AddComponent<Camera>();
@@ -76,7 +82,9 @@ public sealed class PanelTests
         Object.Destroy(stage);
         Object.Destroy(target);
         Object.Destroy(seen);
-        File.Delete(Path.Combine(Application.streamingAssetsPath, "Ruin", "panel-test.html"));
+        string file = Path.Combine(Application.streamingAssetsPath, "Ruin", "panel-test.html");
+        File.Delete(file);
+        File.Delete(Path.ChangeExtension(file, ".gif"));
     }
 
     IEnumerator See(string name)
@@ -144,6 +152,22 @@ public sealed class PanelTests
         panel.behind = 1;
         yield return See("behind");
         Shows("the back of the page, mirrored", Color.red, 0.95f, 0.05f);
+    }
+
+    // Nothing else on the page changes, so the panel draws again only because the picture's next frame is due.
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
+    public IEnumerator AGifPlays()
+    {
+        const float x = 350 / 800f, y = 420 / 450f;
+        yield return Until("before-film", Color.red, 0.05f, 0.05f);
+        Shows("a GIF that isn't shown yet", Color.black, x, y);
+        // A picture's clock starts when it's first seen.
+        panel.Document.SetClass(panel.Document.Element("film"), "on", true);
+        yield return Until("film", Color.red, x, y);
+        Shows("the GIF's first frame", Color.red, x, y);
+        yield return Until("film-later", new Color(0, 170 / 255f, 0), x, y);
+        Shows("its second", new Color(0, 170 / 255f, 0), x, y);
     }
 
     [UnityTest]
