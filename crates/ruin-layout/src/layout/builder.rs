@@ -19,8 +19,11 @@ pub(crate) struct Builder<'a> {
     pub(crate) scratch: InlineBuilder,
     /// Boxes styled from a computed style, by its address, most recent first: an element sharing one (its
     /// lengths absolute, as each of these is) is styled as the box was, without making or comparing a `ruin::flow`
-    /// style again. Pages repeat a few in turn (a card, its label, its value, its button).
-    pub(crate) like: [Option<(usize, crate::flow::NodeId)>; LIKE],
+    /// style again. Pages repeat a few in turn (a card, its label, its value, its button). A button's or a select's
+    /// (`true`) is as wide as its content where another element's isn't.
+    pub(crate) like: [Option<((usize, bool), crate::flow::NodeId)>; LIKE],
+    /// An element that asks for no `text-box-trim`, nor does any around it (see [`Builder::leaf_trim`]).
+    pub(crate) untrimmed: Option<NodeId>,
     /// The first anonymous text leaf, every one of which has the default style.
     pub(crate) anonymous: Option<crate::flow::NodeId>,
 }
@@ -154,6 +157,12 @@ impl Replaced {
         }
     }
 
+    /// Whether `node` is a button or a select, whose own width is `fit-content` whatever its attributes.
+    pub(crate) fn fits_content(&self, tree: &Tree, node: NodeId) -> bool {
+        tree.element(node)
+            .is_some_and(|e| Some(e.tag) == self.button || Some(e.tag) == self.select)
+    }
+
     /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
     /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
     pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, t: &mut crate::flow::Style) {
@@ -191,7 +200,8 @@ impl Replaced {
         };
     }
 
-    /// Whether `node`'s box is styled apart from others with the same computed style (see [`Builder::like`]).
+    /// Whether `node`'s box is styled apart from others of its kind with the same computed style (see
+    /// [`Builder::like`]).
     pub(crate) fn own_style(&self, tree: &Tree, node: NodeId) -> bool {
         self.sized_by_attributes(tree, node)
             || tree
@@ -199,7 +209,7 @@ impl Replaced {
                 .is_some_and(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
             || self.is_input(tree, node)
             || self.is_img(tree, node)
-            || self.control_width(tree, node).is_some()
+            || (self.control_width(tree, node).is_some() && !self.fits_content(tree, node))
     }
 
     /// What part of a table `node` is, if it's one: not a replaced element or a field, whatever its display.
@@ -410,9 +420,11 @@ impl Builder<'_> {
         {
             // A box whose layout is animated has a style of its own, shared with none.
             let samples = self.styles.layout_samples.of(node);
-            // So has a form control's, whose width is its element's.
-            let control = self.replaced.control_width(self.tree, node).is_some();
-            let (styled, key) = match self.liked(style, part).filter(|_| samples.is_empty() && !control) {
+            // So has a form control's whose width is by its attributes.
+            let fits = self.replaced.fits_content(self.tree, node);
+            let control = !fits && self.replaced.control_width(self.tree, node).is_some();
+            let liked = self.liked((style, fits), part);
+            let (styled, key) = match liked.filter(|_| samples.is_empty() && !control) {
                 Some(like) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
@@ -429,7 +441,7 @@ impl Builder<'_> {
                     }
                     let alone =
                         absolute(&rel) && samples.is_empty() && !control && style.position_try_fallbacks().is_empty();
-                    (Styled::Own(ts), alone.then_some(style))
+                    (Styled::Own(ts), alone.then_some((style, fits)))
                 }
             };
             let n = self.new_leaf(node, run, c, styled, |leaf| Kind::TextBox(node, leaf));
@@ -439,8 +451,8 @@ impl Builder<'_> {
             // Its inline boxes add leaves of their own after it.
             self.objects(n);
             self.set_part(n, node, part, style, &ctx);
-            if let Some(style) = key {
-                self.remember(style, n);
+            if let Some(key) = key {
+                self.remember(key, n);
             }
             if let Some(info) = self.built.info.get_mut(node.index()) {
                 info.flow = Some(n);
@@ -472,7 +484,8 @@ impl Builder<'_> {
         let strut = strut || blank_field;
         let sized =
             self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
-        let n = match self.liked(style, part).filter(|_| !sized) {
+        let fits = self.replaced.fits_content(self.tree, node);
+        let n = match self.liked((style, fits), part).filter(|_| !sized) {
             Some(like) => self
                 .built
                 .boxes
@@ -498,7 +511,7 @@ impl Builder<'_> {
                     self.built.boxes.set_strut(n, above);
                 }
                 if absolute(&rel) && !sized && style.position_try_fallbacks().is_empty() {
-                    self.remember(style, n);
+                    self.remember((style, fits), n);
                 }
                 n
             }
@@ -581,17 +594,21 @@ impl Builder<'_> {
     }
 
     /// A box styled from computed style `style` before, when its lengths were all absolute, that's the same `part` of a
-    /// table, if any.
-    pub(crate) fn liked(&self, style: &ComputedStyle, part: Option<Part>) -> Option<crate::flow::NodeId> {
-        let key = std::ptr::from_ref(style) as usize;
+    /// table, if any, and a button or a select too if this one is (`fits`).
+    pub(crate) fn liked(
+        &self,
+        (style, fits): (&ComputedStyle, bool),
+        part: Option<Part>,
+    ) -> Option<crate::flow::NodeId> {
+        let key = (std::ptr::from_ref(style) as usize, fits);
         let (_, n) = self.like.iter().flatten().find(|(k, _)| *k == key)?;
         (self.built.boxes.part(*n) == part).then_some(*n)
     }
 
-    /// Remembers that box `n` was styled from computed style `style` alone.
-    pub(crate) fn remember(&mut self, style: &ComputedStyle, n: crate::flow::NodeId) {
+    /// Remembers that box `n` was styled from computed style `style` alone, as a button's or a select's if it `fits`.
+    pub(crate) fn remember(&mut self, (style, fits): (&ComputedStyle, bool), n: crate::flow::NodeId) {
         self.like.rotate_right(1);
-        self.like[0] = Some((std::ptr::from_ref(style) as usize, n));
+        self.like[0] = Some(((std::ptr::from_ref(style) as usize, fits), n));
     }
 
     /// Makes a text leaf of `run` with its `ruin::flow` node, styled `style` and standing for `kind(leaf)`.

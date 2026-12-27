@@ -122,6 +122,7 @@ impl Built {
             kids: Vec::new(),
             scratch: InlineBuilder::default(),
             like: [None; LIKE],
+            untrimmed: None,
             anonymous: None,
         };
         for child in tree.children(tree.root()) {
@@ -255,6 +256,7 @@ impl Built {
             built: self,
             kids: built_kids,
             like: [None; LIKE],
+            untrimmed: None,
             anonymous: None,
         };
         let existing_boxes = b.built.boxes.len();
@@ -544,6 +546,7 @@ impl Built {
             built: self,
             kids: Vec::new(),
             like: [None; LIKE],
+            untrimmed: None,
             anonymous: None,
         };
         for &l in &dirty {

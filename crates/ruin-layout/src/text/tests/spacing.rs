@@ -180,3 +180,31 @@ fn an_indent_counts_toward_the_min_content_width() {
         "{indented} {plain}"
     );
 }
+
+/// The widest word of plain text, whose breaks aren't looked for, is what its breaks say, as other text's is.
+#[test]
+fn the_widest_word_of_plain_text_is_as_wide_as_its_lines_get() {
+    let mut e = TextEngine::new();
+    let texts = [
+        "one",
+        "one two",
+        "Item 12",
+        " lead",
+        "trail  ",
+        "a  bb   ccc dd",
+        "x1 y22 z333",
+        "  ",
+        "",
+        "well-known fact",
+        "a/b c.d",
+        "1,234 apples",
+        "no\u{a0}break here",
+    ];
+    for text in texts {
+        let runs = run(&mut e, text, 20.0);
+        let p = e.layout_uncached(text, &runs, &unwrapped()).0;
+        let widest = widest_word(text, &runs, &p).expect("left to right");
+        let narrowest = e.min_content_width(text, &runs, None, None);
+        assert!((widest - narrowest).abs() < 0.01, "{text:?}: {widest} {narrowest}");
+    }
+}

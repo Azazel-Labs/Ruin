@@ -935,12 +935,19 @@ impl Boxes {
 
     /// Box `n`'s style: in the frame it lays its content out in while it's doing that, else in the one it's laid
     /// out in.
+    #[inline]
     fn style_at(&self, n: NodeId) -> &Style {
         if !self.inside.is_empty() {
-            let inner = self.nodes[index(n)].inner;
-            if inner != NONE && self.inside.contains(&n) {
-                return &self.styles[inner as usize];
-            }
+            return self.style_inside(n);
+        }
+        &self.styles[self.style_of[index(n)] as usize]
+    }
+
+    /// [`Boxes::style_at`] while a box lays its content out in a frame other than its own.
+    fn style_inside(&self, n: NodeId) -> &Style {
+        let inner = self.nodes[index(n)].inner;
+        if inner != NONE && self.inside.contains(&n) {
+            return &self.styles[inner as usize];
         }
         &self.styles[self.style_of[index(n)] as usize]
     }

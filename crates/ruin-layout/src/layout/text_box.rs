@@ -12,6 +12,9 @@ impl Builder<'_> {
     /// in with no padding or border between), its last line's bottom likewise for `trim-end`. The edges are the
     /// innermost such block's `text-box-edge`, in the owner's font (its root inline box's).
     pub(crate) fn leaf_trim(&mut self, owner: NodeId, run: (NodeId, NodeId), font: FontId) -> LineTrim {
+        if self.asks_no_trim(owner) {
+            return LineTrim::default();
+        }
         let start = self.trimmed(owner, run.0, false);
         let end = self.trimmed(owner, run.1, true);
         if start.is_none() && end.is_none() {
@@ -45,6 +48,23 @@ impl Builder<'_> {
         }
     }
 
+    /// Whether neither `owner` nor any element around it asks for a trim, as on most pages: a look up from it, without
+    /// their children, says so. The next such leaf's look stops at one this one's went by.
+    fn asks_no_trim(&mut self, owner: NodeId) -> bool {
+        for n in std::iter::once(owner).chain(self.tree.ancestors(owner)) {
+            if self.untrimmed == Some(n) {
+                return true;
+            }
+            let trim = self.styles.get(n).map(|s| s.text_box.trim);
+            if trim.is_some_and(|t| t.start() || t.end()) {
+                return false;
+            }
+        }
+        // Past the element's parent, which its siblings share but the next card's leaves don't.
+        self.untrimmed = self.tree.ancestors(owner).nth(1);
+        true
+    }
+
     /// The `text-box-edge` of the innermost block asking to trim the side of a leaf's line its `edge` node (the
     /// first of its run for the start, the last for the end) is on, if the leaf holds that block's first (or
     /// last) formatted line. When a box around asks, each box looked through is noted (see
@@ -57,7 +77,6 @@ impl Builder<'_> {
                 s.text_box.trim.start()
             }
         };
-        // Most pages ask for none: a look up the ancestors, without their children, says so.
         let wanted = std::iter::once(owner)
             .chain(self.tree.ancestors(owner))
             .any(|n| self.styles.get(n).is_some_and(asks));

@@ -295,7 +295,7 @@ pub fn rebuild(
     index.prev = prev;
     index.work.text_runs = std::mem::take(&mut b.text_runs);
     index.work.running = std::mem::take(&mut b.running.keys);
-    index.node_texts.sort_unstable();
+    sort_near(&mut index.node_texts);
     index.node_texts.dedup();
     index.scenes.sort_unstable_by_key(|s| s.node);
     index.scene_boxes.sort_unstable();
@@ -345,4 +345,43 @@ pub(crate) fn canvas_background(tree: &Tree, atoms: &Atoms, styles: &Styles) -> 
         return (c, Some(body));
     }
     (Color::TRANSPARENT, None)
+}
+
+/// Sorts `items`, most of which are near their places, as they're drawn in close to the order of the document: each
+/// out of place is moved back to its own. When that comes to more than a full sort would, the rest is sorted so.
+fn sort_near<T: Ord + Copy>(items: &mut [T]) {
+    let mut moves = 8 * items.len();
+    for i in 1..items.len() {
+        let item = items[i];
+        let mut at = i;
+        while at > 0 && item < items[at - 1] {
+            items[at] = items[at - 1];
+            at -= 1;
+            if moves == 0 {
+                items[at] = item;
+                return items.sort_unstable();
+            }
+            moves -= 1;
+        }
+        items[at] = item;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Sorted alike however far from their places the items are.
+    #[test]
+    fn what_is_near_its_place_is_sorted_as_the_rest_is() {
+        let near = |n: u32| (0..n).map(|i| i ^ 3).collect::<Vec<_>>();
+        let far = |n: u32| (0..n).map(|i| i.wrapping_mul(2_654_435_761) >> 7).collect::<Vec<_>>();
+        let back = |n: u32| (0..n).rev().collect::<Vec<_>>();
+        for n in [0, 1, 2, 7, 500] {
+            for mut items in [near(n), far(n), back(n)] {
+                let mut sorted = items.clone();
+                sorted.sort_unstable();
+                super::sort_near(&mut items);
+                assert_eq!(items, sorted);
+            }
+        }
+    }
 }

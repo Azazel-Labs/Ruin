@@ -193,3 +193,25 @@ fn trimmed_lines_keep_their_indent_balance_hyphens_and_tabs() {
     assert!(close(b.x, 100.0), "{}", b.x);
     assert!(close(p.by_id("t").rect.h, e.cap_height));
 }
+
+/// Lines are trimmed where a box around them asks, whatever the boxes before them asked.
+#[test]
+fn only_the_boxes_that_ask_trim_among_alike_ones() {
+    let card = |id: &str, class: &str| {
+        format!("<section class=\"{class}\"><div><p id=\"{id}1\">a</p></div><p id=\"{id}2\">b</p></section>")
+    };
+    let html = ["a", "b", "c", "d"].map(|id| card(id, if id == "b" || id == "d" { "t" } else { "" }));
+    let rules = ".t { text-box: trim-both cap alphabetic }";
+    let p = page(&html.concat(), &css(rules), fixed(400.0, 800.0));
+    let h = |id: &str| p.by_id(id).rect.h;
+    for (id, trims) in [("a", false), ("b", true), ("c", false), ("d", true)] {
+        for n in ["1", "2"] {
+            assert_eq!(
+                h(&format!("{id}{n}")) < 39.0,
+                trims,
+                "{id}{n}: {}",
+                h(&format!("{id}{n}"))
+            );
+        }
+    }
+}

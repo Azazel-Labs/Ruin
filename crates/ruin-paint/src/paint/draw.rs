@@ -1072,7 +1072,7 @@ impl<'a> Builder<'a> {
         border: [f32; 4],
         edges: &BgEdges,
     ) -> usize {
-        let padding_shape = shape.inset(border);
+        let padding_shape = if border == [0.0; 4] { shape } else { shape.inset(border) };
         let border = if edges.bordered { border } else { [0.0; 4] };
         let current = style.color;
         let (clip_out, fill) = self.edge_shapes(node, style, shape, border);

@@ -1407,13 +1407,22 @@ pub fn breaks_as_one(runs: &[TextRun]) -> bool {
 /// min-content width when the runs [break alike](breaks_as_one). None for text partly from right to left, whose words
 /// aren't in order.
 pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
-    let breaking = runs.first().map(|r| r.spacing.breaking).unwrap_or_default();
-    let mut breaks = line_breaks(text, breaking.into()).peekable();
+    let breaking = LineBreaking::from(runs.first().map(|r| r.spacing.breaking).unwrap_or_default());
+    let bytes = text.as_bytes();
+    // A label's or a number's lines break after its spaces and nowhere else.
+    let plain =
+        breaking.words != WordBreaking::BreakAll && bytes.iter().all(|&b| b.is_ascii_alphanumeric() || b == b' ');
+    let word_starts = |at: usize| at > 0 && bytes[at - 1] == b' ' && bytes[at] != b' ';
+    let mut breaks = line_breaks(if plain { "" } else { text }, breaking).peekable();
     // One word: it's as wide as the whole text.
-    if breaks.peek().is_none_or(|&(at, _)| at == text.len()) {
+    let one = if plain {
+        !(1..bytes.len()).any(word_starts)
+    } else {
+        breaks.peek().is_none_or(|&(at, _)| at == text.len())
+    };
+    if one {
         return Some(p.content_width);
     }
-    let bytes = text.as_bytes();
     let mut widest = 0.0f32;
     let mut last = 0;
     for line in &p.lines {
@@ -1425,6 +1434,10 @@ pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
                 return None;
             }
             last = at;
+            if plain && at < bytes.len() && word_starts(at) {
+                widest = widest.max(word);
+                (word, spaces) = (0.0, 0.0);
+            }
             while let Some((b, letters)) = breaks.next_if(|&(b, _)| b <= at) {
                 if b == at || !letters {
                     widest = widest.max(word);
