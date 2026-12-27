@@ -11,8 +11,9 @@ name: Bench
 # so every version is measured by the same scenes, and the record names the harness that measured it.
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # What reached main in a day, at 1 AM on the US east coast.
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       ref:
@@ -66,7 +67,7 @@ permissions:
 # A comparison's refs can be many commits, past what a group's name can hold: each is a group of its own.
 concurrency:
   group: bench-${{ github.event_name }}-${{ inputs.compare && github.run_id || inputs.ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -222,7 +223,7 @@ jobs:
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
       - name: Check the bench code
-        if: runner.os == 'Linux' && github.event_name == 'push'
+        if: runner.os == 'Linux' && github.event_name == 'schedule'
         working-directory: ruin/bench
         run: |
           cargo fmt --check

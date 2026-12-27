@@ -256,6 +256,12 @@ def cut(repo, patch=False, version=None):
     for name in repo.notes():
         if name not in waiting and NAME.fullmatch(name):
             os.remove(os.path.join(repo.root, "changes", name))
+    renumber(repo, old, new)
+    return new
+
+
+def renumber(repo, old, new):
+    """Moves the checkout from the version `old` to `new`, wherever it says so."""
     if new != old:
         repo.write("Cargo.toml", bumped(repo.read("Cargo.toml"), old, new))
         # The checkout's own Ruin stands in for crates.io's only at a version they ask for (their .cargo/config.toml).
@@ -267,7 +273,20 @@ def cut(repo, patch=False, version=None):
         crates = sorted(set(re.findall(r'^name = "([^"]+)"\nversion = "' + re.escape(old) + r'"\n(?!source)', repo.read("Cargo.lock"), re.M)))
         for path in locks:
             repo.write(path, relocked(repo.read(path), crates, old, new))
-    return new
+
+
+def catch_up(repo):
+    """Gives the checkout the version and the changelog sections of the releases that came since the last one behind it, and
+    takes away the notes that were in those before the newest."""
+    newest = repo.tags()[-1]
+    there = {line.split("\t")[1] for line in git("ls-tree", "-r", newest, "changes/", root=repo.root).splitlines()}
+    before = {name for name, _ in repo.released_notes() if f"changes/{name}" not in there}
+    (version, body), *others = reversed(repo.missing_sections())
+    repo.write("CHANGELOG.md", changelog(repo.read("CHANGELOG.md"), version, body.lstrip("\n"), others))
+    for name in repo.notes():
+        if name in before and NAME.fullmatch(name):
+            os.remove(os.path.join(repo.root, "changes", name))
+    renumber(repo, repo.version(), version)
 
 
 def main():

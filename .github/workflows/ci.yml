@@ -5,22 +5,38 @@ name: CI
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
 # Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89 and Stream Deck examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
-# builds, and the minimum Rust version Cargo.toml declares. A release starts from a commit on main that passes this
-# (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and nightly
-# (nightly.yml).
+# builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
+# nightly.yml.
+#
+# Work is checked in to the hopper, where only the quick jobs run, those whose `if` doesn't leave it out, and main moves
+# up to what passes them (scripts/hopper.py, RELEASING.md). All of them run on each release, on main each night, and on
+# any branch where someone starts this by hand. One run at a time goes on in the hopper, and what comes in meanwhile
+# shares the next. So the quick ones ought to take ten minutes, and half of GitHub's 20 machines, as a release under way
+# needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
 
 on:
   push:
-    branches: [main, 'stable/**']
+    branches: [hopper, 'dev/rehearsal/hopper', 'stable/**']
   pull_request:
+  schedule:
+    # An hour before the Nightly. It keeps the caches that every branch builds on (`save-if`).
+    - cron: "0 7 * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to check, instead of the one it's called from
+        type: string
+      jobs:
+        description: The jobs to run, each with a space on both sides
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ inputs.commit || github.ref }}
+  cancel-in-progress: ${{ !endsWith(github.ref, '/hopper') && !inputs.commit }}
 
 # GitHub keeps 10 GB of caches for the whole repository and drops the oldest first. Main's CI alone fills most of that, so
 # only main saves one (`save-if`), and every branch builds on main's. A branch or a workflow that saves its own pushes
@@ -34,11 +50,13 @@ env:
 
 jobs:
   quality:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' quality ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - name: Validate the workflows
         run: |
@@ -149,11 +167,13 @@ jobs:
   # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
   # (`cargo update -p NAME`), or say in deny.toml why the hole can't reach Ruin.
   dependencies:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' dependencies ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
@@ -164,6 +184,15 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check
+      # deny.toml has one hole listed that Ruin can't leave behind before AccessKit does.
+      - name: See whether AccessKit can use a zbus without its hole yet
+        if: github.event_name == 'schedule'
+        run: |
+          newest="$(curl --fail --silent --show-error --retry 3 https://index.crates.io/ac/ce/accesskit_unix | tail -1)"
+          if ! jq -e '.deps[] | select(.name == "zbus" and (.req | test("^\\^?5")))' <<< "$newest"; then
+            echo '::error::AccessKit has moved past zbus 5: update accesskit_winit, and take RUSTSEC-2026-0724 out of deny.toml'
+            exit 1
+          fi
       # More than the fewest there have been needs the maintainer's OK (RELEASING.md, What may cost more).
       - name: Count the crates a window brings in, against the fewest
         run: |
@@ -176,11 +205,13 @@ jobs:
   # Breaking is fine while Ruin is 0.x, but fails here when no note in changes/ names it (scripts/breaking.py), or
   # when RUIN_ABI_VERSION stays as it was (scripts/abi.py).
   breaking:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' breaking ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
           # The releases' tags: which notes are new, and the last release's ruin.h.
           fetch-depth: 0
@@ -200,11 +231,13 @@ jobs:
   # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
   # run's summary and the report page is kept as an artifact; `cargo test` already fails on a lost case.
   conformance:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' conformance ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -225,11 +258,13 @@ jobs:
   # references, and compares Ruin's with them. The table goes in the summary; the report keeps each case's
   # reference, Ruin's drawing and where they differ. `cargo test` already fails on a lost case.
   lottie:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' lottie ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -257,6 +292,7 @@ jobs:
   # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
   # minutes rather than the whole suite's fifteen or more: that runs nightly (nightly.yml).
   smoke:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' smoke ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -264,6 +300,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -285,6 +322,7 @@ jobs:
   # A page straight on a Linux screen, with no window system: on the kernel's own simulated one (vkms), whose picture
   # must be the page's, pixel for pixel. Its keyboard, mouse and touch screen are a virtual machine's (nightly.yml).
   linux-console:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' linux-console ') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -293,6 +331,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -357,6 +396,7 @@ jobs:
   # (layout, text, the CPU renderer), the software window presenting under Xvfb, and the conformance pages, whose boxes
   # must match Chrome's as they do on x86-64. The GPU's tests on ARM run nightly (nightly.yml).
   arm:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' arm ') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     env:
@@ -365,6 +405,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -393,9 +434,12 @@ jobs:
   # keep a push waiting. What needs those (the C library itself, the browser component's TLS) is built nightly, where the
   # tests run on macOS, Windows on ARM and musl too (nightly.yml).
   platforms:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' platforms ') }}
     name: compiles for ${{ matrix.name }}
     strategy:
       fail-fast: false
+      # In the hopper they share the machines with a release.
+      max-parallel: ${{ endsWith(github.ref, '/hopper') && 3 || 6 }}
       matrix:
         include:
           - name: macOS and iOS
@@ -420,6 +464,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
@@ -474,11 +519,13 @@ jobs:
   # browser's GPU process ends. Then a page used by touch, mouse and keyboard, and the VR page in a pretended headset,
   # which must do what they should. A few samples with WebGL 2 too, which browsers without WebGPU get.
   web:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' web ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
@@ -523,6 +570,7 @@ jobs:
   # Playdate's chip. That last one also keeps ruin-layout's `flow` building without an operating system. First, what the
   # examples for small devices share (examples/small).
   playdate:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' playdate ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -536,6 +584,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install && rustup component add rust-src llvm-tools
       - uses: Swatinem/rust-cache@v2
@@ -574,6 +623,7 @@ jobs:
   # The Game Boy Advance example: its page compiled by Ruin, its drawing checked in a pretend console, and the cartridge
   # built. An emulator plays that each night (nightly.yml).
   gba:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' gba ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -586,6 +636,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -607,6 +658,7 @@ jobs:
   # The Nintendo 3DS example: its pages checked and played, and the program built with devkitPro's tools. An emulator plays
   # that each night (nightly.yml).
   n3ds:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' n3ds ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -619,6 +671,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -647,6 +700,7 @@ jobs:
   # The PS Vita example: its pages checked and played, and the program built with VitaSDK. An emulator plays that each night
   # (nightly.yml).
   vita:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' vita ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -658,6 +712,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -690,6 +745,7 @@ jobs:
   # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml).
   # DEBT(until the PSP's compiler no longer crashes on code that's fine): a failed build for the console is only a warning.
   psp:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' psp ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -699,6 +755,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -732,6 +789,7 @@ jobs:
   # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
   # its C header, and the Rust half for the watch's chip.
   pebble:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' pebble ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -740,6 +798,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install && rustup component add rust-src llvm-tools
       - uses: Swatinem/rust-cache@v2
@@ -759,6 +818,7 @@ jobs:
   # The Raspberry Pi Pico example: its page compiled by Ruin and its screens checked, the program for the chip, and that
   # program run in an emulator of the chip, where each pixel of its display must be the ones `cargo test` drew.
   pico:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' pico ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -768,6 +828,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install && rustup target add thumbv6m-none-eabi
       - uses: Swatinem/rust-cache@v2
@@ -798,6 +859,7 @@ jobs:
   # The Stream Deck example, as a Stream Deck gets it: the kernel believes that one is plugged in, and each key has to
   # show its part of the page after every frame. Then the program itself runs on it.
   streamdeck:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' streamdeck ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -807,6 +869,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - run: sudo apt-get update -q && sudo apt-get install -yq libudev-dev
@@ -829,6 +892,7 @@ jobs:
   # The TI-89 example, all but MAME, which the nightly has: its page compiled by Ruin and its screens checked, and the
   # program for the calculator.
   calculator:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' calculator ') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -841,6 +905,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
@@ -873,11 +938,13 @@ jobs:
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
   # shared library (the runner has .NET). The Lua sample's window is LÖVE's, on a display that isn't there.
   c-api:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' c-api ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -935,11 +1002,13 @@ jobs:
   # (docs/guide.md, "Embedding from C"). Apart from the other, as a workspace's build would turn its features on: nothing
   # it leaves out may come back through another crate, its tests must pass, and the C examples must draw the same.
   c-api-lean:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' c-api-lean ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -1013,11 +1082,13 @@ jobs:
   # The app API for other languages, and Python over it: its tests, and the sample from the installed package, in windows
   # on a display that isn't there.
   python:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' python ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -1046,11 +1117,14 @@ jobs:
   # The HLSL shaders ruin-capi-gen writes (ruin-capi's tests check they're what the WGSL makes) must compile with
   # their bindings, warnings as errors, as HLSL 2021 and 2018: dxc from the Windows SDK, so nothing to install.
   hlsl:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' hlsl ') }}
     runs-on: windows-latest
-    timeout-minutes: 10
+    # Three, but a slow machine once took nine to check the sources out.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - name: Compile the HLSL shaders with dxc
         shell: bash
@@ -1062,11 +1136,13 @@ jobs:
   # The bench is a workspace of its own that uses Ruin as an app does. The careful checks before a release measure the last
   # release with its scenes too, so they must build with that one as well.
   bench:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' bench ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
@@ -1086,11 +1162,13 @@ jobs:
           cargo check || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo check; }
 
   msrv:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' msrv ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - name: Install the rust-version from Cargo.toml
         id: msrv
@@ -1111,7 +1189,7 @@ jobs:
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web, playdate,
       gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
-    if: always() && github.actor == 'github-actions[bot]'
+    if: always() && github.actor == 'github-actions[bot]' && !inputs.commit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1122,6 +1200,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           case "$GITHUB_REF_NAME" in
-            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            dev/rehearsal/*) gh workflow run gauntlet.yml --ref dev/rehearsal/main -f rehearsal=true ;;
             *) gh workflow run gauntlet.yml --ref main ;;
           esac

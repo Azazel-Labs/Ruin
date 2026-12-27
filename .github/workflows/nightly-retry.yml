@@ -8,7 +8,7 @@ on:
   workflow_run:
     workflows: [Nightly]
     types: [completed]
-    branches-ignore: [next, release, 'stable/**']
+    branches-ignore: [stabilize, 'stable/**']
   workflow_dispatch:
     inputs:
       run:

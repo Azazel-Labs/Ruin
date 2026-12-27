@@ -1,29 +1,43 @@
 # Releasing Ruin
 
-Nobody makes a release by hand. A change lands on `main` with a note that says what it means for someone using Ruin,
-and from there the commit goes through three stages, each more careful than the last. When it's through all of them
-it's published, on GitHub and crates.io, at once.
+Nobody makes a release by hand. A change is checked in to the `hopper` with a note that says what it means for someone
+using Ruin. From there it goes to `main` and then through `stabilize`, each more careful than the last, and is published
+at once, on GitHub and crates.io, when it's through.
 
 ```mermaid
 flowchart LR
-    main["<b>main</b><br/>CI<br/>about 10 minutes"] -->|"it passed, and a note waits"| next["<b>next</b><br/>the whole suite, on every platform<br/>and in the engines<br/>half an hour or more"]
-    next -->|"the same commit"| release["<b>release</b><br/>the careful checks,<br/>and the careful review<br/>about an hour"]
-    release -->|"the same commit"| out(["GitHub and crates.io"])
+    dev["<b>dev/…</b><br/>your work"] -->|"check in"| hopper["<b>hopper</b><br/>the quick checks<br/>about 10 minutes"]
+    hopper -->|"it passed"| main["<b>main</b>"]
+    main -->|"a note waits, and<br/>nothing is under way"| stabilize["<b>stabilize</b><br/>the whole suite, on every platform<br/>and in the engines, then the careful<br/>checks, and the careful review"]
+    stabilize -->|"the same commit"| out(["GitHub and crates.io"])
 ```
 
-- **The same commit moves on.** It's never merged or changed on the way, so what's published is what was tested.
-- **Fixes go to main first**, and come down from there. A release that was stopped goes on with [its fixes
+- **main always works.** It only moves up to commits that passed in the hopper.
+- **The hopper is always open**, broken or not. What breaks it is found and undone by itself, and the rest goes on.
+- **What's published is what was tested.** A release is one commit, never merged or changed on its way through `stabilize`.
+- **Fixes go the same way**, through the hopper to main. A release that was stopped goes on with [its fixes
   alone](#when-a-check-fails). An [urgent one](#an-urgent-fix) has a shorter way, with the checks that matter most.
 - **A failure stops only its own stage.** main keeps moving, and the last good release stays the newest.
 
-## Landing a change
+## Checking in a change
 
-Each finished piece goes onto main by itself, as soon as CI has passed on its branch, rebased on main. When main has
-moved on meanwhile and the piece still rebases cleanly, push it without waiting for CI again: main's own run comes
-before the next stage. Run `python scripts/locks.py` first, as a rebase can leave a sample's Cargo.lock stale without
-a conflict (`--fix` mends it). Nobody has to approve it first, as the later stages test it again before anything is
-published. From a fork, open a pull request. When someone using Ruin would notice the change, the same commit adds a
-file to [`changes/`](changes/README.md):
+Work on a branch of your own under `dev/`, such as `dev/shorter-names`. When a piece is finished, and the checks of what
+you touched pass on your computer, check it in:
+
+```sh
+python scripts/hopper.py
+```
+
+It rebases the branch on the hopper's newest, sees that the notes and every Cargo.lock are right (`python scripts/locks.py
+--fix` mends a stale one), pushes, and waits to tell you what became of it. That takes 10 to 30 minutes, so let it run in
+the background, or say `--no-wait`. There's no need to run CI on your branch first, nor for anyone to approve it. Check in
+pieces as they're finished: there's no bundle to wait for. From a fork, open a pull request.
+
+- **It's on main**: done. The branch is deleted for you a day later.
+- **It was taken off**: it says which check failed, with a link. Fix it on the same branch with a commit on top, and run the
+  script again. It brings back what was undone, with your fix.
+
+When someone using Ruin would notice the change, the same commit adds a file to [`changes/`](changes/README.md):
 
 ```sh
 echo "An empty text field keeps the height of a line of its text." > changes/empty-field.fix.md
@@ -31,20 +45,52 @@ python scripts/changes.py    # checks the notes, and shows the version and chang
 ```
 
 Leave the version and CHANGELOG.md alone: the notes make both. `breaking` and `new` notes raise the minor version
-(0.217.0 → 0.218.0), and `fix` notes alone the patch (0.217.0 → 0.217.1). Land pieces as they're finished. There's no
-bundle to wait for.
+(0.217.0 → 0.218.0), and `fix` notes alone the patch (0.217.0 → 0.217.1).
 
-Changes are [reviewed as they land](docs/careful-review.md#as-a-change-lands), so that a mistake is found while it's
+Changes are [reviewed as they land](docs/careful-review.md#as-a-change-lands) on main, so that a mistake is found while it's
 fresh rather than hours later in a release. When that finds one, the next release doesn't start until it's fixed, and one
 under way that has it is stopped at once.
+
+### How the hopper works
+
+[scripts/hopper.py](scripts/hopper.py) does it, whenever a check ends. CI's quick jobs run on the hopper's newest commit,
+one run at a time, so whatever comes in during one shares the next. When a run passes, main moves up to its commit. When
+it fails:
+
+1. The jobs that failed run again on some of the commits since main, on main itself, and on the newest
+   ([find.yml](.github/workflows/find.yml)), until the first commit that fails them is known.
+2. That one is undone by a commit that names it, along with later ones only when they touch the same files. Its own commit
+   gets a red `Hopper` status.
+3. The quick checks run on what's left, and main moves on.
+
+Nobody is blamed when the commit passes on a second try, which means that the check is flaky, or when main fails too, such
+as when a security notice comes out for a dependency. The Gauntlet then fails once, so that someone looks.
+
+The quick jobs are the ones whose `if` in [ci.yml](.github/workflows/ci.yml) lets them run in the hopper. They ought to
+take about ten minutes and no more than half of GitHub's machines, as a release under way needs the rest. All of CI, with
+the devices, the other languages and the oldest Rust, runs on main each night and on each release. To run it on a branch,
+such as after a change to one of those: `gh workflow run ci.yml --ref dev/NAME`.
+
+### Branches
+
+| | |
+|---|---|
+| `dev/…` | Work, under any name. Deleted a day after all of it is on main. |
+| `hopper` | What's checked in. Never forced: what's wrong is undone by a commit. |
+| `main` | What passed. The one to clone. Only the Gauntlet moves it. |
+| `stabilize` | The release under way, or the last one. Only the Gauntlet moves it. |
+| `stable/X.Y` | [Urgent fixes](#an-urgent-fix) of a release that's out. |
+| `bench-data`, `ratings` | Data that pages and older READMEs show. |
+
+A `dev/` branch where nothing has happened for two weeks is listed in the Gauntlet's summary: finish it or delete it.
 
 ## What each stage checks
 
 | Branch | What runs | What it's for |
 |---|---|---|
-| `main` | [CI](.github/workflows/ci.yml) | Did this change break something? Formatting, lints, the smoke test, the layout test pages, the web build, the C API. Breaking changes that no note names, and a C API that changed without its version. |
-| `next` | CI and the [Nightly](.github/workflows/nightly.yml) | Does all of it work everywhere? Every test on Windows, macOS and Linux, ARM, musl, phones' compilers, and in Godot, Bevy, macroquad and Rhai. |
-| `release` | The [careful checks](.github/workflows/careful.yml) | What will someone who upgrades run into? |
+| `hopper` | [CI](.github/workflows/ci.yml)'s quick jobs | Did this change break something? Formatting, lints, the smoke test, the layout test pages, the web build, the C API, that it compiles everywhere. Breaking changes that no note names, and a C API that changed without its version. |
+| `stabilize` | CI and the [Nightly](.github/workflows/nightly.yml) | Does all of it work everywhere? Every test on Windows, macOS and Linux, ARM, musl, phones' compilers, and in Godot, Bevy, macroquad and Rhai. |
+| then | The [careful checks](.github/workflows/careful.yml) | What will someone who upgrades run into? |
 | | The [careful review](docs/careful-review.md) | Is it any good, and is what we say about it true? |
 
 The careful checks run none of the tests again. They compare the commit with the last release:
@@ -104,16 +150,15 @@ changing anything:
 python scripts/gauntlet.py
 ```
 
-When nothing is under way, main's newest commit has passed CI, and a note waits, it puts a "Release X.Y.Z" commit on
-top, with the version, the lock files and the changelog, and pushes that to `main` and `next`. What lands on main
-after that goes together in the next release. While work keeps landing, main's newest commit is always still in CI:
-then it's enough that one since the last start has passed, as `next` runs CI too. Only this workflow pushes to `next`
-and `release`.
+When nothing is under way and a note waits, it puts a "Release X.Y.Z" commit on main's newest, with the version, the lock
+files and the changelog, and pushes that to `stabilize`. What gets to main after that goes together in the next release.
+The release's own commit isn't on main. Once it's out, a merge in the hopper brings its version and changelog there.
+Only this workflow moves main and `stabilize`.
 
 ### When a check fails
 
-Or the review: the release stays where it is, and what lands on main meanwhile waits for the one after. Fix it on main,
-with a test that would have caught it, and a note only if people would notice. Once all of the fixes are there, name them,
+Or the review: the release stays where it is, and what lands on main meanwhile waits for the one after. Check in a fix, with
+a test that would have caught it, and a note only if people would notice. Once all of the fixes are on main, name them,
 the oldest first:
 
 ```sh
@@ -122,7 +167,7 @@ python scripts/gauntlet.py fixed COMMIT...
 
 The release then starts over from the first stage, under the same version, with those commits added and nothing else of
 main's. So nothing new can go wrong in it, and [the review](docs/careful-review.md#after-a-fix) has only the fixes to look
-at. It's a commit that isn't on main itself; main's next release has its changelog section too.
+at.
 
 - When they don't go onto it by themselves, add them by hand on a branch of the commit that was stopped, and say `fixed
   --as BRANCH`.
@@ -147,7 +192,7 @@ on your own word, which counts over any review:
 python scripts/gauntlet.py verdict pass "Looked at it myself"
 ```
 
-**To pause releases,** add `scripts/PAUSED` to main, a file that says why. The one under way still goes out, and work goes
+**To pause releases,** check in `scripts/PAUSED`, a file that says why. The one under way still goes out, and work goes
 on landing, but no other starts until the file is gone.
 
 **To hold every release,** the one under way too, disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
@@ -158,7 +203,7 @@ workflow does so for the Nightly on main.
 
 ## An urgent fix
 
-A fix that can't wait for what's on main goes to main first, as always, and then to a branch of the last release:
+A fix that can't wait for what's on main goes there first, through the hopper, and then to a branch of the last release:
 
 ```sh
 git push origin vX.Y.0:refs/heads/stable/X.Y    # once

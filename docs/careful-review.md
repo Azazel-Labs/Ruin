@@ -137,6 +137,6 @@ This sets the commit's `Careful review` status, which anyone can read, and the r
 minute or two. For a security hole say only `fail "Something needs fixing first"`, and tell the maintainers privately
 ([SECURITY.md](../SECURITY.md)). When it says the review isn't yours any more, say nothing: another has it.
 
-After a `fail`, the fix goes to main like any other change, with a test that would have caught it. When a script could
+After a `fail`, the fix is checked in like any other change, with a test that would have caught it. When a script could
 have caught it, add it to `scripts/careful/` too: this review should only ever find new kinds of mistakes. When all that
 stopped the release is fixed there, [say so](../RELEASING.md#when-a-check-fails), and it goes on with those fixes.

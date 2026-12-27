@@ -3,7 +3,7 @@ name: Careful checks
 # The last checks before a release, on the commit the whole suite has passed on (RELEASING.md). They don't run its tests
 # again: each compares the commit with the last release as someone who upgrades would find it, or uses it as someone new
 # would. What each looks at, and what stops a release, is at the top of its script in scripts/careful/. The Gauntlet
-# workflow starts this on `release`. Run it by hand on a branch (Actions → Careful checks → Run workflow) before a change
+# workflow starts this on `stabilize`. Run it by hand on a branch (Actions → Careful checks → Run workflow) before a change
 # that may trip it.
 on:
   workflow_dispatch:
@@ -345,6 +345,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           case "$GITHUB_REF_NAME" in
-            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            dev/rehearsal/*) gh workflow run gauntlet.yml --ref dev/rehearsal/main -f rehearsal=true ;;
             *) gh workflow run gauntlet.yml --ref main ;;
           esac

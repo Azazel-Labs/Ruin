@@ -11,7 +11,7 @@ name: Nightly
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
 # their engines. The CSS tests that browser makers share run too.
 #
-# Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
+# Every release passes it on the `stabilize` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
 # branch.
 
@@ -49,7 +49,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # On any branch: a release's commit has passed on `next`. Only a pass counts, as this run ends as one when it
+          # On any branch: a release's commit has passed on `stabilize`. Only a pass counts, as this run ends as one when it
           # has nothing to do, and the Gauntlet reads that as the commit's.
           passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" \
             --jq '.total_count')"
@@ -251,7 +251,7 @@ jobs:
   # The Playdate example packed by Panic's SDK and played in Panic's simulator, on a screen that isn't there: the crank
   # and the buttons, with each screen compared with what the example's own test drew. CI's `playdate` job checks the
   # rest, without the SDK. The SDK comes from Panic each night, as its license bars passing it on: it's never committed,
-  # cached or uploaded. Panic's site may be down, so on `next` a failed download is only a warning and
+  # cached or uploaded. Panic's site may be down, so on `stabilize` a failed download is only a warning and
   # holds up no release.
   playdate:
     needs: changed
@@ -277,7 +277,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-0 xvfb xauth openbox xdotool imagemagick
       - name: Get Panic's SDK
         id: sdk
-        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        continue-on-error: ${{ endsWith(github.ref_name, 'stabilize') }}
         working-directory: .
         run: |
           cargo xtask sdks install playdate-sdk --to "$RUNNER_TEMP/sdks" --yes --accept playdate-sdk
@@ -828,7 +828,7 @@ jobs:
   # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
   # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
   # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
-  # account has 50 simulated minutes a month, and a run takes two seconds. Wokwi may be down, so on `next` a run that fails
+  # account has 50 simulated minutes a month, and a run takes two seconds. Wokwi may be down, so on `stabilize` a run that fails
   # there is only a warning and holds up no release.
   esp32:
     needs: changed
@@ -859,7 +859,7 @@ jobs:
             END { print "The program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Touch it in Wokwi's simulator
         id: wokwi
-        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        continue-on-error: ${{ endsWith(github.ref_name, 'stabilize') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
         run: |
@@ -917,7 +917,7 @@ jobs:
             END { print "The e-paper program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Refresh a panel in Wokwi's simulator
         id: wokwi
-        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        continue-on-error: ${{ endsWith(github.ref_name, 'stabilize') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
         run: |
@@ -978,7 +978,7 @@ jobs:
             $1 ~ /^\.(vectors|trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
             END { print "The PaperS3 program for the ESP32-S3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run it without its panel in Wokwi's simulator
-        if: ${{ !endsWith(github.ref_name, 'next') }}
+        if: ${{ !endsWith(github.ref_name, 'stabilize') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
           PAPERS3_DEMO: 1
@@ -1431,6 +1431,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           case "$GITHUB_REF_NAME" in
-            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            dev/rehearsal/*) gh workflow run gauntlet.yml --ref dev/rehearsal/main -f rehearsal=true ;;
             *) gh workflow run gauntlet.yml --ref main ;;
           esac
