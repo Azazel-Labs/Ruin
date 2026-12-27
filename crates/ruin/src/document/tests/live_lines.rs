@@ -247,3 +247,36 @@ fn a_block_in_a_line_that_changes_position_or_float_draws_as_a_fresh_frame() {
         }
     }
 }
+
+/// Boxes in lines of text in each other, in flex and grid items: twice as many take about twice the time, not the
+/// square of it, as measuring one leaves those in it as they were measured.
+#[test]
+fn boxes_in_lines_in_each_other_take_time_by_how_many_they_are() {
+    let time = |outer: &str, inner: &str, depth: usize| {
+        let open = format!("<div style='{outer}'><div>one <b style='{inner}'>").repeat(depth);
+        let html = format!("{open}x{}", "</b></div></div>".repeat(depth));
+        let mut doc = Document::from_html("nested.html", &html);
+        let start = std::time::Instant::now();
+        doc.update(viewport());
+        start.elapsed()
+    };
+    for (outer, inner) in [
+        ("display:flex", "display:inline-block;height:100%"),
+        ("display:grid", "display:inline-block;height:100%"),
+        ("display:flex", "display:inline-flex;height:100%"),
+        ("display:grid", "display:inline-grid;height:50%"),
+        (
+            "display:flex;height:90%",
+            "display:inline-block;max-height:100%;width:50%",
+        ),
+    ] {
+        let few = time(outer, inner, 7);
+        // The quickest of three: another program may hold one up. By the square it's over a hundred times as long.
+        let many = (0..3).map(|_| time(outer, inner, 14)).min().unwrap();
+        let most = few * 30 + std::time::Duration::from_millis(500);
+        assert!(
+            many < most,
+            "{outer}, {inner}: 7 levels take {few:?} and 14 take {many:?}"
+        );
+    }
+}

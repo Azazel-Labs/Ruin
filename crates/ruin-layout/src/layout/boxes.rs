@@ -29,7 +29,7 @@ mod table;
 pub(crate) use table::{Part, SpanNames, TableBox, part_of};
 mod view;
 
-pub(crate) use inline::Objects;
+pub(crate) use inline::{Measured, Objects};
 pub(crate) use view::Measure;
 
 use crate::flow::{
@@ -367,6 +367,12 @@ pub(crate) struct Boxes {
     /// Where floats narrow a leaf's lines, as it's laid out: grown into once and kept.
     pub(crate) bands: Vec<crate::text::Band>,
     caches: Vec<Cache>,
+    /// By inline box with others in it: what it came out as each way it was laid out to measure the text it's in, so
+    /// that measuring that again leaves it, and all in it, as it is. Without, a few of them in each other would each
+    /// double how often the next is laid out. Let go of with its cache.
+    measured: FastMap<usize, Vec<Measured>>,
+    /// How many times a text's inline boxes were sized.
+    objects_sized: usize,
     /// The measure entries past the few each cache holds, for all of them: grown into once and kept.
     spill: CacheSpill,
     layouts: Vec<Layout>,
@@ -480,6 +486,8 @@ impl Default for Boxes {
             floaters: 0,
             bands: Vec::new(),
             caches: Vec::new(),
+            measured: FastMap::default(),
+            objects_sized: 0,
             spill: CacheSpill::new(),
             layouts: Vec::new(),
             kids: Vec::new(),
@@ -633,6 +641,7 @@ impl Boxes {
         self.style_of.clear();
         self.floaters = 0;
         self.caches.clear();
+        self.measured.clear();
         self.spill.clear();
         self.layouts.clear();
         self.kids.clear();
@@ -1118,9 +1127,14 @@ impl Boxes {
     /// Empties box `i`'s `ruin::flow` cache: one it hasn't taken is empty already.
     #[inline]
     pub(crate) fn clear_cache(&mut self, i: usize) -> crate::flow::ClearState {
+        let measured = !self.measured.is_empty() && self.measured.remove(&i).is_some();
         match self.nodes[i].cache {
+            NONE if measured => crate::flow::ClearState::Cleared,
             NONE => crate::flow::ClearState::AlreadyEmpty,
-            c => self.caches[c as usize].clear(&mut self.spill),
+            c => match self.caches[c as usize].clear(&mut self.spill) {
+                crate::flow::ClearState::AlreadyEmpty if measured => crate::flow::ClearState::Cleared,
+                state => state,
+            },
         }
     }
 

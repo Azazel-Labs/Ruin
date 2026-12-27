@@ -24,6 +24,22 @@ pub(crate) struct Objects {
     positioned: Vec<(usize, OofCandidates)>,
 }
 
+/// An inline box as it was laid out to measure the text it's in (see [`Boxes::measured`]).
+#[derive(Clone, Debug)]
+pub(crate) struct Measured {
+    /// What it was laid out from.
+    input: LayoutInput,
+    size: Size<f32>,
+    /// Its baseline, from its top.
+    baseline: Option<f32>,
+    /// The out-of-flow boxes in it that are placed in one further out.
+    positioned: OofCandidates,
+}
+
+/// The most ways a box is laid out to measure its text that are kept: the narrowest and widest it may be and two widths
+/// between, with a height to share and without.
+const MEASURED: usize = 8;
+
 impl<M: Measure> View<'_, M> {
     /// Lays out leaf `n`, which has inline boxes in its text: they're its children, in the text's order. Each is
     /// sized as CSS sizes an inline box, as wide as its content but no wider than the room the text has (shrink to
@@ -70,7 +86,7 @@ impl<M: Measure> View<'_, M> {
             |_, _| 0.0,
             |known, avail| {
                 let room = known.width.map_or(avail.width, AvailableSpace::Definite);
-                self.size_objects(n, count, room, tall, &mut objects);
+                self.size_objects(n, count, room, tall, inputs.run_mode, &mut objects);
                 sized = true;
                 self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
             },
@@ -89,7 +105,14 @@ impl<M: Measure> View<'_, M> {
             let width = (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0);
             if !sized {
                 // Its size was known without measuring its text: the boxes are sized in its content box.
-                self.size_objects(n, count, AvailableSpace::Definite(width), tall, &mut objects);
+                self.size_objects(
+                    n,
+                    count,
+                    AvailableSpace::Definite(width),
+                    tall,
+                    inputs.run_mode,
+                    &mut objects,
+                );
             }
             self.forget_unlike(n, &objects.laid);
             // Its boxes stay as they are at other widths while they and its text still fit, if nothing about them
@@ -302,7 +325,14 @@ impl<M: Measure> View<'_, M> {
     ) -> Vec<(NodeId, Layout, OofCandidates)> {
         let kind = self.boxes.nodes[index(n)].kind;
         let tall = self.lines_block_height(kind, &inputs, self.boxes.style_at(n));
-        self.size_objects(n, at.len(), AvailableSpace::Definite(width), tall, objects);
+        self.size_objects(
+            n,
+            at.len(),
+            AvailableSpace::Definite(width),
+            tall,
+            inputs.run_mode,
+            objects,
+        );
         let first = self.node(n).len as usize - at.len();
         let mut placed = Vec::with_capacity(at.len());
         for (i, &at) in at.iter().enumerate() {
@@ -437,8 +467,10 @@ impl<M: Measure> View<'_, M> {
         floats: usize,
         room: AvailableSpace,
         tall: Option<f32>,
+        run_mode: RunMode,
         objects: &mut Objects,
     ) {
+        self.boxes.objects_sized += 1;
         objects.boxes.clear();
         objects.laid.clear();
         objects.positioned.clear();
@@ -456,11 +488,7 @@ impl<M: Measure> View<'_, M> {
             let across = margin.left + margin.right;
             // `fit-content`, a button's own width, is what `auto` is here.
             let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
-            // An inline-block sits on its last line's baseline, an inline-flex or inline-grid on its first; one
-            // that hides or scrolls its overflow on its bottom margin edge.
-            let last = ks.display == crate::flow::Display::FlowRoot;
-            let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
-            let leaf = self.node(k).len == 0 && matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
+            let leaf = self.node(k).len == 0;
             let ask = |view: &mut Self, space: AvailableSpace| {
                 let input = LayoutInput {
                     run_mode: RunMode::ComputeSize,
@@ -509,43 +537,45 @@ impl<M: Measure> View<'_, M> {
                 },
                 vertical_margins_are_collapsible: Line::FALSE,
             };
-            let mut out = self.compute_child_layout(k, input);
-            if !out.oof_candidates.is_empty() {
-                objects.positioned.push((i, out.oof_candidates.take()));
-            }
-            let size = out.size;
-            let line = self.boxes.style_at(k).line_baseline;
-            let baseline = if line == LineBaseline::BorderBottom {
-                Some(size.height)
-            } else if let LineBaseline::BelowMiddle(below) = line {
-                let (padding, border) = self.edges(k, parent_size);
-                let (top, bottom) = (padding.top + border.top, padding.bottom + border.bottom);
-                Some((top + size.height - bottom) / 2.0 + below)
-            } else if clips {
-                None
-            } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() || self.boxes.is_table(k) {
-                // A ruby sits on its bases' baseline, a table on its first row's and a formula on its own, which their
-                // layouts give.
-                out.baselines.first
-            } else if leaf {
-                // Text in the box: its lines' baselines, past the box's padding and border.
-                let (padding, border) = self.edges(k, parent_size);
-                let inner = size.width - padding.left - padding.right - border.left - border.right;
-                let kind = self.boxes.nodes[index(k)].kind;
-                let room = Size {
-                    width: inner.max(0.0),
-                    height: size.height - padding.top - padding.bottom - border.top - border.bottom,
-                };
-                let top = padding.top + border.top + self.measure.lowered(kind, room);
-                self.measure
-                    .baselines(kind, room.width, None)
-                    .map(|(first, l)| top + if last { l } else { first })
-            } else if last {
-                self.text_baseline(k, true, false, DEPTH)
-            } else {
-                // A flex or grid container's first item's baseline (`ruin::flow` doesn't know a text item's).
-                self.text_baseline(k, false, true, DEPTH)
+            // Only its size and baseline count while the text is measured: they're known from the last time.
+            let measuring = run_mode == RunMode::ComputeSize && !leaf;
+            let known = measuring
+                .then(|| {
+                    self.boxes
+                        .measured
+                        .get(&index(k))?
+                        .iter()
+                        .find(|m| m.input == input)
+                        .cloned()
+                })
+                .flatten();
+            let (size, baseline, positioned) = match known {
+                Some(m) => (m.size, m.baseline, m.positioned),
+                None => {
+                    let before = self.boxes.objects_sized;
+                    let mut out = self.compute_child_layout(k, input);
+                    // One with no inline boxes in it is soon laid out again.
+                    let holds_others = self.boxes.objects_sized != before;
+                    let positioned = out.oof_candidates.take();
+                    let baseline = self.object_baseline(k, parent_size, &out);
+                    if measuring && holds_others {
+                        let kept = self.boxes.measured.entry(index(k)).or_default();
+                        if kept.len() == MEASURED {
+                            kept.remove(0);
+                        }
+                        kept.push(Measured {
+                            input,
+                            size: out.size,
+                            baseline,
+                            positioned: positioned.clone(),
+                        });
+                    }
+                    (out.size, baseline, positioned)
+                }
             };
+            if !positioned.is_empty() {
+                objects.positioned.push((i, positioned));
+            }
             let tall = margin.top + size.height + margin.bottom;
             let ascent = baseline.map_or(tall, |b| margin.top + b);
             // Raised for its height too (`vertical-align: middle`, `text-top`, `text-bottom`): it reaches that
@@ -558,6 +588,51 @@ impl<M: Measure> View<'_, M> {
                 descent: tall - ascent - raise,
             });
             objects.laid.push((size, margin));
+        }
+    }
+
+    /// Where the baseline is that inline box `k`, just laid out in a block `parent_size` big as `out`, sits on its line
+    /// with, from its top; `None` for its bottom margin edge.
+    ///
+    /// An inline-block sits on its last line's, an inline-flex or inline-grid on its first; one that hides or scrolls
+    /// its overflow on its bottom margin edge.
+    fn object_baseline(&mut self, k: NodeId, parent_size: Size<Option<f32>>, out: &LayoutOutput) -> Option<f32> {
+        let ks = self.boxes.style_at(k);
+        let last = ks.display == crate::flow::Display::FlowRoot;
+        let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
+        let leaf = self.node(k).len == 0 && matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
+        let size = out.size;
+        let line = ks.line_baseline;
+        if line == LineBaseline::BorderBottom {
+            Some(size.height)
+        } else if let LineBaseline::BelowMiddle(below) = line {
+            let (padding, border) = self.edges(k, parent_size);
+            let (top, bottom) = (padding.top + border.top, padding.bottom + border.bottom);
+            Some((top + size.height - bottom) / 2.0 + below)
+        } else if clips {
+            None
+        } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() || self.boxes.is_table(k) {
+            // A ruby sits on its bases' baseline, a table on its first row's and a formula on its own, which their
+            // layouts give.
+            out.baselines.first
+        } else if leaf {
+            // Text in the box: its lines' baselines, past the box's padding and border.
+            let (padding, border) = self.edges(k, parent_size);
+            let inner = size.width - padding.left - padding.right - border.left - border.right;
+            let kind = self.boxes.nodes[index(k)].kind;
+            let room = Size {
+                width: inner.max(0.0),
+                height: size.height - padding.top - padding.bottom - border.top - border.bottom,
+            };
+            let top = padding.top + border.top + self.measure.lowered(kind, room);
+            self.measure
+                .baselines(kind, room.width, None)
+                .map(|(first, l)| top + if last { l } else { first })
+        } else if last {
+            self.text_baseline(k, true, false, DEPTH)
+        } else {
+            // A flex or grid container's first item's baseline (`ruin::flow` doesn't know a text item's).
+            self.text_baseline(k, false, true, DEPTH)
         }
     }
 
