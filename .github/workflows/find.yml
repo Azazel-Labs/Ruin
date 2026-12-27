@@ -1,0 +1,22 @@
+name: Find
+
+# Not in use yet: the hopper's search for the commit that broke a check, which is tried out on dev/rehearsal. GitHub only
+# starts a workflow by hand that main has.
+on:
+  workflow_dispatch:
+    inputs:
+      commits:
+        required: true
+      jobs:
+        required: true
+      tip:
+        required: true
+
+permissions: {}
+
+jobs:
+  nothing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Nothing to find here yet"
