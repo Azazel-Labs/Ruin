@@ -138,6 +138,14 @@ wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"
 
+# Files and line numbers in backtraces, and nothing more: a debugger's names of variables make a build take almost
+# twice as long and `target` twice as big. To see them, set CARGO_PROFILE_DEV_DEBUG=2 for a build.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = "thin"
