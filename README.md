@@ -36,7 +36,8 @@
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
   <a href="#tried-by-humans">Tried by humans</a> ·
   <a href="#fast-and-measured">Fast</a> ·
-  <a href="#web-standards">Web standards</a>
+  <a href="#web-standards">Web standards</a> ·
+  <a href="https://azazel-labs.github.io/Ruin/press/">Press kit</a>
 </p>
 
 **Ruin** is a UI system for games and apps. You write HTML and CSS, or Rust in immediate mode, or retained
