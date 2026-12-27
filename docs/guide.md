@@ -2680,10 +2680,11 @@ own, give the layout pages' report the counts of a whole run:
 cargo run -p ruin-conform --release -- --standard target/wpt/standard.json
 ```
 
-**Layout pages.** [`conform/`](../conform) also holds 1,717 test pages from Taffy's fixtures: block, flexbox, grid,
-floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,800 cases in
+**Layout pages.** [`conform/`](../conform) also holds 1,717 test pages from Taffy's fixtures and 10 of Ruin's own: block, flexbox, grid,
+floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,900 cases in
 all. They come with the boxes a browser (Chrome) measured, and Ruin compares the border box of every element with those,
-to the pixel. They take seconds, so every push runs them:
+to the pixel; Ruin's own, listed in `conform/taffy/own.txt`, `python scripts/measure-fixtures.py` measures in Chrome. They
+take seconds, so every push runs them:
 
 ```sh
 cargo run -p ruin-conform --release              # tables by group and variant, and what blocks the most cases
