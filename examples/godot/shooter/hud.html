@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<title>Third Person Shooter HUD</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+  <!-- Over each robot in the world: the game moves these there every frame. -->
+  <div class="foe" id="foe-0"><div class="plate"><b>RED ROBOT</b><span id="far-0"></span></div><div class="cells"><i></i><i></i><i></i><i></i><i></i></div><em>CHARGING LASER</em></div>
+  <div class="foe" id="foe-1"><div class="plate"><b>RED ROBOT</b><span id="far-1"></span></div><div class="cells"><i></i><i></i><i></i><i></i><i></i></div><em>CHARGING LASER</em></div>
+  <div class="foe" id="foe-2"><div class="plate"><b>RED ROBOT</b><span id="far-2"></span></div><div class="cells"><i></i><i></i><i></i><i></i><i></i></div><em>CHARGING LASER</em></div>
+  <div class="foe" id="foe-3"><div class="plate"><b>RED ROBOT</b><span id="far-3"></span></div><div class="cells"><i></i><i></i><i></i><i></i><i></i></div><em>CHARGING LASER</em></div>
+
+  <div class="reticle" id="reticle">
+    <i class="n"></i><i class="e"></i><i class="s"></i><i class="w"></i><i class="dot"></i>
+    <div class="hit" id="hit-0"><i></i><i></i><i></i><i></i></div>
+    <div class="hit" id="hit-1"><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="alarm" id="alarm"><b>LASER LOCK</b><span>Break line of sight</span></div>
+
+  <div class="task">
+    <small>Core access</small>
+    <h2>Clear the red robots</h2>
+    <div class="goal"><div class="pips"><i id="pip-0"></i><i id="pip-1"></i><i id="pip-2"></i><i id="pip-3"></i></div><b id="count">0 / 4</b></div>
+  </div>
+
+  <div class="radar">
+    <div class="sweep"></div>
+    <div class="ring"></div>
+    <div class="turn" id="turn"><b>N</b></div>
+    <i class="blip" id="blip-0"></i><i class="blip" id="blip-1"></i><i class="blip" id="blip-2"></i><i class="blip" id="blip-3"></i>
+    <svg class="me" viewBox="0 0 20 20"><path d="M10 2l6 15-6-4-6 4z"/></svg>
+  </div>
+
+  <div class="feed"><div class="kill" id="kill-0"><b>RED ROBOT</b> destroyed</div><div class="kill" id="kill-1"><b>RED ROBOT</b> destroyed</div></div>
+
+  <div class="gun">
+    <div class="stats"><div><b id="shots">0</b><span>shots</span></div><div><b id="hits">0</b><span>hits</span></div><div><b id="accuracy">&ndash;</b><span>accuracy</span></div></div>
+    <div class="name"><b>Plasma rifle</b><span id="mode">Hip</span></div>
+    <div class="charge"><i id="charge"></i></div>
+  </div>
+</body>
+</html>

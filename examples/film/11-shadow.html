@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: borders and shadows</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 28.3 seconds. A border is one rounded box less another, and the GPU leaves out its middle (`hollow` in paint.wgsl). A blurred
+     shadow is worked out: exact across the box, with up to four samples along it (`shadow_value`). */
+  body { background: #ffb39e; }
+  .a { position: absolute; inset: 0; animation: slide .5s cubic-bezier(.6, 0, .8, .5) 9.76s forwards; }
+  @keyframes slide { to { translate: -1300px 0; } }
+  .outer { position: absolute; left: 340px; top: 200px; width: 600px; height: 250px; border-radius: 90px; background: var(--ink); animation: pop-in .5s var(--boing) .5s both; }
+  .inner { position: absolute; left: 380px; top: 240px; width: 520px; height: 170px; border-radius: 50px; background: #ffb39e; animation: inn .8s var(--out) 3.94s both; box-sizing: border-box; }
+  @keyframes inn { from { translate: 960px -60px; rotate: 14deg; } }
+  .dash { position: absolute; left: 380px; top: 240px; width: 520px; height: 170px; box-sizing: border-box; border: 5px dashed var(--paper); border-radius: 50px; animation: inn .8s var(--out) 3.94s both, gone .3s linear 5.26s forwards; }
+  .strip { position: absolute; box-sizing: border-box; border: 5px solid var(--mustard); animation: pop-in .35s var(--boing) var(--at) both; }
+  .hole { position: absolute; left: 420px; top: 245px; width: 440px; height: 160px; animation: show .3s linear 7.86s both; background: linear-gradient(rgba(20, 20, 20, .16) 2px, transparent 2px) 0 0 / 40px 40px, linear-gradient(90deg, rgba(20, 20, 20, .16) 2px, transparent 2px) 0 0 / 40px 40px, linear-gradient(90deg, transparent 8px, rgba(20, 20, 20, .5) 8px 17px, transparent 17px 23px, rgba(20, 20, 20, .5) 23px 32px, transparent 32px) 0 0 / 40px 40px; }
+  .hole::after { content: ""; }
+  @keyframes show { from { opacity: 0; } }
+  .zz { position: absolute; font-size: 34px; font-weight: 900; color: var(--ink); animation: zz 1.6s linear var(--at) infinite both; }
+  @keyframes zz { 0% { opacity: 0; translate: 0 10px; } 40% { opacity: 1; } 100% { opacity: 0; translate: 14px -50px; } }
+
+  .c { position: absolute; inset: 0; animation: come .5s var(--out) 9.96s both; }
+  @keyframes come { from { translate: 1300px 0; } }
+  /* The shadow of a box a page up, so it shows whole. */
+  .soft { position: absolute; left: 520px; top: -810px; width: 220px; height: 310px; border-radius: 28px; animation: blurs 28.3s linear both; }
+  @keyframes blurs { 0%, 38.92% { box-shadow: 0 1000px 0 0 #141414; animation-timing-function: ease-in-out } 45.87%, 100% { box-shadow: 0 1000px 60px 0 #141414 } }
+  .pick { left: 756px; top: 325px; font-size: 40px; outline: 4px solid var(--mustard); z-index: 5; }
+  .dots { position: absolute; left: 616px; top: 185px; width: 320px; height: 320px; background: radial-gradient(circle at 10px 10px, var(--mustard) 0 4.5px, #141414 5px 6px, transparent 6.5px) 0 0 / 20px 20px; transform-origin: 50% 50%; animation: burst .7s var(--out) 15.01s both, shrink .4s var(--in) 18.88s forwards; }
+  @keyframes burst { from { transform: scale(0); } } @keyframes shrink { to { transform: scale(0); } }
+  .read { position: absolute; left: 430px; width: 400px; height: 6px; margin-top: -3px; background: var(--mustard); border: 2px solid var(--ink); border-radius: 5px; transform-origin: 86% 50%; animation: reach .5s var(--out) var(--at) both, gone .3s linear 24.79s forwards; }
+  @keyframes reach { from { transform: scaleX(0); } }
+  .read::after { content: ""; position: absolute; left: 336px; top: -8px; width: 16px; height: 16px; border: 3px solid var(--ink); border-radius: 50%; background: var(--paper); }
+  .card { position: absolute; left: 508px; top: 176px; width: 220px; height: 310px; box-sizing: border-box; border-radius: 28px; background: var(--paper); padding: 26px 24px; animation: land .5s var(--boing) 25.19s both; z-index: 6; }
+  @keyframes land { from { transform: translateY(-560px) rotate(-14deg); } }
+  .card b { display: block; height: 130px; border-radius: 16px; background: var(--mustard); } .card i { display: block; height: 16px; margin-top: 20px; border-radius: 8px; background: var(--ink); } .card i + i { width: 60%; background: #cfc5b2; margin-top: 12px; } .card i + i + i { height: 40px; width: auto; border-radius: 12px; background: var(--tomato); margin-top: 18px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="a"><div class="outer"></div><div class="inner"></div><div class="dash"></div><div class="hole"></div><div class="strip" style="--at: 7.16s; left: 335px; top: 195px; width: 610px; height: 54px"></div><div class="strip" style="--at: 7.28s; left: 335px; top: 401px; width: 610px; height: 54px"></div><div class="strip" style="--at: 7.4s; left: 335px; top: 245px; width: 90px; height: 160px"></div><div class="strip" style="--at: 7.52s; left: 855px; top: 245px; width: 90px; height: 160px"></div><div class="zz" style="--at: 8.06s; left: 560px; top: 280px">z</div><div class="zz" style="--at: 8.56s; left: 690px; top: 290px">z</div></div>
+    <div class="c"><div class="soft"></div><div class="dots"></div><div class="read" style="--at: 21.99s; top: 277.5px"></div><div class="read" style="--at: 22.24s; top: 322.5px"></div><div class="read" style="--at: 22.49s; top: 367.5px"></div><div class="read" style="--at: 22.74s; top: 412.5px"></div><div class="cell pick pop gone" style="--at: 14.62s; --end: 24.79s; --c: #8a5a4c"></div><div class="card"><b></b><i></i><i></i><i></i></div></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw</b><p>borders and shadows</p></div>
+    <div class="say" style="--at: .7s; --for: 2.95s"><span>With that ruler, the rest comes easily.</span></div>
+    <div class="say" style="--at: 3.7s; --for: 3.31s"><span>A border is a big box, minus a smaller one,</span></div>
+    <div class="say" style="--at: 7.06s; --for: 2.3s"><span>and nobody visits the empty middle.</span></div>
+    <div class="say" style="--at: 10.36s; --for: 4.21s"><span>A box’s soft shadow is that box, out of focus.</span></div>
+    <div class="say" style="--at: 14.62s; --for: 4.09s"><span>To blur a picture, every pixel reads hundreds of others.</span></div>
+    <div class="say" style="--at: 18.76s; --for: 3.18s"><span>But a box is simple, so there is a formula.</span></div>
+    <div class="say" style="--at: 21.99s; --for: 2.67s"><span>Four samples are enough for each pixel,</span></div>
+    <div class="say" style="--at: 25.09s; --for: 2.6s"><span>and the shadow comes out finished.</span></div>
+    <div class="wipe open" style="background: #ffb39e"></div>
+    <div class="wipe shut" style="background: #f3ede2; --at: 27.95s"></div>
+  </div>
+</body>
+</html>

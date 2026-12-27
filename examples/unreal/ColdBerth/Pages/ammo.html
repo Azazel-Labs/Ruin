@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<title>Rounds</title>
+<link rel="stylesheet" href="suit.css">
+<!-- Read at a glance, in a fight, over whatever is behind it: the count is most of it, nearly white on nearly black. -->
+<style>
+  body { padding: 8px; box-sizing: border-box; opacity: 0; transform: scaleY(.04); transition: transform .16s ease-in, opacity .16s; }
+  body.on { opacity: 1; transform: none; transition: transform .22s cubic-bezier(.2,1.4,.4,1), opacity .08s; }
+  .frame { border-left: 10px solid var(--lit); padding: 6px 18px 14px; background: #020c10ee; height: 100%; box-sizing: border-box;
+    display: flex; flex-direction: column; justify-content: space-between; }
+  .count { display: flex; align-items: baseline; gap: 14px; font-weight: 800; line-height: 1; color: #e4fbff; font-variant-numeric: tabular-nums; }
+  b { font-size: 164px; line-height: 150px; letter-spacing: -5px; }
+  span { font-size: 50px; color: var(--lit); white-space: nowrap; }
+  .rounds { display: flex; gap: 3px; height: 22px; flex: none; }
+  .rounds i { flex: 1; background: var(--lit); }
+  .rounds i.spent { background: #12343c; }
+  .low { border-color: var(--warn); } .low .count { color: var(--warn); } .low .rounds i:not(.spent) { background: var(--warn); }
+  .reload { font-size: 66px; font-weight: 800; letter-spacing: 4px; animation: blink .4s steps(2) infinite; line-height: 150px; color: var(--warn); }
+  @keyframes blink { 50% { opacity: .25; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body data-class-on="aiming">
+  <div class="frame" data-class-low="rounds <= size * 0.25">
+    <div class="count" data-if="!reloading"><b>{{rounds}}</b><span>/ {{spare}}</span></div>
+    <div class="reload" data-if="reloading">LOADING</div>
+    <div class="rounds"><i data-for="live in magazine" data-class-spent="!live"></i></div>
+  </div>
+</body>
+</html>

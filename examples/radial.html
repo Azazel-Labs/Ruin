@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Radial layout</title>
+<style>
+  /* `display: layout(radial)` lays an element's children out with the layout the app defined as `radial`: the
+     playground defines Ruin's own (`doc.define_layout("radial", Radial)`), which sets them evenly around a circle.
+     Its inputs are custom properties: --radial-radius, --radial-start (degrees the first item is turned by, 0 at
+     the top, going clockwise) and --radial-spread (degrees between items; 0 shares the whole circle). Each item's
+     --radial-turn moves it on by that many degrees more. A positioned child isn't an item: the hub below sits in
+     the middle as it would in a block. An app writes its own layouts the same way, in Rust or in C. */
+  body { margin: 0; padding: 32px; background: #0d1020; color: #e4e8ff; font: 15px sans-serif }
+  h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600 }
+  p.lead { margin: 0 0 24px; color: #8d95bb; max-width: 640px }
+  .row { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start }
+  h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #b9c3ff }
+
+  .wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px; position: relative;
+           border-radius: 50%; background: #151a33; border: 1px solid #262d55 }
+  .slot { width: 60px; height: 60px; border-radius: 50%; background: #1f2650; border: 2px solid #343e7a;
+          display: flex; align-items: center; justify-content: center; font-size: 13px; color: #c8d0ff;
+          transition: background-color 0.15s, border-color 0.15s }
+  .slot:hover { background: #3a4bb0; border-color: #9fb0ff; color: white }
+  .hub { position: absolute; inset: 0; margin: auto; width: 110px; height: 110px; border-radius: 50%;
+         background: #0d1020; border: 1px solid #343e7a; display: flex; align-items: center;
+         justify-content: center; text-align: center; color: #8d95bb; font-size: 13px }
+
+  /* The circle's middle is the box's, so a fan along its top reaches above the box: the margin makes room. */
+  .fan { display: layout(radial); --radial-radius: 140px; --radial-start: -60; --radial-spread: 30;
+         width: 310px; height: 60px; margin-top: 150px }
+  .fan > div { width: 52px; height: 52px; border-radius: 12px; background: #2b1f45; border: 2px solid #5a3e8f;
+               display: flex; align-items: center; justify-content: center; font-size: 12px }
+  .fan > .picked { background: #5a3e8f; border-color: #b49cff }
+
+  .clock { display: layout(radial); --radial-radius: 92px; width: 220px; height: 220px; border-radius: 50%;
+           background: #f3efe6; color: #2a2620 }
+  .clock > span { display: block; width: 24px; text-align: center; font-weight: 600 }
+</style>
+</head>
+<body>
+  <h1>Radial layout</h1>
+  <p class="lead">Each element here places its children with <code>display: layout(radial)</code>, a layout the
+     app defines. Custom properties set the radius, where it starts and how far apart the items are.</p>
+  <div class="row">
+    <div>
+      <h2>Ability wheel</h2>
+      <div class="wheel">
+        <div class="slot">Dash</div><div class="slot">Shield</div><div class="slot">Heal</div>
+        <div class="slot">Blink</div><div class="slot">Trap</div><div class="slot">Scan</div>
+        <div class="slot">Flare</div><div class="slot">Wall</div>
+        <div class="hub">Hover a slot</div>
+      </div>
+    </div>
+    <div>
+      <h2>A fan, 30 degrees apart</h2>
+      <div class="fan">
+        <div>Q</div><div>W</div><div class="picked">E</div><div>R</div><div>T</div>
+      </div>
+    </div>
+    <div>
+      <h2>A clock face</h2>
+      <div class="clock" style="--radial-start: 30">
+        <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+        <span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

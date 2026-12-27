@@ -1,0 +1,9 @@
+[Unit]
+Description=The part of the installer with root's rights
+
+[Service]
+ExecStart=/opt/installer/installer-worker /run/installer installer
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

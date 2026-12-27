@@ -1,0 +1,16 @@
+# What Lumina's build and the running game write here
+Binaries/
+Intermediates/
+Saved/
+Logs/
+CrashDumps/
+Game/
+Plugins/
+*.sln
+*.slnx
+*.vcxproj*
+compile_commands.json
+.vs/
+.idea/
+imgui.ini
+*.log

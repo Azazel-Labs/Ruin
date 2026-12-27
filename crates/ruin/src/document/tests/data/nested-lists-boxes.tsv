@@ -1,0 +1,9 @@
+list:before	60	0	260	30
+list:before:marker	-20	0	80	30
+list:after	60	150	260	30
+list:after:marker	-20	150	80	30
+a:marker	0	30	60	30
+b:before	60	60	260	30
+b:before:marker	60	65	60	20
+b:marker	0	60	60	30
+c:marker	0	120	60	30

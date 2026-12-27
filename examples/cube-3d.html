@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<title>3D scenes</title>
+<style>
+body { margin: 0; padding: 24px; background: #0f1322; font-family: inter; color: #e9ecf5; user-select: none }
+h1 { font-size: 22px; margin: 0 0 6px }
+p { margin: 0 0 18px; color: #8f98b8; font-size: 14px }
+.row { display: flex; gap: 36px; align-items: center }
+.col { display: flex; flex-direction: column; align-items: center; gap: 8px }
+.label { font-size: 13px; color: #8f98b8; padding: 4px 10px; border-radius: 6px; background: #161c30 }
+.label:hover { color: #f4c46b; background: #232c4a }
+.stage { width: 260px; height: 260px; perspective: 700px; display: flex; align-items: center; justify-content: center }
+/* transform-style: preserve-3d keeps the faces in one 3D space with the cube: each is drawn where it is in
+   depth, nearest last, rather than flat in the order the markup has them. */
+.cube { position: relative; width: 140px; height: 140px; transform-style: preserve-3d;
+  transform: rotateX(-24deg) rotateY(34deg); animation: spin 14s linear infinite }
+.face { position: absolute; inset: 0; border: 2px solid #f4c46b; border-radius: 10px; display: flex;
+  align-items: center; justify-content: center; font-weight: 700; font-size: 20px; background: #2b3b6ecc }
+.face:hover { background: #c2553acc; border-color: #ffffff }
+.f1 { transform: translateZ(70px) }
+.f2 { transform: rotateY(180deg) translateZ(70px) }
+.f3 { transform: rotateY(90deg) translateZ(70px); background: #1f5b5bcc }
+.f4 { transform: rotateY(-90deg) translateZ(70px); background: #1f5b5bcc }
+.f5 { transform: rotateX(90deg) translateZ(70px); background: #5b3a6ecc }
+.f6 { transform: rotateX(-90deg) translateZ(70px); background: #5b3a6ecc }
+/* Two cards that pass through each other: each is cut where the other crosses it, and the halves drawn either
+   side. */
+.cross { position: relative; width: 150px; height: 190px; transform-style: preserve-3d;
+  transform: rotateX(-12deg) rotateY(20deg); animation: sway 6s ease-in-out infinite alternate }
+.card { position: absolute; inset: 0; border-radius: 14px; border: 2px solid #f4efe6; padding: 14px;
+  font-size: 14px; display: flex; flex-direction: column; gap: 6px }
+.card b { font-size: 17px }
+.card:hover { border-color: #f4c46b; color: #f4c46b }
+.c1 { background: linear-gradient(160deg, #2b6e4a, #14402a); transform: rotateY(45deg) }
+.c2 { background: linear-gradient(160deg, #6e2b4a, #40142a); transform: rotateY(-45deg) }
+@keyframes spin {
+  from { transform: rotateX(-24deg) rotateY(34deg) }
+  to { transform: rotateX(-24deg) rotateY(394deg) }
+}
+@keyframes sway {
+  from { transform: rotateX(-12deg) rotateY(20deg) }
+  to { transform: rotateX(-12deg) rotateY(-30deg) }
+}
+@media (prefers-reduced-motion: reduce) { .cube, .cross { animation: none } }
+</style>
+</head>
+<body>
+<h1>3D scenes</h1>
+<p>Faces of one 3D space draw back to front, and cards that cross are cut where they meet.</p>
+<div class="row">
+  <div class="col">
+    <div class="stage">
+      <div class="cube">
+        <div class="face f1">1</div><div class="face f2">2</div><div class="face f3">3</div>
+        <div class="face f4">4</div><div class="face f5">5</div><div class="face f6">6</div>
+      </div>
+    </div>
+    <span class="label">A cube, faces sorted by depth</span>
+  </div>
+  <div class="col">
+    <div class="stage">
+      <div class="cross">
+        <div class="card c1"><b>Ember</b><span>Attack 7</span><span>Cost 3</span></div>
+        <div class="card c2"><b>Tide</b><span>Shield 5</span><span>Cost 2</span></div>
+      </div>
+    </div>
+    <span class="label">Two cards cut where they cross</span>
+  </div>
+</div>
+</body>
+</html>

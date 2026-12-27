@@ -1,0 +1,139 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  --panel: #b7c6bd; --ink: #1d3036; --blue: #2c6076; --red: #a83a2a; --cream: #efe4c4; --beam: #8ff7d6;
+  position: relative; overflow: hidden;
+  color: var(--ink); background: var(--panel); font-weight: 600; user-select: none; cursor: default;
+}
+/* A window of another shape than the panel's shows more metal around it. */
+main { position: absolute; left: calc(50% - 470px); top: calc(50% - 280px); width: 940px; height: 560px; }
+.edge {
+  position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 2px 0 #e2ebe4, inset 0 -3px 0 #7f9086, inset 2px 0 0 #cfdbd3, inset -2px 0 0 #8c9c92;
+}
+.screw {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  background: linear-gradient(145deg, #f3f1e8, #8d8b82 70%); box-shadow: 0 1px 2px #0007, inset 0 0 0 1px #6b6a63;
+}
+.screw::before { content: ""; position: absolute; left: 2px; right: 2px; top: 7px; height: 2px; background: #3b3a36; }
+
+/* The tube. */
+.tube {
+  position: absolute; left: 34px; top: 26px; width: 300px; height: 300px; padding: 17px; border-radius: 50%;
+  background: conic-gradient(from 200deg, #3d4144, #15181a 25%, #4a4f52 50%, #17191b 78%, #3d4144);
+  box-shadow: 0 3px 0 #dfe8e1, 0 6px 14px #0006;
+}
+.glass {
+  position: relative; width: 266px; height: 266px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, #0e3b3a, #072322 62%, #031312);
+  box-shadow: inset 0 0 26px #000d, 0 0 0 3px #0a0c0d;
+}
+.glass svg { position: absolute; inset: 0; width: 266px; height: 266px; }
+.grid { fill: none; stroke: #3f8a80; stroke-width: 0.8; opacity: 0.55; }
+.wave { fill: none; stroke: var(--beam); stroke-width: 2.2; stroke-linejoin: round; filter: drop-shadow(0 0 5px #5df5c8); }
+.curve { fill: none; stroke: #f0b45c; stroke-width: 1.8; stroke-linejoin: round; filter: drop-shadow(0 0 4px #e08a2f); }
+.shine {
+  position: absolute; left: 14px; top: 4px; width: 190px; height: 104px; border-radius: 50%; rotate: -24deg;
+  background: radial-gradient(closest-side, #ffffff2e, transparent);
+}
+
+/* The name plate, the scope's legend and the lamps. */
+.plate { position: absolute; left: 366px; top: 30px; }
+.plate h1 { font-size: 27px; font-weight: 700; letter-spacing: 9px; line-height: 1; }
+.plate p { margin-top: 9px; font-size: 9px; letter-spacing: 2.4px; color: var(--blue); }
+.key { position: absolute; left: 368px; font-size: 9px; letter-spacing: 1.2px; }
+.key i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
+.output { top: 106px; }
+.output i { background: #2fae8c; }
+.response { top: 123px; }
+.response i { background: #d98a2b; }
+.lamps { position: absolute; left: 368px; top: 152px; display: flex; gap: 14px; align-items: center; }
+.lamps > b { margin-right: 4px; font-size: 9px; letter-spacing: 1.2px; }
+.lamps > i {
+  width: 12px; height: 12px; border-radius: 50%; transition: background-color 0.1s;
+  background: radial-gradient(circle at 40% 35%, #8a5a48, #4a2419 60%, #2f150e);
+  box-shadow: 0 0 0 2.5px #2a2c2d, 0 1px 0 3px #e2ebe4;
+}
+.lamps > .on {
+  background: radial-gradient(circle at 42% 38%, #fff0cf, #ff9a45 40%, #d9501c);
+  box-shadow: 0 0 0 2.5px #2a2c2d, 0 0 13px 4px #ff8a3aa0;
+}
+
+/* The meter. */
+.meter {
+  position: absolute; right: 34px; top: 26px; width: 252px; height: 150px; padding: 10px; border-radius: 12px;
+  background: linear-gradient(#26292b, #0f1112); box-shadow: 0 3px 0 #dfe8e1, 0 6px 12px #0005;
+}
+.dial {
+  position: relative; width: 232px; height: 130px; border-radius: 5px; overflow: hidden;
+  background: radial-gradient(ellipse 75% 90% at 50% 105%, #ffe9ac, var(--cream) 55%, #d9c797);
+}
+.dial svg { position: absolute; inset: 0; width: 232px; height: 130px; }
+.dial line { stroke: #1d1a16; stroke-width: 1.6; }
+.dial text { font-size: 9px; font-weight: 700; text-anchor: middle; fill: #1d1a16; }
+.dial .vu { font-size: 15px; }
+.dial .over line { stroke: var(--red); }
+.dial .over text { fill: var(--red); }
+.dial .arc { fill: none; stroke: #1d1a16; stroke-width: 1.4; }
+.dial .red { fill: none; stroke: var(--red); stroke-width: 5; }
+.needle {
+  position: absolute; left: 115px; top: 24px; width: 2px; height: 122px; border-radius: 1px; rotate: -47deg;
+  background: #191512; transform-origin: 50% 100%; box-shadow: 3px 3px 2px #0003;
+}
+.hub { position: absolute; left: 80px; bottom: 0; width: 72px; height: 16px; border-radius: 36px 36px 0 0; background: #1b1c1d; }
+.dial::after { content: ""; position: absolute; inset: 0; background: linear-gradient(155deg, #ffffff66, transparent 38%); }
+
+/* Groups of knobs. */
+.group {
+  position: absolute; display: flex; justify-content: space-around; padding: 20px 6px 0;
+  border: 1.5px solid var(--blue); border-radius: 9px;
+}
+.group > b {
+  position: absolute; top: -7px; left: 14px; padding: 0 7px; background: var(--panel);
+  font-size: 10px; letter-spacing: 2.6px; line-height: 13px; color: var(--blue);
+}
+.filter { left: 362px; top: 202px; width: 544px; height: 174px; align-items: center; padding: 12px 10px 0; }
+.oscillators { left: 34px; top: 400px; width: 282px; height: 136px; }
+.envelope { left: 334px; top: 400px; width: 370px; height: 136px; }
+.out { left: 722px; top: 400px; width: 184px; height: 136px; }
+
+/* A knob: `--value` is its parameter's, from 0 to 1. Everything is laid out for a small one, and scaled by `--size`. */
+plug-knob {
+  --size: 84px; --at: calc(var(--size) / 84);
+  display: block; position: relative; width: var(--size); height: calc(var(--size) + 24px);
+  outline: none; cursor: ns-resize; touch-action: none;
+}
+plug-knob.large { --size: 124px; }
+plug-knob.red { --cap: radial-gradient(circle at 38% 28%, #d9614c, #8f2a1c 70%); }
+plug-knob .scale { position: absolute; left: 0; top: 0; width: var(--size); height: var(--size); }
+plug-knob .scale line { stroke: var(--ink); stroke-width: 1.3; }
+plug-knob .scale .big { stroke-width: 2; }
+plug-knob .skirt, plug-knob .face {
+  position: absolute; left: calc(15 * var(--at)); top: calc(15 * var(--at));
+  width: calc(54 * var(--at)); height: calc(54 * var(--at)); border-radius: 50%;
+}
+plug-knob .skirt { background: radial-gradient(circle at 38% 28%, #4a4e50, #17191a 62%); box-shadow: 0 5px 8px #0007, 0 1px 0 #000; }
+plug-knob .face { rotate: calc(-135deg + var(--value, 0.5) * 270deg); }
+plug-knob .mark {
+  position: absolute; left: calc(25.5 * var(--at)); top: calc(1 * var(--at)); width: calc(3 * var(--at));
+  height: calc(13 * var(--at)); border-radius: 1px; background: #f5f1e2;
+}
+plug-knob .cap {
+  position: absolute; left: calc(27 * var(--at)); top: calc(27 * var(--at)); width: calc(30 * var(--at));
+  height: calc(30 * var(--at)); border-radius: 50%; box-shadow: 0 1px 3px #000a, inset 0 0 0 1px #0003;
+  background: var(--cap, conic-gradient(from 40deg, #e9e7df, #9b9a92 14%, #f6f5ef 27%, #a3a198 42%, #eceae2 55%, #96948c 69%, #f4f2ea 82%, #a5a39a 92%, #e9e7df));
+}
+plug-knob:hover .mark, plug-knob:state(turning) .mark { background: #ffcf7a; }
+plug-knob:focus-visible .skirt { outline: 2px solid var(--blue); outline-offset: 2px; }
+plug-knob .name {
+  position: absolute; left: -8px; right: -8px; top: var(--size); text-align: center;
+  font-size: 10px; letter-spacing: 1.5px; line-height: 12px;
+}
+/* The value: a field that looks like a label until it's typed in. */
+plug-knob input {
+  position: absolute; left: 50%; top: calc(var(--size) + 12px); width: 72px; height: 13px; margin-left: -36px; padding: 0;
+  border: 0; border-radius: 3px; outline: none; background: none; text-align: center; cursor: text;
+  font: inherit; font-size: 10px; font-weight: 500; line-height: 13px; color: var(--blue);
+}
+plug-knob input:hover { background: #ffffff55; }
+plug-knob input:focus { color: var(--ink); background: var(--cream); box-shadow: 0 0 0 1px var(--blue); }

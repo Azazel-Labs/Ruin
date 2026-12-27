@@ -1,0 +1,40 @@
+// Engine bindings for the shared effect shader. Geometry comes from registered Rust Effect callbacks.
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/RuinUnreal/Private/RuinFxMath.ush"
+
+ByteAddressBuffer RuinEffects; // 80-byte ruin::fx::Instance records
+ByteAddressBuffer RuinEffectGlobals; // 32 bytes at each 256-byte slot
+uint RuinFirstEffect;
+uint RuinEffectGlobalsOffset;
+float4 RuinSurfaceTransform;
+float2 RuinSurfaceOrigin;
+
+Globals ruin_fx_globals()
+{
+	Globals G;
+	G.size = asfloat(RuinEffectGlobals.Load2(RuinEffectGlobalsOffset));
+	G.offset = asfloat(RuinEffectGlobals.Load2(RuinEffectGlobalsOffset + 8));
+	G.scale = asfloat(RuinEffectGlobals.Load(RuinEffectGlobalsOffset + 16));
+	G._p0_ = G._p1_ = G._p2_ = 0;
+	return G;
+}
+
+Vary MainVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID)
+{
+	uint O = (RuinFirstEffect + InstanceId) * 80;
+	Inst I;
+	I.u = RuinEffects.Load4(O);
+	I.ab = asfloat(RuinEffects.Load4(O + 16));
+	I.pn = asfloat(RuinEffects.Load4(O + 32));
+	I.rg = asfloat(RuinEffects.Load4(O + 48));
+	I.dash = asfloat(RuinEffects.Load4(O + 64));
+	Vary V = ruin_fx_vertex(VertexId, I);
+	V.pos.xy = V.pos.xy * RuinSurfaceTransform.xy + RuinSurfaceTransform.zw * V.pos.w;
+	return V;
+}
+
+float4 MainPS(Vary V) : SV_Target0
+{
+	V.pos.xy -= RuinSurfaceOrigin;
+	return ruin_fx_fragment(V);
+}

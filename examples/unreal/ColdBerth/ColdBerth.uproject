@@ -1,0 +1,33 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "A ship at night, with no HUD on the screen: every reading is a Ruin page in the game's world.",
+	"Modules": [
+		{
+			"Name": "ColdBerth",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"AdditionalPluginDirectories": [
+		"../Plugins"
+	],
+	"PreBuildSteps": {
+		"Win64": [
+			"if exist \"$(ProjectDir)\\..\\Plugins\\RuinUnreal\\Binaries\\Win64\" rmdir /s /q \"$(ProjectDir)\\..\\Plugins\\RuinUnreal\\Binaries\\Win64\""
+		],
+		"Mac": [
+			"rm -rf \"$(ProjectDir)/../Plugins/RuinUnreal/Binaries/Mac\""
+		],
+		"Linux": [
+			"rm -rf \"$(ProjectDir)/../Plugins/RuinUnreal/Binaries/Linux\""
+		]
+	},
+	"Plugins": [
+		{
+			"Name": "RuinUnreal",
+			"Enabled": true
+		}
+	]
+}

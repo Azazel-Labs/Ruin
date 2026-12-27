@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+<title>Ruin in Unity</title>
+<style>
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; align-items: flex-start; justify-content: flex-start;
+    color: #dfe6ff; font-family: sans-serif;
+  }
+  .panel {
+    display: flex; flex-direction: column; gap: 12px; width: 300px; margin: 24px; padding: 20px;
+    border: 1px solid #2c3658; border-radius: 14px; background: rgba(20, 26, 46, 0.85);
+  }
+  h1 { margin: 0; font-size: 24px; letter-spacing: 2px }
+  p { margin: 0; font-size: 14px; color: #9fb4ff }
+  button {
+    height: 40px; padding: 0 16px; font-size: 16px;
+    color: #dfe6ff; background: #1d2540; border: 1px solid #2c3658; border-radius: 8px;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+  button:hover { background: #26305a }
+  button:focus-visible { outline: 2px solid #9fb4ff; outline-offset: 2px }
+  button:active { background: #3d4f99 }
+  input {
+    height: 36px; padding: 0 10px; font-size: 15px; color: #dfe6ff;
+    background: #161c30; border: 1px solid #2c3658; border-radius: 8px;
+  }
+  input:focus { border-color: #6f8cff }
+  .log { height: 120px; overflow-y: auto; padding: 8px; border-radius: 8px; background: #161c30 }
+  .log p { color: #7b86b0; margin-bottom: 4px }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>RUIN IN UNITY</h1>
+    <p id="clicks">Not played yet</p>
+    <button id="play">Play</button>
+    <input id="name" placeholder="Your name">
+    <div class="log" id="log">
+      <p>Click Play, or Tab to it and press Enter or a gamepad's south button.</p>
+      <p>Type a name: the field takes Unity's text input.</p>
+      <p>The wheel scrolls this log.</p>
+      <p>Everything the page doesn't take goes on to the game.</p>
+      <p>Ruin draws it on the GPU, with its own shaders in Unity.</p>
+    </div>
+  </div>
+</body>
+</html>
