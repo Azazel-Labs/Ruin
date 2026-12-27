@@ -6,8 +6,9 @@
 #![cfg_attr(abi, values(RuinOutcome = RUIN_OUTCOME_*, RuinOrigin = RUIN_ORIGIN_*))]
 
 use std::ffi::c_char;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
+use ruin::atomic::AtomicU64;
 use ruin::dom::NodeKind;
 use ruin::{Damage, Document, Input, KeyOutcome, NodeId, Response, Template, User, Viewport};
 

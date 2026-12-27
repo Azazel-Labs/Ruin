@@ -1,9 +1,10 @@
 //! Document-scoped class handles and the single mutation path shared with string-based edits.
 
+use crate::atomic::AtomicU64;
 use crate::document::Document;
 use crate::dom::{Atom, Attr, NodeId, Span};
 use crate::style::Feature;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 static NEXT_SCOPE: AtomicU64 = AtomicU64::new(1);
 

@@ -512,7 +512,9 @@ impl PartialEq for Paragraph {
 #[inline]
 fn paragraph_id() -> u64 {
     use std::cell::Cell;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::Ordering;
+
+    use crate::atomic::AtomicU64;
     const BLOCK: u64 = 1 << 16;
     static NEXT_BLOCK: AtomicU64 = AtomicU64::new(1);
     thread_local! {

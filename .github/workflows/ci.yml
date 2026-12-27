@@ -385,10 +385,15 @@ jobs:
             targets: x86_64-unknown-linux-musl riscv64gc-unknown-linux-gnu
           - name: Windows on ARM and FreeBSD
             targets: aarch64-pc-windows-msvc x86_64-unknown-freebsd
+          # Rust has no standard library made for these, so it's compiled too.
+          - name: Nintendo 3DS and PS Vita
+            targets: armv6k-nintendo-3ds armv7-sony-vita-newlibeabihf
+            homebrew: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       TARGETS: ${{ matrix.targets }}
+      HOMEBREW: ${{ matrix.homebrew }}
       # Checking links nothing, so this machine's libudev stands in for RISC-V's.
       PKG_CONFIG_ALLOW_CROSS: 1
     steps:
@@ -401,12 +406,23 @@ jobs:
       - name: Install Rust for the platforms
         run: |
           rustup toolchain install
+          if [ -n "$HOMEBREW" ]; then rustup component add rust-src; exit; fi
           for target in $TARGETS; do rustup target add "$target"; done
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.targets }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check Ruin for each console, with no window and no GPU code
+        if: matrix.homebrew
+        env:
+          RUSTC_BOOTSTRAP: 1
+        run: |
+          for target in $TARGETS; do
+            cargo check -Z build-std=std,panic_abort -p ruin -p ruin-capi --no-default-features --features ruin-capi/api \
+              --target "$target" --locked
+          done
       - name: Check Ruin for each
+        if: ${{ !matrix.homebrew }}
         run: |
           crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
           ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/api

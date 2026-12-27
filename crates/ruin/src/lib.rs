@@ -59,6 +59,8 @@ extern crate self as ruin;
 #[doc(hidden)]
 pub mod document;
 #[doc(hidden)]
+pub use ruin_css::atomic;
+#[doc(hidden)]
 pub use ruin_css::hash;
 #[doc(hidden)]
 pub use ruin_layout::flow;

@@ -89,7 +89,7 @@ pub struct Animation {
 }
 
 /// The id of the next animation parsed.
-static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static NEXT_ID: crate::atomic::AtomicU64 = crate::atomic::AtomicU64::new(0);
 
 impl Animation {
     /// Parses a Lottie JSON file (Composition § Animation).

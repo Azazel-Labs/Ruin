@@ -1,8 +1,9 @@
 //! Which nodes changed, for what keeps a copy of the page in step with it (`ruin::cast`): nothing until it asks.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use super::NodeId;
+use crate::atomic::AtomicU64;
 
 /// The least a tree remembers. Past this, and past a few times its nodes, looking at every node is as quick.
 const LEAST: usize = 4096;

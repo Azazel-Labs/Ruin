@@ -10,6 +10,6 @@ pub mod paint;
 
 // At the paths they have in `ruin`, for the code here and its examples.
 #[doc(hidden)]
-pub use ruin_css::{dom, hash, style};
+pub use ruin_css::{atomic, dom, hash, style};
 #[doc(hidden)]
 pub use ruin_layout::{fx, jobs, layout, text};

@@ -8,8 +8,9 @@ use crate::document::{
 };
 use crate::ffi::{Fail, Handle, RUIN_ERROR_STATE, RuinStatus, free, guard, handle, put, status, with_status};
 use crate::render::RuinCore;
+use ruin::atomic::AtomicU64;
 use ruin::{Damage, FrameDelta, Mirror};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 /// A reusable, owned frame packet. After recording, it may cross threads or be read by several renderers.
 /// Recording/freeing requires exclusive access; never overwrite/free it while a consumer is reading it.

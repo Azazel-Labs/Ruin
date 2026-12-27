@@ -100,7 +100,7 @@ pub fn environment_differs(a: &crate::style::media::Environment, b: &crate::styl
 
 /// The next [`RuleIndex::generation`]: never 0, and never one before, in any index.
 fn next_generation() -> u64 {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    static NEXT: crate::atomic::AtomicU64 = crate::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 

@@ -30,8 +30,10 @@ use std::any::Any;
 use std::borrow::Cow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
+
+use crate::atomic::AtomicU64;
 
 pub use decode::decode_blocks;
 

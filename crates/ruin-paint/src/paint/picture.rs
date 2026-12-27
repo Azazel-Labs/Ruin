@@ -6,8 +6,9 @@
 //! background repeats it in, inside the box's clip.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
+use crate::atomic::AtomicU64;
 use crate::text::{GlyphSource, OutlineSegment, TextEngine};
 
 use crate::paint::cpu::Emoji;

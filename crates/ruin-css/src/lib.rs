@@ -5,6 +5,8 @@
 //! A crate of its own so that they compile once, beside the rest of Ruin and for `ruin-macros`, which checks what
 //! it's given with them.
 
+#[doc(hidden)]
+pub mod atomic;
 pub mod dom;
 #[doc(hidden)]
 pub mod grapheme;
