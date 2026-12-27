@@ -55,9 +55,14 @@ impl Builder<'_> {
 
     /// Whether neither `owner` nor any element around it asks for a trim, as on most pages: a look up from it, without
     /// their children, says so. The next such leaf's look stops at one this one's went by.
-    /// After [`TRIM_LOOKS`] of them, every style is looked through once: when none asks, no leaf after needs a look.
+    /// At the [`TRIM_LOOKS`]th, every style is looked through once: when none asks, no leaf after needs a look.
     pub(crate) fn asks_no_trim(&mut self, owner: NodeId) -> bool {
         if self.trim_looks == NONE_TRIMS {
+            return true;
+        }
+        self.trim_looks += 1;
+        if self.trim_looks == TRIM_LOOKS && !self.styles.any(|s| s.text_box.trim.start() || s.text_box.trim.end()) {
+            self.trim_looks = NONE_TRIMS;
             return true;
         }
         for n in std::iter::once(owner).chain(self.tree.ancestors(owner)) {
@@ -71,10 +76,6 @@ impl Builder<'_> {
         }
         // Past the element's parent, which its siblings share but the next card's leaves don't.
         self.untrimmed = self.tree.ancestors(owner).nth(1);
-        self.trim_looks += 1;
-        if self.trim_looks == TRIM_LOOKS && !self.styles.any(|s| s.text_box.trim.start() || s.text_box.trim.end()) {
-            self.trim_looks = NONE_TRIMS;
-        }
         true
     }
 

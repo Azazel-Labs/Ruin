@@ -411,6 +411,66 @@ fn a_line_of_one_box_after_others_is_as_it_is_alone() {
     }
 }
 
+/// A leaf of one text is made from one alike before it: among others, each is as it is on a page of its own.
+#[test]
+fn a_text_after_others_alike_is_as_it_is_alone() {
+    let css = "body { margin: 0; width: 200px; font-size: 16px } p { margin: 0 }
+        .big { font-size: 30px } .far { text-indent: 40px } .lh { line-height: 3 } .end { text-align: right }
+        .rtl { direction: rtl } .pre { white-space: pre } .thin { white-space: nowrap; letter-spacing: 3px }
+        .cut { white-space-collapse: discard } .upper { text-transform: uppercase }
+        .num { font-variant-numeric: tabular-nums } .trim { text-box: trim-both cap alphabetic }
+        .one { -webkit-line-clamp: 1; line-clamp: 1 } .fit { text-wrap: balance }";
+    let mut cards = Vec::new();
+    for class in [
+        "", "big", "far", "lh", "end", "rtl", "pre", "thin", "cut", "upper", "num", "trim", "one", "fit",
+    ] {
+        for text in [
+            "One",
+            "Two and some more words that wrap",
+            " a  b ",
+            "sm\u{f8}rrebr\u{f8}d \u{5d0}",
+            "a\nb",
+        ] {
+            cards.push(format!(r#"<p class="{class}">{text}</p>"#));
+            // Not the first in its block, and beside a text that isn't alone in its leaf.
+            cards.push(format!(r#"<div class="{class}"><p>x</p>{text}</div>"#));
+            cards.push(format!(r#"<p class="{class}">{text}<i>{text}</i></p>"#));
+        }
+    }
+    let twice = cards.iter().flat_map(|c| [c, c]).chain(cards.iter().rev());
+    let order: Vec<&String> = twice.collect();
+    let html: String = order.iter().map(|c| c.as_str()).collect();
+    let all = page(&html, css, fixed(400.0, 90000.0));
+    let mut found = all.result.texts.iter();
+    for card in order {
+        for one in &page(card, css, fixed(400.0, 9000.0)).result.texts {
+            let t = found.next().expect("as many texts");
+            assert_eq!(t.content.text, one.content.text, "{card}");
+            assert_eq!(t.content.runs, one.content.runs, "{card}");
+            assert_eq!(
+                (t.rect.x, t.rect.w, t.rect.h),
+                (one.rect.x, one.rect.w, one.rect.h),
+                "{card}"
+            );
+            assert_eq!((t.align, t.align_width), (one.align, one.align_width), "{card}");
+            let places = |t: &TextLayout| -> Vec<[f32; 2]> { t.paragraph.glyphs.iter().map(|g| [g.x, g.y]).collect() };
+            assert_eq!(places(t), places(one), "{card}");
+            assert_eq!(t.content.run_styles.len(), one.content.run_styles.len(), "{card}");
+            let plain = t.content.spans.is_empty();
+            assert!(
+                !plain || t.content.run_styles.iter().all(|s| s.node == t.owner),
+                "{card}"
+            );
+            for (a, b) in t.content.run_styles.iter().zip(one.content.run_styles.iter()) {
+                let mut a = a.clone();
+                a.node = b.node;
+                assert!(a == *b, "{card}");
+            }
+        }
+    }
+    assert!(found.next().is_none());
+}
+
 /// `z-index` is for positioned boxes, and flex and grid items: an inline box that's neither is drawn in its place.
 #[test]
 fn a_z_index_does_not_lift_an_inline_box_that_is_not_positioned() {

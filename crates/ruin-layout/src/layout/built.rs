@@ -131,7 +131,7 @@ impl Built {
             untrimmed: None,
             trim_looks: 0,
             anonymous: None,
-            box_line: None,
+            alikes: Vec::new(),
         };
         for child in tree.children(tree.root()) {
             if let Some(n) = b.element(child) {
@@ -267,7 +267,7 @@ impl Built {
             untrimmed: None,
             trim_looks: 0,
             anonymous: None,
-            box_line: None,
+            alikes: Vec::new(),
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
@@ -559,7 +559,7 @@ impl Built {
             untrimmed: None,
             trim_looks: 0,
             anonymous: None,
-            box_line: None,
+            alikes: Vec::new(),
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];

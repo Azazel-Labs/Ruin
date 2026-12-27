@@ -28,8 +28,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) trim_looks: u32,
     /// The first anonymous text leaf, every one of which has the default style.
     pub(crate) anonymous: Option<crate::flow::NodeId>,
-    /// The last line of nothing but an inline box (see [`Builder::box_line`]).
-    pub(crate) box_line: Option<BoxLine>,
+    /// The last few leaves unlike each other (see [`Builder::alike`]).
+    pub(crate) alikes: Vec<Alike>,
 }
 
 /// How many computed styles [`Builder::like`] remembers boxes for.
@@ -746,8 +746,8 @@ impl Builder<'_> {
 
     /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.
     pub(crate) fn leaf_content(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<LeafContent> {
-        let alone = self.box_line_key(owner, run);
-        if let Some(c) = alone.and_then(|key| self.box_line(key, owner, run.0)) {
+        let alike = self.alike_key(owner, run);
+        if let Some(c) = alike.and_then(|key| self.alike(key, owner, run.0)) {
             return Some(c);
         }
         let style = self.styles.get(owner).expect("owner style");
@@ -848,8 +848,8 @@ impl Builder<'_> {
             floats,
             held,
         };
-        if let Some(key) = alone {
-            self.box_line = Some(BoxLine { key, line: c.clone() });
+        if let Some(key) = alike {
+            self.keep_alike(key, c.clone());
         }
         Some(c)
     }
