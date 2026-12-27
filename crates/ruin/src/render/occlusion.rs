@@ -54,6 +54,16 @@ enum Placed {
     Other,
 }
 
+/// What [`RenderCore::quiet_run`] finds of a run of instances, and where it ends.
+enum Run {
+    /// Nothing drawn after them is near where they draw.
+    Quiet(u32),
+    /// Something may be near them, who are through more than one transform: each of those is to be looked at.
+    Apart(u32),
+    /// Something may be near each of them.
+    Loud(u32),
+}
+
 /// An occluder found: its pass, its item and instance there, and the whole device pixels it covers.
 #[derive(Clone, Copy, Debug)]
 struct Occluder {
@@ -79,6 +89,18 @@ fn down(v: f32) -> i32 {
     let v = v.clamp(-1e9, 1e9);
     let t = v as i32;
     t - i32::from((t as f32) > v)
+}
+
+/// What reaches as far as both `a` and `b` on each side, a side that isn't a number left out of `b`.
+#[inline]
+fn around(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let greater = |a: f32, b: f32| if b > a { b } else { a };
+    [
+        greater(a[0], b[0]),
+        greater(a[1], b[1]),
+        greater(a[2], b[2]),
+        greater(a[3], b[3]),
+    ]
 }
 
 /// Whether rectangle `a` holds all of `b`.
@@ -705,6 +727,8 @@ impl RenderCore {
                 };
                 // Instances to look at one by one, up to here.
                 let (mut next, mut loud) = (r.start, r.start);
+                // And up to here, those through each transform apart from the rest.
+                let mut apart = r.start;
                 while next < r.end {
                     let i = next;
                     if k == last.item && i >= last.index {
@@ -730,8 +754,8 @@ impl RenderCore {
                             }
                             clear
                         };
-                        match self.quiet_run(i, to, visible, clear, moving, placed) {
-                            Ok(end) => {
+                        match self.quiet_run(i, to, i >= apart, visible, clear, moving, placed) {
+                            Run::Quiet(end) => {
                                 scanned += (end - i) as usize;
                                 if scanned > HIDDEN_SCAN {
                                     break 'items;
@@ -739,7 +763,11 @@ impl RenderCore {
                                 next = end;
                                 continue;
                             }
-                            Err(end) => loud = end.max(i + 1),
+                            Run::Apart(end) => {
+                                apart = end;
+                                continue;
+                            }
+                            Run::Loud(end) => loud = end.max(i + 1),
                         }
                     }
                     next += 1;
@@ -865,64 +893,96 @@ impl RenderCore {
         placed[k]
     }
 
-    /// The instances from `from` on, before `to`, through the same transform (one that only moves) and in the same
-    /// clip, and no shadow: `Ok` and where they end when `clear` says nothing drawn after the first is near
-    /// where any of them may draw ([`RenderCore::drawn_at`], which takes in each), or when none draws; `Err` and
-    /// where they end when it isn't, or `Err(from)` when there are none such.
+    /// Whether `clear` says that nothing drawn after the first is near where any of a run of instances may draw
+    /// ([`RenderCore::drawn_at`], which takes in each): those from `from` on, before `to`, up to a shadow, one in
+    /// another clip or one through a transform that does more than move them; with `together`, through as many transforms as they are.
+    #[allow(clippy::too_many_arguments)]
     fn quiet_run(
         &self,
         from: u32,
         to: u32,
+        together: bool,
         visible: [f32; 4],
         clear: impl FnOnce([i32; 4]) -> bool,
         moving: &mut Vec<u8>,
         placed: &mut [Placed],
-    ) -> Result<u32, u32> {
+    ) -> Run {
         // Glyphs, most of them, and every one on the page: little is done for each.
         let run = &self.cpu_hot[from as usize..to.min(from.saturating_add(QUIET_RUN)) as usize];
-        let Some(&Hot {
-            transform: xform, clip, ..
-        }) = run.first()
-        else {
-            return Err(from);
+        let Some(&Hot { clip, kind, .. }) = run.first() else {
+            return Run::Loud(from);
         };
-        // Around them all: how far left, up, right and down they reach, the first two negated, so that each takes the
-        // greater, four at once.
-        let mut reach = [f32::NEG_INFINITY; 4];
-        let mut len = 0;
-        for hot in run {
-            if hot.transform != xform || hot.clip != clip || hot.kind & KIND == SHADOW {
-                break;
-            }
-            len += 1;
-            // Those [`RenderCore::drawn_at`] finds draw nothing are left out: one of another kind, or of no size.
-            let [x, y, w, h] = hot.rect;
-            if hot.kind <= KIND && w > 0.0 && h > 0.0 {
-                let its = [-x, -y, x + w, y + h];
-                for (r, v) in reach.iter_mut().zip(its) {
-                    *r = if v > *r { v } else { *r };
+        // The clip and the transform in one word, as an instance has them side by side.
+        let inside = |hot: &Hot| u64::from(hot.clip) | u64::from(hot.transform) << 32;
+        // Around them all, where they're moved to: how far left, up, right and down they reach, the first two negated, so
+        // that each takes the greater.
+        let mut all = [f32::NEG_INFINITY; 4];
+        let (mut len, mut parts) = (0, 0);
+        // The kind the last looked at was of, one that may draw.
+        let mut plain = if kind <= KIND { kind } else { GLYPH };
+        while let Some(first) = run.get(len)
+            && first.clip == clip
+            && first.kind & KIND != SHADOW
+            && (parts == 0 || together)
+        {
+            let (part, k) = (inside(first), first.transform as usize);
+            let (dx, dy, out, by_clock) = match k {
+                0 => (0.0, 0.0, 0.0, false),
+                _ => match self.placed(k, moving, placed) {
+                    Placed::Moves(e, f) => (e, f, 1.0, false),
+                    // None of them is hidden, wherever it draws.
+                    Placed::ByClock => (0.0, 0.0, 0.0, true),
+                    _ => break,
+                },
+            };
+            // Those through this transform, before it moves them.
+            let mut reach = [f32::NEG_INFINITY; 4];
+            for hot in &run[len..] {
+                if inside(hot) != part {
+                    break;
+                }
+                if hot.kind != plain {
+                    if hot.kind & KIND == SHADOW {
+                        break;
+                    }
+                    // One of another kind draws nothing ([`RenderCore::drawn_at`]).
+                    if hot.kind > KIND {
+                        len += 1;
+                        continue;
+                    }
+                    plain = hot.kind;
+                }
+                len += 1;
+                // Nor does one of no size.
+                let [x, y, w, h] = hot.rect;
+                if w > 0.0 && h > 0.0 {
+                    reach = around(reach, [-x, -y, x + w, y + h]);
                 }
             }
-        }
-        let end = from + len;
-        if end == from {
-            return Err(from);
-        }
-        let mut b = [-reach[0], -reach[1], reach[2], reach[3]];
-        let k = xform as usize;
-        if k != 0 {
-            match self.placed(k, moving, placed) {
-                Placed::ByClock => return Ok(end),
-                Placed::Moves(e, f) => b = [b[0] + e - 1.0, b[1] + f - 1.0, b[2] + e + 1.0, b[3] + f + 1.0],
-                _ => return Err(from),
+            parts += 1;
+            if !by_clock {
+                let moved = [
+                    reach[0] - dx + out,
+                    reach[1] - dy + out,
+                    reach[2] + dx + out,
+                    reach[3] + dy + out,
+                ];
+                all = around(all, moved);
             }
         }
-        let b = intersect(intersect(b, self.cpu_clips[clip as usize].bounds), visible);
-        if is_empty(b) || b.iter().any(|v| !v.is_finite()) {
-            return Ok(end);
+        if len == 0 {
+            return Run::Loud(from);
         }
-        let d = [down(b[0]), down(b[1]), up(b[2]), up(b[3])];
-        if clear(d) { Ok(end) } else { Err(end) }
+        let end = from + len as u32;
+        let b = intersect([-all[0], -all[1], all[2], all[3]], self.cpu_clips[clip as usize].bounds);
+        let b = intersect(b, visible);
+        if is_empty(b) || (b.iter().all(|v| v.is_finite()) && clear([down(b[0]), down(b[1]), up(b[2]), up(b[3])])) {
+            Run::Quiet(end)
+        } else if parts > 1 {
+            Run::Apart(end)
+        } else {
+            Run::Loud(end)
+        }
     }
 
     /// Whether a transition moves transform `k`, or one around it, or one is [`XfInfo::loose`]: the clips inside
