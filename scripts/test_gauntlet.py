@@ -574,7 +574,7 @@ class Words(unittest.TestCase):
         return self.repo.git("rev-parse", "HEAD")
 
     def test_a_pass_counts_while_only_words_change(self):
-        for name in ("changes/a.fix.md", "CHANGELOG.md", "docs/guide.md", "scripts/gauntlet.py", ".github/workflows/gauntlet.yml"):
+        for name in ("changes/a.fix.md", "CHANGELOG.md", "docs/guide.md", "deny.toml", "scripts/gauntlet.py", ".github/workflows/gauntlet.yml"):
             sha = self.write(name, name)
             self.assertEqual([self.repo.carried(w, sha) for w in ("ci.yml", "nightly.yml", "careful.yml")], [None, self.first, self.first], name)
 

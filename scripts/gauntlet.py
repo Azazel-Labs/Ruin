@@ -50,7 +50,7 @@ TESTS = re.compile(r"(^|/)tests?(/|\.rs$)|(^|/)test_[^/]+\.py$|_tests?\.\w+$|^co
 # What is only read, or only moves releases, and what CI alone checks. A commit that differs from one before it in these
 # files alone needs nothing from the later stages that the one before had: CI runs again, the rest counts for both. The
 # README isn't one of them, as a careful check does what it says.
-WORDS = re.compile(r"changes/[^/]+\.md|CHANGELOG\.md|RELEASING\.md|docs/[^/]+\.md|scripts/(test_)?gauntlet\.py|scripts/retry\.py"
+WORDS = re.compile(r"changes/[^/]+\.md|CHANGELOG\.md|RELEASING\.md|docs/[^/]+\.md|deny\.toml|scripts/(test_)?gauntlet\.py|scripts/retry\.py"
                    r"|\.github/workflows/(gauntlet|nightly-retry)\.yml")
 # The last job of each of those workflows. GitHub starts nothing when a run ends that its own token started, as a stage's
 # are, so this job starts the Gauntlet again.
