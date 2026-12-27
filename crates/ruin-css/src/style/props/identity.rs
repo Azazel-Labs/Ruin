@@ -120,7 +120,7 @@ impl Decl {
             Self::BackdropFilter(..) => "backdrop-filter",
             Self::Effect(..) => "effect",
             Self::Appearance(..) => "appearance",
-            Self::Curve(..) => "-ruin-curve",
+            Self::Bend(..) => "-ruin-bend",
             Self::TransitionProperty(..) => "transition-property",
             Self::TransitionDuration(..) => "transition-duration",
             Self::TransitionDelay(..) => "transition-delay",

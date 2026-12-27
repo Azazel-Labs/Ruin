@@ -460,7 +460,7 @@ pub(super) fn apply(
         "backdrop-filter" => resolved!(backdrop_filter),
         "effect" => copy!(effect),
         "appearance" => copy!(host_look),
-        "-ruin-curve" => copy!(curve),
+        "-ruin-bend" => copy!(bend),
         "transform" => resolved!(transform),
         "translate" => s.set_individual_transform(|i| &mut i.translate, value!(individual(p, |i| &i.translate))),
         "rotate" => s.set_individual_transform(|i| &mut i.rotate, individual(p, |i| &i.rotate)),

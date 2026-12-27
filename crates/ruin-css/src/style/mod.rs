@@ -472,7 +472,7 @@ mod tests {
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
-    // 1528: `-ruin-curve`, an angle or none.
+    // 1528: `-ruin-bend`, an angle about y or none.
     // 1536: the table properties that are inherited, in one group.
     const SIZE_BOUND: usize = 1536;
 

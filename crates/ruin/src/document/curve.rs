@@ -1,4 +1,4 @@
-//! A page as a panel in the app's 3D scene: whether it's drawn straight into it, and `-ruin-curve`, how far the panel goes
+//! A page as a panel in the app's 3D scene: whether it's drawn straight into it, and `-ruin-bend`, how far the panel goes
 //! around its reader, which the page can say, and animate. The app bends its panel; Ruin lays the page out flat.
 
 use super::*;
@@ -22,18 +22,18 @@ impl Document {
         self.media.in_world
     }
 
-    /// How far around its reader the page wants the panel it's on to go, in degrees: its root element's `-ruin-curve`, as
+    /// How far around its reader the page wants the panel it's on to go, in degrees: its root element's `-ruin-bend`, as
     /// of the last update, where a running transition or animation of it is now. 0 is flat, and less than 0 bulges
     /// toward the reader. `None` for `auto`: as the app would have it. For an app that shows the page in its own world,
     /// which reads it each frame; a page in a window is flat.
     pub fn curve(&self) -> Option<f32> {
         let (frame, _) = self.current.as_ref()?;
         let root = root_element(&self.tree)?;
-        if let Some(k) = self.media.track(root, Animatable::Curve)
-            && let AnimatedValue::Curve(now) = self.media.tracks[k].at(self.media.time)
+        if let Some(k) = self.media.track(root, Animatable::Bend)
+            && let AnimatedValue::Bend(now) = self.media.tracks[k].at(self.media.time)
         {
             return now;
         }
-        frame.styles.get(root)?.curve
+        frame.styles.get(root)?.bend
     }
 }

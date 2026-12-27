@@ -37,7 +37,7 @@ pub struct RuinPanel {
     /// How wide the panel is, along its curve, before the entity's scale. Its height follows from the page's size.
     pub width: f32,
     /// How far it goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. A page with a
-    /// curve of its own (`:root { -ruin-curve: 40deg }`) is bent as it says.
+    /// curve of its own (`:root { -ruin-bend: y 40deg }`) is bent as it says.
     pub curve: f32,
     /// Pixels to a CSS pixel in what's drawn into textures first: blurs, masks and faded groups. All the rest is as sharp as
     /// the screen.

@@ -173,7 +173,7 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         // Paint samples it and rewrites the clip.
         AnimatedValue::ClipPath(_) => [0; 4],
         // The app reads it, to bend what it draws the page on.
-        AnimatedValue::Curve(_) => [0; 4],
+        AnimatedValue::Bend(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }

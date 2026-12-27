@@ -6,8 +6,8 @@ html, body { margin: 0; height: 100%; background: transparent; }
 body { font-family: "Inter", sans-serif; font-size: 24px; color: var(--lit); overflow: hidden; }
 
 /* It comes up rolled, and unrolls until its sides are around whoever it's for. */
-:root { -ruin-curve: 280deg; transition: -ruin-curve .22s ease-in; }
-:root:has(> .open) { -ruin-curve: 44deg; transition: -ruin-curve 1.1s .1s cubic-bezier(.35, 0, .2, 1); }
+:root { -ruin-bend: y 280deg; transition: -ruin-bend .22s ease-in; }
+:root:has(> .open) { -ruin-bend: y 44deg; transition: -ruin-bend 1.1s .1s cubic-bezier(.35, 0, .2, 1); }
 
 /* It unfolds from a line of light, and folds back into one. Its parts stand off its glass, each by its own depth: a clip path
    on `main` would flatten them, so the glass with its cut corners is a shape of its own, behind them all. */

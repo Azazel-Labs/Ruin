@@ -11165,7 +11165,7 @@ namespace Ruin
         public static extern bool ruin_document_in_world(RuinDocument* doc);
 
         /// <summary>
-        /// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-curve` has it
+        /// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-bend` has it
         /// now, transitions included: false, writing nothing, when it leaves that to the app.
         ///
         /// Safety:
