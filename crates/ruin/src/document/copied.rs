@@ -27,6 +27,31 @@ pub(crate) struct Begun {
 }
 
 impl Document {
+    /// Whether field `node` is a password's, or was before something showed what's in it (`type="text"`).
+    pub(crate) fn was_password(&self, node: NodeId) -> bool {
+        let is = |t: &str| t.trim().eq_ignore_ascii_case("password");
+        self.attr(node, "type").is_some_and(is) || self.passwords.contains(&node)
+    }
+
+    /// Before `node`'s type changes: a password's field is remembered as one.
+    pub(super) fn type_changes(&mut self, node: NodeId) {
+        if self.was_password(node) {
+            self.passwords.insert(node);
+        }
+    }
+
+    /// Has `copy`, made of `node` and all in it, remember the same.
+    pub(super) fn copy_passwords(&mut self, node: NodeId, copy: NodeId) {
+        if !self.passwords.is_empty() {
+            let pairs = self.tree.descendants(node).zip(self.tree.descendants(copy));
+            let shown: Vec<NodeId> = pairs
+                .filter(|(n, _)| self.passwords.contains(n))
+                .map(|(_, c)| c)
+                .collect();
+            self.passwords.extend(shown);
+        }
+    }
+
     /// Has the tree remember what changes: see [`Tree::watch`].
     pub(crate) fn watch(&mut self) -> crate::dom::Place {
         self.tree.watch()

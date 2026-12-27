@@ -143,6 +143,10 @@ impl Document {
         if e.attr(name_atom).map(|a| a.value.as_str()) == value {
             return false;
         }
+        #[cfg(feature = "cast")]
+        if name == "type" {
+            self.type_changes(node);
+        }
         let mut features = std::mem::take(&mut self.features);
         features.clear();
         features.push(Feature::Attr(name_atom));

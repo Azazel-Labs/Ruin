@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -446,8 +446,17 @@ fn decoded(path: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Whether `name` is a path down from a folder and nothing else: no drive, no other root, no way up. It's asked before
+/// the disk is, and the same on every system.
+pub(super) fn plain(name: &str) -> bool {
+    !name.contains(['\\', ':']) && Path::new(name).components().all(|c| matches!(c, Component::Normal(_)))
+}
+
 /// A picture or a font in `folder`, and what it is. Nothing outside it, wherever a name or a link in it leads.
 fn in_folder(folder: &Path, name: &str) -> Option<(&'static str, Vec<u8>)> {
+    if !plain(name) {
+        return None;
+    }
     let path = folder.join(name).canonicalize().ok()?;
     let kind = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "png" => "image/png",

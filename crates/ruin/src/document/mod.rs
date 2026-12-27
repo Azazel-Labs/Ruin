@@ -213,6 +213,9 @@ struct SheetInfo {
 pub struct Document {
     #[cfg(feature = "inspect")]
     motion_captures: inspect::triggers::Captures,
+    /// Fields that were a password's before their type changed: see [`Document::was_password`].
+    #[cfg(feature = "cast")]
+    passwords: crate::hash::FastSet<NodeId>,
     /// Identity for document-scoped typed handles; moving the document preserves it.
     handle_scope: u64,
     media_preferences: MediaPreferences,

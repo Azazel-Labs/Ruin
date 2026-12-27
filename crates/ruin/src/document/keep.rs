@@ -69,6 +69,11 @@ impl Document {
             }
         }
 
+        #[cfg(feature = "cast")]
+        for to in old.passwords.iter().filter_map(|&n| find(n)) {
+            self.passwords.insert(to);
+        }
+
         // The focus domain, then focus, and the selection in a field.
         self.join_domain_of(old);
         for number in 1..=USERS {
