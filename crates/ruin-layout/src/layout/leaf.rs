@@ -798,19 +798,22 @@ impl Leaf {
             return w;
         }
         // Its widest word, as its unwrapped paragraph has it: one word is as wide as the whole text.
+        let one = !self.words.clusters && crate::text::one_word(self.content.text.as_bytes(), &self.content.runs);
         if self
             .content
             .runs
             .iter()
             .all(|r| r.spaces == crate::text::SpaceHandling::Hang && !r.spacing.nowrap)
             // A line broken at a soft hyphen is as wide as its hyphen makes it, and one may break beside an inline box.
-            && !self.content.text.contains(['\u{ad}', '\u{fffc}'])
+            && (one || !self.content.text.contains(['\u{ad}', '\u{fffc}']))
             && (self.words.clusters || crate::text::breaks_as_one(&self.content.runs))
             && self.fitting(engine, None).is_some()
             && let Some(Some((_, p))) = &self.unwrapped
         {
             let text = &self.content.text;
-            let w = if self.words.clusters {
+            let w = if one {
+                Some(p.content_width)
+            } else if self.words.clusters {
                 Some(crate::text::widest_cluster(text, p))
             } else {
                 crate::text::widest_word(text, &self.content.runs, p)

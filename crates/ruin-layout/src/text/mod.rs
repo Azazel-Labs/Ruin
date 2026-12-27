@@ -1268,6 +1268,29 @@ pub fn breaks_as_one(runs: &[TextRun]) -> bool {
         .all(|r| Some(r.spacing.breaking) == breaking && r.edges == [0.0; 2])
 }
 
+/// Whether lines of `text` break anywhere before its end, when they break after its spaces and nowhere else unless its
+/// words do: `None` when that isn't sure. It is of a label's letters and digits, and of a number's point, comma, colon
+/// or percent sign after one of those.
+fn breaks_at_spaces(text: &[u8]) -> Option<bool> {
+    let (mut before, mut breaks) = (0u8, false);
+    for &b in text {
+        let letter = b.is_ascii_alphanumeric();
+        if !letter && b != b' ' && !(before.is_ascii_alphanumeric() && b".,:%".contains(&b)) {
+            return None;
+        }
+        breaks |= before == b' ' && b != b' ';
+        before = b;
+    }
+    Some(breaks)
+}
+
+/// Whether `text` in `runs` is surely one word, as wide wherever its lines may break.
+pub fn one_word(text: &[u8], runs: &[TextRun]) -> bool {
+    runs.iter()
+        .all(|r| LineBreaking::from(r.spacing.breaking).words != WordBreaking::BreakAll)
+        && breaks_at_spaces(text) == Some(false)
+}
+
 /// The widest run of glyphs between places a line may break, on any line of `p`: `text` in `runs`, laid out
 /// unwrapped. Its widest word, as wide as the line breaking measures it, less the spaces it ends with, which is its
 /// min-content width when the runs [break alike](breaks_as_one). None for text partly from right to left, whose words
@@ -1275,16 +1298,14 @@ pub fn breaks_as_one(runs: &[TextRun]) -> bool {
 pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
     let breaking = LineBreaking::from(runs.first().map(|r| r.spacing.breaking).unwrap_or_default());
     let bytes = text.as_bytes();
-    // A label's or a number's lines break after its spaces and nowhere else.
-    let plain =
-        breaking.words != WordBreaking::BreakAll && bytes.iter().all(|&b| b.is_ascii_alphanumeric() || b == b' ');
+    let spaces = breaks_at_spaces(bytes).filter(|_| breaking.words != WordBreaking::BreakAll);
+    let plain = spaces.is_some();
     let word_starts = |at: usize| at > 0 && bytes[at - 1] == b' ' && bytes[at] != b' ';
     let mut breaks = line_breaks(if plain { "" } else { text }, breaking).peekable();
     // One word: it's as wide as the whole text.
-    let one = if plain {
-        !(1..bytes.len()).any(word_starts)
-    } else {
-        breaks.peek().is_none_or(|&(at, _)| at == text.len())
+    let one = match spaces {
+        Some(breaks) => !breaks,
+        None => breaks.peek().is_none_or(|&(at, _)| at == text.len()),
     };
     if one {
         return Some(p.content_width);
