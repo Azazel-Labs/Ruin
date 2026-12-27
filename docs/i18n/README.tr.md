@@ -122,9 +122,9 @@ Telefon uygulamaları, saatler, arabalar, başlıklar ve minik şeyler şimdiye 
 
 ## Nasıl çalışır, bir düğmenin ağzından
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=tr"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Filmi oynatın**](https://azazel-labs.github.io/Ruin/film/): bir düğmenin işaretlemeden piksellere nasıl geldiğine ve bir tıklamanın sayfaya nasıl geri döndüğüne dair yirmi dört dakika. Bu bir video değil. Siz izlerken her kareyi Ruin çizer; film, anlatıcısı, sesleri ve oynatıcı, başka hiçbir dosyaya ihtiyaç duymayan [tek bir HTML dosyasıdır](../../examples/film/player).
+[**▶ Filmi oynatın**](https://azazel-labs.github.io/Ruin/film/#lang=tr): bir düğmenin işaretlemeden piksellere nasıl geldiğine ve bir tıklamanın sayfaya nasıl geri döndüğüne dair yirmi dört dakika. Bu bir video değil. Siz izlerken her kareyi Ruin çizer; film, anlatıcısı, sesleri ve oynatıcı, başka hiçbir dosyaya ihtiyaç duymayan [tek bir HTML dosyasıdır](../../examples/film/player).
 
 <a id="see-it-in-action"></a>
 

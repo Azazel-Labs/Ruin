@@ -122,9 +122,9 @@
 
 ## यह कैसे काम करता है, एक बटन की ज़ुबानी
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=hi"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ फ़िल्म चलाएँ**](https://azazel-labs.github.io/Ruin/film/): 24 मिनट, इस पर कि एक बटन मार्कअप से पिक्सेल तक कैसे पहुँचता है और एक क्लिक पेज तक वापस कैसे आता है। यह वीडियो नहीं है: आप देखते हैं और Ruin हर फ़्रेम उसी वक़्त बनाता है। फ़िल्म, उसका सूत्रधार, उसकी आवाज़ और उसका प्लेयर, सब [एक ही HTML फ़ाइल](../../examples/film/player) में हैं, जिसे और कुछ नहीं चाहिए।
+[**▶ फ़िल्म चलाएँ**](https://azazel-labs.github.io/Ruin/film/#lang=hi): 24 मिनट, इस पर कि एक बटन मार्कअप से पिक्सेल तक कैसे पहुँचता है और एक क्लिक पेज तक वापस कैसे आता है। यह वीडियो नहीं है: आप देखते हैं और Ruin हर फ़्रेम उसी वक़्त बनाता है। फ़िल्म, उसका सूत्रधार, उसकी आवाज़ और उसका प्लेयर, सब [एक ही HTML फ़ाइल](../../examples/film/player) में हैं, जिसे और कुछ नहीं चाहिए।
 
 <a id="see-it-in-action"></a>
 

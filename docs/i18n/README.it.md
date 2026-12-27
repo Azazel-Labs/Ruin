@@ -122,9 +122,9 @@ Le app per telefono, gli orologi, le auto, i visori e le cose minuscole finora h
 
 ## Come funziona, raccontato da un pulsante
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=it"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Guarda il film**](https://azazel-labs.github.io/Ruin/film/): ventiquattro minuti su come un pulsante passa dal markup ai pixel, e un clic torna fino alla pagina. Non è un video. Ruin disegna ogni fotogramma mentre guardi, e il film, il narratore, i suoni e il lettore sono [un solo file HTML](../../examples/film/player) che non ne richiede altri.
+[**▶ Guarda il film**](https://azazel-labs.github.io/Ruin/film/#lang=it): ventiquattro minuti su come un pulsante passa dal markup ai pixel, e un clic torna fino alla pagina. Non è un video. Ruin disegna ogni fotogramma mentre guardi, e il film, il narratore, i suoni e il lettore sono [un solo file HTML](../../examples/film/player) che non ne richiede altri.
 
 <a id="see-it-in-action"></a>
 

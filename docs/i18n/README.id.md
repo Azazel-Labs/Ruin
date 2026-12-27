@@ -122,9 +122,9 @@ Aplikasi ponsel, jam tangan, mobil, headset, dan yang mungil-mungil sejauh ini b
 
 ## Cara kerjanya, diceritakan oleh sebuah tombol
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=id"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Putar filmnya**](https://azazel-labs.github.io/Ruin/film/): 24 menit tentang bagaimana sebuah tombol berubah dari markup menjadi piksel, dan bagaimana sebuah klik kembali ke halaman. Ini bukan video: Ruin menggambar setiap frame selagi kamu menonton. Film, narator, suara, dan pemutarnya adalah [satu file HTML](../../examples/film/player) yang tidak butuh apa-apa lagi.
+[**▶ Putar filmnya**](https://azazel-labs.github.io/Ruin/film/#lang=id): 24 menit tentang bagaimana sebuah tombol berubah dari markup menjadi piksel, dan bagaimana sebuah klik kembali ke halaman. Ini bukan video: Ruin menggambar setiap frame selagi kamu menonton. Film, narator, suara, dan pemutarnya adalah [satu file HTML](../../examples/film/player) yang tidak butuh apa-apa lagi.
 
 <a id="see-it-in-action"></a>
 

@@ -122,9 +122,9 @@ Aplikacje na telefony, zegarki, samochody, gogle i maleństwa działały na razi
 
 ## Jak to działa, opowiada przycisk
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=pl"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Odtwórz film**](https://azazel-labs.github.io/Ruin/film/): dwadzieścia cztery minuty o tym, jak przycisk przechodzi drogę od znaczników do pikseli, a kliknięcie wraca do strony. To nie jest wideo. Ruin rysuje każdą klatkę, gdy oglądasz, a film, jego narrator, dźwięki i odtwarzacz to [jeden plik HTML](../../examples/film/player), który nie potrzebuje żadnego innego.
+[**▶ Odtwórz film**](https://azazel-labs.github.io/Ruin/film/#lang=pl): dwadzieścia cztery minuty o tym, jak przycisk przechodzi drogę od znaczników do pikseli, a kliknięcie wraca do strony. To nie jest wideo. Ruin rysuje każdą klatkę, gdy oglądasz, a film, jego narrator, dźwięki i odtwarzacz to [jeden plik HTML](../../examples/film/player), który nie potrzebuje żadnego innego.
 
 <a id="see-it-in-action"></a>
 

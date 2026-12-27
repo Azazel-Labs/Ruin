@@ -122,9 +122,9 @@ Os apps de celular, relógios, carros, headsets e coisinhas minúsculas só roda
 
 ## Como funciona, contado por um botão
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=pt-BR"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Assista ao filme**](https://azazel-labs.github.io/Ruin/film/): vinte e quatro minutos sobre como um botão vai da marcação aos pixels, e como um clique volta até a página. Não é um vídeo. O Ruin desenha cada quadro enquanto você assiste, e o filme, o narrador, os sons e o player são [um único arquivo HTML](../../examples/film/player) que não precisa de nenhum outro.
+[**▶ Assista ao filme**](https://azazel-labs.github.io/Ruin/film/#lang=pt-BR): vinte e quatro minutos sobre como um botão vai da marcação aos pixels, e como um clique volta até a página. Não é um vídeo. O Ruin desenha cada quadro enquanto você assiste, e o filme, o narrador, os sons e o player são [um único arquivo HTML](../../examples/film/player) que não precisa de nenhum outro.
 
 <a id="see-it-in-action"></a>
 

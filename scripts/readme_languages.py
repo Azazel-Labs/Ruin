@@ -69,6 +69,7 @@ RIGHT_TO_LEFT = {"ar"}
 LTR = '<span dir="ltr">'
 
 LIVE = "▶ live"
+FILM = "https://azazel-labs.github.io/Ruin/film/"  # It takes a language in its address, by the pages' own codes.
 FROM = re.compile(r"<!-- From README\.md ([0-9a-f]{40}), (\d{4}-\d\d-\d\d)\. ")
 # The lines a page has and README.md doesn't, and the list of languages, which both have.
 OWN = re.compile(r'<a id="[^"]*"></a>\n\n|<div dir="(?:rtl|ltr)">\n\n|\n\n</div>(?=\n|$)')
@@ -260,6 +261,7 @@ def page(code, parts, words, blob, date):
                       text, flags=re.M | re.S)
         text = f'<div dir="rtl">\n\n{text.rstrip()}\n\n</div>\n'
     text = RELATIVE.sub(lambda m: m[1] + "../../", text)
+    text = re.sub(re.escape(FILM) + r'(?=[")])', f"{FILM}#lang={code}", text)
     note = LANGUAGES[code][2].format(date=date, readme="../../" + README, issues=ISSUES)
     return (f"<!-- From README.md {blob}, {date}. Correct the words here freely; scripts/readme_languages.py keeps them "
             f"when README.md changes. -->\n\n{names('', code)}> {note}\n\n{text}")
@@ -270,6 +272,7 @@ def translations(text, old):
     text = NAMES.sub("", text.split("\n", 2)[2])
     text = OWN.sub("", re.sub(LTR + "(.*?)</span>", r"\1", re.sub(r"\A> .*\n\n", "", text)))
     text = re.sub(r'(\]\(|\b(?:src|href|srcset)=")\.\./\.\./', r"\1", text)
+    text = re.sub(re.escape(FILM) + r"#lang=[\w-]+", FILM, text)
     before = [p for p in english(old) if isinstance(p, Piece)]
     after = [p for p in cut(text) if isinstance(p, Piece)]
     for a, b in zip(before, after):

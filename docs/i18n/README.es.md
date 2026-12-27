@@ -122,9 +122,9 @@ Las apps de teléfono, los relojes, los autos, los visores y las cosas diminutas
 
 ## Cómo funciona, contado por un botón
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=es"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Ver la película**](https://azazel-labs.github.io/Ruin/film/): veinticuatro minutos sobre cómo un botón pasa del marcado a los píxeles, y un clic vuelve hasta la página. No es un video. Ruin dibuja cada cuadro mientras miras, y la película, su narrador, sus sonidos y el reproductor son [un solo archivo HTML](../../examples/film/player) que no necesita ningún otro.
+[**▶ Ver la película**](https://azazel-labs.github.io/Ruin/film/#lang=es): veinticuatro minutos sobre cómo un botón pasa del marcado a los píxeles, y un clic vuelve hasta la página. No es un video. Ruin dibuja cada cuadro mientras miras, y la película, su narrador, sus sonidos y el reproductor son [un solo archivo HTML](../../examples/film/player) que no necesita ningún otro.
 
 <a id="see-it-in-action"></a>
 

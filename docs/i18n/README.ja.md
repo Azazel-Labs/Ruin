@@ -122,9 +122,9 @@ HUD も、デバッグパネルも、エディターも、アプリも、出荷�
 
 ## しくみ、ボタンが語る
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=ja"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ 映画を再生**](https://azazel-labs.github.io/Ruin/film/)： ボタンがマークアップからピクセルになるまで、そしてクリックがページに戻るまでを描く 24 分間。これは動画ではありません。見ている間、Ruin がすべてのフレームを描いています。映画も、ナレーターも、音も、プレーヤーも、ほかに何も要らない [1 つの HTML ファイル](../../examples/film/player)です。
+[**▶ 映画を再生**](https://azazel-labs.github.io/Ruin/film/#lang=ja)： ボタンがマークアップからピクセルになるまで、そしてクリックがページに戻るまでを描く 24 分間。これは動画ではありません。見ている間、Ruin がすべてのフレームを描いています。映画も、ナレーターも、音も、プレーヤーも、ほかに何も要らない [1 つの HTML ファイル](../../examples/film/player)です。
 
 <a id="see-it-in-action"></a>
 

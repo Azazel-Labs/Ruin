@@ -122,9 +122,9 @@ HUD、除錯面板、編輯器和應用程式共用一套 UI 系統，你在哪�
 
 ## 運作原理，由一個按鈕來講
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=zh-Hant"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ 播放電影**](https://azazel-labs.github.io/Ruin/film/)： 24 分鐘，講一個按鈕怎樣從標記變成像素，一次點擊又怎樣回到頁面。它不是影片：你看的時候，每一格都是 Ruin 現畫的。電影、旁白、聲音和播放器，全在[一個 HTML 檔案](../../examples/film/player)裡，不需要其他任何東西。
+[**▶ 播放電影**](https://azazel-labs.github.io/Ruin/film/#lang=zh-Hant)： 24 分鐘，講一個按鈕怎樣從標記變成像素，一次點擊又怎樣回到頁面。它不是影片：你看的時候，每一格都是 Ruin 現畫的。電影、旁白、聲音和播放器，全在[一個 HTML 檔案](../../examples/film/player)裡，不需要其他任何東西。
 
 <a id="see-it-in-action"></a>
 

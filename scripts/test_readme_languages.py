@@ -76,6 +76,14 @@ class Languages(unittest.TestCase):
                      '<a id="where-it-runs"></a>\n\n## WHERE IT RUNS', "https://example.com/play/#menu\">▶ live</a>"):
             self.assertIn(kept, page)
 
+    def test_the_film_opens_in_the_pages_language(self):
+        readme = README + f'\n<a href="{r.FILM}"><img src="docs/film.webp" alt="A film"></a>\n\n[Play it]({r.FILM}), or [a part]({r.FILM}#two).\n'
+        words = {p.text: p.text.upper() for p in pieces(readme) if p.text.startswith("[Play")}
+        page = r.page("pt-BR", r.english(readme), words, *OTHER)
+        self.assertIn(f'<a href="{r.FILM}#lang=pt-BR"><img', page)
+        self.assertIn(f"[PLAY IT]({r.FILM}#lang=pt-BR), OR [A PART]({r.FILM}#two).", page)
+        self.assertEqual({k: v for k, v in r.translations(page, readme).items() if k in words}, words)
+
     def test_code_reads_from_the_left_in_arabic(self):
         page = r.page("ar", r.english(README), self.words(), *OTHER)
         self.assertIn('DRAWS <span dir="ltr">`a|b`</span>, ON', page)

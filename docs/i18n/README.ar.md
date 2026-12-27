@@ -124,9 +124,9 @@
 
 ## كيف يعمل، يرويه لك زر
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=ar"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ شغّل الفيلم**](https://azazel-labs.github.io/Ruin/film/): 24 دقيقة عن رحلة زر من الترميز إلى البكسلات، وعن رحلة النقرة عودةً إلى الصفحة. ليس مقطع فيديو: يرسم Ruin كل إطار وأنت تشاهد. والفيلم وراويه وصوته ومشغّله كلها [ملف HTML واحد](../../examples/film/player) لا يحتاج إلى شيء آخر.
+[**▶ شغّل الفيلم**](https://azazel-labs.github.io/Ruin/film/#lang=ar): 24 دقيقة عن رحلة زر من الترميز إلى البكسلات، وعن رحلة النقرة عودةً إلى الصفحة. ليس مقطع فيديو: يرسم Ruin كل إطار وأنت تشاهد. والفيلم وراويه وصوته ومشغّله كلها [ملف HTML واحد](../../examples/film/player) لا يحتاج إلى شيء آخر.
 
 <a id="see-it-in-action"></a>
 

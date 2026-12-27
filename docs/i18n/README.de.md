@@ -122,9 +122,9 @@ Die Handy-Apps, Uhren, Autos, Headsets und Winzlinge sind bisher nur in Emulator
 
 ## Wie es funktioniert, erklärt von einem Button
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=de"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Film abspielen**](https://azazel-labs.github.io/Ruin/film/): vierundzwanzig Minuten darüber, wie ein Button vom Markup zu Pixeln wird und ein Klick zurück zur Seite findet. Es ist kein Video. Ruin zeichnet jedes Bild, während du zuschaust, und der Film, sein Erzähler, seine Geräusche und der Player sind [eine einzige HTML-Datei](../../examples/film/player), die keine andere braucht.
+[**▶ Film abspielen**](https://azazel-labs.github.io/Ruin/film/#lang=de): vierundzwanzig Minuten darüber, wie ein Button vom Markup zu Pixeln wird und ein Klick zurück zur Seite findet. Es ist kein Video. Ruin zeichnet jedes Bild, während du zuschaust, und der Film, sein Erzähler, seine Geräusche und der Player sind [eine einzige HTML-Datei](../../examples/film/player), die keine andere braucht.
 
 <a id="see-it-in-action"></a>
 

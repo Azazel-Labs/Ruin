@@ -122,9 +122,9 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 
 ## Cách hoạt động, do một cái nút kể lại
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=vi"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Phát phim**](https://azazel-labs.github.io/Ruin/film/): 24 phút về việc một cái nút đi từ mã đánh dấu đến điểm ảnh ra sao, và một cú nhấp quay về trang thế nào. Đây không phải video: Ruin vẽ từng khung hình trong lúc bạn xem. Phim, người dẫn chuyện, âm thanh và trình phát là [một tệp HTML duy nhất](../../examples/film/player), không cần thêm thứ gì khác.
+[**▶ Phát phim**](https://azazel-labs.github.io/Ruin/film/#lang=vi): 24 phút về việc một cái nút đi từ mã đánh dấu đến điểm ảnh ra sao, và một cú nhấp quay về trang thế nào. Đây không phải video: Ruin vẽ từng khung hình trong lúc bạn xem. Phim, người dẫn chuyện, âm thanh và trình phát là [một tệp HTML duy nhất](../../examples/film/player), không cần thêm thứ gì khác.
 
 <a id="see-it-in-action"></a>
 

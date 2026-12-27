@@ -122,9 +122,9 @@ HUD, 디버그 패널, 에디터, 앱을 위한 UI 시스템 하나로, 출시�
 
 ## 작동 원리, 버튼이 들려주는
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=ko"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ 영화 재생**](https://azazel-labs.github.io/Ruin/film/): 버튼이 마크업에서 픽셀이 되고, 클릭이 다시 페이지로 돌아가는 24분짜리 이야기입니다. 동영상이 아닙니다. 보는 동안 Ruin이 모든 프레임을 그립니다. 영화도, 해설자도, 소리도, 플레이어도 다른 파일이 필요 없는 [HTML 파일 하나](../../examples/film/player)입니다.
+[**▶ 영화 재생**](https://azazel-labs.github.io/Ruin/film/#lang=ko): 버튼이 마크업에서 픽셀이 되고, 클릭이 다시 페이지로 돌아가는 24분짜리 이야기입니다. 동영상이 아닙니다. 보는 동안 Ruin이 모든 프레임을 그립니다. 영화도, 해설자도, 소리도, 플레이어도 다른 파일이 필요 없는 [HTML 파일 하나](../../examples/film/player)입니다.
 
 <a id="see-it-in-action"></a>
 

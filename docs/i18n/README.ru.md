@@ -122,9 +122,9 @@
 
 ## Как это работает, рассказывает кнопка
 
-<a href="https://azazel-labs.github.io/Ruin/film/"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
+<a href="https://azazel-labs.github.io/Ruin/film/#lang=ru"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Смотреть фильм**](https://azazel-labs.github.io/Ruin/film/): двадцать четыре минуты о том, как кнопка проходит путь от разметки до пикселей, а щелчок — обратно к странице. Это не видео. Ruin рисует каждый кадр, пока вы смотрите, а фильм, рассказчик, звуки и плеер — [один HTML-файл](../../examples/film/player), которому не нужны другие.
+[**▶ Смотреть фильм**](https://azazel-labs.github.io/Ruin/film/#lang=ru): двадцать четыре минуты о том, как кнопка проходит путь от разметки до пикселей, а щелчок — обратно к странице. Это не видео. Ruin рисует каждый кадр, пока вы смотрите, а фильм, рассказчик, звуки и плеер — [один HTML-файл](../../examples/film/player), которому не нужны другие.
 
 <a id="see-it-in-action"></a>
 
