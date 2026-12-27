@@ -396,6 +396,8 @@ jobs:
             cargo check "${crates[@]}" --no-default-features --features "$ui$software" --target "$target" --locked
             echo "-- $target with a GPU"
             cargo check "${crates[@]}" --no-default-features --features "$ui$gpu" --target "$target" --locked
+            echo "-- $target, the C library with none of its features"
+            cargo check -p ruin-capi --no-default-features --target "$target" --locked
           done
 
   # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
@@ -581,80 +583,67 @@ jobs:
           # With the experimental browser declared too, as C and C++.
           echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
           echo '#include "ruin.h"' | gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
-      - name: Build and run C99 and C23 examples with gcc and clang
-        run: |
-          for cc in gcc clang; do
-            for standard in c99 c23; do
-              # Older runner compilers spell their C23 mode c2x.
-              flag="-std=$standard"
-              if ! echo 'int main(void) { return 0; }' | "$cc" "$flag" -x c -fsyntax-only - 2>/dev/null; then
-                test "$standard" = c23
-                flag=-std=c2x
-              fi
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/main.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-c-$cc"
-              mkdir -p "$RUNNER_TEMP/frames-$cc"
-              "$RUNNER_TEMP/ruin-c-$cc" "$RUNNER_TEMP/frames-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/immediate.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-im-$cc"
-              "$RUNNER_TEMP/ruin-im-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/effects.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-fx-$cc"
-              "$RUNNER_TEMP/ruin-fx-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/localization.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-i18n-$cc"
-              "$RUNNER_TEMP/ruin-i18n-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/binding.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-binding-$cc"
-              "$RUNNER_TEMP/ruin-binding-$cc" examples/binding/shop.html
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/classes.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-classes-$cc"
-              "$RUNNER_TEMP/ruin-classes-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/jobs.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-jobs-$cc"
-              "$RUNNER_TEMP/ruin-jobs-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/frames.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-frames-$cc"
-              "$RUNNER_TEMP/ruin-frames-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/layouts.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-layouts-$cc"
-              "$RUNNER_TEMP/ruin-layouts-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/looks.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-looks-$cc"
-              "$RUNNER_TEMP/ruin-looks-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/world.c -Icrates/ruin-capi/include \
-                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-world-$cc"
-              "$RUNNER_TEMP/ruin-world-$cc" "$RUNNER_TEMP/frames-$cc"
-            done
-          done
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/immediate.c -Icrates/ruin-capi/include
           # C++20's std::source_location as a widget's site.
           printf '#include "ruin.h"\nRuinSite here(void) { return ruin_site(); }\n' \
             | g++ -x c++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/effects.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/layouts.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/looks.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/world.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/localization.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/binding.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/classes.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/jobs.c -Icrates/ruin-capi/include
-          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/frames.c -Icrates/ruin-capi/include
+      - name: Build and run C99 and C23 examples with gcc and clang
+        run: scripts/c-examples.sh target/release/libruin_capi.a "$RUNNER_TEMP"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: c-example-frames
           path: ${{ runner.temp }}/frames-gcc
+
+  # The C library with none of its features, for a platform where Ruin may start no threads and there's no desktop to ask
+  # (docs/guide.md, "Embedding from C"). Apart from the other, as a workspace's build would turn its features on: nothing
+  # it leaves out may come back through another crate, its tests must pass, and the C examples must draw the same.
+  c-api-lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Check what it depends on
+        run: |
+          # On every platform's behalf, and without what only builds it (procedural macros).
+          cargo tree --locked -p ruin-capi --no-default-features --target all -e no-dev,no-build,no-proc-macro,features \
+            > "$RUNNER_TEMP/lean.txt"
+          if grep -E '\b(rayon|rayon-core|crossbeam-[a-z]+|wgpu|wgpu-[a-z]+|winit|arboard|clipboard-rs|ureq|rustls|tracy-client|tracing|windows|windows-sys|libc|objc2|jni|gilrs|accesskit) v' "$RUNNER_TEMP/lean.txt"; then
+            echo 'The lean C library has a dependency that it should do without'
+            exit 1
+          fi
+          if grep -E 'ruin feature "(threads|screen|math|reflector|widgets|inspector|event-trace|inspect|remote|web|tracy)"' "$RUNNER_TEMP/lean.txt"; then
+            echo 'The lean C library has a feature of Ruin that it should do without'
+            exit 1
+          fi
+      - run: cargo clippy --locked -p ruin-capi --no-default-features --all-targets -- -D warnings
+      - run: cargo test --locked -p ruin-capi --no-default-features
+      - name: Build the static library alone
+        run: |
+          cargo rustc --locked -p ruin-capi --release --no-default-features --crate-type staticlib --target-dir target/lean
+          test ! -e target/lean/release/libruin_capi.so
+          nm -C target/lean/release/libruin_capi.a > "$RUNNER_TEMP/symbols.txt" 2> /dev/null
+          grep -q ' T ruin_document_from_html$' "$RUNNER_TEMP/symbols.txt"
+          if grep -E 'rayon|glyphux_gpu::workers' "$RUNNER_TEMP/symbols.txt"; then
+            echo 'The lean C library has a pool of threads in it'
+            exit 1
+          fi
+      - name: Build and run C99 and C23 examples with gcc and clang
+        run: scripts/c-examples.sh target/lean/release/libruin_capi.a "$RUNNER_TEMP"
+      # What the symbols can't say: Glyphux can share a glyph's rows among threads, which Ruin never asks it to.
+      - name: Check that it starts no threads
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+          strace -f -e trace=clone,clone3 -o "$RUNNER_TEMP/clones.txt" "$RUNNER_TEMP/ruin-main-gcc" "$RUNNER_TEMP/frames-gcc"
+          grep -q 'exited with 0' "$RUNNER_TEMP/clones.txt"
+          if grep clone "$RUNNER_TEMP/clones.txt"; then
+            echo 'The lean C library started a thread'
+            exit 1
+          fi
 
   # The app API for other languages, and Python over it: its tests, and the sample from the installed package, in windows
   # on a display that isn't there.
@@ -752,7 +741,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, pebble, c-api, python, hlsl, bench, msrv]
+      playdate, gba, pebble, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

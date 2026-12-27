@@ -101,7 +101,7 @@ impl Jobs for Rayon {
     }
 }
 
-/// The [`Jobs`] a document splits its work with, shared: rayon's global pool by default when the `rayon`
+/// The [`Jobs`] a document splits its work with, shared: rayon's global pool by default when the `threads`
 /// feature is on, the calling thread alone otherwise.
 #[derive(Clone)]
 pub struct Pool(Arc<dyn Jobs>);

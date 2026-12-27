@@ -127,7 +127,8 @@ pub unsafe extern "C" fn ruin_jobs_threads(jobs: *const RuinJobs) -> usize {
     })
 }
 
-/// Retain jobs for future eligible batches. Null restores the library's default pool (currently rayon).
+/// Retain jobs for future eligible batches. Null restores the library's default pool: rayon's, or the caller's thread
+/// alone in a library built without its feature `threads`.
 /// The previous pool is released when its last reference dies. Live reload shares the old document's pool.
 /// This changes scheduling, not styles or cached frames; it does not force a redraw.
 /// # Safety

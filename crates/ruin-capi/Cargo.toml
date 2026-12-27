@@ -14,9 +14,16 @@ publish = false
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
-default = ["math"]
-# MathML, with its font built in (400 KB): build with `--no-default-features` to ship neither.
+# What a desktop game wants. `--no-default-features` leaves all of it out, for a platform where Ruin may start no threads
+# and ask the system nothing about its screens; name those you keep (`--no-default-features --features threads`).
+default = ["math", "screen", "threads"]
+# MathML, with its font built in (400 KB).
 math = ["ruin/math"]
+# `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.
+screen = ["ruin/screen"]
+# Big batches of work are split across rayon's global pool, as a Rust user of Ruin gets them. Without it, a document works
+# on the thread that updates it, unless it's given the engine's own workers (`ruin_jobs_new`).
+threads = ["ruin/threads"]
 # Development-only overlay and Ctrl+Shift+W routing; omit from shipping builds.
 inspector = ["ruin/reflector"]
 # Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
@@ -29,8 +36,8 @@ tracy = ["ruin/tracy"]
 tracy-lan = ["ruin/tracy-lan"]
 
 [dependencies]
-# Threads on, as a Rust user of Ruin gets them: big batches of work split across rayon's pool.
-ruin = { workspace = true, features = ["threads", "im", "bind", "screen"] }
+# Immediate mode and data binding are part of ruin.h, so the library always has them.
+ruin = { workspace = true, features = ["im", "bind"] }
 
 [dev-dependencies]
 # The header generator, so a test fails when include/ruin.h is stale.

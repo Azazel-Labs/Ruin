@@ -5531,7 +5531,8 @@ namespace Ruin
         public static extern nuint ruin_jobs_threads(RuinJobs* jobs);
 
         /// <summary>
-        /// Retain jobs for future eligible batches. Null restores the library's default pool (currently rayon).
+        /// Retain jobs for future eligible batches. Null restores the library's default pool: rayon's, or the caller's thread
+        /// alone in a library built without its feature `threads`.
         /// The previous pool is released when its last reference dies. Live reload shares the old document's pool.
         /// This changes scheduling, not styles or cached frames; it does not force a redraw.
         /// Safety:
@@ -7036,9 +7037,9 @@ namespace Ruin
         /// The density of the screen native window `window` is mostly on, measured from the screen's report of its size
         /// (its EDID), in CSS pixels an inch at the window's scale, with `RUIN_DENSITY_MEASURED` in `source` if it isn't
         /// null. On Windows `window` is an `HWND`. Where it can't be told (another system, a handle that names no window,
-        /// a screen that doesn't say its size) it gives 0 and `RUIN_DENSITY_UNKNOWN`. Ask again when the window moves
-        /// to another screen or its scale changes, and pass what it gives to
-        /// `ruin_document_set_screen_density`.
+        /// a screen that doesn't say its size, a library built without its feature `screen`) it gives 0 and
+        /// `RUIN_DENSITY_UNKNOWN`. Ask again when the window moves to another screen or its scale changes, and pass what it
+        /// gives to `ruin_document_set_screen_density`.
         ///
         /// Safety:
         /// `source` is null or writable.

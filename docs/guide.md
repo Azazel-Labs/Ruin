@@ -910,8 +910,8 @@ For a separate render thread, C hosts record owned `RuinFrame` packets and apply
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 Its default feature `math` lays out `<math>` and has the font it's drawn in, STIX Two Math, built in (400 KB). Leave it
-out (`default-features = false`, with the other defaults named, or `--no-default-features` for the C library) and
-you ship neither; a page with a formula says so in a diagnostic.
+out (`default-features = false`, with the other defaults named, or `--no-default-features --features threads,screen` for
+the C library) and you ship neither; a page with a formula says so in a diagnostic.
 
 Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
 arboard, or on phones with JNI (Android) and clipboard-rs (iOS). Without it the window keeps a clipboard of its own. Either way
@@ -2536,7 +2536,9 @@ render core behind a C ABI, with the generated `include/ruin.h`), and `ruin-app`
 A C or C++ program uses Ruin the way it would use Dear ImGui: link one library, call it every frame, and draw
 what it hands back with your own GPU code. Build the static library with `cargo build -p ruin-capi --release`,
 then link `target/release/libruin_capi.a` (`ruin_capi.lib` on Windows) and include
-[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h):
+[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h). With `--no-default-features` the library starts no
+threads, asks the system nothing about its screens and has no formulas: add back what you want of `threads`, `screen` and
+`math` with `--features`. The header is the same either way.
 
 ```c
 #include "ruin.h"

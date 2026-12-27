@@ -215,12 +215,23 @@ pub extern "C" fn ruin_key_name_win32(vk: u32) -> RuinStr {
     })
 }
 
+/// The density of the screen `window` is on, where the screen can be asked.
+#[cfg(feature = "screen")]
+fn measured(window: *mut c_void) -> Option<f32> {
+    ruin::screen::of_native_window(window).map(|s| s.css_px_per_inch)
+}
+
+#[cfg(not(feature = "screen"))]
+fn measured(_: *mut c_void) -> Option<f32> {
+    None
+}
+
 /// The density of the screen native window `window` is mostly on, measured from the screen's report of its size
 /// (its EDID), in CSS pixels an inch at the window's scale, with [`RUIN_DENSITY_MEASURED`] in `source` if it isn't
 /// null. On Windows `window` is an `HWND`. Where it can't be told (another system, a handle that names no window,
-/// a screen that doesn't say its size) it gives 0 and [`RUIN_DENSITY_UNKNOWN`]. Ask again when the window moves
-/// to another screen or its scale changes, and pass what it gives to
-/// [`ruin_document_set_screen_density`](crate::density::ruin_document_set_screen_density).
+/// a screen that doesn't say its size, a library built without its feature `screen`) it gives 0 and
+/// [`RUIN_DENSITY_UNKNOWN`]. Ask again when the window moves to another screen or its scale changes, and pass what it
+/// gives to [`ruin_document_set_screen_density`](crate::density::ruin_document_set_screen_density).
 ///
 /// # Safety
 ///
@@ -228,9 +239,9 @@ pub extern "C" fn ruin_key_name_win32(vk: u32) -> RuinStr {
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(source = RuinDensitySource), out(source), host(window))]
 pub unsafe extern "C" fn ruin_screen_density_for_window(window: *mut c_void, source: *mut u32) -> f32 {
-    let screen = guard(None, || Ok(ruin::screen::of_native_window(window)));
-    let (density, from) = match screen {
-        Some(s) => (s.css_px_per_inch, RUIN_DENSITY_MEASURED),
+    let density = guard(None, || Ok(measured(window)));
+    let (density, from) = match density {
+        Some(density) => (density, RUIN_DENSITY_MEASURED),
         None => (0.0, RUIN_DENSITY_UNKNOWN),
     };
     // SAFETY: the caller promises `source` is null or writable.

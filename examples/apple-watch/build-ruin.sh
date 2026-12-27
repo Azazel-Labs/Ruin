@@ -10,6 +10,7 @@ esac
 unset SDKROOT LIBRARY_PATH CPATH || true
 export PATH="$HOME/.cargo/bin:$PATH"
 cd "$SRCROOT/../.."
-cargo rustc -p ruin-capi --release --locked --no-default-features --target "$target" --crate-type staticlib
+# Without formulas, whose font is 400 KB.
+cargo rustc -p ruin-capi --release --locked --no-default-features --features threads --target "$target" --crate-type staticlib
 mkdir -p "$BUILT_PRODUCTS_DIR"
 cp "${CARGO_TARGET_DIR:-target}/$target/release/libruin_capi.a" "$BUILT_PRODUCTS_DIR/"

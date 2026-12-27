@@ -1,0 +1,1 @@
+Breaking: the C library built with `--no-default-features` (`ruin-capi`) leaves out more than `math`: `threads`, Ruin's own thread pool, and `screen`, with which `ruin_screen_density_for_window` measures a window's screen, are features now. Add `--features threads,screen` for the library that you had. A build with the default features is as it was.

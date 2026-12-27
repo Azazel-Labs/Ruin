@@ -156,8 +156,10 @@ pub unsafe extern "C" fn ruin_document_text_input(doc: *mut RuinDocument, out: *
     // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
     unsafe {
         with(doc, false, |d| {
-            let mut typed = d.doc.text_input(d.user);
-            let mut field = typed.map_or(crate::document::RUIN_NO_NODE, |t| handle_of(t.field));
+            let typed = d.doc.text_input(d.user);
+            let field = typed.map_or(crate::document::RUIN_NO_NODE, |t| handle_of(t.field));
+            #[cfg(feature = "inspector")]
+            let (mut typed, mut field) = (typed, field);
             #[cfg(feature = "inspector")]
             if d.user == ruin::User::FIRST
                 && let Some(panel) = d.inspector.as_mut().and_then(|i| i.typed_in())
