@@ -761,6 +761,7 @@ impl<'a> Cascader<'a> {
         let mut ctx = Ctx {
             diags,
             seen,
+            sheets: self.sheets,
             viewport_dependent: false,
             reads_environment: false,
             reported: false,
@@ -1101,6 +1102,8 @@ impl<'a> Cascader<'a> {
 pub(crate) struct Ctx<'a> {
     pub(crate) diags: &'a mut Vec<Diagnostic>,
     pub(crate) seen: &'a mut FastSet<(SourceId, u32, &'static str)>,
+    /// Those whose declarations these are.
+    pub(crate) sheets: &'a [StyleSheet],
     pub(crate) viewport_dependent: bool,
     /// Whether a value read `env()` or `light-dark()`, so the host changing either restyles.
     pub(crate) reads_environment: bool,

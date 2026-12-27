@@ -316,7 +316,18 @@ pub(crate) fn resolve_var(
         }
         Some(Ok(text)) => {
             let toks = tokenize(&text);
-            match props::parse(name, &toks) {
+            // An address is from the sheet that uses it, whichever one the variable it's in is from.
+            let named = |t: &crate::style::token::Token<'_>| match t.tok {
+                Tok::Url(_) => true,
+                Tok::Function(f) => crate::style::token::name_eq(f, "url"),
+                _ => false,
+            };
+            let sheet = match toks.iter().any(named) {
+                true => ctx.sheets.iter().find(|s| s.source == src),
+                false => None,
+            };
+            let address = sheet.and_then(|s| s.address.as_ref());
+            match crate::style::address::within(address, || props::parse(name, &toks)) {
                 Ok(decls) => decls,
                 Err(e) => {
                     ctx.report(decl_error(name, &text, e, src, d.span, d.span));

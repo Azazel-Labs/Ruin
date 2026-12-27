@@ -91,7 +91,7 @@ fn condition(toks: &[Token<'_>], mut i: usize, limit: usize, ends: &[usize], val
     Some(result)
 }
 
-fn supported_declaration(text: &str, toks: &[Token<'_>]) -> bool {
+pub(super) fn supported_declaration(text: &str, toks: &[Token<'_>]) -> bool {
     // Keep future syntax cheap, especially deeply nested general-enclosed parentheses.
     if !matches!(
         toks.iter().find(|t| t.tok != Tok::Whitespace).map(|t| t.tok),

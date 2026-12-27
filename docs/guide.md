@@ -791,7 +791,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
-  `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the page,
+  `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the sheet,
   with `font-weight` (a variable font's range too), `font-style` and `unicode-range`, and `size-adjust`,
   `ascent-override`, `descent-override` and `line-gap-override` to give a font the size and line height of another, so
   that a page keeps its layout when one stands in for the other; `Document::open` reads
@@ -846,6 +846,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Layer rollback also works with variables, generated content and keyframes.
   `@supports` tests declarations and `selector()` support, with nested `not`/`and`/`or` conditions.
   Inactive branches cannot introduce rules, layers or animations.
+  `@import "theme.css" layer(theme) supports(display: grid) (width > 600px);` at the top of a sheet reads another one
+  in its place, in a layer and under conditions if it gives them. `Document::open` reads imported sheets with the
+  page's own, and a host that keeps its files elsewhere is asked for them the same way (`load_links_with`,
+  `wanted_stylesheets`, `PageFiles`). One that can't be read, or that imports itself, is an error where it's
+  named, and a page has 256 imported sheets at most.
+  An address in a sheet, of an image, a font or another sheet, is from where that sheet is: `url(dot.png)` in
+  `ui/main.css` is `ui/dot.png`. One in a variable is from the sheet with the `var()` that uses it.
   `@container [name] (width > 400px)` styles an element by the size of the nearest container around it that
   can answer (by name, and by the axes its `container-type` sizes it in; an element's own box for its `::before`
   and `::after`): `width`, `height`, `inline-size`, `block-size`, `aspect-ratio` and `orientation`, with min/max,

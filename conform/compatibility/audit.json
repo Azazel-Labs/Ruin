@@ -483,7 +483,7 @@
         "@layer"
       ],
       "status": "subset",
-      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports and @media groups participate; media query changes can reorder layers. Layers declared inside @container order as if unconditional, as CSS has them; layer imports remain unsupported.",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports and @media groups participate; media query changes can reorder layers. Layers declared inside @container order as if unconditional, as CSS has them; @import layer() too.",
       "evidence": "crates/ruin-css/src/style/layers.rs"
     },
     {
@@ -605,9 +605,9 @@
       "names": [
         "@import"
       ],
-      "status": "excluded",
-      "note": "Load sheets with <link rel=\"stylesheet\" href=\"...\"> instead.",
-      "evidence": "crates/ruin-css/src/style/sheet.rs"
+      "status": "supported",
+      "note": "With layer, layer(), supports() and media queries, nested, in sheets, <style> elements and sheets a host sets. Sheets that import themselves are diagnosed, and a page has 256 imported sheets at most.",
+      "evidence": "crates/ruin/src/document/tests/imports.rs"
     },
     {
       "kind": "selector",
@@ -1812,7 +1812,7 @@
     },
     {
       "name": "Cascade layers",
-      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports and @media groups participate. Conditional layer order updates on resize. Container groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
+      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports and @media groups participate. Conditional layer order updates on resize. Container groups and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
       "evidence": "crates/ruin-css/src/style/sheet/layers.rs"
     },
     {

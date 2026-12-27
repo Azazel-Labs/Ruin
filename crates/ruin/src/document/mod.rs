@@ -144,6 +144,7 @@ pub use crate::style::cascade::inspect::{
 };
 mod geometry;
 mod hit;
+mod imports;
 mod inline_style;
 mod input;
 mod keep;
@@ -199,7 +200,8 @@ use crate::style::props::Decl;
 use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track, transform_pair};
 use crate::style::values::BgImage;
 use crate::style::{
-    CascadeInput, Feature, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_shared,
+    CascadeInput, Feature, Place, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_in,
+    parse_sheet_shared,
 };
 use extent::Extent;
 
@@ -214,6 +216,30 @@ struct SheetInfo {
     media_diagnostics: Vec<Diagnostic>,
     /// The parse other documents with the same sheet share, kept while the sheet is in use.
     shared: Option<Arc<SharedSheet>>,
+    /// What the page calls the sheet by, whatever else changes.
+    id: u32,
+    /// Where it is, and what's around it when another sheet imports it.
+    place: Arc<Place>,
+    /// The sheet that imports it, by id, and which of that one's imports it is.
+    import: Option<(u32, u32)>,
+}
+
+impl SheetInfo {
+    /// A sheet that isn't the markup's, nor imported.
+    fn new(id: u32, name: &str, diagnostics: Vec<Diagnostic>, shared: Option<Arc<SharedSheet>>) -> SheetInfo {
+        SheetInfo {
+            name: name.into(),
+            #[cfg(feature = "cast")]
+            within: None,
+            owner: None,
+            diagnostics,
+            media_diagnostics: Vec::new(),
+            shared,
+            id,
+            place: Arc::default(),
+            import: None,
+        }
+    }
 }
 
 /// A page: markup, style sheets and fonts.
@@ -249,6 +275,7 @@ pub struct Document {
     fonts_sent: usize,
     /// Linked style sheets not loaded yet (see [`Document::load_links`]).
     pending_links: Vec<StyleLink>,
+    imports: imports::Imports,
     linked: Vec<PathBuf>,
     /// The live frame [`Document::update`] keeps up to date, and where its display list's commands came from.
     current: Option<(Frame, PaintIndex)>,

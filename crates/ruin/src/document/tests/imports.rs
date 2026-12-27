@@ -1,0 +1,263 @@
+//! Sheets that import others: `@import`, and addresses from where the sheet is.
+
+use super::*;
+
+const VIEW: Viewport = Viewport {
+    width: 800.0,
+    height: 600.0,
+    auto_height: false,
+};
+
+/// Loads what `doc` waits for from `files`, one sheet at a time, as a host in its own time does. Returns the addresses
+/// it asked for.
+fn load(doc: &mut Document, files: &[(&str, &str)]) -> Vec<String> {
+    let mut asked = Vec::new();
+    while let Some(address) = doc.wanted_stylesheets().first().cloned() {
+        match files.iter().find(|(a, _)| *a == address) {
+            Some((_, css)) => doc.load_stylesheet(&address, css),
+            None => doc.stylesheet_failed(&address, "there's no such file"),
+        }
+        asked.push(address);
+    }
+    asked
+}
+
+fn page(html: &str, files: &[(&str, &str)]) -> Document {
+    let mut doc = Document::from_html("page.html", html);
+    load(&mut doc, files);
+    doc
+}
+
+/// The width of `#c`, once what's drawn is as in a frame made anew.
+fn width(doc: &mut Document, view: Viewport) -> f32 {
+    doc.update(view);
+    let live = doc.current().unwrap().display_list.clone();
+    let c = doc.element_by_id("c").unwrap();
+    let w = doc.element_rect(c).unwrap().w;
+    assert_eq!(live, doc.frame(view).display_list);
+    w
+}
+
+fn codes(doc: &Document) -> Vec<&'static str> {
+    doc.diagnostics().iter().map(|d| d.code).collect()
+}
+
+fn names(doc: &Document) -> Vec<&str> {
+    doc.sheet_info.iter().skip(1).map(|s| &*s.name).collect()
+}
+
+const LINK: &str = "<link rel='stylesheet' href='ui/main.css'><div id='c'></div>";
+
+#[test]
+fn a_sheet_has_the_rules_of_those_it_imports() {
+    let files = [
+        (
+            "ui/main.css",
+            "@import 'a.css'; @import url('../b.css'); #c { height: 10px }",
+        ),
+        ("ui/a.css", "@import 'deep/c.css'; #c { width: 20px }"),
+        ("ui/deep/c.css", "#c { width: 30px; min-width: 25px }"),
+        ("b.css", "body { margin: 0 }"),
+    ];
+    let mut doc = Document::from_html("page.html", LINK);
+    assert_eq!(
+        load(&mut doc, &files),
+        ["ui/main.css", "ui/a.css", "b.css", "ui/deep/c.css"]
+    );
+    assert_eq!(names(&doc), ["ui/deep/c.css", "ui/a.css", "b.css", "ui/main.css"]);
+    assert_eq!(width(&mut doc, VIEW), 25.0);
+    assert_eq!(codes(&doc), [""; 0]);
+}
+
+#[test]
+fn the_order_they_come_in_makes_no_difference() {
+    let html = "<style>@import 'a.css'; @import 'b.css'; @import 'c.css';</style><div id='c'></div>";
+    let (a, b, c) = (
+        "@import 'a2.css'; #c { width: 1px }",
+        "@import 'b2.css'; #c { width: 2px }",
+        "#c { width: 3px }",
+    );
+    let files = [
+        ("a.css", a),
+        ("b.css", b),
+        ("c.css", c),
+        ("a2.css", "#c { width: 4px }"),
+        ("b2.css", "#c { width: 5px }"),
+    ];
+    let expected = names(&page(html, &files)).join(" ");
+    assert_eq!(expected, "a2.css a.css b2.css b.css c.css page.html#style0");
+    for first in ["c.css", "b.css", "a.css"] {
+        let mut doc = Document::from_html("page.html", html);
+        let css = files.iter().find(|(a, _)| *a == first).unwrap().1;
+        doc.load_stylesheet(first, css);
+        width(&mut doc, VIEW);
+        load(&mut doc, &files);
+        assert_eq!(names(&doc).join(" "), expected, "{first} first");
+        assert_eq!(width(&mut doc, VIEW), 3.0);
+    }
+}
+
+#[test]
+fn an_import_has_its_layer_and_its_media() {
+    let files = [
+        (
+            "ui/main.css",
+            "@layer low; @import 'a.css' layer(high); @import 'b.css' layer(low); @import 'n.css' (width < 500px);
+             @layer low { #c { height: 10px } }",
+        ),
+        ("ui/a.css", "#c { width: 20px }"),
+        ("ui/b.css", "#c { width: 30px }"),
+        ("ui/n.css", "#c { width: 40px }"),
+    ];
+    let mut doc = page(LINK, &files);
+    let narrow = Viewport { width: 400.0, ..VIEW };
+    assert_eq!(width(&mut doc, VIEW), 20.0);
+    assert_eq!(width(&mut doc, narrow), 40.0);
+    assert_eq!(width(&mut doc, VIEW), 20.0);
+    assert_eq!(codes(&doc), [""; 0]);
+}
+
+#[test]
+fn a_links_media_is_around_what_its_sheet_imports() {
+    let html = "<link id='l' rel='stylesheet' href='m.css' media='(width < 500px)'><div id='c'></div>";
+    let files = [("m.css", "@import 'a.css';"), ("a.css", "#c { width: 20px }")];
+    let mut doc = page(html, &files);
+    assert_eq!(width(&mut doc, VIEW), 800.0);
+    let link = doc.element_by_id("l").unwrap();
+    doc.set_attr(link, "media", Some("(width > 500px)"));
+    assert_eq!(width(&mut doc, VIEW), 20.0);
+    doc.remove(link).unwrap();
+    assert_eq!(width(&mut doc, VIEW), 800.0);
+    assert_eq!(names(&doc), [""; 0]);
+}
+
+#[test]
+fn a_sheet_thats_replaced_keeps_what_it_still_imports() {
+    let files = [
+        ("ui/main.css", "@import 'a.css'; @import 'b.css' layer(x);"),
+        ("ui/a.css", "@import 'a2.css'; #c { height: 10px }"),
+        ("ui/a2.css", "#c { width: 20px }"),
+        ("ui/b.css", "#c { width: 30px }"),
+        ("ui/new.css", "#c { width: 50px }"),
+    ];
+    let mut doc = page(LINK, &files);
+    assert_eq!(width(&mut doc, VIEW), 20.0);
+    // Only what's new is asked for.
+    doc.set_stylesheet("ui/main.css", "@import 'a.css' layer(x); @import 'b.css';");
+    assert_eq!(doc.wanted_stylesheets(), [""; 0]);
+    assert_eq!(width(&mut doc, VIEW), 30.0);
+    doc.set_stylesheet("ui/main.css", "@import 'a.css'; @import 'new.css';");
+    assert_eq!(names(&doc), ["ui/a2.css", "ui/a.css", "ui/main.css"]);
+    assert_eq!(load(&mut doc, &files), ["ui/new.css"]);
+    assert_eq!(width(&mut doc, VIEW), 50.0);
+    // An imported one keeps its place.
+    doc.set_stylesheet("ui/main.css", "@import 'a.css' (width < 500px); #c { width: 1px }");
+    doc.set_stylesheet("ui/a.css", "@import 'a2.css'; #c { width: 60px !important }");
+    assert_eq!(width(&mut doc, VIEW), 1.0);
+    assert_eq!(width(&mut doc, Viewport { width: 400.0, ..VIEW }), 60.0);
+    doc.set_stylesheet("ui/main.css", "");
+    assert_eq!(names(&doc), ["ui/main.css"]);
+    assert_eq!(codes(&doc), [""; 0]);
+}
+
+#[test]
+fn sheets_that_import_each_other_are_read_once() {
+    let files = [
+        ("ui/main.css", "@import '../ui/a.css'; #c { height: 10px }"),
+        ("ui/a.css", "@import 'main.css'; @import 'a.css'; #c { width: 20px }"),
+    ];
+    let mut doc = page(LINK, &files);
+    assert_eq!(codes(&doc), ["circular-import", "circular-import"]);
+    assert_eq!(width(&mut doc, VIEW), 20.0);
+}
+
+#[test]
+fn a_page_imports_only_so_many_sheets() {
+    // Each brings two of the next: without an end, 2^40.
+    let mut doc = Document::from_html("page.html", "<style>@import '0.css';</style><div id='c'></div>");
+    let mut reads = 0;
+    doc.load_links_with(|address| {
+        reads += 1;
+        let n: u32 = address.strip_suffix(".css").unwrap().parse().unwrap();
+        let next = n + 1;
+        Ok((
+            address.into(),
+            format!("@import '{next}.css' print; @import '{next}.css'; #c {{ width: 9px }}"),
+        ))
+    });
+    assert!(reads <= 256, "{reads}");
+    assert!(names(&doc).len() <= 257);
+    assert!(codes(&doc).contains(&"too-many-imports"));
+    assert_eq!(width(&mut doc, VIEW), 9.0);
+}
+
+#[test]
+fn an_import_that_cant_be_read_is_an_error_where_its_named() {
+    let css = "@layer a;\n@import 'gone.css';";
+    let doc = page(LINK, &[("ui/main.css", css)]);
+    let d = &doc.diagnostics()[0];
+    assert_eq!(d.code, "missing-stylesheet");
+    assert_eq!(doc.sources().get(d.source).name, "ui/main.css");
+    assert_eq!(&css[d.span.start as usize..d.span.end as usize], "@import 'gone.css';");
+    // It goes when the rule does.
+    let mut doc = doc;
+    doc.set_stylesheet("ui/main.css", "");
+    assert_eq!(codes(&doc), [""; 0]);
+}
+
+#[test]
+fn ruins_own_sheets_can_be_imported() {
+    let doc = Document::from_html(
+        "page.html",
+        "<style>@import 'ruin:native' layer(base); @import 'ruin:nothing';</style>",
+    );
+    assert!(doc.has_native_style());
+    assert_eq!(doc.wanted_stylesheets(), [""; 0]);
+    assert_eq!(codes(&doc), ["missing-stylesheet"]);
+}
+
+#[test]
+fn a_hosts_sheet_can_import() {
+    let mut doc = Document::from_html("page.html", "<style>#c { width: 5px }</style><div id='c'></div>");
+    doc.set_stylesheet("theme", "@import 'a.css';");
+    assert_eq!(load(&mut doc, &[("a.css", "#c { width: 20px }")]), ["a.css"]);
+    assert_eq!(width(&mut doc, VIEW), 20.0);
+}
+
+#[test]
+fn addresses_are_from_the_sheet_that_uses_them() {
+    let files = [
+        (
+            "ui/main.css",
+            "@import 'in/a.css'; :root { --own: url(own.png) }
+             @font-face { font-family: x; src: url(x.ttf) }
+             #d { background: url(main.png) } #c { background: url(main.png), var(--page) }
+             #c::before { content: ''; background: var(--own) }",
+        ),
+        ("ui/in/a.css", "#c::after { content: ''; background: url(\"a.png\") }"),
+    ];
+    let html = "<style>:root { --page: url(page.png) } body { background: url(body.png) }</style>
+        <link rel='stylesheet' href='ui/main.css'>
+        <div id='c' style='border-image: url(inline.png) 1'></div><p style='background: var(--own)'>a</p>";
+    let mut doc = page(html, &files);
+    doc.update(VIEW);
+    let c = doc.element_by_id("c").unwrap();
+    let style = |n| format!("{:?}", doc.current().unwrap().styles.get(n).unwrap());
+    let own = style(c);
+    // A variable's address is from the sheet with the `var()`, as the standard has it.
+    assert!(
+        own.contains("\"ui/main.png\"") && own.contains("\"ui/page.png\""),
+        "{own}"
+    );
+    let p = doc
+        .tree()
+        .descendants(doc.tree().root())
+        .find(|&n| doc.tree().element(n).is_some_and(|e| doc.atoms().name(e.tag) == "p"));
+    let p = style(p.unwrap());
+    assert!(p.contains("\"own.png\""), "{p}");
+    let images = doc.wanted_images();
+    for src in ["ui/main.png", "body.png", "inline.png", "ui/in/a.png"] {
+        assert!(images.iter().any(|i| i == src), "{src}: {images:?}");
+    }
+    assert_eq!(doc.wanted_fonts(), ["ui/x.ttf"]);
+}

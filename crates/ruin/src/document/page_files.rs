@@ -283,19 +283,22 @@ impl PageFiles {
 
     /// Links the style sheets the page waits for once every one is here.
     fn link_sheets(&mut self, doc: &mut Document) {
-        let wanted = doc.wanted_stylesheets();
-        let here = |href: &String| self.sheets.iter().any(|(s, _)| s == href);
-        if wanted.is_empty() || !wanted.iter().all(here) {
-            return;
+        // Again for what those import: each time round links or imports some, and a page has only so many.
+        loop {
+            let wanted = doc.wanted_stylesheets();
+            let here = |href: &String| self.sheets.iter().any(|(s, _)| s == href);
+            if wanted.is_empty() || !wanted.iter().all(here) {
+                return;
+            }
+            doc.load_wanted(|href| {
+                let (_, css) = self
+                    .sheets
+                    .iter()
+                    .find(|(s, _)| s == href)
+                    .expect("every sheet is here");
+                css.clone().map(|css| (beside(&self.page, href), css))
+            });
         }
-        doc.load_links_with(|href| {
-            let (_, css) = self
-                .sheets
-                .iter()
-                .find(|(s, _)| s == href)
-                .expect("every sheet is here");
-            css.clone().map(|css| (beside(&self.page, href), css))
-        });
     }
 }
 

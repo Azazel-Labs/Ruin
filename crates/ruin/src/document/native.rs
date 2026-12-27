@@ -126,6 +126,19 @@ pub(super) fn is_builtin(href: &str) -> bool {
     href.starts_with(BUILTIN)
 }
 
+/// What to do about a name that isn't one of Ruin's own sheets'.
+pub(super) const BUILTIN_HELP: &str =
+    "`ruin:native` is the native style and `ruin:touch` the touch controls' look; name a file without the `ruin:`";
+
+/// The text of the sheet of Ruin's own that `href` names, on `platform`.
+pub(super) fn builtin(platform: Option<Platform>, href: &str) -> Option<&'static str> {
+    match href {
+        NATIVE_STYLE => Some(sheet(platform)),
+        TOUCH_STYLE => Some(input::TOUCH_SHEET),
+        _ => None,
+    }
+}
+
 impl Document {
     /// The system the native style looks like: the one the program is on ([`Platform::here`]), unless
     /// [`Document::set_platform`] said otherwise.
@@ -160,10 +173,8 @@ impl Document {
 
     /// Adds the sheet of Ruin's own that `link` names, or reports that there's none by that name.
     pub(super) fn link_builtin(&mut self, link: &StyleLink) {
-        if link.href == NATIVE_STYLE {
-            self.put_stylesheet(NATIVE_STYLE, sheet(self.platform), Some(link.node), Origin::Author);
-        } else if link.href == TOUCH_STYLE {
-            self.put_stylesheet(TOUCH_STYLE, input::TOUCH_SHEET, Some(link.node), Origin::Author);
+        if let Some(css) = builtin(self.platform, &link.href) {
+            self.put_stylesheet(&link.href, css, Some(link), Origin::Author);
         } else {
             self.parse_diagnostics.push(
                 Diagnostic::error(
@@ -172,7 +183,7 @@ impl Document {
                     link.span,
                     format!("Ruin has no style sheet `{}`", link.href),
                 )
-                .with_help("`ruin:native` is the native style and `ruin:touch` the touch controls' look; name a file without the `ruin:`"),
+                .with_help(BUILTIN_HELP),
             );
         }
     }

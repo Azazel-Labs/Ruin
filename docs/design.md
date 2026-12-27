@@ -1051,8 +1051,18 @@ The layer parser uses an explicit stack. Layer names accept CSS escapes, includi
 segments; reserved keywords are checked after decoding. `@supports` groups participate only when their
 conditions are true. Media groups retain repeated layer declarations and establish order from active
 declarations at the current viewport. Layers declared in `@container` blocks order as if unconditional, as
-CSS has them. `@import` and shadow-tree encapsulation remain outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
+CSS has them. Shadow-tree encapsulation remains outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
 These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
+
+**Imports.** An `@import`ed sheet stays a sheet of its own, right before the one that names it, so the cascade needs to
+know nothing of imports. What the rule says of it, and what was around the sheet that names it, is put around its rules as
+it's parsed: media queries as groups, a layer as the one its rules start in (one without a name gets a name of its own,
+which only its sheets have). It also declares the layers that came before it, so that layers have the order they'd have in
+one sheet, whenever each sheet arrives. Replacing a sheet reads what it imports again from the text the page already has.
+An address in a sheet is resolved as it's parsed to what the page would write, so a host reads files by one kind of
+address; one in a value with a `var()` is resolved once the variable is put in, from the sheet with the `var()`. A sheet
+that imports itself, however far around, is an error (`circular-import`), and so are more than 256 imported sheets
+(`too-many-imports`): each import of a sheet is another copy of its rules, so a few files could otherwise make any number.
 
 **Nesting.** [CSS Nesting](https://drafts.csswg.org/css-nesting-1/) is flattened before a sheet is read, so the
 cascade, the rule index and restyles see only flat rules. A nested rule becomes a rule of its own after the
@@ -2535,7 +2545,8 @@ widget contexts and animation clocks are not preserved by this operation. Hosts 
 
 [`PageFiles`](../crates/ruin/src/document/page_files.rs) is what the engine integrations and the playground load pages
 with. It resolves each file a page names to a path beside the page, asks for it once, takes the files in any order, and
-links the style sheets when all that are wanted are there, so no frame shows half of them. It keeps a hash of each
+links the style sheets when all that are wanted are there, so no frame shows half of them; what those import comes
+after, in the same way. It keeps a hash of each
 file, not its bytes, to say whether one changed.
 
 ## Scripting
@@ -3078,7 +3089,10 @@ differences, not a claim of complete browser compatibility. The
   shares borders. A caption is clipped with its table's `overflow`, and corners aren't rounded on a table whose borders
   collapse. A table in a multi-column box is moved whole into a column, like a grid, and not broken between its rows.
   HTML's `rules` and `frame` attributes aren't taken.
-- **Web fonts:** `@font-face` URLs are relative to the page, not to the sheet that names them. `local()`
+- **Images in variables:** an image that only a variable names (`background: var(--picture)`) isn't loaded by itself; name
+  it in a rule of its own, or load it from the host. A registered custom property's address is from the sheet that uses it,
+  not the one that sets it, as Ruin has no `<url>` syntax yet.
+- **Web fonts:** `local()`
   sources are passed over, as on a machine without the font. `font-display` is read, but every value draws the
   next font until the file loads and the face after, as `swap` does. `font-style: oblique` draws the face as
   italic. A face stays in the text engine once loaded, even when its sheet is removed or its `@media` stops

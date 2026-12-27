@@ -109,6 +109,38 @@ fn loads_what_a_page_links_to() {
 }
 
 #[test]
+fn loads_what_a_sheet_imports() {
+    let site = Site::with(&[
+        ("https://x.org/a.html", "<link rel=stylesheet href=css/a.css><p>Hi</p>"),
+        (
+            "https://x.org/css/a.css",
+            "@import 'b.css'; @import url(//cdn.x.org/c.css); @import 'data:text/css,p%7Bcolor:red%7D';",
+        ),
+        (
+            "https://x.org/css/b.css",
+            "@import '//cdn.x.org/c.css' print; @import '/d.css';",
+        ),
+        ("https://cdn.x.org/c.css", ""),
+        ("https://x.org/d.css", "p { background: url(dot.qoi) }"),
+    ]);
+    site.put("https://x.org/dot.qoi", &qoi());
+    let mut b = site.browser();
+    b.navigate("https://x.org/a.html").unwrap();
+    assert_eq!(
+        site.fetched(),
+        [
+            "https://x.org/a.html",
+            "https://x.org/css/a.css",
+            "https://x.org/css/b.css",
+            "https://cdn.x.org/c.css",
+            "https://x.org/d.css",
+            "https://x.org/dot.qoi",
+        ]
+    );
+    assert!(!b.diagnostics().iter().any(|d| d.code == "missing-stylesheet"));
+}
+
+#[test]
 fn data_addresses_need_no_fetch() {
     let site = Site::with(&[(
         "https://x.org/",

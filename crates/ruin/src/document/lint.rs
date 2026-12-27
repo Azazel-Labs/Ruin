@@ -138,7 +138,7 @@ impl Document {
             };
             out.push(Diagnostic::warning(code, source, span, message).with_help(help));
         };
-        if self.pending_links.is_empty() {
+        if self.pending_links.is_empty() && self.imports.waiting.is_empty() {
             let named = |own: bool| -> Vec<&str> {
                 let sheets = self.sheets.iter();
                 let sheets = sheets.filter(|s| !own || s.origin != Origin::UserAgent);

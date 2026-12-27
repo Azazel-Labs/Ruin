@@ -400,7 +400,7 @@ fn sources(v: &str) -> Result<Vec<FontSource>, String> {
             rest = after.trim();
         }
         if readable {
-            out.push(FontSource::Url(url.into()));
+            out.push(FontSource::Url(crate::style::address::here(url.into()).into()));
         }
     }
     Ok(out)

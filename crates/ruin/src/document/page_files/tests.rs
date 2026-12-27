@@ -108,6 +108,40 @@ fn a_page_opens_with_all_it_links_to_from_beside_it() {
 }
 
 #[test]
+fn what_a_sheet_imports_is_beside_it() {
+    let mut pack = Pack::of(&[
+        (
+            "ui/hud.html",
+            br#"<link rel="stylesheet" href="css/main.css"><p id="p">text</p>"#,
+        ),
+        (
+            "ui/css/main.css",
+            b"@import '../../shared/base.css'; @import 'gone.css'; @import 'base.css'; p { height: 9px }",
+        ),
+        ("shared/base.css", b"@import 'more.css'; p { background: url(dot.png) }"),
+        ("shared/more.css", b"p { width: 30px }"),
+        ("ui/css/base.css", b"@import '../../shared/more.css' print;"),
+        ("shared/dot.png", &dot()),
+    ]);
+    let (mut doc, files) = pack.open("ui/hud.html");
+    assert_eq!(codes(&doc), ["missing-stylesheet"]);
+    let read = [
+        "ui/hud.html",
+        "ui/css/main.css",
+        "shared/base.css",
+        "ui/css/gone.css",
+        "ui/css/base.css",
+        "shared/more.css",
+        "shared/dot.png",
+    ];
+    assert_eq!(pack.read, read);
+    assert!(files.texts().any(|t| t == "shared/more.css"));
+    doc.update(VIEW);
+    let p = doc.element_by_id("p").unwrap();
+    assert_eq!(doc.element_rect(p).unwrap().w, 30.0);
+}
+
+#[test]
 fn files_come_in_any_order_and_the_page_is_the_same() {
     let mut pack = hud();
     let (mut whole, _) = pack.open("ui/hud.html");

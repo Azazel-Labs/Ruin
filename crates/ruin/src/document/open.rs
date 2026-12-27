@@ -29,15 +29,9 @@ impl Document {
         let page = sources.add(name, html);
         let markup = crate::dom::parse(page, html, &mut atoms);
         let mut sheets = vec![ua];
-        let mut sheet_info = vec![SheetInfo {
-            name: "<user-agent>".into(),
-            #[cfg(feature = "cast")]
-            within: None,
-            owner: None,
-            diagnostics: Vec::new(),
-            media_diagnostics: Vec::new(),
-            shared: ua_shared,
-        }];
+        let mut imports = imports::Imports::default();
+        let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
+        let mut importers = Vec::new();
         for (i, block) in markup.style_blocks.iter().enumerate() {
             let mut diagnostics = Vec::new();
             let (mut sheet, shared) = parse_sheet_shared(
@@ -50,15 +44,17 @@ impl Document {
             );
             let (condition, media_diagnostics) = stylesheet::condition(&markup.tree, &atoms, block.node, page);
             sheet.condition = condition;
+            let id = imports.id();
+            if !sheet.imports.is_empty() {
+                importers.push(id);
+            }
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
-                name: format!("{name}#style{i}"),
                 #[cfg(feature = "cast")]
                 within: Some(block.offset as usize..block.offset as usize + block.text.len()),
                 owner: Some(block.node),
-                diagnostics,
                 media_diagnostics,
-                shared,
+                ..SheetInfo::new(id, &format!("{name}#style{i}"), diagnostics, shared)
             });
         }
         // Searched for only when the page has their tags.
@@ -106,6 +102,7 @@ impl Document {
             engine: TextEngine::new(),
             fonts_sent: 0,
             pending_links: markup.style_links,
+            imports,
             linked: Vec::new(),
             current: None,
             restyle: Vec::new(),
@@ -167,6 +164,9 @@ impl Document {
         doc.pending_links = files;
         for link in own {
             doc.link_builtin(&link);
+        }
+        for id in importers {
+            doc.follow_imports(id, &FastMap::default());
         }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
@@ -363,8 +363,9 @@ impl Document {
         self.image_sites().into_iter().map(|(src, ..)| src).collect()
     }
 
-    /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
-    /// not loaded yet, in page order. For a host that reads them in its own time and hands each to
+    /// The style sheets [`Document::load_links_with`] would read now: those not loaded yet, which are the `href`s of the
+    /// `link` elements in page order, then what sheets `@import`, from where the page is. A sheet that's loaded may import
+    /// others, so ask again until there are none. For a host that reads them in its own time and hands each to
     /// [`Document::load_stylesheet`] as it comes, or says why it can't with [`Document::stylesheet_failed`]. Ruin's own
     /// ([`NATIVE_STYLE`], [`TOUCH_STYLE`]) aren't among them.
     pub fn wanted_stylesheets(&self) -> Vec<String> {
@@ -372,6 +373,7 @@ impl Document {
             .iter()
             .filter(|l| self.tree.get(l.node).is_some())
             .map(|l| l.href.clone())
+            .chain(self.imports.wanted().map(str::to_string))
             .collect()
     }
 
@@ -679,7 +681,7 @@ impl Document {
 }
 
 impl Document {
-    /// Loads `<link rel="stylesheet">` targets relative to `dir`, reporting the ones that can't be read.
+    /// Loads `<link rel="stylesheet">` targets relative to `dir`, and the sheets those `@import`, reporting the ones that can't be read.
     pub fn load_links(&mut self, dir: &Path) {
         let mut linked = Vec::new();
         self.load_links_with(|href| {
@@ -692,11 +694,20 @@ impl Document {
         self.linked.extend(linked);
     }
 
-    /// Loads the style sheets that `link` elements name, as [`Document::load_links`] does, from `read`, which
-    /// returns a sheet's name (what its diagnostics call it) and text from its `href`, or why it can't: for a
-    /// host that keeps its files somewhere other than a directory. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
+    /// Loads the style sheets that `link` elements name and those they `@import`, as [`Document::load_links`] does, from
+    /// `read`, which returns a sheet's name (what its diagnostics call it) and text from its address, or why it can't:
+    /// for a host that keeps its files somewhere other than a directory. An address is a `link`'s `href`, or as the page
+    /// would write it for one that another sheet names. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
     /// there from the start, and aren't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
+        while !self.pending_links.is_empty() || !self.imports.waiting.is_empty() {
+            self.load_wanted(&mut read);
+        }
+    }
+
+    /// Loads what [`Document::wanted_stylesheets`] names now, and not what those import in turn.
+    pub(crate) fn load_wanted(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
+        let imported: Vec<String> = self.imports.wanted().map(str::to_string).collect();
         for link in std::mem::take(&mut self.pending_links) {
             if self.tree.get(link.node).is_none() {
                 continue;
@@ -704,22 +715,29 @@ impl Document {
             let sheet = read(&link.href);
             self.link_read(&link, sheet);
         }
+        // Read once, however many import it.
+        for address in imported {
+            self.import_read(&address, &read(&address));
+        }
     }
 
-    /// Loads the style sheet that `link` elements name as `href` and that isn't loaded yet, from its text: for a host
-    /// that reads them in its own time (see [`Document::wanted_stylesheets`]).
+    /// Loads the style sheet that `link` elements name as `href`, or that a sheet imports, and that isn't loaded yet, from
+    /// its text: for a host that reads them in its own time (see [`Document::wanted_stylesheets`]).
     pub fn load_stylesheet(&mut self, href: &str, css: &str) {
-        for link in self.take_links(href) {
-            self.link_read(&link, Ok((href.to_owned(), css.to_owned())));
-        }
+        self.sheet_came(href, &Ok((href.to_owned(), css.to_owned())));
     }
 
-    /// Notes that the style sheet `href` couldn't be had, for `why`: an error on each `link` that names it, for a host
-    /// that reads them in its own time (see [`Document::wanted_stylesheets`], which no longer names it).
-    pub fn stylesheet_failed(&mut self, href: &str, why: &str) {
+    fn sheet_came(&mut self, href: &str, sheet: &Result<(String, String), String>) {
         for link in self.take_links(href) {
-            self.link_read(&link, Err(why.to_owned()));
+            self.link_read(&link, sheet.clone());
         }
+        self.import_read(href, sheet);
+    }
+
+    /// Notes that the style sheet `href` couldn't be had, for `why`: an error on each `link` or `@import` that names it,
+    /// for a host that reads them in its own time (see [`Document::wanted_stylesheets`], which no longer names it).
+    pub fn stylesheet_failed(&mut self, href: &str, why: &str) {
+        self.sheet_came(href, &Err(why.to_owned()));
     }
 
     /// Takes the links to `href` out of those waiting for their sheets.
@@ -736,7 +754,7 @@ impl Document {
         match sheet {
             // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
             Ok((name, css)) => {
-                self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
+                self.put_stylesheet(&name, &css, Some(link), Origin::Author);
             }
             Err(e) => self.parse_diagnostics.push(Diagnostic::error(
                 "missing-stylesheet",
@@ -749,6 +767,8 @@ impl Document {
 
     /// Adds an author style sheet, or replaces every occurrence already loaded under `name`.
     /// Linked occurrences retain their individual media conditions and document order.
+    /// Addresses in it are from the page, or from where the sheet it replaces was linked or imported.
+    /// It may `@import` others: load them as a page's own ([`Document::load_links_with`]).
     pub fn set_stylesheet(&mut self, name: &str, css: &str) {
         self.set_stylesheet_with_origin(name, css, Origin::Author);
     }

@@ -83,7 +83,7 @@ impl Trace {
                 let mut current = rule.layer;
                 while let Some(i) = current {
                     let entry = &sheet.layers[i as usize];
-                    layer.push(entry.name.clone());
+                    layer.push(crate::style::sheet::layer_name(entry.name.as_ref()).cloned());
                     current = entry.parent;
                 }
                 layer.reverse();

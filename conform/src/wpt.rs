@@ -532,20 +532,13 @@ fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), 
     if is_xhtml(path) {
         html = html_of_xhtml(&html);
     }
-    // Every page has Ahem already, so a page asking for the sheet that names it has no need of Ruin's `@import`.
-    while let Some(at) = html.find("@import").filter(|&at| {
-        let rule = html[at..].split(';').next().unwrap_or_default();
-        rule.contains("fonts/ahem.css")
-    }) {
-        let end = html[at..].find(';').map_or(html.len(), |e| at + e + 1);
-        html.replace_range(at..end, "");
-    }
     let mut doc = Document::from_html(path, &with_body(&html));
     let file = |src: &str| -> Result<Vec<u8>, String> {
         let at = resolve(path, src).ok_or("not in the tests")?;
         std::fs::read(root.join(at)).map_err(|e| e.to_string())
     };
     doc.load_links_with(|href| {
+        // Every page has Ahem already.
         let css = match href.ends_with("fonts/ahem.css") {
             true => Vec::new(),
             false => file(href)?,

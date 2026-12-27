@@ -4,6 +4,8 @@
 //! reported with a reason, through the same diagnostics as a typo. [`props::PROPERTIES`] is the list; `ruin spec`
 //! prints it.
 
+#[doc(hidden)]
+pub mod address;
 pub mod anchor;
 pub mod animation;
 pub mod border_image;
@@ -44,9 +46,11 @@ pub use cascade::{
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
+pub use sheet::{
+    Import, Origin, Place, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_in, parse_sheet_shared,
+};
 #[doc(hidden)]
 pub use sheet::{MOST_NUMBERS, NumberValue, ReadStyle, with_declaration};
-pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
 
 use crate::dom::Status;
 use crate::dom::json;

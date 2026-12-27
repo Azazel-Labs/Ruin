@@ -51,7 +51,7 @@ fn each_document_gets_what_parsing_alone_gives() {
         for base in [0, 40] {
             let source = SourceId(n as u32 + 1);
             let (mut alone, mut alone_diags) = (page_atoms(names), Vec::new());
-            let fresh = parse_sheet(&text, source, base, Origin::Author, &mut alone, &mut alone_diags);
+            let fresh = crate::style::parse_sheet(&text, source, base, Origin::Author, &mut alone, &mut alone_diags);
             let (mut atoms, mut diags) = (
                 page_atoms(names),
                 vec![Diagnostic::error("earlier", SourceId(9), Default::default(), "kept")],

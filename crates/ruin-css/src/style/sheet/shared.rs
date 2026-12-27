@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use crate::dom::{Atom, AtomMap, Atoms, Diagnostic, SourceId};
 
-use super::{Origin, StyleSheet, parse_sheet};
+use super::{Origin, Place, StyleSheet, parse_sheet_at};
 use crate::style::selector::{AttrSel, Compound, FilteredNth, Has, Language, Logical, Pseudo, Selector};
 
 /// Sheets shorter than this are parsed in each document: sharing them would save less than it costs.
@@ -19,6 +19,8 @@ pub struct SharedSheet {
     text: Box<str>,
     base: u32,
     origin: Origin,
+    /// The sheet's address: its own are from there.
+    address: Option<Arc<str>>,
     parsed: OnceLock<Parsed>,
 }
 
@@ -43,7 +45,7 @@ struct Parsed {
 /// The sheets documents keep: each is looked for by its text.
 static SHEETS: Mutex<Vec<Weak<SharedSheet>>> = Mutex::new(Vec::new());
 
-/// [`parse_sheet`], sharing the work with other documents using the same text at the same place: the sheet,
+/// [`parse_sheet`](super::parse_sheet), sharing the work with other documents using the same text at the same place: the sheet,
 /// the names it interns and the diagnostics are what `parse_sheet` would give. Keep the [`SharedSheet`] it
 /// returns as long as the sheet is in use, so the next document can find it; there is none for a short sheet.
 ///
@@ -57,34 +59,52 @@ pub fn parse_sheet_shared(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> (StyleSheet, Option<Arc<SharedSheet>>) {
-    if text.len() < SHARED_FROM {
-        return (parse_sheet(text, source, base, origin, atoms, diags), None);
+    parse_sheet_in(&Place::default(), text, source, base, origin, atoms, diags)
+}
+
+/// [`parse_sheet_shared`], for a sheet in `place`: one with an address, or one that another imports.
+pub fn parse_sheet_in(
+    place: &Place,
+    text: &str,
+    source: SourceId,
+    base: u32,
+    origin: Origin,
+    atoms: &mut Atoms,
+    diags: &mut Vec<Diagnostic>,
+) -> (StyleSheet, Option<Arc<SharedSheet>>) {
+    if text.len() < SHARED_FROM || !place.is_plain() {
+        return (parse_sheet_at(place, text, source, base, origin, atoms, diags), None);
     }
+    let address = place.address();
     let found = {
         let mut sheets = SHEETS.lock().unwrap_or_else(PoisonError::into_inner);
         sheets.retain(|s| s.strong_count() > 0);
         sheets
             .iter()
             .filter_map(Weak::upgrade)
-            .find(|s| s.base == base && s.origin == origin && *s.text == *text)
+            .find(|s| s.base == base && s.origin == origin && s.address.as_ref() == address && *s.text == *text)
     };
     let Some(shared) = found else {
         let shared = Arc::new(SharedSheet {
             text: text.into(),
             base,
             origin,
+            address: address.cloned(),
             parsed: OnceLock::new(),
         });
         SHEETS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Arc::downgrade(&shared));
-        return (parse_sheet(text, source, base, origin, atoms, diags), Some(shared));
+        return (
+            parse_sheet_at(place, text, source, base, origin, atoms, diags),
+            Some(shared),
+        );
     };
     let parsed = shared.parsed.get_or_init(|| {
         let mut atoms = Atoms::default();
         let mut diagnostics = Vec::new();
-        let sheet = parse_sheet(text, source, base, origin, &mut atoms, &mut diagnostics);
+        let sheet = parse_sheet_at(place, text, source, base, origin, &mut atoms, &mut diagnostics);
         Parsed {
             sheet,
             atoms,
@@ -107,6 +127,8 @@ impl Parsed {
             condition: _,
             origin: _,
             source: sheet_source,
+            address: _,
+            imports: _,
             rules,
             layers: _,
             layer_declarations: _,

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 pub(crate) mod components;
+mod imports;
 mod inline;
 mod layers;
 mod nesting;
@@ -11,10 +12,12 @@ mod pseudo;
 mod shared;
 mod supports;
 
+pub use imports::layer_name;
+pub use imports::{Import, Place};
 #[doc(hidden)]
 pub use inline::with_declaration;
 pub use numbers::{MOST_NUMBERS, NumberValue, ReadStyle};
-pub use shared::{SharedSheet, parse_sheet_shared};
+pub use shared::{SharedSheet, parse_sheet_in, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 
@@ -80,6 +83,10 @@ pub struct StyleSheet {
     pub condition: Option<crate::style::media::QueryList>,
     pub origin: Origin,
     pub source: SourceId,
+    /// Its address, if it has one: a relative address in it is from there.
+    pub address: Option<Arc<str>>,
+    /// Its `@import`s, in order. The sheets they name are sheets of their own, which go before this one.
+    pub imports: Vec<Import>,
     pub rules: Vec<Rule>,
     /// First declarations, including empty ordering statements.
     pub layers: Vec<Layer>,
@@ -113,13 +120,28 @@ pub fn parse_sheet(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
-    if origin == Origin::UserAgent {
-        return props::user_agent(|| parse_any_sheet(text, source, base, origin, atoms, diags));
-    }
-    parse_any_sheet(text, source, base, origin, atoms, diags)
+    parse_sheet_at(&Place::default(), text, source, base, origin, atoms, diags)
+}
+
+/// [`parse_sheet`], for a sheet in `place`.
+fn parse_sheet_at(
+    place: &Place,
+    text: &str,
+    source: SourceId,
+    base: u32,
+    origin: Origin,
+    atoms: &mut Atoms,
+    diags: &mut Vec<Diagnostic>,
+) -> StyleSheet {
+    let mut parse = || parse_any_sheet(place, text, source, base, origin, atoms, diags);
+    crate::style::address::within(place.address(), || match origin {
+        Origin::UserAgent => props::user_agent(parse),
+        _ => parse(),
+    })
 }
 
 fn parse_any_sheet(
+    place: &Place,
     text: &str,
     source: SourceId,
     base: u32,
@@ -139,15 +161,12 @@ fn parse_any_sheet(
     let mut position_tries = Vec::new();
     let mut font_faces = Vec::new();
     let mut font_values = crate::style::font_rules::FontValueRules::default();
-    let mut layers = Vec::new();
-    let mut layer_declarations = Vec::new();
+    let mut layers = imports::Layers::default();
     let mut media_groups = Vec::new();
     let mut container_groups = Vec::new();
-    let mut named_layers = crate::hash::FastMap::default();
     // Explicit stack: adversarial nesting must not consume the Rust call stack.
     let mut stack = Vec::new();
-    let mut layer = None;
-    let mut media = None;
+    let (mut imports, mut layer, mut media) = imports::Imports::start(place, &mut layers, &mut media_groups);
     let mut container = None;
     let mut starting = false;
     let mut limit = toks.len();
@@ -183,6 +202,29 @@ fn parse_any_sheet(
                 }
                 .min(limit);
                 let lower = lowercase(name);
+                if lower == "import" {
+                    imports.rule(
+                        text,
+                        &toks[i + 1..header.min(end)],
+                        (source, base, span),
+                        stack.is_empty() && block_close.is_none(),
+                        (layer, media),
+                        &mut layers,
+                        &mut media_groups,
+                        atoms,
+                        diags,
+                    );
+                    i = end;
+                    continue;
+                }
+                // A sheet's encoding, and only at its start: it's text by the time it's here.
+                if lower == "charset" && span.start == 0 {
+                    i = end;
+                    continue;
+                }
+                if AT_RULES.contains(&&*lower) && (lower != "layer" || block_close.is_some()) {
+                    imports.close();
+                }
                 if lower == "media" {
                     let open = header;
                     if open >= end || !matches!(toks[open].tok, Tok::LBrace) {
@@ -321,14 +363,10 @@ fn parse_any_sheet(
                         Some(names) => {
                             let mut nested = layer;
                             for name in names {
-                                nested = Some(layers::register(
-                                    &mut layers,
-                                    &mut named_layers,
-                                    &mut layer_declarations,
-                                    layer,
-                                    media,
-                                    name,
-                                ));
+                                if open.is_none() && stack.is_empty() {
+                                    imports.declare(&name, &[]);
+                                }
+                                nested = Some(layers.register(layer, media, name));
                             }
                             if let Some(open) = open {
                                 let close = block_close.unwrap_or(limit);
@@ -451,24 +489,18 @@ fn parse_any_sheet(
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
                         k.media = media;
+                        if let Some(sheet) = place.address() {
+                            own_addresses(&mut k, sheet);
+                        }
                         keyframes.push(k);
                     }
                     i = end;
                     continue;
                 }
-                let (code, help) = match lower.as_str() {
-                    "import" => (
-                        "unsupported-at-rule",
-                        "load sheets with <link rel=\"stylesheet\" href=\"...\"> instead",
-                    ),
-                    _ => (
-                        "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @starting-style, @counter-style, @property, @keyframes, @position-try, @font-face, @font-palette-values or @font-feature-values",
-                    ),
-                };
+                let help = "use supported style rules, @import, @layer, @supports, @media, @container, @starting-style, @counter-style, @property, @keyframes, @position-try, @font-face, @font-palette-values or @font-feature-values";
                 diags.push(
                     Diagnostic::warning(
-                        code,
+                        "unsupported-at-rule",
                         source,
                         at(span),
                         format!("`@{name}` isn't supported; its rules are ignored"),
@@ -508,6 +540,7 @@ fn parse_any_sheet(
                 let mut selector_warnings = Vec::new();
                 match selector::parse_list_reported(&toks[start..open], atoms, &mut selector_warnings) {
                     Ok(selectors) => {
+                        imports.close();
                         parse_block_into(text, body, source, base, diags, &mut decls, &mut block);
                         // Moved into a list of their exact size; `block` keeps its memory for the next rule.
                         let rule = Rule {
@@ -560,6 +593,8 @@ fn parse_any_sheet(
         condition: None,
         origin,
         source,
+        address: place.address().cloned(),
+        imports: imports.list,
         rules,
         keyframes,
         counter_styles,
@@ -567,11 +602,51 @@ fn parse_any_sheet(
         position_tries,
         font_faces,
         font_values,
-        layers,
-        layer_declarations,
+        layers: layers.layers,
+        layer_declarations: layers.declarations,
         media: media_groups,
         containers: container_groups,
         container_units,
+    }
+}
+
+/// The at-rules a sheet's `@import`s have to be before.
+const AT_RULES: [&str; 12] = [
+    "media",
+    "container",
+    "supports",
+    "layer",
+    "starting-style",
+    "counter-style",
+    "property",
+    "position-try",
+    "font-face",
+    "font-palette-values",
+    "font-feature-values",
+    "keyframes",
+];
+
+/// The addresses in the keyframes' values that wait for a variable, made the page's: a value a running animation works
+/// out isn't known to be from the sheet at `sheet` any more.
+fn own_addresses(k: &mut Keyframes, sheet: &str) {
+    for frame in &mut k.frames {
+        let own = |d: &Declaration| match &d.decl {
+            Decl::Pending { name, value } => match crate::style::address::rewrite(value, sheet) {
+                std::borrow::Cow::Borrowed(_) => None,
+                std::borrow::Cow::Owned(value) => Some(Decl::Pending {
+                    name,
+                    value: value.into(),
+                }),
+            },
+            _ => None,
+        };
+        if frame.declarations.iter().any(|d| own(d).is_some()) {
+            let decls = frame.declarations.iter().map(|d| Declaration {
+                decl: own(d).unwrap_or_else(|| d.decl.clone()),
+                ..d.clone()
+            });
+            frame.declarations = decls.collect();
+        }
     }
 }
 

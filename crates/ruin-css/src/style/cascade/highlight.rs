@@ -96,6 +96,7 @@ impl Cascader<'_> {
         let mut ctx = Ctx {
             diags,
             seen,
+            sheets: self.sheets,
             viewport_dependent: false,
             reads_environment: false,
             reported: false,

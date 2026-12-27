@@ -410,6 +410,32 @@ fn far_behind_and_another_page() {
     pair.compare();
 }
 
+/// Sheets that import others go as they are, each in its place, with their addresses the page's.
+#[test]
+fn imported_sheets_go_too() {
+    let mut pair = Pair::new(
+        "<style>@layer low; @import 'ui/a.css' layer(high); @import 'ui/b.css' layer(low) (min-width: 10px);
+         @import 'ui/c.css' print; p { margin: 0 }</style><p>One</p>",
+    );
+    pair.app.load_links_with(|address| {
+        let css = match address {
+            "ui/a.css" => "@import 'd.css' layer; p { color: red }",
+            "ui/b.css" => "p { color: blue; background: gold }",
+            "ui/c.css" => "p { color: green }",
+            "ui/d.css" => "p { padding: 5px; color: teal; border-image: url(e.png) 1 }",
+            other => return Err(format!("no {other}")),
+        };
+        Ok((address.into(), css.into()))
+    });
+    pair.step();
+    pair.compare();
+    assert_eq!(pair.app.wanted_images(), ["ui/e.png"]);
+    assert_eq!(pair.screen.wanted_images(), ["ui/e.png"]);
+    pair.app.set_stylesheet("ui/a.css", "p { background: teal }");
+    pair.step();
+    pair.compare();
+}
+
 /// What's clicked and typed at the other end is the app's to answer.
 #[test]
 fn asks_come_back() {

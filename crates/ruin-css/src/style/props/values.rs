@@ -429,7 +429,7 @@ pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::
     match i.peek()? {
         Tok::Url(s) => {
             i.next();
-            Some(Ok(crate::style::token::name_value(s)))
+            Some(Ok(crate::style::address::here(crate::style::token::name_value(s))))
         }
         Tok::Function(f) if crate::style::token::name_eq(f, "url") => {
             i.next();
@@ -437,7 +437,7 @@ pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::
                 return Some(Err(None));
             };
             Some(match a.next() {
-                Some(Tok::Str(s)) if a.at_end() => Ok(unescape(s).into()),
+                Some(Tok::Str(s)) if a.at_end() => Ok(crate::style::address::here(unescape(s).into())),
                 _ => Err(None),
             })
         }

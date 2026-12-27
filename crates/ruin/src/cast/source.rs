@@ -281,7 +281,7 @@ impl Source {
         }
         let now: Vec<Sheet> = doc
             .author_sheets()
-            .map(|(source, within, owner)| Sheet {
+            .map(|(_, source, within, owner)| Sheet {
                 source,
                 within,
                 media: owner.and_then(|n| doc.attr(n, "media")).map(|m| m.trim().to_owned()),
@@ -290,11 +290,12 @@ impl Source {
         if now != self.sheets {
             self.css = now
                 .iter()
-                .map(|s| {
-                    let css = doc.sheet_text(s.source, s.within.clone());
+                .zip(doc.author_sheets())
+                .map(|(s, (n, ..))| {
+                    let css = doc.sheet_alone(n);
                     match s.media.as_deref().filter(|m| !m.is_empty()) {
                         Some(media) => format!("@media {media} {{\n{css}\n}}"),
-                        None => css.to_owned(),
+                        None => css.into_owned(),
                     }
                 })
                 .collect();

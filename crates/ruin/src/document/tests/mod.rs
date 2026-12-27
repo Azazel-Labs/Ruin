@@ -65,6 +65,7 @@ mod has;
 mod image_orientation;
 mod image_rendering;
 mod important;
+mod imports;
 mod individual_transforms;
 mod inline_opacity;
 mod inline_style;

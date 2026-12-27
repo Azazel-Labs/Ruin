@@ -57,19 +57,17 @@ impl Document {
         self.tree.watch()
     }
 
-    /// Which author sheets apply, in order: each one's source, and where its text is in it.
-    pub(crate) fn author_sheets(&self) -> impl Iterator<Item = (SourceId, Option<Range<usize>>, Option<NodeId>)> + '_ {
+    /// Which author sheets apply, in order: the number of each for [`Document::sheet_alone`], its source, where its text
+    /// is in it, and the element it's from.
+    pub(crate) fn author_sheets(
+        &self,
+    ) -> impl Iterator<Item = (usize, SourceId, Option<Range<usize>>, Option<NodeId>)> + '_ {
         self.sheets
             .iter()
             .zip(&self.sheet_info)
-            .filter(|(s, i)| s.origin == Origin::Author && !i.name.starts_with('<'))
-            .map(|(s, i)| (s.source, i.within.clone(), i.owner))
-    }
-
-    /// The text of a sheet of [`Document::author_sheets`].
-    pub(crate) fn sheet_text(&self, source: SourceId, within: Option<Range<usize>>) -> &str {
-        let text = &self.sources.get(source).text;
-        within.map_or(&**text, |r| text.get(r).unwrap_or(""))
+            .enumerate()
+            .filter(|(_, (s, i))| s.origin == Origin::Author && !i.name.starts_with('<'))
+            .map(|(n, (s, i))| (n, s.source, i.within.clone(), i.owner))
     }
 
     /// How far along the page's own keyframe animations are, in order of element. Those that follow scrolling aren't
