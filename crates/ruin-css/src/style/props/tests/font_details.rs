@@ -1,5 +1,6 @@
 use super::*;
-use crate::style::computed::{AdjustMetric, FontSizeAdjust, StyleSynthesis};
+use crate::style::computed::{AdjustMetric, FontPalette, FontSizeAdjust, StyleSynthesis};
+use crate::style::values::{Hue, Mixing, Space};
 
 fn one(name: &str, value: &str) -> FontDetailDecl {
     match &parse_str(name, value).unwrap()[..] {
@@ -155,4 +156,80 @@ fn the_font_shorthand_takes_a_width_and_resets_the_axes() {
     assert_eq!(of("12px serif").width, 100.0);
     assert!(parse_str("font", "condensed expanded 12px serif").is_err());
     assert!(parse_str("font", "75% 12px serif").is_err());
+}
+
+#[test]
+fn a_palette_is_the_fonts_a_named_one_or_a_mix() {
+    let of = |value: &str| match one("font-palette", value) {
+        FontDetailDecl::Palette(p) => p,
+        other => panic!("{other:?}"),
+    };
+    let named = |name: &str| FontPalette::Named(name.into());
+    for (value, palette) in [
+        ("normal", FontPalette::Normal),
+        ("Light", FontPalette::Light),
+        ("dark", FontPalette::Dark),
+        ("--Pitchfork", named("--Pitchfork")),
+        ("--", named("--")),
+    ] {
+        assert_eq!(of(value), palette, "{value}");
+    }
+    let mix = |value: &str| match of(value) {
+        FontPalette::Mix(m) => (m.mixing, m.parts.clone()),
+        other => panic!("{other:?}"),
+    };
+    let (light, dark) = (FontPalette::Light, FontPalette::Dark);
+    let percents = |value: &str| -> Vec<i32> { mix(value).1.iter().map(|p| (p.1 * 100.0).round() as i32).collect() };
+    let (mixing, parts) = mix("palette-mix(light 25%, 50% dark)");
+    assert_eq!(
+        (mixing, parts),
+        (Mixing::OKLAB, vec![(light.clone(), 0.25), (dark, 0.5)])
+    );
+    let longer = Mixing {
+        space: Space::Hsl,
+        hue: Hue::Longer,
+    };
+    assert_eq!(mix("palette-mix(in hsl longer hue, --a, normal)").0, longer);
+    for (value, parts) in [
+        ("palette-mix(light 30%, dark)", &[30, 70][..]),
+        ("palette-mix(in srgb, light, dark 90%)", &[10, 90]),
+        ("palette-mix(in srgb, dark, light, --foo, --bar)", &[25; 4]),
+        ("palette-mix(in srgb, dark 50%, light, --foo)", &[50, 25, 25]),
+        ("palette-mix(dark 75%, light 75%)", &[75, 75]),
+        ("palette-mix(dark 0%)", &[0]),
+        ("palette-mix(light calc(10% + 20%), dark)", &[30, 70]),
+    ] {
+        assert_eq!(percents(value), parts, "{value}");
+    }
+    let (_, parts) = mix("palette-mix(palette-mix(in srgb, light 30%, normal) 20%, dark)");
+    assert!(matches!(&parts[0].0, FontPalette::Mix(m) if m.parts[0] == (light, 0.3)));
+    for bad in [
+        "",
+        "none",
+        "A",
+        "normal none",
+        "light, dark",
+        "palette-mix()",
+        "palette-mix(in oklab)",
+        "palette-mix(dark -10%, light 40%)",
+        "palette-mix(dark 150%, light 40%)",
+        "palette-mix(in oklab dark 60%, light 40%)",
+        "palette-mix(in oklab, dark 60% light 40%)",
+        "palette-mix(oklab, dark 60% light 40%)",
+        "palette-mix(dark 60%, light 40%, in oklab)",
+        "palette-mix(in oklch shorter, dark, light)",
+        "palette-mix(in oklab, dark 60%, , light 40%)",
+        "palette-mix(dark, light) dark",
+    ] {
+        assert!(parse_str("font-palette", bad).is_err(), "{bad}");
+    }
+    let deep = format!("{}dark{}", "palette-mix(".repeat(500), ")".repeat(500));
+    assert!(parse_str("font-palette", &deep).is_err());
+    // `font` leaves it as it is.
+    let font = parse_str("font", "12px serif").unwrap();
+    assert!(
+        !font
+            .iter()
+            .any(|d| matches!(d, Decl::FontDetail(FontDetailDecl::Palette(_))))
+    );
 }

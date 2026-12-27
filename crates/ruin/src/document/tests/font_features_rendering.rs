@@ -46,6 +46,29 @@ fn font_features_select_known_glyphs_and_pixels_in_html_and_svg() {
 }
 
 #[test]
+fn letters_set_apart_join_only_when_told_to() {
+    for svg in [false, true] {
+        let ids = |css: &str, text: &str| -> Vec<u32> {
+            let mut doc = document(css, text, svg);
+            glyphs(&doc.frame(viewport())).iter().map(|g| g.0).collect()
+        };
+        let apart = ids(fixture::ORACLE_CSS, "fi fl st");
+        for (css, joined) in [
+            ("letter-spacing:0", 2),
+            ("letter-spacing:1px", 0),
+            (
+                "letter-spacing:1px;font-variant-ligatures:common-ligatures discretionary-ligatures",
+                0,
+            ),
+            ("letter-spacing:1px;font-feature-settings:'liga'", 1),
+        ] {
+            let drawn = ids(css, "fi fl st");
+            assert_eq!(apart.len() - drawn.len(), joined, "{css}, svg={svg}");
+        }
+    }
+}
+
+#[test]
 fn kerning_moves_glyphs_by_the_fonts_known_pair_adjustment() {
     for svg in [false, true] {
         let mut plain = document("font-kerning:none", "AV", svg);

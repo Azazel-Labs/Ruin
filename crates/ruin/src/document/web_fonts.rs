@@ -1,7 +1,7 @@
 //! The fonts the page's `@font-face` rules name: read through the host, decoded, and added to the text engine.
 
 use super::*;
-use crate::style::computed::FontVariations;
+use crate::style::computed::{FontFeatureSettings, FontVariations};
 use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule, FontSource};
 
 /// The font files the page's `@font-face` rules named and the faces made of them.
@@ -23,6 +23,7 @@ struct Face {
     ranges: Arc<[(u32, u32)]>,
     width: Option<(f32, f32)>,
     variations: FontVariations,
+    features: FontFeatureSettings,
     metrics: FaceMetrics,
 }
 
@@ -149,6 +150,7 @@ impl Document {
                     ranges: rule.ranges.clone(),
                     width: rule.width,
                     variations: rule.variations.clone(),
+                    features: rule.features.clone(),
                     metrics: rule.metrics,
                 };
                 if !self.web_fonts.added.contains(&face) && !faces.iter().any(|(f, ..)| *f == face) {

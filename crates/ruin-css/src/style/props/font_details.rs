@@ -1,7 +1,9 @@
-//! Parsing `font-width`, `font-size-adjust`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`.
+//! Parsing `font-width`, `font-size-adjust`, `font-optical-sizing`, `font-variation-settings`, `font-synthesis` and
+//! `font-palette`.
 
 use super::*;
-use crate::style::computed::{AdjustMetric, FontSizeAdjust, FontVariations, StyleSynthesis};
+use crate::style::computed::{AdjustMetric, FontPalette, FontSizeAdjust, FontVariations, PaletteMix, StyleSynthesis};
+use crate::style::values::Mixing;
 
 /// The value of a longhand that says how a face is picked and drawn (see [`FontDetails`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +20,8 @@ pub enum FontDetailDecl {
     SynthesisPosition(bool),
     /// `font-size-adjust`; `None` for `none`.
     SizeAdjust(Option<FontSizeAdjust>),
+    /// `font-palette`.
+    Palette(FontPalette),
 }
 
 /// `font-size-adjust`'s measures.
@@ -61,6 +65,7 @@ impl FontDetailDecl {
             Self::SynthesisSmallCaps(_) => SYNTHESIS[2].0,
             Self::SynthesisPosition(_) => SYNTHESIS[3].0,
             Self::SizeAdjust(_) => "font-size-adjust",
+            Self::Palette(_) => "font-palette",
         }
     }
 
@@ -74,6 +79,7 @@ impl FontDetailDecl {
             Self::SynthesisSmallCaps(v) => d.synthesis.small_caps = *v,
             Self::SynthesisPosition(v) => d.synthesis.position = *v,
             Self::SizeAdjust(v) => d.size_adjust = *v,
+            Self::Palette(v) => d.palette = v.clone(),
         });
     }
 
@@ -117,6 +123,7 @@ pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle) -> bool
         "font-synthesis-small-caps" => FontDetailDecl::SynthesisSmallCaps(d.synthesis.small_caps),
         "font-synthesis-position" => FontDetailDecl::SynthesisPosition(d.synthesis.position),
         "font-size-adjust" => FontDetailDecl::SizeAdjust(d.size_adjust),
+        "font-palette" => FontDetailDecl::Palette(d.palette.clone()),
         _ => return false,
     }
     .apply(s);
@@ -173,6 +180,69 @@ fn size_adjust(i: &mut Input<'_, '_>) -> Option<Option<FontSizeAdjust>> {
     Some(Some(FontSizeAdjust { metric, value }))
 }
 
+/// How deep `palette-mix()` may nest.
+const MIXED_DEEP: u32 = 16;
+
+/// `font-palette`: `normal`, `light`, `dark`, a name with its dashes, or `palette-mix()` of any of these, `depth` of them
+/// around it.
+fn palette(i: &mut Input<'_, '_>, depth: u32) -> Option<FontPalette> {
+    if let Some(word) = i.ident() {
+        return match lowercase(word).as_str() {
+            "normal" => Some(FontPalette::Normal),
+            "light" => Some(FontPalette::Light),
+            "dark" => Some(FontPalette::Dark),
+            name if name.starts_with("--") => Some(FontPalette::Named(crate::style::token::name_value(word).into())),
+            _ => None,
+        };
+    }
+    let Some(Tok::Function(f)) = i.peek() else { return None };
+    if lowercase(f).as_str() != "palette-mix" || depth == MIXED_DEEP {
+        return None;
+    }
+    i.next();
+    let mut args = i.args()?;
+    let mut mixing = Mixing::OKLAB;
+    if matches!(args.peek(), Some(Tok::Ident(s)) if lowercase(s).as_str() == "in") {
+        mixing = Mixing::parse(&mut args)?;
+        if !args.eat(Tok::Comma) {
+            return None;
+        }
+    }
+    let mut parts: Vec<(FontPalette, Option<f32>)> = Vec::new();
+    loop {
+        let before = part_of(&mut args)?;
+        let of = palette(&mut args, depth + 1)?;
+        let much = if before.is_some() { before } else { part_of(&mut args)? };
+        parts.push((of, much));
+        if args.at_end() {
+            break;
+        }
+        if !args.eat(Tok::Comma) {
+            return None;
+        }
+    }
+    // Those without a percentage share what the others leave.
+    let given: f32 = parts.iter().filter_map(|p| p.1).sum();
+    let open = parts.iter().filter(|p| p.1.is_none()).count();
+    let share = (1.0 - given).max(0.0) / open.max(1) as f32;
+    let parts = parts.into_iter().map(|(p, much)| (p, much.unwrap_or(share))).collect();
+    Some(FontPalette::Mix(Arc::new(PaletteMix { mixing, parts })))
+}
+
+/// The percentage of a part of `palette-mix()`, 1 for `100%`, if one is next; the outer `None` for one out of range.
+fn part_of(i: &mut Input<'_, '_>) -> Option<Option<f32>> {
+    let calculated = match i.peek() {
+        Some(Tok::Percentage(_)) => false,
+        Some(Tok::Function(_)) if i.at_math() => true,
+        _ => return Some(None),
+    };
+    match i.length()? {
+        Length::Percent(v) if calculated => Some(Some(v.clamp(0.0, 100.0) / 100.0)),
+        Length::Percent(v) if (0.0..=100.0).contains(&v) => Some(Some(v / 100.0)),
+        _ => None,
+    }
+}
+
 /// The angle after `oblique`, in degrees, or the one it has without; `None` for one past upright either way.
 pub(crate) fn oblique(i: &mut Input<'_, '_>) -> Option<f32> {
     let angle = match i.peek() {
@@ -219,6 +289,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         "font-optical-sizing" => FontDetailDecl::OpticalSizing(auto_none(i)?),
         "font-size-adjust" => FontDetailDecl::SizeAdjust(size_adjust(i).ok_or(None)?),
         "font-variation-settings" => FontDetailDecl::Variations(variations(i).ok_or(None)?),
+        "font-palette" => FontDetailDecl::Palette(palette(i, 0).ok_or(None)?),
         "font-synthesis" => {
             let (mut on, mut leaning) = ([false; 4], false);
             if !i.eat_ident("none") {

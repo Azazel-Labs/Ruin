@@ -91,6 +91,13 @@ fn inherited_features_override_variants_and_update_like_a_fresh_frame() {
     assert_eq!(drawn_runs(&doc), original);
 }
 
+/// The features of an element's text.
+fn features_of(doc: &mut Document, node: NodeId) -> FontFeatures {
+    let style = doc.current().unwrap().styles.get(node).unwrap().clone();
+    let font = doc.engine.choose_for(&style).font;
+    crate::layout::font_features(&style, &doc.engine, font)
+}
+
 #[test]
 fn feature_cascade_inheritance_wide_keywords_and_font_resets() {
     let mut doc = Document::from_html(
@@ -115,11 +122,7 @@ fn feature_cascade_inheritance_wide_keywords_and_font_resets() {
         ("reset", &FontFeatures::default()),
     ] {
         let node = doc.element_by_id(id).unwrap();
-        assert_eq!(
-            crate::layout::font_features(doc.current().unwrap().styles.get(node).unwrap()),
-            *features,
-            "{id}"
-        );
+        assert_eq!(features_of(&mut doc, node), *features, "{id}");
     }
 }
 

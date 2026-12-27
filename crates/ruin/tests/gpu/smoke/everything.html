@@ -647,6 +647,20 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="emoji"><span data-color="8 16 #00aa00">😀</span> <span data-color="8 16 #0000ff">❤️</span> <span data-color="8 16 #00aa00">👩‍🚀</span><br><span data-color="8 16 #00aa00">🇫🇷</span> <span data-color="8 16 #00aa00">1️⃣</span> <span data-color="8 16 #00aa00">👍🏽</span></div>
 <!-- emoji: end -->
+<!-- palettes and named letters: start (the font's rocket is red but for these) -->
+<style>
+@font-palette-values --smoke { font-family: smoke-emoji; override-colors: 2 #00aa00; }
+@font-feature-values smoke-emoji { @styleset { smile: 2; } }
+#palettes { font: 20px/30px smoke-emoji; padding: 4px; color: #f00; }
+#palettes span { display: inline-block; width: 20px; }
+#palettes :nth-child(1) { font-palette: dark; }
+#palettes :nth-child(2) { font-palette: light; }
+#palettes :nth-child(3) { font-palette: --smoke; }
+#palettes :nth-child(4) { font-palette: palette-mix(in srgb, --smoke, dark); }
+#palettes :nth-child(5) { font-variant-alternates: styleset(smile); }
+</style>
+<div class="t" id="palettes"><span data-color="8 16 #00aa00">🚀</span><span data-color="8 16 #0000ff">🚀</span><span data-color="8 16 #00aa00">🚀</span><span data-color="8 16 #00aa00">🚀</span><span data-color="8 16 #00aa00">🚀</span></div>
+<!-- palettes and named letters: end -->
 <!-- drawn by the app: start (smoke.rs claims the look and clicks it by name) -->
 <style>
 #host-drawn input { appearance: host(smoke-switch); display: block; margin: 0; width: 112px; height: 40px;

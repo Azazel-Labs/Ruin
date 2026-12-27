@@ -51,6 +51,7 @@ pub struct RuleIndex {
     media: crate::style::media::Matches,
     layers: crate::style::layers::LayerOrder,
     counter_styles: Arc<crate::style::counters::named::Registry>,
+    font_rules: Arc<crate::style::font_rules::FontRules>,
     /// The registered custom properties in effect (`@property`, and the host's).
     properties: Arc<crate::style::property::Registry>,
     /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
@@ -111,6 +112,7 @@ impl Default for RuleIndex {
         let layers = crate::style::layers::LayerOrder::default();
         Self {
             counter_styles: crate::style::counters::named::Registry::for_sheets(&[], &media, &layers),
+            font_rules: crate::style::font_rules::FontRules::for_sheets(&[], &media, &layers),
             properties: Arc::default(),
             host_properties: Arc::from([]),
             media,
@@ -274,6 +276,7 @@ impl RuleIndex {
         };
         let mut order = 0u32;
         index.counter_styles = crate::style::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
+        index.font_rules = crate::style::font_rules::FontRules::for_sheets(sheets, &index.media, &index.layers);
         index.properties = crate::style::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {

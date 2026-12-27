@@ -2,11 +2,13 @@
 
 A glyph is a square from the baseline to 0.8 em up. Drawn as it should be, it's green (or blue, for the heart);
 in the color of text that is red, or in the red an emoji's parts have on their own, a test sees it's broken.
+Its palette for dark backgrounds has green in place of that red, its one for light backgrounds blue, and its second
+stylistic set has the grin for the rocket.
 """
 
 from pathlib import Path
 
-from fontTools.colorLib.builder import buildCOLR, buildCPAL
+from fontTools.colorLib.builder import ColorPaletteType, buildCOLR, buildCPAL
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -57,6 +59,9 @@ feature ccmp {
     sub thumb tone by thumb_tone;
     sub heart vs16 by heart;
 } ccmp;
+feature ss02 {
+    sub rocket by grin;
+} ss02;
 """
 
 
@@ -84,8 +89,15 @@ def main():
     fb.setupNameTable({"familyName": "Ruin Test Emoji", "styleName": "Regular"})
     fb.setupPost()
     fb.font["COLR"] = buildCOLR({name: [(name, color)] for name, color in COLORS.items()}, version=0)
-    palette = [(0.0, 170 / 255, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (1.0, 0.0, 0.0, 1.0)]
-    fb.font["CPAL"] = buildCPAL([palette])
+    green, blue, red = (0.0, 170 / 255, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (1.0, 0.0, 0.0, 1.0)
+    fb.font["CPAL"] = buildCPAL(
+        [(green, blue, red), (green, blue, green), (green, blue, blue)],
+        [
+            ColorPaletteType(0),
+            ColorPaletteType.USABLE_WITH_DARK_BACKGROUND,
+            ColorPaletteType.USABLE_WITH_LIGHT_BACKGROUND,
+        ],
+    )
     addOpenTypeFeaturesFromString(fb.font, FEATURES)
     # The same bytes each time.
     fb.font["head"].created = fb.font["head"].modified = 0

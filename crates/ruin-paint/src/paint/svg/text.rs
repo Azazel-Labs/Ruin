@@ -339,7 +339,7 @@ impl Builder<'_> {
                     match s.runs.last_mut() {
                         Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
                         _ => s.runs.push(TextRun {
-                            features: crate::layout::font_features(style),
+                            features: crate::layout::font_features(style, self.engine, choice.font),
                             line_height: None,
                             range: a..b,
                             font: choice.font,

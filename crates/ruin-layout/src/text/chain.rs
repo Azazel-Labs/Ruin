@@ -2,7 +2,7 @@
 //! slant and size the text asks for.
 
 use super::*;
-use crate::style::computed::FontSizeAdjust;
+use crate::style::computed::FontPalette;
 
 /// A font and what comes after it for the characters it lacks. Text whose list goes on otherwise has a font of its own,
 /// so that a [`FontId`] says all of it.
@@ -74,7 +74,7 @@ impl TextEngine {
         let plain = self.is_builtin(face)
             || wanted.weight == 400 && self.builtin_face(wanted).is_none_or(|f| f == self.builtin);
         !plain
-            || details.is_some_and(|d| d.size_adjust.is_some())
+            || details.is_some_and(|d| d.size_adjust.is_some() || d.palette != FontPalette::Normal)
             || rest.iter().any(|f| self.system_fonts || brought(f))
     }
 
@@ -132,27 +132,27 @@ impl TextEngine {
         }
     }
 
-    /// `found`, a font for characters nothing in `font`'s list has, at the size `font`'s text has it at
-    /// (`font-size-adjust`).
+    /// `found`, a font for characters nothing in `font`'s list has, at the size and in the colors `font`'s text has it in
+    /// (`font-size-adjust` and `font-palette`).
     pub(super) fn adjusted_like(&mut self, font: FontId, found: FontId) -> FontId {
-        let Some(adjust) = self.adjust_of(font) else {
-            return found;
-        };
-        let (face, weight) = self.instance_of[found.0 as usize];
+        let details = self
+            .chain_of
+            .get(&font)
+            .and_then(|&k| self.chains[k].details.as_ref())
+            .filter(|d| d.size_adjust.is_some() || d.palette != FontPalette::Normal);
+        let Some(details) = details else { return found };
         let details = FontDetails {
-            size_adjust: Some(adjust),
+            size_adjust: details.size_adjust,
+            palette: details.palette.clone(),
+            rules: details.rules.clone(),
             ..FontDetails::default()
         };
+        let (face, weight) = self.instance_of[found.0 as usize];
         let wanted = tuned::Wanted {
             weight,
             ..tuned::Wanted::REGULAR
         };
         self.tuned(face, wanted, &details, None).0
-    }
-
-    fn adjust_of(&self, font: FontId) -> Option<FontSizeAdjust> {
-        let chain = &self.chains[*self.chain_of.get(&font)?];
-        chain.details.as_ref()?.size_adjust
     }
 
     /// The characters of `text` that show and that neither `ids`, their families' other faces nor `last` has.

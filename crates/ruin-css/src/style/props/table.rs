@@ -623,6 +623,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("font-optical-sizing", "text", "auto | none"),
     inh(
+        "font-palette",
+        "text",
+        "normal | light | dark | <dashed-ident> | palette-mix([in <color space> [<hue> hue]?,]? [<'font-palette'> && <percentage [0,100]>?]#)",
+    ),
+    inh(
         "font-variation-settings",
         "text",
         "normal | [<string (4 printable ASCII characters)> <number>]#",
@@ -729,11 +734,15 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | [[jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby]",
     ),
-    inh("font-variant-alternates", "text", "normal | historical-forms"),
+    inh(
+        "font-variant-alternates",
+        "text",
+        "normal | [historical-forms || stylistic(<name>) || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]",
+    ),
     inh(
         "font-variant",
         "text",
-        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms]",
+        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms || stylistic(<name>) || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]",
     ),
     inh(
         "font-variant-numeric",

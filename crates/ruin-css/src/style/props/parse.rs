@@ -1001,20 +1001,21 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let mut families: Vec<Arc<str>> = Vec::new();
             while !i.at_end() {
                 let mut part = i.until_comma();
-                let name = match part.peek() {
+                // Quoted, an empty name is one too.
+                let (name, quoted) = match part.peek() {
                     Some(Tok::Str(s)) => {
                         part.next();
-                        unescape(s)
+                        (unescape(s), true)
                     }
                     _ => {
                         let mut words = Vec::new();
                         while let Some(w) = part.ident() {
                             words.push(crate::style::token::name_value(w));
                         }
-                        words.join(" ")
+                        (words.join(" "), false)
                     }
                 };
-                if name.is_empty() || !part.at_end() {
+                if name.is_empty() && !quoted || !part.at_end() {
                     return Err(None);
                 }
                 families.push(name.into());

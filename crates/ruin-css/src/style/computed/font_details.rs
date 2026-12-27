@@ -1,14 +1,44 @@
 //! CSS Fonts' properties for how a face of a family is picked and drawn, past its weight and style.
 
 use super::{ComputedStyle, FontFeatureSettings};
-use crate::style::values::FontUnits;
+use crate::style::font_rules::{Alternate, FontRules};
+use crate::style::values::{FontUnits, Mixing};
 use std::sync::{Arc, LazyLock};
 
 /// `font-variation-settings`: where a variable font's axes are, by tag, in the order of their tags.
 pub type FontVariations = Arc<[([u8; 4], f32)]>;
 
-/// `font-feature-settings`, `font-width`, `font-size-adjust`, `font-optical-sizing`, `font-variation-settings` and
-/// `font-synthesis`' longhands. Most text has them all initial, so a style keeps them apart: see [`ComputedStyle::font_details`].
+/// The names `font-variant-alternates` has for letters of other shapes, each with the function it's in; `None` for none.
+pub type AlternateNames = Option<Arc<[(Alternate, Arc<str>)]>>;
+
+/// `font-palette`: the colors a color font's letters are drawn in.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum FontPalette {
+    /// The font's first palette.
+    #[default]
+    Normal,
+    /// The font's first for light backgrounds, if it says one is.
+    Light,
+    /// The font's first for dark backgrounds, likewise.
+    Dark,
+    /// The one `@font-palette-values` gives the font by this name, with its dashes; as `Normal` where none does.
+    Named(Arc<str>),
+    /// `palette-mix()`.
+    Mix(Arc<PaletteMix>),
+}
+
+/// Palettes mixed color by color, as `color-mix()` mixes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaletteMix {
+    pub mixing: Mixing,
+    /// Each with how much of it there is, 1 for all. They needn't add up to 1: they're scaled down when they come to
+    /// more, and the colors are see-through when they come to less.
+    pub parts: Vec<(FontPalette, f32)>,
+}
+
+/// `font-feature-settings`, `font-width`, `font-size-adjust`, `font-optical-sizing`, `font-variation-settings`,
+/// `font-palette`, `font-synthesis`' longhands and the names in `font-variant-alternates`. Most text has them all initial, so
+/// a style keeps them apart: see [`ComputedStyle::font_details`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontDetails {
     /// `font-feature-settings`: OpenType features turned on, off or to one of their choices.
@@ -22,6 +52,10 @@ pub struct FontDetails {
     pub synthesis: FontSynthesis,
     /// `font-size-adjust`; `None` for `none`.
     pub size_adjust: Option<FontSizeAdjust>,
+    pub palette: FontPalette,
+    pub alternates: AlternateNames,
+    /// What `palette` and `alternates` name, when either names anything.
+    pub rules: Option<Arc<FontRules>>,
 }
 
 /// `font-size-adjust`: a font is drawn at the size that makes one of its measures `value` of the font size, so that
@@ -71,6 +105,9 @@ impl Default for FontDetails {
             variations: Arc::from([]),
             synthesis: FontSynthesis::default(),
             size_adjust: None,
+            palette: FontPalette::Normal,
+            alternates: None,
+            rules: None,
         }
     }
 }

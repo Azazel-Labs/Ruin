@@ -36,6 +36,7 @@ mod glyphs;
 mod ink;
 #[cfg(feature = "math")]
 mod math;
+mod palette;
 mod shaping;
 mod system;
 mod trim;

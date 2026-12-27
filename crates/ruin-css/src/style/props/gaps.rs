@@ -45,7 +45,6 @@ pub const NOT_YET: &[&str] = &[
     "flood-color",
     "flood-opacity",
     "font-language-override",
-    "font-palette",
     "font-variant-emoji",
     "frame-sizing",
     "glyph-orientation-vertical",

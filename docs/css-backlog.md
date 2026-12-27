@@ -21,7 +21,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
-- **Fonts:** `font-palette`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `font-language-override`, `font-variant-emoji`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
@@ -35,6 +34,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Forms:** `field-sizing`, `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
+- **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
@@ -138,40 +138,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-col()`: selector
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
-
-### Fonts (31, 8 everywhere, 2 most, 0 half)
-
-- `font-palette`: property, **everywhere**
-- `@font-feature-values`: at-rule, **everywhere**
-- `@font-palette-values`: at-rule, **everywhere**
-- `base-palette`: descriptor in @font-palette-values, **everywhere**
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-family`: descriptor in @font-palette-values, **everywhere**
-- `font-feature-settings`: descriptor in @font-face, **everywhere**, planned
-- `override-colors`: descriptor in @font-palette-values, **everywhere**
-- `font-language-override`: property, **most** (not Safari)
-- `font-variant-emoji`: property, **most** (not Safari)
-- `annotation()`: function, planned
-- `character-variant()`: function, planned
-- `ornaments()`: function, planned
-- `palette-mix()`: function
-- `styleset()`: function, planned
-- `stylistic()`: function, planned
-- `swash()`: function, planned
-- `@annotation`: at-rule
-- `@character-variant`: at-rule
-- `@ornaments`: at-rule
-- `@styleset`: at-rule
-- `@stylistic`: at-rule
-- `@swash`: at-rule
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-named-instance`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
 
 ### Pseudo (9, 5 everywhere, 2 most, 1 half)
 
@@ -365,6 +331,20 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::cue()`: selector, **everywhere**
 - `::cue-region`: selector
 - `::cue-region()`: selector
+
+### Fonts (11, 1 everywhere, 2 most, 0 half)
+
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-language-override`: property, **most** (not Safari)
+- `font-variant-emoji`: property, **most** (not Safari)
+- `font-display`: descriptor in @font-feature-values
+- `font-language-override`: descriptor in @font-face, planned
+- `font-named-instance`: descriptor in @font-face, planned
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Images (8, 1 everywhere, 1 most, 2 half)
 

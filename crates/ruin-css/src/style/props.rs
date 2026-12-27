@@ -8,7 +8,7 @@ mod counters;
 mod decl;
 mod decor;
 pub(crate) mod font_details;
-mod font_features;
+pub(crate) mod font_features;
 mod gaps;
 mod identity;
 mod image;

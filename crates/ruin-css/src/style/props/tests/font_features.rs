@@ -126,7 +126,7 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
             Decl::FontVariantPosition(FontVariantPosition::SUPER),
             Decl::FontVariantNumeric(FontVariantNumeric::TABULAR_NUMS),
             Decl::FontVariantEastAsian(FontVariantEastAsian::RUBY),
-            Decl::FontVariantAlternates(FontVariantAlternates::HISTORICAL),
+            Decl::FontVariantAlternates(FontVariantAlternates::HISTORICAL, None),
         ]
     );
     for bad in [
@@ -152,31 +152,51 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
 }
 
 #[test]
-fn unsupported_alternates_and_invalid_settings_have_spanned_diagnostics() {
-    for name in ["font-variant-alternates", "font-variant"] {
-        for function in [
-            "stylistic(a)",
-            "styleset(a,b)",
-            "character-variant(a,b)",
-            "swash(a)",
-            "ornaments(a)",
-            "annotation(a)",
-        ] {
-            assert!(matches!(
-                parse_str(name, function),
-                Err(DeclError::Planned {
-                    milestone: "@font-feature-values"
-                })
-            ));
+fn alternates_go_by_name() {
+    use crate::style::font_rules::Alternate::{self, *};
+    let of = |value: &str| match &parse_str("font-variant-alternates", value).unwrap()[..] {
+        [Decl::FontVariantAlternates(keyword, names)] => {
+            let names: Vec<(Alternate, String)> = names
+                .iter()
+                .flat_map(|n| n.iter())
+                .map(|(k, n)| (*k, n.to_string()))
+                .collect();
+            (keyword.contains(FontVariantAlternates::HISTORICAL), names)
         }
-    }
-    let css = "font-feature-settings:'bad';font-variant-alternates:stylistic(test)";
+        other => panic!("{other:?}"),
+    };
+    let name = |kind, name: &str| (kind, name.to_string());
+    assert_eq!(of("normal"), (false, vec![]));
+    assert_eq!(of("swash(Big) historical-forms"), (true, vec![name(Swash, "Big")]));
+    assert_eq!(
+        of("STYLESET(b, \\61) character-variant(c) stylistic(d) ornaments(e) annotation(f)"),
+        (
+            false,
+            vec![
+                name(Styleset, "b"),
+                name(Styleset, "a"),
+                name(CharacterVariant, "c"),
+                name(Stylistic, "d"),
+                name(Ornaments, "e"),
+                name(Annotation, "f"),
+            ]
+        )
+    );
+    let all = parse_str("font-variant", "small-caps swash(a)").unwrap();
+    assert!(
+        all.iter()
+            .any(|d| matches!(d, Decl::FontVariantAlternates(_, Some(n)) if n.len() == 1))
+    );
+}
+
+#[test]
+fn invalid_alternates_and_settings_have_spanned_diagnostics() {
+    let css = "font-feature-settings:'bad';font-variant-alternates:stylistic(1)";
     let mut diagnostics = Vec::new();
     assert!(crate::style::parse_inline(css, crate::dom::SourceId(0), 0, &mut diagnostics).is_empty());
     assert_eq!(diagnostics.len(), 2);
     assert_eq!(diagnostics[0].severity, crate::dom::Severity::Error);
-    assert_eq!(diagnostics[1].severity, crate::dom::Severity::Warning);
-    assert!(diagnostics[1].message.contains("@font-feature-values"));
+    assert_eq!(diagnostics[1].severity, crate::dom::Severity::Error);
     for diagnostic in diagnostics {
         assert!(!diagnostic.code.is_empty());
         assert!(diagnostic.span.end > diagnostic.span.start);

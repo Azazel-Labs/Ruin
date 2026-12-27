@@ -10,9 +10,9 @@
         "ornaments()",
         "annotation()"
       ],
-      "status": "planned",
-      "note": "Named font alternates require @font-feature-values; valid functions produce a warning. historical-forms is supported without named definitions.",
-      "evidence": "crates/ruin-css/src/style/props/font_features.rs",
+      "status": "subset",
+      "note": "Names from @font-feature-values rules for the family of the first font the text is drawn in; characters from another font get the same features.",
+      "evidence": "crates/ruin/src/document/tests/font_palettes.rs",
       "definitions": [
         {
           "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-alternates-prop"
@@ -36,7 +36,7 @@
         "font-variant-alternates"
       ],
       "status": "subset",
-      "note": "All implemented variant longhands reset together. Alternates support historical-forms; named functions need planned @font-feature-values. font-variant-emoji remains outside the subset.",
+      "note": "All implemented variant longhands reset together. Named alternates resolve for the first font of the text only. font-variant-emoji remains outside the subset.",
       "evidence": "crates/ruin-css/src/style/props/font_features.rs"
     },
     {
@@ -496,6 +496,60 @@
       "evidence": "crates/ruin-css/src/style/sheet.rs"
     },
     {
+      "kind": "property",
+      "names": [
+        "font-palette"
+      ],
+      "status": "subset",
+      "note": "Values: normal, light, dark, a dashed name and palette-mix(), nested ones too. Applies to COLR and OpenType SVG letters, emoji from fallback fonts included. Changes at once in transitions and keyframes, where CSS mixes the palettes.",
+      "evidence": "crates/ruin/src/document/tests/font_palettes.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "palette-mix()"
+      ],
+      "status": "subset",
+      "note": "Any number of palettes, nested too, in color-mix()'s spaces, Oklab without one. Not made by transitions.",
+      "evidence": "crates/ruin-layout/src/text/palette.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@font-palette-values"
+      ],
+      "status": "subset",
+      "note": "The strongest and last rule of a name and family counts whole, by origin, layer and source order, inside @media, @supports and @layer. Colors past sRGB are brought into it.",
+      "evidence": "crates/ruin-css/src/style/font_rules.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-family",
+        "base-palette",
+        "override-colors"
+      ],
+      "module": "descdef-font-palette-values-",
+      "status": "subset",
+      "note": "An invalid value leaves the one before it. override-colors takes colors that are the same for all text: not currentcolor, light-dark() or system colors.",
+      "evidence": "crates/ruin-css/src/style/font_rules/parse.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@font-feature-values",
+        "@annotation",
+        "@character-variant",
+        "@ornaments",
+        "@styleset",
+        "@stylistic",
+        "@swash"
+      ],
+      "status": "subset",
+      "note": "@stylistic, @styleset, @character-variant, @swash, @ornaments and @annotation blocks, added up over a family's rules by origin, layer and source order. The font-display descriptor isn't read.",
+      "evidence": "crates/ruin-css/src/style/font_rules.rs"
+    },
+    {
       "kind": "at-rule",
       "names": [
         "@font-face"
@@ -513,6 +567,7 @@
         "font-style",
         "font-width",
         "font-variation-settings",
+        "font-feature-settings",
         "size-adjust",
         "ascent-override",
         "descent-override",
@@ -537,7 +592,6 @@
     {
       "kind": "descriptor",
       "names": [
-        "font-feature-settings",
         "font-named-instance",
         "font-language-override"
       ],

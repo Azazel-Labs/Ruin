@@ -98,6 +98,8 @@ pub struct StyleSheet {
     pub position_tries: Vec<crate::style::anchor::PositionTryRule>,
     /// Its `@font-face` rules, in source order.
     pub font_faces: Vec<crate::style::font_face::FontFaceRule>,
+    /// Its `@font-palette-values` and `@font-feature-values` rules.
+    pub font_values: crate::style::font_rules::FontValueRules,
 }
 
 /// Parses a sheet. `base` is the byte offset of `text` in its source (for a `<style>` block inside a page).
@@ -134,6 +136,7 @@ fn parse_any_sheet(
     let mut properties = Vec::new();
     let mut position_tries = Vec::new();
     let mut font_faces = Vec::new();
+    let mut font_values = crate::style::font_rules::FontValueRules::default();
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
@@ -420,6 +423,28 @@ fn parse_any_sheet(
                     i = end;
                     continue;
                 }
+                if lower == "font-palette-values" {
+                    if let Some(mut rule) =
+                        crate::style::font_rules::palette(&toks[i + 1..end], source, base, span, diags)
+                    {
+                        rule.layer = layer;
+                        rule.media = media;
+                        font_values.palettes.push(rule);
+                    }
+                    i = end;
+                    continue;
+                }
+                if lower == "font-feature-values" {
+                    if let Some(mut rule) =
+                        crate::style::font_rules::features(&toks[i + 1..end], source, base, span, diags)
+                    {
+                        rule.layer = layer;
+                        rule.media = media;
+                        font_values.features.push(rule);
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "keyframes" {
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
@@ -436,7 +461,7 @@ fn parse_any_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @starting-style, @counter-style, @property, @keyframes, @position-try or @font-face",
+                        "use supported style rules, @layer, @supports, @media, @container, @starting-style, @counter-style, @property, @keyframes, @position-try, @font-face, @font-palette-values or @font-feature-values",
                     ),
                 };
                 diags.push(
@@ -539,6 +564,7 @@ fn parse_any_sheet(
         properties,
         position_tries,
         font_faces,
+        font_values,
         layers,
         layer_declarations,
         media: media_groups,
@@ -1247,7 +1273,7 @@ mod tests {
     /// CSS that's right but that Ruin doesn't support yet is a warning, never called unknown or taken for a typo.
     #[test]
     fn css_ruin_doesnt_support_yet_isnt_unknown() {
-        let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; font-palette: dark; color: red }");
+        let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; font-language-override: 'SRB'; color: red }");
         assert_eq!(codes(&d), ["unsupported-property"; 3]);
         assert!(d.iter().all(|d| d.severity == crate::dom::Severity::Warning), "{d:?}");
         assert!(
@@ -1255,7 +1281,7 @@ mod tests {
             "{d:?}"
         );
         assert_eq!(s.rules[0].declarations.len(), 1);
-        let (_, d) = sheet("a { font-palete: dark }");
+        let (_, d) = sheet("a { font-langage-override: normal }");
         assert_eq!(codes(&d), ["unknown-property"]);
         assert!(props::NOT_YET.is_sorted());
     }

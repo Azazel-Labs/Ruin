@@ -15,7 +15,6 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::FontFamily(_)
             | Decl::FontWeight(_)
             | Decl::FontStyle(_)
-            | Decl::FontDetail(_)
             | Decl::Wide(
                 "font-size"
                     | "font-family"
@@ -32,6 +31,8 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::Wide("accent-color", _)
             | Decl::Custom(..)
     ) || matches!(d, Decl::Wide(name, _) if font_details::is_longhand(name))
+        // Colors change no letter's size.
+        || matches!(d, Decl::FontDetail(d) if !matches!(d, FontDetailDecl::Palette(_)))
 }
 
 /// The size in pixels font size `v` computes to on element `s`, whose parent is `parent`.
@@ -268,7 +269,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::FontVariantCaps(v) => s.font_variant_caps = *v,
         Decl::FontVariantPosition(v) => s.font_variant_position = *v,
         Decl::FontVariantEastAsian(v) => s.font_variant_east_asian = *v,
-        Decl::FontVariantAlternates(v) => s.font_variant_alternates = *v,
+        Decl::FontVariantAlternates(v, names) => font_features::set_alternates(s, *v, names),
         Decl::FontVariantNumeric(v) => s.font_variant_numeric = *v,
         Decl::Translate(v) => s.set_individual_transform(|i| &mut i.translate, v.clone()),
         Decl::Rotate(v) => s.set_individual_transform(|i| &mut i.rotate, v.clone()),

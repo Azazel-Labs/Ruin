@@ -6,6 +6,7 @@ use crate::hash::FastMap;
 use glyphux_gpu::glyphux::Segment;
 use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 
+use glyphux_gpu::glyphux::color::FontPalette;
 pub use glyphux_gpu::glyphux::color::{ColorArt, ColorPicture};
 
 use crate::text::{FontId, Outline, OutlineSegment};
@@ -41,6 +42,8 @@ pub struct GlyphFont {
     scale: f32,
     /// Whether it has glyphs in colors of its own.
     color: bool,
+    /// The colors its glyphs are drawn in, if they aren't the font's own (`font-palette`).
+    palette: Option<Arc<FontPalette>>,
     /// How far under where the font puts them its pictures are drawn, in em.
     lowered: f64,
 }
@@ -60,8 +63,14 @@ impl GlyphFont {
             bold,
             scale,
             color,
+            palette: None,
             lowered: 0.0,
         }
+    }
+
+    /// The font with its glyphs drawn in the colors of `palette`.
+    pub(crate) fn colored(self, palette: Option<Arc<FontPalette>>) -> GlyphFont {
+        GlyphFont { palette, ..self }
     }
 
     /// The font with its pictures (emoji) drawn `em` lower than it says.
@@ -69,9 +78,14 @@ impl GlyphFont {
         GlyphFont { lowered: em, ..self }
     }
 
-    /// Where its axes are, whether it's made bold, and its scale.
-    pub(crate) fn made(&self) -> (&[([u8; 4], f32)], bool, f32) {
-        (&self.axes, self.bold, self.scale)
+    /// What it's made of its face.
+    pub(crate) fn made(&self) -> super::tuned::Making<'_> {
+        super::tuned::Making {
+            axes: &self.axes,
+            bold: self.bold,
+            scale: self.scale,
+            palette: self.palette.as_ref(),
+        }
     }
 
     /// How tall the font says its capitals and its lowercase letters are, in em.
@@ -94,7 +108,11 @@ impl GlyphFont {
         if !self.color || self.scale == 0.0 {
             return None;
         }
-        let mut art = self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()?;
+        let (font, glyph) = (self.parse()?, u16::try_from(glyph).ok()?);
+        let mut art = match &self.palette {
+            Some(palette) => font.color_art_in(glyph, palette, color).ok()?,
+            None => font.color_art(glyph, 0, color).ok()?,
+        };
         if let ColorArt::Picture(picture) = &mut art {
             picture.origin[1] -= self.lowered * f64::from(self.scale);
         }

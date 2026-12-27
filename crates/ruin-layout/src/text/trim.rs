@@ -107,7 +107,7 @@ impl TextEngine {
             e.glyph_ink(font, glyph)
         };
         let made = &self.glyphs.fonts()[font.0 as usize];
-        let (em, [cap, x]) = (made.made().2, made.heights());
+        let (em, [cap, x]) = (made.made().scale, made.heights());
         let cap_height = cap.unwrap_or_else(|| top(self, 'H').map_or(CAP_HEIGHT * em, |[_, top]| top));
         let x_height = x.unwrap_or_else(|| top(self, 'x').map_or(X_HEIGHT * em, |[_, top]| top));
         let ideographic = [em - descent, descent];

@@ -1,6 +1,8 @@
 //! The font feature longhands and font-variant shorthand.
 
 use super::*;
+use crate::style::computed::AlternateNames;
+use crate::style::font_rules::Alternate;
 
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
     if name == "font-feature-settings" {
@@ -24,36 +26,17 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         v.ligatures = FontVariantLigatures::NONE;
     } else {
         let mut any = false;
-        let mut planned = 0u8;
+        let mut names: Vec<(Alternate, Arc<str>)> = Vec::new();
         while !i.at_end() {
             if let Some(Tok::Function(function)) = i.peek()
                 && matches!(name, "font-variant" | "font-variant-alternates")
-                && matches!(
-                    lowercase(function).as_str(),
-                    "stylistic" | "styleset" | "character-variant" | "swash" | "ornaments" | "annotation"
-                )
+                && let Some(kind) = Alternate::named(&lowercase(function))
             {
-                // Validate the function before reporting its implementation milestone.
-                let function = lowercase(function);
-                let index = [
-                    "stylistic",
-                    "styleset",
-                    "character-variant",
-                    "swash",
-                    "ornaments",
-                    "annotation",
-                ]
-                .iter()
-                .position(|&f| f == function.as_str())
-                .unwrap();
-                let bit = 1 << index;
-                if planned & bit != 0 {
+                if names.iter().any(|(k, _)| *k == kind) {
                     return Err(None);
                 }
-                planned |= bit;
                 i.next();
                 let mut args = i.args().ok_or(None)?;
-                let many = matches!(function.as_str(), "styleset" | "character-variant");
                 loop {
                     let arg = args.ident().ok_or(None)?;
                     if matches!(
@@ -62,7 +45,8 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                     ) {
                         return Err(None);
                     }
-                    if !many || !args.eat(Tok::Comma) {
+                    names.push((kind, crate::style::token::name_value(arg).into()));
+                    if !kind.takes_many() || !args.eat(Tok::Comma) {
                         break;
                     }
                 }
@@ -79,17 +63,22 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         if !any {
             return Err(None);
         }
-        if planned != 0 {
-            return Err(Some(DeclError::Planned {
-                milestone: "@font-feature-values",
-            }));
-        }
+        v.names = (!names.is_empty()).then(|| names.into());
     }
     v.push(name, out);
     Ok(())
 }
 
-fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclError>> {
+/// Sets `font-variant-alternates` to its keyword and names.
+pub(super) fn set_alternates(s: &mut ComputedStyle, keyword: FontVariantAlternates, names: &AlternateNames) {
+    s.font_variant_alternates = keyword;
+    if s.font_details().alternates != *names {
+        s.set_font_details(|d| d.alternates = names.clone());
+    }
+}
+
+/// `font-feature-settings`: `normal`, or features and what each is set to.
+pub(crate) fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclError>> {
     if i.eat_ident("normal") {
         return Ok(None);
     }
@@ -133,6 +122,7 @@ struct Variants {
     numeric: FontVariantNumeric,
     east_asian: FontVariantEastAsian,
     alternates: FontVariantAlternates,
+    names: AlternateNames,
 }
 
 impl Variants {
@@ -178,7 +168,7 @@ impl Variants {
             Decl::FontVariantPosition(self.position),
             Decl::FontVariantNumeric(self.numeric),
             Decl::FontVariantEastAsian(self.east_asian),
-            Decl::FontVariantAlternates(self.alternates),
+            Decl::FontVariantAlternates(self.alternates, self.names),
         ] {
             if name == "font-variant" || decl.longhand_name() == name {
                 out.push(decl);

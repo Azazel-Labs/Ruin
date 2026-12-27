@@ -3,8 +3,12 @@
 
 use super::system::Axis;
 use super::*;
-use crate::style::computed::{ComputedStyle, FontDetails, FontSizeAdjust, FontStyle, FontVariations, StyleSynthesis};
+use crate::style::computed::{
+    ComputedStyle, FontDetails, FontFeatureSettings, FontSizeAdjust, FontStyle, FontVariations, StyleSynthesis,
+};
 use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule};
+use glyphux_gpu::glyphux::color::FontPalette;
+use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 
 /// The least weight that's bold: text of it or more in a family whose faces are all lighter has its letters thickened.
 const BOLD: u16 = 600;
@@ -26,6 +30,20 @@ pub(crate) struct Tuned {
     axes: Axes,
     /// How much bigger it's drawn, as its bits.
     scale: u32,
+    palette: Option<Arc<FontPalette>>,
+}
+
+/// What an instance is made of, past its face and weight.
+#[derive(Clone, Copy)]
+pub(crate) struct Making<'a> {
+    /// Where its axes are.
+    pub axes: &'a [([u8; 4], f32)],
+    /// Whether its letters are thickened.
+    pub bold: bool,
+    /// How big it is, 1 as its file has it.
+    pub scale: f32,
+    /// The colors of its color glyphs, if not its own.
+    pub palette: Option<&'a Arc<FontPalette>>,
 }
 
 /// The face text asks a family for.
@@ -69,6 +87,10 @@ pub(crate) struct FaceReach {
     pub axes: Arc<[Axis]>,
     /// Where its axes are unless text says otherwise (`@font-face`'s `font-variation-settings`).
     pub variations: FontVariations,
+    /// Its features unless text says otherwise (`@font-face`'s `font-feature-settings`).
+    pub features: FontFeatureSettings,
+    /// Whether it joins letters by itself (`liga` and `clig`).
+    pub ligates: bool,
     /// How big it's drawn, and its lines' height (`size-adjust` and the metric overrides).
     pub metrics: FaceMetrics,
 }
@@ -96,6 +118,8 @@ impl FaceReach {
             bold: weights.1 >= BOLD || info.variable_weight.is_some(),
             axes: axes.into(),
             variations: Arc::from([]),
+            features: None,
+            ligates: ligates(data, index),
             metrics: FaceMetrics::default(),
         }
     }
@@ -124,6 +148,7 @@ impl FaceReach {
             // A variable font whose rule leaves the weight to it has the weights it has.
             bold: weights.1 >= BOLD || reach.map_or(own.weight >= BOLD, |r| r.1 >= BOLD || rule.weight.is_none()),
             variations: rule.variations.clone(),
+            features: rule.features.clone(),
             metrics: rule.metrics,
             ..FaceReach::of(data, 0, &own)
         };
@@ -175,6 +200,14 @@ impl FaceReach {
         let axis = self.axes.iter().find(|a| a.tag == tag)?;
         Some(value.clamp(axis.min, axis.max.max(axis.min)))
     }
+}
+
+/// Whether the font has ligatures that are on unless they're turned off.
+fn ligates(data: &[u8], index: u32) -> bool {
+    Font::from_bytes(data, index, FontScaling::EmNormalized).is_ok_and(|f| {
+        let features = f.face().tables().gsub.map(|t| t.features);
+        features.is_some_and(|f| f.into_iter().any(|f| matches!(&f.tag.to_bytes(), b"liga" | b"clig")))
+    })
 }
 
 /// How far the weights `lo` to `hi` are from `asked`, as CSS Fonts orders them: a face with a smaller one is nearer.
@@ -298,7 +331,8 @@ impl TextEngine {
             None => f.info.weight,
         };
         let bold = wanted.weight >= BOLD && !w.bold && details.synthesis.weight && !glyphs::has_color(&f.data, f.index);
-        let as_is = !bold && scale == 1.0;
+        let palette = self.palette_of(face, details);
+        let as_is = !bold && scale == 1.0 && palette.is_none();
         if as_is && w.axes.iter().all(|a| &a.tag == b"wght") && details.variations.is_empty() && w.variations.is_empty()
         {
             return (self.instance(face, weight), false);
@@ -351,11 +385,18 @@ impl TextEngine {
             bold,
             axes: axes.iter().map(|&(tag, v)| (tag, v.to_bits())).collect(),
             scale: scale.to_bits(),
+            palette: palette.clone(),
         };
         if let Some(&id) = self.tuned.get(&(face, key.clone())) {
             return (id, sized);
         }
-        let id = self.make_instance(face, weight, &axes, bold, scale);
+        let making = Making {
+            axes: &axes,
+            bold,
+            scale,
+            palette: palette.as_ref(),
+        };
+        let id = self.make_instance(face, weight, making);
         self.tuned.insert((face, key), id);
         (id, sized)
     }

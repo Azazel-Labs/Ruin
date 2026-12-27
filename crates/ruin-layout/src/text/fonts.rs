@@ -1,5 +1,6 @@
 //! Fonts: registered and system faces, choosing one for a family, fallbacks, instances and metrics.
 
+use super::tuned::Making;
 use super::*;
 use crate::style::computed::{FontStyle, StyleSynthesis};
 use crate::style::font_face::FontFaceRule;
@@ -9,7 +10,38 @@ use glyphux_gpu::glyphux::io::font::FontMetrics;
 /// apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
 pub(super) const OPTICAL_SIZE: f32 = 17.0;
 
+/// The family of a page's faces whose name is empty (`font-family: ""`), as one that isn't in any family has none.
+const NAMELESS: &str = "\0";
+
+impl Face {
+    /// Its family as a page names it, lowercase.
+    pub(super) fn name(&self) -> &str {
+        if self.family == NAMELESS { "" } else { &self.family }
+    }
+}
+
+/// What a font's file and its rule say of the features text in it has, for
+/// [`font_features`](crate::layout::font_features).
+#[derive(Clone, Copy)]
+pub(crate) struct FaceFeatures<'a> {
+    /// Its family, lowercase.
+    pub family: &'a str,
+    /// Its rule's `font-feature-settings`.
+    pub settings: &'a [([u8; 4], u32)],
+    /// Whether it joins letters by itself.
+    pub ligates: bool,
+}
+
 impl TextEngine {
+    pub(crate) fn features_of(&self, font: FontId) -> FaceFeatures<'_> {
+        let face = &self.faces[self.instance_of[font.0 as usize].0];
+        FaceFeatures {
+            family: face.name(),
+            settings: face.reach.features.as_deref().unwrap_or(&[]),
+            ligates: face.reach.ligates,
+        }
+    }
+
     /// An engine that chooses fonts as this one does, sharing their data, with nothing shaped yet: for measuring where
     /// this one is only to be read.
     #[doc(hidden)]
@@ -74,8 +106,12 @@ impl TextEngine {
         });
         // A family may now have a better face, and what was shaped in it other characters.
         self.forget_shaped();
+        let family = match family.trim() {
+            "" => NAMELESS.into(),
+            family => family.to_ascii_lowercase(),
+        };
         self.faces.push(Face {
-            family: family.trim().to_ascii_lowercase(),
+            family,
             reach,
             data,
             index: 0,
@@ -316,7 +352,8 @@ impl TextEngine {
     /// none of those and installed fonts are used, installed. As a page's own fonts hide a browser's installed
     /// ones of the same name, a family the host or a page added faces to is those faces alone.
     pub(crate) fn registered_face(&self, family: &str, wanted: tuned::Wanted) -> Option<usize> {
-        let named = |f: &Face| !f.family.is_empty() && f.family.eq_ignore_ascii_case(family);
+        let family = if family.is_empty() { NAMELESS } else { family };
+        let named = |f: &Face| f.family.eq_ignore_ascii_case(family);
         self.nearest(wanted, |i, f| !f.system && !self.is_builtin(i) && named(f))
             .or_else(|| self.nearest(wanted, |i, f| self.is_builtin(i) && named(f)))
             .or_else(|| {
@@ -463,7 +500,13 @@ impl TextEngine {
         let opsz = f.system.then_some(OPTICAL_SIZE);
         let axes = [(*b"wght", wght), (*b"opsz", opsz)];
         let axes: Vec<_> = axes.into_iter().filter_map(|(tag, v)| Some((tag, v?))).collect();
-        let id = self.make_instance(face, weight, &axes, false, 1.0);
+        let making = Making {
+            axes: &axes,
+            bold: false,
+            scale: 1.0,
+            palette: None,
+        };
+        let id = self.make_instance(face, weight, making);
         self.instances.insert((face, weight), id);
         id
     }
@@ -472,20 +515,17 @@ impl TextEngine {
     pub(super) fn copy_of(&mut self, font: FontId) -> FontId {
         let (face, weight) = self.instance_of[font.0 as usize];
         let made = self.glyphs.fonts()[font.0 as usize].clone();
-        let (axes, bold, scale) = made.made();
-        self.make_instance(face, weight, axes, bold, scale)
+        self.make_instance(face, weight, made.made())
     }
 
-    /// A new font: `face` with its axes at `axes`, `weight` the one it stands for, its letters thickened if `bold`,
-    /// `scale` as big as its file has it.
-    pub(super) fn make_instance(
-        &mut self,
-        face: usize,
-        weight: u16,
-        axes: &[([u8; 4], f32)],
-        bold: bool,
-        scale: f32,
-    ) -> FontId {
+    /// A new font: `face` as `making` has it, `weight` the one it stands for.
+    pub(super) fn make_instance(&mut self, face: usize, weight: u16, making: Making<'_>) -> FontId {
+        let Making {
+            axes,
+            bold,
+            scale,
+            palette,
+        } = making;
         let id = FontId(self.fonts.len() as u32);
         let f = &self.faces[face];
         let mut font = ShapingFont::new(id.0, f.data.clone(), f.index).expect("checked when added");
@@ -511,8 +551,9 @@ impl TextEngine {
                 ..m
             });
         }
-        let glyphs =
-            GlyphFont::new(f.data.clone(), f.index, axes, bold, scale).lowered(emoji::lowered(&f.family, f.system));
+        let glyphs = GlyphFont::new(f.data.clone(), f.index, axes, bold, scale)
+            .lowered(emoji::lowered(&f.family, f.system))
+            .colored(palette.cloned());
         self.glyphs.push(glyphs);
         self.fonts.push(font);
         self.ranges.push(f.ranges.clone());

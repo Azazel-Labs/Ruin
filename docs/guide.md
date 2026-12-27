@@ -710,10 +710,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `font-width` (or `font-stretch`), `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
   `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
-  `-alternates` longhands (`historical-forms` only for alternates). These inherit and work in HTML and SVG;
+  `-alternates` longhands. These inherit and work in HTML and SVG;
   explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
-  features: capitals and sub/superscripts are not synthesized. Named alternate functions need the planned
-  `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
+  features: capitals and sub/superscripts are not synthesized. A font's stylistic sets and other alternates go by names
+  the page gives them: `@font-feature-values Fira { @styleset { open-digits: 3 } }`, then
+  `font-variant-alternates: styleset(open-digits)`. `font` resets these settings, including numeric variants.
+  `font-palette` draws a color font (emoji, say) in another of its palettes, `light` or `dark`, or in one of the page's:
+  `@font-palette-values --team { font-family: Bixa; base-palette: 1; override-colors: 0 #0af, 2 navy }`, then
+  `font-palette: --team`; `palette-mix()` mixes them.
   `font-variation-settings` sets any axis of a variable font (`"GRAD" 80, "slnt" -8`), and `font-optical-sizing: auto`
   draws one with an `opsz` axis for the size of its text. `font-style: oblique 10deg` leans one with a `slnt` axis. Bold text in a font with no bold has its letters thickened, and
   italic text in one with no italic is slanted, unless `font-synthesis` says not to. `font-size-adjust: 0.5` draws

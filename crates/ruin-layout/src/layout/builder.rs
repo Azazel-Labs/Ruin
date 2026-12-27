@@ -1057,7 +1057,7 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
-            features: font_features(style),
+            features: font_features(style, self.engine, choice.font),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,
                 _ => Some(style.lh()),
