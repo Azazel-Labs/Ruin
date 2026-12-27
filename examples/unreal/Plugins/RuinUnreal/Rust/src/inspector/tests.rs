@@ -58,6 +58,7 @@ fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
         scale: 1.0,
         clicks: 0,
         told: false,
+        shapes: Default::default(),
     };
     page.doc.update(Viewport {
         width: 800.0,

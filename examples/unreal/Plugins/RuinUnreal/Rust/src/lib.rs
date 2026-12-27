@@ -29,6 +29,7 @@ pub mod frame;
 mod inspector;
 pub mod keys;
 pub mod selftest;
+pub mod shapes;
 mod textures;
 
 use controls::Controls;
@@ -129,6 +130,8 @@ struct Page {
     clicks: u32,
     /// Whether the document has been told of the game's textures.
     told: bool,
+    /// What the last frame drew, when the game last asked for its shapes.
+    shapes: shapes::Shapes,
 }
 
 #[uclass_impl]
@@ -161,6 +164,7 @@ impl RuinView {
                     scale: 1.0,
                     clicks: 0,
                     told: false,
+                    shapes: Default::default(),
                 }));
                 ferreal::info!("Ruin: opened {path}");
                 true
@@ -249,6 +253,31 @@ impl RuinView {
             .as_ref()
             .and_then(|p| p.doc.drawn_rect(p.doc.element_by_id(id)?))
             .map_or_else(Vec::new, |r| vec![r.x, r.y, r.w, r.h])
+    }
+
+    /// What the last frame drew, as shapes: 14 numbers for each letter, box, border and path, from the first drawn to the
+    /// last (see `FRuinShape`, which `GetShapes` makes of them).
+    #[uoverride]
+    fn shape_numbers(&mut self) -> Vec<f32> {
+        let Some(page) = &mut self.page else { return Vec::new() };
+        page.shapes = shapes::Shapes::of(&mut page.doc);
+        page.shapes.numbers()
+    }
+
+    /// The elements `shape_numbers` told of, a line each: the nearest `id`, a tab, and `tag#id.class`.
+    #[uoverride]
+    fn shape_elements(&self) -> String {
+        self.page.as_ref().map_or_else(String::new, |p| p.shapes.names(&p.doc))
+    }
+
+    /// The curves around one of the shapes `shape_numbers` told of, by its place among them (see `FRuinOutline`).
+    #[uoverride]
+    fn shape_outline(&self, index: i32) -> Vec<f32> {
+        let index = usize::try_from(index).ok();
+        self.page
+            .as_ref()
+            .and_then(|p| Some(p.shapes.outline(index?)))
+            .unwrap_or_default()
     }
 
     /// Says the game draws the element with `id` itself, as its `appearance: host(...)` lets it, or doesn't any more.

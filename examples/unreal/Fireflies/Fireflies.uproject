@@ -1,0 +1,50 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "A menu written in HTML and CSS that a swarm of fireflies draws.",
+	"Modules": [
+		{
+			"Name": "Fireflies",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "FirefliesEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	],
+	"AdditionalPluginDirectories": [
+		"../Plugins"
+	],
+	"PreBuildSteps": {
+		"Win64": [
+			"if exist \"$(ProjectDir)\\..\\Plugins\\RuinUnreal\\Binaries\\Win64\" rmdir /s /q \"$(ProjectDir)\\..\\Plugins\\RuinUnreal\\Binaries\\Win64\""
+		],
+		"Mac": [
+			"rm -rf \"$(ProjectDir)/../Plugins/RuinUnreal/Binaries/Mac\""
+		],
+		"Linux": [
+			"rm -rf \"$(ProjectDir)/../Plugins/RuinUnreal/Binaries/Linux\""
+		]
+	},
+	"Plugins": [
+		{
+			"Name": "RuinUnreal",
+			"Enabled": true
+		},
+		{
+			"Name": "Niagara",
+			"Enabled": true
+		},
+		{
+			"Name": "ClonerEffector",
+			"Enabled": true
+		},
+		{
+			"Name": "AndroidFileServer",
+			"Enabled": false
+		}
+	]
+}

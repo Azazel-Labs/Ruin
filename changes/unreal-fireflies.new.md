@@ -1,0 +1,2 @@
+- Unreal can ask a page for its letters and lines, as curves with their place and color, and make anything of them: `URuinViewBase::GetShapes` and `GetOutline`.
+- [Fireflies](examples/unreal/README.md#fireflies), an Unreal sample whose menu is drawn by a swarm: the page is ordinary HTML and CSS, and each of 40,000 Niagara particles has a place on one of its letters, through hover, focus and sliders.

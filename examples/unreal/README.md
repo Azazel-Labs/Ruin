@@ -165,6 +165,23 @@ in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
 `GetElementRect` says where an element is on the page, and `Panel->PointInWorld` where that is in the level, to put
 something of the game's there. `FocusElement` moves the focus.
 
+## A page's letters and lines
+
+`GetShapes` says what the page drew in its last frame as shapes, not pixels: every letter, box, border and vector path, with its
+element, its place and its color at that moment of a transition. `GetOutline` has the curves around one. So anything in the
+world can be made of the page, or follow it: meshes, splines, particles.
+
+```cpp
+for (const FRuinShape& Shape : Page->GetShapes())
+{
+	const FRuinOutline Curves = Page->GetOutline(Shape.Index);  // cubic curves; shapes with the same Key have the same ones
+	const FVector Where = Panel->PointInWorld(Shape.At);        // its origin, in the level
+	const TArray<float> Lift = Page->CustomValue(Shape.Id, TEXT("--lift"));  // what the CSS says of its element
+}
+```
+
+Shadows, pictures, gradient boxes and what's drawn in perspective aren't among them.
+
 ## The game's textures on the page
 
 Any 2D texture can be a picture on the page: a render target a scene capture draws into, a portrait, an icon from the game's
@@ -198,11 +215,39 @@ Hold the left trigger to aim and pull the right one to fire (or the mouse's butt
 
 - [`Pages`](ColdBerth/Pages) has everything the pages look like and do; [`BerthKiosk.cpp`](ColdBerth/Source/ColdBerth/BerthKiosk.cpp)
   has what the store sells, and gives it to them.
-- Both projects here build the plugin, each a copy of its own, and Unreal stops when it finds two. Building Cold Berth deletes
-  the copy that `RuinUnreal.uproject` made, in `Plugins/RuinUnreal/Binaries`. Build that one again to go back to it, and
-  Cold Berth again after that.
+- Each project here builds a copy of the plugin of its own, and Unreal stops when it finds two. Building Cold Berth or
+  Fireflies deletes the copy that `RuinUnreal.uproject` made, in `Plugins/RuinUnreal/Binaries`. Build that one again to go
+  back to it, and the other again after that.
 
 Manny, the rifle and their animations are Epic Games', under the [Unreal Engine EULA](https://www.unrealengine.com/eula).
+
+## Fireflies
+
+<img src="fireflies.webp" width="100%" alt="Fireflies over a night meadow fly together into a game's title and its menu. The one with the focus turns gold. A slider puts the moon out, another sends most of the swarm into the grass, and Begin scatters them all">
+
+A menu that a Niagara particle system draws, in [`Fireflies`](Fireflies). The page is ordinary HTML and CSS and is never
+shown, not even as a picture: Unreal asks it for its [letters and lines](#a-pages-letters-and-lines), and each of 40,000
+fireflies has a place on one, flies there and glows in its color. Hover, focus, transitions and sliders are the page's own,
+and the swarm follows them. `--lift: 70px` in [`menu.css`](Fireflies/Pages/menu.css) has a focused button come out of the page.
+
+Build `FirefliesEditor` with `Fireflies/Fireflies.uproject`, as [above](#building). Then make the particle system, once and
+after each change to `Swarm.hlsl`, and run the project with `-game`:
+
+```sh
+UnrealEditor-Cmd Fireflies.uproject -run=pythonscript -script=Scripts/make_look.py -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities
+```
+
+- [`Swarm.hlsl`](Fireflies/Shaders/Swarm.hlsl) is what a firefly does. It knows nothing about the menu, so any page works.
+- [`FireflyHomes.cpp`](Fireflies/Source/Fireflies/FireflyHomes.cpp) gives each firefly its place on a letter.
+- [`FireflyMenu.cpp`](Fireflies/Source/Fireflies/FireflyMenu.cpp) has the page, on a hidden `URuinPanelComponent`, and passes it
+  its input.
+- [`SwarmMaker.cpp`](Fireflies/Source/FirefliesEditor/SwarmMaker.cpp) makes the Niagara module and system in code.
+- [`MakingShapes.cpp`](Fireflies/Source/Fireflies/MakingShapes.cpp) makes the same menu of brass, of beads on Motion Design's
+  cloners and of flowers, for a film about how it works.
+
+On a laptop's built-in graphics (Intel Arc) it runs at 32 frames a second at 1080p with Unreal's highest
+settings, and at about 65 with a lower internal resolution and lighter shadows, fog and anti-aliasing. The fireflies are less
+than 1 ms of the GPU's time. `-FireflyTimes=times.csv` measures yours.
 
 ## A HUD for the Third Person template
 

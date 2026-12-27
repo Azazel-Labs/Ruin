@@ -29,6 +29,45 @@ struct FRuinFrame;
 /** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
 DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
 
+/** What a shape on a page is. */
+enum class ERuinShape : uint8 { Letter, Box, Border, Path };
+
+/** Something the page drew, as a shape and not as pixels: a letter, say. */
+struct FRuinShape
+{
+	/** The element it's in: the nearest `id`, and `tag#id.class`. */
+	FString Id;
+	FString Element;
+	ERuinShape Kind = ERuinShape::Letter;
+	/** Its place among the page's shapes: what GetOutline takes. */
+	int32 Index = 0;
+	/** Shapes with the same key have the same outline. */
+	uint32 Key = 0;
+	/** From its outline's units to the page's CSS pixels: X and Y are where the outline's x and y go, and At is where its
+	 * origin is. */
+	FVector2D X = FVector2D(1, 0);
+	FVector2D Y = FVector2D(0, 1);
+	FVector2D At = FVector2D::ZeroVector;
+	/** Its color this frame, sRGB-encoded, with straight alpha. */
+	FLinearColor Color = FLinearColor::White;
+
+	FVector2D OnPage(const FVector2D& Point) const { return At + X * Point.X + Y * Point.Y; }
+};
+
+/** The curves around a shape, in its own units: a letter's are ems, with y up. */
+struct FRuinOutline
+{
+	struct FContour
+	{
+		/** Where it starts, then each cubic curve's two middle points and its end. */
+		TArray<FVector2D> Points;
+		bool bClosed = false;
+	};
+	TArray<FContour> Contours;
+	/** The width of the line drawn along them, or 0 when they're filled: a point is inside where they wind around it. */
+	float Stroke = 0;
+};
+
 UCLASS(Abstract, BlueprintType)
 class RUINUNREAL_API URuinViewBase : public UObject
 {
@@ -49,6 +88,9 @@ public:
 	virtual bool NameHandler(const FString& Name) { return false; }
 	virtual bool FocusElement(const FString& Id) { return false; }
 	virtual TArray<float> DrawnRect(const FString& Id) { return {}; }
+	virtual TArray<float> ShapeNumbers() { return {}; }
+	virtual FString ShapeElements() { return FString(); }
+	virtual TArray<float> ShapeOutline(int32 Index) { return {}; }
 	virtual void DrawControl(const FString& Id, bool bOn) {}
 	virtual TArray<float> ControlState(const FString& Id) { return {}; }
 	virtual TArray<float> CustomValue(const FString& Id, const FString& Name) { return {}; }
@@ -139,6 +181,13 @@ public:
 
 	/** Where an element was drawn in the last frame, in CSS pixels: something of the game's can go there. False when it isn't shown. */
 	bool GetElementRect(const FString& Id, FBox2D& OutRect);
+
+	/** What the page drew in the last frame, as shapes: every letter, box, border and vector path, in order, as they are at
+	 * this moment of a transition. Things in the world can be made of them, or follow them. Shadows, pictures, gradient
+	 * boxes and what's drawn in perspective aren't among them. */
+	TArray<FRuinShape> GetShapes();
+	/** The curves around a shape, by its Index in the last GetShapes. Keep them by its Key: most frames change none. */
+	FRuinOutline GetOutline(int32 Shape);
 
 	/** For a page on something in the world: its texture has mipmaps and is filtered. Choose before the first frame. */
 	void SetMipmaps(bool bEnabled) { bMipmaps = bEnabled; }

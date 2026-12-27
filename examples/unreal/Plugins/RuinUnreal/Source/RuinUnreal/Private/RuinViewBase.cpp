@@ -406,6 +406,53 @@ bool URuinViewBase::GetElementRect(const FString& Id, FBox2D& OutRect)
 	return true;
 }
 
+TArray<FRuinShape> URuinViewBase::GetShapes()
+{
+	const TArray<float> Numbers = ShapeNumbers();
+	TArray<FString> Elements;
+	ShapeElements().ParseIntoArray(Elements, TEXT("\n"));
+	const int32 Each = 14;
+	TArray<FRuinShape> Shapes;
+	Shapes.Reserve(Numbers.Num() / Each);
+	for (int32 I = 0; I + Each <= Numbers.Num(); I += Each)
+	{
+		const float* N = &Numbers[I];
+		FRuinShape& Shape = Shapes.AddDefaulted_GetRef();
+		if (Elements.IsValidIndex((int32)N[0]))
+		{
+			Elements[(int32)N[0]].Split(TEXT("\t"), &Shape.Id, &Shape.Element);
+		}
+		Shape.Kind = (ERuinShape)(uint8)N[1];
+		Shape.Index = I / Each;
+		Shape.Key = (uint32)N[2] << 16 | (uint32)N[3];
+		Shape.X = FVector2D(N[4], N[5]);
+		Shape.Y = FVector2D(N[6], N[7]);
+		Shape.At = FVector2D(N[8], N[9]);
+		Shape.Color = FLinearColor(N[10], N[11], N[12], N[13]);
+	}
+	return Shapes;
+}
+
+FRuinOutline URuinViewBase::GetOutline(int32 Shape)
+{
+	const TArray<float> N = ShapeOutline(Shape);
+	FRuinOutline Made;
+	Made.Stroke = N.Num() ? N[0] : 0;
+	for (int32 I = 1; I + 4 <= N.Num();)
+	{
+		FRuinOutline::FContour& Contour = Made.Contours.AddDefaulted_GetRef();
+		const int32 Points = (int32)N[I] * 3;
+		Contour.bClosed = N[I + 1] > 0;
+		Contour.Points.Add(FVector2D(N[I + 2], N[I + 3]));
+		I += 4;
+		for (int32 P = 0; P < Points && I + 2 <= N.Num(); ++P, I += 2)
+		{
+			Contour.Points.Add(FVector2D(N[I], N[I + 1]));
+		}
+	}
+	return Made;
+}
+
 bool URuinViewBase::SetHandler(const FString& Name, FRuinHandler Handler)
 {
 	const bool bNamed = Handlers.Contains(Name) || NameHandler(Name);
