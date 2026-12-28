@@ -50,8 +50,10 @@ mod enabled {
                     let text = std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len);
                     if std::str::from_utf8(text).unwrap().trim() == label {
                         let mut rect = RuinRect::default();
-                        assert_eq!(ruin_document_element_rect(overlay, n, &mut rect), RUIN_OK);
-                        return rect;
+                        // A button in a view that isn't open has no box, and may share its label with one that has.
+                        if ruin_document_element_rect(overlay, n, &mut rect) == RUIN_OK {
+                            return rect;
+                        }
                     }
                 }
                 let mut child = ruin_document_first_child(overlay, n);
@@ -60,7 +62,7 @@ mod enabled {
                     child = ruin_document_next_sibling(overlay, child);
                 }
             }
-            panic!("the inspector has a {label} button");
+            panic!("the inspector shows a {label} button");
         }
     }
 
