@@ -818,6 +818,17 @@ impl BoxCmds {
         self.has(Self::OPENS)
     }
 
+    /// Whether the box was painted with a parent that has a box, opening nothing but maybe a group and drawing nothing
+    /// but its decor, as one drawn the short way is ([`Builder::plainly_boxed`]).
+    #[inline]
+    pub(crate) fn drawn_plain(&self) -> bool {
+        let looked = Self::PAINTED | Self::BOXED_PARENT | Self::BY_KIND | Self::PROJECTED | Self::OPENS;
+        self.flags & (looked & !Self::GROUP) == Self::PAINTED | Self::BOXED_PARENT
+            && self.bars == NO_CMD
+            && self.content().len() == 0
+            && self.outline.len() == 0
+    }
+
     /// Whether it opens something before its decor: a transform, a layer, a clip path, a mask, a filter or a
     /// group.
     pub(crate) fn opens_before_decor(&self) -> bool {

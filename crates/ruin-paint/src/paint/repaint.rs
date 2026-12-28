@@ -475,6 +475,18 @@ pub(crate) fn patch_with(
             redraw::queue(redraws, index, layout, i)?;
             continue;
         }
+        // Restyled in its colors alone, it may take them in place, below.
+        let colors_alone = in_recolored.contains(recolored, node);
+        // Most of the boxes a theme or a resize changes: a card, with its background and border.
+        let plainly = if colors_alone {
+            b.plainly_recolored(list, &index.boxes[i], &layout.boxes[i], decor_colors)
+        } else {
+            !only_moved && b.plainly_patched(list, index, &mut origins, i, edits)
+        };
+        if plainly {
+            continue;
+        }
+        let bc = &index.boxes[i];
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node) || fade::keeps_fade(style);
         let (opacity, faded) = b.drawn_fade(bc, node, style, fades);
@@ -491,7 +503,7 @@ pub(crate) fn patch_with(
             continue;
         }
         // Restyled in its colors alone, and where it was: its fills and borders take them in place.
-        if in_recolored.contains(recolored, node) && b.recolor_box(list, bc, &layout.boxes[i], style, decor_colors) {
+        if colors_alone && b.recolor_box(list, bc, &layout.boxes[i], style, decor_colors) {
             continue;
         }
         b.origin = origins.of(layout, bc.space);
