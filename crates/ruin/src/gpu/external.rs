@@ -205,15 +205,23 @@ impl Renderer {
             let given = key.and_then(|key| self.textures.get(&key));
             let host = given.filter(|t| suits(&image, t));
             let pass = self.views3d.pass(id);
-            let (texture, owned) = if let Some(texture) = host {
-                (texture.clone(), false)
+            // Of the one level it has when it's this renderer's own.
+            let view_of = |texture: &wgpu::Texture, level| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    base_mip_level: level,
+                    mip_level_count: Some(1),
+                    ..Default::default()
+                })
+            };
+            let (view, owned) = if let Some(texture) = host {
+                (view_of(texture, level), None)
             } else if let Some(pass) = pass.as_ref().filter(|p| self.views3d.in_scene(p.key)) {
                 // One over a game's scene, drawn each time the page is, once the scene's depth is ([`ViewDepth`]).
                 let shared = (self.shared.view3d).get_or_init(|| view3d::Shared3d::new(device));
                 let texture = view3d::Views3d::texture(device, pass, &mut self.retired);
                 self.views3d
                     .keep((device, queue), shared, pass, &texture, &mut self.retired);
-                (texture, true)
+                (view_of(&texture, 0), Some(texture))
             } else if let Some(pass) = pass {
                 // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
                 let name = format!("3D view {:#x} ({width}x{height})", key.unwrap_or_default());
@@ -228,9 +236,10 @@ impl Renderer {
                 });
                 let supported = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
                 let texture = view3d::Views3d::texture(device, &pass, &mut self.retired);
+                let view = view_of(&texture, 0);
                 self.views3d
-                    .draw((device, shared), encoder, &pass, &texture, (&name, writes), supported);
-                (texture, true)
+                    .draw((device, shared), encoder, &pass, &view, (&name, writes), supported);
+                (view, Some(texture))
             } else {
                 // Whole blocks, for a picture made of them.
                 let (size, texel, row, rows) = match format {
@@ -266,14 +275,8 @@ impl Renderer {
                     },
                     texture.size(),
                 );
-                (texture, true)
+                (view_of(&texture, 0), Some(texture))
             };
-            let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                base_mip_level: if owned { 0 } else { level },
-                mip_level_count: Some(1),
-                ..Default::default()
-            });
-            let owned = owned.then_some(texture);
             let (binding, core) = (&self.shared.pictures, &self.core);
             let was = self.pictures.insert(device, binding, core, (id, key), (owned, view));
             if let Some(t) = was {

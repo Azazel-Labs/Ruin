@@ -197,7 +197,8 @@ impl Views3d {
         for c in &mut calls {
             c.uniforms -= first;
         }
-        let bytes = spaced(&self.passes.uniforms()[first as usize..end as usize]);
+        let bytes = &mut self.bytes;
+        spaced(&self.passes.uniforms()[first as usize..end as usize], bytes);
         let held = view.drawn.take().map(|d| (d.uniforms, d.bind));
         let (uniforms, bind) = match held {
             Some((b, bind)) if b.size() >= bytes.len() as u64 => (b, bind),
@@ -211,7 +212,7 @@ impl Views3d {
             }
         };
         debug_assert!(bytes.len().is_multiple_of(UNIFORMS_STEP as usize));
-        queue.write_buffer(&uniforms, 0, &bytes);
+        queue.write_buffer(&uniforms, 0, bytes);
         self.kept = true;
         view.drawn = Some(Drawn {
             pass: pass.clone(),

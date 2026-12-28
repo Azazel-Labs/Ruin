@@ -452,10 +452,19 @@ pub struct Pieces {
 impl Pieces {
     /// `shapes`' pieces, reusing those of `old` that hash the same.
     pub fn new<'a>(shapes: impl Iterator<Item = &'a Shape3d>, old: Option<&Pieces>) -> Pieces {
-        let mut keep: HashMap<u64, Arc<Shaped>> = HashMap::new();
-        if let Some(old) = old {
-            keep.extend(old.list.iter().map(|s| (s.hash, s.clone())));
-        }
+        Pieces::found(shapes, old, &mut HashMap::new())
+    }
+
+    /// The same, finding `old`'s in `places`, by their hashes: left empty, its room kept for the next time.
+    fn found<'a>(
+        shapes: impl Iterator<Item = &'a Shape3d>,
+        old: Option<&Pieces>,
+        places: &mut HashMap<u64, u32>,
+    ) -> Pieces {
+        let old = old.map_or(&[][..], |o| &o.list);
+        // Most frames change a few shapes and leave the rest in their order, so where the last one was says where the next
+        // is. The places are put down at the first that isn't there.
+        let mut next = 0;
         let mut p = Pieces {
             list: Vec::with_capacity(shapes.size_hint().1.unwrap_or(0)),
             bounds: [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]],
@@ -463,8 +472,17 @@ impl Pieces {
         };
         for shape in shapes {
             let hash = shape_hash(shape);
-            let s = match keep.get(&hash) {
-                Some(s) => s.clone(),
+            let at = if old.get(next).is_some_and(|s| s.hash == hash) {
+                Some(next)
+            } else {
+                if places.is_empty() {
+                    places.extend(old.iter().enumerate().map(|(i, s)| (s.hash, i as u32)));
+                }
+                places.get(&hash).map(|&i| i as usize)
+            };
+            next = at.unwrap_or(next) + 1;
+            let s = match at {
+                Some(i) => old[i].clone(),
                 None => Arc::new(Shaped::new(shape)),
             };
             for k in 0..3 {
@@ -474,6 +492,8 @@ impl Pieces {
             p.px = p.px.max(s.px);
             p.list.push(s);
         }
+        places.clear();
+        places.shrink_to(p.list.len() * 2);
         p
     }
 
@@ -486,20 +506,30 @@ impl Pieces {
 /// A view's pieces, made when first asked for after its shapes change.
 #[derive(Default)]
 pub(crate) struct PieceCache {
-    state: Mutex<(Option<Arc<Pieces>>, bool)>,
+    state: Mutex<Cached>,
+}
+
+#[derive(Default)]
+struct Cached {
+    pieces: Option<Arc<Pieces>>,
+    /// Whether they're of the shapes as they are.
+    fresh: bool,
+    /// Room to find the last ones in ([`Pieces::found`]).
+    places: HashMap<u64, u32>,
 }
 
 impl PieceCache {
     /// The pieces of those of `shapes`, the view's shapes, that are `on_top`, or of those that aren't.
     pub(crate) fn get(&self, shapes: &[Shape3d], on_top: bool) -> Arc<Pieces> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let (pieces, fresh) = &mut *state;
+        let Cached { pieces, fresh, places } = &mut *state;
         match pieces {
             Some(p) if *fresh => p.clone(),
             _ => {
-                let p = Arc::new(Pieces::new(
+                let p = Arc::new(Pieces::found(
                     shapes.iter().filter(|s| s.on_top == on_top),
                     pieces.as_deref(),
+                    places,
                 ));
                 *pieces = Some(p.clone());
                 *fresh = true;
@@ -510,7 +540,7 @@ impl PieceCache {
 
     /// Marks the pieces out of date: the shapes changed.
     pub(crate) fn stale(&mut self) {
-        self.state.get_mut().unwrap_or_else(|e| e.into_inner()).1 = false;
+        self.state.get_mut().unwrap_or_else(|e| e.into_inner()).fresh = false;
     }
 }
 
@@ -518,7 +548,11 @@ impl Clone for PieceCache {
     fn clone(&self) -> PieceCache {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         PieceCache {
-            state: Mutex::new((state.0.clone(), state.1)),
+            state: Mutex::new(Cached {
+                pieces: state.pieces.clone(),
+                fresh: state.fresh,
+                places: HashMap::new(),
+            }),
         }
     }
 }

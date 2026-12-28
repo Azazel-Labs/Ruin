@@ -369,6 +369,17 @@ pub struct View3d {
     /// The shapes' pieces, made when first drawn after they change: the scene's, and those of what's on top of it.
     pieces: piece::PieceCache,
     top: piece::PieceCache,
+    spare: Spare,
+}
+
+/// Room for shapes, empty: the list a view had before its last, for its next. A copy of a view has none.
+#[derive(Debug, Default)]
+struct Spare(Vec<Shape3d>);
+
+impl Clone for Spare {
+    fn clone(&self) -> Spare {
+        Spare::default()
+    }
 }
 
 /// Equal when they draw the same.
@@ -418,6 +429,7 @@ impl View3d {
             samples: None,
             pieces: Default::default(),
             top: Default::default(),
+            spare: Spare::default(),
         }
     }
 
@@ -436,10 +448,28 @@ impl View3d {
     /// Replaces its shapes.
     pub fn set_shapes(&mut self, shapes: Vec<Shape3d>) -> Change {
         if self.shapes() == shapes {
+            self.keep_room(shapes);
             return Change::Unchanged;
         }
-        *self.shapes_mut() = shapes;
+        let old = std::mem::replace(self.shapes_mut(), shapes);
+        self.keep_room(old);
         Change::Changed
+    }
+
+    /// An empty list to record its next shapes into, for [`View3d::set_shapes`]: with the room of one it had, so that shapes
+    /// drawn again each frame are in the same two lists from then on.
+    #[doc(hidden)]
+    pub fn room(&mut self) -> Vec<Shape3d> {
+        std::mem::take(&mut self.spare.0)
+    }
+
+    /// Keeps `list`'s room for [`View3d::room`], unless it's far more than the view's shapes take.
+    #[doc(hidden)]
+    pub fn keep_room(&mut self, mut list: Vec<Shape3d>) {
+        list.clear();
+        if list.capacity() <= self.shapes.len().max(16) * 4 {
+            self.spare.0 = list;
+        }
     }
 
     /// Its shapes, taken out of it.

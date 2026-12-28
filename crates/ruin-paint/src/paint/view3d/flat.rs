@@ -10,6 +10,7 @@
 //! and `V`. A line's vertex carries its segment's other end and the point beyond its own end, so the vertex
 //! stage can widen it on screen, join it to the next and fit its dashes; it's drawn as a quad.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::piece::{CUBE_FACES, add, capsule_mesh, cross, dot, length, pack, scale, sub, unit};
@@ -148,6 +149,8 @@ impl Chunk {
     /// Fills triangles of `frame` at coefficients `points` (three a triangle).
     fn fill(&mut self, frame: &Frame, points: &[Vec3], color: Color) {
         let base = self.verts.len() as u32;
+        self.verts.reserve(points.len());
+        self.index.reserve(points.len());
         for &c in points {
             self.verts.push(Chunk::vertex(frame, c, FILL, color, |_| {}));
         }
@@ -157,17 +160,22 @@ impl Chunk {
     /// Strokes the line of `frame` through coefficients `points`, closed back to the first when `closed`: a quad
     /// a segment, each corner knowing its segment's ends and the points beyond them.
     fn line(&mut self, frame: &Frame, points: &[Vec3], closed: bool, pen: &Pen, mode: u32) {
-        let points: Vec<Vec3> = {
+        // Most lines have no point to leave out.
+        let finite = |q: &Vec3| q.iter().all(|v| v.is_finite());
+        let points: Cow<'_, [Vec3]> = if points.iter().all(finite) && points.windows(2).all(|w| w[0] != w[1]) {
+            points.into()
+        } else {
             let mut p: Vec<Vec3> = Vec::with_capacity(points.len());
-            for &q in points {
-                if p.last() != Some(&q) && q.iter().all(|v| v.is_finite()) {
-                    p.push(q);
+            for q in points {
+                if p.last() != Some(q) && finite(q) {
+                    p.push(*q);
                 }
             }
-            if closed && p.len() > 1 && p.first() == p.last() {
-                p.pop();
-            }
-            p
+            p.into()
+        };
+        let points = match &*points {
+            [first, rest @ .., last] if closed && first == last => &points[..=rest.len()],
+            all => all,
         };
         let n = points.len();
         if n < 2 {
@@ -175,15 +183,15 @@ impl Chunk {
         }
         let segments = if closed && n > 2 { n } else { n - 1 };
         let closed = closed && n > 2;
-        let mut along = Vec::with_capacity(n + 1);
-        let mut d = 0.0;
-        along.push(0.0);
-        for i in 0..segments {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            d += dot(sub(b, a), sub(b, a)).sqrt();
-            along.push(d);
-        }
-        let total = d;
+        let length_of = |i: usize| {
+            let way = sub(points[(i + 1) % n], points[i]);
+            dot(way, way).sqrt()
+        };
+        let total = (0..segments).fold(0.0, |d, i| d + length_of(i));
+        self.verts.reserve(segments * 4);
+        self.index.reserve(segments * 6);
+        // How far along the line the segment ends.
+        let mut to = 0.0;
         let (width, width_unit) = length(pen.width);
         let mut flags = mode | (pen.cap as u32) << CAP_SHIFT;
         if pen.join == LineJoin::Bevel {
@@ -203,6 +211,8 @@ impl Chunk {
             flags |= CLOSED;
         }
         for i in 0..segments {
+            let from = to;
+            to += length_of(i);
             let (ia, ib) = (i, (i + 1) % n);
             // The point before the segment's first end, and after its second.
             let before = if i > 0 || closed {
@@ -218,8 +228,8 @@ impl Chunk {
             let base = self.verts.len() as u32;
             let joins = if before.is_some() { JOIN_FIRST } else { 0 } | if after.is_some() { JOIN_SECOND } else { 0 };
             for (end, this, other, beyond, at) in [
-                (0, points[ia], points[ib], before, along[i]),
-                (1, points[ib], points[ia], after, along[i + 1]),
+                (0, points[ia], points[ib], before, from),
+                (1, points[ib], points[ia], after, to),
             ] {
                 for side in [-1.0f32, 1.0] {
                     let mut f = flags | joins | if end == 1 { SECOND } else { 0 };
@@ -296,7 +306,7 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
                     out.fill(&frame, &tris, c);
                 }
                 if let Some(p) = pen {
-                    let mut line = pts.clone();
+                    let mut line = pts;
                     if !whole {
                         line.insert(0, [0.0; 3]);
                     }
@@ -307,6 +317,9 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
         Geometry::Grid { origin, u, v, cells } => {
             if let Some(p) = pen {
                 let [cu, cv] = [cells[0].min(MAX_GRID_LINES), cells[1].min(MAX_GRID_LINES)];
+                let lines = usize::from(cu) + usize::from(cv) + 2;
+                out.verts.reserve(lines * 4);
+                out.index.reserve(lines * 6);
                 let (across, down) = (scale(*u, f32::from(cu)), scale(*v, f32::from(cv)));
                 for i in 0..=cu {
                     let a = add(*origin, scale(*u, f32::from(i)));

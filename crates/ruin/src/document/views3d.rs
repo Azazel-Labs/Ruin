@@ -279,10 +279,14 @@ impl Document {
     /// });
     /// ```
     pub fn draw3d(&mut self, node: NodeId, f: impl FnOnce(&mut Draw3d<'_>)) -> bool {
-        let Some(view) = self.media.views.get(&node) else {
+        let Some(view) = self.media.views.get_mut(&node) else {
             return false;
         };
         let mut next = View3d::new(view.camera);
+        // A view that's being drawn elsewhere too keeps its room.
+        if let Some(view) = Arc::get_mut(view) {
+            *next.shapes_mut() = view.room();
+        }
         next.add_with(Some(self.letters3d(node)), f);
         self.set_shapes3d(node, next.into_shapes()).changed()
     }
@@ -302,6 +306,9 @@ impl Document {
             return false;
         };
         if view.shapes() == shapes {
+            if let Some(view) = Arc::get_mut(view) {
+                view.keep_room(shapes);
+            }
             return false;
         }
         Arc::make_mut(view).set_shapes(shapes);

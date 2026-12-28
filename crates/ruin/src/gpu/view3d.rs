@@ -276,18 +276,27 @@ fn uniform_buffer(device: &wgpu::Device, placements: u64) -> wgpu::Buffer {
 }
 
 /// The bytes of placements' uniforms [`UNIFORMS_STEP`] apart, as their buffer has them.
-fn spaced(placed: &[[f32; UNIFORM_FLOATS]]) -> Vec<u8> {
-    let mut bytes = vec![0u8; placed.len() * UNIFORMS_STEP as usize];
+fn spaced(placed: &[[f32; UNIFORM_FLOATS]], bytes: &mut Vec<u8>) {
+    bytes.clear();
+    bytes.resize(placed.len() * UNIFORMS_STEP as usize, 0);
     let steps = bytes.as_chunks_mut::<{ UNIFORMS_STEP as usize }>().0;
     for (to, u) in steps.iter_mut().zip(placed) {
         let u: &[u8] = bytemuck::cast_slice(u);
         to[..u.len()].copy_from_slice(u);
     }
-    bytes
 }
 
-/// The multisampled color and the depth targets views draw into, by size and sample count.
-type Targets = HashMap<(u32, u32, u32), (Option<wgpu::Texture>, wgpu::Texture, bool)>;
+/// What views of a size and sample count draw into besides their textures.
+struct Target {
+    /// With more than one sample a pixel, the color they're drawn in.
+    samples: Option<wgpu::TextureView>,
+    depth: wgpu::TextureView,
+    /// Whether one was drawn since the last [`Views3d::finish`].
+    used: bool,
+}
+
+/// By size and sample count.
+type Targets = HashMap<(u32, u32, u32), Target>;
 
 /// The 3D views a renderer draws.
 #[derive(Default)]
@@ -297,6 +306,8 @@ pub(crate) struct Views3d {
     buffers: HashMap<u32, wgpu::Buffer>,
     /// The placements' uniforms, [`UNIFORMS_STEP`] bytes apart.
     uniforms: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    /// Room for the uniforms' bytes as they're written.
+    bytes: Vec<u8>,
     targets: Targets,
     /// The views over a game's scene, by their keys.
     in_scene: HashMap<u64, in_scene::InScene>,
@@ -328,27 +339,30 @@ impl Drawing<'_> {
     ) {
         let (shading, (width, height)) = (self.shading, self.pass.size);
         let samples = crate::render::supported_samples(self.pass.samples, supported);
-        let (color, depth, used) = targets.entry((width, height, samples)).or_insert_with(|| {
+        let target = targets.entry((width, height, samples)).or_insert_with(|| {
             let target = |label, format| {
-                device.create_texture(&wgpu::TextureDescriptor {
+                let texture = device.create_texture(&wgpu::TextureDescriptor {
                     sample_count: samples,
                     ..texture_desc(label, (width, height), format, wgpu::TextureUsages::RENDER_ATTACHMENT)
-                })
+                });
+                texture.create_view(&Default::default())
             };
-            let color = (samples > 1).then(|| target("ruin 3D samples", FORMAT));
-            (color, target("ruin 3D depth", DEPTH), true)
+            Target {
+                samples: (samples > 1).then(|| target("ruin 3D samples", FORMAT)),
+                depth: target("ruin 3D depth", DEPTH),
+                used: true,
+            }
         });
-        *used = true;
-        let samples_view = color.as_ref().map(|t| t.create_view(&Default::default()));
-        let depth_view = depth.create_view(&Default::default());
+        target.used = true;
+        let samples_view = target.samples.as_ref();
         let pipelines = shading.pipelines(samples);
         encoder.push_debug_group(name);
         let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(name),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: samples_view.as_ref().unwrap_or(out),
+                view: samples_view.unwrap_or(out),
                 depth_slice: None,
-                resolve_target: samples_view.as_ref().map(|_| out),
+                resolve_target: samples_view.map(|_| out),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                     store: if samples_view.is_some() {
@@ -359,7 +373,7 @@ impl Drawing<'_> {
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &depth_view,
+                view: &target.depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
                     store: wgpu::StoreOp::Discard,
@@ -456,7 +470,8 @@ impl Views3d {
             }
         }
         if let Some((buffer, _)) = &self.uniforms {
-            queue.write_buffer(buffer, 0, &spaced(placed));
+            spaced(placed, &mut self.bytes);
+            queue.write_buffer(buffer, 0, &self.bytes);
         }
     }
 
@@ -478,7 +493,7 @@ impl Views3d {
             .unwrap_or_else(|| device.create_texture(&texture_desc("ruin 3D view", (width, height), FORMAT, usage)))
     }
 
-    /// Draws `pass`, one of [`Views3d::pass`], into `texture`. The draw is recorded into `encoder`, to be submitted before
+    /// Draws `pass`, one of [`Views3d::pass`], into `out`, a view of its texture. The draw is recorded into `encoder`, to be submitted before
     /// anything samples the texture, in a debug group called `name`, its pass timed by `timestamps`. `supported` is the
     /// sample counts the device can draw ([`samples3d_supported`]).
     pub(crate) fn draw(
@@ -486,7 +501,7 @@ impl Views3d {
         (device, shared): (&wgpu::Device, &Shared3d),
         encoder: &mut wgpu::CommandEncoder,
         pass: &Pass3d,
-        texture: &wgpu::Texture,
+        out: &wgpu::TextureView,
         (name, timestamps): (&str, Option<wgpu::RenderPassTimestampWrites<'_>>),
         supported: u32,
     ) {
@@ -498,14 +513,13 @@ impl Views3d {
             shading: &shared.plain,
             scene: None,
         };
-        let out = texture.create_view(&Default::default());
         let targets = &mut self.targets;
         drawing.record(
             device,
             encoder,
             &self.buffers,
             targets,
-            &out,
+            out,
             (name, timestamps),
             supported,
         );
@@ -518,13 +532,12 @@ impl Views3d {
         if !(std::mem::take(&mut self.kept) || drew) {
             return;
         }
-        self.targets.retain(|_, (color, depth, used)| {
-            let kept = std::mem::take(used);
+        self.targets.retain(|_, target| {
+            let kept = std::mem::take(&mut target.used);
             if !kept {
-                if let Some(c) = color.take() {
-                    retired.texture(c);
+                for view in target.samples.iter().chain([&target.depth]) {
+                    retired.texture(view.texture().clone());
                 }
-                retired.texture(depth.clone());
             }
             kept
         });

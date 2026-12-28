@@ -150,8 +150,10 @@ impl<const N: usize> Default for Slots<N> {
 impl<const N: usize> Slots<N> {
     /// Holds `want` (hashes and records, a shape each, in drawing order): a slot whose shape hashes as it did
     /// keeps its record, the others are written, and the slots past the last shape are let go of.
-    fn sync(&mut self, want: &[(u64, &[f32; N])]) {
-        for (s, &(h, record)) in want.iter().enumerate() {
+    fn sync<'a>(&mut self, want: impl Iterator<Item = (u64, &'a [f32; N])>) {
+        let mut n = 0;
+        for (s, (h, record)) in want.enumerate() {
+            n = s + 1;
             match self.hashes.get_mut(s) {
                 Some(held) if *held == h => continue,
                 Some(held) => {
@@ -165,9 +167,9 @@ impl<const N: usize> Slots<N> {
             }
             self.dirty.push(s as u32);
         }
-        self.hashes.truncate(want.len());
-        self.data.truncate(want.len());
-        self.dirty.retain(|&s| (s as usize) < want.len());
+        self.hashes.truncate(n);
+        self.data.truncate(n);
+        self.dirty.retain(|&s| (s as usize) < n);
     }
 
     /// The slots written since last asked, as runs: what a backend copies to its buffer.
@@ -201,6 +203,8 @@ impl<const N: usize> Slots<N> {
 struct Placed {
     verts: Range<u32>,
     index: Range<u32>,
+    /// Whether it's wanted, while [`Arena3d::sync`] finds those that aren't.
+    wanted: bool,
 }
 
 /// A view's flat shapes' chunks, or its meshes, in two arenas, vertices of `N` words and indices, the indices naming
@@ -259,27 +263,26 @@ fn take<T: Copy>(free: &mut Vec<Range<u32>>, data: &mut Vec<T>, n: u32, zero: T)
 /// Merges touching ranges of `free`, after sorting it.
 fn coalesce(free: &mut Vec<Range<u32>>) {
     free.sort_unstable_by_key(|r| r.start);
-    let mut out: Vec<Range<u32>> = Vec::with_capacity(free.len());
-    for r in free.drain(..) {
-        match out.last_mut() {
-            Some(l) if l.end == r.start => l.end = r.end,
-            _ => out.push(r),
+    free.dedup_by(|r, last| {
+        let touch = last.end == r.start;
+        if touch {
+            last.end = r.end;
         }
-    }
-    *free = out;
+        touch
+    });
 }
 
 /// `ranges` sorted and merged where they touch or overlap.
 fn runs(ranges: &mut Vec<Range<u32>>) -> Vec<Range<u32>> {
     ranges.sort_unstable_by_key(|r| r.start);
-    let mut out: Vec<Range<u32>> = Vec::new();
-    for r in ranges.drain(..) {
-        match out.last_mut() {
-            Some(l) if l.end >= r.start => l.end = l.end.max(r.end),
-            _ => out.push(r),
+    ranges.dedup_by(|r, last| {
+        let touch = last.end >= r.start;
+        if touch {
+            last.end = last.end.max(r.end);
         }
-    }
-    out
+        touch
+    });
+    std::mem::take(ranges)
 }
 
 /// A shape's or a chunk's hash, its vertices and its indices.
@@ -287,11 +290,15 @@ type Wanted<'a, const N: usize> = (u64, &'a [[u32; N]], &'a [u32]);
 
 impl<const N: usize> Arena3d<N> {
     /// Holds `want`: chunks whose shapes are gone are freed, then each new one put. When more than half the room is free it's all packed again.
-    fn sync(&mut self, want: &[Wanted<'_, N>]) {
-        let keep: HashSet<u64> = want.iter().map(|&(h, ..)| h).collect();
+    fn sync<'a>(&mut self, want: impl Iterator<Item = Wanted<'a, N>> + Clone) {
+        for (h, ..) in want.clone() {
+            if let Some(p) = self.by_hash.get_mut(&h) {
+                p.wanted = true;
+            }
+        }
         let mut freed = false;
-        self.by_hash.retain(|h, p| {
-            let kept = keep.contains(h);
+        self.by_hash.retain(|_, p| {
+            let kept = std::mem::take(&mut p.wanted);
             if !kept {
                 self.free_verts.push(p.verts.clone());
                 self.free_index.push(p.index.clone());
@@ -307,7 +314,7 @@ impl<const N: usize> Arena3d<N> {
         if free > 0 && free as usize * 2 > self.verts.len() {
             self.repack();
         }
-        for &(h, chunk_verts, chunk_index) in want {
+        for (h, chunk_verts, chunk_index) in want {
             if self.by_hash.contains_key(&h) {
                 continue;
             }
@@ -322,7 +329,12 @@ impl<const N: usize> Arena3d<N> {
             }
             self.dirty_verts.push(verts.clone());
             self.dirty_index.push(index.clone());
-            self.by_hash.insert(h, Placed { verts, index });
+            let placed = Placed {
+                verts,
+                index,
+                wanted: false,
+            };
+            self.by_hash.insert(h, placed);
         }
     }
 
@@ -343,6 +355,7 @@ impl<const N: usize> Arena3d<N> {
             let placed = Placed {
                 verts: v0..verts.len() as u32,
                 index: i0..index.len() as u32,
+                wanted: false,
             };
             self.by_hash.insert(h, placed);
         }
@@ -416,25 +429,23 @@ impl Scene3d {
         if self.held.as_ref().is_some_and(|h| Arc::ptr_eq(h, pieces)) {
             return false;
         }
-        let mut rounds = Vec::new();
-        let mut blocks = Vec::new();
-        let mut meshes = Vec::new();
-        let mut chunks = Vec::new();
-        for s in &pieces.list {
-            match &s.piece {
-                Piece::Round(r) => rounds.push((s.hash, r)),
-                Piece::Block(b) => blocks.push((s.hash, b)),
-                Piece::Mesh(m) => meshes.push((s.hash, &m.verts[..], &m.index[..])),
-                Piece::Model(_) | Piece::None => {}
-            }
-            if let Some(c) = &s.chunk {
-                chunks.push((s.hash, &c.verts[..], &c.index[..]));
-            }
-        }
-        self.rounds.sync(&rounds);
-        self.blocks.sync(&blocks);
-        self.flats.sync(&chunks);
-        self.meshes.sync(&meshes);
+        let shapes = pieces.list.iter();
+        self.rounds.sync(shapes.clone().filter_map(|s| match &s.piece {
+            Piece::Round(r) => Some((s.hash, r)),
+            _ => None,
+        }));
+        self.blocks.sync(shapes.clone().filter_map(|s| match &s.piece {
+            Piece::Block(b) => Some((s.hash, b)),
+            _ => None,
+        }));
+        self.flats.sync(shapes.clone().filter_map(|s| {
+            let c = s.chunk.as_ref()?;
+            Some((s.hash, &c.verts[..], &c.index[..]))
+        }));
+        self.meshes.sync(shapes.filter_map(|s| match &s.piece {
+            Piece::Mesh(m) => Some((s.hash, &m.verts[..], &m.index[..])),
+            _ => None,
+        }));
         self.flat_draws.clear();
         self.hidden_draws.clear();
         self.mesh_draws.clear();
