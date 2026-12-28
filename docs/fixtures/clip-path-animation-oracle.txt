@@ -1,4 +1,4 @@
-# Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+# Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36
 circles|0.25|circle(calc(12.5% + 7.5px) at calc(25% + 15px) calc(22.5% + 12.5px))
 circles|0.5|circle(calc(25% + 5px) at calc(50% + 10px) calc(15% + 25px))
 circles|0.75|circle(calc(37.5% + 2.5px) at calc(75% + 5px) calc(7.5% + 37.5px))
@@ -95,6 +95,50 @@ path-polygon|0.25|path("M 0 0 L 100 0 L 50 100 Z")
 path-polygon|0.5|polygon(0px 0px, 100px 0px, 50px 100px)
 path-polygon|0.75|polygon(0px 0px, 100px 0px, 50px 100px)
 path-polygon|transition|0
+xywhs|0.25|inset(7.5% calc(37.5% - 7.5px) calc(67.5% - 30px) 7.5px round 5px)
+xywhs|0.5|inset(5% calc(25% - 5px) calc(45% - 20px) 5px round 10px)
+xywhs|0.75|inset(2.5% calc(12.5% - 2.5px) calc(22.5% - 10px) 2.5px round 15px)
+xywhs|transition|1
+xywh-inset|0.25|inset(calc(7.5% + 5px) calc(37.5% - 2.5px) calc(67.5% - 25px) 12.5px)
+xywh-inset|0.5|inset(calc(5% + 10px) calc(25% + 5px) calc(45% - 10px) 15px)
+xywh-inset|0.75|inset(calc(2.5% + 15px) calc(12.5% + 12.5px) calc(22.5% + 5px) 17.5px)
+xywh-inset|transition|1
+rects|0.25|inset(calc(0% + 7.5px) calc(32.5% - 25px) calc(25% - 22.5px) calc(0% + 15px) round 2.5px)
+rects|0.5|inset(calc(0% + 5px) calc(55% - 50px) calc(50% - 45px) calc(0% + 10px) round 5px)
+rects|0.75|inset(calc(0% + 2.5px) calc(77.5% - 75px) calc(75% - 67.5px) calc(0% + 5px) round 7.5px)
+rects|transition|1
+shapes|0.25|shape(from 12.5% 0px, line to calc(75% + 25px) 25%, line to 37.5% calc(75% + 20px), close)
+shapes|0.5|shape(from 25% 0px, line to calc(50% + 50px) 50%, line to 25% calc(50% + 40px), close)
+shapes|0.75|shape(from 37.5% 0px, line to calc(25% + 75px) 75%, line to 12.5% calc(25% + 60px), close)
+shapes|transition|1
+shape-offsets|0.25|shape(from 2.5px 2.5px, hline by 87.5%, vline by calc(37.5% + 20px), hline to 5%)
+shape-offsets|0.5|shape(from 5px 5px, hline by 75%, vline by calc(25% + 40px), hline to 10%)
+shape-offsets|0.75|shape(from 7.5px 7.5px, hline by 62.5%, vline by calc(12.5% + 60px), hline to 15%)
+shape-offsets|transition|1
+shape-curves|0.25|shape(from 5px 0px, curve to 87.5% 90% with 5px 50% / calc(37.5% + 22.5px) 75%, close)
+shape-curves|0.5|shape(from 10px 0px, curve to 75% 80% with 10px 50% / calc(25% + 45px) 50%, close)
+shape-curves|0.75|shape(from 15px 0px, curve to 62.5% 70% with 15px 50% / calc(12.5% + 67.5px) 25%, close)
+shape-curves|transition|1
+shape-arcs|0.25|shape(from 0px 2.5%, arc to calc(25% + 75px) 5px of calc(15% + 37.5px), close)
+shape-arcs|0.5|shape(from 0px 5%, arc to calc(50% + 50px) 10px of calc(30% + 25px), close)
+shape-arcs|0.75|shape(from 0px 7.5%, arc to calc(75% + 25px) 15px of calc(45% + 12.5px), close)
+shape-arcs|transition|1
+shape-to-by|0.25|shape(from 0px 0px, line to 100% 0px, line to 50% 100%, close)
+shape-to-by|0.5|shape(from 50% 0px, line by 100px 50%, line to 0px 80px, close)
+shape-to-by|0.75|shape(from 50% 0px, line by 100px 50%, line to 0px 80px, close)
+shape-to-by|transition|0
+shape-counts|0.25|shape(from 0px 0px, line to 100% 0px, line to 50% 100%, close)
+shape-counts|0.5|shape(from 50% 0px, line to 100% 50%, close)
+shape-counts|0.75|shape(from 50% 0px, line to 100% 50%, close)
+shape-counts|transition|0
+shape-rules|0.25|shape(evenodd from 0px 0px, line to 100% 0px, line to 50% 100%)
+shape-rules|0.5|shape(from 50% 0px, line to 100% 50%, line to 0px 80px)
+shape-rules|0.75|shape(from 50% 0px, line to 100% 50%, line to 0px 80px)
+shape-rules|transition|0
+shape-path|0.25|shape(from 12.5px 0px, line to 100px 12.5px, line to 37.5px 95px, close)
+shape-path|0.5|shape(from 25px 0px, line to 100px 25px, line to 25px 90px, close)
+shape-path|0.75|shape(from 37.5px 0px, line to 100px 37.5px, line to 12.5px 85px, close)
+shape-path|transition|1
 none|0.25|none
 none|0.5|circle(40px)
 none|0.75|circle(40px)

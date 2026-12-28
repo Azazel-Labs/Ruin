@@ -33,6 +33,8 @@ pub mod collections {
 }
 
 pub mod sync {
+    #[cfg(not(target_os = "none"))]
+    pub use heap::sync::Arc;
     pub use portable_atomic as atomic;
 }
 

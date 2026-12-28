@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::style::shape::ShapePath;
 use crate::style::values::{Color, ColorValue, Gradient, Length};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,6 +153,10 @@ pub enum BasicShape {
     Path {
         rule: FillRule,
         d: Arc<str>,
+    },
+    Shape {
+        rule: FillRule,
+        path: Arc<ShapePath>,
     },
 }
 

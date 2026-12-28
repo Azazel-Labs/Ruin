@@ -160,6 +160,9 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.spacing != b.spacing
         || a.text_box != b.text_box
         || !a.same_columns(b)
+        || a.shape != b.shape
+        // `currentcolor` in a gradient lines go around is as opaque as it is.
+        || (a.shape.is_some() && a.color.a != b.color.a)
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.image_orientation != b.image_orientation

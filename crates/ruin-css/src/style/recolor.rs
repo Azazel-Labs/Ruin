@@ -88,6 +88,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         scroll_snap,
         timelines,
         multicol,
+        shape,
         transform_origin,
         perspective,
         perspective_origin,
@@ -258,6 +259,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *scroll_snap == b.scroll_snap
         && *timelines == b.timelines
         && *multicol == b.multicol
+        && *shape == b.shape
+        && (shape.is_none() || a.color.a == b.color.a)
         && *transform_origin == b.transform_origin
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin

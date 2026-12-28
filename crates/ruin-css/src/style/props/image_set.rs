@@ -1,5 +1,6 @@
 //! Parsing images: `url()`s, gradients and `image-set()`s, and picking a set's image for the screen.
 use super::*;
+use crate::style::computed::ShapeOutside;
 use crate::style::token::name_eq;
 
 type Parsed<T> = Result<T, Option<DeclError>>;
@@ -113,6 +114,7 @@ pub(crate) fn uses_density(d: &Decl) -> bool {
     match d {
         Decl::BackgroundImage(Some(layers)) => layers.iter().any(set),
         Decl::BorderImageSource(Some(image)) | Decl::ListStyleImage(Some(image)) => set(image),
+        Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => set(image),
         _ => false,
     }
 }

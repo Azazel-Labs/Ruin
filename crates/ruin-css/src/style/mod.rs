@@ -32,6 +32,7 @@ pub mod props;
 pub mod quotes;
 mod recolor;
 pub mod selector;
+pub mod shape;
 pub mod sheet;
 #[doc(hidden)]
 pub mod table_hints;
@@ -480,7 +481,8 @@ mod tests {
     // 1528: `-ruin-bend`, an angle about y or none.
     // 1536: the table properties that are inherited, in one group.
     // 1544: the one-byte `will-change`, `scrollbar-gutter` and `field-sizing` take one more 8-byte step.
-    const SIZE_BOUND: usize = 1544;
+    // 1552: the shape lines wrap around beside a float, in one group.
+    const SIZE_BOUND: usize = 1552;
 
     #[test]
     fn user_agent_sheet_is_clean() {

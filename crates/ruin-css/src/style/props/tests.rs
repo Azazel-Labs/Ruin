@@ -13,6 +13,7 @@ mod motion;
 mod multicol;
 mod ruby;
 mod rules;
+mod shapes;
 mod standard;
 mod text;
 mod text_box;
@@ -57,6 +58,9 @@ fn every_supported_property_parses_something() {
         ("nav-right", "#target"),
         ("nav-up", "#target"),
         ("inset", "0"),
+        ("shape-outside", "circle(20%) padding-box"),
+        ("shape-margin", "5%"),
+        ("shape-image-threshold", "50%"),
         ("image-tint", "currentColor"),
         ("border-image", "url(f.png) 8 fill / 4px round"),
         ("border-image-source", "none"),

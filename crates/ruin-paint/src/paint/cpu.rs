@@ -14,7 +14,7 @@ mod exact;
 mod filter;
 pub(crate) mod flat;
 mod glyph_stroke;
-mod gradient;
+pub(crate) mod gradient;
 mod kinds;
 mod masks;
 pub mod mix;

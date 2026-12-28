@@ -481,6 +481,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Column(c) => c.apply(s),
         Decl::Rule(r) => r.apply(s),
         Decl::FontDetail(d) => d.apply(s),
+        Decl::FloatShape(c) => c.apply(s, root.density),
         Decl::ScrollSnapType(axis, mandatory) => s.set_snap(|n| (n.axis, n.mandatory) = (*axis, *mandatory)),
         Decl::ScrollSnapAlign(v) => s.set_snap(|n| n.align = *v),
         Decl::ScrollSnapStop(v) => s.set_snap(|n| n.always = *v),

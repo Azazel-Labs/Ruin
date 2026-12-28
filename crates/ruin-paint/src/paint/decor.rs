@@ -1,6 +1,7 @@
 //! Borders, colors, lengths and gradients, as boxes draw them.
 
 use super::*;
+use crate::layout::ImageRows;
 
 /// Whether a border's sides are drawn in their colors as they are, so a transition of them can be evaluated
 /// by mixing them: none is `groove`, `ridge`, `inset` or `outset`, which shade them.
@@ -326,6 +327,98 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
             repeat,
             tile: tile.map(Arc::new),
         },
+    }
+}
+
+/// The most pixels across and down that an image is drawn in to find where it's opaque: a bigger box's are bigger.
+const MOST_OPAQUE: f32 = 1024.0;
+
+/// How much smaller than it is a box this long is looked at, across or down.
+fn looked_at(long: f32) -> f32 {
+    (MOST_OPAQUE / long).min(1.0)
+}
+
+/// Where a gradient is opaque, for [`crate::layout::OpaqueRows`]: `None` in a box of no size there is.
+#[doc(hidden)]
+pub fn gradient_rows(
+    g: &Gradient,
+    [w, h]: [f32; 2],
+    current: Color,
+    ctx: &LengthCtx,
+    threshold: f32,
+) -> Option<ImageRows> {
+    if !(w.is_finite() && h.is_finite()) {
+        return None;
+    }
+    let paint = gradient(g, Rect::new(0.0, 0.0, w, h), current, ctx, None);
+    let ready = cpu::gradient::Prepared::new(&paint);
+    let scale = [looked_at(w), looked_at(h)];
+    Some(opaque_rows([w, h], |x, y| {
+        ready.at((x as f32 + 0.5) / scale[0], (y as f32 + 0.5) / scale[1], 0.0)[3] > threshold
+    }))
+}
+
+/// [`gradient_rows`] of an image, stretched over the box. `None` too when its pixels are on the GPU alone.
+#[doc(hidden)]
+pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32) -> Option<ImageRows> {
+    if (sprite.picture.is_none() && !sprite.image.has_cpu_pixels()) || !(w.is_finite() && h.is_finite()) {
+        return None;
+    }
+    let size = [w * looked_at(w), h * looked_at(h)];
+    let shape = RRect::new(Rect::new(0.0, 0.0, size[0], size[1]), [0.0; 4]);
+    let tile = Tile {
+        origin: [0.0; 2],
+        size,
+        repeat: [false; 2],
+        gap: [0.0; 2],
+    };
+    let mut cmds = Vec::new();
+    match &sprite.picture {
+        Some(picture) => picture.draw(tile, shape, &mut cmds),
+        None => cmds.push(Cmd::Image {
+            image: sprite.image.clone(),
+            region: sprite.region,
+            tint: [255; 4],
+            tile,
+            shape,
+            filter: ImageFilter::Smooth,
+            joins: [false; 4],
+        }),
+    }
+    let list = DisplayList {
+        size: (size[0].ceil(), size[1].ceil()),
+        cmds,
+        ..DisplayList::default()
+    };
+    let drawn = cpu::render(&list, &mut NoGlyphs);
+    let least = threshold * 255.0;
+    Some(opaque_rows([w, h], |x, y| {
+        f32::from(drawn.pixels[(y * drawn.width as usize + x) * 4 + 3]) > least
+    }))
+}
+
+/// The first and the last pixels that are `opaque` in each row of a box's, as it's [`looked_at`].
+fn opaque_rows([w, h]: [f32; 2], opaque: impl Fn(usize, usize) -> bool) -> ImageRows {
+    let (across, down) = (looked_at(w), looked_at(h));
+    // Rounding aside, no more than the most.
+    let count = |long: f32| long.ceil().min(MOST_OPAQUE) as usize;
+    let columns = count(w * across);
+    let ends = (0..count(h * down))
+        .map(|y| {
+            let first = (0..columns).find(|&x| opaque(x, y))?;
+            let last = (first..columns).rev().find(|&x| opaque(x, y))?;
+            Some([first as f32 / across, (last + 1) as f32 / across])
+        })
+        .collect();
+    ImageRows { tall: 1.0 / down, ends }
+}
+
+/// An image has no glyphs: an SVG file's are paths.
+struct NoGlyphs;
+
+impl crate::text::GlyphSource for NoGlyphs {
+    fn outline(&mut self, _: FontId, _: u32) -> crate::text::Outline {
+        Vec::new().into()
     }
 }
 

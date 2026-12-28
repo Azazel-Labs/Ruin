@@ -299,6 +299,25 @@ pub(crate) fn from_end(offset: Length) -> Option<Length> {
     simplify(ops)
 }
 
+/// What's left past a stretch `size` long from `start`: `100% - start - size`.
+pub(crate) fn left_after(start: Length, size: Length) -> Option<Length> {
+    let mut ops = Vec::new();
+    for length in [start, size] {
+        match length {
+            Length::Calc(c) => ops.extend_from_slice(&c.program().ops),
+            value => ops.push(Op::Len(value)),
+        }
+    }
+    ops.extend([
+        Op::Add,
+        Op::Num(-1.0),
+        Op::Mul,
+        Op::Len(Length::Percent(100.0)),
+        Op::Add,
+    ]);
+    simplify(ops)
+}
+
 const CHUNK: usize = 256;
 const CHUNKS: usize = 256;
 

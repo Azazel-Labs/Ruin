@@ -445,7 +445,8 @@ impl<M: Measure> View<'_, M> {
                 Some(line) => line.top,
                 None => 0.0,
             };
-            let corner = ctx.place_floated_box(k.into(), outer, y, direction, clear, false);
+            let area = self.boxes.float_area(k, outer, margin, border, padding, width);
+            let corner = ctx.place_floated_box(k.into(), outer, y, direction, clear, false, area);
             bands.clear();
             self.float_bands(n, &inputs, ctx, bands);
             let layout = Layout {

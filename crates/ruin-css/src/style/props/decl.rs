@@ -352,6 +352,8 @@ pub enum Decl {
     Column(ColumnDecl),
     /// A gap decoration longhand.
     Rule(RuleDecl),
+    /// `shape-outside`, `shape-margin` or `shape-image-threshold`.
+    FloatShape(ShapeDecl),
     /// `vector-effect`: whether it's `non-scaling-stroke`.
     VectorEffect(bool),
     /// `--name: value`.

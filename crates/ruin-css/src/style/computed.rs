@@ -6,6 +6,7 @@ mod changes;
 mod color_adjust;
 mod custom_layout;
 mod decor;
+mod float_shape;
 mod font_details;
 mod font_features;
 mod image;
@@ -32,6 +33,7 @@ pub use changes::{affects_layout, holds_absolute, holds_fixed, may_fade, stacks}
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
+pub use float_shape::{FloatShape, ShapeBox, ShapeOutside};
 pub use font_details::{
     AdjustMetric, AlternateNames, FontDetails, FontPalette, FontSizeAdjust, FontSynthesis, FontVariations, PaletteMix,
     StyleSynthesis,
@@ -818,6 +820,8 @@ pub struct ComputedStyle {
     /// CSS Multi-column Layout's, CSS Fragmentation's and CSS Gap Decorations' properties; `None` when all are
     /// initial. See [`ComputedStyle::columns`] and [`ComputedStyle::gap_rules`].
     pub multicol: Option<Arc<Columns>>,
+    /// CSS Shapes' properties; `None` when all are initial. See [`ComputedStyle::float_shape`].
+    pub shape: Option<Arc<FloatShape>>,
     pub transform_origin: (Length, Length),
     /// `perspective`: the length in front of the box its transformed children are seen from; `None` for `none`.
     pub perspective: Option<Length>,
@@ -1182,6 +1186,7 @@ impl ComputedStyle {
             scroll_snap: None,
             timelines: None,
             multicol: None,
+            shape: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),

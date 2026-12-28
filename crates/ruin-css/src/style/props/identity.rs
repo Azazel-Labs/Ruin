@@ -286,6 +286,7 @@ impl Decl {
             Self::Column(c) => c.name(),
             Self::Rule(r) => r.name(),
             Self::FontDetail(d) => d.name(),
+            Self::FloatShape(c) => c.name(),
             Self::Geometry(g, _) => g.name(),
             Self::StrokeOpacity(..) => "stroke-opacity",
         }

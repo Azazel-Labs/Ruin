@@ -12,6 +12,7 @@ pub(crate) use anchors::Area;
 mod fits;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
+mod float_shapes;
 mod frames;
 mod inline;
 #[cfg(feature = "math")]
@@ -19,6 +20,8 @@ mod math;
 mod multicol;
 mod ruby;
 pub(crate) use custom::CustomBox;
+pub(crate) use float_shapes::ShapeSpec;
+pub use float_shapes::{ImageRows, OpaqueRows};
 #[cfg(feature = "math")]
 pub use math::Marks;
 #[cfg(feature = "math")]
@@ -449,6 +452,8 @@ pub(crate) struct Boxes {
     baselines: FastMap<NodeId, ()>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
+    /// By DOM node index: the shape lines go around beside the element (see [`ShapeSpec`]).
+    float_shapes: Vec<Option<Box<ShapeSpec>>>,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
     /// Where the lines and items of each flex box with lines in its gaps went.
@@ -541,6 +546,7 @@ impl Default for Boxes {
             shifts: FastMap::default(),
             baselines: FastMap::default(),
             frags: Vec::new(),
+            float_shapes: Vec::new(),
             plans: Vec::new(),
             flex_lines: FastMap::default(),
             relayout: Vec::new(),
@@ -698,6 +704,7 @@ impl Boxes {
         self.shifts.clear();
         self.baselines.clear();
         self.frags.clear();
+        self.float_shapes.clear();
         self.plans.clear();
         self.flex_lines.clear();
     }
