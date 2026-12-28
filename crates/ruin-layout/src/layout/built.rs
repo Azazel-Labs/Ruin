@@ -1220,7 +1220,7 @@ impl boxes::Measure for Measurer<'_> {
         let c = &leaf.content;
         let run = c.runs.iter().filter(|r| r.inline_box.is_some()).nth(i);
         run.and_then(|r| c.run_styles.get(r.style as usize))
-            .map_or((0.0, 0.0), |s| (s.align.ascent, s.align.descent))
+            .map_or((0.0, 0.0), |s| (s.shares[0], s.shares[1]))
     }
 
     #[cfg(feature = "math")]

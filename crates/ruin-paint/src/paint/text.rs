@@ -487,11 +487,11 @@ impl<'a> Builder<'a> {
         let cuts = std::mem::take(&mut self.cuts);
         let kept: Vec<Upright>;
         let upright = if cuts.is_empty() {
-            &t.upright
+            &t.upright[..]
         } else {
             let hidden = |u: &&Upright| cuts.iter().any(|c| c.hidden.contains(&(u.glyph as usize)));
             kept = t.upright.iter().filter(|u| !hidden(u)).copied().collect();
-            &kept
+            &kept[..]
         };
         for c in &cuts {
             let (Some((x, y)), Some(e), Some(style)) =
@@ -965,10 +965,10 @@ impl<'a> Builder<'a> {
             let Some(over) = over else {
                 continue;
             };
-            let run_style = t.content.run_styles.get(over.style as usize);
+            let of = t.content.runs.iter().find(|r| r.style == over.style);
             // In vertical lines whose letters all stand, it does too.
             let stands = t.turn().is_some()
-                && run_style.is_some_and(|r| matches!(r.spacing.standing, Standing::Upright | Standing::Combined));
+                && of.is_some_and(|r| matches!(r.spacing.standing, Standing::Upright | Standing::Combined));
             let run = [crate::text::TextRun {
                 features: Default::default(),
                 line_height: None,
@@ -1019,7 +1019,7 @@ impl<'a> Builder<'a> {
                 let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance);
                 (from + keep..to, x + shift)
             };
-            let upright = run_style.zip(ellipsis.glyphs.first()).filter(|_| stands).map(|(r, e)| {
+            let upright = of.zip(ellipsis.glyphs.first()).filter(|_| stands).map(|(r, e)| {
                 let central = self.engine.central_baseline(r.font, over.y, over.size);
                 self.engine.stand_at(e, '\u{2026}', t.to_page(x, central))
             });

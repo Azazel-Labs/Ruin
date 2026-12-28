@@ -1012,7 +1012,7 @@ impl Walk<'_> {
                 align: leaf.align,
                 align_width: rect.w + 1e-3,
                 frame: Frame::Page,
-                upright: Vec::new(),
+                upright: Uprights::default(),
             };
             match self.out.texts.get_mut(index) {
                 Some(old) => *old = t,
@@ -1035,7 +1035,7 @@ impl Walk<'_> {
             align,
             align_width: rect.w + 1e-3,
             frame: Frame::Page,
-            upright: Vec::new(),
+            upright: Uprights::default(),
         };
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,

@@ -868,7 +868,7 @@ impl Builder<'_> {
         c.text.clear();
         c.text.push_str(&b.text);
         c.run_styles.clear();
-        c.run_styles.extend_from_slice(&b.styles);
+        c.run_styles.extend(b.styles.iter().map(InlineStyle::kept));
         c.spans.clear();
         c.spans.extend_from_slice(&b.spans);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
@@ -934,7 +934,7 @@ impl Builder<'_> {
         {
             return None;
         }
-        let (run, style) = (old.runs[0].clone(), old.run_styles[0].clone());
+        let (run, style) = (old.runs[0].clone(), old.run_styles[0]);
         // Text drawn in another case, or with its spaces discarded, is made by reading it again.
         if self.styles.get(style.node).is_none_or(|s| {
             s.text_transform != TextTransform::None || s.white_space.collapse == WhiteSpaceCollapse::Discard
@@ -1134,9 +1134,9 @@ impl Builder<'_> {
         }
     }
 
-    pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (RunStyle, f32) {
+    pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (InlineStyle, f32) {
         let choice = self.engine.choose_for(style);
-        let run = RunStyle {
+        let run = InlineStyle {
             node,
             font: choice.font,
             synthetic_italic: choice.synthetic_italic,
