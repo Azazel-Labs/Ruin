@@ -692,14 +692,18 @@ impl Leaf {
                 height: known.height.unwrap_or(height),
             };
         }
-        // A flex row's lone item is as wide as flex layout makes it, which is the row's width when it shrinks to fit
-        // (as CSS fit-content is), not its widest line's.
+        // Text that wraps to fit the room there is takes all of it (as CSS fit-content is), not its widest line's
+        // width. A flex row's lone item does by a width that's known too, as flex layout makes it that wide.
         if self.wrap
-            && self.place.is_some()
+            && (self.place.is_some() || known.width.is_none() && self.fit().is_none())
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
             let width = self.flex_width(engine, w);
-            let height = self.measured(engine, Some(width)).1;
+            let height = if width_only {
+                0.0
+            } else {
+                self.measured(engine, Some(width)).1
+            };
             return crate::flow::Size {
                 width: known.width.unwrap_or(width),
                 height: known.height.unwrap_or(height),
@@ -735,10 +739,13 @@ impl Leaf {
         }
     }
 
-    /// How wide the text is as the lone item of a flex row `width` wide: its max-content width, shrunk to the
-    /// row but not past its min-content width.
+    /// How wide the text is where there's room for `width` (CSS fit-content): its max-content width, shrunk to the
+    /// room but not past its min-content width.
     pub(crate) fn flex_width(&mut self, engine: &mut TextEngine, width: f32) -> f32 {
         let max = self.measured(engine, None).0;
+        if max <= width {
+            return max;
+        }
         width.max(self.min_content(engine)).min(max)
     }
 
