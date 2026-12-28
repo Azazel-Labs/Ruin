@@ -154,7 +154,7 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
         let before = ALLOCATIONS.load(Ordering::Relaxed);
         let start = TIMING.load(Ordering::Relaxed).then(Instant::now);
         stages::begin();
-        bytes += frame(frames.warmup + i);
+        bytes += counted_frame(&mut frame, frames.warmup + i);
         times.push(start.map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e6));
         allocations += ALLOCATIONS.load(Ordering::Relaxed) - before;
         // With --stages, what the frame didn't charge to a stage is its last stage's. The host's submission
@@ -213,7 +213,7 @@ fn main() {
         return;
     }
 
-    let gpu = ruin_wgpu::headless_device();
+    let gpu = if std::env::var_os("NOOP").is_some() { Some(noop_device()) } else { ruin_wgpu::headless_device() };
     upload::init(gpu.clone());
     eprintln!(
         "Every library's frames {} its GPU upload",
@@ -242,7 +242,7 @@ fn main() {
                 timed: scene.video_plan().0,
             }
         } else if smoke {
-            Frames { warmup: 1, timed: 3 }
+            Frames { warmup: env_count("WARM", 1), timed: env_count("TIMED", 3) }
         } else {
             let f = scene.frames();
             Frames {
@@ -563,4 +563,36 @@ fn to_json(results: &[(Scene, Library, Stats)], memory: bool) -> String {
         })
         .collect();
     format!("[\n  {}\n]\n", rows.join(",\n  "))
+}
+
+#[inline(never)]
+fn counted_frame(frame: &mut dyn FnMut(usize) -> u64, i: usize) -> u64 {
+    std::hint::black_box(frame(i))
+}
+
+fn noop_device() -> (wgpu::Device, wgpu::Queue) {
+    let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+    d.backends = wgpu::Backends::NOOP;
+    d.backend_options.noop = wgpu::NoopBackendOptions { enable: true, ..Default::default() };
+    let instance = wgpu::Instance::new(d);
+    fn now<F: std::future::Future>(f: F) -> F::Output {
+        let mut f = std::pin::pin!(f);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        loop {
+            if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+                return v;
+            }
+        }
+    }
+    let adapter = now(instance.request_adapter(&Default::default())).expect("the no-op adapter");
+    now(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .expect("the no-op device")
+}
+
+/// A count of frames from the environment, for counting frames once they're steady.
+fn env_count(name: &str, or: usize) -> usize {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or)
 }
