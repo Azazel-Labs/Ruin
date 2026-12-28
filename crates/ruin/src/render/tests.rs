@@ -20,6 +20,7 @@ mod glyph_atlas;
 mod host_radii;
 mod in_world;
 mod layer_reuse;
+mod letters;
 mod moved_backdrops;
 mod moved_clips;
 mod moved_masks;

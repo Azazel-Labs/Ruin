@@ -1,5 +1,6 @@
 //! The atlases: glyph and image texels packed into pages, with budgets and eviction.
 
+use super::letters::Letters;
 use super::*;
 use crate::paint::edges::TileCover;
 
@@ -54,6 +55,11 @@ const FIELD_ROOM: usize = 64 << 20;
 
 /// A glyph mask's font, glyph, size, subpixel offset, skew, blur and centered stroke width.
 pub(crate) type GlyphKey = (FontId, u32, u32, u8, u32, u32, u32);
+
+pub(crate) fn glyph_mask_key(font: FontId, glyph: u32, size: f32, style: [f32; 3], sub: u8) -> GlyphKey {
+    let [skew, blur, stroke] = style.map(f32::to_bits);
+    (font, glyph, size.to_bits(), sub, skew, blur, stroke)
+}
 
 /// A glyph [`Atlas::recent`] holds, and its slot.
 pub(crate) type Recent = (GlyphKey, Option<AtlasSlot>);
@@ -136,7 +142,7 @@ fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
 /// raster leaves them around its ink: a glyph's quad is its mask's, a texel to a pixel, and the pixels over them
 /// shade nothing. `None` when it has none, or nothing but. Through a transform, which filters it, a mask's quad
 /// reaches half a texel past it (paint.wgsl `ruin_vertex`), where the clear texels it reads are past its edge.
-fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
+pub(crate) fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
     let w = mask.w;
     let ink = |c: &f32| texel(*c) != 0;
     let rows = || mask.cov.chunks_exact(w.max(1));
@@ -837,6 +843,8 @@ pub(crate) struct Atlas {
     pub(crate) field_room: usize,
     /// Color glyphs' images, drawn from the image atlas too.
     pub(crate) emojis: Emojis,
+    /// The letters drawn ahead of the build that wants them.
+    pub(crate) letters: Letters,
 }
 
 impl Atlas {
@@ -882,6 +890,7 @@ impl Atlas {
             field_bytes: 0,
             field_room: FIELD_ROOM,
             emojis: Emojis::default(),
+            letters: Letters::default(),
         }
     }
 
@@ -1145,15 +1154,7 @@ impl Atlas {
         [skew, blur, stroke]: [f32; 3],
         sub: u8,
     ) -> Result<Option<AtlasSlot>, ()> {
-        let key = (
-            font,
-            glyph,
-            size.to_bits(),
-            sub,
-            skew.to_bits(),
-            blur.to_bits(),
-            stroke.to_bits(),
-        );
+        let key = glyph_mask_key(font, glyph, size, [skew, blur, stroke], sub);
         let at = recent_slot(&key);
         if let Some((k, slot)) = self.recent[at]
             && k == key
@@ -1163,16 +1164,16 @@ impl Atlas {
         let slot = match self.slots.get(&key) {
             Some(slot) => *slot,
             None => {
-                profiling::scope!("ruin rasterize glyph");
-                let mask: GlyphMask = blur_mask(
-                    if stroke > 0.0 {
-                        crate::paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub)
-                    } else {
-                        glyph_mask(engine, font, glyph, size, skew, sub)
-                    },
-                    blur,
-                );
-                let slot = self.upload(trimmed(&mask).as_ref().unwrap_or(&mask), false)?;
+                let mask = self.letters.take(&key).unwrap_or_else(|| {
+                    profiling::scope!("ruin rasterize glyph");
+                    let mask = match stroke > 0.0 {
+                        true => crate::paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub),
+                        false => glyph_mask(engine, font, glyph, size, skew, sub),
+                    };
+                    let mask = blur_mask(mask, blur);
+                    trimmed(&mask).unwrap_or(mask)
+                });
+                let slot = self.upload(&mask, false)?;
                 self.slots.insert(key, slot);
                 slot
             }

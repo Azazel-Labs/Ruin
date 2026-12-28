@@ -1,0 +1,225 @@
+//! A new page's letters, drawn on several threads. A build draws each letter's mask the first time it comes to it. Once
+//! it has come to a few, it looks through the rest of the page for the others and draws them all at once, side by side;
+//! each then waits here for the build to come to it. So what goes where in the atlas, and what the atlas does when it's
+//! full, are the same on one thread or many.
+
+use super::*;
+use crate::jobs::Pool;
+use crate::paint::blur_reach;
+use crate::paint::cpu::outline_mask;
+use crate::text::{FIELD_FROM, Outline};
+
+/// How many new letters a build comes to before it looks ahead for more: fewer (a page that changed a little) aren't
+/// worth the look.
+const FEW: usize = 8;
+
+/// The fewest letters a thread is given: about as long as starting it takes, several times over.
+const A_THREAD: usize = 8;
+
+/// About how many texels are drawn ahead at once, so that a page of many big shadows' doesn't hold them all: 16 MB.
+const TEXELS: f32 = (4 << 20) as f32;
+
+/// The letters drawn ahead.
+#[derive(Default)]
+pub(crate) struct Letters {
+    pub(crate) jobs: Pool,
+    /// Those the build hasn't come to.
+    drawn: FastMap<GlyphKey, GlyphMask>,
+    /// Those to draw.
+    wanted: Vec<Letter>,
+    /// About how many texels `wanted` has.
+    texels: f32,
+    /// By face, a bit for each glyph and subpixel offset looked at.
+    seen: Vec<Vec<u64>>,
+    /// How many new letters the build came to.
+    new: usize,
+    /// The command from which the build looks ahead again.
+    from: usize,
+    /// Draws each letter when it's come to, for the tests that compare with that.
+    #[cfg(test)]
+    pub(crate) off: bool,
+    /// How many were drawn ahead, for the tests.
+    #[cfg(test)]
+    pub(crate) ahead: usize,
+}
+
+struct Letter {
+    key: GlyphKey,
+    outline: Outline,
+    mask: GlyphMask,
+}
+
+/// What a run's glyphs share: their font, size, skew, blur and centered stroke width.
+pub(crate) type RunStyle = (FontId, f32, [f32; 3]);
+
+impl Letters {
+    /// Starts a build.
+    pub(crate) fn start(&mut self) {
+        (self.new, self.from) = (0, 0);
+    }
+
+    /// Lets go of everything, once the page is built.
+    pub(crate) fn done(&mut self) {
+        self.drawn = FastMap::default();
+        self.wanted = Vec::new();
+        self.seen = Vec::new();
+    }
+
+    /// The letter `key`'s mask, if it was drawn ahead. If not, it's one more the build came to.
+    pub(crate) fn take(&mut self, key: &GlyphKey) -> Option<GlyphMask> {
+        let drawn = match self.drawn.is_empty() {
+            true => None,
+            false => self.drawn.remove(key),
+        };
+        self.new += usize::from(drawn.is_none());
+        drawn
+    }
+
+    /// Draws those wanted, on several threads when there are enough.
+    fn draw(&mut self) {
+        // Asked only when there are enough to share, as asking starts a pool.
+        let threads = match self.wanted.len() / A_THREAD {
+            0 | 1 => 1,
+            most => self.jobs.threads().clamp(1, most),
+        };
+        if self.wanted.is_empty() {
+            return;
+        }
+        profiling::scope!("ruin rasterize glyphs");
+        crate::jobs::split(
+            &*self.jobs,
+            &mut self.wanted,
+            &mut vec![(); threads],
+            A_THREAD,
+            |(), _, letters| {
+                for l in letters {
+                    let (_, _, size, sub, skew, blur, _) = l.key;
+                    let [size, skew, blur] = [size, skew, blur].map(f32::from_bits);
+                    let mask = blur_mask(outline_mask(&l.outline, size, skew, sub), blur);
+                    l.mask = trimmed(&mask).unwrap_or(mask);
+                }
+            },
+        );
+        self.drawn.extend(self.wanted.drain(..).map(|l| (l.key, l.mask)));
+        self.texels = 0.0;
+        #[cfg(test)]
+        {
+            self.ahead += self.drawn.len();
+        }
+    }
+}
+
+impl Atlas {
+    /// Draws the letters of `glyphs`, a run's from one it has no mask of on, that it has none of, where they may be many
+    /// and none wait to be come to (which these may be among).
+    pub(crate) fn letters_of(&mut self, engine: &mut dyn GlyphSource, run: RunStyle, glyphs: &[GlyphPos]) {
+        if glyphs.len() < 2 * A_THREAD || !self.letters.drawn.is_empty() {
+            return;
+        }
+        self.look_afresh();
+        self.want(engine, run, glyphs);
+        self.letters.new += self.letters.wanted.len();
+        self.letters.draw();
+    }
+
+    /// Whether a build at command `at` should look for the letters after it ([`Atlas::letters_after`]).
+    #[inline]
+    pub(crate) fn looks_ahead(&self, at: usize) -> bool {
+        self.letters.new >= FEW && at >= self.letters.from
+    }
+
+    /// Draws the letters it has no masks of in `list` from command `at` on, which is in no transform. Those in one are
+    /// left for when they're come to: how big they are, and whether they're drawn from masks at all, is up to it.
+    pub(crate) fn letters_after(&mut self, engine: &mut dyn GlyphSource, list: &DisplayList, at: usize) {
+        self.look_afresh();
+        self.letters.from = usize::MAX;
+        let mut inside = 0usize;
+        for (i, cmd) in list.cmds.iter().enumerate().skip(at) {
+            match cmd {
+                Cmd::PushTransform(_) | Cmd::PushProjection(_) => inside += 1,
+                Cmd::PopTransform | Cmd::PopProjection => inside = inside.saturating_sub(1),
+                Cmd::Glyphs {
+                    font,
+                    size,
+                    skew,
+                    blur,
+                    stroke,
+                    mask,
+                    glyphs,
+                    ..
+                } if inside == 0 && (*mask || *blur > 0.0 || *size < FIELD_FROM) => {
+                    let run = (*font, *size, [*skew, *blur, *stroke]);
+                    self.want(engine, run, &list.glyphs[glyphs.range()]);
+                    if self.letters.texels > TEXELS {
+                        self.letters.from = i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.letters.draw();
+    }
+
+    fn look_afresh(&mut self) {
+        self.letters.seen.iter_mut().for_each(Vec::clear);
+    }
+
+    /// Adds to those wanted the letters of `glyphs` it has no masks of. Not a stroke's, nor those in colors of their
+    /// own, which are few and need the engine.
+    fn want(&mut self, engine: &mut dyn GlyphSource, (font, size, style): RunStyle, glyphs: &[GlyphPos]) {
+        #[cfg(test)]
+        if self.letters.off {
+            return;
+        }
+        let [_, blur, stroke] = style;
+        if stroke > 0.0 || engine.has_color(font) {
+            return;
+        }
+        let face = self.face(font, size, style);
+        if self.letters.seen.len() <= face {
+            self.letters.seen.resize_with(face + 1, Vec::new);
+        }
+        let reach = match blur > 0.0 {
+            true => blur_reach(blur) as f32,
+            false => 0.0,
+        };
+        for g in glyphs {
+            if self.letters.texels > TEXELS {
+                break;
+            }
+            let (_, sub) = snap_glyph_x(g.x);
+            if g.glyph as usize >= PAGES * DENSE {
+                continue;
+            }
+            let at = g.glyph as usize * 4 + usize::from(sub & 3);
+            let seen = &mut self.letters.seen[face];
+            if seen.len() <= at / 64 {
+                seen.resize(at / 64 + 1, 0);
+            }
+            let bit = 1 << (at % 64);
+            if seen[at / 64] & bit != 0 {
+                continue;
+            }
+            seen[at / 64] |= bit;
+            if self.known_glyph(face, g.glyph, sub).is_some() {
+                continue;
+            }
+            let key = glyph_mask_key(font, g.glyph, size, style, sub);
+            if self.slots.contains_key(&key) || self.letters.drawn.contains_key(&key) {
+                continue;
+            }
+            let outline = engine.outline(font, g.glyph);
+            // A space's is nothing to draw.
+            if outline.is_empty() {
+                continue;
+            }
+            self.letters.texels += (size + 2.0 * reach).powi(2);
+            self.letters.wanted.push(Letter {
+                key,
+                outline,
+                mask: GlyphMask::default(),
+            });
+        }
+    }
+}

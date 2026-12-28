@@ -549,6 +549,7 @@ impl Build {
             };
             b.place(hot, None, None, pack(list.canvas), [0.0, 0.0, w, h]);
         }
+        atlas.letters.start();
         let pop_fade = Cmd::PopOpacity;
         for (i, cmd) in list.cmds.iter().enumerate() {
             // Past the budget, a layer is built as a fade: its contents draw in the pass it's in.
@@ -571,6 +572,9 @@ impl Build {
             b.roomy = changing.get(i).copied().unwrap_or(false);
             let record = b.step(list, i, cmd, atlas, engine);
             b.records.push(record);
+            if atlas.looks_ahead(i) && b.xform == 0 {
+                atlas.letters_after(engine, list, i + 1);
+            }
         }
         while b.open.len() > 1 {
             b.pop_layer();

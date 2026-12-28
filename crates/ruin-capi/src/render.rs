@@ -375,6 +375,7 @@ pub unsafe extern "C" fn ruin_core_update(core: *mut RuinCore, doc: *mut RuinDoc
             // A core a budget change emptied builds whole, document changed or not.
             let next = c.doc == d.id && c.seen + 1 == d.seq && c.scale == d.scale && c.core.is_prepared();
             let scale = d.scale;
+            c.core.set_jobs(d.doc.jobs().clone());
             let (frame, engine) = d
                 .doc
                 .current_with_engine()

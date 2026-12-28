@@ -472,6 +472,13 @@ impl RenderCore {
         self.page_parts = parts;
     }
 
+    /// Splits drawing many letters for the first time (a page's first frame) across `jobs`' threads: rayon's global
+    /// pool by default (feature `threads`), or your engine's own job system, or [`Pool::serial`](crate::jobs::Pool::serial)
+    /// to keep everything on the calling thread. What's drawn is the same.
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) {
+        self.atlas.letters.jobs = jobs;
+    }
+
     /// Caps the texels a frame's layers may have, [`LAYER_BUDGET`] to begin with. Once the `isolation: isolate`
     /// layers composited so far and the textures masks draw in have this many, a layer opened after that fades
     /// each thing it draws on its own, as an opacity without `isolation` does, where what overlaps shows through.
@@ -671,6 +678,7 @@ impl RenderCore {
             self.atlas.images.may_evict = true;
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
+        self.atlas.letters.done();
         self.atlas.may_evict = false;
         self.atlas.may_grow = false;
         self.atlas.images.may_evict = false;

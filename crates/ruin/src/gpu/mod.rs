@@ -588,6 +588,11 @@ impl Renderer {
         self.core.set_root_clear(backdrop.map(|c| [c.r, c.g, c.b, c.a]));
     }
 
+    /// What it draws many letters for the first time with, on several threads: see [`RenderCore::set_jobs`].
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) {
+        self.core.set_jobs(jobs);
+    }
+
     /// Caps the texels the layers of a frame may have: see [`RenderCore::set_layer_budget`].
     pub fn set_layer_budget(&mut self, texels: u64) {
         self.core.set_layer_budget(texels);

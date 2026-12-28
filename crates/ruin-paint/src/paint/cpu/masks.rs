@@ -8,8 +8,13 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
     if let Some(mask) = emoji::emoji_mask(engine, font, glyph, size, skew, sub) {
         return mask;
     }
+    outline_mask(&engine.outline(font, glyph), size, skew, sub)
+}
+
+/// [`glyph_mask`] of a glyph that's its `outline` alone, on any thread.
+#[doc(hidden)]
+pub fn outline_mask(outline: &[Vec<OutlineSegment>], size: f32, skew: f32, sub: u8) -> GlyphMask {
     let sub = f32::from(sub) / 4.0;
-    let outline = engine.outline(font, glyph);
     let tf = |p: [f32; 2]| [p[0] * size + skew * p[1] * size + sub, -p[1] * size];
     // A curve is about three lines at the sizes text is.
     let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::with_capacity(3 * outline.iter().map(Vec::len).sum::<usize>());

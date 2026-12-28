@@ -253,6 +253,7 @@ impl Build {
                         self.hot.truncate(at);
                     }
                     rest = &glyphs[taken..];
+                    atlas.letters_of(engine, (*font, *size, [*skew, *blur, *stroke]), rest);
                 }
                 for g in rest {
                     let (sx, sy, sub) = snap_glyph(g.x, g.y);

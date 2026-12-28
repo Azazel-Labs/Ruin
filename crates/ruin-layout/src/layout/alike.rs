@@ -1,6 +1,6 @@
 //! Leaves alike but for their text or whose they are, of which a page has many (each card's label, and the button on a
 //! line of its own): how their text is set is worked out once for them all. And how each inline box is lined up in its
-//! line.
+//! line. And boxes alike: one styled as another was takes its layout style, and skips noting what neither has.
 
 use super::*;
 use crate::style::computed::VerticalAlign;
@@ -127,5 +127,64 @@ impl Builder<'_> {
             (a.ascent, a.descent) = (0.0, 0.0);
         }
         a
+    }
+
+    /// Notes what the box `n` just built for element `node` is, beside its layout style. `ordinary` when it's styled as
+    /// one with nothing of what few boxes have (see [`Builder::remember`]), and no box has any.
+    pub(super) fn note(
+        &mut self,
+        node: NodeId,
+        n: crate::flow::NodeId,
+        style: &ComputedStyle,
+        ctx: &LengthCtx,
+        (anchors_at, first_leaf, flex_text, ordinary): (usize, u32, bool, bool),
+    ) {
+        if let Some(info) = self.built.info.get_mut(node.index()) {
+            info.flow = Some(n);
+            info.display = Some(style.display);
+            info.marker_position = style.marker;
+            info.white_space = Some(style.white_space);
+            info.floated = lifted_out(style);
+            info.text_box_trim = style.text_box.trim;
+            info.leaves = first_leaf..self.built.leaves.len() as u32;
+            self.built.vertical |= style.writing_mode.is_vertical();
+            info.flex_text = flex_text;
+        }
+        if ordinary {
+            return;
+        }
+        self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
+        self.built.boxes.scope_anchors(n, style.anchor_scope());
+        self.built.boxes.set_anchor_area(node.index(), Area::of(style));
+        self.built.boxes.set_ruby(node.index(), RubyRole::of(style));
+        self.built.set_custom(node, style, ctx);
+        self.built.boxes.set_default_anchor(node, n, style);
+    }
+
+    /// A box styled from computed style `style` before, and whether it's ordinary (see [`Builder::remember`]), when its
+    /// lengths were all absolute, that's the same `part` of a table, if any, and a button or a select too if this one is
+    /// (`fits`).
+    pub(crate) fn liked(
+        &self,
+        (style, fits): (&ComputedStyle, bool),
+        part: Option<Part>,
+    ) -> Option<(crate::flow::NodeId, bool)> {
+        let key = (std::ptr::from_ref(style) as usize, fits);
+        let &(_, like) = self.like.iter().flatten().find(|(k, _)| *k == key)?;
+        (self.built.boxes.part(like.0) == part).then_some(like)
+    }
+
+    /// Remembers that box `n` was styled from computed style `style` alone, as a button's or a select's if it `fits`.
+    /// And whether it's an ordinary box: in no columns, with no shape for text to go around, not part of a ruby or of a
+    /// custom layout, and with nothing of anchor positioning.
+    pub(super) fn remember(&mut self, (style, fits): (&ComputedStyle, bool), n: crate::flow::NodeId, ctx: &LengthCtx) {
+        let ordinary = Frag::of(style, ctx) == Frag::default()
+            && style.anchoring.is_none()
+            && style.shape.is_none()
+            && RubyRole::of(style) == RubyRole::None
+            && style.custom_layout.is_none()
+            && style.display != Display::Layout;
+        self.like.rotate_right(1);
+        self.like[0] = Some(((std::ptr::from_ref(style) as usize, fits), (n, ordinary)));
     }
 }
