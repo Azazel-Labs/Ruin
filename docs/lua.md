@@ -31,7 +31,11 @@ page:bind {
 page:update(400, 300) -- once a frame
 ```
 
-A whole record, `buy(item)`, is given as your own table, `game.shop`'s.
+A whole record, `buy(item)`, is given as your own table, `game.shop`'s. `buy(i)` gives its place, and both are of what was
+pressed: if the list has changed since the page was drawn, `i` is where that item is now, and nothing is called for one that's
+gone.
+
+A function is asked again only when what it's given differs, so give it all that it goes by: `can_buy(item.price, gold)`.
 
 It's for **LuaJIT**, which LÖVE, OpenResty and many games run. There's nothing to compile: two Lua files and Ruin's
 library. PUC Lua (5.1 to 5.5) has no `ffi`, so it can't load them.
