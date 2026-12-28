@@ -77,6 +77,41 @@ pub(super) fn rows() -> Vec<Row> {
             }],
         },
         Row {
+            name: "The page's own classes, on any widget",
+            about: "`ui!` names them after a widget's arguments: `button(\"Save\", class = \"big\", class:busy = saving.get())`",
+            next: "",
+            parts: vec![Part {
+                what: "the page's own classes",
+                im: has(&["class"], |ui, v| {
+                    ui.class("big wide");
+                    if v.on {
+                        ui.class("lit");
+                    }
+                    ui.checkbox("Lamp", &mut v.on);
+                }),
+                widgets: has(&["class", "class_when"], |ui, doc, at, v| {
+                    let on = v.on.clone();
+                    ui.class("big wide").class_when("lit", move || on.get());
+                    ui.checkbox(doc, at, "Lamp", &v.on);
+                }),
+                markup: has(&["class"], |ui, doc, at, v| {
+                    let on = &v.on;
+                    ui! { ui, doc, at; [on] checkbox("Lamp", on, class = "big wide", class:lit = on.get()) };
+                }),
+                c: has(
+                    &["class"],
+                    c!(|ui, v| {
+                        ruin_ui_class(ui, str("big wide"));
+                        if (*v).on {
+                            ruin_ui_class(ui, str("lit"));
+                        }
+                        ruin_ui_checkbox(ui, str("Lamp"), &raw mut (*v).on);
+                    }),
+                ),
+                steps: &[Step::Click("Lamp"), Step::Click("Lamp")],
+            }],
+        },
+        Row {
             name: "Checkbox, toggle, radio group",
             about: "",
             next: "",
@@ -448,7 +483,12 @@ pub(super) fn rows() -> Vec<Row> {
                     let save = ui.button(doc, at, "Save", |_| {});
                     ui.tooltip(doc, at, save, "Writes the file");
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["tooltip"], |ui, doc, at, _| {
+                    ui! { ui, doc, at; []
+                        save @ button("Save")
+                        tooltip(save, "Writes the file")
+                    };
+                }),
                 c: no("to come: C has no function for it"),
                 steps: &[Step::Hover("Save"), Step::Wait(40)],
             }],

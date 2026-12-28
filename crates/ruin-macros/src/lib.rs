@@ -21,6 +21,7 @@ mod inspect;
 mod page;
 mod scene;
 mod specs;
+mod words;
 
 // Ruin's markup and CSS readers, so the macros read a sheet as ruin will.
 use ruin_css::{dom, style};
@@ -174,8 +175,16 @@ enum Item {
     Widget {
         name: Ident,
         args: Vec<Expr>,
+        options: words::Options,
         body: Option<Vec<Named>>,
         handler: Option<Expr>,
+    },
+    /// A dock, whose panels are built by name.
+    Dock {
+        name: Ident,
+        layout: Expr,
+        options: words::Options,
+        arms: Vec<words::Arm>,
     },
     Element {
         tag: Ident,
@@ -368,8 +377,10 @@ impl Parse for Item {
         }
         let name: Ident = input.parse()?;
         let n = name.to_string();
-        // A widget takes no classes, so `button.x` is the plain element where `button(..)` is the widget.
-        let element = input.peek(Token![.]) && TAGS.contains(&n.as_str());
+        // A widget's classes are named in its call, so `button.x` is the plain element where `button(..)` is the
+        // widget. `table` and `option` are the widgets only when they're given values.
+        let element = TAGS.contains(&n.as_str())
+            && (input.peek(Token![.]) || (matches!(n.as_str(), "table" | "option") && !words::given_values(input)));
         if let Some(spec) = WIDGETS.iter().find(|w| w.name == n).filter(|_| !element) {
             // A widget is always a call, `separator()`, so it reads apart from a plain element (`div { .. }`).
             if !input.peek(syn::token::Paren) {
@@ -383,29 +394,39 @@ impl Parse for Item {
                     format!("`{n}` is a widget, written as a call: `{call}`"),
                 ));
             }
-            let inner;
-            parenthesized!(inner in input);
-            let args: Vec<Expr> = Punctuated::<Expr, Token![,]>::parse_terminated(&inner)?
-                .into_iter()
-                .collect();
+            let (mut args, options) = words::parse_args(input, &n)?;
             let wanted = spec.args.len();
-            if args.len() < wanted || (!spec.more && args.len() > wanted) {
+            // A tree's row takes a third when it holds rows: whether it's open.
+            let third = n == "tree_item" && args.len() == 3;
+            if args.len() < wanted || (!spec.more && !third && args.len() > wanted) {
                 let takes = if wanted == 0 {
                     "no arguments".to_owned()
                 } else {
                     format!("({})", spec.args.join(", "))
                 };
+                let plain = match n.as_str() {
+                    "table" | "option" => format!(": the plain element is given no values, `{n} {{ .. }}`"),
+                    _ => String::new(),
+                };
                 return Err(syn::Error::new(
                     name.span(),
-                    format!("`{n}` takes {takes}, given {}", args.len()),
+                    format!("`{n}` takes {takes}, given {}{plain}", args.len()),
                 ));
+            }
+            if n == "dock" && input.peek(syn::token::Brace) {
+                return Ok(Item::Dock {
+                    arms: words::parse_arms(input, &name)?,
+                    layout: args.remove(0),
+                    name,
+                    options,
+                });
             }
             let body = if input.peek(syn::token::Brace) {
                 if !spec.body {
                     return Err(syn::Error::new(name.span(), format!("`{n}` holds no children")));
                 }
                 Some(parse_body(input)?)
-            } else if spec.body {
+            } else if spec.body && n != "tree_item" {
                 return Err(syn::Error::new(
                     name.span(),
                     format!("`{n}` holds children: `{n}(..) {{ .. }}`"),
@@ -413,6 +434,7 @@ impl Parse for Item {
             } else {
                 None
             };
+            words::check(&name, args.len(), body.as_deref())?;
             let handler = parse_handler(input)?;
             if handler.is_some() && !spec.handler {
                 return Err(syn::Error::new(name.span(), format!("`{n}` takes no handler")));
@@ -420,6 +442,7 @@ impl Parse for Item {
             return Ok(Item::Widget {
                 name,
                 args,
+                options,
                 body,
                 handler,
             });
@@ -708,6 +731,8 @@ struct Cx {
     parent: Ident,
     vars: BTreeSet<String>,
     components: BTreeSet<String>,
+    /// The tree view whose rows are being written.
+    tree: Option<Ident>,
 }
 
 impl Input {
@@ -720,6 +745,7 @@ impl Input {
             parent: Ident::new("__ruin_parent", site),
             vars: self.vars,
             components: self.components,
+            tree: None,
         };
         let (k, ui, doc, parent) = (&cx.krate, &cx.ui, &cx.doc, &cx.parent);
         let (ui_e, doc_e, parent_e) = (&self.ui, &self.doc, &self.parent);
@@ -820,7 +846,7 @@ impl Cx {
         });
         let node = Ident::new("__ruin_node", Span::mixed_site());
         let children = body.map(|b| {
-            let inner = self.items(b);
+            let inner = self.inside(b);
             quote! { { let #parent = #node; #inner } }
         });
         let on = handler.map(|h| {
@@ -886,9 +912,28 @@ impl Cx {
             Item::Widget {
                 name,
                 args,
+                options,
                 body,
                 handler,
-            } => self.widget(name, args, body.as_deref(), handler.as_ref()),
+            } => {
+                let before = options.before(self);
+                let made = self.widget(name, args, body.as_deref(), handler.as_ref());
+                if before.is_empty() {
+                    made
+                } else {
+                    quote! {{ #before #made }}
+                }
+            }
+            Item::Dock {
+                name,
+                layout,
+                options,
+                arms,
+            } => {
+                let before = options.before(self);
+                let made = self.dock(name, layout, options, arms);
+                quote! {{ #before #made }}
+            }
             Item::Component {
                 path,
                 bare,
@@ -1013,7 +1058,7 @@ impl Cx {
                 }
                 let markup = LitStr::new(&markup, tag.span());
                 let children = body.as_deref().map(|b| {
-                    let inner = self.items(b);
+                    let inner = self.inside(b);
                     quote! { { let #parent = #node; #inner } }
                 });
                 let on = handler.as_ref().map(|h| {
@@ -1040,6 +1085,14 @@ impl Cx {
         // as where the widget was built.
         let text_with = Ident::new("text_with", name.span());
         let sp = name.span();
+        let held = body.unwrap_or_default();
+        match name.to_string().as_str() {
+            "split_h" | "split_v" => return self.split(name, args, held),
+            "prop_node" => return self.prop_node(name, args, held),
+            "tree_view" => return self.tree_view(name, args, held),
+            "tree_item" => return self.tree_item(name, args, body),
+            _ => {}
+        }
         let call = match name.to_string().as_str() {
             "text" => match &args[0] {
                 Expr::Lit(syn::ExprLit {
@@ -1108,6 +1161,30 @@ impl Cx {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }
+            "combo_enum" => {
+                let (t, v, options) = (text(&args[0]), &args[1], &args[2]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #options) }
+            }
+            "combo_with" => {
+                let (t, shown) = (text(&args[0]), self.closure(&args[1]));
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #shown) }
+            }
+            "context_menu" => {
+                let on = &args[0];
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #on) }
+            }
+            "tooltip" => {
+                let (of, t) = (&args[0], text(&args[1]));
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #of, #t) }
+            }
+            "table" => {
+                let (rows, vars, cell, compare) = (&args[0], &args[1], self.given(&args[2]), self.given(&args[3]));
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#rows), &(#vars), #cell, #compare) }
+            }
+            "log" => {
+                let (lines, show) = (&args[0], self.given(&args[1]));
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#lines), #show) }
+            }
             "combo" | "list_box" | "list_box_multi" => {
                 let (t, v, items) = (text(&args[0]), &args[1], &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), &(#items)) }
@@ -1116,7 +1193,7 @@ impl Cx {
                 let (labels, v) = (&args[0], &args[1]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#labels), &(#v)) }
             }
-            "tool" => {
+            "tool" | "option" => {
                 let (t, on) = (text(&args[0]), self.closure(&args[1]));
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #on, #h) }
@@ -1130,13 +1207,13 @@ impl Cx {
                 let (t, keys, v) = (text(&args[0]), text(&args[1]), &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #keys, &(#v)) }
             }
-            // separator, space, row, group, grid, app, toolbar, tool_separator, status_bar, menu_bar, props,
+            // separator, space, row, group, grid, app, pane, toolbar, tool_separator, status_bar, menu_bar, props,
             // prop_wide
             _ => quote_spanned! {sp=> #ui.#name(#doc, #parent) },
         };
         match body {
             Some(b) => {
-                let inner = self.items(b);
+                let inner = self.inside(b);
                 let node = Ident::new("__ruin_node", Span::mixed_site());
                 quote! {{
                     let #node = #call;

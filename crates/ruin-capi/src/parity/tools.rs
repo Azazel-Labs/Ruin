@@ -339,7 +339,9 @@ fn choices() -> Vec<Row> {
                 widgets: has(&["combo_enum"], |ui, doc, at, v| {
                     ui.combo_enum(doc, at, "Quality", &v.choice, &LEVELS);
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["combo_enum"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] combo_enum("Quality", v.choice, &LEVELS) };
+                }),
                 c: no("C's enums are numbers: `ruin_ui_combo` takes the index"),
                 steps: &[Step::Click(".ru-value"), Step::Click("Low")],
             },
@@ -362,7 +364,16 @@ fn choices() -> Vec<Row> {
                         ui.option(doc, popup, item, move || is.get() == i, move |_| set.set(i));
                     }
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["combo_with", "option"], |ui, doc, at, v| {
+                    let current = &v.at;
+                    ui! { ui, doc, at; [current]
+                        combo_with("Quality", ITEMS[current.get()]) {
+                            option(ITEMS[0], current.get() == 0) => current.set(0)
+                            option(ITEMS[1], current.get() == 1) => current.set(1)
+                            option(ITEMS[2], current.get() == 2) => current.set(2)
+                        }
+                    };
+                }),
                 c: has(
                     &["combo_with", "option"],
                     c!(|ui, v| {
