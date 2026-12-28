@@ -44,6 +44,7 @@ mod built;
 mod columns;
 mod convert;
 pub mod custom;
+mod edged;
 mod font_features;
 mod frame;
 mod gaps;

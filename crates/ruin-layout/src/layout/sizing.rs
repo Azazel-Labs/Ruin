@@ -1,5 +1,6 @@
 //! Sizing a box from its style and content, and grid columns its children share.
 
+use super::edged::{Edged, Edges, edged_leaf_layout};
 use super::*;
 
 /// Lays out a box with no children: a text leaf, measured, or an empty element.
@@ -19,8 +20,8 @@ pub(crate) fn measure_box(
         }
         _ => crate::flow::Size::ZERO,
     };
-    // Whether it has no padding or border.
-    let mut plain = true;
+    // Its padding and border, where they're known without resolving them.
+    let mut edges = Some(Edges::NONE);
     let mut output = if let Kind::Text(_) = kind {
         debug_assert!(
             *style == crate::flow::Style::DEFAULT,
@@ -32,10 +33,16 @@ pub(crate) fn measure_box(
         // what it doesn't have.
         match plain_style(style) {
             Some(collapsible) => plain_leaf_layout(inputs, collapsible, measure),
-            None => {
-                plain = false;
-                crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
-            }
+            None => match Edged::of(style) {
+                Some(edged) => {
+                    edges = Some(edged.edges);
+                    edged_leaf_layout(&inputs, style, &edged, measure)
+                }
+                None => {
+                    edges = None;
+                    crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
+                }
+            },
         }
     };
     // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
@@ -43,14 +50,13 @@ pub(crate) fn measure_box(
         && bands.is_empty()
         && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
     {
-        let within = inputs.parent_size.width;
-        let edges = |r: crate::flow::Rect<crate::flow::LengthPercentage>| {
-            if plain {
-                return crate::flow::Rect::ZERO;
-            }
-            crate::flow::util::ResolveOrZero::resolve_or_zero(r, within, |_, _| 0.0)
+        let resolve = |r: crate::flow::Rect<crate::flow::LengthPercentage>| {
+            crate::flow::util::ResolveOrZero::resolve_or_zero(r, inputs.parent_size.width, |_, _| 0.0)
         };
-        let (padding, border) = (edges(style.padding), edges(style.border));
+        let Edges { padding, border } = edges.unwrap_or_else(|| Edges {
+            padding: resolve(style.padding),
+            border: resolve(style.border),
+        });
         let width = output.size.width - padding.left - padding.right - border.left - border.right;
         if let Some((first, last)) = leaves[leaf as usize].baselines(engine, width.max(0.0)) {
             let top = padding.top + border.top;
