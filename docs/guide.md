@@ -2525,6 +2525,32 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 ui.update(&mut doc); // once a frame, before update: handles input, then changes only what follows a write
 ```
 
+What holds more than one place says which is which, and what's built by name is a `match`. Classes of the page's
+own, an icon or a phone keyboard's hints are named after a widget's arguments:
+
+```rust
+ui! { &mut ui, &mut doc, app; [open, sun, saving]
+    split_h(share) {
+        pane(class = "side") {
+            tree_view(chosen) {
+                tree_item(world.name, world.id, open, icon = "◉") { // `open`, a Var<bool>, opens it
+                    tree_item(sun.name, sun.id)          // chosen, `chosen` holds its id
+                }
+            }
+        }
+        pane() {
+            dock(layout) {
+                "Scene" => { p { "The scene" } }
+                "Log" => { log(lines, |line, out| { out.push_str(line); Level::Info }) }
+                name => { label(name) }                      // any other name the saved layout has
+            }
+        }
+    }
+    save @ button("Save", class:busy = saving.get()) => saving.set(true)
+    tooltip(save, "Writes the file")
+}
+```
+
 A part of the UI that's used in more than one place is a component of the app's own: a function given the `Ui`,
 the page, the parent and its arguments, that builds into the parent and returns the element its children go
 into. `ui!` calls it by its path (`parts::card("Quests", gold)`), or by its bare name once it's listed after the

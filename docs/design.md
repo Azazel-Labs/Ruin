@@ -2730,6 +2730,7 @@ what's still to come to all of them, not a release schedule.
 | --- | --- | --- | --- | --- | --- | --- |
 | Text | `text` | `text`, `text_with`, `label` | `text`, `label` | `text` |  |  |
 | Button | `button` | `button` | `button` | `button` |  |  |
+| The page's own classes, on any widget | `class` | `class`, `class_when` | `class` | `class` | `ui!` names them after a widget's arguments: `button("Save", class = "big", class:busy = saving.get())` |  |
 | Checkbox, toggle, radio group | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` |  |  |
 | Progress bar | `progress` | `progress` | `progress` | `progress` |  |  |
 | Plot | `plot_lines` | `plot` | `plot` | `plot_lines` |  |  |
@@ -2737,29 +2738,29 @@ what's still to come to all of them, not a release schedule.
 | Rows, groups, grids, lines and gaps | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` |  |  |
 | Window | `window` | `window` | `window` | `window` |  |  |
 | Collapsing header | `collapsing`, `tree_node` | `collapse`, `tree` | `collapse`, `tree` | `collapsing`, `tree_node` |  |  |
-| Tooltip | `tooltip` | `tooltip` | — | — | after half a second of hover | the core's `title` |
+| Tooltip | `tooltip` | `tooltip` | `tooltip` | — | after half a second of hover | the core's `title` |
 | Drag field (min, max, step, format) | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_defaults`, `drag_int` | Shift ×10, Alt ×0.1, a click or Enter to type, Escape cancels |  |
 | Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |  |
 | Slider | `slider` | `slider` | `slider` | `slider` |  | keys |
 | Spin box (arrows) | `spin` | `spin` | `spin` | `spin`, `spin_defaults` | a checked `SpinSpec`, commit and cancel, and stepping by keys; [behavior](spin.md) | repeating while the pointer holds, stepping by the wheel |
 | Color swatch and picker (HSV, alpha, hex) | `color`, `color3` | `color`, `color3` | `color`, `color3` | `color`, `color3` | a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | eyedropper, saved colors |
-| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo` | `combo`, `combo_with`, `option` | a search box past 9 items | choosing by keys |
+| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_with`, `option` | a search box past 9 items | choosing by keys |
 | Text input, placeholder, search box | `input_text`, `search` | `field`, `search` | `field`, `search` | `input_text`, `search` |  |  |
 | Multiline text | `input_text_multiline` | `textarea` | `textarea` | `input_text_multiline` |  |  |
-| Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | — | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |
+| Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |
 | List box (single, multiple) | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | building only the rows in view of a long list |
-| Table (resizable, sortable, virtual rows) | `table` | `table` | — | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built. In im and C the app sorts and a cell holds any widgets; `ruin::widgets` sorts by a compare function, and its cells are text | keys through the rows; the widgets' cells holding widgets |
-| Log, console | `log` | `log` | — | `log` | only the lines in view are built, and it keeps to the end | filtering by level |
+| Table (resizable, sortable, virtual rows) | `table` | `table` | `table` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built. In im and C the app sorts and a cell holds any widgets; `ruin::widgets` sorts by a compare function, and its cells are text | keys through the rows; the widgets' cells holding widgets |
+| Log, console | `log` | `log` | `log` | `log` | only the lines in view are built, and it keeps to the end | filtering by level |
 | Tabs | `tabs` | `tabs` | `tabs` | `tabs` |  |  |
-| Splitters | `split_h`, `pane`, `split_v` | `split_h`, `split_v` | — | `split_h`, `pane`, `split_v` |  |  |
-| App frame, panel, pane | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel` | `app`, `panel`, `pane` |  |  |
-| Docking | `dock`, `dock_with` | `dock`, `dock_with` | — | `dock`, `dock_with` | a `DockLayout` of stacks of tabs in splits, and floating windows over them: a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, and off the dock floats. Panels keep their state when moved, and the layout saves as a line of text. What each panel may do, a lock, and tabs' menus with the app's own items | windows outside the app's window |
-| Toolbar, icon buttons | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator` | `toolbar`, `tool`, `tool_separator`, `icon` | `icon` before a tool gives it one: text, a glyph or inline SVG |  |
+| Splitters | `split_h`, `pane`, `split_v` | `split_h`, `split_v` | `split_h`, `pane`, `split_v` | `split_h`, `pane`, `split_v` |  |  |
+| App frame, panel, pane | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel`, `pane` |  |  |
+| Docking | `dock`, `dock_with` | `dock`, `dock_with` | `dock`, `hooks` | `dock`, `dock_with` | a `DockLayout` of stacks of tabs in splits, and floating windows over them: a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, and off the dock floats. Panels keep their state when moved, and the layout saves as a line of text. What each panel may do, a lock, and tabs' menus with the app's own items | windows outside the app's window |
+| Toolbar, icon buttons | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `icon` before a tool gives it one: text, a glyph or inline SVG |  |
 | Status bar | `status_bar` | `status_bar` | `status_bar` | `status_bar` |  |  |
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | arrows, Home and End, Enter, Escape a level at a time, Tab out, and typing a label's start; [menu behavior](menus.md) |  |
-| Context menu | `context_menu` | `context_menu` | — | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
+| Context menu | `context_menu` | `context_menu` | `context_menu` | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
 | Toasts | `toasts` | `toasts` | `toasts` | — | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
-| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
+| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
 | Modal | — | — | — | — |  | next |
 | Breadcrumbs | — | — | — | — |  | next |
 | Asset browser grid | — | — | — | — |  | later |
@@ -2767,21 +2768,9 @@ what's still to come to all of them, not a release schedule.
 
 What one of them lacks, and why:
 
-- **tooltip**: `ui!`, to come: `ui!` has no word for it; C, to come: C has no function for it.
-- **combo of an enum**: `ui!`, to come: `ui!` has no word for it; C, C's enums are numbers: `ruin_ui_combo` takes the index.
-- **combo of any widgets**: `ui!`, to come: `ui!` has no word for it.
-- **tree view**: `ui!`, to come: `ui!` has no word for it.
-- **table**: `ui!`, to come: `ui!` has no word for it.
-- **log**: `ui!`, to come: `ui!` has no word for it.
-- **side by side**: `ui!`, to come: `ui!` has no word for it.
-- **one over the other**: `ui!`, to come: `ui!` has no word for it.
-- **pane**: `ui!`, to come: `ui!` has no word for it.
-- **dock**: `ui!`, to come: `ui!` has no word for it.
-- **tabs' menus and closing**: `ui!`, to come: `ui!` has no word for it.
-- **icon**: `ui!`, to come: `ui!` has no word for it.
-- **context menu**: `ui!`, to come: `ui!` has no word for it.
+- **tooltip**: C, to come: C has no function for it.
+- **combo of an enum**: C, C's enums are numbers: `ruin_ui_combo` takes the index.
 - **toasts**: C, on its way, with the next change to C's functions.
-- **row with rows of its own**: `ui!`, to come: `ui!` has no word for it.
 - **row with a tip, or turned off**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
 - **row for several objects**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
 - **list whose items are added, moved and removed**: `ruin::widgets`, to come; `ui!`, to come, with the widgets; C, to come: C has no function for it.

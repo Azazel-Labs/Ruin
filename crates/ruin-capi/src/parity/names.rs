@@ -32,17 +32,17 @@ const AROUND: &[Around] = &[
         c: &["default_open"],
     },
     Around {
-        why: "classes and a place for what's built next: a retained widget is a node, and the document sets both",
-        im: &["class", "at"],
+        why: "a place for what's built next: a retained widget is a node, and the document sets it",
+        im: &["at"],
         widgets: &[],
         markup: &[],
-        c: &["class", "at"],
+        c: &["at"],
     },
     Around {
         why: "the keyboard a phone shows for the next field",
         im: &["input_hints"],
         widgets: &["input_hints"],
-        markup: &[],
+        markup: &["hints"],
         c: &["input_hints"],
     },
     Around {
@@ -156,13 +156,25 @@ fn methods(module: &str) -> BTreeSet<String> {
     })
 }
 
-/// The widgets `ui!` has names for.
+/// The widgets `ui!` has names for, and what it takes after their arguments.
 fn markup() -> BTreeSet<String> {
-    let text = std::fs::read_to_string(crates().join("ruin-macros/src/specs.rs")).expect("the macro's widgets");
-    text.lines()
-        .filter_map(|l| l.trim().strip_prefix("name: \""))
-        .map(|l| ident(l).to_owned())
-        .collect()
+    let names = |file: &str, before: &str| -> Vec<String> {
+        let text = std::fs::read_to_string(crates().join("ruin-macros/src").join(file)).expect("the macro's words");
+        let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+        text.lines()
+            .filter_map(|l| l.trim().strip_prefix(before))
+            .map(|l| ident(l).to_owned())
+            .collect()
+    };
+    let options = names("words.rs", "(\"");
+    assert_eq!(
+        options,
+        ["icon", "hints", "hooks"],
+        "the options, as `TAKERS` lists them"
+    );
+    let mut all: BTreeSet<String> = names("specs.rs", "name: \"").into_iter().chain(options).collect();
+    all.insert("class".to_owned());
+    all
 }
 
 /// C's functions that build, without their `ruin_ui_`.
