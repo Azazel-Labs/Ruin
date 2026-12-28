@@ -113,13 +113,17 @@ const VIEW: Viewport = Viewport {
     auto_height: false,
 };
 
-/// The text in an element, a space for each run of them.
+/// The text in an element, a space for each run of them, also of one that ends where an element starts.
 fn shown(doc: &Document, node: NodeId) -> String {
-    let tree = doc.tree();
-    let mut text = tree.get(node).and_then(|n| n.text()).unwrap_or("").to_owned();
-    for child in tree.children(node) {
-        text += &shown(doc, child);
+    fn all(doc: &Document, node: NodeId, text: &mut String) {
+        let tree = doc.tree();
+        *text += tree.get(node).and_then(|n| n.text()).unwrap_or("");
+        for child in tree.children(node) {
+            all(doc, child, text);
+        }
     }
+    let mut text = String::new();
+    all(doc, node, &mut text);
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -455,13 +459,13 @@ fn a_map_is_a_list_of_its_entries() {
         assert_eq!(bound.take_problems(), Vec::<String>::new());
         ["all", "stock"].map(|id| shown(&doc, doc.element_by_id(id).unwrap()))
     };
-    assert_eq!(show(&bag), ["0 Ink 9,1 Oil 4,", "4 Saw 8,12 Jug 2,30 Axe 7,"]);
+    assert_eq!(show(&bag), ["0 Ink 9, 1 Oil 4,", "4 Saw 8, 12 Jug 2, 30 Axe 7,"]);
     bag.prices.insert("Nut".into(), 1);
     bag.stock.remove(&12);
     if let Some(i) = bag.stock.get_mut(&30) {
         i.price = 6;
     }
-    assert_eq!(show(&bag), ["0 Ink 9,1 Nut 1,2 Oil 4,", "4 Saw 8,30 Axe 6,"]);
+    assert_eq!(show(&bag), ["0 Ink 9, 1 Nut 1, 2 Oil 4,", "4 Saw 8, 30 Axe 6,"]);
 }
 
 #[test]
