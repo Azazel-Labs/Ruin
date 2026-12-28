@@ -265,3 +265,74 @@ fn a_backdrop_at_the_page_edges_reads_nothing_past_them() {
     let middle = white.pixel(48, 48);
     assert!(corner[2] > middle[2], "{corner:?} {middle:?}");
 }
+
+/// A filter's steps work out only what comes to show, from what isn't empty: cut by the page's edge or by a clip, or
+/// moved in from past the edge, what's left is what the whole of it is there.
+#[test]
+fn a_filter_cut_by_an_edge_is_the_whole_one_there() {
+    // Each with how much rounding it's off by: none, but where the sums slide (`Slide`).
+    for (filter, off) in [
+        ("blur(5px)", 0),
+        ("blur(90px)", 1),
+        ("blur(1000000px)", 1),
+        ("drop-shadow(-26px 9px 4px #00f) blur(3px)", 0),
+        ("blur(2px) invert(1) drop-shadow(12px -30px 0 #0a0)", 0),
+        ("drop-shadow(40px 0 100px #f0f)", 1),
+    ] {
+        // The same boxes on a page of 40 by 40 whose corner is at (20, 20) of the bigger one's, and there in a clip.
+        let boxes = |at: i32, size: i32, clip: &str| {
+            let css = format!(
+                "{BASE} #c {{ position: absolute; left: {at}px; top: {at}px; {clip} }}
+                i {{ position: absolute; filter: {filter} }}
+                #a {{ left: -12px; top: 6px; width: 20px; height: 11px; background: #c42 }}
+                #b {{ left: 44px; top: 25px; width: 9px; height: 30px; background: #28f }}"
+            );
+            draw(
+                "<div id=\"c\"><i id=\"a\"></i><i id=\"b\"></i></div>",
+                &css,
+                size as f32,
+                size as f32,
+            )
+            .1
+        };
+        let whole = boxes(20, 80, "");
+        let page = boxes(0, 40, "");
+        let clipped = boxes(20, 80, "width: 40px; height: 40px; overflow: hidden");
+        for (x, y) in (0..40).flat_map(|x| (0..40).map(move |y| (x, y))) {
+            let want = whole.pixel(x + 20, y + 20);
+            let same = |got: [u8; 4]| got.iter().zip(want).all(|(a, b)| near(*a, b, off));
+            assert!(
+                same(page.pixel(x, y)),
+                "{filter}: the page at ({x}, {y}): {:?} for {want:?}",
+                page.pixel(x, y)
+            );
+            let cut = clipped.pixel(x + 20, y + 20);
+            assert!(same(cut), "{filter}: the clip at ({x}, {y}): {cut:?} for {want:?}");
+        }
+    }
+}
+
+/// A picture has room past its edges for what filters bring in from there: as far as nested ones reach together, and none
+/// for a backdrop, which reads the page alone, unless a filter around it reads further.
+#[test]
+fn a_picture_has_room_for_its_filters_and_not_for_its_backdrops() {
+    let margin = |body: &str| {
+        let css = format!(
+            "{BASE} .f {{ filter: blur(2px) }} .g {{ filter: blur(3px) }} .b {{ backdrop-filter: blur(20px) }}"
+        );
+        cpu::viewport::filter_margin(&draw(body, &css, 50.0, 50.0).0)
+    };
+    let cards = "<div class=\"b\">a</div>".repeat(40);
+    assert_eq!(margin(&cards), 0);
+    assert_eq!(margin("<div class=\"f\">a</div><div class=\"g\">b</div>"), 9);
+    assert_eq!(
+        margin("<div class=\"f\"><div class=\"g\">b</div></div><div class=\"g\">c</div>"),
+        15
+    );
+    assert_eq!(
+        margin(&format!(
+            "{cards}<div class=\"f\"><div class=\"b\">b</div></div>{cards}"
+        )),
+        66
+    );
+}

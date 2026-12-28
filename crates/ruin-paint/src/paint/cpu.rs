@@ -7,6 +7,7 @@
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
 mod band;
 pub(crate) mod bare;
+mod blur;
 mod coverage;
 mod edge_path;
 mod emoji;
@@ -27,7 +28,7 @@ mod scroll;
 mod span;
 mod spare;
 mod splice;
-mod viewport;
+pub(crate) mod viewport;
 
 pub use coverage::*;
 pub use emoji::{Emoji, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};

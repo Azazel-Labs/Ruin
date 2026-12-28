@@ -1851,7 +1851,9 @@ passes and the composites growing them back draw with a fragment shader of their
 so the paint shader everything else draws with keeps its code. (The paint shader still holds a copy of the blur
 case: without it, the Intel Arc driver compiles code 3 to 10% slower for every page.) Values are clamped once per run, where browsers clamp after each function: a difference only
 where a run pushes a channel past its range and back. The CPU reference draws the same steps with exact taps at
-full size, including input outside the requested image that a filter brings into view.
+full size, including input outside the requested image that a filter brings into view. It takes only the taps that have
+something to read, for the pixels that show. From a reach of 256 pixels on, it slides sums of five cosines along instead
+of taking hundreds of taps for each pixel (`paint/cpu/blur.rs`), whose work doesn't grow with the reach.
 
 `filter` and `backdrop-filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
 pad with the matching identity functions; incompatible function orders switch at the midpoint of a keyframe
