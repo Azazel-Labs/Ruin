@@ -14,6 +14,8 @@ fn a_host_raises_events_of_its_own_and_reads_them_back() {
     unsafe {
         let doc = ruin_document_from_html(RuinStr::of("<my-knob id='k' steps='5'><span>x</span></my-knob>"));
         let knob = ruin_document_element(doc, RuinStr::of("k"));
+        // With the log off nothing is kept.
+        ruin_document_set_event_log(doc, false);
         assert!(!ruin_document_emit(
             doc,
             knob,

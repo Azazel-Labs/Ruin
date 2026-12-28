@@ -263,7 +263,6 @@ int main(int argc, char **argv) {
     frame(doc, core, "scroll the list");
 
     /* Building without markup: a row made from a template, and the event log read once a frame. */
-    check(ruin_document_set_event_log(doc, true), "turn on the event log");
     RuinNode list = ruin_document_element(doc, RUIN_STR("list"));
     RuinTemplate row = ruin_document_template(doc, RUIN_STR("<p class=\"row\">Made in C</p>"));
     check(row != RUIN_NO_TEMPLATE, "make a template");

@@ -86,6 +86,7 @@ fn emit_logs_an_event_of_the_apps_own() {
     let mut d = Document::from_html("dials.html", DIALS);
     let a = d.element_by_id("a").unwrap();
     // With the log off nothing is kept.
+    d.set_event_log(false);
     assert!(!d.emit(U, a, "dial-turn", "3"));
     d.set_event_log(true);
     assert!(d.emit(U, a, "dial-turn", "3"));

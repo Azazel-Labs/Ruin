@@ -135,6 +135,7 @@ fn event_subscription_can_begin_while_an_animation_is_overridden() {
         "late.html",
         "<style>@keyframes a {to {opacity:0}} #c {opacity:1 !important;animation:a 2s linear infinite}</style><div id='c'></div>",
     );
+    doc.set_event_log(false);
     doc.update(viewport());
     step(&mut doc, |d| d.set_time(0.5));
     doc.set_event_log(true);

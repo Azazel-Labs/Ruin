@@ -1250,15 +1250,15 @@ let row = doc.template(r#"<div class="row"><b>_</b> <span>_</span></div>"#)?; //
 let copy = doc.insert_template(list, None, &row)?;                             // as cheap as insert_clone
 ```
 
-`Document::input` answers each input with what it did; a caller that reads input once a frame instead turns the
-event log on and reads the frame's events: presses, drags and releases with the element under them, and the
-buttons activated, fields edited and submitted, focus moved, context menus asked for, and the wheel turned where
-nothing under the pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the
-immediate-mode layer, the widgets and the app's own code on one page each read them all; each update starts the
-next frame's. A reader that runs more than once a frame keeps an `EventCursor` and reads each event once.
+`Document::input` answers each input with what it did; a caller that reads input once a frame instead reads
+the frame's events: presses, drags and releases with the element under them, and the buttons activated, fields
+edited and submitted, focus moved, context menus asked for, and the wheel turned where nothing under the
+pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the immediate-mode layer,
+the widgets and the app's own code on one page each read them all; each update starts the next frame's.
+(`Document::set_event_log(false)` keeps none, on a page nobody reads them on.) A reader that runs more than
+once a frame keeps an `EventCursor` and reads each event once.
 
 ```rust
-doc.set_event_log(true);
 // ... doc.input(user, input) as input comes in ...
 for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .., .. }
 let mut cursor = EventCursor::default();

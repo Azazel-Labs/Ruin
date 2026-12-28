@@ -179,8 +179,14 @@ fn the_event_log_reads_what_input_did() {
     // SAFETY: `doc` is live until freed; strings are NUL-terminated; `out` records are writable.
     unsafe {
         let go = ruin_document_element(doc, RuinStr::of("go"));
+        assert_eq!(
+            ruin_document_set_event_log(doc, true),
+            RUIN_UNCHANGED,
+            "on from the start"
+        );
+        assert_eq!(ruin_document_set_event_log(doc, false), RUIN_CHANGED);
         ruin_document_pointer_down(doc, 100.0, 50.0, RUIN_BUTTON_PRIMARY);
-        assert_eq!(ruin_document_event_count(doc), 0, "off until turned on");
+        assert_eq!(ruin_document_event_count(doc), 0, "turned off");
         assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         ruin_document_set_time(doc, 0.0);
         ruin_document_update(doc, 400, 240, 2.0);
@@ -415,7 +421,6 @@ fn generated_animation_events_name_the_owner_and_pseudo_element() {
     unsafe {
         let doc = ruin_document_from_html(RuinStr::of(html));
         assert!(!doc.is_null());
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         ruin_document_update(doc, 100, 80, 1.0);
         let owner = ruin_document_element(doc, RuinStr::of("p"));
         assert_eq!(ruin_document_animation_event_count(doc), 2);

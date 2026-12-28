@@ -591,8 +591,7 @@ impl Bindings {
     /// Takes the document's events for the controls bound both ways (by [`Bindings::input`], or markup's
     /// `data-value` and `data-checked`: see [`Model`]), writing what was typed or picked to their values, and for the
     /// handlers markup names (`data-on-activated`: see [`Model::handler`]), calling them. Give it each of the frame's
-    /// [`Document::events`] once (with the event log on: see [`Document::set_event_log`]), before
-    /// [`Bindings::flush`].
+    /// [`Document::events`] once, before [`Bindings::flush`].
     ///
     /// The log has what input did. When a host calls [`Document::activate`] itself, it gives what that returned as an
     /// [`Event`] of its own.

@@ -68,7 +68,6 @@ int main(void) {
     assert(ruin_model_flush(model, doc) == RUIN_OK && calls == locale.calls);
     assert(ruin_document_update(doc, 400, 300, 1) == RUIN_DAMAGE_NONE);
     /* Two-way fields share the same values read by expressions and translation arguments. */
-    assert(ruin_document_set_event_log(doc, true));
     assert(ruin_document_focus(doc, 1, input));
     ruin_document_text(doc, RUIN_STR("!"));
     assert(ruin_model_take_events(model, doc) == RUIN_OK);

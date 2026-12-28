@@ -378,6 +378,7 @@ mod enabled {
             let doc = ruin_document_from_html(RuinStr::of(
                 "<body><button id=target navkeys=app>Target</button></body>",
             ));
+            ruin_document_set_event_log(doc, false);
             ruin_document_update(doc, 800, 600, 1.0);
             ruin_document_enable_inspector(doc, true);
             key(doc, "w", true, false, RUIN_MOD_CTRL | RUIN_MOD_SHIFT);

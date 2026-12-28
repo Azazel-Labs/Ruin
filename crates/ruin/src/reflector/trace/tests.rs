@@ -57,6 +57,7 @@ fn history_displays_transition_lifecycle_without_enabling_the_application_log() 
         "motion.html",
         "<style>#a{opacity:0;transition:opacity 2s linear 1s}#a.on{opacity:1}</style><div id=a></div>",
     );
+    page.set_event_log(false);
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);

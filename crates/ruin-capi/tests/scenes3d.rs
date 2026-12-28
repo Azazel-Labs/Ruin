@@ -99,7 +99,6 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
     unsafe {
         let html = "<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
         let doc = ruin_document_from_html(RuinStr::of(html));
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         let a = ruin_document_element(doc, RuinStr::of("a"));
         let camera = RuinCamera {
             eye: v(0.0, 0.0, 10.0),

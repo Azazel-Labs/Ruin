@@ -25,7 +25,6 @@ fn a_wall_blocks_cues_and_logs_once() {
         let a = ruin_document_element(doc, RuinStr::of("a"));
         assert_eq!(ruin_document_focus(doc, 1, a), RUIN_CHANGED);
         assert_eq!(ruin_document_set_cues(doc, true), RUIN_CHANGED);
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         let r = press(doc, "ArrowRight");
         assert_eq!((r.taken, r.outcome, r.node), (true, RUIN_OUTCOME_BLOCKED, a));
         let blocked = (0..ruin_document_event_count(doc))

@@ -2,8 +2,8 @@
 //! (an immediate-mode layer, a widget toolkit, a host's own code) instead of acting on each [`crate::document::Response`]
 //! as it comes.
 //!
-//! It's off until [`Document::set_event_log`] turns it on, and costs nothing while off. Each [`Document::input`]
-//! adds what it did, and [`Document::events`] lists what was added since the last [`Document::update`]; each
+//! It's kept from the start, and [`Document::set_event_log`] turns it off for a page nobody reads it on. Each
+//! [`Document::input`] adds what it did, and [`Document::events`] lists what was added since the last [`Document::update`]; each
 //! update adds where keyframes and transitions got to, in [`Document::animation_events`] and
 //! [`Document::transition_events`], until the
 //! next. Nothing takes them: every front end on the page reads the same frame's events, and each update starts
@@ -248,9 +248,11 @@ impl EventLog {
 }
 
 impl Document {
-    /// Turns the event log on or off: while it's on, each [`Document::input`] records what it did to the page's
-    /// elements, for [`Document::events`]. Turning it off drops what's logged; with several front ends on one
-    /// page, any of them may have turned it on, so leave it on. Optional development event observers are
+    /// Turns the event log off, or on again. It's on from the start: each [`Document::input`] records what it did to the
+    /// page's elements, for [`Document::events`]. Turning it off drops what's logged, for every front end on the page,
+    /// so turn it off only on one that none reads. (While it's on, an animation that shows nothing, as when an
+    /// `!important` style hides all it changes, still counts for [`Document::is_animating`], as it has events to come.)
+    /// Optional development event observers are
     /// independent: this setting neither starts nor stops their histories.
     pub fn set_event_log(&mut self, on: bool) -> Change {
         if on != self.events.on {
@@ -278,7 +280,7 @@ impl Document {
     /// What input did to the page's elements since the last [`Document::update`], oldest first: this frame's
     /// events, the same for every reader. Read them between the input and the update (as the app's frame runs);
     /// the update starts the next frame's list. A reader that runs more than once a frame reads with an
-    /// [`EventCursor`]. Empty unless [`Document::set_event_log`] turned the log on.
+    /// [`EventCursor`]. Empty while [`Document::set_event_log`] has the log off.
     ///
     /// An event's node may have been removed since: its id is then stale, and the tree doesn't find it.
     pub fn events(&self) -> &[Event] {
@@ -287,8 +289,8 @@ impl Document {
 
     /// Where the page's keyframe animations got to in the last [`Document::update`], oldest first, until the
     /// next. Each update works out what passed since the one before, so events are as timely as the updates.
-    /// Empty unless [`Document::set_event_log`] turned the log on; animations already playing then are reported
-    /// from where they are, with no [`AnimationEventKind::Start`].
+    /// Empty while [`Document::set_event_log`] has the log off; animations already playing when it's turned on again are
+    /// reported from where they are, with no [`AnimationEventKind::Start`].
     ///
     /// Elements removed from the page since report nothing, and neither do the user agent's own animations (the
     /// caret's blink).
@@ -297,7 +299,8 @@ impl Document {
     }
 
     /// Transition notifications from the last live update, available to every reader until the next.
-    /// Enabled by `set_event_log`; attaching starts at the current state without replaying earlier events.
+    /// Empty while `set_event_log` has the log off; turning it on again starts at the current state without replaying
+    /// earlier events.
     /// Removed targets retain their stale node IDs; removed pseudo-elements identify their authored owner.
     /// These are frame notifications, not DOM dispatch/bubbling or a Web Animations API.
     pub fn transition_events(&self) -> &[TransitionEvent] {
@@ -335,7 +338,6 @@ impl Document {
     /// use ruin::{Document, EventKind, User};
     ///
     /// let mut doc = Document::from_html("knob.html", "<body><my-knob id=k></my-knob></body>");
-    /// doc.set_event_log(true);
     /// let knob = doc.element_by_id("k").unwrap();
     /// assert!(doc.emit(User::FIRST, knob, "knob-change", "0.75"));
     /// let EventKind::Custom { name, detail } = &doc.events()[0].kind else { unreachable!() };
@@ -480,8 +482,14 @@ mod tests {
     }
 
     #[test]
-    fn off_until_turned_on() {
+    fn kept_from_the_start_until_turned_off() {
         let mut doc = doc();
+        down(&mut doc, 10.0, 10.0);
+        up(&mut doc, 10.0, 10.0);
+        let b = id(&doc, "b");
+        assert!(drain(&mut doc).contains(&Event::new(User::FIRST, b, EventKind::Activated)));
+        assert_eq!(doc.set_event_log(true), Change::Unchanged);
+        assert_eq!(doc.set_event_log(false), Change::Changed);
         down(&mut doc, 10.0, 10.0);
         up(&mut doc, 10.0, 10.0);
         assert!(drain(&mut doc).is_empty());
@@ -852,6 +860,7 @@ mod text_tests {
         let b = doc.element_by_id("b").unwrap();
         let user = User::new(2).unwrap();
         doc.focus(user, Some(b), FocusFrom::Keyboard);
+        doc.set_event_log(false);
         assert_eq!(doc.input(user, Input::Text("off")).outcome, KeyOutcome::Pressed);
         assert!(doc.events().is_empty());
         doc.set_event_log(true);

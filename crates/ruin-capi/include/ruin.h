@@ -3508,7 +3508,7 @@ RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // The event log: what input did to the page's elements, and where its keyframe animations got to, read once a
 // frame instead of acting on each `RuinResponse` as it comes.
 //
-// It's off until `ruin_document_set_event_log` turns it on. Each input adds what it did; read the events
+// It's kept from the start; `ruin_document_set_event_log` turns it off. Each input adds what it did; read the events
 // between the input and the next `ruin_document_update`, which starts the next frame's list. Animation events
 // are the last update's, until the next.
 
@@ -3755,7 +3755,7 @@ typedef struct RuinEvent {
 // A transition event newer than this header knows.
 #define RUIN_TRANSITION_OTHER 255u
 
-// A retained transition notification from the last live update; enable the document event log to read it.
+// A retained transition notification from the last live update.
 typedef struct RuinTransitionEvent {
     RuinNode node;
     // RUIN_TRANSITION_RUN, START, END, CANCEL or OTHER.
@@ -3831,7 +3831,7 @@ typedef struct RuinAnimationEvent {
 RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 120, RuinEvent_is_120_bytes);
 RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
 
-// Turns the event log on or off. Turning it off drops what's logged.
+// Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.
 //
 // Safety:
 // `doc` is null or a live document.

@@ -423,11 +423,11 @@ namespace Ruin
         /// <summary>A form control's value: a text field's text, a checkbox's or a select's value.</summary>
         public string Value(ulong node) => Keep(RuinNative.ruin_document_value(Raw, node).ToString());
 
-        /// <summary>Turns on the event log that <see cref="Events"/> reads, or off.</summary>
+        /// <summary>Turns off the event log that <see cref="Events"/> reads, or on again: it's on from the start.</summary>
         public void SetEventLog(bool on) =>
             RuinException.Check(Keep(RuinNative.ruin_document_set_event_log(Raw, on)), "ruin_document_set_event_log");
 
-        /// <summary>What input did since the last update, oldest first, with the event log on.</summary>
+        /// <summary>What input did since the last update, oldest first.</summary>
         public RuinEvent[] Events()
         {
             var doc = Raw;

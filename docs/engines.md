@@ -272,8 +272,8 @@ lists. `ruin_document_parent`, `first_child`, `next_sibling` and `tag` walk it. 
 handle: it stays its node's while the node is in the page, and a removed node's handle fails with
 `RUIN_ERROR_RANGE`, even after its slot is reused.
 
-Turn on the event log (`ruin_document_set_event_log`) to read what input did once a frame, with
-`ruin_document_event_count` and `ruin_document_event`, instead of acting on each `RuinResponse`:
+The page keeps what input did, to read once a frame with `ruin_document_event_count` and `ruin_document_event` instead of
+acting on each `RuinResponse`:
 
 ```c
 for (size_t i = 0; i < ruin_document_event_count(doc); i++) {

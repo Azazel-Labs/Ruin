@@ -1658,7 +1658,7 @@ namespace Ruin
     }
 
     /// <summary>
-    /// A retained transition notification from the last live update; enable the document event log to read it.
+    /// A retained transition notification from the last live update.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinTransitionEvent
@@ -8001,7 +8001,7 @@ namespace Ruin
         // The event log: what input did to the page's elements, and where its keyframe animations got to, read once a
         // frame instead of acting on each `RuinResponse` as it comes.
         //
-        // It's off until `ruin_document_set_event_log` turns it on. Each input adds what it did; read the events
+        // It's kept from the start; `ruin_document_set_event_log` turns it off. Each input adds what it did; read the events
         // between the input and the next `ruin_document_update`, which starts the next frame's list. Animation events
         // are the last update's, until the next.
 
@@ -8392,7 +8392,7 @@ namespace Ruin
         public const uint RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 15;
 
         /// <summary>
-        /// Turns the event log on or off. Turning it off drops what's logged.
+        /// Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.
         ///
         /// Safety:
         /// `doc` is null or a live document.

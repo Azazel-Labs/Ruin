@@ -5788,7 +5788,7 @@
   },
   {
    "name": "events",
-   "docs": "The event log: what input did to the page's elements, and where its keyframe animations got to, read once a\nframe instead of acting on each `RuinResponse` as it comes.\n\nIt's off until `ruin_document_set_event_log` turns it on. Each input adds what it did; read the events\nbetween the input and the next `ruin_document_update`, which starts the next frame's list. Animation events\nare the last update's, until the next.",
+   "docs": "The event log: what input did to the page's elements, and where its keyframe animations got to, read once a\nframe instead of acting on each `RuinResponse` as it comes.\n\nIt's kept from the start; `ruin_document_set_event_log` turns it off. Each input adds what it did; read the events\nbetween the input and the next `ruin_document_update`, which starts the next frame's list. Animation events\nare the last update's, until the next.",
    "items": [
     {
      "kind": "constant",
@@ -6327,7 +6327,7 @@
     {
      "kind": "struct",
      "name": "RuinTransitionEvent",
-     "docs": "A retained transition notification from the last live update; enable the document event log to read it.",
+     "docs": "A retained transition notification from the last live update.",
      "size": {"64": 40, "32": 32},
      "align": {"64": 8, "32": 8},
      "fields": [
@@ -6495,7 +6495,7 @@
     {
      "kind": "function",
      "name": "ruin_document_set_event_log",
-     "docs": "Turns the event log on or off. Turning it off drops what's logged.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}

@@ -1,7 +1,7 @@
 //! The event log: what input did to the page's elements, and where its keyframe animations got to, read once a
 //! frame instead of acting on each [`RuinResponse`](crate::document::RuinResponse) as it comes.
 //!
-//! It's off until [`ruin_document_set_event_log`] turns it on. Each input adds what it did; read the events
+//! It's kept from the start; [`ruin_document_set_event_log`] turns it off. Each input adds what it did; read the events
 //! between the input and the next `ruin_document_update`, which starts the next frame's list. Animation events
 //! are the last update's, until the next.
 
@@ -237,7 +237,7 @@ pub const RUIN_TRANSITION_CANCEL: u32 = 3;
 /// A transition event newer than this header knows.
 pub const RUIN_TRANSITION_OTHER: u32 = 255;
 
-/// A retained transition notification from the last live update; enable the document event log to read it.
+/// A retained transition notification from the last live update.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RuinTransitionEvent {
@@ -366,7 +366,7 @@ pub struct RuinAnimationEvent {
 const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 120);
 const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAnimationEvent>() == 40);
 
-/// Turns the event log on or off. Turning it off drops what's logged.
+/// Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.
 ///
 /// # Safety
 ///

@@ -190,6 +190,7 @@ impl Document {
             timing: Default::default(),
             history: Default::default(),
         };
+        doc.set_event_log(true);
         // Ruin's own sheets need no host to read them.
         let links = std::mem::take(&mut doc.pending_links).into_iter();
         let (own, files): (Vec<_>, Vec<_>) = links.partition(|l| native::is_builtin(&l.href));
