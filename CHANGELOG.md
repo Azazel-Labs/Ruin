@@ -93,6 +93,7 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
   on its first line.
 - Text beside an inline block sits on the block's last line of text when the block has another inline block in its text, too. It sat on the last of those instead.
 - Text beside an inline block that ends in a block with `overflow: hidden`, `auto` or `scroll` sits on that block's bottom edge, as the standard says, not on a line of text in it or on the inline block's own bottom edge.
+- Text beside an `inline-flex` or `inline-grid` box with `overflow: hidden`, `auto` or `scroll` is lined up with the text in it, as the standard says. It sat on the bottom edge of the box, which is for an `inline-block` alone.
 - Lines break by Unicode 18's rules, from 15's, and a box as narrow as its text goes (`min-content`, a flex item that
   shrinks) breaks wherever a line may: after a hyphen and between Chinese or Japanese characters, not only at spaces.
 - Text beside a floated box moves with it on a live page: when what's in the float got longer or shorter, a line in a block of its own beside it stayed where it was.
@@ -103,6 +104,7 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
   drawn sharp on the GPU. It could stay a flat square of its average color until the page was next built.
 - The feature `threads` brings in rayon's pool alone (`rayon-core`), not all of rayon: two crates fewer to build. It's
   the same global pool as before, shared with an app that uses rayon.
+- In a box with `transform-style: preserve-3d`, when one box loses its background or border as another gets one (the pointer going from row to row), the old one is gone at once and the rest stays in place. The old one could stay, and boxes after it could be drawn elsewhere until the page was next built.
 - A screen reader no longer hears an element that is itself `hidden` or `display: none`.
 - A table with `role="none"` takes its rows and cells out of the accessibility tree, and leaves what's in them.
 - An inline element that becomes `position: absolute` while the page is open is drawn, rather than gone until something
