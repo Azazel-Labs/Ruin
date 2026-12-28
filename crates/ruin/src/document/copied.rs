@@ -101,7 +101,7 @@ impl Document {
         if !self.scrolled.contains(&node) {
             self.scrolled.push(node);
         }
-        self.anchoring.told.push((node, true));
+        self.anchoring.told.push((Some(node), true));
     }
 }
 

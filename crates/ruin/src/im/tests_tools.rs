@@ -2,6 +2,7 @@
 //! frame of the same page from scratch.
 
 use crate::document::{Button, Damage, Input, Pointer, User, Viewport};
+use crate::dom::NodeKind;
 
 use super::*;
 
@@ -809,4 +810,59 @@ fn a_long_ui_leaves_out_what_is_away_from_its_view() {
     click_on(&mut doc, button);
     let (pressed, _) = build(&mut doc, 10);
     assert!(pressed.is_some_and(|i| i > 20), "{pressed:?}");
+}
+
+/// A list that builds only the rows in view, between two spaces, stays where it's scrolled to: by the host, before or
+/// after it builds the rows, or by a wheel.
+#[test]
+fn a_list_cut_to_its_view_by_hand_stays_where_it_is_scrolled() {
+    let (mut doc, mut cx) = mounted();
+    doc.set_stylesheet(
+        "list",
+        "#ui { height: 300px; overflow-y: scroll; padding: 0 } .line { height: 20px }",
+    );
+    let ui = doc.element_by_id("ui").unwrap();
+    let mut build = |doc: &mut Document, top: f32| {
+        cx.frame(doc, |ui| {
+            let first = (top / 20.0) as usize;
+            ui.space(first as f32 * 20.0);
+            for k in first..first + 17 {
+                ui.class("line").group(|ui| _ = ui.text(format_args!("Row {k}")));
+            }
+            ui.space((9983 - first) as f32 * 20.0);
+        });
+    };
+    let shows = |doc: &Document, top: f32| {
+        assert_eq!(doc.scroll_offset(ui).1, top);
+        // The row at the top of the view is there.
+        let row = format!("Row {}", (top / 20.0) as usize);
+        let says = |&n: &NodeId| matches!(&doc.tree().node(n).kind, NodeKind::Text(t) if **t == *row);
+        let text = doc.tree().descendants(ui).find(says).unwrap();
+        let y = doc.drawn_rect(doc.tree().node(text).parent().unwrap()).unwrap().y;
+        assert!((-20.0..=0.0).contains(&y), "{row} is at {y}");
+    };
+    build(&mut doc, 0.0);
+    update(&mut doc);
+    for top in [37.0, 74.0, 4000.0, 3990.0, 90.0, 111.0] {
+        doc.scroll_to(ui, (0.0, top));
+        build(&mut doc, top);
+        update(&mut doc);
+        shows(&doc, top);
+    }
+    for top in [500.0, 555.0, 60.0] {
+        build(&mut doc, top);
+        doc.scroll_to(ui, (0.0, top));
+        update(&mut doc);
+        shows(&doc, top);
+    }
+    // The wheel scrolls it, and the rows are built by where it is then.
+    for i in 1..20 {
+        let was = doc.scroll_offset(ui).1;
+        doc.scroll_by(ui, (0.0, 45.0));
+        let top = doc.scroll_offset(ui).1;
+        build(&mut doc, top);
+        update(&mut doc);
+        assert_eq!(doc.scroll_offset(ui).1, was + 45.0, "after {i}");
+        shows(&doc, top);
+    }
 }

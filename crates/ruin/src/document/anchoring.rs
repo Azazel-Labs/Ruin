@@ -7,7 +7,8 @@
 //! way, goes to the last row, not to where it was guessed to be.
 //!
 //! One the host scrolls after it changed the page has been told where to be in the page as it is now, and isn't moved from
-//! there, as a browser lays the changes out before it scrolls.
+//! there, as a browser lays the changes out before it scrolls. Nor is one whose content the host has placed by hand:
+//! immediate mode code that builds only the rows in view, between two spaces.
 //!
 //! A scroll container at its start isn't anchored, so that what's added there shows; nor one that snaps, which comes
 //! to rest by its snap positions; nor one whose anchor, or what holds it, had its own style changed in a way layout
@@ -37,9 +38,10 @@ const FAR: f32 = 1e7;
 #[derive(Debug, Default)]
 pub(crate) struct Anchoring {
     anchors: Vec<Anchor>,
-    /// The scroll containers told where to be in the page that the next layout makes, and whether that's a place in it
-    /// already: one told to be at the end of the page as it was is at the end of what it turns out.
-    pub(crate) told: Vec<(NodeId, bool)>,
+    /// The scroll containers (`None` for the host's view of the page) told where to be in the page that the next layout
+    /// makes, and whether that's a place in it already: one told to be at the end of the page as it was is at the end
+    /// of what it turns out.
+    pub(crate) told: Vec<(Option<NodeId>, bool)>,
     /// Whether the host scrolls its view as it's told to: it asked how far once.
     taken: bool,
     /// How much further it's to scroll its view.
@@ -114,11 +116,11 @@ impl Anchoring {
         changes: &[StyleChange],
         turned: bool,
     ) {
-        let out = &mut self.anchors;
+        let (out, told) = (&mut self.anchors, &mut self.told);
         out.clear();
-        let told = std::mem::take(&mut self.told);
-        let page = (self.taken && page > 0.0).then_some(page);
+        let page = (self.taken && page > 0.0 && !told.contains(&(None, true))).then_some(page);
         if page.is_none() && media.scroll.is_empty() {
+            told.clear();
             return;
         }
         let (styles, layout) = (&frame.styles, &frame.layout);
@@ -133,12 +135,14 @@ impl Anchoring {
         out.extend(media.scroll.iter().filter(|(_, o)| o.1 > 0.0).filter_map(|(&n, o)| {
             styles.get(n).filter(|s| may(s))?;
             let end = turned && media.scroll_range.get(&n).is_some_and(|r| o.1 >= r.1 - 1.0);
-            if told.iter().any(|&(t, there)| t == n && (there || !end)) {
+            if told.iter().any(|&(t, there)| t == Some(n) && (there || !end)) {
                 return None;
             }
             let anchor = seek.anchor(Some(n), layout.box_of(n)?.padding_box(), o.1, changes)?;
             Some(Anchor { end, ..anchor })
         }));
+        // What a later pass of this update lays out moves them as anything does.
+        told.clear();
     }
 
     /// Whether the last [`Anchoring::find`] found any.
@@ -193,6 +197,16 @@ impl Anchoring {
 }
 
 impl Document {
+    /// Has what `node` is in stay scrolled as it is when the next update lays it out: the host puts what's in view there
+    /// itself, by how far it's scrolled.
+    #[cfg(feature = "im")]
+    pub(crate) fn place_by_hand(&mut self, node: NodeId) {
+        let scrolled = self.tree.ancestors(node).find(|n| self.media.scroll.contains_key(n));
+        if !self.anchoring.told.contains(&(scrolled, true)) {
+            self.anchoring.told.push((scrolled, true));
+        }
+    }
+
     /// How much further the host is to scroll its view of the page, down, so that what's in view stays where it is:
     /// what was above it turned out another size at the last updates (content came near the view that
     /// `content-visibility: auto` had left out, or was added). For a host that scrolls the page itself

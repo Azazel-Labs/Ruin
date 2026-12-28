@@ -127,6 +127,7 @@ impl ComputedStyle {
 
     /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment (which
     /// `content-visibility` brings).
+    #[inline]
     pub fn clips(&self) -> bool {
         let [x, y] = self.clip_axes();
         x || y
@@ -134,8 +135,10 @@ impl ComputedStyle {
 
     /// Whether the box clips what overflows its padding box across, and down: `overflow: clip` can cut one way
     /// alone.
+    #[inline]
     pub fn clip_axes(&self) -> [bool; 2] {
-        let contained = self.contain.paint || self.content_visibility() != ContentVisibility::Visible;
+        let skips = || self.content_visibility() != ContentVisibility::Visible;
+        let contained = self.contain.paint || (self.skipping.is_some() && skips());
         [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || contained)
     }
 }

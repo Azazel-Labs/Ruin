@@ -348,7 +348,7 @@ impl Document {
         let moved = self.scroll_snapped(node, offset, SnapIntent::Nearest);
         // What was changed before is counted in where it's to be.
         if moved && !(self.splices.is_empty() && self.restyle.is_empty() && self.texts_changed.is_empty()) {
-            self.anchoring.told.push((node, false));
+            self.anchoring.told.push((Some(node), false));
         }
         moved
     }

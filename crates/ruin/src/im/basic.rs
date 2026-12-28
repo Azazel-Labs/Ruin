@@ -160,7 +160,8 @@ impl Ui<'_> {
         self.response(s, false, false)
     }
 
-    /// Empty space `height` pixels tall: what a list draws in place of the rows it leaves out.
+    /// Empty space `height` pixels tall: what a list draws in place of the rows it leaves out. What it's in stays scrolled
+    /// as it is when the height changes, with no `overflow-anchor: none`.
     #[track_caller]
     pub fn space(&mut self, height: f32) -> Response {
         let s = self.widget(Kind::Space, None);
@@ -172,6 +173,7 @@ impl Ui<'_> {
             buf.clear();
             _ = write!(buf, "height: {h}px");
             self.doc.set_attr(node, "style", Some(&buf));
+            self.doc.place_by_hand(node);
             self.cx.scratch = buf;
         }
         self.response(s, false, false)
