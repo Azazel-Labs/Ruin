@@ -10304,7 +10304,7 @@
     {
      "kind": "function",
      "name": "ruin_model_function",
-     "docs": "Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and\n`round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be\nvalid until the function is replaced or the model is freed.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The\ncallback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.",
+     "docs": "Names a function that takes `arg_count` arguments, or replaces the one that has the name and takes as many. For one\nwith optional arguments, name it once for each number that it can be given. `t`, `t_attr`, `fixed` and `round` are\nRuin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be valid until\nthe function is replaced or the model is freed.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The\ncallback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -10359,7 +10359,7 @@
     {
      "kind": "function",
      "name": "ruin_model_handler",
-     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. Its calls\nare read with `ruin_model_next_call`.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
+     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. A name can\nhave one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says\nwhich it is.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},

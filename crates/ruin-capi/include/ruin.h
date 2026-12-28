@@ -5925,9 +5925,10 @@ typedef struct RuinOrigin {
     RuinStr field;
 } RuinOrigin;
 
-// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
-// `round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be
-// valid until the function is replaced or the model is freed.
+// Names a function that takes `arg_count` arguments, or replaces the one that has the name and takes as many. For one
+// with optional arguments, name it once for each number that it can be given. `t`, `t_attr`, `fixed` and `round` are
+// Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be valid until
+// the function is replaced or the model is freed.
 // Safety:
 // `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The
 // callback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.
@@ -5955,8 +5956,9 @@ RuinStatus ruin_answer_text(RuinAnswer *answer, const char *text, size_t len);
 // `answer` is null or the running callback's. `message` is readable for `len` bytes, or to its NUL byte.
 RuinStatus ruin_answer_fail(RuinAnswer *answer, const char *message, size_t len);
 
-// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. Its calls
-// are read with `ruin_model_next_call`.
+// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. A name can
+// have one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says
+// which it is.
 // Safety:
 // `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.
 RuinStatus ruin_model_handler(RuinModel *model, RuinStr name, size_t arg_count);

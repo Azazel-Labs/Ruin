@@ -197,6 +197,7 @@ public sealed class PlayerTests : MonoBehaviour
         Same("a private property", "3", Text(doc, "property"));
         Same("a method, with an optional argument left out", "40g", Text(doc, "method"));
         Same("a method asked about each row", "3g;5g;8g;", Text(doc, "each"));
+        Same("the same method, without it and with it", "40g 40!", Text(doc, "optional"));
         Same("an enum's name", "Angry", Text(doc, "enum"));
         Same("a nullable that's null", "[]", Text(doc, "nullable"));
         Same("a List<int>", "3;5;8;", Text(doc, "numbers"));

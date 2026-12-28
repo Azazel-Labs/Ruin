@@ -410,6 +410,11 @@ number, a text or a yes or no: C#'s `string Money(int n)`, GDScript's `func mone
 | Lua | `functions = { money = function(n) return n .. " g" end }` in `page:bind` |
 | Rhai | `fn money(n) { `${n} g` }` |
 
+An optional argument can be left out in one place and given in another: `{{money(gold)}}` and `{{money(gold, '!')}}` for
+C#'s `string Money(int n, string after = "g")`, or GDScript's `func money(n, after = "g")`. Two methods of a C# or C++ class
+can have one name, told apart by how many arguments they take. The same goes for handlers. In C, name a function once for
+each number of arguments that a page can give it.
+
 There's one rule: **a function works out an answer, and changes nothing.** In return Ruin keeps the answer and calls it
 only when it must. Each place that calls it has its own answer, and so does each row of a list. It's called again when
 

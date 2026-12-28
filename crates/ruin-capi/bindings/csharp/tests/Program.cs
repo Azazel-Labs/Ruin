@@ -49,6 +49,7 @@ static unsafe partial class Program
         Run("a dictionary is a list of its entries", ByNameTests.DictionariesAreLists);
         Run("what's typed is set on the object", ByNameTests.Typed);
         Run("a page that names what an object hasn't got says what to write", ByNameTests.Says);
+        Run("a method is called with its optional arguments and without", ByNameTests.EachCallHasItsOwnArguments);
         Run("a value that doesn't change isn't given again", ByNameTests.Quiet);
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);

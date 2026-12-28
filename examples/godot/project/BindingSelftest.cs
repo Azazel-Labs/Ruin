@@ -169,6 +169,10 @@ public partial class BindingSelftest : Node
         page.Calls.Clear();
 
         page["heal"].Activate();
+        Check("a call with its optional argument and without", page["calls"].Text, "5g 5! 5 5x2");
+        page["hits"].Activate();
+        Check("a handler of the same name", string.Join(",", page.Calls), "hit 3 2 times");
+        page.Calls.Clear();
         page["hit"].Activate();
         page["plain"].Activate();
         await Frames();
