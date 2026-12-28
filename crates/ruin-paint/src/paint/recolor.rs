@@ -71,11 +71,7 @@ impl Builder<'_> {
                             paint: Paint::Solid(_),
                             ..
                         },
-                    )) if (shape.rect.w < b.rect.w || shape.rect.h < b.rect.h)
-                        == colors
-                            .and_then(|c| self.hidden_insets(b.node, style, b.border, c))
-                            .is_some() =>
-                    {
+                    )) if self.fills_as_before(b, style, shape.rect, colors) => {
                         out.push((bc.decor.start as usize + k, DecorColor::Fill(bg)));
                     }
                     _ => return give_up(out, mark),
@@ -109,6 +105,25 @@ impl Builder<'_> {
             return give_up(out, mark);
         }
         true
+    }
+
+    /// Whether box `b`'s background, filled in `filled` before its colors changed, is filled there now that its border has
+    /// `colors` ([`Builder::border_colors`]; `None` without one).
+    #[inline]
+    fn fills_as_before(
+        &self,
+        b: &BoxLayout,
+        style: &ComputedStyle,
+        filled: Rect,
+        colors: Option<([Color; 4], bool)>,
+    ) -> bool {
+        let inside = filled.w < b.rect.w || filled.h < b.rect.h;
+        match colors {
+            // The border's widths and styles are as they were, and had the fill end under it: opaque, it still does.
+            Some((colors, false)) if inside && colors.iter().all(|c| c.a >= 1.0) => true,
+            Some(colors) => inside == self.hidden_insets(b.node, style, b.border, colors).is_some(),
+            None => !inside,
+        }
     }
 }
 

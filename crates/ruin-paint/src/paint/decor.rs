@@ -63,12 +63,16 @@ pub(crate) fn rings(
     styles: [BorderStyle; 4],
     always: bool,
 ) -> [Option<([f32; 4], [Color; 4])>; 2] {
-    use BorderStyle::{Double, Groove, Ridge};
+    use BorderStyle::{Double, Groove, Ridge, Solid};
     let shows = |w: [f32; 4], c: [Color; 4]| {
         w.iter()
             .zip(c)
             .any(|(&w, c)| w > 0.0 && (always || !c.is_transparent()))
     };
+    // Most borders are one solid ring, of their own colors.
+    if styles == [Solid; 4] {
+        return [shows(widths, colors).then_some((widths, colors)), None];
+    }
     let sides = [0, 1, 2, 3];
     let outer = map4(sides, |i| match styles[i] {
         Double => widths[i] / 3.0,
