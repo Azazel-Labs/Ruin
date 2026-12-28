@@ -1,5 +1,5 @@
 //! Runs the menu against a pretend console, with buttons pressed at random.
-use menu::app::App;
+use menu::app::{App, DOWN, SELECT};
 use menu::paint::{H, W};
 
 mod console;
@@ -66,6 +66,27 @@ fn drawing_only_what_changed_matches_drawing_it_all() {
     }
     assert!(scrolls > 1000 && layouts > 50, "{scrolls} scrolls, {layouts} layouts");
     assert!(app.colors() < 256, "the page needs more colors than the console shows");
+}
+
+/// Writing the number lays out the page, which takes longer than a frame has. So it isn't written while anything moves, and
+/// the frame that writes it doesn't count.
+#[test]
+fn select_shows_the_longest_frame_but_its_own() {
+    let mut app = App::new();
+    let mut play = |held: u32, pushed: u32, frames: u32, ms: u32| {
+        for i in 0..frames {
+            let layouts = app.layouts;
+            app.input(held, if i == 0 { pushed } else { 0 });
+            app.took(if app.layouts == layouts { ms } else { 2_200 });
+        }
+        app.corner().to_string()
+    };
+    assert_eq!(play(SELECT, SELECT, 2, 31), "Select: speed");
+    assert_eq!(play(0, 0, 200, 31), "0.31 ms");
+    // Scrolling, it still says what it did. It counts the hint under the list, which is laid out too.
+    assert_eq!(play(DOWN, DOWN, 100, 950), "0.31 ms");
+    assert_eq!(play(0, 0, 200, 31), "22.00 ms");
+    assert_eq!(play(0, 0, 200, 31), "22.00 ms");
 }
 
 /// Ruin draws the same page the same way, but for the edges of letters, which it puts anywhere between pixels.
