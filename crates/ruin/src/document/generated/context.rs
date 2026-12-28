@@ -45,6 +45,8 @@ struct Snapshot {
 /// The first of the scroll buttons among an element's parts.
 pub(super) const BUTTONS: usize = 6;
 const PARTS: usize = BUTTONS + 4;
+/// A `::backdrop`, which is always empty, so it has no place among them.
+pub(super) const BACKDROP: usize = PARTS;
 /// Its marker's place among them.
 pub(super) const MARKER: usize = 5;
 fn attribute<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId, name: &str) -> Option<&'a str> {

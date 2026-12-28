@@ -14,7 +14,7 @@ pub(crate) use context::State as ContextState;
 use edit::Splices;
 
 /// Generated slots, in storage order: before, after, marker. Render order puts the marker first.
-const TAGS: [&str; 3] = ["::before", "::after", "::marker"];
+const TAGS: [&str; crate::dom::GENERATED] = ["::before", "::after", "::marker", "::backdrop"];
 /// A scroll container's marker group, which has markers in it (see [`scroll`]) and no content of its own.
 const GROUP: &str = "::scroll-marker-group";
 
@@ -50,7 +50,9 @@ pub(crate) fn sync(
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
     owners.extend(restyled.iter().filter(|&&n| {
-        tree.generated(n) != [None, None, None] || tree.beside(n).is_some() || tree.scroll_marker(n).is_some()
+        tree.generated(n) != [None; crate::dom::GENERATED]
+            || tree.beside(n).is_some()
+            || tree.scroll_marker(n).is_some()
     }));
     owners.sort_unstable();
     owners.dedup();
@@ -66,13 +68,16 @@ pub(crate) fn sync(
     };
     for &owner in &owners {
         let generated = sync.styles.get(owner).and_then(|s| s.generated.clone());
-        for which in 0..3 {
+        for which in 0..TAGS.len() {
             let want = generated.as_deref().and_then(|g| match which {
                 0 => g.before.as_ref(),
                 1 => g.after.as_ref(),
-                _ => g.marker.as_ref(),
+                2 => g.marker.as_ref(),
+                _ => g.backdrop.as_ref(),
             });
-            if let Some(node) = sync.one(owner, owner, which, which, want)
+            // A marker of `::before` and of `::after` are parts 3 and 4.
+            let part = if which == 3 { context::BACKDROP } else { which };
+            if let Some(node) = sync.one(owner, owner, which, part, want)
                 && which < 2
             {
                 let marker = want

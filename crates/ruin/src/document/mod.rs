@@ -169,6 +169,7 @@ pub use native::{NATIVE_STYLE, Platform};
 mod leaving;
 mod navigation;
 mod open;
+mod overlays;
 mod pads;
 mod page_files;
 mod playback;
@@ -381,6 +382,8 @@ pub struct Document {
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,
+    /// The dialogs and popovers that are open.
+    overlays: overlays::Overlays,
     /// The target element (`:target`): see [`Document::set_target`].
     target: Option<NodeId>,
     /// Each user's pointers, gamepad and the rest of their input.

@@ -54,8 +54,11 @@ pub enum Pseudo {
     Enabled,
     /// A checkbox or radio button that's checked, or a select's chosen option.
     Checked,
-    /// A select whose options are open.
+    /// A select whose options are open, or a dialog or popover that's shown.
     Open,
+    /// A dialog over the page that keeps the user in it (`:modal`), and a popover that's shown (`:popover-open`).
+    Modal,
+    PopoverOpen,
     PlaceholderShown,
     /// Being dragged.
     Dragging,
@@ -134,6 +137,8 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("enabled", Pseudo::Enabled),
     ("checked", Pseudo::Checked),
     ("open", Pseudo::Open),
+    ("modal", Pseudo::Modal),
+    ("popover-open", Pseudo::PopoverOpen),
     ("placeholder-shown", Pseudo::PlaceholderShown),
     ("-ruin-drag", Pseudo::Dragging),
     ("-ruin-drop", Pseudo::Drop),
@@ -268,6 +273,8 @@ impl Pseudo {
                 | Pseudo::Enabled
                 | Pseudo::Checked
                 | Pseudo::Open
+                | Pseudo::Modal
+                | Pseudo::PopoverOpen
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -369,6 +376,8 @@ pub enum PseudoElement {
     /// A part of a form control (`::checkmark`, `::picker(select)`, `::-ruin-slider-thumb`): an element in the control,
     /// which the selector ends in and styles as any other.
     ControlPart = 19,
+    /// `::backdrop`, under an element over the page (a modal dialog, a popover) and over all the rest.
+    Backdrop = 20,
 }
 
 impl PseudoElement {
@@ -418,6 +427,11 @@ impl Compound {
 impl Selector {
     pub fn subject(&self) -> &Compound {
         &self.parts[0].0
+    }
+
+    /// Whether it styles a pseudo-element, which the lists of `:is()` and its kin can't name.
+    pub fn is_pseudo_element(&self) -> bool {
+        self.element != PseudoElement::None
     }
 }
 
@@ -597,23 +611,7 @@ fn parse_any(
                 let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
                 let at = i + 1 + double as usize;
                 let named = match toks.get(at).map(|t| t.tok) {
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "before") => Some(PseudoElement::Before),
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "after") => Some(PseudoElement::After),
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
-                        Some(PseudoElement::Marker)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "selection") => {
-                        Some(PseudoElement::Selection)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "placeholder") => {
-                        Some(PseudoElement::Placeholder)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "scroll-marker") => {
-                        Some(PseudoElement::ScrollMarker)
-                    }
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "scroll-marker-group") => {
-                        Some(PseudoElement::ScrollMarkerGroup)
-                    }
+                    Some(Tok::Ident(n)) => part::named(n, double),
                     Some(Tok::Function(n)) if double && crate::style::token::name_eq(n, "scroll-button") => {
                         let (button, next) = part::button(toks, at)?;
                         element = button;
@@ -668,7 +666,7 @@ fn parse_any(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
                         Some(meant.as_deref().unwrap_or(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::backdrop, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
                         )),
                     ));
                 }
@@ -1173,7 +1171,9 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
             Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
-            Pseudo::Open => n.state.contains(ElementState::OPEN),
+            Pseudo::Open => forms::open(n, e, &ma.forms),
+            Pseudo::Modal => n.state.contains(ElementState::MODAL),
+            Pseudo::PopoverOpen => n.state.contains(ElementState::POPOVER_OPEN),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),

@@ -41,6 +41,10 @@ pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
 /// [`parse`], appending to `out`, which an error leaves as it was.
 pub fn parse_onto(name: &str, toks: &[Token<'_>], out: &mut Vec<Decl>) -> Result<(), DeclError> {
     let name = identity::canonical(name);
+    if let Some(d) = overlay::parse(name, toks) {
+        out.push(d);
+        return Ok(());
+    }
     let spec = lookup(name)?;
     if let Some(keyword) = CssWide::parse(toks) {
         wide::expand(spec.name, keyword, out);

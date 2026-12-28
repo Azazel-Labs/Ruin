@@ -282,6 +282,8 @@ pub enum Decl {
     ImageTint(Option<ColorValue>),
     /// `color-scheme`, `accent-color`, `print-color-adjust` or `forced-color-adjust`.
     ColorAdjust(ColorAdjustDecl),
+    /// The user agent sheet's `overlay`: a page can't put an element over the page itself.
+    Overlay(bool),
     /// The user agent sheet's accent color for a control's part, or (`true`) the color that stands out on it.
     Accent(AccentTarget, bool),
     /// `None` for `none`.

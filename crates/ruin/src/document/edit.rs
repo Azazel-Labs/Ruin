@@ -456,6 +456,7 @@ impl Document {
         self.media.leaving.retain(|n, _| live(n));
         self.leaving.retain(|l| live(&l.node));
         self.scenes.retain(|n, _| live(n));
+        self.overlays.retain(live);
         self.fits.retain(|n, _| live(n));
         self.pins.retain(|n, p| live(n) && live(&p.view));
         self.pin_ranks.retain(|n, _| live(n));

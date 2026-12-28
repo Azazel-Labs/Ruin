@@ -170,6 +170,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         touch_action,
         spatial,
         scrollbar_width,
+        overlay,
         overscroll,
         scrollbar_color,
         color_adjust: _,
@@ -338,6 +339,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *touch_action == b.touch_action
         && *spatial == b.spatial
         && *scrollbar_width == b.scrollbar_width
+        && *overlay == b.overlay
         && *overscroll == b.overscroll
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg

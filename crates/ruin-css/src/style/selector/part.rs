@@ -47,6 +47,27 @@ const STATES: &[(&str, ElementState)] = &[
     ("target-after", ElementState::TARGET_AFTER),
 ];
 
+/// The pseudo-element written `:name`, or with two colons `::name`: [`button`] reads the ones with arguments.
+pub(super) fn named(name: &str, double: bool) -> Option<PseudoElement> {
+    use PseudoElement::*;
+    // The first two have one-colon spellings from before there were two.
+    const NAMES: [(&str, PseudoElement); 8] = [
+        ("before", Before),
+        ("after", After),
+        ("marker", Marker),
+        ("selection", Selection),
+        ("placeholder", Placeholder),
+        ("backdrop", Backdrop),
+        ("scroll-marker", ScrollMarker),
+        ("scroll-marker-group", ScrollMarkerGroup),
+    ];
+    let names = &NAMES[..if double { NAMES.len() } else { 2 }];
+    names
+        .iter()
+        .find(|(n, _)| crate::style::token::name_eq(name, n))
+        .map(|&(_, e)| e)
+}
+
 impl PseudoElement {
     /// The four buttons a scroll container can have, in box order.
     pub const SCROLL_BUTTONS: [PseudoElement; 4] = [

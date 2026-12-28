@@ -139,6 +139,9 @@ pub(crate) fn holder_box<'l>(
 ) -> Option<&'l BoxLayout> {
     let own = layout.box_index(node).map(Item::Box);
     let position = styles.get(node).map_or(Position::Static, |s| s.position);
+    if styles.get(node).is_some_and(|s| s.overlay.is_on()) {
+        return None;
+    }
     if matches!(position, Position::Absolute | Position::Fixed) {
         let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && holds_absolute(s));
         let block = tree

@@ -237,17 +237,17 @@ impl Tree {
     }
 
     /// What's rendered in element `id`, in order: its marker and `::before`, its children, each with the boxes
-    /// beside it, its `::after`, and what's on its way out of it.
+    /// beside it, its `::after` and `::backdrop`, and what's on its way out of it.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker] = self.generated(id);
+        let [before, after, marker, backdrop] = self.generated(id);
         Rendered {
             tree: self,
             first: [marker, before],
             children: self.children(id),
             around: [None; 7],
             at: 7,
-            last: after,
+            last: [after, backdrop],
             leaving: self.leaving(id).iter(),
         }
     }
@@ -257,7 +257,7 @@ impl Tree {
     pub fn children_beside(&self, id: NodeId) -> Rendered<'_> {
         Rendered {
             first: [None; 2],
-            last: None,
+            last: [None; 2],
             leaving: [].iter(),
             ..self.rendered(id)
         }
@@ -272,11 +272,11 @@ impl Tree {
             return n.next_sibling();
         }
         let Some(p) = n.parent() else { return n.next_sibling() };
-        let [before, after, marker] = self.generated(p);
+        let [before, after, marker, backdrop] = self.generated(p);
         let first = || self.node(p).first_child().map(|c| self.first_beside(c));
         // What's on its way out comes last.
         let leaving = self.leaving(p);
-        let last = leaving.first().copied();
+        let last = backdrop.or_else(|| leaving.first().copied());
         let after_children = after.or(last);
         if marker == Some(id) {
             return before.or_else(first).or(after_children);
@@ -286,6 +286,9 @@ impl Tree {
         }
         if after == Some(id) {
             return last;
+        }
+        if backdrop == Some(id) {
+            return leaving.first().copied();
         }
         if let Some(at) = leaving.iter().position(|&n| n == id) {
             return leaving.get(at + 1).copied();
@@ -345,7 +348,7 @@ pub struct Rendered<'a> {
     /// The boxes beside the last child, and itself, from `at` still to come.
     around: [Option<NodeId>; 7],
     at: usize,
-    last: Option<NodeId>,
+    last: [Option<NodeId>; 2],
     /// What's on its way out of the element ([`Tree::leaving`]).
     leaving: std::slice::Iter<'a, NodeId>,
 }
@@ -366,7 +369,11 @@ impl Iterator for Rendered<'_> {
                 }
             }
             let Some(child) = self.children.next() else {
-                return self.last.take().or_else(|| self.leaving.next().copied());
+                let [after, backdrop] = &mut self.last;
+                return after
+                    .take()
+                    .or_else(|| backdrop.take())
+                    .or_else(|| self.leaving.next().copied());
             };
             let Some(b) = self.tree.beside(child) else {
                 return Some(child);

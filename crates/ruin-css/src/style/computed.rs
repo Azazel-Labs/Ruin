@@ -16,6 +16,7 @@ mod mask;
 mod math;
 mod multicol;
 mod overflow;
+mod overlay;
 mod ruby;
 mod rules;
 mod snap;
@@ -47,6 +48,7 @@ pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
+pub use overlay::Overlay;
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
 pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
@@ -493,13 +495,14 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
+/// Generated `::before`, `::after`, `::marker` and `::backdrop` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
     pub marker: Option<ComputedStyle>,
+    pub backdrop: Option<ComputedStyle>,
     /// Its scroll buttons, marker group and scroll marker.
     pub scroll: Option<Box<ScrollParts>>,
 }
@@ -533,8 +536,10 @@ impl Generated {
     /// Whether the boxes in the element itself are styled alike: those beside it are laid out, and change, by
     /// themselves.
     pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
-        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 3] {
-            g.map_or([None; 3], |g| [g.before.as_ref(), g.after.as_ref(), g.marker.as_ref()])
+        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 4] {
+            g.map_or([None; 4], |g| {
+                [&g.before, &g.after, &g.marker, &g.backdrop].map(Option::as_ref)
+            })
         }
         inside(a) == inside(b)
     }
@@ -982,6 +987,8 @@ pub struct ComputedStyle {
     pub spatial: Spatial,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
+    /// Whether it's over the page, and where among what's there (not inherited): see [`Overlay`].
+    pub overlay: Overlay,
     /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are whichever the writing mode makes
     /// its inline and block axes).
     pub overscroll: [OverscrollBehavior; 2],
@@ -1295,6 +1302,7 @@ impl ComputedStyle {
             touch_action: TouchAction::AUTO,
             spatial: Spatial::default(),
             scrollbar_width: ScrollbarWidth::Auto,
+            overlay: Overlay::NONE,
             overscroll: [OverscrollBehavior::Auto; 2],
             scrollbar_color: None,
             color_adjust: None,

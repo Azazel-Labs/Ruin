@@ -291,6 +291,7 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
         ContainingBlockClaims {
             absolute: all || self.position.is_positioned() || self.contain.intersects(Contain::HOLDS_ABSOLUTE),
             fixed: all,
+            top_layer: false,
         }
     }
     #[inline(always)]

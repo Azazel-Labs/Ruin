@@ -266,6 +266,7 @@ pub(crate) fn collect_oof_candidates(
 
         let align_self = resolve_normal_alignment(child_style.align_self().unwrap_or(constants.align_items))
             .resolve_self_relative(child_style.direction(), constants.layout_direction, constants.is_column);
+        let top_layer = child_style.contain().intersects(crate::flow::style::Contain::TOP_LAYER);
         drop(child_style);
 
         // Main-axis static position (justify-content).
@@ -367,6 +368,7 @@ pub(crate) fn collect_oof_candidates(
             node: child,
             order: order as u32,
             position,
+            top_layer,
             static_position,
         });
     }
