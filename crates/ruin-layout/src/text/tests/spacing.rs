@@ -180,3 +180,66 @@ fn an_indent_counts_toward_the_min_content_width() {
         "{indented} {plain}"
     );
 }
+
+/// Text said to break at its spaces alone does, by the line breaking rules, in every order its characters come in.
+#[test]
+fn text_that_breaks_at_spaces_breaks_nowhere_else() {
+    let kinds = b"a1 .,:%";
+    let mut quick = 0;
+    for len in 1..=6u32 {
+        for n in 0..kinds.len().pow(len) {
+            let text: String = (0..len)
+                .map(|i| kinds[n / kinds.len().pow(i) % kinds.len()] as char)
+                .collect();
+            let Some(inside) = breaks_at_spaces(text.as_bytes()) else {
+                continue;
+            };
+            quick += 1;
+            let bytes = text.as_bytes();
+            let spaces = (1..bytes.len()).filter(|&at| bytes[at - 1] == b' ' && bytes[at] != b' ');
+            assert_eq!(inside, spaces.clone().next().is_some(), "{text:?}");
+            for (words, strictness) in [
+                (WordBreaking::Normal, Strictness::Strict),
+                (WordBreaking::Normal, Strictness::Loose),
+                (WordBreaking::KeepAll, Strictness::Strict),
+            ] {
+                let breaking = LineBreaking {
+                    strictness,
+                    words,
+                    chinese_or_japanese: strictness == Strictness::Loose,
+                };
+                let breaks = line_breaks(&text, breaking).map(|(at, _)| at);
+                assert!(breaks.eq(spaces.clone().chain([text.len()])), "{text:?} {breaking:?}");
+            }
+        }
+    }
+    assert!(quick > 1000, "{quick}");
+}
+
+/// The widest word of plain text, whose breaks aren't looked for, is what its breaks say, as other text's is.
+#[test]
+fn the_widest_word_of_plain_text_is_as_wide_as_its_lines_get() {
+    let mut e = TextEngine::new();
+    let texts = [
+        "one",
+        "one two",
+        "Item 12",
+        " lead",
+        "trail  ",
+        "a  bb   ccc dd",
+        "x1 y22 z333",
+        "  ",
+        "",
+        "well-known fact",
+        "a/b c.d",
+        "1,234 apples",
+        "no\u{a0}break here",
+    ];
+    for text in texts {
+        let runs = run(&mut e, text, 20.0);
+        let p = e.layout_uncached(text, &runs, &unwrapped()).0;
+        let widest = widest_word(text, &runs, &p).expect("left to right");
+        let narrowest = e.min_content_width(text, &runs, None, None);
+        assert!((widest - narrowest).abs() < 0.01, "{text:?}: {widest} {narrowest}");
+    }
+}
