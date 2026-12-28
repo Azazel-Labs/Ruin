@@ -6,7 +6,7 @@
 
 mod names;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod touch_pad;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};

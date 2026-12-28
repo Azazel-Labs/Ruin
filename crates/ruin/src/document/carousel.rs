@@ -168,6 +168,7 @@ impl Document {
             return false;
         };
         n.state.set(state, on);
+        self.access_edits += 1;
         self.restyle_from(node, &[Feature::State]);
         true
     }

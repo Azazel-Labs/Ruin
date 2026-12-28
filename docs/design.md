@@ -2816,9 +2816,49 @@ screen reader acted; in the pipelined mode the page thread builds the update and
 A screen reader's requests come back as `AccessAction`s and run as the user's own input at the next frame. Ids
 are the documents' node ids, so a node keeps its id while it lives.
 
-What it leaves out: live regions are in the tree (`aria-live`) but not announced on their own, `aria-owns` doesn't
-re-parent, and text runs are whole nodes, with no character bounds for a screen reader's caret. The web renderer
-and the C API don't expose the tree yet.
+`aria-owns` moves an element under its owner as Chrome has it: the first owner keeps it, an element can't own what it's
+in, and owned elements come after the owner's own. Live regions are announced by the platform's adapter from the tree
+(AccessKit's, or a browser). `Announcer` works the same out from one tree to the next for hosts with neither, such as an
+engine that hands text to the system's speech.
+
+`Document::access_revision` says whether the tree may differ without building it: it moves with the frame and with what
+changes nothing drawn, such as an `aria-label` or the focus. The window, the web and the C API build a tree only when it
+moved.
+
+On the web, `AccessMirror` turns the tree into elements in a layer over the canvas, and sends only what differs between
+two trees; its script changes them in place, so that a live region stays the same element with the same text node, which
+is what browsers announce. It has these rules, each for a reason that isn't obvious:
+
+- The layer takes the pointer, because browsers' hit tests for a finger that explores the screen pass over what doesn't.
+  The host listens on it as on the canvas.
+- Elements are placed from their nearest drawn parent, so scrolling a list changes what's in it, not everything below.
+- A reader's click comes as a click with no press, or in Chrome after a press with no pressure, which is kept from the
+  host: its place is the middle of the element, where another may be.
+- Elements that take the focus are stops of the browser's Tab too (`tabindex="0"`): a reader's own cursor takes the
+  browser's focus away as it reads, and the next Tab goes on from there.
+- The host's text box stands in for the field typed into, through `aria-owns` on an element around the field, which has no
+  role of its own. If the field's own element changed instead, Orca would take the focus for gone.
+- It's on for everyone, as a browser doesn't say whether a screen reader is on. An update is built when the page
+  changed, at most every 100 ms, but at once when the focus moved.
+
+The C API has the tree as an array of plain nodes, what changed and what went as indexes and ids into it, and the
+announcements ([engines.md](engines.md#screen-readers)).
+
+A text field has its text by its lines as drawn (`AccessNode::text`), with where each character starts and the user's
+selection, all worked out from the layout that places the caret. AccessKit gets a node for each run of a line, 200 characters
+at most, as it counts a word's place in a byte; their ids are the field's index with the top bit set, which no node's id
+has. A place in them that a reader asks for comes back as a line and a character.
+
+What it leaves out: only text fields have places for their characters, not a paragraph. On the web a
+field that's typed into isn't read letter by letter, as the text box over it is emptied after each word, and the C API gives a
+field's text whole, without the caret. A reader's cursor
+doesn't scroll what it reads into view in a list that scrolls. Of the engine samples, Bevy's, Godot's and Unity's hand the tree to
+their engines.
+
+What has read it so far is Orca, on Linux: a page in Ruin's window, in Chrome, in Godot and in Bevy, with what it says kept in
+`scripts/orca/` and compared by `scripts/orca-check.sh`. No one has heard it yet with NVDA, Narrator, VoiceOver or TalkBack.
+With the caret told, AccessKit gives the page itself the text of its fields too, and Orca reads the first field's as a window
+opens. On Linux, AccessKit gives something with an `aria-roledescription` no role that Orca can read.
 
 ## Agent tooling
 
@@ -2872,7 +2912,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 | HDR (G23) | All of it: floating-point color, HDR output, and bloom where the display has none ([Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom), [the order](#delivery-and-evidence)). |
 | Remote inspection (G25) | Trying it on phones, consoles and serial ports ([Remote inspection](#remote-inspection)). |
 | Inspector | What an inherited animation moves, and which handlers an event reached. |
-| Accessibility | Live-region announcements, `aria-owns`, and the tree on the web and in C ([Accessibility](#accessibility)). |
+| Accessibility | Screen readers in Unreal and macroquad, letter-by-letter reading outside Ruin's window and Bevy, and people trying it with NVDA, Narrator, VoiceOver and TalkBack ([Accessibility](#accessibility)). |
 | Bindless | [Bindless Advantage](#bindless-advantage). |
 
 ### One core, equal front ends

@@ -147,6 +147,7 @@ impl Document {
         if name == "type" {
             self.type_changes(node);
         }
+        self.access_edits += 1;
         let mut features = std::mem::take(&mut self.features);
         features.clear();
         features.push(Feature::Attr(name_atom));
@@ -309,6 +310,7 @@ impl Document {
             }
             _ => return false,
         };
+        self.access_edits += 1;
         // `:empty` reads whether there's text.
         if emptied && let Some(p) = self.tree.node(node).parent() {
             self.emptiness_changed(p);

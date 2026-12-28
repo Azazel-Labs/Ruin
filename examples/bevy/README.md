@@ -335,6 +335,23 @@ cargo run --example hud --features inspector
 `page.show_inspector(true)` opens it from a debug menu. A line it names opens in your editor (`RUIN_EDITOR`, or VS Code).
 It doesn't open over a page in the world. Leave the feature out of the game you ship.
 
+## Screen readers
+
+A screen reader finds the page in the window: what each thing on it is, its name, value and state, where the focus is, and what
+`aria-live` announces. What it presses, steps or types is the user's own input, page events included. It goes through Bevy's own
+support for them, so it starts when a reader asks, and the page is read with the game's other
+`AccessibilityNode`s: each thing on it is an entity under the page's, with a `RuinAccessNode` that says which element it
+is. Bevy's `InputFocus` follows the page's focus while a reader is on.
+
+On Linux, Bevy has it only with its feature `accesskit_unix`:
+
+```toml
+bevy = { version = "0.20", features = ["accesskit_unix"] }
+```
+
+Bevy gives readers its primary window alone, so a page in another isn't read. The feature `access` has all of this, and is on
+unless you turn it off.
+
 ## Tests
 
 `cargo test` runs the input tests and one that loads the example's page without a window, and two that need a GPU:
@@ -342,7 +359,6 @@ It doesn't open over a page in the world. Leave the feature out of the game you 
 
 ## Not done yet
 
-- Screen readers: Ruin and Bevy 0.20 use different versions of AccessKit.
 - WebGL2, which has no storage buffers. Bevy on the web needs its `webgpu` feature.
 - A page over a camera that draws to an image doesn't get the mouse, as nothing says where that image is: call
   `doc_mut()?.input(...)` with positions of your own.

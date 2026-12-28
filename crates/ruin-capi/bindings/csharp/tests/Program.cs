@@ -12,7 +12,7 @@ using System.Threading;
 using Ruin;
 using static Ruin.RuinNative;
 
-static unsafe class Program
+static unsafe partial class Program
 {
     static int failed;
 
@@ -52,6 +52,11 @@ static unsafe class Program
         Run("a 3D view draws models and meshes", Models);
         Run("voxels are dug where a click lands", Digging);
         Run("the Unity sample's page checks clean", UnityPage);
+        Run("Unity's readers find what's worth a stop", ReaderFinds);
+        Run("Unity's nodes follow the page", ReaderFollows);
+        Run("Unity's nodes are another page's once it takes the first one's place", ReaderReloads);
+        Run("Unity's readers act on the page", ReaderActs);
+        Run("a page is read beside the game's own nodes", ReaderShares);
 
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed == 0 ? 0 : 1;

@@ -2,6 +2,7 @@
 //! `th` names its row or its column. It goes by what's in the document, so a table made of `div`s with ARIA's roles
 //! is one too, and a cell that's hidden from assistive technology still takes its place.
 
+use super::own::Owned;
 use super::{AccessTree, Role};
 use crate::document::Document;
 use crate::dom::{NodeId, NodeKind};
@@ -37,19 +38,19 @@ struct Row {
 
 impl Document {
     /// Says of each table in `tree`, its rows and its cells where they are.
-    pub(super) fn access_tables(&self, tree: &mut AccessTree) {
+    pub(super) fn access_tables(&self, owned: &Owned, tree: &mut AccessTree) {
         for i in 0..tree.nodes.len() {
             let table = &tree.nodes[i];
             if is_table(table.role) {
                 let node = table.node;
-                self.access_table(node, tree);
+                self.access_table(owned, node, tree);
             }
         }
     }
 
-    fn access_table(&self, table: NodeId, tree: &mut AccessTree) {
+    fn access_table(&self, owned: &Owned, table: NodeId, tree: &mut AccessTree) {
         let mut rows = Vec::new();
-        self.table_rows(table, &mut rows);
+        self.table_rows(owned, table, &mut rows);
         let mut place = |node: NodeId, at: TablePlace| {
             if let Some(&i) = tree.index.get(&node) {
                 tree.nodes[i as usize].table = Some(at);
@@ -128,12 +129,12 @@ impl Document {
     }
 
     /// Adds the rows in `node`, a table or what holds rows in one, to `rows`; not those of a table in a cell.
-    fn table_rows(&self, node: NodeId, rows: &mut Vec<Row>) {
-        for c in self.tree.children(node) {
+    fn table_rows(&self, owned: &Owned, node: NodeId, rows: &mut Vec<Row>) {
+        for c in owned.children(self, node) {
             match self.table_role(c) {
                 Some(Some(Role::Row)) => {
                     let mut cells = Vec::new();
-                    self.row_cells(c, &mut cells);
+                    self.row_cells(owned, c, &mut cells);
                     rows.push(Row {
                         node: c,
                         group: node,
@@ -141,18 +142,18 @@ impl Document {
                     });
                 }
                 Some(Some(role)) if is_table(role) || is_cell(role) => {}
-                Some(_) => self.table_rows(c, rows),
+                Some(_) => self.table_rows(owned, c, rows),
                 None => {}
             }
         }
     }
 
-    fn row_cells(&self, node: NodeId, cells: &mut Vec<NodeId>) {
-        for c in self.tree.children(node) {
+    fn row_cells(&self, owned: &Owned, node: NodeId, cells: &mut Vec<NodeId>) {
+        for c in owned.children(self, node) {
             match self.table_role(c) {
                 Some(Some(role)) if is_cell(role) => cells.push(c),
                 // What only holds cells, which ARIA lets be between a row and them.
-                Some(None | Some(Role::Generic)) => self.row_cells(c, cells),
+                Some(None | Some(Role::Generic)) => self.row_cells(owned, c, cells),
                 _ => {}
             }
         }

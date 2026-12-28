@@ -104,6 +104,7 @@ impl Document {
             #[cfg(feature = "cast")]
             passwords: Default::default(),
             handle_scope: classes::new_scope(),
+            access_edits: 0,
             media_preferences: MediaPreferences::default(),
             media_input: MediaInput::default(),
             media_resolution: MediaResolution::default(),

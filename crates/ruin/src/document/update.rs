@@ -109,6 +109,7 @@ impl Document {
         }
         damage = self.joined(damage, Self::paint_page_bar, viewport);
         damage = self.play_films(damage, viewport);
+        self.access_edits += u64::from(!matches!(damage, Damage::None));
         self.sync_look_warnings();
         self.sync_transition_events();
         self.drop_gone_touch_controls();

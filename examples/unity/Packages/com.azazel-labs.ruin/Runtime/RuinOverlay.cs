@@ -142,6 +142,7 @@ namespace Ruin.Unity
             StopInput();
             RemoveTouchDevice();
             CloseKeyboard();
+            CloseAccess();
             model?.Dispose();
             model = null;
             Document?.Dispose();
@@ -217,6 +218,7 @@ namespace Ruin.Unity
             drawnWidth = width;
             drawnHeight = height;
             DrawInspector(doc);
+            SyncAccess(doc);
         }
 
         void OnGUI()

@@ -301,6 +301,15 @@ The view sends what they hold as `InputEventJoypadButton`s and `InputEventJoypad
 project's input actions work as they are, and so do `Input.get_joy_axis(0, JOY_AXIS_LEFT_X)` and the rest. What a camera turns
 by is `take_look()`, each frame. The controls hide while the player uses a gamepad or a keyboard, and come back at a touch.
 
+### Screen readers
+
+In Godot 4.5 and newer a screen reader reads the page as part of the game: what each thing on it is, its name, value and
+state, where the focus is, and what `aria-live` announces. What the reader clicks or steps is the user's own input, signals
+included. There's nothing to turn on: Godot does it while a reader runs, unless the project's **Accessibility > General**
+settings say otherwise. To have it without one, for a tool that shows the elements, start Godot with
+`--accessibility always`. Godot has no headings and no landmarks: they're panels, which it names in words on Windows and
+macOS.
+
 ## C#
 
 In a .NET project the node is `RuinPage`, a Godot C# class like one of your own.
@@ -506,6 +515,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
+| [access.rs](src/access.rs) | The page for screen readers: Godot's accessibility elements, kept as the page is |
 | [inspector.rs](src/inspector.rs) | Optional inspector surface; its input goes through `ruin::reflector`'s router |
 | [selftest.rs](src/selftest.rs) | `RuinSelftest` |
 | [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |

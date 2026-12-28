@@ -91,8 +91,9 @@ pub use virtual_list::{Row, VirtualList, VirtualListError};
 
 mod access;
 pub use access::{
-    AccessAction, AccessChanges, AccessNode, AccessRange, AccessStates, AccessTree, Actions, Live, MIN_TARGET, Role,
-    TablePlace, Toggled, role_names,
+    AccessAction, AccessChanges, AccessLine, AccessMirror, AccessNode, AccessRange, AccessRevision, AccessStates,
+    AccessText, AccessTree, Actions, Announcement, Announcer, Live, MIN_TARGET, Relevant, Role, TablePlace, Toggled,
+    role_names,
 };
 #[cfg(feature = "access")]
 pub use access::{accesskit_id, from_accesskit_id, kit_role};
@@ -256,6 +257,8 @@ pub struct Document {
     passwords: crate::hash::FastSet<NodeId>,
     /// Identity for document-scoped typed handles; moving the document preserves it.
     handle_scope: u64,
+    /// Counts what may have changed the accessibility tree: see [`Document::access_revision`].
+    access_edits: u64,
     media_preferences: MediaPreferences,
     media_input: MediaInput,
     media_resolution: MediaResolution,

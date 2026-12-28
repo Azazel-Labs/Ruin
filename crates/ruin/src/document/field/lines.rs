@@ -85,6 +85,11 @@ impl<'a> Rows<'a> {
         })
     }
 
+    /// The text on the lines: what the field shows, a placeholder too.
+    pub fn shown(&self) -> &'a str {
+        self.shown
+    }
+
     /// How many lines there are; one, empty, without text.
     pub fn count(&self) -> usize {
         self.text
@@ -147,6 +152,26 @@ impl<'a> Rows<'a> {
             x
         };
         (x, row.top, row.height)
+    }
+
+    /// The left and right of what's drawn on line `i`, and how far from its left each of the bytes `at`, in order, is.
+    /// None are in text that's read from the right, or both ways: they're in no such order.
+    pub fn places(&self, i: usize, at: impl Iterator<Item = usize>) -> ([f32; 2], Vec<f32>) {
+        let mut letters = self.letters(i);
+        let end = self.row_end(i);
+        letters.retain(|l| l.range.start < end);
+        let [left, right] = extent(&letters, self.get(i).left);
+        if letters.iter().any(|l| l.rtl) {
+            return ([left, right], Vec::new());
+        }
+        let mut after = letters.iter().peekable();
+        let places = at
+            .map(|at| {
+                while after.next_if(|l| l.range.start < at).is_some() {}
+                after.peek().map_or(right, |l| l.left) - left
+            })
+            .collect();
+        ([left, right], places)
     }
 
     /// The byte of line `i` nearest `x` pixels from the box's padding edge: at a character's start, or the

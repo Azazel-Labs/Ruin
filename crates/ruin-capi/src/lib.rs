@@ -79,6 +79,8 @@ pub mod classes;
 
 pub mod controls;
 
+pub mod access;
+
 pub mod domain;
 
 pub mod events;

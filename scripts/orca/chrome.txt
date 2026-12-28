@@ -1,0 +1,37 @@
+tab
+document frame
+Save push button.
+Idle.
+tab
+List name entry required.
+Ann.
+Focus mode
+tab
+Volume horizontal slider 4.
+5
+tab
+Mute check box not checked.
+Browse mode
+space
+checked
+tab
+Size combo box.
+Medium.
+opens listbox
+Focus mode
+space
+List with 3 items
+Medium.
+Large.
+not selected.
+return
+collapsed
+tab
+Tracks List with 3 items
+One.
+tab
+Two.
+One.
+Size combo box.
+Large.
+opens listbox

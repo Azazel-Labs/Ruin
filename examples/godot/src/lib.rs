@@ -6,6 +6,7 @@
 use godot::init::InitStage;
 use godot::prelude::*;
 
+mod access;
 mod background;
 mod baked;
 mod data;

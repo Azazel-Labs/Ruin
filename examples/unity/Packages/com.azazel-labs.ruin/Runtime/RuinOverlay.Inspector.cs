@@ -62,7 +62,12 @@ namespace Ruin.Unity
 
         void OnEnable() => overlays.Add(this);
 
-        void OnDisable() => overlays.Remove(this);
+        void OnDisable()
+        {
+            overlays.Remove(this);
+            // Nothing is there to read until the page is shown again.
+            CloseAccess();
+        }
 
         // Lets the page open one, or not, as `inspector` says now.
         unsafe void EnableInspector()
