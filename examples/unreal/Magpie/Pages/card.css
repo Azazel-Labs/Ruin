@@ -1,0 +1,6 @@
+@font-face { font-family: "JetBrains Mono"; src: url(JetBrainsMono-Subset.ttf); }
+body { width: 860px; height: 470px; }
+#card { position: absolute; left: 10px; top: 10px; width: 840px; height: 450px; border-radius: 28px; background: #23262a; --depth: 26; --bevel: 7; --rough: .85; }
+#file { position: absolute; left: 34px; top: 14px; font-size: 24px; line-height: 34px; letter-spacing: 2px; color: #8b8577; --raise: 1.5; }
+#css { position: absolute; left: 24px; top: 54px; width: 792px; height: 378px; padding: 0 10px; border: 0; outline: none; background: none; overflow: hidden;
+  font: 600 36px/52px "JetBrains Mono", monospace; color: #ffd9a0; caret-color: #ff8a3c; --raise: 2; --depth: 2; --bevel: 0; --glow: .5; }

@@ -310,6 +310,8 @@ for (const FRuinShape& Shape : Page->GetShapes())
 ```
 
 Blueprints have the same: *Get Shapes*, *Get Outline*, and *Point on Page*, which says where a point of an outline is on the page.
+`MakeSolid(Curves, Bevel)` gives an outline thickness, as triangles for a mesh. It takes up to a few milliseconds and needs no
+page, so call it on a worker thread (`UE::Tasks::Launch`), and show the shape once it's there.
 `Clip` is where a shape shows when a list that scrolls cuts it off. Shadows, pictures, emoji, effects and what's drawn in
 perspective aren't among them.
 
@@ -363,8 +365,8 @@ Hold the left trigger to aim and pull the right one to fire (or the mouse's butt
 
 - [`Pages`](ColdBerth/Pages) has everything the pages look like and do; [`BerthKiosk.cpp`](ColdBerth/Source/ColdBerth/BerthKiosk.cpp)
   has what the store sells, and gives it to them.
-- Each project here builds a copy of the plugin of its own, and Unreal stops when it finds two. Building Cold Berth or
-  Fireflies deletes the copy that `RuinUnreal.uproject` made, in `Plugins/RuinUnreal/Binaries`. Build that one again to go
+- Each project here builds a copy of the plugin of its own, and Unreal stops when it finds two. Building Cold Berth,
+  Fireflies or Magpie deletes the copy that `RuinUnreal.uproject` made, in `Plugins/RuinUnreal/Binaries`. Build that one again to go
   back to it, and the other again after that.
 
 Manny, the rifle and their animations are Epic Games', under the [Unreal Engine EULA](https://www.unrealengine.com/eula).
@@ -398,6 +400,36 @@ UnrealEditor-Cmd Fireflies.uproject -run=pythonscript -script=Scripts/make_look.
 On a laptop's built-in graphics (Intel Arc) it runs at 32 frames a second at 1080p with Unreal's highest
 settings, and at about 65 with a lower internal resolution and lighter shadows, fog and anti-aliasing. The fireflies are less
 than 1 ms of the GPU's time. `-FireflyTimes=times.csv` measures yours.
+
+## Magpie
+
+<img src="magpie.webp" width="100%" alt="A game's save menu is a cream tape deck beside a shelf of cassettes, each a saved game. A red one slides into the bay, and Earlier goes back to an earlier save. The cassette turns over and three sliders come up out of the case, which dim and warm the room. A blank tape gets its name from a little label maker, and the Service switch takes the keys apart into curves, triangles and thick blocks. On a card with the keys' CSS, numbers and a color are typed anew, and the keys turn thick, round, teal and metal">
+
+A game's save menu where every piece of the page is a solid thing, in [`Magpie`](Magpie). Each cassette is a saved game: put one in
+and press Continue, hold Save to keep where you are, and wind back to an earlier save. A blank tape is a new game, named with a
+label maker. Click the cassette in the deck to turn it over: its B side is the settings. A mouse, a keyboard and a gamepad all work.
+
+The deck, the shelf, the label maker and each cassette are pages of HTML and CSS that are never shown. The game asks each for
+its [letters and boxes](#a-pages-letters-and-lines) and stands a mesh where each one is. How thick a piece is, how far out it stands
+and what it's made of are custom properties, so a key that sinks is a transition like any other:
+
+```css
+#keys button { --depth: 62; --bevel: 11; --lift: 0; transition: --lift .11s ease-out; }
+#keys button:active { --lift: -42; }
+```
+
+Build `MagpieEditor` with `Magpie/Magpie.uproject`, as [above](#building), and run it with `-game`. The *Service* switch on the deck shows
+how its meshes are made, a step on each key: the page, its curves, their triangles, thickness and bevel. Flip it again for a card with
+the keys' CSS, and type on it: the keys change with each letter, as the card's text is a style sheet that `SetStylesheet` gives the
+deck's page. Escape puts the card away.
+
+- [`MagpiePage.cpp`](Magpie/Source/Magpie/MagpiePage.cpp) stands a page's pieces on each other, and finds the one under the pointer. Every
+  box on a page is one instanced mesh, whose material gives it its size and corners.
+- [`MagpieMeshes.cpp`](Magpie/Source/Magpie/MagpieMeshes.cpp) makes the letters' and icons' meshes with `MakeSolid` on worker threads, once
+  each. No frame waits for one. The same function is in Ruin's C API, C# and Lua, for other engines.
+- [`MagpieMenu.cpp`](Magpie/Source/Magpie/MagpieMenu.cpp) is the menu: the tapes, their saves (in `Saved/Tapes.txt`) and how they fly.
+- [`Pages`](Magpie/Pages) has everything they look like. The card's letters are JetBrains Mono, under the SIL Open Font License.
+- [`Sounds`](Magpie/Sounds) are recordings of a real cassette player's Play button, in the public domain.
 
 ## A HUD for the Third Person template
 
