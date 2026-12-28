@@ -175,14 +175,15 @@ The section shows, top down:
 
 - **Watch it draw.** The frame painted again from the capture alone, a step at a time: the page's color, a background, a
   border, a run of text, a filter. **Play** goes through them in nine seconds, and stays longest on what costs most. The
-  track over the picture has a piece for each step, as wide as its part of the painting work (**Even steps** makes them all
-  alike), under the names of the page's parts: press or drag on it, step with **Previous** and **Next** or the arrow
-  keys, or go back to the **Whole frame**. The picture is the page just after the step, with the step outlined in
-  magenta (and on the page). **This step only** dims what the step left as it was, and **Coats of paint** is the heat
-  map of how many times each pixel is painted. Under the picture is what the step paints and for which element, its
-  part of the work, what makes such a step cost more, how many pixels it changed of those it painted, and the CSS it
-  comes from, with its lines. **Select its element** selects that element in the outline if it's still in the page.
-  Click the picture to list all that paints that point, the top one first.
+  track over the picture has a piece for each step, as wide as its part of the painting work (**Even steps** makes them
+  all alike), colored by that part, from black through red, orange and yellow to white at 30% or more, under the names
+  of the page's parts: press or drag on it, step with **Previous** and **Next** or the arrow keys, or go back to the
+  **Whole frame**. The picture is the page just after the step, with the step outlined in magenta (and on the page).
+  **This step only** dims what the step left as it was, and **Coats of paint** is the heat map of how many times each
+  pixel is painted, in the same colors, with the page showing through and the numbers under it. Under the picture is
+  what the step paints and for which element, its part of the work, what makes such a step cost more, how many pixels it
+  changed of those it painted, and the CSS it comes from, with its lines. **Select its element** selects that element in
+  the outline if it's still in the page. Click the picture to list all that paints that point, the top one first.
 - **Record to fix.** From "it felt slow" to what to change. **Record frames**, use the page, then **Stop recording**: it
   names the slowest moment and what you had just done (a click, a key), and marks the others, with a bar for each frame.
   Press a bar for another. Under the frame's picture are the few things that took most of its time or its painting: the

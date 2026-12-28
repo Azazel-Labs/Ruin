@@ -106,11 +106,19 @@
            box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;
            color:var(--ru-muted); }
 .rf-part .ru-text, .rf-flag .ru-text { margin:0; padding:0; overflow:hidden; text-overflow:ellipsis; }
+/* Its color is what it costs. Those to come are dimmed, and the one shown is underlined. */
 .rf-piece { position:absolute; top:16px; bottom:2px; box-sizing:border-box; border-right:1px solid var(--ru-field);
-            background:var(--ru-line-strong); }
-.rf-piece:hover { background:var(--ru-muted); }
-.rf-piece.done { background:var(--ru-accent-soft); }
-.rf-piece.now { background:var(--ru-accent); }
+            opacity:0.4; }
+.rf-piece.done, .rf-piece.now, .rf-piece:hover { opacity:1; }
+.rf-piece.now { border-bottom:4px solid var(--ru-accent); }
+.rf-coats.none { display:none; }
+.rf-legend { display:flex; align-items:flex-start; gap:8px; color:var(--ru-muted); font-size:10px; line-height:12px; }
+.rf-legend .ru-text { margin:0; padding:0; }
+.rf-legend-title { flex:none; margin-top:-2px; }
+.rf-legend-scale { position:relative; flex:1; height:22px; }
+.rf-legend-bar { height:8px; border-radius:2px; box-sizing:border-box; border:1px solid var(--ru-line-strong); }
+.rf-tick { position:absolute; top:9px; transform:translateX(-50%); white-space:nowrap; }
+.rf-tick.end { transform:none; }
 .rf-playhead { position:absolute; top:14px; bottom:0; width:2px; margin-left:-1px; background:var(--ru-strong); }
 /* While it plays, the playhead's own animation keeps the panel's frames coming. */
 .rf-playhead.playing { animation:rf-playing 1s linear infinite; }

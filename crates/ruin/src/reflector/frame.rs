@@ -14,6 +14,7 @@ use crate::render::{FrameRecorder, FrameReport, Saves};
 use crate::widgets::{Ui, Var, ui};
 
 mod fix;
+mod legend;
 #[cfg(test)]
 mod tests;
 mod watch;

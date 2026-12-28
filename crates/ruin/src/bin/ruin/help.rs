@@ -75,9 +75,9 @@ spec     prints the supported HTML and CSS subset as JSON
 --scale  device pixels per CSS pixel (default 1)
 --time   seconds into the page's animations to draw (default 0)
 --gpu    render and record with the GPU renderer instead (the same pixels, to within rounding)
---overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, blue
-         1 to 2, cyan 4, green 6, yellow 8, orange 12, red 16, magenta 24, white 32 or more), and print what
-         the frame asks of the GPU: render passes, draws, instances and fragments by kind, and the overdraw
+--overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, deep
+         red 1 to 2, red 4, orange 8 to 12, yellow 16 to 24, white 32 or more), and print what the frame asks of
+         the GPU: render passes, draws, instances and fragments by kind, and the overdraw
 --paper  the page on electronic paper, in the panel's colors: bw (black and white), grays (four of them), red,
          yellow, red-yellow (those with black and white) or six (Spectra 6). Other colors become patterns of
          dots, and `@media (update: slow)`, and `(monochrome)` without colors, match

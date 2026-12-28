@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use super::legend;
 use super::words::{self, Part};
 use crate::document::image::Image;
 use crate::document::{Document, EventKind, Key, NodeId};
@@ -18,6 +19,8 @@ const PIECES: usize = 150;
 const PILE: usize = 40;
 /// How much of a picture is left where a step changed nothing, when only the step is shown.
 const DIM: f32 = 0.14;
+/// How much of the page shows through the map of how often each pixel is painted.
+const THROUGH: f32 = 0.2;
 
 /// A capture open in the section: its steps, and what draws them.
 pub(super) struct Opened {
@@ -102,6 +105,8 @@ struct Piece {
     /// Its place, in percent of the track.
     left: f64,
     width: f64,
+    /// Of its share of the painting: the costliest step's, of several.
+    color: String,
     tip: String,
 }
 
@@ -229,7 +234,7 @@ impl Watch {
                 }
                 for p in pieces by p.from {
                     div.rf-piece(
-                        style = format!("left: {:.3}%; width: {:.3}%", p.get().left, p.get().width),
+                        style = format!("left: {:.3}%; width: {:.3}%; background: {}", p.get().left, p.get().width, p.get().color),
                         class:done = at.get() >= p.get().to,
                         class:now = (p.get().from..p.get().to).contains(&at.get()),
                         title = p.get().tip,
@@ -238,6 +243,7 @@ impl Watch {
                 div.rf-playhead(style = format!("left: {:.3}%", head.get()), class:playing = playing.get()) {}
             }
         }
+        legend::shares(ui, panel, root);
         ui! { ui, panel, root; [look]
             div.rf-bar {
                 button.ru-button.rf-mode(class:on = look.get() == Look::Picture, title = "The page as it stood after the step") { "Picture" } => look.set(Look::Picture)
@@ -256,6 +262,10 @@ impl Watch {
                 ) {}
             }
         }
+        ui! { ui, panel, root; [look]
+            scale @ div.rf-coats(class:none = look.get() != Look::Coats) {}
+        }
+        legend::counts(ui, panel, scale);
         ui! { ui, panel, root; [ask, at, card, pile, pile_title]
             div.rf-card(class:none = !pile_title.with(String::is_empty)) {
                 div.rf-src { text("{}", card.get().place) }
@@ -490,7 +500,10 @@ impl Watch {
                 let cost: f64 = o.steps[from..to].iter().map(|s| s.cost).sum();
                 format!("{} to {to}: {} together", from + 1, words::percent(cost, o.cost))
             };
+            let most = o.steps[from..to].iter().map(|s| s.cost).fold(0.0, f64::max);
+            let share = if o.cost > 0.0 { most / o.cost } else { 0.0 };
             pieces.push(Piece {
+                color: legend::share_color(share),
                 from,
                 to,
                 left: 100.0 * self.starts[from],
@@ -548,7 +561,20 @@ impl Watch {
                 return;
             }
             let over = o.capture.overdraw();
-            if let Ok(map) = Image::from_rgba8(over.size.0, over.size.1, over.heat_map()) {
+            let mut map = over.heat_map();
+            // Some of the page shows through, in gray, to tell what's where.
+            for (m, p) in map
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(picture.pixels(0).as_chunks::<4>().0)
+            {
+                let page = 0.3 * f32::from(p[0]) + 0.59 * f32::from(p[1]) + 0.11 * f32::from(p[2]);
+                for c in &mut m[..3] {
+                    *c = (f32::from(*c) * (1.0 - THROUGH) + page * THROUGH) as u8;
+                }
+            }
+            if let Ok(map) = Image::from_rgba8(over.size.0, over.size.1, map) {
                 picture = map;
             }
         }

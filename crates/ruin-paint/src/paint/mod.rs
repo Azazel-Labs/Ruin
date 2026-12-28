@@ -28,6 +28,8 @@ mod fade;
 mod fallback;
 mod filter;
 mod filter_animation;
+#[doc(hidden)]
+pub mod heat;
 mod hit;
 mod index;
 mod list;
