@@ -153,8 +153,8 @@ impl Part {
         Part::ScaleAll,
     ];
 
-    fn code(self) -> u8 {
-        Part::ALL.iter().position(|p| *p == self).unwrap_or(0) as u8
+    fn code(self) -> u32 {
+        Part::ALL.iter().position(|p| *p == self).unwrap_or(0) as u32
     }
 }
 
@@ -258,7 +258,7 @@ impl GizmoFrame<'_, '_, '_> {
         place.turn = even(last.rotate);
         let held = (self.kit.grab.as_ref())
             .filter(|g| g.handle.id == id)
-            .and_then(|g| Part::ALL.get(usize::from(g.handle.part)).copied());
+            .and_then(|g| Part::ALL.get(g.handle.part as usize).copied());
         let mut amount = None;
         if let Some(part) = held {
             let fresh = self.kit.grab.as_ref().is_some_and(|g| g.start.is_none());

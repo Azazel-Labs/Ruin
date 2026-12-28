@@ -1386,6 +1386,8 @@ struct RuinHandleStyle {
     uint32_t steps_when;
     float size;
     float step;
+    float turn_step;
+    float readout;
     uint32_t color;
     uint32_t hot;
     bool grid;
@@ -2523,7 +2525,7 @@ return {
         RuinGizmoInput = { 72, 72 },
         RuinGizmoColors = { 20, 20 },
         RuinTransformGizmo = { 76, 76 },
-        RuinHandleStyle = { 28, 28 },
+        RuinHandleStyle = { 36, 36 },
         RuinMarquee = { 20, 20 },
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },

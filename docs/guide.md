@@ -2351,7 +2351,8 @@ drags a tenth as far. `transforms` takes a slice, to drag several at once about 
 value back, for Escape. While `gizmos.busy()` the pointer is a handle's, so it shouldn't also turn the camera or pick; a press
 that no handle took is the app's.
 
-These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size, colors and step):
+These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size and colors, the steps it moves and
+turns by, and how high the amount dragged is written beside it):
 
 | Call | Changes |
 |---|---|

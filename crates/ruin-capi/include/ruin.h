@@ -8191,16 +8191,20 @@ typedef struct RuinTransformGizmo {
     bool grid;
 } RuinTransformGizmo;
 
-// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps.
+// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the
+// amount dragged beside it.
 //
 // `size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or
-// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. It's dragged by `step` scene units, or
-// degrees round a ring (0 for no steps), and with `grid` to multiples of it.
+// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what
+// turns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.
+// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).
 typedef struct RuinHandleStyle {
     uint32_t shape;
     uint32_t steps_when;
     float size;
     float step;
+    float turn_step;
+    float readout;
     uint32_t color;
     uint32_t hot;
     bool grid;

@@ -1,7 +1,7 @@
 //! Gizmos hovered and dragged by a pointer that aims at points of the scene, as a person's does.
 
 use super::super::View3d;
-use super::super::piece::{add, scale, sub};
+use super::super::piece::{add, cross, scale, sub};
 use super::super::scene::Transform;
 use super::*;
 
@@ -430,7 +430,7 @@ fn a_ring_is_turned_by_its_knob_from_the_angle_it_had() {
     let style = HandleStyle::default();
     let up = [0.0, 1.0, 0.0];
     let from = math::beside(up);
-    let side = super::super::piece::cross(up, from);
+    let side = cross(up, from);
     let at = |deg: f32| {
         let (s, c) = deg.to_radians().sin_cos();
         scale(add(scale(from, c), scale(side, s)), 2.0)
@@ -507,4 +507,50 @@ fn a_rectangle_picks_what_is_in_it_and_leaves_handles_their_presses() {
         Phase::Ended
     );
     assert!(own.frame().1.is_none());
+}
+
+#[test]
+fn a_handle_writes_its_amount_as_it_is_dragged_and_a_ring_turns_by_its_own_steps() {
+    let up = [0.0, 1.0, 0.0];
+    let mut engine = crate::text::TextEngine::new();
+    let font = engine.choose(&["sans-serif".into()], 400, crate::style::computed::FontStyle::Normal);
+    // Whether a label is drawn before a drag, during one and after it.
+    let mut labels = |style: HandleStyle| {
+        let (mut rig, mut p) = (Rig::new(TransformGizmo::default(), &[]), [0.0; 3]);
+        let (from, to) = (rig.at([0.0; 3]), rig.at([0.0, 2.0, 0.0]));
+        let steps = [(from, false), (from, true), (to, true), (to, false), (to, false)];
+        steps.map(|(at, down)| {
+            rig.input = rig.input.at(at).down(down);
+            rig.view.shapes_mut().clear();
+            let (gizmos, input) = (&mut rig.gizmos, &rig.input);
+            let letters = super::super::Letters::new(&mut engine, font);
+            rig.view.add_with(Some(letters), |d| {
+                let _ = gizmos.frame(d, input).axis(1, &mut p, up, &style);
+            });
+            let flat = |s: &super::super::Shape3d| matches!(s.geometry, super::super::Geometry::Flat { .. });
+            rig.view.shapes().iter().any(flat)
+        })
+    };
+    assert_eq!(labels(HandleStyle::default()), [false, false, true, false, false]);
+    let quiet = HandleStyle {
+        readout: 0.0,
+        ..Default::default()
+    };
+    assert_eq!(labels(quiet), [false; 5]);
+
+    // `step` is for what moves.
+    let style = HandleStyle {
+        step: Step::Grid(7.0),
+        turn_step: Step::Grid(30.0),
+        when: StepsWhen::NotHeld,
+        ..Default::default()
+    };
+    let (from, side) = (math::beside(up), cross(up, math::beside(up)));
+    let at = |deg: f32| {
+        let (s, c) = deg.to_radians().sin_cos();
+        scale(add(scale(from, c), scale(side, s)), 2.0)
+    };
+    let mut deg = 0.0;
+    let mut own = Own::new(|g| (g.ring(1, [0.0; 3], up, 2.0, &mut deg, &style), deg));
+    assert_eq!(own.drag(at(0.0), at(50.0)).1, 60.0);
 }

@@ -30,9 +30,13 @@ pub struct HandleStyle {
     pub color: Color,
     /// While it's hovered or dragged.
     pub hot: Color,
-    /// What it's dragged by, in scene units, or in degrees round a ring: 0 for no steps.
+    /// What it's dragged by, in scene units: 0 for no steps.
     pub step: Step,
+    /// What it's turned by, in degrees: 0 for no steps.
+    pub turn_step: Step,
     pub when: StepsWhen,
+    /// How high the amount is written under it as it's dragged, in pixels, or 0 for not at all.
+    pub readout: f32,
 }
 
 impl Default for HandleStyle {
@@ -43,48 +47,50 @@ impl Default for HandleStyle {
             color: Color::from_hex(0xe8ebf0),
             hot: Color::from_hex(0xffd23f),
             step: Step::By(0.0),
+            turn_step: Step::By(0.0),
             when: StepsWhen::Held,
+            readout: 13.0,
         }
     }
 }
 
 /// How a handle at `at` is dragged: as `like` is with `axes`.
-struct Grip {
-    like: Part,
-    at: Vec3,
-    axes: [Vec3; 3],
+pub(super) struct Grip {
+    pub(super) like: Part,
+    pub(super) at: Vec3,
+    pub(super) axes: [Vec3; 3],
     /// What it holds.
-    value: [Vec3; 2],
+    pub(super) value: [Vec3; 2],
     /// A ring's radius.
-    reach: Option<f32>,
+    pub(super) reach: Option<f32>,
 }
 
 /// A handle this frame.
-struct Held {
-    phase: Phase,
+pub(super) struct Held {
+    pub(super) phase: Phase,
     /// What it had when its drag began.
-    was: [Vec3; 2],
+    pub(super) was: [Vec3; 2],
     /// How far it was dragged, and whether in steps.
-    amount: Vec3,
+    pub(super) amount: Vec3,
     steps: bool,
 }
 
 impl Held {
     /// `by` from `at`, held to `step` if the drag goes in steps.
-    fn by(&self, step: Step, at: f32, by: f32) -> f32 {
+    pub(super) fn by(&self, step: Step, at: f32, by: f32) -> f32 {
         if self.steps { stepped(step, at, by) } else { by }
     }
 
-    fn drags(&self) -> bool {
+    pub(super) fn drags(&self) -> bool {
         !matches!(self.phase, Phase::Idle | Phase::Hovered | Phase::Began)
     }
 
     /// Puts what the drag makes of a value into `now`.
-    fn set<T: Copy + PartialEq>(&self, now: &mut T, was: T, to: T) -> Edit<T> {
+    pub(super) fn set<T: Clone + PartialEq>(&self, now: &mut T, was: T, to: T) -> Edit<T> {
         let mut edit = Edit {
             phase: self.phase,
             changed: false,
-            before: if self.phase.idle() { *now } else { was },
+            before: if self.phase.idle() { now.clone() } else { was.clone() },
         };
         if self.drags() {
             let to = if self.phase == Phase::Cancelled { was } else { to };
@@ -115,6 +121,7 @@ impl GizmoFrame<'_, '_, '_> {
         let by = held.by(style.step, dot(was, way), dot(held.amount, way));
         let edit = held.set(at, was, add(was, scale(way, by)));
         self.knob(id, 0, *at, a, style);
+        self.told(&held, *at, style, || format!("{by:.2}"));
         edit
     }
 
@@ -140,6 +147,7 @@ impl GizmoFrame<'_, '_, '_> {
         });
         let edit = held.set(at, was, to);
         self.knob(id, 0, *at, n, style);
+        self.told(&held, *at, style, || moved(sub(to, was)));
         edit
     }
 
@@ -161,6 +169,7 @@ impl GizmoFrame<'_, '_, '_> {
         let to = [0, 1, 2].map(|k| was[k] + held.by(style.step, was[k], held.amount[k]));
         let edit = held.set(at, was, to);
         self.knob(id, 0, *at, [0.0, 1.0, 0.0], style);
+        self.told(&held, *at, style, || moved(sub(to, was)));
         edit
     }
 
@@ -196,7 +205,7 @@ impl GizmoFrame<'_, '_, '_> {
         let edit = held.set(
             degrees,
             was,
-            was + held.by(style.step, was, held.amount[0].to_degrees()),
+            was + held.by(style.turn_step, was, held.amount[0].to_degrees()),
         );
         let from = beside(n);
         let side = cross(n, from);
@@ -215,6 +224,7 @@ impl GizmoFrame<'_, '_, '_> {
             }
         }
         self.knob(id, 0, at(*degrees), n, style);
+        self.told(&held, at(*degrees), style, || degrees_of(*degrees));
         edit
     }
 
@@ -244,6 +254,9 @@ impl GizmoFrame<'_, '_, '_> {
             let was = held.was[0][0];
             let to = (was + held.by(style.step, was, dot(held.amount, out))).max(0.0);
             let one = held.set(radius, was, to);
+            self.told(&held, add(center, scale(out, *radius)), style, || {
+                format!("{:.2}", *radius)
+            });
             if one.phase != Phase::Idle {
                 edit = one;
             }
@@ -281,14 +294,14 @@ impl GizmoFrame<'_, '_, '_> {
             return edit;
         }
         let put = super::super::Placement::from(*place);
-        let side_at = |b: &[Vec3; 2], side: u8| {
+        let side_at = |b: &[Vec3; 2], side: u32| {
             let mut p = scale(add(b[0], b[1]), 0.5);
-            let k = usize::from(side / 2);
+            let k = (side / 2) as usize;
             p[k] = b[usize::from(side.is_multiple_of(2))][k];
             put.put(p)
         };
-        for side in 0..6u8 {
-            let (k, high) = (usize::from(side / 2), usize::from(side.is_multiple_of(2)));
+        for side in 0..6u32 {
+            let (k, high) = ((side / 2) as usize, usize::from(side.is_multiple_of(2)));
             // A scene unit along the axis is this many of the box's own.
             let out = sub(put.put(way(side)), put.put([0.0; 3]));
             let grows = super::super::len(out);
@@ -315,6 +328,9 @@ impl GizmoFrame<'_, '_, '_> {
                 _ => to[0][k].min(was[1][k]),
             };
             let one = held.set(bounds, was, to);
+            self.told(&held, side_at(bounds, side), style, || {
+                format!("{:.2}", (bounds[1][k] - bounds[0][k]) * grows)
+            });
             if one.phase != Phase::Idle {
                 edit = one;
             }
@@ -394,7 +410,7 @@ impl GizmoFrame<'_, '_, '_> {
     }
 
     /// The state of handle `part` of `id`, taken by `grip`.
-    fn hold(&mut self, id: u64, part: u8, style: &HandleStyle, grip: Grip) -> Held {
+    pub(super) fn hold(&mut self, id: u64, part: u32, style: &HandleStyle, grip: Grip) -> Held {
         let Grip {
             like,
             at,
@@ -455,8 +471,21 @@ impl GizmoFrame<'_, '_, '_> {
         held
     }
 
+    /// Writes `text` under the handle at `at` while it's dragged.
+    pub(super) fn told(&mut self, held: &Held, at: Vec3, style: &HandleStyle, text: impl FnOnce() -> String) {
+        let Some(view) = self.view.filter(|_| style.readout > 0.0 && style.readout.is_finite()) else {
+            return;
+        };
+        let z = view.view(at)[2];
+        if held.phase != Phase::Dragging || z <= view.near {
+            return;
+        }
+        let below = (0.5 * style.size + 1.5 * style.readout) / view.px_per_unit(z);
+        self.label(sub(at, scale(view.up, below)), &text(), style.readout);
+    }
+
     /// The handle and its color, or `None` while another is dragged.
-    fn lit(&self, id: u64, part: u8, style: &HandleStyle) -> Option<(Handle, Color)> {
+    pub(super) fn lit(&self, id: u64, part: u32, style: &HandleStyle) -> Option<(Handle, Color)> {
         let handle = Handle { id, part };
         match self.look(handle) {
             Look::Idle => Some((handle, style.color)),
@@ -466,7 +495,7 @@ impl GizmoFrame<'_, '_, '_> {
     }
 
     /// Draws a handle at `at`, which points `along`.
-    fn knob(&mut self, id: u64, part: u8, at: Vec3, along: Vec3, style: &HandleStyle) {
+    pub(super) fn knob(&mut self, id: u64, part: u32, at: Vec3, along: Vec3, style: &HandleStyle) {
         let Some(view) = self.view.filter(|_| style.size > 0.0 && style.size.is_finite()) else {
             return;
         };
@@ -498,17 +527,27 @@ impl GizmoFrame<'_, '_, '_> {
     }
 }
 
+/// How a move is written.
+pub(super) fn moved([x, y, z]: Vec3) -> String {
+    format!("{x:.2}, {y:.2}, {z:.2}")
+}
+
+/// How an angle is written.
+pub(super) fn degrees_of(deg: f32) -> String {
+    format!("{deg:.1}°")
+}
+
 /// Pieces of a ring the pointer finds it by.
 const RING: usize = 48;
 
 /// The direction of side `side` of a box: +x, -x, +y and so on.
-fn way(side: u8) -> Vec3 {
+pub(super) fn way(side: u32) -> Vec3 {
     let mut v = [0.0; 3];
-    v[usize::from(side / 2)] = if side.is_multiple_of(2) { 1.0 } else { -1.0 };
+    v[(side / 2) as usize] = if side.is_multiple_of(2) { 1.0 } else { -1.0 };
     v
 }
 
-fn still<T>(now: T) -> Edit<T> {
+pub(super) fn still<T>(now: T) -> Edit<T> {
     Edit {
         phase: Phase::Idle,
         changed: false,

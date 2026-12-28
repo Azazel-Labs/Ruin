@@ -14003,17 +14003,19 @@
     {
      "kind": "struct",
      "name": "RuinHandleStyle",
-     "docs": "How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps.\n\n`size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or\ndragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. It's dragged by `step` scene units, or\ndegrees round a ring (0 for no steps), and with `grid` to multiples of it.",
-     "size": {"64": 28, "32": 28},
+     "docs": "How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the\namount dragged beside it.\n\n`size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or\ndragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what\nturns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.\n`readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).",
+     "size": {"64": 36, "32": 36},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "shape", "type": "u32", "values": "RuinHandleShape", "offset": {"64": 0, "32": 0}},
       {"name": "steps_when", "type": "u32", "values": "RuinStepsWhen", "offset": {"64": 4, "32": 4}},
       {"name": "size", "type": "f32", "offset": {"64": 8, "32": 8}},
       {"name": "step", "type": "f32", "offset": {"64": 12, "32": 12}},
-      {"name": "color", "type": "u32", "offset": {"64": 16, "32": 16}},
-      {"name": "hot", "type": "u32", "offset": {"64": 20, "32": 20}},
-      {"name": "grid", "type": "bool", "offset": {"64": 24, "32": 24}}
+      {"name": "turn_step", "type": "f32", "offset": {"64": 16, "32": 16}},
+      {"name": "readout", "type": "f32", "offset": {"64": 20, "32": 20}},
+      {"name": "color", "type": "u32", "offset": {"64": 24, "32": 24}},
+      {"name": "hot", "type": "u32", "offset": {"64": 28, "32": 28}},
+      {"name": "grid", "type": "bool", "offset": {"64": 32, "32": 32}}
      ]
     },
     {

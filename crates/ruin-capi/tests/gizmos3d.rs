@@ -232,6 +232,19 @@ fn handles_of_the_hosts_own_change_places_angles_and_sizes() {
         rig.drag([150.0, 100.0], [100.0, 50.0], &mut ring);
         near(degrees, 90.0);
         near(was, 0.0);
+
+        // It turns by its own steps: 50 degrees is nearest 60, whatever `step` says of moves.
+        let turns = RuinHandleStyle {
+            step: 7.0,
+            turn_step: 30.0,
+            readout: -1.0,
+            ..grid
+        };
+        let mut degrees = 0.0;
+        rig.drag([150.0, 100.0], [132.1, 61.7], &mut |g| {
+            ruin_gizmos_ring(g, 7, v(0.0, 0.0, 0.0), toward, 5.0, &mut degrees, &turns, null_mut())
+        });
+        near(degrees, 60.0);
     }
 }
 

@@ -218,11 +218,13 @@ pub struct RuinTransformGizmo {
     pub grid: bool,
 }
 
-/// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps.
+/// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the
+/// amount dragged beside it.
 ///
 /// `size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or
-/// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. It's dragged by `step` scene units, or
-/// degrees round a ring (0 for no steps), and with `grid` to multiples of it.
+/// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what
+/// turns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.
+/// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinHandleStyle {
@@ -232,6 +234,8 @@ pub struct RuinHandleStyle {
     pub steps_when: u32,
     pub size: f32,
     pub step: f32,
+    pub turn_step: f32,
+    pub readout: f32,
     pub color: u32,
     pub hot: u32,
     pub grid: bool,
@@ -362,7 +366,9 @@ unsafe fn style_of(s: *const RuinHandleStyle) -> Result<HandleStyle, Fail> {
         color: or_color(s.color, own.color),
         hot: or_color(s.hot, own.hot),
         step: step(or_none(s.step, 0.0, "a step")?, s.grid),
+        turn_step: step(or_none(s.turn_step, 0.0, "a step")?, s.grid),
         when: steps_when(s.steps_when)?,
+        readout: or_none(s.readout, own.readout, "a readout's height")?,
     })
 }
 
