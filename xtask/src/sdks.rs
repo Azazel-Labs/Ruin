@@ -23,6 +23,7 @@ pub(crate) const HELP: &str = "  sdks [NAME...]
       download and how much room it takes, and asks first. What's already on the machine is used where it is. Unity,
       Unreal and Xcode want an account, so it says what to do.
         --to FOLDER       where they go. It's remembered in ~/.ruin-sdks; the variable RUIN_SDKS comes before that
+                          (the variable RUIN_DOWNLOADS names a folder that keeps the downloaded files for a next time)
         --extras          emulators too, which are large
         --yes             don't ask. Licenses are still asked about
         --accept TOOL     you've read the license of this one, and accept it

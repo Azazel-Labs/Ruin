@@ -294,13 +294,12 @@ fn archive(tool: &'static Tool, file: &File, version: &str, to: &Path) -> Result
     let name = url.rsplit('/').next().unwrap_or(tool.name);
     let there = dir.join(name);
     println!("{url}");
-    get::download(&url, &there)?;
     let sum = match file.sum.starts_with('.') {
         true => get::hash_in(&get::text(&format!("{url}{}", file.sum))?, 64)
             .ok_or_else(|| format!("{url}{} has no checksum in it", file.sum))?,
         false => file.sum.to_owned(),
     };
-    get::verify(&there, &sum)?;
+    get::checked(&url, &there, &sum)?;
     if name.ends_with(".zip") || name.ends_with(".gz") {
         get::unpack(&there, to)?;
         std::fs::remove_file(&there).map_err(failed)?;

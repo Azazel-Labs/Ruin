@@ -13,6 +13,34 @@ pub(crate) fn download(url: &str, file: &Path) -> Result<(), String> {
         .arg(url))
 }
 
+/// Puts what's at `url` in `file`, and fails unless its checksum is `sum`. It's copied from the folder that the variable
+/// RUIN_DOWNLOADS names when it's there already, and kept there otherwise.
+pub(crate) fn checked(url: &str, file: &Path, sum: &str) -> Result<(), String> {
+    kept_or_new(std::env::var_os("RUIN_DOWNLOADS").map(PathBuf::from), url, file, sum)
+}
+
+fn kept_or_new(folder: Option<PathBuf>, url: &str, file: &Path, sum: &str) -> Result<(), String> {
+    let kept = folder
+        .zip(url.rsplit('/').next())
+        .map(|(folder, name)| folder.join(name));
+    if let Some(kept) = kept.as_ref().filter(|k| k.is_file())
+        && checksum(kept, sum.len()).is_ok_and(|found| found == sum)
+    {
+        println!("It's in {} already", kept.display());
+        return std::fs::copy(kept, file)
+            .map(drop)
+            .map_err(|e| format!("{}: {e}", file.display()));
+    }
+    download(url, file)?;
+    verify(file, sum)?;
+    if let Some(kept) = kept {
+        // Only a help for the next time.
+        _ = kept.parent().map(std::fs::create_dir_all);
+        _ = std::fs::copy(file, kept);
+    }
+    Ok(())
+}
+
 /// What's at `url`, when it's text.
 pub(crate) fn text(url: &str) -> Result<String, String> {
     crate::said(Command::new("curl").args(["--fail", "--silent", "--show-error", "--location", "--retry", "3", url]))
@@ -172,6 +200,26 @@ mod tests {
         .unwrap();
         assert!(verify(&file, &"0".repeat(128)).is_err());
         assert!(!file.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_download_that_was_kept_is_used_when_its_checksum_is_right() {
+        let dir = std::env::temp_dir().join(format!("ruin-xtask-kept-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("kept")).unwrap();
+        std::fs::write(dir.join("kept").join("a.txt"), "abc").unwrap();
+        // Nothing answers there.
+        let get = |sum| {
+            kept_or_new(
+                Some(dir.join("kept")),
+                "http://127.0.0.1:1/a.txt",
+                &dir.join("a.txt"),
+                sum,
+            )
+        };
+        get("a9993e364706816aba3e25717850c26c9cd0d89d").unwrap();
+        assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"abc");
+        assert!(get(&"0".repeat(40)).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
