@@ -674,7 +674,7 @@ jobs:
   # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
   # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
   # browser's GPU process ends. Then a page used by touch, mouse and keyboard, and the VR page in a pretended headset,
-  # which must do what they should. A few samples with WebGL 2 too, which browsers without WebGPU get.
+  # which must do what they should.
   web:
     needs: look
     if: >-
@@ -698,10 +698,6 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
-      # The site above with a second build in it, which this makes.
-      - name: Open it with WebGL 2
-        if: success() || failure()
-        run: node scripts/web-draws.mjs --webgl --software --out "$RUNNER_TEMP/web-draws-webgl"
       - name: Use it by touch, mouse and keyboard
         if: success() || failure()
         run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
@@ -720,8 +716,36 @@ jobs:
           name: web-drawings
           path: |
             ${{ runner.temp }}/web-draws/*.png
-            ${{ runner.temp }}/web-draws-webgl/*.png
             ${{ runner.temp }}/web-draws/cast/*.png
+          if-no-files-found: ignore
+
+  # The same samples with WebGL 2, which browsers without WebGPU get: a second build, so a job of its own.
+  webgl:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' webgl ')) || contains(inputs.jobs, ' webgl '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: node scripts/web-draws.mjs --webgl --software --out "$RUNNER_TEMP/web-draws"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: webgl-drawings
+          path: ${{ runner.temp }}/web-draws/*.png
           if-no-files-found: ignore
 
   # The Playdate example, all but Panic's SDK, which only packs the game and simulates the console: its page compiled by
@@ -1353,7 +1377,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
-      web, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
+      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: >-
       always() && !inputs.commit &&
       (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())
