@@ -46,7 +46,7 @@ rayon-core = "1.13"
 unicode-segmentation = "1.13"
 # The app API for other languages (ruin-app), and nothing else: it's under the MPL-2.0 (see deny.toml).
 uniffi = "0.33"
-glyphux-gpu = { version = "0.24.2", default-features = false, features = ["shaping"] }
+glyphux-gpu = { version = "0.24.3", default-features = false, features = ["shaping"] }
 png = "0.18"
 image-webp = "0.2"
 # Reads every kind of image file (ruin::image): the kinds the web has, and the ones games keep textures in. An app that

@@ -77,3 +77,21 @@ fn workers_apply_features_and_clear_them_between_paragraphs() {
         assert_eq!(actual.content_width, expected.content_width);
     }
 }
+
+#[test]
+fn features_after_a_line_break_are_where_their_run_is() {
+    let mut e = TextEngine::new();
+    let text = "ab 00\n00";
+    let mut runs = run(&mut e, text, 24.0);
+    let glyphs = |p: &Paragraph| p.glyphs.iter().map(|g| g.glyph).collect::<Vec<_>>();
+    let plain = glyphs(&e.layout(text, &runs, &unwrapped()));
+    let mut last = runs[0].clone();
+    runs[0].range = 0..7;
+    last.range = 7..8;
+    last.features = FontFeatures::new([(*b"zero", 1)]);
+    runs.push(last);
+    let changed = glyphs(&e.layout(text, &runs, &unwrapped()));
+    let n = plain.len() - 1;
+    assert_eq!(changed[..n], plain[..n]);
+    assert_ne!(changed[n], plain[n]);
+}
