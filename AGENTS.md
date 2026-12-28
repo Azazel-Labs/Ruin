@@ -110,6 +110,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **No Rust file over 1500 lines.** Split a long file into modules by what its parts do, and move a big test
   block to its own `tests.rs`. `scripts/long-files.py` checks this in CI; the files that were longer when the limit
   came in are listed in `scripts/long-files.txt` and may only shrink.
+- **A setter returns `Change`, and a bool can be read at the call.** `lint/README.md` has these rules for the public API in
+  Rust and C, and `scripts/lint.py` checks them in CI; functions that broke one when it came in are listed in
+  `scripts/lint-old.txt`, which may only shrink.
 - **The SDKs samples need are in one list,** `xtask/src/sdks/list.rs`, with their versions, addresses and checksums:
   `cargo xtask sdks` checks and installs from it, and so does the nightly. A sample for a new platform or engine gets an
   entry, and its nightly job installs with `cargo xtask sdks install` rather than an address of its own.
@@ -117,7 +120,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   someone else's bug, a case left out, a check let through, a stand-in), say so there and then in a comment of its own:
   `// DEBT(until winit 0.31 is out): the sample opens its window itself.` In the parentheses is what has to happen before it can
   go, which someone can check: a version, an issue, a feature, not "later". After them is what the shortcut is, for someone who
-  reads it in a list. Use it instead of TODO, FIXME and HACK, and take it out with the shortcut. It's not for what CSS Ruin
+  reads it in a list. Use it instead of TODO, FIXME and HACK, and take it out with the shortcut. In Rust, C and
+  C++, `scripts/lint.py` checks the form. It's not for what CSS Ruin
   doesn't support, which has its diagnostics, nor for a limit that's meant to stay: a plain comment says that.
   `python scripts/debt.py` lists them all with their age, beside skipped tests and silenced warnings, and Pages publishes the
   list at https://azazel-labs.github.io/Ruin/debt/ on each push to main.

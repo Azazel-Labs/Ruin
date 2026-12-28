@@ -7,6 +7,7 @@
 
 #[doc(hidden)]
 pub mod atomic;
+mod change;
 pub mod cook;
 pub mod dom;
 #[doc(hidden)]
@@ -14,3 +15,5 @@ pub mod grapheme;
 #[doc(hidden)]
 pub mod hash;
 pub mod style;
+
+pub use change::{Change, SetError};

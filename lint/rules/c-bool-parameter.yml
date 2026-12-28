@@ -1,0 +1,53 @@
+id: c-bool-parameter
+language: C
+severity: error
+message: "`$NAME(bool $PARAM)`: a call says only `true` or `false` here. Take an enum whose values say what they mean."
+note: |
+  `ruin_document_pad_button(doc, 0, true)` doesn't say what's true; `ruin_document_pad_button(doc, 0, RUIN_DOWN)` does. A
+  bool is fine where the function's name says what it turns on or off and it's the function's last parameter and only
+  bool: `ruin_document_set_checked(doc, node, true)`.
+files:
+  - "crates/ruin-capi/include/*.h"
+  - "examples/**/*.c"
+  - "examples/**/*.h"
+ignores:
+  # C++, where Unreal's own style names a bool `bDown`.
+  - "examples/lumina/**"
+  - "examples/unreal/**"
+rule:
+  kind: parameter_declaration
+  all:
+    - has:
+        field: type
+        regex: ^bool$
+    - has:
+        field: declarator
+        kind: identifier
+        pattern: $PARAM
+    - inside:
+        kind: parameter_list
+        inside:
+          kind: function_declarator
+          has:
+            field: declarator
+            pattern: $NAME
+    - not:
+        all:
+          - not:
+              follows:
+                stopBy: end
+                kind: parameter_declaration
+                has:
+                  field: type
+                  regex: ^bool$
+          - not:
+              precedes:
+                stopBy: end
+                kind: parameter_declaration
+          - inside:
+              kind: parameter_list
+              inside:
+                kind: function_declarator
+                has:
+                  field: declarator
+                  regex: (^|_)(set|show|enable|open)_|_bool$
