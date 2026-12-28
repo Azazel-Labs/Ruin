@@ -237,6 +237,11 @@ impl Popups {
         }
     }
 
+    /// Whether a popup in `node` is open.
+    pub(crate) fn any_open_in(&self, doc: &Document, node: NodeId) -> bool {
+        self.list.iter().any(|p| p.open.peek() && contains(doc, node, p.area))
+    }
+
     pub(crate) fn drop_scope(&mut self, s: u32) {
         self.list.retain(|p| p.scope != s);
     }

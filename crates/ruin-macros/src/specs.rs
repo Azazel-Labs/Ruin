@@ -138,6 +138,13 @@ pub(crate) const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "modal",
+        args: &["title", "open"],
+        more: false,
+        body: true,
+        handler: false,
+    },
+    Spec {
         name: "collapse",
         args: &["label", "open"],
         more: false,

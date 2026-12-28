@@ -229,7 +229,7 @@ ruin_document_update(doc, width, height, scale);
 ruin_core_update(core, doc);
 ```
 
-Container functions (`ruin_ui_panel`, `window`, `row`, `grid`, `menu`, `split_h`, etc.) invoke nested callbacks
+Container functions (`ruin_ui_panel`, `window`, `modal`, `row`, `grid`, `menu`, `split_h`, etc.) invoke nested callbacks
 synchronously. A builder is valid only in the callback receiving it. Inside callbacks use `ruin_ui_*`;
 do not re-enter document/context/core functions on the borrowed page, retain the builder, throw an exception,
 or longjmp across Rust. Values and strings are borrowed only for each call. Text fields take `RuinString`,

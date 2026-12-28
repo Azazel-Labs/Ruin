@@ -36,6 +36,8 @@ mod flavor;
 pub mod icons;
 mod lists;
 pub mod menu;
+#[cfg(any(feature = "im", feature = "widgets"))]
+mod modal;
 mod place;
 mod props;
 mod resize;
@@ -57,6 +59,8 @@ pub use flavor::{FLAVOR_NAME, Flavor, set_flavor};
 pub use lists::{
     Column, MIN_COLUMN, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
+#[cfg(any(feature = "im", feature = "widgets"))]
+pub(crate) use modal::{name_modal, show_modal};
 pub use place::{PopupSide, place_popup, set_icon};
 #[cfg(feature = "im")]
 pub(crate) use props::NO_MATCH;
@@ -284,6 +288,23 @@ pub const WINDOW: Component = Component {
     },
 };
 
+/// A modal window: a title, a body and a button that closes it, over a page that waits for it
+/// ([`Document::show_modal`]). The button comes last, so that what's in the body gets the focus first.
+pub const MODAL: Component = Component {
+    name: "modal",
+    markup: concat!(
+        r#"<dialog class="ru-modal"><div class="ru-title">_</div><div class="ru-body"></div>"#,
+        r#"<button type="button" class="ru-close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true">"#,
+        r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></dialog>"#
+    ),
+    parts: Parts {
+        label: Some(&[0, 0]),
+        body: Some(&[1]),
+        handle: Some(&[2]),
+        ..NONE
+    },
+};
+
 /// A collapsing section: a header that opens it, and its content, shown with the class `open`.
 pub const COLLAPSE: Component = Component {
     name: "collapse",
@@ -338,7 +359,7 @@ pub const HTML: Component = Component {
 /// Every component, in the order [`Kit`] keeps their templates.
 pub const CATALOG: &[Component] = &[
     TEXT, BUTTON, CHECKBOX, RADIO, SLIDER, PROGRESS, FIELD, SEPARATOR, SPACE, ROW, GRID, GROUP, WINDOW, COLLAPSE, TREE,
-    PLOT, HTML, TEXTAREA,
+    PLOT, HTML, TEXTAREA, MODAL,
 ];
 
 /// The node at `path` from `node`: child indices, one per level down.

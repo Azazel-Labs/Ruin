@@ -72,6 +72,7 @@ impl Ui<'_> {
         }
         st.pick = pick;
         let open = pick == id;
+        self.cx.popup_open |= open;
         self.doc.set_class(node, "open", open);
         menu::tab_stop(self.doc, node);
         if open && clicks > 0 {
@@ -192,6 +193,7 @@ impl Ui<'_> {
             );
         }
         let (open, at) = (st.open, st.pos);
+        self.cx.popup_open |= open;
         self.doc.set_class(popup, "open", open);
         if open {
             let (x, y) = at;

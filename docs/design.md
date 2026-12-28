@@ -2740,6 +2740,7 @@ what's still to come to all of them, not a release schedule.
 | Elements of the page's own | `element`, `style` | `element` | a tag, as it is | `element`, `style` | any tag, with a style that follows the app's values |  |
 | Rows, groups, grids, lines and gaps | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` |  |  |
 | Window | `window` | `window` | `window` | `window` |  |  |
+| Modal window | `modal` | `modal` | `modal` | `modal` | over a page that waits for it: the focus stays in it and goes back after, and Escape or its button closes it |  |
 | Collapsing header | `collapsing`, `tree_node` | `collapse`, `tree` | `collapse`, `tree` | `collapsing`, `tree_node` |  |  |
 | Tooltip | `tooltip` | `tooltip` | `tooltip` | `tooltip` | after half a second of hover | the core's `title` |
 | Drag field (min, max, step, format) | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_defaults`, `drag_int` | Shift ×10, Alt ×0.1, a click or Enter to type, Escape cancels |  |
@@ -2764,7 +2765,6 @@ what's still to come to all of them, not a release schedule.
 | Context menu | `context_menu` | `context_menu` | `context_menu` | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
 | Toasts | `toasts` | `toasts` | `toasts` | `toasts` | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
 | [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `tip`, `enabled`, `mixed`, `prop_many`, `prop_list` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node`, `prop_list` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
-| Modal | — | — | — | — |  | next |
 | Breadcrumbs | — | — | — | — |  | next |
 | Asset browser grid | — | — | — | — |  | later |
 | Curve, gradient editor | — | — | — | — |  | later |

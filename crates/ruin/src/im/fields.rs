@@ -275,6 +275,7 @@ impl Ui<'_> {
             st.open = false;
         }
         let open = st.open;
+        self.cx.popup_open |= open;
         self.doc.set_class(popup, "open", open);
         if open && let Some(r) = self.doc.drawn_rect(handle) {
             self.place_popup(popup, r, PopupSide::Below, 2.0);

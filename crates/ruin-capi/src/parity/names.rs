@@ -32,6 +32,13 @@ const AROUND: &[Around] = &[
         c: &["default_open"],
     },
     Around {
+        why: "a modal window whose flag its own callback may write, which C's is made of",
+        im: &["modal_with"],
+        widgets: &[],
+        markup: &[],
+        c: &[],
+    },
+    Around {
         why: "a place for what's built next: a retained widget is a node, and the document sets it",
         im: &["at"],
         widgets: &[],

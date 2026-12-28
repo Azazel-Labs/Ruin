@@ -368,12 +368,14 @@ impl Ui {
                 }
             }
         }
+        self.close_modals_in(doc, &scope.tops);
         for n in scope.tops {
             _ = doc.remove(n);
         }
         if scope.extras {
             self.ticks.retain(|(owner, _)| *owner != s);
             self.popups.drop_scope(s);
+            self.drop_modals(s);
         }
         for done in scope.drops {
             done();

@@ -58,6 +58,7 @@ kinds! {
     Grid => c::GRID, "grid";
     Group => c::GROUP, "group";
     Window => c::WINDOW, "window";
+    Modal => c::MODAL, "modal";
     Collapse => c::COLLAPSE, "collapsing";
     Tree => c::TREE, "tree node";
     Plot => c::PLOT, "plot";

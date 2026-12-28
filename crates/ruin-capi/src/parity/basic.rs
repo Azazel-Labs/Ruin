@@ -6,6 +6,8 @@ use super::{Part, Row, Step, has, str};
 use crate::immediate_layout::*;
 use crate::immediate_widgets::*;
 
+const ITEMS: [&str; 3] = ["Low", "High", "Full"];
+
 pub(super) fn rows() -> Vec<Row> {
     vec![
         Row {
@@ -526,6 +528,69 @@ pub(super) fn rows() -> Vec<Row> {
                     }),
                 ),
                 steps: &[Step::Click("Shadows")],
+            }],
+        },
+        Row {
+            name: "Modal window",
+            about: "over a page that waits for it: the focus stays in it and goes back after, and Escape or its button closes it",
+            next: "",
+            parts: vec![Part {
+                what: "modal",
+                im: has(&["modal"], |ui, v| {
+                    v.on |= ui.button("Ask").clicked();
+                    let done = ui.modal("Settings", &mut v.on, |ui| {
+                        ui.combo("Quality", &mut v.at, &ITEMS);
+                        ui.button("Done").clicked()
+                    });
+                    v.on &= done != Some(true);
+                }),
+                widgets: has(&["modal"], |ui, doc, at, v| {
+                    let (ask, done) = (v.on.clone(), v.on.clone());
+                    ui.button(doc, at, "Ask", move |_| ask.set(true));
+                    let body = ui.modal(doc, at, "Settings", &v.on);
+                    ui.combo(doc, body, "Quality", &v.at, &ITEMS);
+                    ui.button(doc, body, "Done", move |_| done.set(false));
+                }),
+                markup: has(&["modal"], |ui, doc, at, v| {
+                    let (ask, done) = (v.on.clone(), v.on.clone());
+                    ui! { ui, doc, at; []
+                        button("Ask") => ask.set(true)
+                        modal("Settings", v.on) {
+                            combo("Quality", v.at, ITEMS)
+                            button("Done") => done.set(false)
+                        }
+                    };
+                }),
+                c: has(
+                    &["modal"],
+                    c!(|ui, v| {
+                        (*v).on |= ruin_ui_button(ui, str("Ask")).clicked;
+                        ruin_ui_modal(
+                            ui,
+                            str("Settings"),
+                            &raw mut (*v).on,
+                            Some(c!(|ui, v| {
+                                let items = ITEMS.map(str);
+                                ruin_ui_combo(ui, str("Quality"), &raw mut (*v).at, items.as_ptr(), items.len());
+                                if ruin_ui_button(ui, str("Done")).clicked {
+                                    (*v).on = false;
+                                }
+                            })),
+                            v.cast(),
+                        );
+                    }),
+                ),
+                steps: &[
+                    Step::Click("Ask"),
+                    // Escape closes the picker's list, and then the window.
+                    Step::Click(".ru-value"),
+                    Step::Key(ruin::document::Key::Escape),
+                    Step::Key(ruin::document::Key::Escape),
+                    Step::Click("Ask"),
+                    Step::Click(".ru-close"),
+                    Step::Click("Ask"),
+                    Step::Click("Done"),
+                ],
             }],
         },
         Row {

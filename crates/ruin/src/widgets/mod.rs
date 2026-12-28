@@ -78,7 +78,8 @@ use popups::Popups;
 ///   `field("Name", name)`, `progress(done.get())`, `radio("Easy", level, Level::Easy)`, `plot("Frame", times)`,
 ///   `label("Plain")`, `html("<b>markup</b>")`, `separator()`, `space()`. `text("{} points", score.get())` is
 ///   text that follows what it formats. Containers hold items in braces: `row() { .. }`, `group() { .. }`,
-///   `grid() { .. }`, `window("Title") { .. }`, `collapse("More", open) { .. }`, `tree("Node", open) { .. }`.
+///   `grid() { .. }`, `window("Title") { .. }`,
+///   `modal("Title", open) { .. }`, `collapse("More", open) { .. }`, `tree("Node", open) { .. }`.
 /// - Tool widgets: `toggle("Snap", on)`, `drag("Speed", speed, DragSpec::default())`, `drag_int(..)`,
 ///   `vec2`/`vec3`/`vec4("Position", pos, spec)`, `combo("Mode", mode, names)`, `search("Find", text)`,
 ///   `color("Tint", tint)`, `color3(..)`, `list_box("Layer", layer, names)`, `list_box_multi("Tags", tags, names)`,
@@ -361,6 +362,7 @@ mod frame;
 mod lists;
 mod log;
 mod menus;
+mod modal;
 mod popups;
 mod prop_list;
 mod props;
@@ -381,6 +383,8 @@ mod tests_lists;
 mod tests_macro;
 #[cfg(test)]
 mod tests_menus;
+#[cfg(test)]
+mod tests_modal;
 #[cfg(test)]
 mod tests_places;
 #[cfg(test)]
@@ -447,6 +451,9 @@ pub struct Ui {
     /// Where the toolkit got to in the document's events.
     cursor: EventCursor,
     windows: u32,
+    modals: Vec<modal::Modal>,
+    /// The user whose input came last: the one a modal window takes the focus of.
+    user: User,
     ticks: Vec<(u32, Tick)>,
     popups: Popups,
     shared: Rc<Shared>,
@@ -537,6 +544,8 @@ impl Ui {
             events: Vec::new(),
             cursor: EventCursor::default(),
             windows: 0,
+            modals: Vec::new(),
+            user: User::FIRST,
             ticks: Vec::new(),
             popups: Popups::default(),
             shared: Rc::default(),
@@ -571,7 +580,14 @@ impl Ui {
         // Each event is read once, however many times this runs before the next update.
         self.events.extend_from_slice(self.cursor.read(doc));
         let events = std::mem::take(&mut self.events);
+        self.modals_closed(doc);
         for e in &events {
+            if matches!(
+                e.kind,
+                EventKind::Press { .. } | EventKind::Key { .. } | EventKind::Activated
+            ) {
+                self.user = e.user;
+            }
             if matches!(
                 e.kind,
                 EventKind::Press { .. } | EventKind::ContextMenu { .. } | EventKind::Focused
@@ -613,14 +629,15 @@ impl Ui {
             self.popups.navigation.defer(user, focus);
         }
         // Ticks see what the events wrote, and what they write is shown this update too.
-        let ran = self.flush(doc);
-        if self.ticks.is_empty() {
-            return ran;
+        let mut ran = self.flush(doc);
+        if !self.ticks.is_empty() {
+            for (_, tick) in &mut self.ticks {
+                tick(doc);
+            }
+            ran += self.flush(doc);
         }
-        for (_, tick) in &mut self.ticks {
-            tick(doc);
-        }
-        ran + self.flush(doc)
+        self.show_modals(doc);
+        ran
     }
 
     /// Runs the bindings of values written since the last flush, and builds and takes away the parts of the

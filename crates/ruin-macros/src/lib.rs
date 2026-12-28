@@ -1196,8 +1196,8 @@ impl Cx {
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #h) }
             }
-            "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group"
-            | "color" | "color3" => {
+            "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "modal" | "toggle" | "search"
+            | "prop_group" | "color" | "color3" => {
                 let (t, v) = (text(&args[0]), &args[1]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v)) }
             }

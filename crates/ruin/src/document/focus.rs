@@ -383,6 +383,12 @@ impl Document {
         self.users[user.index()].focused.filter(|_| !self.focus_lost(user))
     }
 
+    /// Whether any user holds the pointer down on something in the page, such as a slider being dragged.
+    #[cfg(any(feature = "im", feature = "widgets"))]
+    pub(crate) fn press_held(&self) -> bool {
+        self.users.iter().any(|u| u.press_target.is_some())
+    }
+
     /// The element holding `user`'s focus here, even one another document in the domain took it from since.
     pub(crate) fn held_focus(&self, user: User) -> Option<NodeId> {
         self.users[user.index()].focused

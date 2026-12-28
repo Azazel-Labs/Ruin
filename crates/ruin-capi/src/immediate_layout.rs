@@ -6,6 +6,7 @@ use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build,
 use crate::immediate_widgets::{RuinSelected, chosen, value};
 use crate::input_hints::{RuinInputHints, hints_of};
 use ruin::im::{Response, TreeNode, Ui};
+use std::cell::Cell;
 use std::ffi::c_void;
 
 /// The live node `on` names, in the page `ui` builds.
@@ -372,6 +373,34 @@ pub unsafe extern "C" fn ruin_ui_window(
         with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
             require_build(build)?;
             ui.window(string(label)?, |child| invoke(child, build, data, _error));
+            Ok(_error.get())
+        })
+    }
+}
+
+/// Builds a window over the page that nothing under it can be used past, while `open` is true; the callback is called
+/// only then. The focus stays in it, and goes back to where it was as it closes. Its close button and Escape set `open`
+/// to false, and so may the callback, through a pointer of its own.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings are readable for their lengths; `open` is aligned and writable for
+/// the call, and nothing but the callback writes it meanwhile. No pointers are retained.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(open))]
+pub unsafe extern "C" fn ruin_ui_modal(
+    ui: *mut RuinUi,
+    title: RuinStr,
+    open: *mut bool,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above. The flag is only
+    // borrowed as a `Cell`, which the callback may write through its own pointer.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            require_build(build)?;
+            let open = open.cast::<Cell<bool>>().as_ref().ok_or_else(|| Fail::null("open"))?;
+            ui.modal_with(string(title)?, open, |child| invoke(child, build, data, _error));
             Ok(_error.get())
         })
     }

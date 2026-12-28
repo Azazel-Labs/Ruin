@@ -10167,6 +10167,18 @@ namespace Ruin
         public static extern RuinStatus ruin_ui_window(RuinUi* ui, RuinStr label, IntPtr build, void* data);
 
         /// <summary>
+        /// Builds a window over the page that nothing under it can be used past, while `open` is true; the callback is called
+        /// only then. The focus stays in it, and goes back to where it was as it closes. Its close button and Escape set `open`
+        /// to false, and so may the callback, through a pointer of its own.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder. Strings are readable for their lengths; `open` is aligned and writable for
+        /// the call, and nothing but the callback writes it meanwhile. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_modal(RuinUi* ui, RuinStr title, bool* open, IntPtr build, void* data);
+
+        /// <summary>
         /// Builds a panel; the callback is called only when its contents are visible.
         ///
         /// Safety:

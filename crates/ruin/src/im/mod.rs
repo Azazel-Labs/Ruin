@@ -71,6 +71,7 @@ mod layout;
 mod lists;
 mod log;
 mod menus;
+mod modal;
 mod prop_list;
 #[doc(hidden)]
 pub use prop_list::{ListEdit, prop_list_edits};
@@ -90,6 +91,8 @@ mod tests_elements;
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
+#[cfg(test)]
+mod tests_modal;
 #[cfg(test)]
 mod tests_props;
 #[cfg(test)]
@@ -353,6 +356,10 @@ pub struct Context {
     state: FastMap<u64, Stored>,
     spin_controls: FastMap<NodeId, spin::State>,
     windows: u32,
+    /// The modal windows that are open, in the order they opened.
+    modals: Vec<NodeId>,
+    /// A popup is open in what's being built: Escape closes it, and not the modal window it's in.
+    popup_open: bool,
     problems: Vec<Problem>,
     scratch: String,
     class_sets: ClassSets,
@@ -485,6 +492,8 @@ impl Context {
             state: FastMap::default(),
             spin_controls: FastMap::default(),
             windows: 0,
+            modals: Vec::new(),
+            popup_open: false,
             problems: Vec::new(),
             scratch: String::new(),
             dock_stacks: Vec::new(),
@@ -712,6 +721,7 @@ impl Context {
         self.class_sets.release(classes);
         self.styles.forget(s);
         if remove {
+            self.close_modals_in(doc, node);
             _ = doc.remove(node);
         }
         self.by_node.remove(&node);

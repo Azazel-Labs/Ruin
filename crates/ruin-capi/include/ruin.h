@@ -5220,6 +5220,15 @@ RuinStatus ruin_ui_scope(RuinUi *ui, uint64_t id, RuinBuild build, void *data);
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinStatus ruin_ui_window(RuinUi *ui, RuinText label, RuinBuild build, void *data);
 
+// Builds a window over the page that nothing under it can be used past, while `open` is true; the callback is called
+// only then. The focus stays in it, and goes back to where it was as it closes. Its close button and Escape set `open`
+// to false, and so may the callback, through a pointer of its own.
+//
+// Safety:
+// `ui` is the current callback's builder. Strings are readable for their lengths; `open` is aligned and writable for
+// the call, and nothing but the callback writes it meanwhile. No pointers are retained.
+RuinStatus ruin_ui_modal(RuinUi *ui, RuinText title, bool *open, RuinBuild build, void *data);
+
 // Builds a panel; the callback is called only when its contents are visible.
 //
 // Safety:

@@ -874,6 +874,7 @@ RuinStatus ruin_ui_props(RuinUi *ui, RuinBuild build, void *data);
 RuinStatus ruin_ui_grid(RuinUi *ui, uint16_t columns, RuinBuild build, void *data);
 RuinStatus ruin_ui_scope(RuinUi *ui, uint64_t id, RuinBuild build, void *data);
 RuinStatus ruin_ui_window(RuinUi *ui, RuinStr label, RuinBuild build, void *data);
+RuinStatus ruin_ui_modal(RuinUi *ui, RuinStr title, bool *open, RuinBuild build, void *data);
 RuinStatus ruin_ui_panel(RuinUi *ui, RuinStr label, RuinBuild build, void *data);
 RuinStatus ruin_ui_collapsing(RuinUi *ui, RuinStr label, RuinBuild build, void *data);
 RuinStatus ruin_ui_tree_node(RuinUi *ui, RuinStr label, RuinBuild build, void *data);
