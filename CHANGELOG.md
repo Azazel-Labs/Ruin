@@ -102,6 +102,8 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - A live page draws what a freshly opened one does in more places where a box is sized by what's in it: table cells, inline tables, floats and flexible boxes in text, a box with `overflow` turned on or off, and boxes with a percent width or inset after the window changes width. Text or boxes there could stay at their old size or place until something else changed.
 - Inline blocks and tables deep in each other's lines open in little time, whatever they're in: a flex or grid box, a table, a float. Each level could take twice as long as the one in it.
 - A box with a height of its own that's as wide as its content, such as a float with `overflow: hidden`, is as wide as a canvas or picture in it whose height is a percentage of that height. It could be no width at all, and hide it.
+- Text that changes to a number with a point, comma, colon or percent sign is measured without looking for places its
+  line may break, as other plain words are.
 - A picture or emoji inside something that animates from a small size, such as a card that pops in from `scale(0)`, is
   drawn sharp on the GPU. It could stay a flat square of its average color until the page was next built.
 - The feature `threads` brings in rayon's pool alone (`rayon-core`), not all of rayon: two crates fewer to build. It's
