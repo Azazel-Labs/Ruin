@@ -77,6 +77,16 @@ impl Scratch {
 }
 
 impl Cascader<'_> {
+    /// Whether `node` matches one of `entries`: asked of the few rules for a moment (`@starting-style`,
+    /// `@-ruin-exit-style`) before all of an element's rules are matched again with them.
+    pub(super) fn matches_any(&mut self, node: NodeId, entries: &[Entry]) -> bool {
+        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
+        let s = &mut self.scratch;
+        entries
+            .iter()
+            .any(|e| selected(tree, sheets, index, &self.ma, &mut s.truths, &mut s.scopes, node, e).is_some())
+    }
+
     /// Those of `candidates`' rules that `node` matches, into `matched`.
     pub(crate) fn match_candidates(&mut self, node: NodeId) {
         let (tree, sheets, index) = (self.tree, self.sheets, self.index);
