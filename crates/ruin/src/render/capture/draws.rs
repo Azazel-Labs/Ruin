@@ -387,9 +387,7 @@ impl DrawTable {
             && moves_only
             && trimming == 0
             && fragments > 0;
-        // Clips that each pass all of its quad aren't tested at all (paint.wgsl `clips_hold`).
-        let held = kind != HOST && core.quad(k).is_some_and(|q| core.clips_hold(hot.clip, q));
-        let (clip_depth, trimming) = match held {
+        let (clip_depth, trimming) = match core.held(k) {
             true => (0, 0),
             false => (core.clip_depth(hot.clip), trimming),
         };

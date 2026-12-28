@@ -336,10 +336,7 @@ impl RenderCore {
                         c.instances += u64::from(!again);
                         c.fragments += n;
                     }
-                    // None where every clip passes all of its quad (paint.wgsl `clips_hold`), but a canvas's.
-                    let held =
-                        kind as u32 != HOST && self.quad(k as usize).is_some_and(|q| self.clips_hold(hot.clip, q));
-                    if !held {
+                    if !self.held(k as usize) {
                         s.clip_tests += n * u64::from(self.clip_depth(hot.clip));
                     }
                     let cold = self.cold_of(hot);
@@ -922,7 +919,16 @@ impl RenderCore {
                 // Filtered, half a texel past its mask (paint.wgsl `ruin_vertex`).
                 b = [b[0] - 0.5, b[1] - 0.5, b[2] + 0.5, b[3] + 0.5];
             }
-            if x.t[3] == 0.0 {
+            if x.t[3] == PROJECTIVE {
+                // Its record is its inverse, whole ([`XformRecord::of`]). It's grown by how far its antialiasing reaches
+                // and drawn as what that looks like in perspective, whose bounds these are.
+                let inv = [
+                    x.m[0], x.m[1], x.m[2], x.m[3], x.t[0], x.t[1], x.im[0], x.im[1], x.im[2],
+                ];
+                let fwd = vector::invert_projective(&inv).filter(|_| x.t[2] > 0.0)?;
+                let reach = vector::projective_reach(&fwd, &inv, b);
+                b = vector::projective_bounds(&fwd, [b[0] - reach, b[1] - reach, b[2] + reach, b[3] + reach])?;
+            } else if x.t[3] == 0.0 {
                 b = [b[0] + x.t[0], b[1] + x.t[1], b[2] + x.t[0], b[3] + x.t[1]];
             } else {
                 let to = |px: f32, py: f32| (x.m[0] * px + x.m[2] * py + x.t[0], x.m[1] * px + x.m[3] * py + x.t[1]);
@@ -1003,6 +1009,15 @@ impl RenderCore {
             i = c.parent;
         }
         true
+    }
+
+    /// Whether instance `k` is drawn without testing its clips, as each passes all of its quad (paint.wgsl
+    /// `clips_hold`): never a canvas's, nor one seen in perspective, which `ruin_vertex` doesn't ask about.
+    pub(crate) fn held(&self, k: usize) -> bool {
+        self.cpu_hot.get(k).is_some_and(|hot| {
+            let flat = hot.transform == 0 || self.xform_record(hot.transform).t[3] != PROJECTIVE;
+            hot.kind & KIND != HOST && flat && self.quad(k).is_some_and(|q| self.clips_hold(hot.clip, q))
+        })
     }
 
     /// paint.wgsl `clip_holds`: whether clip `c` passes every pixel of `b` whole.
