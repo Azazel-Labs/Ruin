@@ -25,6 +25,9 @@ ALONG = 3
 # After how many days a branch is asked about.
 QUIET = 14
 CONTEXT = "Hopper"
+# Those of CI's checks that take a moment and need no build: nothing that fails one is checked in.
+FIRST = ("scripts/changes.py --check", "scripts/locks.py", "scripts/long-files.py", "scripts/update-quotes.py --check",
+         "scripts/careful/best.py check", "scripts/llms.py", "examples/godot/csharp.py --check")
 
 
 def jobs_of(repo, run):
@@ -358,10 +361,10 @@ def check_in(root, also=()):
         mine = changes.git("rev-list", "--reverse", "origin/hopper..HEAD", root=root).split()
         if not mine:
             sys.exit("The hopper has all of this already")
-        for script in ("changes.py --check", "locks.py"):
+        for script in FIRST:
             path, *args = script.split()
-            if os.path.exists(os.path.join(root, "scripts", path)) and subprocess.run([sys.executable, "-B", f"scripts/{path}", *args], cwd=root).returncode:
-                sys.exit(f"Mend that first: scripts/{script}")
+            if os.path.exists(os.path.join(root, path)) and subprocess.run([sys.executable, "-B", path, *args], cwd=root).returncode:
+                sys.exit(f"Mend that first: {script}")
         done = subprocess.run(["git", "-C", root, "push", "--quiet", "origin", f"{mine[-1]}:refs/heads/hopper"], stderr=subprocess.PIPE, encoding="utf-8")
         if not done.returncode:
             with open(own(root), "a", encoding="utf-8") as f:

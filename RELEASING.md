@@ -28,8 +28,8 @@ you touched pass on your computer, check it in:
 python scripts/hopper.py
 ```
 
-It rebases the branch on the hopper's newest, sees that the notes and every Cargo.lock are right (`python scripts/locks.py
---fix` mends a stale one), pushes, and waits to tell you what became of it. That takes 10 to 30 minutes, so let it run in
+It rebases the branch on the hopper's newest, sees that the notes, every Cargo.lock (`python scripts/locks.py --fix` mends a
+stale one) and the like are right, pushes, and waits to tell you what became of it. That takes 10 to 30 minutes, so let it run in
 the background, or say `--no-wait`. There's no need to run CI on your branch first, nor for anyone to approve it. Check in
 pieces as they're finished: there's no bundle to wait for. From a fork, open a pull request.
 
