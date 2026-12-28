@@ -818,11 +818,13 @@ impl<M: Measure> View<'_, M> {
     /// with, from its top; `None` for its bottom margin edge.
     ///
     /// An inline-block sits on its last line's, or, when it hides or scrolls its overflow, on its bottom margin edge;
-    /// an inline-flex or inline-grid on its first line's.
+    /// an inline-flex or inline-grid on its first line's, and an inline-table on its first row's.
     fn object_baseline(&mut self, k: NodeId, parent_size: Size<Option<f32>>, out: &LayoutOutput) -> Option<f32> {
         let ks = self.boxes.style_at(k);
         let last = ks.display == crate::flow::Display::FlowRoot;
-        let clips = last && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
+        let clips = last
+            && !self.boxes.is_table(k)
+            && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
         let own_lines = matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
         let size = out.size;
         let line = ks.line_baseline;
@@ -832,7 +834,7 @@ impl<M: Measure> View<'_, M> {
             let (padding, border) = self.edges(k, parent_size);
             let (top, bottom) = (padding.top + border.top, padding.bottom + border.bottom);
             Some((top + size.height - bottom) / 2.0 + below)
-        } else if clips {
+        } else if clips || line == LineBaseline::MarginBottom {
             None
         } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() || self.boxes.is_table(k) {
             // A ruby sits on its bases' baseline, a table on its first row's and a formula on its own, which their
@@ -963,6 +965,7 @@ impl<M: Measure> View<'_, M> {
                 )
                 && (style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container())
                 && self.boxes.strut_baseline(kid).is_none()
+                && !self.boxes.is_table(kid)
             {
                 return Some(l.location.y + l.size.height + l.margin.bottom);
             }

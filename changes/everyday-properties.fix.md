@@ -4,5 +4,3 @@ that comes to hold fixed boxes, as when it gets a `filter`, has them laid out ag
 isn't CSS.
 
 A grid with nothing in it is as big as the rows and columns it's given, so a list doesn't jump when its first item comes.
-
-Text beside an inline block sits on the bottom edge of the block's last box when that one hides or scrolls its overflow.

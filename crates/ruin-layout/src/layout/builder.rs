@@ -181,6 +181,9 @@ impl Replaced {
     /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
     /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
     pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
+        if self.textarea.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.textarea) {
+            t.line_baseline = crate::flow::LineBaseline::MarginBottom;
+        }
         if style.field_fits && style.height == Size::TwoRows {
             t.size.height = crate::flow::Dimension::auto();
         }
@@ -195,7 +198,7 @@ impl Replaced {
 
     /// Says where a form control sits on a line of text, as in browsers: a text field on its text's baseline, with
     /// text or not, and a checkbox, radio button or slider on its bottom border. The rest do as their boxes do: a
-    /// button or a select on its label, a textarea on its bottom margin edge.
+    /// button or a select on its label, a textarea on its bottom margin edge ([`Replaced::control_size`]).
     pub(crate) fn control_baseline(
         &self,
         tree: &Tree,

@@ -6,7 +6,8 @@ use std::sync::{Arc, OnceLock};
 
 use ruin::epaper::{Inks, Sheet};
 use ruin::{
-    ColorScheme, Document, MediaPreferences, MediaScreen, PadKind, Platform, Severity, UpdateRate, User, Viewport,
+    ColorScheme, Document, MediaPreferences, MediaResolution, MediaScreen, PadKind, Platform, Severity, UpdateRate,
+    User, Viewport,
 };
 
 mod canvases;
@@ -45,6 +46,8 @@ mod sample_files;
 mod samples;
 #[cfg(test)]
 mod samples3d_tests;
+#[cfg(test)]
+mod scale_tests;
 #[cfg(test)]
 mod touch_tests;
 #[cfg(test)]
@@ -116,7 +119,9 @@ impl Look {
         })
     }
 
-    fn apply(self, doc: &mut Document) {
+    /// Has `doc` look so, drawn at `scale` pixels to each of its own.
+    fn apply(self, doc: &mut Document, scale: f32) {
+        doc.set_media_resolution(MediaResolution::dppx(scale).unwrap_or_default());
         if self.platform.is_some() {
             doc.set_platform(self.platform);
         }
@@ -688,7 +693,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
         (None, None) => unreachable!("a page or a browser"),
     };
     doc.set_system_fonts(args.system_fonts);
-    args.look.apply(doc);
+    args.look.apply(doc, args.scale);
     samples::add_fallback_fonts(doc);
     doc.set_effects(samples::effects());
     doc.set_layouts(samples::layouts());

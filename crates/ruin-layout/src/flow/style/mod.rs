@@ -70,6 +70,8 @@ pub enum LineBaseline {
     BelowMiddle(f32),
     /// Its bottom border edge: a checkbox's, radio button's or slider's, which have no text.
     BorderBottom,
+    /// Its bottom margin edge: a textarea's, whatever its display.
+    MarginBottom,
 }
 
 /// The core set of styles that are shared between all CSS layout nodes

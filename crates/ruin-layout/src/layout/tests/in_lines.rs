@@ -314,3 +314,37 @@ fn a_box_shrinks_to_its_widest_word() {
         ],
     );
 }
+
+/// Text beside a textarea sits on its bottom edge whatever its display and overflow, and beside a table on its first
+/// row's text, which its overflow doesn't change.
+#[test]
+fn a_textarea_sits_on_its_bottom_edge_and_a_table_on_its_first_row() {
+    for display in ["inline-block", "inline-flex", "inline-grid"] {
+        for overflow in ["visible", "hidden", "auto"] {
+            let p = laid(
+                &format!(
+                    "<div>o<textarea style='display:{display};overflow:{overflow};font:20px/1 Ahem;border:0;padding:0 0 12px;\
+                     box-sizing:content-box;width:100px;height:50px;margin:0'>a</textarea><u id='a' \
+                     style='display:inline-block'>p</u></div>"
+                ),
+                "",
+            );
+            check(&p, &[("a", [120.0, 46.0, 20.0, 20.0])]);
+        }
+    }
+    let mut seen = None;
+    for overflow in ["visible", "hidden", "auto"] {
+        let p = laid(
+            &format!(
+                "<div>o<b style='display:inline-table;padding-bottom:12px;overflow:{overflow}'>a<br>b</b><u id='a' \
+                 style='display:inline-block'>p</u></div><div>o<b style='display:inline-block;padding-bottom:12px'>q<i \
+                 style='display:table;height:40px;overflow:{overflow}'>a<br>b</i></b><u id='b' \
+                 style='display:inline-block'>p</u></div>"
+            ),
+            "",
+        );
+        check(&p, &[("a", [40.0, 0.0, 20.0, 20.0])]);
+        let b = p.by_id("b").rect;
+        assert_eq!(*seen.get_or_insert(b), b, "{overflow}");
+    }
+}
