@@ -126,10 +126,9 @@ values are ASCII-insensitive. Mixed-direction strings retain Unicode bidi behavi
 left/right` stays physical and `start/end` follows the block direction. Direction changes invalidate shaping
 and layout. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.
 
-Ruin doesn't have `unicode-bidi`, `dir="auto"`, inline bidi markup or locale-aware casing, and it includes no Fluent
-resource loader. Fields put the caret where the letters are in either direction, and a cut line read from the right
-ends in its ellipsis at the left. Font coverage matters too: the app can supply fonts or opt into system-font
-fallback.
+Ruin doesn't have `unicode-bidi`, `dir="auto"`, inline bidi markup, direction-aware ellipsis/editing or
+locale-aware casing, and it includes no Fluent resource loader. Font coverage matters too: the app can supply fonts
+or opt into system-font fallback.
 
 ## Language-dependent styles
 
@@ -158,9 +157,9 @@ styles on the next document update. The C API and both Rust front ends share thi
 
 Ruin reads `lang`, including on its SVG elements, without guessing from HTTP headers, metadata or the machine's
 locale. XML namespaced language attributes are not implemented. Set `dir` separately when required; `lang` also
-chooses the shapes a font has for a language, and where Chinese and Japanese lines may break, but not casing or editing
-behavior. This is not a replacement for Fluent's locale negotiation or message fallback. The checked Chrome build
-implements older identifier/prefix matching; Ruin's Level 4 range syntax and BCP 47 normalization go further.
+decides where Chinese and Japanese lines may break, but not shaping language, casing or editing behavior. This is not a replacement for Fluent's locale
+negotiation or message fallback. The checked Chrome build implements older identifier/prefix matching; Ruin's
+Level 4 range syntax and BCP 47 normalization go further.
 
 The generated registry tables are pinned to IANA's 2026-11-30 snapshot and include source/checksum metadata.
 `python scripts/update-language-registry.py --check` verifies them offline against the checked-in snapshot.

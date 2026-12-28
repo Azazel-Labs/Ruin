@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use crate::document::{ColorScheme, Contrast, EdgeInsets, EnvVariables, MediaScreen, Platform, UpdateRate, User};
+use crate::document::{
+    ColorScheme, Contrast, EdgeInsets, EnvVariables, MediaPreferences, MediaScreen, Platform, UpdateRate, User,
+};
 use winit::dpi::PhysicalSize;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::Window;
@@ -288,9 +290,8 @@ impl Page {
         self.redraw = true;
     }
 
-    /// Every page is told whether the user wants less motion and more contrast, and one with the native style is light or
-    /// dark as the system is, unless the options say. The icons on a phone's bars, which are over such a page, are dark on
-    /// a light one.
+    /// A page with the native style is light or dark, and still or moving, as the system is, unless the options say,
+    /// and the icons on a phone's bars, which are over the page, are dark on a light one.
     pub(super) fn follow_scheme(&mut self) {
         self.take_preferences();
         #[cfg(target_os = "android")]
@@ -303,34 +304,23 @@ impl Page {
     }
 
     fn take_preferences(&mut self) {
-        if self.options.media_preferences.is_some() {
+        if (self.scheme.is_none() && self.still.is_none() && self.more_contrast.is_none())
+            || self.options.media_preferences.is_some()
+            || !self.doc.has_native_style()
+        {
             return;
         }
-        let was = self.doc.media_preferences();
-        let mut now = was;
-        // What the app itself set is no longer what it was last told, and stays.
-        if let Some(still) = self.still.take()
-            && was.reduced_motion == self.told.0
-        {
-            now.reduced_motion = still;
-            self.told.0 = still;
-        }
-        if let Some(more) = self.more_contrast.take()
-            && was.contrast == self.told.1
-        {
-            now.contrast = if more { Contrast::More } else { Contrast::NoPreference };
-            self.told.1 = now.contrast;
-        }
-        // Any page reads right with less motion or more contrast. Dark is the page's to choose: one that never had a dark
-        // look tried would come up in half of one.
-        if self.doc.has_native_style()
-            && let Some(scheme) = self.scheme.take()
-        {
-            now.color_scheme = scheme;
-        }
-        if now != was {
-            self.doc.set_media_preferences(now);
-        }
+        let preferences = self.doc.media_preferences();
+        self.doc.set_media_preferences(MediaPreferences {
+            color_scheme: self.scheme.take().unwrap_or(preferences.color_scheme),
+            reduced_motion: self.still.take().unwrap_or(preferences.reduced_motion),
+            contrast: match self.more_contrast.take() {
+                Some(true) => Contrast::More,
+                Some(false) => Contrast::NoPreference,
+                None => preferences.contrast,
+            },
+            ..preferences
+        });
     }
 
     /// Scrolls the page when the field the user types in is out of sight, as when a phone's keyboard comes up over it:

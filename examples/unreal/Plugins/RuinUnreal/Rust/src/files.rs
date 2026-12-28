@@ -110,19 +110,6 @@ fn wrong(doc: &Document) -> Option<String> {
     (!found.is_empty()).then(|| doc.render_diagnostics(&found))
 }
 
-/// Adds a style sheet after the page's own, or replaces the one under `name`. What's wrong in it is the error, though the
-/// rest of it counts.
-pub fn style(doc: &mut Document, name: &str, css: &str) -> Result<(), String> {
-    doc.set_stylesheet(name, css);
-    let mut found = doc.diagnostics();
-    found.retain(|d| d.severity == Severity::Error && doc.sources().get(d.source).name == name);
-    if found.is_empty() {
-        Ok(())
-    } else {
-        Err(doc.render_diagnostics(&found))
-    }
-}
-
 fn read(view: &impl ViewBase, path: &str) -> Result<Vec<u8>, String> {
     match view.file_time(path) {
         0 => Err(format!("there's no file at {path}")),

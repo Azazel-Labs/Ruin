@@ -120,7 +120,7 @@ impl Finder {
 fn usable(takes_cpu: bool) -> Option<wgpu::Instance> {
     let instance = instance();
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-    if crate::gpu::is_cpu_adapter(&adapter.get_info()) && !takes_cpu {
+    if adapter.get_info().device_type == wgpu::DeviceType::Cpu && !takes_cpu {
         return None;
     }
     crate::gpu::draws_with(&adapter).ok()?;

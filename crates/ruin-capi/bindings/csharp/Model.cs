@@ -99,8 +99,7 @@ namespace Ruin
         readonly Pack pack = new Pack();
         RuinModel* handle;
         readonly List<GCHandle> functions = new List<GCHandle>();
-        readonly Dictionary<(string name, int arguments), Action<ModelValue[]>> handlers =
-            new Dictionary<(string name, int arguments), Action<ModelValue[]>>();
+        readonly Dictionary<string, Action<ModelValue[]>> handlers = new Dictionary<string, Action<ModelValue[]>>();
         // Kept as long as the program: Ruin has its address.
         static readonly RuinFunction Callback = Answer;
         static readonly IntPtr CallbackPointer = Marshal.GetFunctionPointerForDelegate(Callback);
@@ -299,8 +298,7 @@ namespace Ruin
         /// Names a function for the page's expressions: <c>{{name(gold)}}</c> shows what it returns for its
         /// <paramref name="arguments"/> arguments. It's called while the page is bound and flushed, and again only when an
         /// argument is different, or after <see cref="FunctionChanged"/>. It changes nothing and doesn't use the model. An
-        /// exception shows nothing, and is in <see cref="TakeProblems"/>. Name it before <see cref="Bind"/>. A name can have a
-        /// function for each number of arguments.
+        /// exception shows nothing, and is in <see cref="TakeProblems"/>. Name it before <see cref="Bind"/>.
         /// </summary>
         public void Function(string name, int arguments, Func<ModelValue[], ModelValue> answer) =>
             NameFunction(name, arguments, answer ?? throw new ArgumentNullException(nameof(answer)));
@@ -358,8 +356,7 @@ namespace Ruin
         /// <summary>
         /// Names a handler for the page's events: <c>data-on-activated="name(item.id)"</c> calls it, from
         /// <see cref="TakeEvents"/>, with the values of its <paramref name="arguments"/> arguments. It can do anything, set
-        /// the model's values included. Name it before <see cref="Bind"/>. A name can have a handler for each number of
-        /// arguments.
+        /// the model's values included. Name it before <see cref="Bind"/>.
         /// </summary>
         public void Handler(string name, int arguments, Action<ModelValue[]> handler)
         {
@@ -372,7 +369,7 @@ namespace Ruin
                     RuinNative.ruin_model_handler(model, pack.View(bytes, at), checked((nuint)arguments)),
                     "ruin_model_handler");
             }
-            handlers[(name, arguments)] = handler ?? throw new ArgumentNullException(nameof(handler));
+            handlers[name] = handler ?? throw new ArgumentNullException(nameof(handler));
         }
 
         /// <summary>
@@ -475,7 +472,7 @@ namespace Ruin
                 {
                     origins = Origins(args.Length);
                 }
-                handlers[(name, args.Length)](args);
+                handlers[name](args);
             }
             GC.KeepAlive(this);
         }

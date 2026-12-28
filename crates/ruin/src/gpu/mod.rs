@@ -39,10 +39,8 @@ mod records;
 mod release;
 mod retained;
 mod scissor;
-pub(crate) mod stand_in;
 mod view3d;
 pub use pictures::wanted_limits;
-pub use stand_in::is_cpu_adapter;
 pub use view3d::{samples3d_supported, wanted_features};
 mod timing;
 mod uploads;
@@ -320,10 +318,6 @@ impl Renderer {
     ///
     /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
     /// device and format with [`Renderer::sibling`], which shares the compile.
-    ///
-    /// Not for WARP, the CPU that stands in for a GPU on a Windows PC without a graphics driver: its shader compiler
-    /// crashes on most pages, which ends the program, so a renderer made there says so once on standard error. Ask
-    /// [`is_cpu_adapter`] first, and draw with [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Renderer {
         Renderer::with_blend(device, format, Blend::Srgb)
     }
@@ -347,7 +341,6 @@ impl Renderer {
                 "blending in linear light takes an sRGB or a float target format, not {format:?}"
             ),
         }
-        stand_in::warn_of_warp(device);
         Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend)))
     }
 
@@ -376,7 +369,6 @@ impl Renderer {
             !is_srgb(format),
             "Ruin blends in sRGB: use a non-sRGB target format or view"
         );
-        stand_in::warn_of_warp(device);
         Renderer::with_pipelines(
             device,
             format,
@@ -463,7 +455,7 @@ impl Renderer {
             ],
         });
         let mut core = RenderCore::new(device.limits().max_texture_dimension_2d);
-        if is_cpu_adapter(&device.adapter_info()) {
+        if device.adapter_info().device_type == wgpu::DeviceType::Cpu {
             core.set_plain_run(0);
         }
         if shared.pictures.many {

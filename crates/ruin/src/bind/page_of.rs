@@ -684,7 +684,7 @@ impl<T: Game> PageOf<T> {
             };
             if let Used::Function(given) | Used::Handler(given) = u.what {
                 let handler = matches!(u.what, Used::Handler(_));
-                if called.insert((u.name.clone(), handler, given))
+                if called.insert((u.name.clone(), handler))
                     && let Err(wrong) = self.call(&u.name, given, handler)
                 {
                     self.problems.push(format!("{place}`{}()`: {wrong}", u.name));
@@ -728,9 +728,9 @@ impl<T: Game> PageOf<T> {
         let nothing = |model: &Model| {
             // Said once, here.
             if handler {
-                model.add_handler(name, given, |_| Ok(()));
+                model.handler_with(name, None, |_| Ok(()));
             } else {
-                model.add_function(name, given, |_| Ok(Value::from("")));
+                model.function_with(name, None, |_| Ok(Value::from("")));
             }
         };
         let found = T::calls().iter().enumerate().find(|(_, c)| same(c.name, name));
@@ -759,14 +759,14 @@ impl<T: Game> PageOf<T> {
             _ if call.takes != given => format!("it's given {given} here, and `{}` takes {}", call.written, call.takes),
             CallRun::Handler(_) | CallRun::Asked(..) if handler => {
                 let (calls, origins) = (self.calls.clone(), self.model.origins());
-                self.model.add_handler(name, given, move |args| {
+                self.model.handler_with(name, Some(given), move |args| {
                     calls.borrow_mut().push((i, args.to_vec(), origins.borrow().clone()));
                     Ok(())
                 });
                 return Ok(());
             }
             &CallRun::Function(f) if !handler => {
-                self.model.add_function(name, given, f);
+                self.model.function_with(name, Some(given), f);
                 return Ok(());
             }
             &CallRun::Asked(f, _) => {

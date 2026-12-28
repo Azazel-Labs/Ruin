@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use ruin::document::{Document, Viewport};
-use ruin::gpu::{Renderer, block_on, headless_device, wanted_features, wanted_limits, wgpu};
+use ruin::gpu::{Renderer, block_on, wanted_features, wanted_limits, wgpu};
 use ruin::image::Image;
 use ruin::render::{PassItem, TEXTURES_AT_ONCE};
 
@@ -46,8 +46,6 @@ fn page(shown: std::ops::Range<u32>) -> Document {
 
 /// A device and a renderer on it, which binds many pictures at once if `many`.
 fn open(many: bool) -> Option<(wgpu::Device, wgpu::Queue, Renderer)> {
-    // Nor on WARP, which crashes: this turns it down.
-    headless_device()?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
     let arrays = wgpu::Features::TEXTURE_BINDING_ARRAY;

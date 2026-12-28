@@ -18,11 +18,10 @@ pub struct Draw {
     /// Its kind, an index into [`KIND_NAMES`].
     pub kind: u8,
     /// Its quad in page pixels before its clips trim it, and as the vertex stage places it (inside its clips'
-    /// bounds and its pass): all zero when it's empty. A pass that a big blur shrinks what it blurs into has bigger
-    /// pixels than the page: a quad in one is the page pixels it stands for.
+    /// bounds and its pass): all zero when it's empty.
     pub raw: [f32; 4],
     pub quad: [f32; 4],
-    /// The fragments it shades: its quad's pixels, or fewer where each covers several of the page's.
+    /// The fragments it shades: its quad's pixels.
     pub fragments: u64,
     /// The clip record it's drawn in ([`DrawTable::clips`]), how many clip records each fragment tests, and how
     /// many of those trim its quad (the rest pass every fragment it shades: tested for nothing).
@@ -84,15 +83,6 @@ impl Draw {
     /// Its kind's name.
     pub fn kind_name(&self) -> &'static str {
         KIND_NAMES.get(self.kind as usize).copied().unwrap_or("?")
-    }
-
-    /// How much of a fragment it shades for each page pixel of its quad: one, but in a pass that a big blur shrinks
-    /// what it blurs into, whose fragments cover several pixels each.
-    pub(crate) fn per_pixel(&self) -> f32 {
-        if u32::from(self.kind) != BLUR || self.fragments == 0 {
-            return 1.0;
-        }
-        (self.fragments as f32 / area(self.quad).max(1) as f32).min(1.0)
     }
 
     /// Whether the renderer draws it each frame (see [`Draw::left_out`]).
@@ -179,7 +169,7 @@ pub struct PassInfo {
     /// Its texture (0 the frame's), and whether it's drawn late, at a backdrop.
     pub target: u32,
     pub late: bool,
-    /// The page pixels it may draw; its own pixels, fewer, in one that a big blur shrinks what it blurs into.
+    /// The page pixels it may draw.
     pub rect: [f32; 4],
     /// Whether the renderer keeps its texture from frame to frame while nothing in it changes (see
     /// [`RenderCore::passes_changed`]); the frame's own pass never is.
@@ -386,7 +376,6 @@ impl DrawTable {
             _ => (0, 0),
         };
         let trimming = self.trimming(hot.clip, raw);
-        let unit = core.pass_unit(pass);
         let alpha = core.fade_now(hot.clip);
         let color = core.cpu_colors.get(k).copied().unwrap_or(0);
         let moves_only = hot.transform == 0 || core.xform_record(hot.transform).t[3] == 0.0;
@@ -408,8 +397,8 @@ impl DrawTable {
             pass: pass as u32,
             cmd: owner.get(k).copied().unwrap_or(NONE),
             kind: kind as u8,
-            raw: on_page(raw, unit),
-            quad: on_page(quad, unit),
+            raw,
+            quad,
             fragments,
             clip: hot.clip,
             clip_depth,

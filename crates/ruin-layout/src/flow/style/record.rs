@@ -47,9 +47,6 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     pub scrollbar_width: f32,
     /// The layout-affecting parts of the CSS `contain` property
     pub contain: Contain,
-    /// The size size containment takes the box's content for, in the axes it's contained in (CSS
-    /// `contain-intrinsic-size`)
-    pub contain_intrinsic: Size<f32>,
 
     // Position properties
     /// What should the `position` value of this struct use as a base offset?
@@ -176,7 +173,6 @@ impl<S: CheapCloneStr> Style<S> {
         },
         scrollbar_width: 0.0,
         contain: Contain::NONE,
-        contain_intrinsic: Size::ZERO,
         position: Position::Static,
         inset: Rect::auto(),
         margin: Rect::zero(),
@@ -329,10 +325,6 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     fn contain(&self) -> Contain {
         self.contain
     }
-    #[inline(always)]
-    fn contain_intrinsic(&self) -> Size<f32> {
-        self.contain_intrinsic
-    }
 }
 
 impl<S: CheapCloneStr> OofItemStyle for Style<S> {
@@ -446,10 +438,6 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
     #[inline(always)]
     fn contain(&self) -> Contain {
         (*self).contain()
-    }
-    #[inline(always)]
-    fn contain_intrinsic(&self) -> Size<f32> {
-        (*self).contain_intrinsic()
     }
 }
 

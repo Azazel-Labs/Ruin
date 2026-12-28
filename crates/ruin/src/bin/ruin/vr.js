@@ -119,10 +119,7 @@ class Page {
     } else if (m.type === "ticked") {
       this.waiting = false;
     } else if (m.type === "frames") {
-      for (const { r } of m.frames) {
-        this.scrollBy(r.unscrolled);
-        if (r.shift) this.shiftBy(r.shift, r.page_height);
-      }
+      for (const f of m.frames) this.scrollBy(f.r.unscrolled);
       this.cpuReason = m.cpuReason;
     } else if (m.type === "reply") {
       const r = JSON.parse(m.json);
@@ -147,15 +144,9 @@ class Page {
     if (to !== this.scroll) {
       this.scroll = to;
       // Fixed boxes stay on the panel, and lists open in view there.
-      this.send("scroll", 0, to, 0);
+      this.send("scroll", 0, to);
     }
     if (left || dx) this.send("stopped", dx, left);
-  }
-
-  // What's above the panel is another size than it was, and the page `high`: what's on the panel stays there.
-  shiftBy(dy, high) {
-    this.scroll = Math.min(Math.max(this.scroll + dy, 0), Math.max(high - HEIGHT, 0));
-    this.send("scroll", 0, this.scroll, dy);
   }
 
   // The part of the picture that's on the panel, from 0 to 1.

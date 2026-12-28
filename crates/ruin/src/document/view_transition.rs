@@ -11,7 +11,7 @@
 //! ([`Animatable::Place`]), and both its pictures grow through a transform.
 
 use super::*;
-use crate::paint::{Fading, Snapshot, ViewPicture, ViewTransition};
+use crate::paint::{Snapshot, ViewPicture, ViewTransition};
 use crate::style::transition::{Ops, transform_pair};
 use crate::style::values::TransformFn;
 use crate::style::view_transition::{ACTIVE, BOTH, NAME, PARTS, PICTURE, ViewName};
@@ -128,16 +128,10 @@ impl Document {
             }
         }
         let nodes: Vec<NodeId> = found.iter().map(|f| f.node).collect();
-        let view = self.media.view_transition.as_deref();
-        let end = self.view_end();
-        let picture = |of: Option<NodeId>, at: (f32, f32)| match view {
-            Some(v) => Snapshot::during(list, index, &frame.layout, of, &nodes, at, v, end),
-            None => Snapshot::of(list, index, &frame.layout, of, &nodes, at),
-        };
         let mut out = Vec::new();
         if let Some(key) = self.page_view() {
             let rect = self.page_rect();
-            let whole = picture(None, (rect.x, rect.y))?;
+            let whole = Snapshot::of(list, index, &frame.layout, None, &nodes, (rect.x, rect.y))?;
             out.push(Was {
                 key,
                 classes: Arc::from([]),
@@ -151,14 +145,14 @@ impl Document {
             };
             // One on its way is where it's drawn: its picture is of the way it's come.
             let mut way = (0.0, 0.0);
-            if view.is_some_and(|v| v.drives(node))
+            if self.media.view_transition.as_ref().is_some_and(|v| v.drives(node))
                 && let Some(seen) = self.drawn_rect(node)
             {
                 let (sx, sy) = self.page_scroll;
                 way = (seen.x - sx - rect.x, seen.y - sy - rect.y);
                 rect = Rect::new(seen.x - sx, seen.y - sy, seen.w, seen.h);
             }
-            let Some(picture) = picture(Some(node), way).map(Arc::new) else {
+            let Some(picture) = Snapshot::of(list, index, &frame.layout, Some(node), &nodes, way).map(Arc::new) else {
                 continue;
             };
             out.push(Was {
@@ -169,25 +163,6 @@ impl Document {
             });
         }
         Some(out)
-    }
-
-    /// When the running transition is over, left alone: infinity for one that isn't.
-    fn view_end(&self) -> f64 {
-        let Some(View::Running { overlay, .. }) = &self.view_transition else {
-            return f64::INFINITY;
-        };
-        let inside = |n: NodeId| self.tree.get(n).is_some() && self.tree.is_inside(n, *overlay);
-        let ends = self
-            .media
-            .tracks
-            .iter()
-            .filter(|t| inside(t.node))
-            .map(|t| match &t.animation {
-                Some(a) if a.held.is_some() => f64::INFINITY,
-                Some(a) => t.start + a.length(t.duration),
-                None => t.end(),
-            });
-        ends.fold(self.media.time, f64::max)
     }
 
     /// What the page is known by in a transition: `None` when its root has `view-transition-name: none`, and stays as
@@ -379,15 +354,8 @@ impl Document {
         driven.sort_unstable();
         let mut shown: Vec<NodeId> = groups.iter().filter_map(|(g, _)| g.shows).collect();
         shown.sort_unstable();
-        let fading = groups.iter().filter_map(|(g, _)| {
-            let ([old, picture], _) = g.old?;
-            let new = g.new.map(|n| n[0]);
-            Some(Fading { old, picture, new })
-        });
-        let fading = fading.collect();
         self.media.view_transition = Some(Arc::new(ViewTransition {
             overlay,
-            fading,
             driven,
             pairs,
             pictures,

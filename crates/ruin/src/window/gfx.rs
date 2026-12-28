@@ -37,7 +37,7 @@ pub enum Renderer {
     #[default]
     Auto,
     /// Require a GPU adapter/device, a CPU standing in for one included; report initialization errors without
-    /// falling back. On WARP, Windows' stand-in, most pages then end the program, as its shader compiler crashes.
+    /// falling back.
     Gpu,
     /// Render and present CPU pixels without creating a GPU instance, surface, adapter or device.
     Software,

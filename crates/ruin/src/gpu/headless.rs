@@ -7,13 +7,9 @@ static SHARED: OnceLock<Option<(wgpu::Device, wgpu::Queue, u32)>> = OnceLock::ne
 
 /// A device for headless rendering (tests, `ruin render --gpu`): the default adapter, or the first whose name
 /// holds `WGPU_ADAPTER_NAME` (any case) when it's set, as `"basic render"` picks Direct3D's software one;
-/// `None` when there's no GPU (or software rasterizer) to use, or none of that name. It has timestamp queries where the
-/// adapter does, for
+/// `None` when there's no GPU (or software rasterizer) to use, or none of that name. It has timestamp queries where the adapter does, for
 /// [`Renderer::set_gpu_timing`](crate::gpu::Renderer::set_gpu_timing). With `RUIN_NO_STORAGE_BUFFERS` set, it's one whose
 /// shaders read none, as in WebGL 2, to test what's drawn there.
-///
-/// Direct3D's software one, WARP, is only taken by name, as its shader compiler crashes on most pages. So on a Windows PC
-/// without a graphics driver this is `None`: draw with [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there.
 ///
 /// It's one device for the whole process, opened on the first call: renderers on it compile the paint shader
 /// once between them, however many are made and dropped, which saves many seconds each on software Direct3D.
@@ -103,19 +99,7 @@ fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
             }
             found?
         }
-        Err(_) => {
-            let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-            let info = adapter.get_info();
-            if super::stand_in::is_warp(&info) {
-                eprintln!(
-                    "ruin: the only GPU adapter, {}, is the CPU standing in for one, and its shader compiler crashes on most \
-                     pages: not using it",
-                    info.name
-                );
-                return None;
-            }
-            adapter
-        }
+        Err(_) => block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?,
     };
     draws_with(&adapter).ok()?;
     let mut limits = crate::gpu::wanted_limits(&adapter);

@@ -137,7 +137,7 @@ impl Builder<'_> {
         n: crate::flow::NodeId,
         style: &ComputedStyle,
         ctx: &LengthCtx,
-        (anchors_at, first_leaf, flex_text, ordinary, skipped): (usize, u32, bool, bool, bool),
+        (anchors_at, first_leaf, flex_text, ordinary): (usize, u32, bool, bool),
     ) {
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.flow = Some(n);
@@ -150,7 +150,6 @@ impl Builder<'_> {
             self.built.vertical |= style.writing_mode.is_vertical();
             info.flex_text = flex_text;
             info.clips = clips(style);
-            info.skipped = skipped;
         }
         if ordinary {
             return;

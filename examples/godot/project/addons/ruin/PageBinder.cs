@@ -31,7 +31,7 @@ internal sealed class PageBinder
     private readonly RuinPage _page;
     private readonly Control _view;
     private readonly Dictionary<string, Shown> _shown = new();
-    private readonly Dictionary<(string Name, int Given), MethodInfo> _methods = new();
+    private readonly Dictionary<string, MethodInfo> _methods = new();
     /// <summary>What was said already: the page is opened again each time it's saved.</summary>
     private readonly HashSet<string> _said = new();
 
@@ -131,7 +131,7 @@ internal sealed class PageBinder
                 var takes = method.GetParameters();
                 if (given <= takes.Length && takes.Skip(given).All(p => p.IsOptional))
                 {
-                    _methods[(name, given)] = method;
+                    _methods[name] = method;
                     // What an instance's own method returns may go by the page's fields: canBuy(price) by its gold.
                     _view.Call(GiveCall, name, handler, !method.IsStatic);
                     return;
@@ -200,7 +200,7 @@ internal sealed class PageBinder
 
     private Variant Call(string name, Godot.Collections.Array given, Godot.Collections.Array origins)
     {
-        if (!_methods.TryGetValue((name, given.Count), out var method))
+        if (!_methods.TryGetValue(name, out var method))
         {
             return default;
         }

@@ -850,9 +850,32 @@ impl RenderCore {
             }
             let d = [view[0] - was[0], view[1] - was[1]];
             let BackdropPasses { copy, end, .. } = self.backdrops[backdrop as usize];
-            // How many page pixels each of its passes' pixels covers along each side.
+            // How many page pixels each of its passes' pixels covers along each side: a blur that shrinks
+            // ([`BLUR_SHRINK`]) by its param, across and then down too; one that grows back, one; another, as its
+            // source does.
             units.clear();
-            units.extend((copy..end).map(|pass| self.pass_unit(pass)));
+            units.resize(end - copy, [1; 2]);
+            for pass in copy + 1..end {
+                for item in &self.passes[pass].items {
+                    let PassItem::Layer(src, i) = *item else { continue };
+                    let hot = &self.cpu_hot[i as usize];
+                    if hot.kind & KIND != BLUR {
+                        continue;
+                    }
+                    let cold = &self.cpu_colds[hot.more as usize];
+                    let f = cold.param as i32;
+                    units[pass - copy] = if cold.flags & BLUR_SHRINK != 0 {
+                        [f, if cold.flags & BLUR_DOWN != 0 { f } else { 1 }]
+                    } else if cold.flags & BLUR_GROW != 0 {
+                        [1; 2]
+                    } else {
+                        src.checked_sub(copy)
+                            .and_then(|s| units.get(s))
+                            .copied()
+                            .unwrap_or([1; 2])
+                    };
+                }
+            }
             let by = |u: [i32; 2]| [d[0] / u[0].max(1), d[1] / u[1].max(1)];
             let unit_of = |p: usize| {
                 p.checked_sub(copy)

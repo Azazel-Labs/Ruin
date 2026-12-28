@@ -20,19 +20,6 @@ impl Document {
         node
     }
 
-    /// Whether what's in `node` reads right to left, by its own `dir` or an ancestor's, as `:dir()` has it.
-    pub(crate) fn reads_rtl(&self, node: NodeId) -> bool {
-        let mut at = Some(node);
-        while let Some(n) = at {
-            match self.attr(n, "dir") {
-                Some(d) if d.eq_ignore_ascii_case("rtl") => return true,
-                Some(d) if d.eq_ignore_ascii_case("ltr") => return false,
-                _ => at = self.tree.get(n).and_then(|n| n.parent()),
-            }
-        }
-        false
-    }
-
     /// Records that nodes were added, moved or removed.
     pub(crate) fn restructured(&mut self) {
         self.restructured = true;

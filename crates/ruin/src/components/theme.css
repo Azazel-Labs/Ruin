@@ -183,13 +183,6 @@ body.ru-root {
   background: var(--ru-field);
   overflow: hidden;
 }
-/* Over its fill, and inside it, where what it's in can't cut it off. */
-.ru-track:focus-visible {
-  outline: var(--ru-focus-width) solid var(--ru-focus);
-  outline-offset: calc(0px - var(--ru-focus-width));
-}
-/* It fills from where reading starts. */
-.ru-track:dir(rtl), .ru-track:dir(rtl) > .ru-value { transform: scaleX(-1); }
 .ru-fill {
   position: absolute;
   left: 0;

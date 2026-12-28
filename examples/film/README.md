@@ -103,9 +103,10 @@ The fonts there hold only the letters these words use. They're parts of [Inter](
 
 ## Narration
 
-[`voice`](voice) has an MP3 for each of the narrator's lines, at 64 kbit/s, and [`voice/lines.txt`](voice/lines.txt)
-says when in its scene each one starts. The words are the subtitles in the scene's own page: each `.say` has when it
-comes (`--at`) and how long it stays (`--for`). To move a line, change both.
+The narrator is Frederick Surrey, a voice made with [ElevenLabs](https://elevenlabs.io). [`voice`](voice) has an MP3 for
+each line, at 64 kbit/s, and [`voice/lines.txt`](voice/lines.txt) says when in its scene each one starts. The words are
+the subtitles in the scene's own page: each `.say` has when it comes (`--at`) and how long it stays (`--for`). To move a
+line, change both.
 
 ## Checking it
 

@@ -178,8 +178,7 @@ pub(crate) fn keeps_lifted(s: &ComputedStyle, z: bool) -> bool {
 /// Whether a box with style `s` is a stacking context: it has a `z-index` itself, `z`, or is drawn through a layer, a
 /// transform, a clip path, a mask or an effect, or is fixed, or its containment makes it one.
 fn stacking(s: &ComputedStyle, z: bool) -> bool {
-    let contained = s.containment();
-    z || s.position == Position::Fixed || contained.paint || contained.layout || stacks(s)
+    z || s.position == Position::Fixed || s.contain.paint || s.contain.layout || stacks(s)
 }
 
 /// An outermost box [`Layouter::reread`] reads again: where the box holding it is, how deep it is, and whether a

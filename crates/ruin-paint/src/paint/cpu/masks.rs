@@ -209,22 +209,6 @@ pub(crate) fn accumulate_line(acc: &mut [f32], w: usize, h: usize, p0: [f32; 2],
 /// path is cut off at the right and bottom.
 pub const MAX_PATH_MASK: usize = 2048;
 
-/// The longest a clip's mask may be, and the most texels it may have, 64 MB of them: its parts can be any distance
-/// apart. One covered from its edges ([`super::exact_clip`]) has no such end.
-const MAX_CLIP_MASK: usize = 4 * MAX_PATH_MASK;
-const MAX_CLIP_TEXELS: usize = 4096 * 4096;
-
-/// The first pixel from `from` to `to` that a mask at most `most` long has, and how many: past that, those nearest
-/// the origin, which what's clipped is drawn around.
-fn near_origin(from: i32, to: i32, most: usize) -> (i32, usize) {
-    let n = i64::from(to) - i64::from(from);
-    if n <= most as i64 {
-        return (from, n.max(0) as usize);
-    }
-    let start = (-(most as i64) / 2).clamp(i64::from(from), i64::from(to) - most as i64);
-    (start as i32, most)
-}
-
 /// Where a path drawn through `t` is drawn: `t` with its translation cut to a quarter pixel (0 to 3 on each
 /// axis), and the whole-pixel origin the mask goes at. Every renderer snaps paths the same way, so their pixels
 /// agree.
@@ -297,19 +281,15 @@ pub fn clip_mask_with<'a>(clip: &ClipPath, sub: [u8; 2], scratch: &'a mut MaskSc
         (mask.x, mask.y, mask.w, mask.h) = (0, 0, 0, 0);
         return mask;
     };
-    let (x0, w) = near_origin(x0, x1, MAX_CLIP_MASK);
-    let (y0, h) = near_origin(y0, y1, MAX_CLIP_TEXELS / w);
+    let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
     mask.cov.resize(w * h, 0.0);
     for (part, m) in clip.parts.iter().zip(masks) {
-        // Where it starts, before the clip's mask when that was cut.
-        let (dx, dy) = ((m.x - x0) as isize, (m.y - y0) as isize);
+        let (dx, dy) = ((m.x - x0) as usize, (m.y - y0) as usize);
         for row in 0..h {
-            let y = row as isize - dy;
-            let inside = y >= 0 && y < m.h as isize;
+            let inside = row >= dy && row < dy + m.h;
             for (col, c) in mask.cov[row * w..][..w].iter_mut().enumerate() {
-                let x = col as isize - dx;
-                let v = if inside && x >= 0 && x < m.w as isize {
-                    m.cov[y as usize * m.w + x as usize]
+                let v = if inside && col >= dx && col < dx + m.w {
+                    m.cov[(row - dy) * m.w + col - dx]
                 } else {
                     0.0
                 };

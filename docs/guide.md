@@ -68,8 +68,7 @@ ruin spec                                                             the suppor
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
 requires the GPU backend. Both support the inspector and either threading mode. Every `window` has the CPU
 renderer as its fallback, also taken where the only adapter is a CPU standing in for a GPU (WARP, lavapipe,
-llvmpipe), which spends minutes compiling the paint shader, and in WARP's case crashes on it.
-Rust apps enable `window-software` instead for a window
+llvmpipe), which spends minutes compiling the paint shader. Rust apps enable `window-software` instead for a window
 without wgpu. See
 [native renderer selection](input.md#native-renderer-selection) for limitations.
 
@@ -472,9 +471,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them: around a float's whole box, or with `shape-outside` its shape, which is
   a circle, a polygon, a path, the box's rounded corners or what's opaque of a gradient, an image or an `image-set()`, `shape-margin`
-  away; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
-  and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
-  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
+  away; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
@@ -490,9 +487,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   go moving (a second flick adds to the first) and holds what it lands on while that's still going. A scroll the
   innermost container can't take, being at its edge, goes on to the next one out and past the page to the host, unless `overscroll-behavior` (or `-x`, `-y`, `-inline`, `-block`:
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
-  all stop at it. When what's above a scroll container's view turns out another size, what's in view stays
-  where it is, unless `overflow-anchor: none` says otherwise, as a list needs that builds only the rows in view between
-  spacers it sizes itself (immediate mode's `ui.space` sees to it). A `VirtualList` shows a list
+  all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
 - **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `-ruin-bend` (`auto`, or `y` and an angle, on `:root`, transitions and animates) says how far the panel an app shows the page on goes around its reader, which the app bends (`Document::curve`), as Ruin's Unreal plugin does ([world.md](world.md)); `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, mixed in any color space
@@ -1012,10 +1007,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
-  `prefers-color-scheme`, `prefers-reduced-motion` and `prefers-contrast` read explicit host preferences through Rust or
-  C. Ruin's own window sets the last two for every page as the user has them in the system: less motion on Windows, macOS
-  and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
-  style](#the-native-style) alone. Changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
+  `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C
+  (a window follows the system's light or dark for a page with [the native style](#the-native-style));
+  changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
   range screen that scrolls: `color`, `color-index`, `color-gamut`, `dynamic-range`, `overflow-block`,
@@ -1247,36 +1241,6 @@ let clicked = doc.hit_test(x, y).and_then(|n| list.item_at(&doc, n));
 [`servers_demo.rs`](../examples/rust/servers_demo.rs) is a whole one: a server browser of 250,000 rows, filtered
 and sorted from a search field, region buttons and headings, with bars placed by `set_translate`.
 
-#### Long pages
-
-A long page whose sections aren't alike (a chat, a document, a feed of posts) can keep all its elements and still lay
-out only those near the view:
-
-```css
-.post { content-visibility: auto; contain-intrinsic-size: 200px; }
-```
-
-A post away from the view is a box of its own size and nothing more: what's in it isn't laid out or drawn, and changes
-to it wait until it's near. It's shown half a view before it scrolls into sight, and left out again once it's
-a whole view away and others come near.
-One that has been laid out stays as tall as it was, and `contain-intrinsic-size` is a guess for one that hasn't. Give
-one, or every post is taken to be empty, so they're all in view at first (the diagnostic `no-size-guess`). The guess needn't be good: as posts above the view turn out taller or shorter, the page scrolls with them, and
-what's being read stays where it is.
-
-What's left out is still on the page. Tab, `focus` and `scroll_into_view` reach it, a screen reader reads it, and what
-has the focus or is selected stays laid out wherever it is. `Document::element_rect` of something in it is `None`, as it
-has no place yet, and `Document::hit_test` doesn't find it. `content-visibility: hidden` leaves a box's content out
-until the style changes (its box is as tall as it was with `contain-intrinsic-size: auto 200px`), for a tab or a panel
-that's shown again as it was left: unlike `display: none`, its scroll
-offsets are kept, and nothing in it can be focused.
-
-A host that scrolls its own view of the page (one that updates with `auto_height`) says how far with
-`Document::set_page_scroll`, or the whole page is taken to be in view. After each update it scrolls by
-`Document::take_page_shift` too, which holds the page still as a scroll container is.
-
-Styles are still computed for what's left out. A page of 500 such sections, scrolled by its window, lays out 48 texts of
-its 1,500 and draws 96 things rather than 3,000.
-
 Markup inserted again and again (a row, a card, a widget) is parsed once as a `Template` and copied in after:
 
 ```rust
@@ -1390,7 +1354,7 @@ The page is the same everywhere; the sheet under it is the system's: iOS on iPho
 Windows 11 on Windows, macOS 26 on a Mac, and on Linux KDE's Breeze in Plasma and GNOME's look everywhere else. The web
 can't tell which it's on, so it has a plain look unless the host says (`Document::set_platform`). A page made without a
 link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
-another host says so with `Document::set_media_preferences`. On a desktop this page, like any other, also follows
+another host says so with `Document::set_media_preferences`. On a desktop it also follows
 the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
 open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
@@ -2416,11 +2380,6 @@ the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on
 `ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
-Sliders and pickers work by keyboard and by gamepad, and tell a screen reader what they're at, whichever way they're
-written. On a slider the arrow keys go a hundredth of its range, Page Up and Down a tenth, and Home and End to its
-ends. A picker (`combo`) opens with Down, Up, Enter or by typing: the arrow keys and typing then go to an option, Enter
-chooses it, and Escape closes the picker with nothing changed.
-
 For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
 axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shared with retained widgets
 and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
@@ -2892,16 +2851,6 @@ draws the same.
 When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_features(&adapter)` gives and the limits
 `ruin::gpu::wanted_limits(&adapter)` gives, or at least as much. Ruin then binds many pictures at once where the GPU can,
 so a page with thousands of them takes a few draws. Without them each picture is a draw of its own, which looks the same.
-
-A Windows PC without a graphics driver still has an adapter: WARP, the CPU standing in for a GPU. Its shader compiler
-crashes on most of Ruin's pages, which ends the program, so ask before you make a renderer, and draw on the CPU there.
-Ruin's own window does this by itself, and `ruin::gpu::headless_device` returns `None`:
-
-```rust
-if ruin::gpu::is_cpu_adapter(&adapter.get_info()) {
-    // Draw with `ruin::paint::cpu::Renderer` instead.
-}
-```
 
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 

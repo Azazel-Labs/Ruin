@@ -240,10 +240,11 @@ mod tests {
                 eprintln!("no GPU adapter: skipping the comparison");
                 return None;
             };
-            // Where `WGPU_ADAPTER_NAME` asks for WARP, which crashes on these pages. lavapipe runs these comparisons on a
-            // CPU already.
+            // WARP, Direct3D's CPU stand-in, crashes in its own pixel shader compiler on these pages (FXC's code) or
+            // takes most of an hour (DXC's). Ruin's window turns WARP down for its CPU renderer unless an app asks
+            // for the GPU, and lavapipe runs these comparisons on a CPU already.
             let info = device.adapter_info();
-            if crate::gpu::stand_in::is_warp(&info) {
+            if info.backend == wgpu::Backend::Dx12 && info.device_type == wgpu::DeviceType::Cpu {
                 eprintln!("{} is WARP: skipping the comparison", info.name);
                 return None;
             }

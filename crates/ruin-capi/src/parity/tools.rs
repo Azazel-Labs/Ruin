@@ -175,8 +175,8 @@ fn numbers() -> Vec<Row> {
         },
         Row {
             name: "Slider",
-            about: "the arrow keys, Page Up and Down, Home and End step it",
-            next: "",
+            about: "",
+            next: "keys",
             parts: vec![Part {
                 what: "slider",
                 im: has(&["slider"], |ui, v| {
@@ -194,14 +194,7 @@ fn numbers() -> Vec<Row> {
                         ruin_ui_slider(ui, str("Volume"), &raw mut (*v).amount, 0.0, 1.0);
                     }),
                 ),
-                steps: &[
-                    Step::Drag(".ru-track", 30.0, 0.0),
-                    Step::Key(Key::Right),
-                    Step::Key(Key::Down),
-                    Step::Key(Key::PageUp),
-                    Step::Key(Key::End),
-                    Step::Key(Key::Home),
-                ],
+                steps: &[Step::Drag(".ru-track", 30.0, 0.0)],
             }],
         },
         Row {
@@ -290,8 +283,8 @@ fn numbers() -> Vec<Row> {
 fn choices() -> Vec<Row> {
     vec![Row {
         name: "Combo, searchable",
-        about: "a search box past 9 items; the arrow keys, Home, End and typing go to an option, Enter chooses it",
-        next: "",
+        about: "a search box past 9 items",
+        next: "choosing by keys",
         parts: vec![
             Part {
                 what: "combo",
@@ -316,15 +309,6 @@ fn choices() -> Vec<Row> {
                     Step::Click("High"),
                     Step::Click(".ru-value"),
                     Step::Key(Key::Escape),
-                    Step::Key(Key::Down),
-                    Step::Wait(1),
-                    Step::Key(Key::Up),
-                    Step::Wait(1),
-                    Step::Key(Key::Enter),
-                    Step::Type("h"),
-                    Step::Wait(1),
-                    Step::Key(Key::Home),
-                    Step::Key(Key::Tab),
                 ],
             },
             Part {
@@ -345,20 +329,7 @@ fn choices() -> Vec<Row> {
                         ruin_ui_combo(ui, str("Tree"), &raw mut (*v).at, items.as_ptr(), items.len());
                     }),
                 ),
-                steps: &[
-                    Step::Click(".ru-value"),
-                    Step::Type("ow"),
-                    Step::Click("Rowan"),
-                    Step::Type("ma"),
-                    Step::Wait(1),
-                    Step::Key(Key::Enter),
-                    Step::Key(Key::Enter),
-                    Step::Wait(1),
-                    Step::Key(Key::Down),
-                    Step::Wait(1),
-                    Step::Key(Key::End),
-                    Step::Key(Key::Escape),
-                ],
+                steps: &[Step::Click(".ru-value"), Step::Type("ow"), Step::Click("Rowan")],
             },
             Part {
                 what: "combo of an enum",

@@ -42,7 +42,7 @@ impl CostView {
         let mut counted = None;
         for report in reports {
             if self.record.recorder().is_recording() {
-                self.record.push(None, report.clone());
+                self.record.push(report.clone());
             }
             if self.past.len() == HISTORY_CAPACITY {
                 self.past.pop_front();

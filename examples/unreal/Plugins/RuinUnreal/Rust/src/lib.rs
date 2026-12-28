@@ -224,21 +224,6 @@ impl RuinView {
         }) && taken
     }
 
-    /// Adds a style sheet to the page after its own, or replaces the one added under `name` before, and what it changes
-    /// moves as the page's transitions say. One with nothing in it takes the last one's rules away. It lasts until another
-    /// page opens, or this one again. Returns whether the page took all of it: false with no page open, and for CSS with an
-    /// error in it, which the log has, though the rest of it counts.
-    #[uoverride]
-    fn set_stylesheet(&mut self, name: &str, css: &str) -> bool {
-        let Some(page) = &mut self.page else { return false };
-        page.changed = true;
-        let taken = files::style(&mut page.doc, name, css);
-        if let Err(why) = &taken {
-            ferreal::warn!("Ruin: {why}");
-        }
-        taken.is_ok()
-    }
-
     /// Sets an attribute of the element with `id`. What it shows changes with the view's next frame.
     #[uoverride]
     fn set_element_attribute(&mut self, id: &str, name: &str, value: &str) -> bool {
@@ -925,27 +910,6 @@ mod tests {
             Some(PadKind::PlayStation),
             "the one named last"
         );
-    }
-
-    /// A style sheet the game adds counts, says what's wrong in it, and goes when it's replaced with nothing.
-    #[test]
-    fn an_added_style_sheet_says_what_is_wrong_in_it() {
-        let mut doc = Document::from_html("page.html", "<style>#a { --x: 1 }</style><div id=a></div>");
-        let x = |doc: &mut Document| {
-            doc.update(Viewport {
-                width: 100.0,
-                height: 100.0,
-                auto_height: false,
-            });
-            crate::controls::custom(doc, "a", "--x")
-        };
-        assert_eq!(crate::files::style(&mut doc, "more", "#a { --x: 2 }"), Ok(()));
-        assert_eq!(x(&mut doc), [2.0]);
-        let why = crate::files::style(&mut doc, "more", "#a { --x: 3; colour: red }").unwrap_err();
-        assert!(why.contains("colour"), "{why}");
-        assert_eq!(x(&mut doc), [3.0], "the rest of it counts");
-        assert_eq!(crate::files::style(&mut doc, "more", ""), Ok(()));
-        assert_eq!(x(&mut doc), [1.0]);
     }
 
     /// The demo page the example opens parses with no diagnostics and draws something.

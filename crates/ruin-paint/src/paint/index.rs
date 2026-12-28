@@ -48,8 +48,6 @@ pub struct PaintIndex {
     /// Parallel to `texts`: the paragraph and alignment each text's glyph runs were made from, or `NO_KEY` when
     /// a patch redrew them.
     pub(crate) keys: Vec<TextKey>,
-    /// Whether the last build drew a view transition, which no patch takes out of the list again.
-    pub(crate) shows_view: bool,
     /// The last build's list and index while building the next, and their emptied buffers between builds.
     pub(crate) prev: Prev,
     pub(crate) propagated: Option<NodeId>,
@@ -114,12 +112,6 @@ pub struct PaintIndex {
 }
 
 impl PaintIndex {
-    /// Whether the list has a view transition's pictures in it, running or not.
-    #[doc(hidden)]
-    pub fn shows_view(&self) -> bool {
-        self.shows_view
-    }
-
     /// Where the coordinates of group `g` (a box, or [`NO_CMD`] for the page) start in `layout`.
     #[inline]
     pub(crate) fn origin(layout: &LayoutResult, g: u32) -> (f32, f32) {

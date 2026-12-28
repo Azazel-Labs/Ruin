@@ -1,8 +1,7 @@
 //! Size containment: a box sized as if it had no content.
 //!
 //! In each axis it's contained in, a box whose size isn't already given is sized as if it were empty: its own
-//! size if its style gives one, else its padding and border around the content size its style has it taken for
-//! (`contain-intrinsic-size`, nothing by default), clamped by its minimum and maximum. Its content is
+//! size if its style gives one, else its padding and border, clamped by its minimum and maximum. Its content is
 //! then laid out in that size, so nothing inside it changes the box's size in that axis
 //! (<https://drafts.csswg.org/css-contain-2/#containment-size>).
 
@@ -34,9 +33,7 @@ pub fn size_contained(
     let border = style.border().resolve_or_zero(parent.width, &resolve_calc_value);
     let pb = (padding + border).sum_axes();
     // An empty box still has room for its scrollbars, beside its padding: across for the one that scrolls down.
-    let gutter = style.scrollbar_gutter().sum_axes();
-    // Its content is taken to be as big as `contain-intrinsic-size` says, nothing by default.
-    let bare = pb + gutter + style.contain_intrinsic();
+    let bare = pb + style.scrollbar_gutter().sum_axes();
     let empty = match inputs.sizing_mode {
         // Asked for its content's size, a box with no content has only its padding, border and gutters.
         SizingMode::ContentSize => bare,

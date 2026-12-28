@@ -3,7 +3,7 @@
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 
-use crate::document::Mirror;
+use crate::document::{Contrast, Mirror};
 
 use winit::event::MouseScrollDelta;
 
@@ -887,6 +887,87 @@ fn the_page_hears_only_what_changed_about_the_system() {
     assert_eq!(kinds(heard.changes(now, density)), [false, false, false, true, false]);
     now.dimmed = true;
     assert_eq!(kinds(heard.changes(now, density)), [false, false, false, false, true]);
+}
+
+#[test]
+fn a_page_follows_the_users_settings() {
+    use crate::document::SystemAccent;
+    use crate::style::values::Color;
+    use crate::window::settings::Settings;
+    let page = |html: &str, options| Page::new(PathBuf::from("no-such-page"), options, Document::from_html("p", html));
+    let native = "<link rel='stylesheet' href='ruin:native'><p>Hi</p>";
+    let accent = SystemAccent::both(Color::from_hex(0x7a3b00));
+    let now = Settings {
+        accent: Some(accent),
+        text_scale: Some(1.25),
+        reduced_motion: Some(true),
+        scheme: Some(ColorScheme::Dark),
+        more_contrast: Some(true),
+    };
+    for (html, options, still) in [
+        (native, Options::default(), true),
+        ("<p>Hi</p>", Options::default(), false),
+        (
+            native,
+            Options {
+                media_preferences: Some(MediaPreferences::default()),
+                ..Options::default()
+            },
+            false,
+        ),
+    ] {
+        let mut page = page(html, options);
+        page.doc.load_links_with(|_| Err(String::new()));
+        page.input(Input::Settings(now));
+        page.follow_scheme();
+        assert_eq!(page.doc.system_accent(), accent);
+        assert_eq!(page.doc.env_variables().text_scale, 1.25);
+        let follows = page.doc.media_preferences();
+        assert_eq!(follows.reduced_motion, still, "{html}");
+        assert_eq!(follows.color_scheme == ColorScheme::Dark, still, "{html}");
+        assert_eq!(follows.contrast == Contrast::More, still, "{html}");
+    }
+    // A preview of another system keeps that system's accent.
+    let mut other = page(native, Options::default());
+    let platform = Platform::ALL.into_iter().find(|p| Some(*p) != Platform::here());
+    other.doc.set_platform(platform);
+    let usual = other.doc.system_accent();
+    other.input(Input::Settings(now));
+    assert_eq!(other.doc.system_accent(), usual);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_tells_its_settings_once_until_one_changes() {
+    let watch = settings::Watch::new(|| ()).expect("every Windows Ruin runs on has them");
+    let now = watch.news().expect("not read yet");
+    assert!(now.accent.is_some());
+    assert!(now.text_scale.is_some_and(|s| (1.0..=2.25).contains(&s)));
+    assert!(now.reduced_motion.is_some());
+    assert_eq!(watch.news(), None);
+}
+
+/// A Mac's are read as the window opens, and again once it's back in front.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_macs_settings_are_read_again_once_its_window_is_back() {
+    let watch = settings::Watch::new(|| ()).expect("every Mac has them");
+    let now = watch.news().expect("not read yet");
+    assert!(now.accent.is_some() && now.reduced_motion.is_some());
+    assert_eq!(watch.news(), None);
+    watch.back();
+    assert_eq!(watch.news(), Some(now));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linux_desktop_with_no_accent_picked_has_the_usual_one() {
+    use crate::document::SystemAccent;
+    use crate::style::values::Color;
+    use crate::window::settings::portal::accent;
+    let picked = SystemAccent::both(Color::rgba(1.0, 0.5, 0.0, 1.0));
+    assert_eq!(accent((1.0, 0.5, 0.0)), Some(picked));
+    assert_eq!(accent((-1.0, -1.0, -1.0)), None);
 }
 
 #[test]

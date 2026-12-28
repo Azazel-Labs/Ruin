@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::{ComputedStyle, ContentVisibility, Display, Float, Overflow};
+use super::{ComputedStyle, Display, Float, Overflow};
 
 /// The table properties, together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -54,10 +54,6 @@ impl ComputedStyle {
         let part = self.display.is_table_part() && self.float == Float::None && !self.position.out_of_flow();
         if !(table || part) || self.display == Display::TableCaption {
             return;
-        }
-        // What's in one is laid out, too: leaving it out takes size containment (css-contain-2).
-        if self.content_visibility() != ContentVisibility::Visible {
-            self.set_skipping(|k| k.content = ContentVisibility::Visible);
         }
         self.contain.inline_size = false;
         self.contain.block_size = false;

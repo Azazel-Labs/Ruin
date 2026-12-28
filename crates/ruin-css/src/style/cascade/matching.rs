@@ -149,9 +149,7 @@ impl Cascader<'_> {
                 }
             }
         }
-        if index.scoped {
-            s.nearest_last();
-        }
+        s.nearest_last();
         self.give_own_parts(node);
     }
 
@@ -235,9 +233,7 @@ impl Cascader<'_> {
                 note_nearness(&mut s.nearness, place(&r.entry, near), duplicate);
             }
         }
-        if index.scoped {
-            s.nearest_last();
-        }
+        s.nearest_last();
         self.give_own_parts(node);
     }
 }

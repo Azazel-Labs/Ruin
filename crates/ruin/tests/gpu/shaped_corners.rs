@@ -136,32 +136,3 @@ fn moving_places_masks_and_border_images_match_the_cpu() {
         </body></html>"#,
     );
 }
-
-#[test]
-fn shadows_and_clips_that_reach_far_match_the_cpu() {
-    let Some(mut gpu) = gpu() else { return };
-    let shapes = ["bevel", "scoop", "squircle"];
-    let shadows = ["0 0 0 9999px #0008", "0 0 0 1e6px red", "-9000px 0 0 9000px red"];
-    let mut pages: Vec<String> = shapes
-        .iter()
-        .flat_map(|shape| {
-            shadows.map(|shadow| {
-                format!(
-                    "<div style='width:100px;height:60px;margin:40px;border-radius:30px;corner-shape:{shape};box-shadow:{shadow}'></div>"
-                )
-            })
-        })
-        .collect();
-    pages.push(
-        "<svg width=100 height=60><clipPath id=c><path d='M0 0Q90 0 90 50L0 50Z'/>\
-         <path d='M100000 100000Q100090 100000 100090 100050L100000 100050Z'/></clipPath>\
-         <rect width=100 height=60 fill=red clip-path='url(#c)'/></svg>"
-            .to_string(),
-    );
-    for (k, page) in pages.iter().enumerate() {
-        let mut doc = Document::from_html("far.html", &format!("<style>body{{background:white}}</style>{page}"));
-        for scale in [1.0, 1.5] {
-            compare(&format!("far-{k}"), &mut doc, &mut gpu, VIEW, scale);
-        }
-    }
-}

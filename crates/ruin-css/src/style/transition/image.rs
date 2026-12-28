@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use super::clip::{ClipLength, fewer};
+use super::clip::ClipLength;
 use super::mix_color;
 use crate::style::border_image::BorderImage;
 use crate::style::computed::MaskValue;
@@ -215,7 +215,6 @@ impl Line {
                         None => extents.push(Extent { weight, ..part.clone() }),
                     }
                 }
-                fewer(&mut extents, |p| &mut p.weight);
                 Line::Radial {
                     center: mix_lengths(center, c, e),
                     radii: mix_lengths(radii, r, e),

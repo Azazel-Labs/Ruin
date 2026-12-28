@@ -277,12 +277,11 @@ fn resets_to_the_default() {
 #[test]
 fn a_checkbox_turns_a_property_on() {
     let (mut doc, mut cx) = mounted();
-    let (mut on, mut v, mut depth) = (false, 1.0f32, 0.5f32);
+    let (mut on, mut v) = (false, 1.0f32);
     let mut build = |doc: &mut Document, cx: &mut Context| {
         frame(doc, cx, |ui| {
             ui.props(|ui| {
                 ui.prop_row(Prop::new("Fog").when(&mut on), |ui| {
-                    ui.slider("##depth", &mut depth, 0.0..=1.0);
                     ui.drag("##fog", &mut v, DragSpec::default())
                 })
             })
@@ -299,14 +298,11 @@ fn a_checkbox_turns_a_property_on() {
             .count()
     };
     assert!(has_class(&doc, fog, "disabled") && disabled(&doc) > 0);
-    let track = part(&doc, fog, "ru-track");
-    assert!(!doc.is_focusable(track) && doc.attr(track, "aria-disabled") == Some("true"));
     let name = part(&doc, fog, "ru-key");
     click_on(&mut doc, name);
     assert!(build(&mut doc, &mut cx));
     assert!(!has_class(&doc, fog, "disabled"));
     assert_eq!(disabled(&doc), 0);
-    assert!(doc.is_focusable(track) && doc.attr(track, "aria-disabled").is_none());
 }
 
 #[test]

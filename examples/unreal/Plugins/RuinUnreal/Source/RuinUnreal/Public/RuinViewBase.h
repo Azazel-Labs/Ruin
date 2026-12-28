@@ -159,7 +159,6 @@ public:
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
 	virtual bool SetElementStyle(const FString& Id, const FString& Property, const FString& Value) { return false; }
-	virtual bool SetStylesheet(const FString& Name, const FString& Css) { return false; }
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
 	virtual bool SetElementScene(const FString& Id, const FString& Markup) { return false; }
 	virtual bool SetElementCamera(const FString& Id, const FVector& Eye, const FVector& Target, float Fov) { return false; }

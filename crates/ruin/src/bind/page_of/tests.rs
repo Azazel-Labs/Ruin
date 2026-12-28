@@ -537,31 +537,6 @@ fn a_page_that_names_what_isnt_there_says_what_to_write() {
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
 }
 
-/// One call that's wrong takes nothing from those that aren't, whichever comes first.
-#[test]
-fn a_call_with_the_wrong_number_of_arguments_leaves_the_others() {
-    for calls in [
-        "{{money(gold)}}|{{money(gold, 1)}}",
-        "{{money(gold, 1)}}|{{money(gold)}}",
-    ] {
-        let mut page = Page::new(&format!(
-            "<p id=\"all\">{calls}</p><b data-for=\"item, i in items\">\
-             <button id=\"b\" data-on-activated=\"buy(i)\"></button><button data-on-activated=\"buy(i, 2)\"></button></b>"
-        ));
-        let said = page.bound.take_problems();
-        assert_eq!(said.len(), 2, "{said:#?}");
-        assert!(
-            said.iter().all(|s| s.contains("it's given 2 here, and `fn ")),
-            "{said:#?}"
-        );
-        let gold = Shop::money(page.game.gold);
-        assert_eq!(page.text("all").replace('|', ""), gold);
-        let had = page.game.items.len();
-        page.press("b");
-        assert_eq!(page.game.items.len(), had - 1);
-    }
-}
-
 #[test]
 fn only_what_the_page_names_is_read_and_only_what_changed_is_given() {
     COUNTED.set(0);

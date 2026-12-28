@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -166,7 +165,7 @@ namespace Ruin
             void Command(PropertyInfo property)
             {
                 string name = InMarkup(property);
-                if (model.handlers.Keys.Any(h => h.name == name))
+                if (model.handlers.ContainsKey(name))
                 {
                     return;
                 }

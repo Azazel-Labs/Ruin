@@ -38,12 +38,11 @@ pub(crate) fn of(styles: &Styles, layout: &LayoutResult, scrolling: Option<scrol
 }
 
 impl Document {
-    /// Styles and lays out again what's in the containers whose answers the last layout and scrolls changed, and lays
-    /// out what it left out that's near the view, where it put it, until there's none. `@container` queries answer
-    /// from the last layout. Returns `damage` with what that changed.
+    /// Styles and lays out again what's in the containers whose answers the last layout and scrolls changed, until
+    /// none has. `@container` queries answer from the last layout. Returns `damage` with what that changed.
     pub(crate) fn settle_containers(&mut self, mut damage: Damage, viewport: Viewport) -> Damage {
         for _ in 1..PASSES {
-            if !(self.sync_containers() | self.sync_skips(viewport, false) || self.reveal_skipped()) {
+            if !self.sync_containers() {
                 break;
             }
             damage = self.joined(damage, Self::update_pass, viewport);

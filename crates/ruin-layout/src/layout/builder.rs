@@ -266,9 +266,6 @@ impl Replaced {
     ) -> crate::flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
         t.scrollbar_width = self.gutter(style);
-        if styles.skips.skips(node, style) {
-            skipping::skipped_size(styles, node, style, &mut t);
-        }
         if self.is_img(tree, node) {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
@@ -356,8 +353,6 @@ impl Builder<'_> {
         if style.display == Display::None {
             return None;
         }
-        // What's in it isn't laid out, though the box is.
-        let skipped = self.styles.skips.skips(node, style);
         let first_leaf = self.built.leaves.len() as u32;
         // Its anchor names go before its descendants', in tree order.
         let anchors_at = self.built.boxes.anchor_mark();
@@ -381,7 +376,7 @@ impl Builder<'_> {
         let mut run: Option<(NodeId, NodeId)> = None;
         let mut blocks = false;
         for child in self.tree.rendered(node) {
-            if replaced || skipped || part == Some(Part::Column) {
+            if replaced || part == Some(Part::Column) {
                 break;
             }
             let child_style = self.styles.get(child);
@@ -494,7 +489,7 @@ impl Builder<'_> {
                 n,
                 style,
                 &ctx,
-                (anchors_at, first_leaf, place.is_some(), ordinary, skipped),
+                (anchors_at, first_leaf, place.is_some(), ordinary),
             );
             return Some(n);
         }
@@ -502,19 +497,15 @@ impl Builder<'_> {
         self.table_kids(style, part, base);
 
         // (Boxes out of flow aren't what's in a list item.)
-        let strut = !skipped
-            && self.built.info[node.index()].marker.is_some()
+        let strut = self.built.info[node.index()].marker.is_some()
             && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         // An empty field's text box is a line of its text tall, on that line's baseline, as with text in it: emptying
         // a field moves nothing (its carets are out of flow).
-        let blank_field = !skipped
-            && self.replaced.is_field_text(self.tree, node)
+        let blank_field = self.replaced.is_field_text(self.tree, node)
             && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         let strut = strut || blank_field;
-        let sized = skipped
-            || self.replaced.own_style(self.tree, node)
-            || strut
-            || !self.styles.layout_samples.of(node).is_empty();
+        let sized =
+            self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
         let n = match liked.filter(|_| !sized) {
             Some((like, _)) => self
                 .built
@@ -553,7 +544,7 @@ impl Builder<'_> {
             n,
             style,
             &ctx,
-            (anchors_at, first_leaf, place.is_some(), ordinary, skipped),
+            (anchors_at, first_leaf, place.is_some(), ordinary),
         );
         Some(n)
     }

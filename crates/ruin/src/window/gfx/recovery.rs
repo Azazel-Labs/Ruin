@@ -46,7 +46,7 @@ pub(crate) struct Changed {
 impl Recovery {
     pub(super) fn new(backend: &Backend, options: &Options) -> Recovery {
         let cpu = match backend {
-            Backend::Gpu(gpu) => crate::gpu::is_cpu_adapter(&gpu.adapter.get_info()),
+            Backend::Gpu(gpu) => gpu.adapter.get_info().device_type == wgpu::DeviceType::Cpu,
             Backend::Software(_) => false,
         };
         Recovery {

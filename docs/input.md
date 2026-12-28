@@ -27,8 +27,7 @@ The bundled host uses the same document and input path for both renderers. In Ru
 for a native CPU window with no wgpu dependency; add `window` to include the GPU renderer as well. Set
 `ruin::window::Options { renderer: ruin::window::Renderer::Software, event_driven: true, ..Default::default() }`
 to explicitly draw CPU pixels and sleep when idle. `Renderer::Auto` uses the GPU when compiled in and falls
-back to software on initialization error; `Renderer::Gpu` requires successful GPU initialization. `Auto`
-also turns down a CPU standing in for a GPU (WARP, lavapipe); `Gpu` takes it, and WARP then crashes on most pages. A backend
+back to software on initialization error; `Renderer::Gpu` requires successful GPU initialization. A backend
 must be compiled in to select it. When the GPU is lost while the window is open (its driver crashed or was updated), the
 CPU draws the page until the window has a GPU again (`Canvases::gpu_lost` and `AppFrame::gpu` say what an app does then).
 

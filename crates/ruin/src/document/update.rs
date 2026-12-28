@@ -1,8 +1,49 @@
-//! Updates: a live frame that takes in only what changed.
+//! Building frames: a fresh one, or an update that repaints only what changed.
 
 use super::*;
 
+/// Lays a document out: with where its images are opaque, which a float's shape can be.
+pub(super) fn layouter(images: &Arc<ShapeImages>) -> Layouter {
+    let mut l = Layouter::default();
+    l.set_opaque_rows(Arc::clone(images) as _);
+    l
+}
+
 impl Document {
+    /// Computes styles, lays out and paints, from scratch.
+    pub fn frame(&mut self, viewport: Viewport) -> Frame {
+        profiling::scope!("ruin frame");
+        self.sync_selects();
+        self.sync_areas();
+        self.sync_scenes();
+        self.sync_fits();
+        let live = self.catch_up_animations();
+        let mut frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        // The first frame of a page never updated: its scroll buttons and markers show where it's scrolled too.
+        if self.current.is_none() && (self.tree.has_beside() || self.carousels.any()) {
+            self.carousels
+                .styled(&self.tree, &frame.styles, self.tree.descendants(self.tree.root()));
+            for _ in 0..carousel::PASSES {
+                self.current = Some((frame, PaintIndex::default()));
+                let changed = self.sync_carousels();
+                frame = self.current.take().expect("the frame just put there").0;
+                if !changed {
+                    break;
+                }
+                frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+            }
+        }
+        // Cameras that keep something in view are placed for the size this layout gave their boxes.
+        if self.fit_views(&frame.layout) {
+            frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        }
+        if let Some((tracks, animating)) = live {
+            (self.media.tracks, self.animating) = (tracks, animating);
+        }
+        self.show_films(&mut frame.display_list);
+        frame
+    }
+
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
     /// what changed in its display list. The first update, and any after a style sheet or font was added,
     /// runs the whole pipeline.
@@ -29,7 +70,6 @@ impl Document {
         self.sync_scenes();
         self.sync_fits();
         self.sync_bars();
-        self.sync_skips(viewport, true);
         let mut damage = self.update_pass(viewport);
         damage = self.settle_containers(damage, viewport);
         // Scroll buttons and markers show where their scroll containers are, as this layout and scroll has them.
@@ -127,8 +167,6 @@ impl Document {
             watch.add_to(&mut self.history.pending.timings);
         }
         self.note_done(&work, &damage);
-        self.skip.stale |= damage == Damage::Full;
-        self.anchoring.told.clear();
         work.clear();
         self.work = work;
         #[cfg(feature = "inspect")]
@@ -565,13 +603,7 @@ impl Document {
                 !added
             });
         }
-        // What's in content left out isn't laid out, and boxes whose content is left out now, or put back, are made
-        // again.
-        let mut turned = std::mem::take(&mut self.skip.turned);
-        skip::turn(&self.tree, frame, &self.layouter, moved, &mut turned);
-        // The scroll containers in them come or go.
-        self.extents_stale |= !turned.is_empty();
-        let relayout = resized || spliced || !moved.is_empty() || !turned.is_empty();
+        let relayout = resized || spliced || !moved.is_empty();
         if !relayout {
             frame.styles.transition_from.clear();
         }
@@ -628,21 +660,12 @@ impl Document {
             translated,
             nodes,
         );
-        // What's near the view is looked for again once a box may be elsewhere: scrolls alone say so themselves.
-        let moves = |&n: &NodeId| (frame.styles.get(n)).is_some_and(|s| crate::paint::may_move(s, &self.media, n));
-        self.skip.stale |= frame.styles.skipping
-            && (relayout
-                || !translated.is_empty()
-                || changes.iter().any(|c| !c.recolor)
-                || repainted.iter().any(moves));
         nodes.append(translated);
         nodes.append(repainted);
         // A view transition draws the page's boxes elsewhere than they're laid out, which a patch follows only while
         // they stay where they are.
-        let running = self.media.view_transition.is_some();
-        // One that just ended is still in the list, its pictures among what they show: nothing there is patched.
-        let viewing = running || paint_index.shows_view();
-        let mut patchable = !viewing || (running && !relayout);
+        let viewing = self.media.view_transition.is_some();
+        let mut patchable = !viewing || !relayout;
         // Why the list is built again, if it is.
         let mut why = (!patchable).then_some(Fallback::ViewTransition);
         // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
@@ -666,20 +689,14 @@ impl Document {
                 nodes,
                 only_moved,
             );
-        self.skip.stale |= followed;
         if relayout {
             self.scroll_ranges.clear();
-            // What's in view stays there, whatever becomes of what's above it.
-            let (page, turns) = (self.page_scroll.1, !turned.is_empty());
-            self.anchoring
-                .find(&self.tree, frame, &self.media, page, changes, turns);
             frame.viewport = viewport;
             // Structure edits are spliced into the layout tree (or it's built again).
-            if spliced || !turned.is_empty() {
+            if spliced {
                 let splice = crate::layout::Splice {
                     parents: &self.splices.parents,
                     removed: &self.splices.removed,
-                    turned: &turned,
                 };
                 self.layouter.splice(
                     &self.tree,
@@ -707,7 +724,7 @@ impl Document {
                 texts,
             );
             // Text of another wording where nothing moves is patched during a view transition too.
-            if running && made.is_none() && nodes.len() == boxes && !resized && !spliced {
+            if viewing && made.is_none() && nodes.len() == boxes && !resized && !spliced {
                 (patchable, why) = (true, None);
             }
             match made {
@@ -740,13 +757,7 @@ impl Document {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
                     }
-                    let (input, page) = (&mut self.input, &mut self.page_scroll);
-                    nodes.extend(
-                        self.anchoring
-                            .hold(&frame.layout, &mut self.media, input, page, viewport.height),
-                    );
                     clamp_scrolls(
-                        &self.tree,
                         &frame.styles,
                         &frame.layout,
                         &mut self.media,
@@ -795,14 +806,9 @@ impl Document {
                 }
                 // Boxes or texts laid out again in place: how far what they're in scrolls may have changed.
                 None if (nodes.len() > boxes || !texts.is_empty())
-                    && (self.extents_stale || !self.extents.is_empty() || self.anchoring.any()) =>
+                    && (self.extents_stale || !self.extents.is_empty()) =>
                 {
-                    let (input, page) = (&mut self.input, &mut self.page_scroll);
-                    let held = self
-                        .anchoring
-                        .hold(&frame.layout, &mut self.media, input, page, viewport.height);
                     clamp_scrolls(
-                        &self.tree,
                         &frame.styles,
                         &frame.layout,
                         &mut self.media,
@@ -812,7 +818,6 @@ impl Document {
                         self.extents_stale,
                         Some((boxes, texts.as_slice())),
                     );
-                    nodes.extend(held);
                     self.extents_stale = false;
                     self.carousels.laid_out();
                     (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
@@ -850,11 +855,7 @@ impl Document {
                 );
             }
             watch.lap(Stage::Animate);
-        } else if !restyled
-            && !followed
-            && !self.selections.stale
-            && (patchable || (scrolled.is_empty() && viewing == running))
-        {
+        } else if !restyled && !followed && !self.selections.stale && (patchable || scrolled.is_empty()) {
             if scrolled.is_empty() {
                 self.history.path(PaintPath::None, None);
                 return Damage::None;
@@ -1059,6 +1060,17 @@ impl Document {
         Damage::Full
     }
 
+    /// The live frame, as of the last [`Document::update`].
+    pub fn current(&self) -> Option<&Frame> {
+        self.current.as_ref().map(|c| &c.0)
+    }
+
+    /// The live frame with the text engine, for a renderer to draw the frame's display list (rasterizing new
+    /// glyphs with the engine) without copying it.
+    pub fn current_with_engine(&mut self) -> Option<(&Frame, &mut TextEngine)> {
+        Some((&self.current.as_ref()?.0, &mut self.engine))
+    }
+
     /// Computes styles, lays out and paints, from scratch.
     /// Runs the whole pipeline. `live` keeps its layout tree for updates; otherwise it's built aside.
     pub(crate) fn run(&mut self, viewport: Viewport, live: bool, watch: &mut Stopwatch) -> (Frame, PaintIndex) {
@@ -1071,7 +1083,6 @@ impl Document {
         self.restyle_at.clear();
         self.texts_changed.clear();
         self.svgs_changed.clear();
-        let skipped = self.skip_anew(viewport);
         let environment = self.media_environment(viewport);
         let sheets = &self.sheets;
         // A fresh frame at another viewport must not replace the live frame's rule index.
@@ -1084,7 +1095,7 @@ impl Document {
             aside_index.insert(RuleIndex::new(sheets, environment))
         };
         index.set_registered(sheets, self.registered.clone());
-        let mut aside = fresh::layouter(&self.shape_images);
+        let mut aside = layouter(&self.shape_images);
         aside.set_scrollbar_width(self.layouter.scrollbar_width());
         aside.set_layouts(self.layouter.layouts().clone());
         // Custom properties' transitions and animations at the clock's time, live or fresh.
@@ -1157,15 +1168,7 @@ impl Document {
                 .resample(&self.media.tracks, self.media.time, &mut Vec::new());
             let layouter = if live { &mut self.layouter } else { &mut aside };
             watch.lap(Stage::Animate);
-            styles.skips = skipped.skips.clone();
-            let mut layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
-            // What it left out that's near the view, where it put it, is shown too.
-            for _ in 1..containers::PASSES {
-                if !skipped.show_more(&self.tree, &mut styles, &layout, &self.media, viewport) {
-                    break;
-                }
-                layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
-            }
+            let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
             let units = styles.container_units;
             if !(index.container_queries() || units) || passes >= containers::PASSES {
                 break (styles, layout, diagnostics);
@@ -1357,7 +1360,6 @@ impl Document {
         watch.lap(Stage::Animate);
         if live {
             clamp_scrolls(
-                &self.tree,
                 &styles,
                 &layout,
                 &mut self.media,
@@ -1479,7 +1481,6 @@ impl Document {
         self.line_diagnostics(&layout, &mut diagnostics);
         let looks = looks::Looks::find(&self.tree, &styles);
         self.look_diagnostics(&looks, &styles, &mut diagnostics);
-        self.skip_diagnostics(&styles, &mut diagnostics);
         if live {
             self.carousels
                 .styled(&self.tree, &styles, self.tree.descendants(self.tree.root()));

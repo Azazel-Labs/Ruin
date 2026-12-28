@@ -19,7 +19,6 @@ fn defaults_match() {
         overflow: Default::default(),
         scrollbar_width: 0.0,
         contain: Default::default(),
-        contain_intrinsic: Size::ZERO,
         position: Default::default(),
         flex_direction: Default::default(),
         flex_wrap: Default::default(),
@@ -140,11 +139,11 @@ fn style_sizes() {
     assert_type_size::<GridTemplateComponent<String>>(56);
     assert_type_size::<GridPlacement<String>>(32);
     assert_type_size::<Line<GridPlacement<String>>>(64);
-    assert_type_size::<Style<String>>(576);
+    assert_type_size::<Style<String>>(568);
 
     // String-type dependent (Arc<str>)
     assert_type_size::<GridTemplateComponent<Arc<str>>>(56);
     assert_type_size::<GridPlacement<Arc<str>>>(24);
     assert_type_size::<Line<GridPlacement<Arc<str>>>>(48);
-    assert_type_size::<Style<Arc<str>>>(544);
+    assert_type_size::<Style<Arc<str>>>(536);
 }

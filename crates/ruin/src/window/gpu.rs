@@ -150,7 +150,7 @@ impl Gpu {
         }))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
         let info = adapter.get_info();
-        if crate::gpu::is_cpu_adapter(&info) && !takes_cpu {
+        if info.device_type == wgpu::DeviceType::Cpu && !takes_cpu {
             return Err(format!(
                 "the only GPU adapter, {}, is the CPU standing in for one",
                 info.name

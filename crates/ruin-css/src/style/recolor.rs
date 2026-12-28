@@ -88,7 +88,6 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         anchoring,
         view_transition,
         scroll_snap,
-        skipping,
         timelines,
         multicol,
         shape,
@@ -262,7 +261,6 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *anchoring == b.anchoring
         && *view_transition == b.view_transition
         && *scroll_snap == b.scroll_snap
-        && *skipping == b.skipping
         && *timelines == b.timelines
         && *multicol == b.multicol
         && *shape == b.shape

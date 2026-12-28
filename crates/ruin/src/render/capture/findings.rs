@@ -634,10 +634,7 @@ impl FrameCapture {
                 .filter(|(_, d)| d.drawn())
                 .filter_map(|(i, d)| {
                     let q = overlap(d.quad, rect)?;
-                    Some((
-                        i as u32,
-                        area(q) as f64 * f64::from(d.per_pixel()) * d.cost_per_fragment(),
-                    ))
+                    Some((i as u32, area(q) as f64 * d.cost_per_fragment()))
                 })
                 .collect();
             there.sort_by(|a, b| b.1.total_cmp(&a.1));

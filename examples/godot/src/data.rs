@@ -49,7 +49,7 @@ impl RuinView {
         }
         self.data.asked.remove(&name);
         self.data.own.insert(call_of(&name));
-        self.data.name_function(&name, None, function);
+        self.data.name_function(&name, function);
         true
     }
 
@@ -65,7 +65,7 @@ impl RuinView {
             return false;
         }
         self.data.own.insert(call_of(&name));
-        self.data.name_handler(&name, None, handler);
+        self.data.name_handler(&name, handler);
         true
     }
 
@@ -363,38 +363,29 @@ impl Default for PageData {
 }
 
 impl PageData {
-    /// Names a function for calls with so many values, beside those for other numbers, or for any number.
-    fn name_function(&mut self, name: &str, given_values: Option<usize>, function: Callable) {
+    fn name_function(&mut self, name: &str, function: Callable) {
         let missing = format!("{function} can't be called");
         let (given, origins) = (self.given.clone(), self.model.origins());
         self.named = true;
-        let ask = move |args: &[Data]| {
+        self.model.function_with(name, None, move |args| {
             if !function.is_valid() {
                 return Err(missing.clone());
             }
             let args = given.borrow().shown(args, &origins.borrow());
             Ok(to_data(&function.callv(&args), 0).value())
-        };
-        match given_values {
-            Some(n) => self.model.add_function(name, n, ask),
-            None => self.model.function_with(name, None, ask),
-        };
+        });
     }
 
-    fn name_handler(&mut self, name: &str, given_values: Option<usize>, handler: Callable) {
+    fn name_handler(&mut self, name: &str, handler: Callable) {
         let (called, origins) = (self.called.clone(), self.model.origins());
         self.named = true;
-        let press = move |args: &[Data]| {
+        self.model.handler_with(name, None, move |args| {
             let from = origins.borrow().clone();
             called
                 .borrow_mut()
                 .push(Called::Game(handler.clone(), args.to_vec(), from));
             Ok(())
-        };
-        match given_values {
-            Some(n) => self.model.add_handler(name, n, press),
-            None => self.model.handler_with(name, None, press),
-        };
+        });
     }
 
     /// Has the page look for its names in `object` from the next frame on, and lets go of the one before.
@@ -403,15 +394,15 @@ impl PageData {
         self.told = false;
         let Some(before) = self.script.take() else { return };
         let own = self.own.clone();
-        let its = |calls: &[(String, usize, Callable)]| -> Vec<String> {
-            let names = calls.iter().map(|(n, ..)| n.clone());
+        let its = |calls: &[(String, Callable)]| -> Vec<String> {
+            let names = calls.iter().map(|(n, _)| n.clone());
             names.filter(|n| !own.contains(&call_of(n))).collect()
         };
         for name in its(&before.functions) {
-            self.name_function(&name, None, Callable::invalid());
+            self.name_function(&name, Callable::invalid());
         }
         for name in its(&before.handlers) {
-            self.name_handler(&name, None, Callable::invalid());
+            self.name_handler(&name, Callable::invalid());
         }
         for member in before.values.iter().filter(|m| !own.contains(&m.name)) {
             self.set(&member.name, Variant::nil(), Wanted::All);
@@ -432,21 +423,13 @@ impl PageData {
     pub fn found(&mut self, found: Option<ByName>) {
         self.script = None;
         let Some(mut found) = found else { return };
-        for (name, given, function) in &found.functions {
+        for (name, function) in &found.functions {
             // It may read the script's variables, which nothing says that it does.
             self.asked.insert(name.clone());
-            self.name_function(name, Some(*given), function.clone());
+            self.name_function(name, function.clone());
         }
-        for (name, given, handler) in &found.handlers {
-            self.name_handler(name, Some(*given), handler.clone());
-        }
-        for (name, given, handler) in &found.refused {
-            // Said once, by the warning.
-            if *handler {
-                self.model.add_handler(name, *given, |_| Ok(()));
-            } else {
-                self.model.add_function(name, *given, |_| Ok("".into()));
-            }
+        for (name, handler) in &found.handlers {
+            self.name_handler(name, handler.clone());
         }
         for name in &found.missing {
             self.set(name, Variant::nil(), Wanted::All); // Shown as nothing, and said once.

@@ -18,7 +18,6 @@ mod multicol;
 mod overflow;
 mod ruby;
 mod rules;
-mod skipping;
 mod snap;
 mod svg;
 mod table;
@@ -50,7 +49,6 @@ pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
-pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
 pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin, MaskType,
@@ -136,14 +134,6 @@ pub enum Display {
 }
 
 impl Display {
-    /// Whether it's of a ruby or a formula, or a part of one.
-    pub fn is_ruby_or_math(self) -> bool {
-        matches!(
-            self,
-            Display::Ruby | Display::RubyText | Display::Math | Display::InlineMath
-        )
-    }
-
     pub fn is_list_item(self) -> bool {
         matches!(
             self,
@@ -798,9 +788,6 @@ pub struct ComputedStyle {
     pub view_transition: Option<Arc<crate::style::view_transition::ViewTransitionNames>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
-    /// `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`; `None` when all are initial. See
-    /// [`ComputedStyle::skipping`].
-    pub skipping: Option<Arc<Skipping>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
     pub timelines: Option<Arc<crate::style::animation::Timelines>>,
     /// CSS Multi-column Layout's, CSS Fragmentation's and CSS Gap Decorations' properties; `None` when all are
@@ -1173,7 +1160,6 @@ impl ComputedStyle {
             anchoring: None,
             view_transition: None,
             scroll_snap: None,
-            skipping: None,
             timelines: None,
             multicol: None,
             shape: None,

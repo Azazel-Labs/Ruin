@@ -283,18 +283,6 @@ const Class SHOP = {"Shop",
             [](void *shop, const std::vector<ruin::Argument> &, ruin::Value &, std::string &) {
                 static_cast<Shop *>(shop)->close();
                 return true;
-            }},
-        // Two of one name, as C++ has them.
-        {"Money", "Shop::Money(int n, std::string sign)", 2,
-            [](void *, const std::vector<ruin::Argument> &with, ruin::Value &answer, std::string &) {
-                const std::string text = with[0].value.to_text() + with[1].value.to_text();
-                answer.set_text(text.data(), text.size());
-                return true;
-            }},
-        {"Close", "Shop::Close(std::string why)", 1,
-            [](void *shop, const std::vector<ruin::Argument> &with, ruin::Value &, std::string &) {
-                static_cast<Shop *>(shop)->did += "closed " + with[0].value.to_text() + ";";
-                return true;
             }}}};
 
 template <typename T>
@@ -409,22 +397,6 @@ void shows_an_object() {
     CHECK(game.text("items"), "");
     CHECK(game.text("values"), "0.1 0.1 shut Crown |0");
     CHECK(game.said(), "");
-}
-
-/// Two methods may have one name, and a call that fits neither takes nothing from those that fit.
-void tells_methods_apart() {
-    Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
-<p id="gold">{{money(gold)}} {{money(gold, '!')}} {{money(gold, 1, 2)}}|</p>
-<button id="why" data-on-activated="close('early')">Close</button>
-<button id="close" data-on-activated="close()">Close</button></body>)html");
-    const std::string said = game.said();
-    CHECK(said.find("`money()`: it's given 3 values here") != std::string::npos ? "said" : said, "said");
-    CHECK(game.text("gold"), "25 g 25! |");
-    game.press("why");
-    CHECK(game.shop.did, "closed early;");
-    CHECK(game.binding ? "open" : "closed", "open");
-    game.press("close");
-    CHECK(game.binding ? "open" : "closed", "closed");
 }
 
 /// A method may go by what the page never names, and what it says is on the page a frame later.
@@ -556,7 +528,6 @@ void says_what_is_wrong() {
 int main() {
     shows_an_object();
     asks_methods_again();
-    tells_methods_apart();
     presses_what_was_drawn();
     gives_the_item_itself();
     calls_from_where_its_right();

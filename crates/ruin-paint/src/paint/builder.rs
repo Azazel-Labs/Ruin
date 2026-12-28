@@ -133,7 +133,6 @@ pub fn rebuild(
     let (canvas, propagated) = canvas_background(tree, atoms, styles);
     let lottie = std::mem::take(&mut index.lottie);
     index.builds += 1;
-    index.shows_view = media.view_transition.is_some();
     let mut index_now = std::mem::take(index);
     // The old list and where its texts are become the previous build's, and their emptied buffers this one's.
     let mut prev = std::mem::take(&mut index_now.prev);

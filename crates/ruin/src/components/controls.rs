@@ -64,14 +64,12 @@ pub const VEC: Component = Component {
 };
 
 /// A pick from a list: a button showing the choice (its handle), and a popup of the choices (its body), shown with
-/// the class `open` on the popup. Both have `navkeys="app"`: the arrow keys, Page Up and Down, Home and End come to
-/// its builder, which sets the button's `aria-expanded` too.
+/// the class `open` on the popup.
 pub const COMBO: Component = Component {
     name: "combo",
     markup: concat!(
-        r#"<div class="ru-combo"><button class="ru-pick" role="combobox" aria-haspopup="listbox" aria-expanded="false" "#,
-        r#"navkeys="app"><span class="ru-value">_</span><span class="ru-caret"></span></button>"#,
-        r#"<div class="ru-popup" role="listbox" navkeys="app"></div><span class="ru-label">_</span></div>"#
+        r#"<div class="ru-combo"><button class="ru-pick"><span class="ru-value">_</span><span class="ru-caret"></span>"#,
+        r#"</button><div class="ru-popup"></div><span class="ru-label">_</span></div>"#
     ),
     parts: Parts {
         label: Some(&[2, 0]),

@@ -188,6 +188,3 @@ impl System {
         match *self {}
     }
 }
-
-#[cfg(test)]
-mod tests;

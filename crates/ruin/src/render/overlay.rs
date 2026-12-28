@@ -397,7 +397,7 @@ impl PerfOverlay {
             if counted {
                 view.show_costs(&report, None);
             }
-            self.recorder.push_drawn(page, report);
+            self.recorder.push(report);
             self.said = None;
             view.push_bar(class, height / (3.0 * self.budget));
             if record.time - start >= REFRESH || record.time < start {

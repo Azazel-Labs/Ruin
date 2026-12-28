@@ -6,7 +6,7 @@ use std::fmt::{Display, Write as _};
 use std::ops::RangeInclusive;
 
 use crate::bind::Var;
-use crate::components::{self as c, Component, Made, slider};
+use crate::components::{self as c, Component, Made};
 use crate::document::{Document, EventKind, NodeId, TextInputHints, Translate};
 
 use crate::widgets::{Grab, Reply, Ui};
@@ -94,8 +94,7 @@ impl Ui {
         made.node
     }
 
-    /// A slider showing `value` in `range`, which a press or a drag on its track sets, and the arrow keys, Page Up and
-    /// Down, Home and End while it has the focus.
+    /// A slider showing `value` in `range`, which a press or a drag on its track sets.
     #[track_caller]
     pub fn slider(
         &mut self,
@@ -110,8 +109,6 @@ impl Ui {
         let (lo, hi) = (*range.start(), *range.end());
         let span = hi - lo;
         let (fill, rail, shown) = (made.fill, made.rail, made.value);
-        let track = made.handle.expect("a slider has a track");
-        slider::name(doc, track, label);
         let v = value.clone();
         let mut buf = String::new();
         self.effect(doc, move |doc| {
@@ -127,36 +124,30 @@ impl Ui {
                 buf.clear();
                 _ = write!(buf, "{value:.2}");
                 doc.set_text(n, &buf);
-                slider::describe(doc, track, value, (lo, hi), &buf);
             }
         });
-        let v = value.clone();
-        let held = Cell::new(false);
-        self.on(track, move |doc, e| {
-            let (x, y) = match e.kind {
-                EventKind::Press { x, y } => {
-                    held.set(true);
-                    (x, y)
-                }
-                EventKind::Drag { x, y } if held.get() => (x, y),
-                EventKind::Release => {
-                    held.set(false);
-                    return Reply::Unhandled;
-                }
-                EventKind::Key { key, .. } => {
-                    let Some(to) = slider::key(doc, e.user, track, key, v.peek(), (lo, hi)) else {
+        if let Some(track) = made.handle {
+            let v = value.clone();
+            let held = Cell::new(false);
+            self.on(track, move |doc, e| {
+                let (x, y) = match e.kind {
+                    EventKind::Press { x, y } => {
+                        held.set(true);
+                        (x, y)
+                    }
+                    EventKind::Drag { x, y } if held.get() => (x, y),
+                    EventKind::Release => {
+                        held.set(false);
                         return Reply::Unhandled;
-                    };
-                    v.set(to);
-                    return Reply::Handled;
+                    }
+                    _ => return Reply::Unhandled,
+                };
+                if let Some((t, _)) = doc.fraction_in(track, x, y) {
+                    v.set(lo + t * span);
                 }
-                _ => return Reply::Unhandled,
-            };
-            if let Some((t, _)) = doc.fraction_in(track, x, y) {
-                v.set(lo + t * span);
-            }
-            Reply::Handled
-        });
+                Reply::Handled
+            });
+        }
         made.node
     }
 

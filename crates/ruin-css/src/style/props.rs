@@ -25,7 +25,6 @@ mod parse;
 mod ruby;
 mod rules;
 mod shapes;
-mod skipping;
 mod snap;
 mod table;
 mod tables;

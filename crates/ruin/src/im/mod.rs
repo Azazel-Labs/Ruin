@@ -82,8 +82,6 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
 #[cfg(test)]
-mod tests_keys;
-#[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
@@ -487,7 +485,6 @@ impl Context {
         self.frame += 1;
         self.problems.clear();
         self.placed.clear();
-        self.menu_nav.open_pickers(doc);
         self.take_input(doc);
         self.menu_nav.begin(doc);
         self.menu_keys(doc);
