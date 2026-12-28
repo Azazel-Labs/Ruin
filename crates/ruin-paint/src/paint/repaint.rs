@@ -435,6 +435,8 @@ pub(crate) fn patch_with(
     let mut origins = Origins::default();
     // Which of the nodes only moved or were only recolored, found by walking those lists along with them.
     let (mut in_moved, mut in_recolored) = (Sorted::default(), Sorted::default());
+    // Whether any mask or decoration's image on the page animates.
+    let images_move = b.running.kinds & const { kinds(&MASK) | kinds(&DECOR_IMAGES) } != 0;
     for &node in nodes {
         let only_moved = in_moved.contains(moved, node);
         if last.is_some_and(|l| node < l) {
@@ -542,10 +544,13 @@ pub(crate) fn patch_with(
                 redraw::queue(redraws, index, layout, i)?;
                 continue;
             }
-            if b.tracks_any(node, &MASK, const { kinds(&MASK) }) {
+            if !images_move {
+                continue;
+            }
+            if b.tracks_any(node, &MASK) {
                 b.patch_mask(list, bc, &outer, style, edits)?;
             }
-            if b.tracks_any(node, &DECOR_IMAGES, const { kinds(&DECOR_IMAGES) }) {
+            if b.tracks_any(node, &DECOR_IMAGES) {
                 if bc.group().is_some() {
                     b.origin = origins.of(layout, i as u32);
                 }

@@ -495,16 +495,20 @@ impl Wire for StyleSheet {
             source,
             address,
             imports,
+            // The document's, set when it opens.
+            owner: _,
             rules,
             layers,
             layer_declarations,
             media,
             containers,
+            scopes,
             container_units,
             keyframes,
             counter_styles,
             properties,
             position_tries,
+            functions,
             font_faces,
             font_values,
         } = self;
@@ -518,11 +522,13 @@ impl Wire for StyleSheet {
         layer_declarations.write(w);
         media.write(w);
         containers.write(w);
+        scopes.write(w);
         container_units.write(w);
         keyframes.write(w);
         counter_styles.write(w);
         properties.write(w);
         position_tries.write(w);
+        functions.write(w);
         font_faces.write(w);
         font_values.write(w);
     }
@@ -534,16 +540,19 @@ impl Wire for StyleSheet {
             source: <_>::read(r)?,
             address: <_>::read(r)?,
             imports: <_>::read(r)?,
+            owner: None,
             rules: <_>::read(r)?,
             layers: <_>::read(r)?,
             layer_declarations: <_>::read(r)?,
             media: <_>::read(r)?,
             containers: <_>::read(r)?,
+            scopes: <_>::read(r)?,
             container_units: <_>::read(r)?,
             keyframes: <_>::read(r)?,
             counter_styles: <_>::read(r)?,
             properties: <_>::read(r)?,
             position_tries: <_>::read(r)?,
+            functions: <_>::read(r)?,
             font_faces: <_>::read(r)?,
             font_values: <_>::read(r)?,
         })

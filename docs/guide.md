@@ -386,7 +386,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
-  `:scope` (the root, as there's no `@scope`), `:target` (the host names it with `Document::set_target`) and
+  `:scope` (where an `@scope` starts, and the root outside one), `:target` (the host names it with `Document::set_target`) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
   `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
   `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
@@ -925,21 +925,35 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `sibling-count()` are where the element is among its parent's element children, so `width: calc(sibling-index()
   * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
   as the sheet is read, so the lengths in it must be absolute (`sign(1em - 10px)` is a length's sign only inside a
-  length). `random()` is planned. `@property`
+  length). `random(10px, 50px)` is a number for each element that stays the same
+  from then on; a third argument is its step, and a first one says who shares it (`random(--size, 10px, 50px)` is one
+  number for all that name `--size`; also `element-scoped`, `property-scoped` and `fixed 0.5`).
+  `random-item(auto, red, green, blue)` picks one of a list in the same way, its first argument saying who shares it.
+  `attr(data-size px, 10px)` is the element's attribute as a length, with a fallback; also a string (no type), a `number`,
+  any other unit or `%`, and `type(<color>)` or another syntax. What an attribute gives or chooses can't be a URL. `@property`
   registers a custom property with a `syntax` (`'*'`, `<length>`, `<number>`, `<percentage>`,
-  `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<custom-ident>` and
+  `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<string>`, `<custom-ident>` and
   keywords, joined with `|` and repeated with `+` or `#`), whether it `inherits`, and an `initial-value`: an
   element that doesn't set it has the initial value, and its value is computed (lengths in pixels, colors as
   `rgb()`), so children inherit `2em` as the parent's pixels. A value that doesn't match the syntax is the
   inherited or initial value, with a warning; an invalid rule is dropped with an error. Hosts register them too
-  (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>`, `<string>` and
+  (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>` and
   `<transform-function>`/`<transform-list>` syntaxes aren't supported yet (an error says so). Every supported
-  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`, including shorthands. The `all` shorthand resets supported properties while preserving direction
+  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule` (as if this rule didn't set it), including shorthands. The `all` shorthand resets supported properties while preserving direction
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
   to the parent, and `@media`, `@container`, `@supports`, `@starting-style`, `@-ruin-exit-style` and named `@layer` blocks inside a rule applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
+  `@scope (.card) to (.content) { img { ... } }` limits rules to what's inside each `.card` and not inside a
+  `.content` of it; `:scope` is the card. Of two rules as specific as each other, the one whose scope starts nearer
+  wins. Without a start, in a `<style>`, it's the element that has the `<style>`.
+  `@function --pad(--n <number>: 1) returns <length> { result: calc(var(--n) * 4px); }` names a value to reuse:
+  `padding: --pad(3)`. Its body can have custom properties of its own, `@media`, `@supports` and `@container`. `if()` picks a value
+  where it's used, `color: if(style(--tone: warm): orange; media(width < 600px): black; else: gray)`, with
+  `supports()` too, and `inherit(--depth, 0)` is the parent's value of a custom property, so
+  `--depth: calc(inherit(--depth, 0) + 1)` counts how deep an element is. These work wherever `var()` does, except in
+  `@position-try`; in `@keyframes`, each element that plays them has its own values. See [functions, conditions and scopes](css-functions-and-scope.md).
   `@-ruin-exit-style` is `@starting-style`'s other half, for what's taken out of the page: `.toast { transition: opacity 0.2s, transform 0.2s;
   @-ruin-exit-style { opacity: 0; transform: translateX(100%) } }` slides a toast away when `Document::remove` removes it, and
   `@-ruin-exit-style { animation: pop 0.3s }` plays keyframes. The element is gone at once: what leaves is a picture of it, where
@@ -1042,7 +1056,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
 - **Names that lead nowhere:** `ruin check` warns about an `animation` with no `@keyframes` of its name
-  (`unknown-animation`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
+  (`unknown-animation`), a call in `@keyframes` with no `@function` of its name (`undefined-function`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.

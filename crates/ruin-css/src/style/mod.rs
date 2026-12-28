@@ -18,6 +18,7 @@ pub mod corner;
 pub mod counters;
 pub mod font_face;
 pub mod font_rules;
+pub mod function;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
@@ -31,6 +32,7 @@ pub mod property;
 pub mod props;
 pub mod quotes;
 mod recolor;
+pub mod scope;
 pub mod selector;
 pub mod shape;
 pub mod sheet;
@@ -38,11 +40,15 @@ pub mod shown;
 #[doc(hidden)]
 pub mod table_hints;
 pub mod token;
+#[doc(hidden)]
+pub mod told;
 pub mod transform3d;
 pub mod transition;
 pub mod values;
 pub mod view_transition;
 
+#[doc(hidden)]
+pub use cascade::Player;
 pub use cascade::{
     CascadeInput, Feature, RestyleRoot, RuleIndex, SelectionColors, StyleChange, Styles, compute, compute_sampled,
     environment_differs, exit_style, restyle, restyle_into, selection_colors,
@@ -469,7 +475,8 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@starting-style\", \"@-ruin-exit-style\", \"@position-try\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
+    out += "  \"substitutions\": [\"var(--name, fallback)\", \"env()\", \"light-dark()\", \"inherit(--name, fallback)\", \"if(style(--name: value): a; media(...): b; supports(...): c; else: d)\", \"--function(arguments)\", \"attr(name type?, fallback)\", \"random(key?, min, max, step?)\", \"random-item(key, item, ...)\", \"sibling-index()\", \"sibling-count()\"],\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@scope\", \"@function\", \"@container\", \"@keyframes\", \"@starting-style\", \"@-ruin-exit-style\", \"@position-try\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
     out
 }
 

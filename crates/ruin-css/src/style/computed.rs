@@ -941,7 +941,8 @@ pub struct ComputedStyle {
     pub svg: Arc<SvgPaint>,
     /// An svg shape's `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`, not inherited; `None` where all are initial.
     pub svg_geometry: Option<Arc<SvgGeometry>>,
-    /// Custom properties (`--name`), inherited.
+    /// Custom properties (`--name`), inherited. Read one with [`ComputedStyle::custom_property`]: here, a value that an
+    /// `attr()` gave has a comment before it that says so.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// While transitions or animations of custom properties give the element values of the time (in `custom`):
     /// what it has without them, which transitions head for (not inherited).
@@ -1421,6 +1422,10 @@ impl ComputedStyle {
     }
 
     pub fn custom_property(&self, name: &str) -> Option<&str> {
-        self.custom.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| &**v)
+        self.custom
+            .iter()
+            .rev()
+            .find(|(n, _)| &**n == name)
+            .map(|(_, v)| super::told::plain(v))
     }
 }

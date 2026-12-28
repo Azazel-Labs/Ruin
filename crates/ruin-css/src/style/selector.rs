@@ -22,6 +22,8 @@ mod has;
 pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
+mod nth;
+use nth::{an_plus_b, nth_matches};
 mod part;
 pub use part::PartTest;
 mod forms;
@@ -76,8 +78,10 @@ pub enum Pseudo {
     OnlyOfType,
     Root,
     /// The element a `:has()` is tested from: the stand-in that ends each of its relative selectors. Never
-    /// parsed from a sheet; `:scope` there is [`Pseudo::Root`], as no `@scope` makes another scoping root.
+    /// parsed from a sheet; `:scope` there is [`Pseudo::ScopeRoot`].
     Scope,
+    /// The root of the `@scope` a selector is in, or outside one, of the page (`:scope`).
+    ScopeRoot,
     /// No children but empty text (`:empty`).
     Empty,
     /// A link: an `a` or `area` with an `href` (`:any-link`, and `:link`, as Ruin keeps no history).
@@ -154,7 +158,7 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ),
     ("only-of-type", Pseudo::OnlyOfType),
     ("root", Pseudo::Root),
-    ("scope", Pseudo::Root),
+    ("scope", Pseudo::ScopeRoot),
     ("empty", Pseudo::Empty),
     ("any-link", Pseudo::AnyLink),
     ("link", Pseudo::AnyLink),
@@ -296,74 +300,6 @@ impl Pseudo {
             Pseudo::FirstChild | Pseudo::LastChild | Pseudo::OnlyChild | Pseudo::Nth { .. } | Pseudo::OnlyOfType
         )
     }
-}
-
-/// Reads an `an+b` from what's between a structural pseudo-class's parentheses: `odd`, `even`, `3`, `2n+1`,
-/// `-n + 3`, `n`. `None` when it isn't one.
-fn an_plus_b(toks: &[Token<'_>]) -> Option<(i32, i32)> {
-    // Written out compactly, whitespace dropped: the tokens split `2n+1` as `2n` and `+1`, and `2n-1` as `2n`
-    // with the unit `n-1`.
-    let mut text = String::new();
-    for t in toks {
-        match t.tok {
-            // A leading sign belongs to what follows it: `+ 3` and `- n` aren't positions.
-            Tok::Whitespace if text.ends_with(['+', '-']) && !text.to_ascii_lowercase().contains('n') => return None,
-            Tok::Whitespace => {}
-            Tok::Ident(s) => text.push_str(&crate::style::token::name_value(s)),
-            Tok::Delim(c @ ('+' | '-')) => text.push(c),
-            Tok::Number(v) | Tok::Dimension(v, _) if v.fract() != 0.0 => return None,
-            Tok::Number(v) => {
-                let signed = text.ends_with(['+', '-']);
-                if v >= 0.0 && !text.is_empty() && !signed {
-                    text.push('+');
-                }
-                text.push_str(&(v as i32).to_string());
-            }
-            Tok::Dimension(v, unit) => {
-                text.push_str(&(v as i32).to_string());
-                text.push_str(&crate::style::token::name_value(unit));
-            }
-            _ => return None,
-        }
-    }
-    let text = text.to_ascii_lowercase();
-    let int = |s: &str| -> Option<i32> {
-        let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
-        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        s.parse().ok()
-    };
-    match text.as_str() {
-        "odd" => Some((2, 1)),
-        "even" => Some((2, 0)),
-        _ => match text.split_once('n') {
-            Some((a, b)) => {
-                let a = match a {
-                    "" | "+" => 1,
-                    "-" => -1,
-                    a => int(a)?,
-                };
-                let b = match b {
-                    "" => 0,
-                    b if b.starts_with(['+', '-']) => int(b)?,
-                    _ => return None,
-                };
-                Some((a, b))
-            }
-            None => Some((0, int(&text)?)),
-        },
-    }
-}
-
-/// Whether position `p` (from 1) is `a*n + b` for some whole `n` of 0 or more.
-fn nth_matches(a: i32, b: i32, p: i64) -> bool {
-    let (a, b) = (i64::from(a), i64::from(b));
-    if a == 0 {
-        return p == b;
-    }
-    let d = p - b;
-    d % a == 0 && d / a >= 0
 }
 
 /// A run of simple selectors without combinators: `button.primary:hover`.
@@ -1004,6 +940,8 @@ pub struct MatchAtoms {
     directions: RefCell<language::Cache>,
     /// The anchor of the `:has()` being tested, which [`Pseudo::Scope`] matches.
     scope: Cell<Option<NodeId>>,
+    /// The root of the `@scope` being tried, which [`Pseudo::ScopeRoot`] matches.
+    root: Cell<Option<NodeId>>,
 }
 
 impl MatchAtoms {
@@ -1021,6 +959,7 @@ impl MatchAtoms {
             languages: RefCell::default(),
             directions: RefCell::default(),
             scope: Cell::new(None),
+            root: Cell::new(None),
         }
     }
 }
@@ -1044,6 +983,14 @@ const NTH_RECENT: usize = 8;
 /// Whether `sel` matches element `node`.
 pub fn matches(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
     match_from(sel, 0, tree, node, ma, None)
+}
+
+/// [`matches`], with `root` as `:scope`: nothing's kept, as what matches is of that root.
+pub(crate) fn matches_scoped(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms, root: NodeId) -> bool {
+    let outer = ma.root.replace(Some(root));
+    let found = match_from(sel, 0, tree, node, ma, None);
+    ma.root.set(outer);
+    found
 }
 
 fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
@@ -1191,7 +1138,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::OnlyOfType => {
                 position(tree, node, true, true, ma) == 1 && position(tree, node, false, true, ma) == 1
             }
-            Pseudo::Root => n
+            Pseudo::ScopeRoot if ma.root.get().is_some() => ma.root.get() == Some(node),
+            Pseudo::Root | Pseudo::ScopeRoot => n
                 .parent()
                 .is_some_and(|p| matches!(tree.node(p).kind, NodeKind::Document)),
             Pseudo::Scope => ma.scope.get() == Some(node),

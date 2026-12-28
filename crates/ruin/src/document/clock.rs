@@ -124,7 +124,6 @@ impl Document {
                 sheets: &self.sheets,
                 index,
                 tree: &self.tree,
-                #[cfg(feature = "event-trace")]
                 atoms: &self.atoms,
                 #[cfg(feature = "event-trace")]
                 frame: self.events.frame,

@@ -1,10 +1,15 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
+mod calls;
 mod cascader;
 pub(crate) mod functions;
 mod has;
 mod highlight;
 mod inline_checks;
+mod keyframes;
+#[doc(hidden)]
+pub use keyframes::Player;
 mod kinds;
+mod matching;
 mod siblings;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
@@ -28,7 +33,7 @@ use crate::style::computed::{
     ComputedStyle, Content, DecorationLines, Display, Float, Generated, Language, affects_layout,
 };
 use crate::style::props::{self, Decl};
-use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
+use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed, matches_scoped};
 use crate::style::sheet::{Declaration, InlineScratch, Moment, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
@@ -50,6 +55,9 @@ struct Entry {
     key: (u8, u32, u32),
 }
 
+/// Where a matched rule goes among the others: its origin and specificity, then how near its scope's root is.
+type Place = ((u8, u32), std::cmp::Reverse<u32>);
+
 /// The rules of a document's sheets, bucketed by their subject's most selective part, so an element tests only the
 /// rules that could match it.
 #[derive(Clone, Debug)]
@@ -60,6 +68,8 @@ pub struct RuleIndex {
     font_rules: Arc<crate::style::font_rules::FontRules>,
     /// The registered custom properties in effect (`@property`, and the host's).
     properties: Arc<crate::style::property::Registry>,
+    /// The `@function`s in effect.
+    functions: Arc<crate::style::function::Functions>,
     /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
     host_properties: Arc<[Arc<crate::style::property::Registration>]>,
     by_id: FastMap<Atom, Vec<Entry>>,
@@ -96,6 +106,8 @@ pub struct RuleIndex {
     has: has::HasIndex,
     /// Whether a rule in effect is in an `@container` group.
     container_queries: bool,
+    /// Whether a sheet has an `@scope`.
+    scoped: bool,
     /// Whether one of those groups has a scroll-state query.
     scroll_queries: bool,
     /// Whether an active sheet has a length in a container unit.
@@ -130,6 +142,7 @@ impl Default for RuleIndex {
             counter_styles: crate::style::counters::named::Registry::for_sheets(&[], &media, &layers),
             font_rules: crate::style::font_rules::FontRules::for_sheets(&[], &media, &layers),
             properties: Arc::default(),
+            functions: Arc::default(),
             host_properties: Arc::from([]),
             media,
             layers,
@@ -153,6 +166,7 @@ impl Default for RuleIndex {
             reads_forms: false,
             has: has::HasIndex::default(),
             container_queries: false,
+            scoped: false,
             scroll_queries: false,
             container_units: false,
             containers: crate::style::container::Containers::default(),
@@ -308,8 +322,17 @@ impl RuleIndex {
         index.counter_styles = crate::style::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
         index.font_rules = crate::style::font_rules::FontRules::for_sheets(sheets, &index.media, &index.layers);
         index.properties = crate::style::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
+        index.functions = crate::style::function::Functions::for_sheets(sheets, &index.media, &index.layers);
+        index.container_queries = index.functions.ask_containers();
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
+            // An element that starts or ends a scope, or stops, changes what applies to all that's in it.
+            index.scoped |= !sheet.scopes.is_empty();
+            for scope in &sheet.scopes {
+                for sel in scope.start.iter().chain([&scope.end]).flat_map(|list| list.iter()) {
+                    index.selector_dependencies(&crate::style::scope::inside(sel));
+                }
+            }
             let origin = match sheet.origin {
                 Origin::UserAgent => 0,
                 Origin::User => 1,
@@ -354,7 +377,13 @@ impl RuleIndex {
                     }
                     let s = sel.subject();
                     keys.clear();
-                    if !s.candidate_keys(&mut keys) {
+                    let starts = rule.scope.and_then(|k| sheet.scopes[k as usize].start.as_deref());
+                    if !s.candidate_keys(&mut keys)
+                        && !starts.is_some_and(|starts| {
+                            // What's a scope's root is what starts it.
+                            s.is_scope_root() && starts.iter().all(|s| s.subject().candidate_keys(&mut keys))
+                        })
+                    {
                         index.universal.push(e);
                     } else {
                         for key in &keys {
@@ -510,6 +539,9 @@ struct Scratch {
     known: Option<KnownAtoms>,
     /// See [`Work`].
     vars: FastMap<VarKey, Resolved>,
+    /// Whether one of `vars` was worked out with an `if()` or an `@function`, whose answers are of the rules and the
+    /// environment: they're kept as long as `epoch` is.
+    called: bool,
     /// The `env()` variables `vars` were resolved with.
     variables: crate::style::media::Variables,
     /// The system's accent color they were resolved with.
@@ -537,6 +569,10 @@ struct Scratch {
     diffed_next: usize,
     /// Makes every style anew, for the tests to compare sharing with.
     no_share: bool,
+    /// The scopes elements are in, found this run.
+    scopes: crate::style::scope::Memo,
+    /// The places of the rules in `matched`, when the page has an `@scope`.
+    nearness: Vec<Place>,
     /// Elements' places among their siblings found this run, for `sibling-index()` and `sibling-count()`.
     siblings: crate::style::calc::tree::Memo,
     /// The style [`Cascader::styled`] last made, until it's stored: kept here rather than returned, so the

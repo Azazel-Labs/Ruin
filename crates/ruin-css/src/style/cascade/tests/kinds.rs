@@ -30,6 +30,49 @@ fn elements_of_a_kind_match_what_each_does_alone() {
     let shared = compared(&html, names);
     assert!(shared > 400, "{shared}");
     compared(&html, sheet);
+    // Alike elements in scopes and out of them, and ones whose nearest scope isn't the last rule's.
+    let scoped = "
+        .row { color: red } @scope (.list) { .row { color: green } b { left: 1px } }
+        @scope (.k4) to (button) { b, .on { color: blue } :scope { top: 1px } }
+        @scope (.row.on) { a { order: 1 } } @scope (.list) { a { order: 2 } .on::before { content: 'a' } }
+        @scope { p { order: 3 } } @layer base { @scope (li:hover) { i { order: 4 } } }";
+    compared(&html, scoped);
+    // Only the kinds that a scope's rules may reach are tried one by one.
+    let some = ".row { color: red } @scope (.k4) { b { left: 1px } } @scope (li.on) { b { left: 2px } }";
+    let shared = compared(&html, some);
+    assert!(shared > 0, "{shared}");
+}
+
+/// Of alike elements, each has the rules of the scopes it's in, and the nearest scope's of two as specific.
+#[test]
+fn alike_elements_in_different_scopes_have_their_own_rules() {
+    let card = |id: &str| format!("<p class=\"t\" id=\"{id}\">x</p>");
+    let html = format!(
+        "{}<div class=\"light\">{}<div class=\"dark\">{}<div class=\"light\">{}<div class=\"end\">{}</div></div></div></div>{}",
+        card("none"),
+        card("light"),
+        card("dark"),
+        card("again"),
+        card("past"),
+        card("after"),
+    );
+    let d = doc(
+        &html,
+        "@scope (.light) to (.end) { .t { color: #ffffff } } @scope (.dark) { .t { color: #0000ff } }",
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    let black = d.by_id("none").color;
+    let (light, dark) = (Color::from_hex(0xffffff), Color::from_hex(0x0000ff));
+    for (id, color) in [
+        ("light", light),
+        ("dark", dark),
+        ("again", light),
+        // Past the end of both light cards, but in the dark one.
+        ("past", dark),
+        ("after", black),
+    ] {
+        assert_eq!(d.by_id(id).color, color, "{id}");
+    }
 }
 
 /// Compares every element of a page's rules with those matched for it alone, and returns how many took their kind's

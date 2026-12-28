@@ -5,7 +5,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use super::syntax::{Component, Multiplier, Syntax, Term, wide};
-use crate::style::token::{Tok, lowercase, name_value, tokenize};
+use crate::style::token::{Tok, lowercase, name_value, tokenize, unescape};
 use crate::style::transition::mix_color;
 use crate::style::values::{Color, ColorValue, FontUnits, Input, Length, LengthCtx};
 
@@ -34,6 +34,8 @@ pub enum Item {
     Resolution(f32),
     Color(ColorValue),
     Ident(Arc<str>),
+    /// What's in its quotes.
+    String(Arc<str>),
 }
 
 /// Why a value isn't one of a syntax's.
@@ -198,6 +200,13 @@ fn item(component: &Component, i: &mut Input<'_, '_>, ctx: Option<&LengthCtx>) -
             }
             _ => None,
         },
+        Component::String => match i.peek() {
+            Some(Tok::Str(s)) => {
+                i.pos += 1;
+                Some(Item::String(unescape(s).into()))
+            }
+            _ => None,
+        },
         Component::Ident(k) => match i.peek() {
             Some(Tok::Ident(s)) if name_value(s) == **k => {
                 i.pos += 1;
@@ -261,6 +270,7 @@ impl Item {
             Item::Color(ColorValue::CurrentColor) => out.push_str("currentcolor"),
             Item::Color(ColorValue::Color(c)) => color(out, *c),
             Item::Ident(s) => out.push_str(s),
+            Item::String(s) => out.push_str(&string(s)),
         }
     }
 
@@ -356,4 +366,19 @@ impl Value {
     pub fn interpolates(&self, other: &Value) -> bool {
         self.mix(other, 0.5).is_some()
     }
+}
+
+/// `text` as a CSS string.
+pub(crate) fn string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            '\n' | '\r' | '\x0c' => out.push_str(&format!("\\{:x} ", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }

@@ -7,7 +7,7 @@ pub struct PropSpec {
     pub name: &'static str,
     pub group: &'static str,
     /// Property-specific values, in CSS value-definition style. Every supported property also accepts
-    /// `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`.
+    /// `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule`.
     pub syntax: &'static str,
     pub inherited: bool,
     pub status: Status,
@@ -68,7 +68,11 @@ const RULE_INSETS: &str = "<inset>{1,2} [/ <inset>{1,2}]? where <inset> = <lengt
 
 /// Every property Ruin knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
-    p("all", "cascade", "initial | inherit | unset | revert | revert-layer"),
+    p(
+        "all",
+        "cascade",
+        "initial | inherit | unset | revert | revert-layer | revert-rule",
+    ),
     // Box.
     p(
         "display",

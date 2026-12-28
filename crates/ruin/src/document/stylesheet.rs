@@ -71,6 +71,7 @@ impl Document {
                 })
                 .min(at);
             (sheet.condition, info.media_diagnostics) = self.current_media_condition(owner, name);
+            sheet.owner = Some(owner);
             info.owner = Some(owner);
         }
         self.sheets.insert(at, sheet);
@@ -155,6 +156,11 @@ impl Document {
 
     /// Reorder markup-owned sheets among their slots, leaving host-installed sheets in place.
     pub(crate) fn reorder_stylesheets(&mut self) {
+        // An `@scope` without a selector is of the element its sheet is in, which may be another now.
+        let implicit = |s: &StyleSheet| s.owner.is_some() && s.scopes.iter().any(|s| s.start.is_none());
+        if self.sheets.iter().any(implicit) {
+            self.index = None;
+        }
         let slots: Vec<_> = self
             .sheet_info
             .iter()

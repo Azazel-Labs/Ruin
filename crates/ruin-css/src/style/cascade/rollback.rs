@@ -8,6 +8,8 @@ use crate::style::props::CssWide;
 pub(crate) struct Scope {
     pub origin: Origin,
     pub placement: Placement,
+    /// Which of the element's rules it's in, or its `style` attribute or presentation attributes.
+    pub rule: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -28,13 +30,15 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
         below: Option<Origin>,
         winner: Option<usize>,
         layer: Option<Scope>,
+        /// The rules that say `revert-rule`: an important declaration's rule has its others further down.
+        rules: Vec<u32>,
     }
     let mut selected: FastMap<Arc<str>, Selection> = FastMap::default();
     for d in declarations.iter() {
         if matches!(
             d.decl,
-            Decl::Wide(_, CssWide::Revert | CssWide::RevertLayer)
-                | Decl::CustomWide(_, CssWide::Revert | CssWide::RevertLayer)
+            Decl::Wide(_, CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule)
+                | Decl::CustomWide(_, CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule)
         ) {
             selected.entry(Arc::from(d.decl.longhand_name())).or_default();
         }
@@ -46,7 +50,10 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
         let Some(selection) = selected.get_mut(d.decl.longhand_name()) else {
             continue;
         };
-        if selection.winner.is_some() || selection.below.is_some_and(|origin| d.scope.origin >= origin) {
+        if selection.winner.is_some()
+            || selection.rules.contains(&d.scope.rule)
+            || selection.below.is_some_and(|origin| d.scope.origin >= origin)
+        {
             continue;
         }
         if selection.layer.is_some_and(|scope| {
@@ -72,6 +79,11 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
             Decl::Wide(_, CssWide::Revert) | Decl::CustomWide(_, CssWide::Revert)
         ) {
             selection.below = Some(d.scope.origin);
+        } else if matches!(
+            d.decl,
+            Decl::Wide(_, CssWide::RevertRule) | Decl::CustomWide(_, CssWide::RevertRule)
+        ) {
+            selection.rules.push(d.scope.rule);
         } else {
             selection.winner = Some(index);
         }

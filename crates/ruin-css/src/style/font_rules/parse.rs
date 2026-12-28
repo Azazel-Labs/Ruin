@@ -256,6 +256,7 @@ fn not_a_name(word: &str) -> bool {
             | "unset"
             | "revert"
             | "revert-layer"
+            | "revert-rule"
             | "default"
     )
 }

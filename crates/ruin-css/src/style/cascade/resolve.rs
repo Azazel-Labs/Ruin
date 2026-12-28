@@ -4,6 +4,8 @@ use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
 use crate::style::computed::FontSizeAdjust;
+use crate::style::told;
+use calls::Around;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
@@ -19,6 +21,17 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     // inherited set needs it (a missing initial value, one that doesn't inherit), and running transitions and
     // animations of them sampled in.
     let registry = work.registry;
+    let environment = work.environment;
+    let around = Around {
+        parent,
+        registry,
+        functions: work.functions,
+        containers: work.containers,
+        environment,
+        against: Against::of(style, environment),
+        root,
+        viewport,
+    };
     let samples = work.samples.take();
     let declares = matched().any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)));
     let fix = !registry.is_empty() && {
@@ -41,7 +54,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         for (name, value) in style.custom.iter() {
             if contains_var(value) {
                 if let Some(value) = substitute(value, parent, 0) {
-                    custom.push((name.clone(), value.into()));
+                    custom.push((name.clone(), told::settled(value).into()));
                 }
             } else {
                 custom.push((name.clone(), value.clone()));
@@ -85,13 +98,14 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                         if !contains_var(inherited) {
                             custom.push((name.clone(), inherited.clone()));
                         } else if let Some(value) = substitute(inherited, parent, 0) {
-                            custom.push((name.clone(), value.into()));
+                            custom.push((name.clone(), told::settled(value).into()));
                         }
                     }
                 }
                 _ => {}
             }
         }
+        calls::customs(custom, declarations, around, &matched, work.ctx);
         if !registry.is_empty() {
             registered::fix(custom, parent, registry, declarations, &matched, work.ctx, &mut late);
         }
@@ -102,7 +116,6 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         custom.clear();
     }
     let ctx = &mut *work.ctx;
-    let environment = work.environment;
     // The element's color scheme next: `light-dark()` in everything else chooses by it.
     if matched().any(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
         let resolved = &mut *work.resolved;
@@ -114,7 +127,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         };
         for (src, d, _, scope) in matched().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
             let decls = match &d.decl {
-                Decl::Pending { name, value } => resolve_var(name, value, style, against, src, d, ctx),
+                Decl::Pending { name, value } => {
+                    resolve_var(name, value, style, Around { against, ..around }, src, d, ctx)
+                }
                 other => vec![other.clone()],
             };
             resolved.extend(decls.into_iter().map(|decl| ScopedDecl {
@@ -157,12 +172,16 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
                 let reads_environment = ctx.reads_environment;
                 ctx.reads_environment = false;
-                ctx.siblings.asked = false;
-                let decls = resolve_var(name, value, style, against, src, d, ctx);
+                (ctx.siblings.asked, ctx.own, ctx.called, ctx.media) = (false, false, false, false);
+                let decls = resolve_var(name, value, style, Around { against, ..around }, src, d, ctx);
+                if ctx.media && !kept {
+                    ctx.asks_inline();
+                }
                 let reads = ctx.reads_environment;
                 ctx.reads_environment |= reads_environment;
                 // What's of the element's place among its siblings is the element's alone.
-                let kept = kept && !ctx.siblings.asked;
+                let kept = kept && !ctx.siblings.asked && !ctx.own;
+                *work.called |= kept && ctx.called;
                 resolved.extend(decls.iter().cloned().map(|decl| ScopedDecl {
                     #[cfg(feature = "inspect")]
                     trace: work.trace.as_mut().map(|t| t.record(d, &decl, scope)),
@@ -309,12 +328,27 @@ pub(crate) fn resolve_var(
     name: &'static str,
     value: &str,
     style: &ComputedStyle,
-    against: Against<'_>,
+    around: Around<'_>,
     src: SourceId,
     d: &Declaration,
     ctx: &mut Ctx<'_>,
 ) -> Vec<Decl> {
-    let substituted = substitute(value, style, 0).map(|text| ctx.siblings.replace(&text).unwrap_or(text));
+    let against = around.against;
+    ctx.siblings.start(name);
+    let mut failure = None;
+    let substituted = if crate::style::function::calls(value) {
+        calls::value(value, style, around, ctx, &mut failure)
+    } else {
+        match substitute(value, style, 0) {
+            // An attribute told some of it: whether that's a URL is seen as each `var()` is put in place.
+            Some(text) if told::by(&text).is_some() => calls::value(value, style, around, ctx, &mut failure),
+            text => text,
+        }
+    };
+    let substituted = substituted.map(|text| {
+        let text = told::bare(&text);
+        ctx.siblings.replace(&text).unwrap_or_else(|| text.into_owned())
+    });
     if substituted.as_deref().is_some_and(functions::reads_environment) {
         ctx.reads_environment = true;
     }
@@ -359,7 +393,7 @@ pub(crate) fn resolve_var(
             }
         }
         None => {
-            ctx.report(
+            let undefined = || {
                 Diagnostic::error(
                     "undefined-variable",
                     src,
@@ -368,8 +402,12 @@ pub(crate) fn resolve_var(
                 )
                 .with_help(
                     "define it on this element or an ancestor (`:root { --name: value }`), or give var() a fallback",
-                ),
-            );
+                )
+            };
+            ctx.report(match &failure {
+                Some(f) => f.diagnostic(name, around.functions, src, d.span),
+                None => undefined(),
+            });
             props::parse(name, &tokenize("unset")).expect("a recognized property")
         }
     }

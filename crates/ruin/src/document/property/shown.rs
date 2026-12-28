@@ -76,6 +76,7 @@ fn set(
         start: media.time + f64::from(tm.delay),
         duration: tm.duration,
         easing: tm.easing,
+        told: None,
     });
     match (at, track) {
         (Ok(k), Some(t)) => media.properties[k] = t,

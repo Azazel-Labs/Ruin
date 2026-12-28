@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 pub(crate) mod components;
+mod functions;
 mod imports;
 mod inline;
+mod keyframes;
 mod layers;
 mod nesting;
 mod numbers;
@@ -24,7 +26,7 @@ pub use shared::{SharedSheet, parse_sheet_in, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 
-use crate::style::animation::{Keyframe, Keyframes, pending_easing};
+use crate::style::animation::Keyframes;
 use crate::style::props::{self, Decl, DeclError};
 use crate::style::selector::{self, Selector};
 use crate::style::token::{Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, tokenize_into};
@@ -75,6 +77,8 @@ pub struct Rule {
     pub media: Option<u32>,
     /// Innermost `@container` group in this sheet, if in one.
     pub container: Option<u32>,
+    /// Innermost `@scope` in this sheet, if in one.
+    pub scope: Option<u32>,
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
     /// When it applies: at all times, or as an element comes or goes.
@@ -112,6 +116,8 @@ pub struct StyleSheet {
     pub address: Option<Arc<str>>,
     /// Its `@import`s, in order. The sheets they name are sheets of their own, which go before this one.
     pub imports: Vec<Import>,
+    /// The `style` or `link` element it's of, whose parent an `@scope` without a selector is of.
+    pub owner: Option<crate::dom::NodeId>,
     pub rules: Vec<Rule>,
     /// First declarations, including empty ordering statements.
     pub layers: Vec<Layer>,
@@ -119,6 +125,8 @@ pub struct StyleSheet {
     pub media: Vec<crate::style::media::Group>,
     /// Its `@container` groups, nested ones after the groups they're in.
     pub containers: Vec<crate::style::container::Group>,
+    /// Its `@scope` rules, nested ones after those they're in.
+    pub scopes: Vec<crate::style::scope::Scope>,
     /// Whether it has a length in a container unit (`cqw` and so on) anywhere, so that its elements' styles
     /// follow their containers' sizes.
     pub container_units: bool,
@@ -130,6 +138,8 @@ pub struct StyleSheet {
     pub properties: Vec<crate::style::property::Rule>,
     /// Its `@position-try` rules, in source order; the last in cascade order of a name wins.
     pub position_tries: Vec<crate::style::anchor::PositionTryRule>,
+    /// Its `@function` rules, in source order; the last in cascade order of a name wins.
+    pub functions: Vec<crate::style::function::Function>,
     /// Its `@font-face` rules, in source order.
     pub font_faces: Vec<crate::style::font_face::FontFaceRule>,
     /// Its `@font-palette-values` and `@font-feature-values` rules.
@@ -189,20 +199,26 @@ fn parse_any_sheet(
     let mut position_tries = Vec::new();
     let mut font_faces = Vec::new();
     let mut font_values = crate::style::font_rules::FontValueRules::default();
+    let mut functions = Vec::new();
     let mut layers = imports::Layers::default();
     let mut media_groups = Vec::new();
     let mut container_groups = Vec::new();
+    // The nesting writes a scope around each run of rules it splits: one rule is one scope.
+    let mut scopes = Vec::new();
+    let mut scope_of = crate::hash::FastMap::default();
     // Explicit stack: adversarial nesting must not consume the Rust call stack.
     let mut stack = Vec::new();
     let (mut imports, mut layer, mut media) = imports::Imports::start(place, &mut layers, &mut media_groups);
     let mut container = None;
     let mut moment = Moment::Always;
+    let mut scope = None;
     let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
     loop {
         if i >= limit {
-            let Some((next, end, parent, parent_media, parent_container, parent_moment)) = stack.pop() else {
+            let Some((next, end, parent, parent_media, parent_container, parent_moment, parent_scope)) = stack.pop()
+            else {
                 break;
             };
             i = next;
@@ -211,6 +227,7 @@ fn parse_any_sheet(
             media = parent_media;
             container = parent_container;
             moment = parent_moment;
+            scope = parent_scope;
             continue;
         }
         match toks[i].tok {
@@ -278,7 +295,7 @@ fn parse_any_sheet(
                     }
                     let id = media_groups.len() as u32;
                     media_groups.push(crate::style::media::Group { parent: media, query });
-                    stack.push((end, limit, layer, media, container, moment));
+                    stack.push((end, limit, layer, media, container, moment, scope));
                     media = Some(id);
                     limit = close;
                     i = open + 1;
@@ -296,33 +313,7 @@ fn parse_any_sheet(
                         i = end;
                         continue;
                     }
-                    let group = match crate::style::container::Group::parse(&toks[i + 1..open], container) {
-                        Ok(group) => Some(group),
-                        Err(crate::style::container::PreludeError::Unknown(group)) => {
-                            diags.push(
-                                Diagnostic::warning(
-                                    "unsupported-container-feature",
-                                    source,
-                                    at(span),
-                                    "a container query feature is unsupported or has an invalid value; it's unknown, even under `not`",
-                                )
-                                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation, or scroll-state() with scrollable, scrolled or snapped; style() queries and scroll-state(stuck) aren't supported"),
-                            );
-                            Some(group)
-                        }
-                        Err(crate::style::container::PreludeError::Invalid) => {
-                            diags.push(
-                                Diagnostic::error(
-                                    "invalid-container",
-                                    source,
-                                    at(span),
-                                    "expected an optional container name, then a condition of size features in parentheses or scroll-state(); the rules are ignored",
-                                )
-                                .with_help("for example `@container sidebar (width > 400px)`"),
-                            );
-                            None
-                        }
-                    };
+                    let group = container_group(&toks[i + 1..open], container, source, at(span), diags);
                     let Some(group) = group else {
                         i = end;
                         continue;
@@ -338,8 +329,56 @@ fn parse_any_sheet(
                     }
                     let id = container_groups.len() as u32;
                     container_groups.push(group);
-                    stack.push((end, limit, layer, media, container, moment));
+                    stack.push((end, limit, layer, media, container, moment, scope));
                     container = Some(id);
+                    limit = close;
+                    i = open + 1;
+                    continue;
+                }
+                if lower == "scope" {
+                    let open = header;
+                    if open >= end || !matches!(toks[open].tok, Tok::LBrace) {
+                        diags.push(
+                            Diagnostic::error("invalid-scope", source, at(span), "`@scope` needs a block")
+                                .with_help("write `@scope (.card) { ... }`"),
+                        );
+                        i = end;
+                        continue;
+                    }
+                    let id = match scope_of.get(&(span.start, scope)) {
+                        Some(&id) => id,
+                        None => {
+                            let id = crate::style::scope::prelude(&toks[i + 1..open], scope, span, atoms);
+                            let id = id.map(|s| {
+                                scopes.push(s);
+                                scopes.len() as u32 - 1
+                            });
+                            let id = id
+                                .map_err(|e| {
+                                    let mut d = Diagnostic::error(
+                                        "invalid-scope",
+                                        source,
+                                        at(e.span),
+                                        format!("{}; the `@scope`'s rules are ignored", e.message),
+                                    );
+                                    d.help = e.help;
+                                    diags.push(d);
+                                })
+                                .ok();
+                            scope_of.insert((span.start, scope), id);
+                            id
+                        }
+                    };
+                    let Some(id) = id else {
+                        i = end;
+                        continue;
+                    };
+                    let close = block_close.unwrap_or(limit);
+                    if close == limit {
+                        diags.push(unclosed_rule(source, at(toks[open].span)));
+                    }
+                    stack.push((end, limit, layer, media, container, moment, scope));
+                    scope = Some(id);
                     limit = close;
                     i = open + 1;
                     continue;
@@ -362,7 +401,7 @@ fn parse_any_sheet(
                                     "`{` is never closed",
                                 ));
                             }
-                            stack.push((end, limit, layer, media, container, moment));
+                            stack.push((end, limit, layer, media, container, moment, scope));
                             limit = close;
                             i = open + 1;
                             continue;
@@ -406,7 +445,7 @@ fn parse_any_sheet(
                                         "`{` is never closed",
                                     ));
                                 }
-                                stack.push((end, limit, layer, media, container, moment));
+                                stack.push((end, limit, layer, media, container, moment, scope));
                                 layer = nested;
                                 limit = close;
                                 i = open + 1;
@@ -448,7 +487,7 @@ fn parse_any_sheet(
                     if close == limit {
                         diags.push(unclosed_rule(source, at(toks[header].span)));
                     }
-                    stack.push((end, limit, layer, media, container, moment));
+                    stack.push((end, limit, layer, media, container, moment, scope));
                     moment = when;
                     limit = close;
                     i = header + 1;
@@ -482,6 +521,20 @@ fn parse_any_sheet(
                         rule.media = media;
                         position_tries.push(rule);
                     }
+                    i = end;
+                    continue;
+                }
+                if lower == "function" {
+                    let mut reader = functions::Reader {
+                        text,
+                        source,
+                        base,
+                        atoms,
+                        media: &mut media_groups,
+                        containers: &mut container_groups,
+                        diags,
+                    };
+                    functions.extend(reader.rule(&toks[i + 1..end], span, media, layer));
                     i = end;
                     continue;
                 }
@@ -519,18 +572,18 @@ fn parse_any_sheet(
                     continue;
                 }
                 if lower == "keyframes" {
-                    if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
+                    if let Some(mut k) = keyframes::parse(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
                         k.media = media;
                         if let Some(sheet) = place.address() {
-                            own_addresses(&mut k, sheet);
+                            keyframes::own_addresses(&mut k, sheet);
                         }
                         keyframes.push(k);
                     }
                     i = end;
                     continue;
                 }
-                let help = "use supported style rules, @import, @layer, @supports, @media, @container, @starting-style, @-ruin-exit-style, @counter-style, @property, @keyframes, @position-try, @font-face, @font-palette-values or @font-feature-values";
+                let help = "use supported style rules, @import, @layer, @scope, @supports, @media, @container, @starting-style, @-ruin-exit-style, @counter-style, @property, @keyframes, @position-try, @function, @font-face, @font-palette-values or @font-feature-values";
                 diags.push(
                     Diagnostic::warning(
                         "unsupported-at-rule",
@@ -579,6 +632,7 @@ fn parse_any_sheet(
                         let rule = Rule {
                             media,
                             container,
+                            scope,
                             layer,
                             moment,
                             selectors,
@@ -618,6 +672,12 @@ fn parse_any_sheet(
             }
         }
     }
+    // What `if()`s ask of the page's environment changes styles as `@media` does, so it's kept with those.
+    media_groups.extend(
+        crate::style::function::media_tests(&toks)
+            .into_iter()
+            .map(|query| crate::style::media::Group { parent: None, query }),
+    );
     if origin == Origin::UserAgent {
         user_agent_values(&mut rules);
     }
@@ -630,24 +690,29 @@ fn parse_any_sheet(
         source,
         address: place.address().cloned(),
         imports: imports.list,
+        owner: None,
         rules,
         keyframes,
         counter_styles,
         properties,
         position_tries,
+        functions,
         font_faces,
         font_values,
         layers: layers.layers,
         layer_declarations: layers.declarations,
         media: media_groups,
         containers: container_groups,
+        scopes,
         container_units,
     }
 }
 
 /// The at-rules a sheet's `@import`s have to be before.
-const AT_RULES: [&str; 13] = [
+const AT_RULES: [&str; 15] = [
     "media",
+    "scope",
+    "function",
     "container",
     "supports",
     "layer",
@@ -662,26 +727,40 @@ const AT_RULES: [&str; 13] = [
     "keyframes",
 ];
 
-/// The addresses in the keyframes' values that wait for a variable, made the page's: a value a running animation works
-/// out isn't known to be from the sheet at `sheet` any more.
-fn own_addresses(k: &mut Keyframes, sheet: &str) {
-    for frame in &mut k.frames {
-        let own = |d: &Declaration| match &d.decl {
-            Decl::Pending { name, value } => match crate::style::address::rewrite(value, sheet) {
-                std::borrow::Cow::Borrowed(_) => None,
-                std::borrow::Cow::Owned(value) => Some(Decl::Pending {
-                    name,
-                    value: value.into(),
-                }),
-            },
-            _ => None,
-        };
-        if frame.declarations.iter().any(|d| own(d).is_some()) {
-            let decls = frame.declarations.iter().map(|d| Declaration {
-                decl: own(d).unwrap_or_else(|| d.decl.clone()),
-                ..d.clone()
-            });
-            frame.declarations = decls.collect();
+/// An `@container`'s name and condition, reporting what's wrong with them: `None` when its rules are ignored.
+fn container_group(
+    prelude: &[Token<'_>],
+    parent: Option<u32>,
+    source: SourceId,
+    at: Span,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<crate::style::container::Group> {
+    use crate::style::container::{Group, PreludeError};
+    match Group::parse(prelude, parent) {
+        Ok(group) => Some(group),
+        Err(PreludeError::Unknown(group)) => {
+            diags.push(
+                Diagnostic::warning(
+                    "unsupported-container-feature",
+                    source,
+                    at,
+                    "a container query feature is unsupported or has an invalid value; it's unknown, even under `not`",
+                )
+                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation, or scroll-state() with scrollable, scrolled or snapped; style() queries and scroll-state(stuck) aren't supported"),
+            );
+            Some(group)
+        }
+        Err(PreludeError::Invalid) => {
+            diags.push(
+                Diagnostic::error(
+                    "invalid-container",
+                    source,
+                    at,
+                    "expected an optional container name, then a condition of size features in parentheses or scroll-state(); the rules are ignored",
+                )
+                .with_help("for example `@container sidebar (width > 400px)`"),
+            );
+            None
         }
     }
 }
@@ -704,175 +783,6 @@ fn user_agent_values(rules: &mut [Rule]) {
             rule.declarations = decls.into();
         }
     }
-}
-
-/// A `@keyframes` rule from the tokens after its at-keyword: its name, then a block of keyframes, each a list of
-/// offsets (`from`, `to`, percentages) and declarations. A declaration of a property Ruin doesn't animate is
-/// reported and left out.
-fn parse_keyframes(
-    text: &str,
-    toks: &[Token<'_>],
-    source: SourceId,
-    base: u32,
-    span: Span,
-    diags: &mut Vec<Diagnostic>,
-) -> Option<Keyframes> {
-    let at = |s: Span| s.offset(base);
-    let mut k = 0;
-    while toks.get(k).is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
-        k += 1;
-    }
-    let name = match toks.get(k).map(|t| t.tok) {
-        Some(Tok::Ident(n))
-            if !matches!(
-                lowercase(n).as_str(),
-                "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
-            ) =>
-        {
-            crate::style::token::name_value(n)
-        }
-        Some(Tok::Str(n)) => crate::style::token::unescape(n).into(),
-        _ => {
-            diags.push(
-                Diagnostic::error("expected-keyframes-name", source, at(span), "`@keyframes` needs a name")
-                    .with_help("write `@keyframes name { from { ... } to { ... } }`"),
-            );
-            return None;
-        }
-    };
-    let open = (k..toks.len()).find(|&j| matches!(toks[j].tok, Tok::LBrace))?;
-    let close = matching_brace(toks, open);
-    let body = &toks[open + 1..close.min(toks.len())];
-    let mut frames = Vec::new();
-    let mut j = 0;
-    while j < body.len() {
-        if matches!(body[j].tok, Tok::Whitespace | Tok::Semicolon) {
-            j += 1;
-            continue;
-        }
-        let Some(lb) = (j..body.len()).find(|&q| matches!(body[q].tok, Tok::LBrace)) else {
-            diags.push(Diagnostic::error(
-                "expected-block",
-                source,
-                at(body[j].span),
-                "keyframe without a `{ ... }` block",
-            ));
-            break;
-        };
-        let rb = matching_brace(body, lb);
-        let selector_span = Span {
-            start: body[j].span.start,
-            end: body[lb].span.start,
-        };
-        let mut offsets = Vec::new();
-        let mut bad = false;
-        for t in &body[j..lb] {
-            match t.tok {
-                Tok::Whitespace | Tok::Comma => {}
-                Tok::Ident(s) if crate::style::token::name_eq(s, "from") => offsets.push(0.0),
-                Tok::Ident(s) if crate::style::token::name_eq(s, "to") => offsets.push(1.0),
-                Tok::Percentage(p) if (0.0..=100.0).contains(&p) => offsets.push(p / 100.0),
-                _ => bad = true,
-            }
-        }
-        let decls = parse_block(text, &body[lb + 1..rb.min(body.len())], source, base, diags);
-        j = rb + 1;
-        if bad || offsets.is_empty() {
-            diags.push(
-                Diagnostic::error(
-                    "bad-keyframe-selector",
-                    source,
-                    at(selector_span),
-                    "a keyframe is `from`, `to` or a percentage from 0% to 100%; this one is ignored",
-                )
-                .with_help("write `from`, `to` or `50%`, several separated by commas"),
-            );
-            continue;
-        }
-        let mut easing = None;
-        let mut kept: Vec<Declaration> = Vec::with_capacity(decls.len());
-        let mut ignored = None;
-        for d in decls {
-            if d.important {
-                if ignored != Some(d.span) {
-                    diags.push(Diagnostic::warning(
-                        "important-keyframe",
-                        source,
-                        d.span,
-                        "an !important declaration is invalid in a keyframe and is ignored",
-                    ));
-                    ignored = Some(d.span);
-                }
-                continue;
-            }
-            if crate::style::calc::tree::pending(&d.decl) {
-                diags.push(crate::style::calc::tree::unsupported_in(source, d.span, "a keyframe"));
-                continue;
-            }
-            match &d.decl {
-                Decl::AnimationTimingFunction(e) => {
-                    easing = e.first().cloned();
-                    kept.retain(|d| !pending_easing(&d.decl));
-                }
-                // Each element's own, from its custom properties or its parent.
-                decl if pending_easing(decl) => {
-                    easing = None;
-                    kept.push(d);
-                }
-                // Custom properties animate: registered ones by their syntax, the others flipping halfway.
-                Decl::Custom(..) => kept.push(d),
-                // `font-size` animates as a custom property does, its sizes restyling the element.
-                Decl::FontSize(_) => kept.push(d),
-                decl if crate::style::transition::Animatable::ALL.iter().any(|p| p.set_by(decl)) => kept.push(d),
-                _ => {
-                    let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
-                    let name = written.split(':').next().unwrap_or(written).trim();
-                    // A shorthand's parts are said once.
-                    if ignored == Some(d.span) {
-                        continue;
-                    }
-                    ignored = Some(d.span);
-                    // What a shorthand sets of it that does animate is kept.
-                    let parts = match name.to_ascii_lowercase().as_str() {
-                        "background" => Some("the color, images, positions and sizes"),
-                        "mask" => Some("the image, its position and its size"),
-                        "border-image" => Some("the source"),
-                        _ => None,
-                    };
-                    let message = match parts {
-                        Some(parts) => {
-                            format!("of `{name}`, a keyframe sets only {parts}: the rest doesn't animate in Ruin")
-                        }
-                        None => format!("`{name}` doesn't animate in Ruin; a keyframe can't set it"),
-                    };
-                    diags.push(Diagnostic::warning("not-animated", source, d.span, message).with_help(animated_help()));
-                }
-            }
-        }
-        let declarations: Arc<[_]> = kept.into();
-        for offset in offsets {
-            frames.push(Keyframe {
-                offset,
-                declarations: declarations.clone(),
-                easing: easing.clone(),
-            });
-        }
-    }
-    Some(Keyframes {
-        media: None,
-        layer: None,
-        name: Arc::from(name),
-        #[cfg(feature = "inspect")]
-        source: crate::style::animation::KeyframeSource {
-            source,
-            span: at(Span {
-                start: span.start,
-                end: toks.last().map_or(span.end, |t| t.span.end),
-            }),
-            frames: frames.clone().into(),
-        },
-        frames,
-    })
 }
 
 /// A `@position-try <dashed-ident> { ... }` rule, of `toks` after the `@position-try`: its declarations of the
@@ -927,6 +837,18 @@ fn parse_position_try(
                 d.span,
                 "`@position-try`",
             ));
+        } else if crate::style::calc::random::pending(&d.decl) {
+            diags.push(crate::style::calc::random::unsupported_in(
+                source,
+                d.span,
+                "`@position-try`",
+            ));
+        } else if crate::style::function::pending(&d.decl) {
+            diags.push(crate::style::function::unsupported_in(
+                source,
+                d.span,
+                "`@position-try`",
+            ));
         } else if !crate::style::anchor::tried_property(&lowercase(property)) {
             diags.push(
                 Diagnostic::warning(
@@ -949,18 +871,6 @@ fn parse_position_try(
         name,
         declarations: kept.into(),
     })
-}
-
-/// What Ruin animates, for a diagnostic's help.
-fn animated_help() -> String {
-    let names: Vec<_> = crate::style::transition::Animatable::ALL
-        .iter()
-        .map(|p| p.name())
-        .collect();
-    format!(
-        "Ruin animates {}, `font-size`, `-ruin-layout` (where its box is laid out, in a transition), `display` and `visibility` (in a transition too) and custom properties (`--name`, registered with @property to interpolate)",
-        names.join(", ")
-    )
 }
 
 /// Parses a `style` attribute's declarations; `base` is the offset of the value in the page.
@@ -1205,11 +1115,15 @@ fn declaration(
         ));
         return;
     }
+    // `content: attr(title)` stays as it is, and follows the attribute without the element's style made again.
+    let uses_var = uses_var && !(name == "content" && props::parse(&name, value).is_ok());
     let result = if uses_var {
-        // Whether `light-dark()`, `sibling-index()` and `sibling-count()` make a valid value is known now when
-        // there's no `var()` or `env()`: with each of `light-dark()`'s branches, and the first of one child.
+        // Whether `light-dark()`, `sibling-index()`, `sibling-count()` and `random()` make a valid value is known
+        // now when there's no `var()` or `env()`: with each of `light-dark()`'s branches, and the first of one child.
         let counted = crate::style::calc::tree::replace(raw_value, || (1, 1));
-        let checked = counted.as_deref().unwrap_or(raw_value);
+        let counted = counted.as_deref().unwrap_or(raw_value);
+        let drawn = crate::style::calc::random::replace(counted, &mut Default::default(), &mut false);
+        let checked = drawn.as_deref().unwrap_or(counted);
         props::lookup(&name)
             .and_then(|spec| crate::style::cascade::check_light_dark(spec.name, checked).map(|()| spec))
             .map(|spec| {
@@ -1238,7 +1152,7 @@ fn declaration(
                             at(value_span),
                             format!("`{n}` doesn't transition in Ruin; it changes at once"),
                         )
-                        .with_help(animated_help()),
+                        .with_help(keyframes::animated_help()),
                     );
                 }
             }
@@ -1300,13 +1214,6 @@ pub fn decl_error(
             name_span,
             format!("`{name}` is planned for {milestone} and ignored until then"),
         ),
-        DeclError::Invalid { .. } if crate::style::calc::uses_random(value) => Diagnostic::warning(
-            "planned-value",
-            source,
-            value_span,
-            format!("`random()` is planned and `{name}: {value}` is ignored until then"),
-        )
-        .with_help("a value that's the same on every element can be worked out ahead and written in"),
         DeclError::Invalid { syntax } => Diagnostic::error(
             "invalid-value",
             source,
@@ -1325,6 +1232,11 @@ pub fn decl_error(
         )
         .with_help(reason),
     }
+}
+
+/// Whether `text`, an `@supports` condition, holds; `None` when it isn't one.
+pub(crate) fn supports(text: &str, atoms: &mut Atoms) -> Option<bool> {
+    supports::evaluate(text, &tokenize(text), atoms)
 }
 
 /// The keyword of `syntax` that `value`, one word, is likely a typo of.

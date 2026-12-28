@@ -1,51 +1,15 @@
 //! The cascader: matching rules to elements, sharing styles between alike elements, and diffing restyles.
 
-use super::kinds::When;
 use super::rollback::Scope;
 use super::*;
 use crate::style::layers::Placement;
 use crate::style::only_colors_differ;
 
-/// Whether `e`'s selector matches `node`, in the container its rule is for.
-fn selected(
-    tree: &Tree,
-    sheets: &[StyleSheet],
-    index: &RuleIndex,
-    ma: &MatchAtoms,
-    truths: &mut Vec<crate::style::media::Truth>,
-    node: NodeId,
-    e: &Entry,
-) -> bool {
-    let sheet = &sheets[e.sheet as usize];
-    let rule = &sheet.rules[e.rule as usize];
-    let sel: &Selector = &rule.selectors[e.selector as usize];
-    matches_indexed(sel, tree, node, ma, [e.sheet, e.rule, e.selector])
-        && rule.container.is_none_or(|group| {
-            let own = sel.element.kind() != 0;
-            crate::style::container::holds(&sheet.containers, group, tree, node, own, &index.containers, truths)
-        })
-}
-
-impl Scratch {
-    /// The set in `matched_sets` that `matched` is, kept there now if it wasn't; `None` when there's no more room.
-    fn set_of_matched(&mut self) -> Option<u32> {
-        match self.matched_ids.get(&self.matched[..]) {
-            Some(&set) => Some(set),
-            None if self.matched_sets.len() < MATCHED_SETS => {
-                let set = self.matched_sets.len() as u32;
-                let rules: Box<[(u32, u32)]> = self.matched.as_slice().into();
-                self.matched_ids.insert(rules.clone(), set);
-                self.matched_sets.push(rules);
-                Some(set)
-            }
-            None => None,
-        }
-    }
-}
-
 /// Matches and cascades one element at a time.
 pub(crate) struct Cascader<'a> {
     pub(crate) tree: &'a Tree,
+    /// The names of the tree's elements and attributes, for the attributes that values name.
+    pub(super) names: &'a Atoms,
     pub(crate) sheets: &'a [StyleSheet],
     pub(crate) index: &'a RuleIndex,
     pub(crate) source: SourceId,
@@ -131,6 +95,7 @@ impl<'a> Cascader<'a> {
         scratch.known = Some(known);
         scratch.fixing = None;
         scratch.siblings.clear();
+        scratch.scopes.clear();
         let environment = index.media.environment();
         // Resolved `env()`s are of the variables they were resolved with, and `AccentColor`s of the accent.
         if scratch.vars.len() > SCRATCH_VARS
@@ -154,6 +119,7 @@ impl<'a> Cascader<'a> {
             trace: None,
             animation_reverts,
             tree,
+            names: atoms,
             sheets,
             index,
             source,
@@ -329,6 +295,9 @@ impl<'a> Cascader<'a> {
         let epoch = (self.index.generation, [w.to_bits(), h.to_bits()]);
         if self.scratch.epoch != epoch {
             self.let_go(styles, |_, _| true);
+            if std::mem::take(&mut self.scratch.called) {
+                self.scratch.vars.clear();
+            }
             self.scratch.epoch = epoch;
         }
     }
@@ -567,124 +536,6 @@ impl<'a> Cascader<'a> {
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
     }
 
-    /// Those of `candidates`' rules that `node` matches, into `matched`.
-    pub(crate) fn match_candidates(&mut self, node: NodeId) {
-        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
-        let s = &mut self.scratch;
-        s.matched.clear();
-        let mut last_rule = None;
-        for e in &s.candidates {
-            let sheet = &sheets[e.sheet as usize];
-            let rule = &sheet.rules[e.rule as usize];
-            let sel: &Selector = &rule.selectors[e.selector as usize];
-            // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
-            // later duplicate wins, which is the same declarations either way.
-            // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
-            if sel.element.has_state() {
-                if selected(tree, sheets, index, &self.ma, &mut s.truths, node, e) {
-                    #[cfg(feature = "inspect")]
-                    let trace = self.trace.as_mut();
-                    parts_matched(
-                        sel,
-                        tree,
-                        node,
-                        (e.sheet, e.rule),
-                        &mut s.matched,
-                        #[cfg(feature = "inspect")]
-                        trace,
-                    );
-                }
-                continue;
-            }
-            let kind = sel.element.kind();
-            let rule = e.rule | kind << KIND_SHIFT;
-            let duplicate = last_rule == Some((e.sheet, rule));
-            if duplicate {
-                #[cfg(feature = "inspect")]
-                if self.trace.is_none() {
-                    continue;
-                }
-                #[cfg(not(feature = "inspect"))]
-                continue;
-            }
-            if selected(tree, sheets, index, &self.ma, &mut s.truths, node, e) {
-                #[cfg(feature = "inspect")]
-                if let Some(trace) = self.trace.as_mut() {
-                    trace.matched(e.sheet, e.rule, kind, sel.specificity);
-                }
-                last_rule = Some((e.sheet, rule));
-                if !duplicate {
-                    s.matched.push((e.sheet, rule));
-                }
-            }
-        }
-        self.give_own_parts(node);
-    }
-
-    /// Puts the user agent's rules for scroll buttons and markers before those in `matched`, when one of these gives
-    /// `node` such a box.
-    fn give_own_parts(&mut self, node: NodeId) {
-        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
-        let s = &mut self.scratch;
-        if !s.matched.iter().any(|&(_, r)| PARTS.contains(&(r >> KIND_SHIFT))) {
-            return;
-        }
-        let own = s.matched.len();
-        for e in &index.parts {
-            let sel = &sheets[e.sheet as usize].rules[e.rule as usize].selectors[e.selector as usize];
-            #[cfg(feature = "inspect")]
-            let trace = self.trace.as_mut();
-            parts_matched(
-                sel,
-                tree,
-                node,
-                (e.sheet, e.rule),
-                &mut s.matched,
-                #[cfg(feature = "inspect")]
-                trace,
-            );
-        }
-        s.matched.rotate_left(own);
-    }
-
-    /// Those of the rules that kind `at` of `Scratch::kinds` may match that `node`, one of them, does, into `matched`.
-    /// `idle` says that it's in no state.
-    fn match_kind(&mut self, node: NodeId, at: usize, idle: bool) {
-        let (tree, sheets, index) = (self.tree, self.sheets, self.index);
-        let s = &mut self.scratch;
-        s.matched.clear();
-        for r in &s.kinds.kind(at).rules {
-            // As in `match_candidates`: once for a rule, by the first of its selectors that matches.
-            let rule = (r.entry.sheet, r.rule);
-            if s.matched.last() == Some(&rule) {
-                continue;
-            }
-            let matches = match r.when {
-                When::Always => true,
-                When::InState if idle => false,
-                _ => selected(tree, sheets, index, &self.ma, &mut s.truths, node, &r.entry),
-            };
-            if !matches {
-                continue;
-            }
-            let sel = &sheets[r.entry.sheet as usize].rules[r.entry.rule as usize].selectors[r.entry.selector as usize];
-            if sel.element.has_state() {
-                parts_matched(
-                    sel,
-                    tree,
-                    node,
-                    (r.entry.sheet, r.entry.rule),
-                    &mut s.matched,
-                    #[cfg(feature = "inspect")]
-                    None,
-                );
-            } else {
-                s.matched.push(rule);
-            }
-        }
-        self.give_own_parts(node);
-    }
-
     /// Matches an element's rules, in cascade order, and keeps them for the next restyle. Returns whether it has
     /// declarations of its own, and whether the rules are in `matched` and not only in their set.
     pub(crate) fn match_rules(&mut self, node: NodeId) -> (bool, bool) {
@@ -895,15 +746,13 @@ impl<'a> Cascader<'a> {
             sheets: self.sheets,
             viewport_dependent: false,
             reads_environment: false,
+            own: false,
+            called: false,
+            media: false,
             reported: false,
-            siblings: crate::style::calc::tree::Siblings {
-                tree,
-                node,
-                memo: &mut memo,
-                found: None,
-                asked: false,
-            },
+            siblings: crate::style::calc::tree::Siblings::new(tree, self.names, node, &mut memo),
         };
+        ctx.siblings.pseudo(0);
         let source = tree.node(node).source.unwrap_or(self.source);
         let mut inline_decls = std::mem::take(&mut self.scratch.inline);
         inline_decls.clear();
@@ -933,6 +782,7 @@ impl<'a> Cascader<'a> {
             customs,
             custom,
             fixing,
+            called,
             ..
         } = &mut self.scratch;
         let matched = &*matched;
@@ -942,13 +792,15 @@ impl<'a> Cascader<'a> {
         let decls_in = |kinds: [u32; 2]| {
             matched
                 .iter()
-                .filter(move |&&(_, r)| kinds.contains(&(r >> KIND_SHIFT)))
-                .flat_map(|&(s, r)| {
+                .enumerate()
+                .filter(move |&(_, &(_, r))| kinds.contains(&(r >> KIND_SHIFT)))
+                .flat_map(|(at, &(s, r))| {
                     let sheet = &sheets[s as usize];
                     let rule = &sheet.rules[(r & RULE_BITS) as usize];
                     let scope = Scope {
                         origin: sheet.origin,
                         placement: layers.placement(s as usize, rule.layer),
+                        rule: at as u32,
                     };
                     rule.declarations.iter().map(move |d| (sheet.source, d, true, scope))
                 })
@@ -997,6 +849,7 @@ impl<'a> Cascader<'a> {
                         Scope {
                             origin: Origin::Author,
                             placement: Placement::Presentation,
+                            rule: u32::MAX - 1,
                         },
                     )
                 }))
@@ -1009,6 +862,7 @@ impl<'a> Cascader<'a> {
                         Scope {
                             origin: Origin::Author,
                             placement: Placement::Inline,
+                            rule: u32::MAX,
                         },
                     )
                 }))
@@ -1033,6 +887,9 @@ impl<'a> Cascader<'a> {
             customs,
             custom,
             registry: &self.index.properties,
+            functions: &self.index.functions,
+            containers: &self.index.containers,
+            called,
             samples: samples_of(Some(node)),
             fixing,
             environment: &self.environment,
@@ -1090,6 +947,7 @@ impl<'a> Cascader<'a> {
                     trace.kind = kind;
                 }
                 work.samples = samples_of(generated_of(node, kind));
+                work.ctx.siblings.pseudo(kind);
                 cascade_into(
                     &mut pseudo,
                     parent,
@@ -1278,7 +1136,7 @@ impl<'a> Cascader<'a> {
         // A style whose inline declarations had something to report isn't shared, so that another element with the
         // same `style` attribute is reported where its own declarations are. (The slot, never filled, is found by
         // nothing.)
-        let slot = slot.filter(|_| !(own && ctx.reported));
+        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.alone);
         let place = ctx.siblings.found;
         *tree_counting |= place.is_some();
         if let Some(slot) = slot {
@@ -1307,35 +1165,6 @@ enum Role {
     Group,
 }
 
-/// Adds rule `(sheet, rule)` to `matched` for each scroll button or marker of `node` whose state meets selector
-/// `sel`, which matched the element.
-fn parts_matched(
-    sel: &Selector,
-    tree: &Tree,
-    node: NodeId,
-    (sheet, rule): (u32, u32),
-    matched: &mut Vec<(u32, u32)>,
-    #[cfg(feature = "inspect")] mut trace: Option<&mut inspect::Trace>,
-) {
-    for &kind in sel.element.kinds() {
-        let entry = (sheet, rule | kind << KIND_SHIFT);
-        if matched.contains(&entry) {
-            continue;
-        }
-        if !sel.part.is_empty() {
-            let part = part_box(tree, node, kind);
-            if !sel.part.iter().all(|t| t.holds(tree, part)) {
-                continue;
-            }
-        }
-        #[cfg(feature = "inspect")]
-        if let Some(trace) = trace.as_mut() {
-            trace.matched(sheet, rule, kind, sel.specificity);
-        }
-        matched.push(entry);
-    }
-}
-
 pub(crate) struct Ctx<'a> {
     pub(crate) diags: &'a mut Vec<Diagnostic>,
     pub(crate) seen: &'a mut FastSet<(SourceId, u32, &'static str)>,
@@ -1344,6 +1173,13 @@ pub(crate) struct Ctx<'a> {
     pub(crate) viewport_dependent: bool,
     /// Whether a value read `env()` or `light-dark()`, so the host changing either restyles.
     pub(crate) reads_environment: bool,
+    /// Whether a value was worked out with the element's parent (`inherit()`) or its font size, so that it's not
+    /// that of another element with the same custom properties.
+    pub(crate) own: bool,
+    /// Whether one was worked out with an `if()`, an `inherit()` or an `@function`.
+    pub(crate) called: bool,
+    /// Whether an `if()` asked a media query.
+    pub(crate) media: bool,
     /// Whether anything was reported, seen before or not.
     pub(crate) reported: bool,
     /// Where the element is among its siblings, for `sibling-index()` and `sibling-count()`.
@@ -1351,6 +1187,13 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// An `if()` in a `style` attribute asked a media query. Those in sheets are kept with their `@media` groups, whose
+    /// answers changing restyles the page; this one's element is restyled when the viewport or the scheme changes.
+    pub(crate) fn asks_inline(&mut self) {
+        self.viewport_dependent = true;
+        self.reads_environment = true;
+    }
+
     pub(crate) fn report(&mut self, d: Diagnostic) {
         self.reported = true;
         if self.seen.insert((d.source, d.span.start, d.code)) {
@@ -1392,6 +1235,12 @@ pub(crate) struct Work<'a, 'c, 'f> {
     pub(crate) custom: &'a mut Vec<(Arc<str>, Arc<str>)>,
     /// The registered custom properties.
     pub(crate) registry: &'a crate::style::property::Registry,
+    /// The `@function`s in effect.
+    pub(crate) functions: &'a crate::style::function::Functions,
+    /// The query containers of the last layout.
+    pub(crate) containers: &'a crate::style::container::Containers,
+    /// See [`Scratch`].
+    pub(crate) called: &'a mut bool,
     /// The values of the element's running transitions and animations of custom properties, taken by its
     /// cascade.
     pub(crate) samples: Option<&'a [crate::style::property::Sample]>,

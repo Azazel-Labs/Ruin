@@ -65,6 +65,7 @@ impl Document {
             if !sheet.imports.is_empty() {
                 importers.push(id);
             }
+            sheet.owner = Some(block.node);
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
                 #[cfg(feature = "cast")]
