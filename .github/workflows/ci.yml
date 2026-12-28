@@ -49,8 +49,53 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  # What the jobs below may leave out: in the hopper, a change of documents alone spares those that don't read them
+  # (scripts/look.py). Everywhere else all of them run, so what's released has passed them all.
+  look:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' look ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      spared: ${{ steps.look.outputs.spared }}
+    steps:
+      - uses: actions/checkout@v7
+        if: endsWith(github.ref, '/hopper')
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0
+      # Main's own branch, or a rehearsal's. When this can't tell, everything runs.
+      - id: look
+        if: endsWith(github.ref, '/hopper')
+        run: python3 -B scripts/look.py "refs/remotes/origin/${GITHUB_REF_NAME%hopper}main" >> "$GITHUB_OUTPUT" || true
+
+  # What's written, rather than what's built, so whatever changed.
+  words:
+    if: ${{ !inputs.jobs || contains(inputs.jobs, ' words ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Look for a merge's conflict markers
+        run: |
+          if git grep -nE '^(<{7}|\|{7}|>{7}) '; then
+            echo '::error::A merge left its conflict markers in these lines'
+            exit 1
+          fi
+      - name: Check that the ratings form, script and table agree
+        run: python3 -B -m unittest discover -s scripts/ratings
+      - name: Check the notes in changes/, and what makes releases of them
+        run: |
+          python3 -B scripts/changes.py --check
+          python3 -B -m unittest discover -s scripts
+
   quality:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' quality ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' quality ')) || contains(inputs.jobs, ' quality '))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -72,12 +117,6 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
-      - name: Look for a merge's conflict markers
-        run: |
-          if git grep -nE '^(<{7}|\|{7}|>{7}) '; then
-            echo '::error::A merge left its conflict markers in these lines'
-            exit 1
-          fi
       - name: Keep Rust files under 1500 lines
         run: python3 scripts/long-files.py
       - name: Check the API's rules (lint/README.md)
@@ -87,12 +126,6 @@ jobs:
           "$RUNNER_TEMP/lint/bin/python" -B scripts/lint.py
       - name: Check portable benchmark source exports
         run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
-      - name: Check that the ratings form, script and table agree
-        run: python3 -B -m unittest discover -s scripts/ratings
-      - name: Check the notes in changes/, and what makes releases of them
-        run: |
-          python3 -B scripts/changes.py --check
-          python3 -B -m unittest discover -s scripts
       - name: Check language registry tables
         run: python3 scripts/update-language-registry.py --check
       - name: Check pinned quotation tables
@@ -172,7 +205,9 @@ jobs:
   # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
   # (`cargo update -p NAME`), or say in deny.toml why the hole can't reach Ruin.
   dependencies:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' dependencies ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' dependencies ')) || contains(inputs.jobs, ' dependencies '))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -211,7 +246,9 @@ jobs:
   # Breaking is fine while Ruin is 0.x, but fails here when no note in changes/ names it (scripts/breaking.py), or
   # when RUIN_ABI_VERSION stays as it was (scripts/abi.py).
   breaking:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' breaking ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' breaking ')) || contains(inputs.jobs, ' breaking '))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -237,7 +274,9 @@ jobs:
   # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
   # run's summary and the report page is kept as an artifact; `cargo test` already fails on a lost case.
   conformance:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' conformance ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' conformance ')) || contains(inputs.jobs, ' conformance '))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -298,7 +337,9 @@ jobs:
   # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
   # minutes rather than the whole suite's fifteen or more: that runs nightly (nightly.yml).
   smoke:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' smoke ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' smoke ')) || contains(inputs.jobs, ' smoke '))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -440,7 +481,9 @@ jobs:
   # keep a push waiting. What needs those (the C library itself, the browser component's TLS) is built nightly, where the
   # tests run on macOS, Windows on ARM and musl too (nightly.yml).
   platforms:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' platforms ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' platforms ')) || contains(inputs.jobs, ' platforms '))
     name: compiles for ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -525,7 +568,9 @@ jobs:
   # browser's GPU process ends. Then a page used by touch, mouse and keyboard, and the VR page in a pretended headset,
   # which must do what they should. A few samples with WebGL 2 too, which browsers without WebGPU get.
   web:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' web ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' web ')) || contains(inputs.jobs, ' web '))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -944,7 +989,9 @@ jobs:
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
   # shared library (the runner has .NET). The Lua sample's window is LÖVE's, on a display that isn't there.
   c-api:
-    if: ${{ !inputs.jobs || contains(inputs.jobs, ' c-api ') }}
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' c-api ')) || contains(inputs.jobs, ' c-api '))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1193,7 +1240,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web, playdate,
+    needs: [look, words, quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web, playdate,
       gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]' && !inputs.commit
     runs-on: ubuntu-latest

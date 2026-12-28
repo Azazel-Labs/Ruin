@@ -71,6 +71,9 @@ take about ten minutes and no more than half of GitHub's machines, as a release 
 the devices, the other languages and the oldest Rust, runs on main each night and on each release. To run it on a branch,
 such as after a change to one of those: `gh workflow run ci.yml --ref dev/NAME`.
 
+When all that's in the hopper and not yet on main is documents, only the jobs that read them run, and main moves on in a
+few minutes ([scripts/look.py](scripts/look.py) lists which). A file that it doesn't list runs them all.
+
 ### Branches
 
 | | |
