@@ -5064,7 +5064,7 @@ RuinStatus ruin_ui_group(RuinUi *ui, RuinBuild build, void *data);
 //
 // `clicked` is for a `button`, or an `a` with an address, wherever in it the click was: make a card that's clicked
 // a `button`, which a key or a gamepad can press too. A `tag` that isn't an element's name, or that holds nothing
-// (`br`, `hr`, `img`, `input`), is `RUIN_ERROR_RANGE`.
+// (`br`, `hr`, `img`, `input`), fails with `RUIN_ERROR_RANGE`.
 //
 // Safety:
 // `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value

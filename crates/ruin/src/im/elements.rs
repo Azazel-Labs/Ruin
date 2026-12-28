@@ -135,7 +135,7 @@ impl Ui<'_> {
     /// # });
     /// ```
     ///
-    /// `tag` is an element's name, or the name of one the app defined ([`Document::define`]); the method of the
+    /// `tag` is an element's name, or the name of one the app defined ([`Document::define_element`]); the method of the
     /// same name in [`ruin::widgets`] takes markup instead. A widget with another tag is another widget, whose
     /// element is made anew.
     ///
