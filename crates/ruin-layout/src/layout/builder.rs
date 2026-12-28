@@ -734,12 +734,15 @@ impl Builder<'_> {
                 })
             };
             match &self.tree.node(n).kind {
-                // All there was may be in a `::first-letter` box.
-                NodeKind::Text(_)
-                    if match self.tree.laid_text(n) {
-                        ("", letter) if letter > 0 => true,
-                        (t, _) => t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) && collapses(),
-                    } => {}
+                NodeKind::Text(t) => {
+                    let letter = self.tree.letter_len(n);
+                    let rest = &t.as_bytes()[letter..];
+                    // All there was may be in a `::first-letter` box.
+                    let gone = letter > 0 && rest.is_empty();
+                    if !gone && !(rest.iter().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) && collapses()) {
+                        return false;
+                    }
+                }
                 NodeKind::Element(_) if self.styles.get(n).is_none_or(|s| s.display == Display::None) => {}
                 _ => return false,
             }
@@ -892,7 +895,7 @@ impl Builder<'_> {
         };
         let old = &leaf.content;
         if first != last
-            || self.tree.laid_text(first).1 != 0
+            || self.tree.letter_len(first) != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
@@ -988,9 +991,10 @@ impl Builder<'_> {
     /// Appends one inline-level node (text or an inline element) to the leaf being built.
     pub(crate) fn inline(&mut self, node: NodeId, parent: NodeId, b: &mut InlineBuilder) {
         match &self.tree.node(node).kind {
-            NodeKind::Text(_) => {
-                let (t, letter) = self.tree.laid_text(node);
+            NodeKind::Text(t) => {
+                let (letter, mut t) = (self.tree.letter_len(node), t.as_str());
                 if letter > 0 {
+                    t = &t[letter..];
                     if t.is_empty() {
                         return;
                     }

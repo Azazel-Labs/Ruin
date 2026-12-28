@@ -513,7 +513,7 @@ pub struct Generated {
     pub scroll: Option<Box<ScrollParts>>,
     /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
     /// ([`ComputedStyle::rebased`]).
-    pub first_letter: Option<ComputedStyle>,
+    pub first_letter: Option<Box<ComputedStyle>>,
 }
 
 /// The styles of `::scroll-button()`, `::scroll-marker-group` and `::scroll-marker`: boxes that aren't in their
@@ -547,7 +547,8 @@ impl Generated {
     pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
         fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 4] {
             g.map_or([None; 4], |g| {
-                [&g.before, &g.after, &g.marker, &g.first_letter].map(Option::as_ref)
+                let [before, after, marker] = [&g.before, &g.after, &g.marker].map(Option::as_ref);
+                [before, after, marker, g.first_letter.as_deref()]
             })
         }
         inside(a) == inside(b)

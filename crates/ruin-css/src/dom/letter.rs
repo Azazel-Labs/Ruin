@@ -62,16 +62,24 @@ impl Tree {
             .filter(|_| self.generated(p)[LETTER] == Some(node))
     }
 
-    /// What's laid out of text node `node` in its own place, and how many bytes before it aren't: all of it and
-    /// none, but for what's in a `::first-letter` box.
+    /// How many bytes at the start of text node `node` are laid out in a `::first-letter` box rather than in its own
+    /// place: 0 for nearly every text, without reading it.
     #[inline]
-    pub fn laid_text(&self, node: NodeId) -> (&str, usize) {
-        let text = self.node(node).text().unwrap_or_default();
-        if self.letters.is_empty() {
-            return (text, 0);
+    pub fn letter_len(&self, node: NodeId) -> usize {
+        match self.letters.is_empty() {
+            true => 0,
+            false => self.letter_len_of(node),
         }
+    }
+
+    #[inline(never)]
+    fn letter_len_of(&self, node: NodeId) -> usize {
+        let text = self.node(node).text().unwrap_or_default();
         let len = self.letter_of(node).map_or(0, |(_, l)| l.len);
-        text.get(len..).map_or((text, 0), |rest| (rest, len))
+        match text.is_char_boundary(len) {
+            true => len,
+            false => 0,
+        }
     }
 
     /// The `::first-letter` box in element `parent`, and what it's rendered right before.

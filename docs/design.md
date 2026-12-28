@@ -866,7 +866,7 @@ under the same parent, skipping text/comments; hidden elements still count. Mixe
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
 The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the element a field shows its text in, while
 that's its placeholder), `::first-letter` (a generated box before the rest of its text node, which stays whole in the
-document: `Tree::laid_text` says what of a text is laid out in its own place) and `::selection` (`color` and
+document: `Tree::letter_len` says how much of a text's start isn't laid out in its own place) and `::selection` (`color` and
 `background-color`; it's no box, so its rules are matched when a selection is drawn, for the elements it's in, and never
 when styles are computed). A rule for the last three keeps the declarations that apply to it, and warns about the rest.
 

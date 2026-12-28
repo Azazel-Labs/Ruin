@@ -81,7 +81,7 @@ pub(super) fn sync(
 }
 
 fn style_of(styles: &Styles, owner: NodeId) -> Option<&ComputedStyle> {
-    styles.get(owner)?.generated.as_deref()?.first_letter.as_ref()
+    styles.get(owner)?.generated.as_deref()?.first_letter.as_deref()
 }
 
 /// Where a letter's box goes.

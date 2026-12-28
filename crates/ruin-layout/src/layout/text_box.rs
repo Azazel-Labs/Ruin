@@ -145,8 +145,8 @@ impl Builder<'_> {
     fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
         let counts = |n: NodeId| -> bool {
             match &self.tree.node(n).kind {
-                NodeKind::Text(_) => {
-                    let (t, _) = self.tree.laid_text(n);
+                NodeKind::Text(t) => {
+                    let t = &t.as_bytes()[self.tree.letter_len(n)..];
                     let collapses = self.styles.get(block).is_none_or(|s| {
                         matches!(
                             s.white_space.collapse,
@@ -155,7 +155,7 @@ impl Builder<'_> {
                                 | WhiteSpaceCollapse::Discard
                         )
                     });
-                    !(collapses && t.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')))
+                    !(collapses && t.iter().all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')))
                 }
                 NodeKind::Element(_) => self.styles.get(n).is_some_and(|s| {
                     s.display != Display::None

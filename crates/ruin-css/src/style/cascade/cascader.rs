@@ -949,21 +949,27 @@ impl<'a> Cascader<'a> {
         self.index.font_rules.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
+        // The kinds of rule that match, a bit for each, so that asking for one doesn't go through them all.
+        let kinds_matched = matched.iter().fold(0_u32, |m, &(_, r)| m | 1 << (r >> KIND_SHIFT));
+        let has = |kind: u32| kinds_matched & 1 << kind != 0;
         let buttons = PseudoElement::ScrollButtonUp as u32..=PseudoElement::ScrollButtonBlockEnd as u32;
         style.hold_overflow(
-            matched
-                .iter()
-                .any(|&(s, r)| buttons.contains(&(r >> KIND_SHIFT)) && sheets[s as usize].origin != Origin::UserAgent),
+            buttons.clone().any(has)
+                && matched.iter().any(|&(s, r)| {
+                    buttons.contains(&(r >> KIND_SHIFT)) && sheets[s as usize].origin != Origin::UserAgent
+                }),
         );
         // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
         style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
         // and are displayed.
         let marker_group = style.snap().markers != crate::style::computed::MarkerGroup::None && style.is_scroller();
-        if style.display.is_list_item() || marker_group || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
+        // (The user agent's `::marker` rule matches every element, and only a list item has a marker.)
+        let marker = 1 << PseudoElement::Marker as u32;
+        if style.display.is_list_item() || marker_group || kinds_matched & !(1 | marker) != 0 {
             let mut generate = |kinds: [u32; 2], parent: &ComputedStyle, role: Role| {
                 let (kind, marker) = (kinds[0], role == Role::Marker);
-                if role == Role::Box && !matched.iter().any(|&(_, r)| kinds.contains(&(r >> KIND_SHIFT))) {
+                if role == Role::Box && !kinds.into_iter().any(has) {
                     return None;
                 }
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
@@ -1047,7 +1053,8 @@ impl<'a> Cascader<'a> {
             }
             let first_letter = (style.display.lays_out_text() && !style.display.is_inline())
                 .then(|| generate([PseudoElement::FirstLetter as u32; 2], &style, Role::Box))
-                .flatten();
+                .flatten()
+                .map(Box::new);
             if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() {
                 style.generated = Some(Arc::new(Generated {
                     before,
@@ -1060,9 +1067,10 @@ impl<'a> Cascader<'a> {
             // A scroll container's buttons and marker group, and an element's marker in one, inherit from the
             // element too, though they're beside it.
             let part = |kind: u32| {
-                matched
-                    .iter()
-                    .any(|&(s, r)| r >> KIND_SHIFT == kind && sheets[s as usize].origin != Origin::UserAgent)
+                has(kind)
+                    && matched
+                        .iter()
+                        .any(|&(s, r)| r >> KIND_SHIFT == kind && sheets[s as usize].origin != Origin::UserAgent)
             };
             if PARTS.clone().any(part) || marker_group {
                 let mut parts = crate::style::computed::ScrollParts::default();
