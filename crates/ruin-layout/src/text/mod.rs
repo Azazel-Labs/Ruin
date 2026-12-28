@@ -1016,6 +1016,8 @@ pub struct TextEngine {
     /// asked for (see [`TextEngine::font_edges`] and [`TextEngine::glyph_ink`]).
     edges: FastMap<FontId, FontEdges>,
     inks: FastMap<(FontId, u32), [f32; 2]>,
+    /// What `ex`, `ch`, `cap` and `ic` are of each font asked for (see [`TextEngine::font_units`]).
+    units: FastMap<FontId, crate::style::values::FontUnits>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
     ink: FastMap<(FontId, u32, i32, i32), Crossings>,
     /// What each font says of setting math, as it's asked for (see [`TextEngine::font_math`]).
@@ -1418,6 +1420,7 @@ impl TextEngine {
             installed: None,
             edges: FastMap::default(),
             inks: FastMap::default(),
+            units: FastMap::default(),
             ink: FastMap::default(),
             #[cfg(feature = "math")]
             maths: FastMap::default(),

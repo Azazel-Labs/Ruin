@@ -2,7 +2,9 @@
 
 use super::super::tuned::{embolden, weight_order};
 use super::*;
-use crate::style::computed::{ComputedStyle, FontStyle, FontSynthesis, FontVariations, StyleSynthesis};
+use crate::style::computed::{
+    AdjustMetric, ComputedStyle, FontSizeAdjust, FontStyle, FontSynthesis, FontVariations, StyleSynthesis,
+};
 
 pub(super) fn style(family: &str, weight: u16, details: FontDetails) -> ComputedStyle {
     let mut s = ComputedStyle::initial();
@@ -392,4 +394,30 @@ fn an_axis_from_its_most_to_its_least_is_ignored() {
     }
     e.add_face("added", backwards, FaceInfo::default()).unwrap();
     e.choose_for(&style("added", 900, FontDetails::default()));
+}
+
+/// What `ch` and `ic` are of a font is worked out once, for each font apart, and a font added later has its own.
+#[test]
+fn a_fonts_units_are_worked_out_once() {
+    let mut e = TextEngine::new();
+    let sans = style("sans-serif", 400, FontDetails::default());
+    let first = e.font_units(&sans);
+    assert_eq!((e.font_units(&sans), e.units.len()), (first, 1));
+    e.add_face("one", INTER.to_vec(), FaceInfo::default()).unwrap();
+    let one = e.font_units(&style("one", 400, FontDetails::default()));
+    // Drawn half as big, it's a font of its own.
+    let size_adjust = Some(FontSizeAdjust {
+        metric: AdjustMetric::ExHeight,
+        value: Some(one.ex / 2.0),
+    });
+    let half = e.font_units(&style(
+        "one",
+        400,
+        FontDetails {
+            size_adjust,
+            ..FontDetails::default()
+        },
+    ));
+    assert!((half.ch - one.ch / 2.0).abs() < 1e-3, "{half:?} {one:?}");
+    assert_eq!(e.font_units(&style("one", 400, FontDetails::default())), one);
 }

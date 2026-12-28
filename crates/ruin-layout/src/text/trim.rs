@@ -133,20 +133,25 @@ impl TextEngine {
         self.units_of(font)
     }
 
-    /// What `ex`, `ch`, `cap` and `ic` are of `font`.
+    /// What `ex`, `ch`, `cap` and `ic` are of `font`, worked out the first time it's asked for.
     pub(super) fn units_of(&mut self, font: FontId) -> FontUnits {
+        if let Some(units) = self.units.get(&font) {
+            return *units;
+        }
         let edges = self.font_edges(font);
         let mut advance = |text: &str| {
             let face = self.fonts.get(font.0 as usize)?;
             face.glyph(text.chars().next()?)?;
             Some(self.shaper.shape_line(face, text).width)
         };
-        FontUnits {
+        let units = FontUnits {
             ex: edges.x_height,
             ch: advance("0").unwrap_or(FontUnits::DEFAULT.ch),
             cap: edges.cap_height,
             ic: advance("水").unwrap_or(FontUnits::DEFAULT.ic),
-        }
+        };
+        self.units.insert(font, units);
+        units
     }
 
     /// How far a glyph's outline reaches down and up from its baseline, in em with y up: `None` for a glyph that
