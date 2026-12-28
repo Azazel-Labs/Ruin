@@ -217,6 +217,8 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
         "is()",
         "where()",
         "has()",
+        "active-view-transition",
+        "active-view-transition-type()",
     ])
 }
 
@@ -669,6 +671,21 @@ fn parse_one(
                     cur_empty = false;
                     continue;
                 }
+                if double && let Some(part) = crate::style::view_transition::pseudo_element(toks, at, atoms) {
+                    let (compound, counts, next) = part.map_err(|message| err(t.span, message, None))?;
+                    // Of the element before it, or any.
+                    if !cur_empty {
+                        let comb = pending.take().unwrap_or(Combinator::Descendant);
+                        parts.push((std::mem::take(&mut cur), comb));
+                    } else if pending.is_none() && !parts.is_empty() {
+                        pending = Some(Combinator::Descendant);
+                    }
+                    cur = compound;
+                    types += u32::from(counts);
+                    i = next;
+                    cur_empty = false;
+                    continue;
+                }
                 if double {
                     let name = match toks.get(at).map(|t| t.tok) {
                         Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", lowercase(n)),
@@ -678,7 +695,7 @@ fn parse_one(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
                         Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker and ::scroll-marker-group; use a real element for anything else",
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group and ::view-transition's; use a real element for anything else",
                         ),
                     ));
                 }
@@ -703,6 +720,22 @@ fn parse_one(
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
                             push(&mut cur.logical, logic);
+                            i = close + 1;
+                            cur_empty = false;
+                            continue;
+                        }
+                        if n == "active-view-transition-type" {
+                            let close = logical::close(toks, i + 1)?;
+                            let of = crate::style::view_transition::active_type(&toks[i + 2..close], atoms)
+                                .ok_or_else(|| {
+                                    err(
+                                        *span,
+                                        "`:active-view-transition-type()` takes the types to test for",
+                                        Some("`:active-view-transition-type(forwards, backwards)`"),
+                                    )
+                                })?;
+                            cur.logical.push(Logical::Is(of));
+                            classes += 1;
                             i = close + 1;
                             cur_empty = false;
                             continue;
@@ -875,6 +908,13 @@ fn parse_one(
                     }
                     _ => return Err(err(t.span, "`:` must be followed by a pseudo-class", None)),
                 };
+                if name == "active-view-transition" {
+                    cur.attrs.push(crate::style::view_transition::active(atoms));
+                    classes += 1;
+                    i += 2;
+                    cur_empty = false;
+                    continue;
+                }
                 match PSEUDOS.iter().find(|(n, _)| *n == name.as_str()) {
                     Some(&(_, p)) => push(&mut cur.pseudos, p),
                     None => {
@@ -1106,8 +1146,11 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
     }
     let n = tree.node(node);
     let Some(e) = n.element() else { return false };
-    if c.tag.is_some_and(|t| t != e.tag) {
-        return false;
+    match c.tag {
+        Some(t) if t != e.tag => return false,
+        // `*` is no pseudo-element.
+        None if ma.forms.views.contains(&e.tag) => return false,
+        _ => {}
     }
     if c.id.is_some() && c.id != e.id {
         return false;

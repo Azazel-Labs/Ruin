@@ -155,6 +155,7 @@ pub mod layouts;
 
 pub mod looks;
 
+pub mod view_transition;
 #[cfg(feature = "views3d")]
 pub mod views3d;
 

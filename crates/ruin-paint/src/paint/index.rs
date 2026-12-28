@@ -121,6 +121,11 @@ impl PaintIndex {
         }
     }
 
+    /// Whether box `i` was drawn at all: not at `opacity: 0`, or scrolled out of sight.
+    pub fn draws(&self, i: usize) -> bool {
+        self.boxes.get(i).is_some_and(BoxCmds::is_painted)
+    }
+
     /// Whether box `i` is drawn differently in `new` than it was in `old`, which have the same boxes: whether its
     /// border or padding changed, or where it is in the coordinates it's drawn in. A box in a group that moved
     /// with it is drawn the same; a group that moved has its transform rewritten.

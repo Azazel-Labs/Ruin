@@ -440,7 +440,7 @@ impl Placement {
             return p;
         }
         use crate::style::anchor::{AnchorProp, settle};
-        let positioned = matches!(s.position, Position::Absolute | Position::Fixed);
+        let positioned = s.position.out_of_flow();
         let rtl = s.used_direction() == TextDirection::Rtl;
         let settled = |l: LengthAuto, prop, initial| match l {
             LengthAuto::Length(l) => settle(l, prop, positioned, rtl).map_or(initial, LengthAuto::Length),
@@ -562,6 +562,7 @@ pub(crate) fn style_to_flow(
             Position::Relative => crate::flow::Position::Relative,
             Position::Absolute => crate::flow::Position::Absolute,
             Position::Fixed => crate::flow::Position::Fixed,
+            Position::Held => crate::flow::Position::Held,
         },
         inset: sides(p.inset, |v| l.lpa(v)),
         size,
@@ -669,7 +670,7 @@ pub(crate) fn style_to_flow(
         },
         // An absolutely positioned box isn't floated (CSS 2.2 9.7).
         float: match (s.float, s.position) {
-            (_, Position::Absolute | Position::Fixed) | (Float::None, _) => crate::flow::Float::None,
+            (_, Position::Absolute | Position::Fixed | Position::Held) | (Float::None, _) => crate::flow::Float::None,
             (Float::Left, _) => crate::flow::Float::Left,
             (Float::Right, _) => crate::flow::Float::Right,
         },

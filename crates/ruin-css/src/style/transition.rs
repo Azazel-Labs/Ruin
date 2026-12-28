@@ -77,6 +77,10 @@ pub enum Animatable {
     ClipPath,
     /// The page's `-ruin-bend`, which the app reads each frame (`Document::curve`).
     Bend,
+    /// `-ruin-layout`, Ruin's own: where layout put the element's box and how big it made it, whatever moved it. Not one of
+    /// [`Animatable::ALL`], as no declaration sets it and `all` doesn't take it in: a transition names it. Paint draws
+    /// the box from where it was to where it is ([`AnimatedValue::Place`]), and nothing is laid out again.
+    Place,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -350,6 +354,7 @@ impl Animatable {
             "offset-rotate" => Animatable::OffsetRotate,
             "clip-path" => Animatable::ClipPath,
             "-ruin-bend" => Animatable::Bend,
+            "-ruin-layout" => Animatable::Place,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -388,6 +393,7 @@ impl Animatable {
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
             Animatable::Bend => "-ruin-bend",
+            Animatable::Place => "-ruin-layout",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -411,6 +417,10 @@ pub enum TransitionProperty {
     /// `font-size`: it changes the size every length in `em` is measured against, so it runs like a registered
     /// custom property: each frame's size is cascaded into the element, which is restyled and laid out again.
     FontSize,
+    /// `display`, with `allow-discrete`: what goes to `none` stays until the end (see [`crate::style::shown`]).
+    Display,
+    /// `visibility`: what goes to `hidden` is visible until the end.
+    Visibility,
     /// A property Ruin doesn't animate: it changes at once. Its declaration is reported.
     Other(Arc<str>),
 }
@@ -586,6 +596,11 @@ impl Transitions {
     /// How `p` transitions, if it does: the last entry that names it (or `all`), when its duration and delay
     /// add up to more than nothing.
     pub fn of(&self, p: Animatable) -> Option<Timing> {
+        // `all` is every property of the element's, and where it's laid out isn't one.
+        if p == Animatable::Place {
+            let i = self.property.iter().rposition(|q| *q == TransitionProperty::One(p))?;
+            return self.timing_at(i);
+        }
         self.timing(|q| match q {
             TransitionProperty::One(a) => *a == p,
             TransitionProperty::Many(a) => a.contains(&p),
@@ -598,7 +613,7 @@ impl Transitions {
     /// affects newly started transitions; it does not cancel one already running.
     pub fn covers(&self, p: Animatable) -> bool {
         self.property.iter().any(|q| match q {
-            TransitionProperty::All => true,
+            TransitionProperty::All => p != Animatable::Place,
             TransitionProperty::One(a) => *a == p,
             TransitionProperty::Many(a) => a.contains(&p),
             _ => false,
@@ -628,12 +643,42 @@ impl Transitions {
         self.timing(|q| matches!(q, TransitionProperty::FontSize))
     }
 
+    /// Whether the property list still covers a running `display` transition.
+    pub fn covers_display(&self) -> bool {
+        self.property
+            .iter()
+            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::Display))
+    }
+
+    /// How `display` transitions, if it does: as [`Transitions::of`], with `allow-discrete` alone.
+    pub fn of_display(&self) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::Display))
+            .filter(|t| t.behavior == TransitionBehavior::AllowDiscrete)
+    }
+
+    /// Whether the property list still covers a running `visibility` transition.
+    pub fn covers_visibility(&self) -> bool {
+        self.property
+            .iter()
+            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::Visibility))
+    }
+
+    /// How `visibility` transitions, if it does: as [`Transitions::of`].
+    pub fn of_visibility(&self) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::Visibility))
+    }
+
     /// The timing of the last entry that's `all` or `names`, if it runs for any time.
     fn timing(&self, names: impl Fn(&TransitionProperty) -> bool) -> Option<Timing> {
         let i = self
             .property
             .iter()
             .rposition(|q| matches!(q, TransitionProperty::All) || names(q))?;
+        self.timing_at(i)
+    }
+
+    /// The timing of entry `i`, if it runs for any time.
+    fn timing_at(&self, i: usize) -> Option<Timing> {
         let at = |n: usize| i % n.max(1);
         let duration = self.duration.get(at(self.duration.len())).copied().unwrap_or(0.0);
         let delay = self.delay.get(at(self.delay.len())).copied().unwrap_or(0.0);
@@ -685,6 +730,9 @@ pub enum AnimatedValue {
     ClipPath(Arc<clip::ClipValue>),
     /// `-ruin-bend` in degrees; `None` is `auto`.
     Bend(Option<f32>),
+    /// How far a box is drawn from where it's laid out, across and down, and how much wider and taller than it's laid
+    /// out: a transition of `-ruin-layout` goes from what it was to nothing.
+    Place([f32; 4]),
 }
 
 impl AnimatedValue {
@@ -750,6 +798,9 @@ impl AnimatedValue {
                 } else {
                     to.clone()
                 }
+            }
+            (AnimatedValue::Place(a), AnimatedValue::Place(b)) => {
+                AnimatedValue::Place(std::array::from_fn(|k| a[k] + (b[k] - a[k]) * e))
             }
             _ => to.clone(),
         }
@@ -959,9 +1010,11 @@ pub struct AnimatedValues {
     /// The custom properties without running transitions and animations of them, where they differ: what a
     /// transition of a registered property headed for ([`ComputedStyle::custom_base`]).
     pub custom_base: Option<crate::style::computed::CustomProperties>,
-    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`]).
+    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`](crate::style::ComputedStyle::font_size_base)).
     pub font_size: f32,
     pub font_size_base: Option<f32>,
+    /// Whether it shows: its `display` and `visibility`.
+    pub shown: crate::style::shown::Shown,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,
@@ -1005,7 +1058,8 @@ impl AnimatedValues {
             custom: style.custom.clone(),
             custom_base: style.custom_base.clone(),
             font_size: style.font_size,
-            font_size_base: style.font_size_base,
+            font_size_base: style.font_size_base(),
+            shown: crate::style::shown::Shown::of(style),
             layout: LayoutValues::of(style),
         }
     }

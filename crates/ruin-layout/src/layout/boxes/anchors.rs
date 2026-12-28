@@ -410,7 +410,7 @@ impl Boxes {
     /// The box box `at` is placed in: an out-of-flow box's containing block, or its parent.
     pub(super) fn next_out(&self, at: NodeId) -> Option<NodeId> {
         match self.style_at(at).position {
-            crate::flow::Position::Absolute | crate::flow::Position::Fixed => self.hoisted_by(at),
+            p if p.is_out_of_flow() => self.hoisted_by(at),
             _ => self.parent(at),
         }
     }

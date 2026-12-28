@@ -1,4 +1,4 @@
-//! CSS nesting: style rules inside style rules, and `@media`, `@container`, `@supports`, `@starting-style` and `@layer` blocks in them,
+//! CSS nesting: style rules inside style rules, and `@media`, `@container`, `@supports`, `@starting-style`, `@-ruin-exit-style` and `@layer` blocks in them,
 //! rewritten as the flat rules a sheet without nesting would have before the sheet is read. A nested selector's
 //! `&` is its parent's selector list as `:is()`, which gives it the specificity CSS gives it; a nested selector
 //! without one is a descendant of the parent (`& .child`), or relative to it (`> .child` is `& > .child`).
@@ -42,7 +42,7 @@ pub(super) fn flatten<'a>(
 /// What a block holds.
 #[derive(Clone, Copy, PartialEq)]
 enum Block {
-    /// Rules: the sheet, and `@media`, `@container`, `@supports`, `@starting-style` and `@layer` blocks.
+    /// Rules: the sheet, and `@media`, `@container`, `@supports`, `@starting-style`, `@-ruin-exit-style` and `@layer` blocks.
     Rules,
     /// A style rule's declarations.
     Style,
@@ -54,7 +54,7 @@ enum Block {
 fn groups(name: &str) -> bool {
     matches!(
         lowercase(name).as_str(),
-        "media" | "container" | "supports" | "layer" | "starting-style"
+        "media" | "container" | "supports" | "layer" | "starting-style" | "-ruin-exit-style"
     )
 }
 
@@ -241,7 +241,7 @@ impl<'a> Flattener<'_, 'a> {
                             format!("`@{name}` can't nest in a style rule; it's ignored"),
                         )
                         .with_help(
-                            "nest `@media`, `@container`, `@supports`, `@starting-style` or a named `@layer`, or move it to the top level",
+                            "nest `@media`, `@container`, `@supports`, `@starting-style`, `@-ruin-exit-style` or a named `@layer`, or move it to the top level",
                         ),
                     );
                     continue;

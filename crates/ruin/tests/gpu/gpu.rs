@@ -63,4 +63,5 @@ mod text_shadows;
 mod text_stroke;
 mod timing;
 mod transformed_edges;
+mod view_transitions;
 mod views3d;

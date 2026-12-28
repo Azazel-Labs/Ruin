@@ -81,8 +81,6 @@ pub const NOT_YET: &[&str] = &[
     "text-size-adjust",
     "text-spacing-trim",
     "unicode-bidi",
-    "view-transition-class",
-    "view-transition-name",
     "view-transition-scope",
     "zoom",
 ];

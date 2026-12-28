@@ -113,6 +113,7 @@ pub(crate) mod copied;
 mod cues;
 mod curve;
 mod define;
+mod deltas;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};
 mod density;
 mod discrete;
@@ -135,6 +136,7 @@ mod field;
 mod films;
 mod focus;
 mod generated;
+mod glide;
 mod history;
 mod scroll_state;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
@@ -159,6 +161,7 @@ pub use looks::{ControlTrack, HostControl, LookChange, Pointing};
 mod marks;
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
+mod leaving;
 mod navigation;
 mod open;
 mod pads;
@@ -185,6 +188,7 @@ mod transition;
 mod tree;
 mod typeahead;
 mod update;
+mod view_transition;
 mod views3d;
 mod virtual_list;
 mod web_fonts;
@@ -375,6 +379,12 @@ pub struct Document {
     density: density::Density,
     /// The controls the app draws: see [`Document::claim_look`].
     looks: looks::Looks,
+    /// The elements with a transition of `-ruin-layout`.
+    gliders: glide::Gliders,
+    /// The view transition that's starting or running: see [`Document::start_view_transition`].
+    view_transition: Option<view_transition::View>,
+    /// What was taken out of the page and is on its way out, as `@-ruin-exit-style` has it.
+    leaving: Vec<leaving::Leaving>,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

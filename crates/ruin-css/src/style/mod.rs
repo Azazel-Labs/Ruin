@@ -34,21 +34,24 @@ mod recolor;
 pub mod selector;
 pub mod shape;
 pub mod sheet;
+pub mod shown;
 #[doc(hidden)]
 pub mod table_hints;
 pub mod token;
 pub mod transform3d;
 pub mod transition;
 pub mod values;
+pub mod view_transition;
 
 pub use cascade::{
     CascadeInput, Feature, RestyleRoot, RuleIndex, SelectionColors, StyleChange, Styles, compute, compute_sampled,
-    environment_differs, restyle, restyle_into, selection_colors,
+    environment_differs, exit_style, restyle, restyle_into, selection_colors,
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
 pub use sheet::{
-    Import, Origin, Place, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_in, parse_sheet_shared,
+    Import, Moment, Origin, Place, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_in,
+    parse_sheet_shared,
 };
 #[doc(hidden)]
 pub use sheet::{MOST_IMPORTS, MOST_NUMBERS, NumberValue, ReadStyle, read_sheet_in, with_declaration};
@@ -67,6 +70,7 @@ html, body, div, section, header, footer, nav, main, aside, article, form,
 address, blockquote, figure, figcaption, dl, dt, dd,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 body { margin: 8px }
+html { view-transition-name: root }
 q::before { content: open-quote }
 q::after { content: close-quote }
 html, button, input, select, textarea { user-select: none }
@@ -229,6 +233,25 @@ ruin-list {
 ruin-list > ruin-option:checked { background-color: #2f6fdf; color: #fff }
 ruin-list > ruin-option { padding-right: 16px }
 select:focus-visible ruin-list > ruin-option.active { outline: 1px dotted currentColor; outline-offset: -1px }
+ruin-view { display: block; position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 2147483647; pointer-events: none }
+ruin-view-group, ruin-view-pair, ruin-view-old, ruin-view-new, ruin-view-picture { display: block; position: absolute; left: 0; top: 0 }
+ruin-view-group {
+  animation-name: -ua-view-transition-group-anim; animation-duration: 0.25s; animation-fill-mode: both;
+}
+ruin-view-pair { width: 100%; height: 100% }
+ruin-view-old, ruin-view-new { width: 100%; animation-name: -ua-view-transition-fade-out; mix-blend-mode: plus-lighter }
+ruin-view-new { animation-name: -ua-view-transition-fade-in }
+ruin-view-pair:has(> ruin-view-old + ruin-view-new) { isolation: isolate }
+ruin-view-old:only-child, ruin-view-new:only-child { mix-blend-mode: normal }
+ruin-view-pair, ruin-view-old, ruin-view-new {
+  animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit;
+  animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit;
+  animation-play-state: inherit;
+}
+ruin-view-picture { width: 100%; height: 100%; transform-origin: 0 0 }
+@keyframes -ua-view-transition-group-anim { }
+@keyframes -ua-view-transition-fade-out { to { opacity: 0 } }
+@keyframes -ua-view-transition-fade-in { from { opacity: 0 } }
 ruin-text { display: block; position: relative; white-space: pre; min-height: 1.2em }
 ruin-caret, ruin-selection, ruin-preedit {
   position: absolute; left: 0; top: 0; bottom: 0; visibility: hidden; pointer-events: none;
@@ -446,7 +469,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@starting-style\", \"@position-try\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@starting-style\", \"@-ruin-exit-style\", \"@position-try\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
     out
 }
 
@@ -490,7 +513,8 @@ mod tests {
     // 1536: the table properties that are inherited, in one group.
     // 1544: the one-byte `will-change`, `scrollbar-gutter` and `field-sizing` take one more 8-byte step.
     // 1552: the shape lines wrap around beside a float, in one group.
-    const SIZE_BOUND: usize = 1552;
+    // 1560: `view-transition-name` and `view-transition-class`, in one group.
+    const SIZE_BOUND: usize = 1560;
 
     #[test]
     fn user_agent_sheet_is_clean() {

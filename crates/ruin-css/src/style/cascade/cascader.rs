@@ -197,7 +197,10 @@ impl<'a> Cascader<'a> {
             // The parent's style is held by the parent while its children are styled.
             let parent = n.parent().and_then(|p| styles.id(p)).unwrap_or(document);
             let is_root = n.parent() == Some(self.tree.root());
-            let styled = self.style_of(node, parent, rematch, styles, diags);
+            let mut styled = self.style_of(node, parent, rematch, styles, diags);
+            if !self.index.exiting.is_empty() {
+                styled = self.exiting(node, parent, styled, styles, diags);
+            }
             let style = match styled {
                 Styled::Fresh(_) => self.scratch.fresh.as_ref().expect("a fresh style"),
                 Styled::Shared(id) => styles.style(id),
@@ -432,8 +435,9 @@ impl<'a> Cascader<'a> {
         styles: &mut Styles,
         diags: &mut Vec<Diagnostic>,
     ) -> Option<crate::style::transition::AnimatedValues> {
-        let own = self.gather(node, true);
-        let starting = |&(s, r): &(u32, u32)| self.sheets[s as usize].rules[(r & RULE_BITS) as usize].starting;
+        let own = self.gather(node, Moment::Starting);
+        let starting =
+            |&(s, r): &(u32, u32)| self.sheets[s as usize].rules[(r & RULE_BITS) as usize].moment == Moment::Starting;
         if !self.scratch.matched.iter().any(starting) {
             return None;
         }
@@ -455,6 +459,62 @@ impl<'a> Cascader<'a> {
                 .is_some_and(|t| t.applies(self.tree, node, element))
     }
 
+    /// The style of `node`, just styled as `styled`: with the rules in `@-ruin-exit-style` too while it's on its way to
+    /// `display: none`.
+    fn exiting(
+        &mut self,
+        node: NodeId,
+        parent: StyleId,
+        styled: Styled,
+        styles: &mut Styles,
+        diags: &mut Vec<Diagnostic>,
+    ) -> Styled {
+        // One with a style of the time shares it with none.
+        let Styled::Fresh(None) = styled else { return styled };
+        let leaves = |s: &ComputedStyle| s.display_base() == Some(Display::None);
+        let Some(before) = self.scratch.fresh.take_if(|s| leaves(s)) else {
+            return styled;
+        };
+        self.scratch.fresh = Some(match self.exit_style(node, parent, styles, diags) {
+            Some(mut style) => {
+                // It leaves whatever they say, and in no less time.
+                if !leaves(&style) {
+                    style.stay_as(&before);
+                    style.set_own(|o| o.display = Some(Display::None));
+                }
+                if !style.transitions.as_ref().is_some_and(|t| t.of_display().is_some()) {
+                    style.transitions = before.transitions;
+                }
+                style
+            }
+            None => before,
+        });
+        Styled::Fresh(None)
+    }
+
+    /// The style of `node` with the rules in `@-ruin-exit-style` too; `None` when none is for it.
+    pub(crate) fn exit_style(
+        &mut self,
+        node: NodeId,
+        parent: StyleId,
+        styles: &mut Styles,
+        diags: &mut Vec<Diagnostic>,
+    ) -> Option<ComputedStyle> {
+        let own = self.gather(node, Moment::Exit);
+        let sheets = self.sheets;
+        let exits = |&(s, r): &(u32, u32)| {
+            sheets[s as usize].rules[(r & RULE_BITS) as usize].moment == Moment::Exit && r >> KIND_SHIFT == 0
+        };
+        if !self.scratch.matched.iter().any(exits) {
+            return None;
+        }
+        // Nobody shares it.
+        let no_share = std::mem::replace(&mut self.scratch.no_share, true);
+        self.styled(node, parent, own, NO_SET, true, styles, diags);
+        self.scratch.no_share = no_share;
+        self.scratch.fresh.take()
+    }
+
     /// Whether an element has declarations of its own (see [`Matched::own`]).
     pub(crate) fn own_declarations(&self, node: NodeId, element: &crate::dom::Element) -> bool {
         let s = &self.scratch;
@@ -464,18 +524,18 @@ impl<'a> Cascader<'a> {
             || element.namespace == Namespace::MathMl
     }
 
-    /// Matches an element's rules into `matched`, in cascade order: with those of `@starting-style` when `starting`.
-    /// Returns whether it has declarations of its own.
-    pub(super) fn gather(&mut self, node: NodeId, starting: bool) -> bool {
+    /// Matches an element's rules into `matched`, in cascade order: with those that apply
+    /// at `moment` too. Returns whether it has declarations of its own.
+    pub(super) fn gather(&mut self, node: NodeId, moment: Moment) -> bool {
         let element = self.tree.element(node).expect("an element");
-        self.candidates(element, starting);
+        self.candidates(element, moment);
         self.match_candidates(node);
         self.own_declarations(node, element)
     }
 
-    /// Finds the rules that `element` may match, in cascade order, into `candidates`: with those of `@starting-style`
-    /// when `starting`.
-    pub(super) fn candidates(&mut self, element: &crate::dom::Element, starting: bool) {
+    /// Finds the rules that `element` may match, in cascade order, into `candidates`: with those that apply at
+    /// `moment` too.
+    pub(super) fn candidates(&mut self, element: &crate::dom::Element, moment: Moment) {
         let index = self.index;
         let s = &mut self.scratch;
         s.candidates.clear();
@@ -498,8 +558,10 @@ impl<'a> Cascader<'a> {
             }
         }
         s.candidates.extend_from_slice(&index.universal);
-        if starting {
-            s.candidates.extend_from_slice(&index.starting);
+        match moment {
+            Moment::Always => {}
+            Moment::Starting => s.candidates.extend_from_slice(&index.starting),
+            Moment::Exit => s.candidates.extend_from_slice(&index.exiting),
         }
         s.candidates.sort_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
@@ -637,7 +699,7 @@ impl<'a> Cascader<'a> {
                 }
                 self.own_declarations(node, element)
             }
-            None => self.gather(node, false),
+            None => self.gather(node, Moment::Always),
         };
         let (tree, s) = (self.tree, &mut self.scratch);
         // As one of the sets elements have.
@@ -719,7 +781,7 @@ impl<'a> Cascader<'a> {
                 || PARTS
                     .clone()
                     .any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
-        let slot = if s.no_share || sampled {
+        let mut slot = if s.no_share || sampled {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -761,7 +823,12 @@ impl<'a> Cascader<'a> {
                     && e.inline.len() == inline.len()
                     && (inline.is_empty() || e.inline == inline)
             });
-            if let Some(e) = found {
+            // One on its way out has a style of the time, as one with samples does.
+            let leaves = |id: &StyleId| {
+                let was = styles.id(node).filter(|_| styles.leaving);
+                was.is_some_and(|was| styles.style(*id).leaves_from(styles.style(was)))
+            };
+            if let Some(e) = found.filter(|e| !e.style.as_ref().is_some_and(leaves)) {
                 e.used = s.shared_clock;
                 if e.viewport_dependent {
                     styles.viewport_dependent = true;
@@ -800,6 +867,7 @@ impl<'a> Cascader<'a> {
             s.matched.clear();
             s.matched.extend_from_slice(&s.matched_sets[set as usize]);
         }
+        let was = styles.id(node).filter(|_| styles.leaving);
         // The parent's style is read while the rest of the store is written.
         let Styles {
             slab,
@@ -972,6 +1040,13 @@ impl<'a> Cascader<'a> {
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
+        if let Some(was) = was {
+            let was = &slab[was.0 as usize];
+            if style.leaves_from(was) {
+                style.stay_as(was);
+                slot = None;
+            }
+        }
         if let Some(tried) = crate::style::anchor::tried_styles(
             &style,
             parent_style,

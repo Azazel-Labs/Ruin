@@ -58,6 +58,8 @@ impl Document {
         }
         self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
         self.done_reading();
+        self.finish_view_transition();
+        self.finish_leaving();
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
@@ -82,6 +84,10 @@ impl Document {
             damage = self.settle_containers(damage, viewport);
         }
         self.tree.parts_shown();
+        if self.place_view_transition() {
+            self.update_pass(viewport);
+            damage = Damage::Full;
+        }
         if self.sync_deferred_focus() | self.sync_navigation_focus() | self.point_kept_pointers() {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
@@ -322,6 +328,7 @@ impl Document {
             let index = self.index.as_ref().expect("the rule index");
             self.selections.stale |= index.styles_selections() && self.selections.any();
             profiling::scope!("ruin restyle", &format!("{} roots", roots.len()));
+            frame.styles.leaving = true;
             crate::style::restyle_into(
                 CascadeInput {
                     tree: &self.tree,
@@ -337,6 +344,7 @@ impl Document {
                 &mut frame.diagnostics,
                 changes,
             );
+            frame.styles.leaving = false;
         }
         // Generated boxes follow their elements' new styles; one made or taken away is a splice.
         if !frame.styles.generated.is_empty()
@@ -362,6 +370,13 @@ impl Document {
         } else {
             self.generated_context.clear();
         }
+        leaving::start(
+            &mut self.leaving,
+            &self.tree,
+            &mut frame.styles,
+            changes,
+            &mut self.splices,
+        );
         watch.lap(Stage::Style);
         let spliced = !self.splices.is_empty();
         if !self.splices.removed.is_empty() {
@@ -379,11 +394,7 @@ impl Document {
         let mut media_nodes: Vec<NodeId> = if media_changed {
             self.tree
                 .descendants(self.tree.root())
-                .chain(
-                    self.tree
-                        .generated_owners()
-                        .flat_map(|n| self.tree.generated(n).into_iter().flatten()),
-                )
+                .chain(self.tree.generated_boxes())
                 .chain(self.tree.scroll_parts())
                 .collect()
         } else {
@@ -600,6 +611,11 @@ impl Document {
             .styled(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         self.looks
             .sync(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
+        // Boxes with a transition of `-ruin-layout` go to where a change puts them from where they are.
+        let restyled = changes.iter().map(|c| c.node);
+        self.gliders.sync(&self.tree, &frame.styles, restyled);
+        let places =
+            (relayout && !resized && (spliced || sampled > 0)).then(|| self.gliders.places(&frame.layout, &self.media));
         // What's drawn in an svg is painted with the svg's box (in a document with one).
         if self.has_svg
             && let Some(svg) = self.atoms.get("svg")
@@ -642,9 +658,12 @@ impl Document {
         );
         nodes.append(translated);
         nodes.append(repainted);
-        let mut patchable = true;
+        // A view transition draws the page's boxes elsewhere than they're laid out, which a patch follows only while
+        // they stay where they are.
+        let viewing = self.media.view_transition.is_some();
+        let mut patchable = !viewing || !relayout;
         // Why the list is built again, if it is.
-        let mut why = None;
+        let mut why = (!patchable).then_some(Fallback::ViewTransition);
         // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
         // splice in too (`None` when it can't: a layer came or went).
         let mut reshaped = false;
@@ -689,7 +708,7 @@ impl Document {
             // Texts that move nothing are laid out again in place; anything else makes a new layout, compared
             // with the old for what moved.
             let boxes = nodes.len();
-            match self.layouter.update(
+            let made = self.layouter.update(
                 &self.tree,
                 &self.atoms,
                 &frame.styles,
@@ -699,7 +718,12 @@ impl Document {
                 &mut frame.layout,
                 nodes,
                 texts,
-            ) {
+            );
+            // Text of another wording where nothing moves is patched during a view transition too.
+            if viewing && made.is_none() && nodes.len() == boxes && !resized && !spliced {
+                (patchable, why) = (true, None);
+            }
+            match made {
                 Some(layout) => {
                     replaced = true;
                     let old = std::mem::replace(&mut frame.layout, layout);
@@ -724,7 +748,7 @@ impl Document {
                         frame.styles.transition_from = late;
                     }
                     let (restyled, laid_out) = (nodes.len(), texts.len());
-                    patchable = layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
+                    patchable = !viewing && layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
                     if !patchable {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
@@ -741,9 +765,10 @@ impl Document {
                     );
                     self.extents_stale = false;
                     self.carousels.laid_out();
+                    (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
                     // Rows added to a scroll container or taken out of it, and children added to or taken out of
                     // other boxes, are spliced into the list, with where they went, and what moved patched after.
-                    if !patchable {
+                    if !patchable && !viewing {
                         watch.lap(Stage::Layout);
                         reshaped = crate::paint::splice(
                             &mut frame.display_list,
@@ -791,8 +816,9 @@ impl Document {
                     );
                     self.extents_stale = false;
                     self.carousels.laid_out();
+                    (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
                 }
-                None => {}
+                None => (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes),
             }
             frame.styles.transition_from.clear();
             watch.lap(Stage::Layout);
@@ -826,7 +852,7 @@ impl Document {
                 );
             }
             watch.lap(Stage::Animate);
-        } else if !restyled && !followed && !self.selections.stale {
+        } else if !restyled && !followed && !self.selections.stale && (patchable || scrolled.is_empty()) {
             if scrolled.is_empty() {
                 self.history.path(PaintPath::None, None);
                 return Damage::None;
@@ -1036,42 +1062,6 @@ impl Document {
         self.current.as_ref().map(|c| &c.0)
     }
 
-    /// Records into `delta` what the update that returned `damage` changed in the live frame's display list,
-    /// [`scaled`](DisplayList::scaled) by `scale`, with the fonts the text engine gained: for a renderer on
-    /// another thread, which applies it to its [`Mirror`] and patches (or prepares) from that. Record every
-    /// update's delta, in order, and apply them all; [`Damage::None`] records the clock alone. When `scale`
-    /// differs from the last delta's, pass [`Damage::Full`]: every command is scaled anew.
-    ///
-    /// # Panics
-    ///
-    /// Before the first [`Document::update`].
-    pub fn record_delta(&mut self, damage: &Damage, scale: f32, delta: &mut FrameDelta) {
-        profiling::scope!("ruin record delta");
-        let frame = &self.current.as_ref().expect("a frame: record after an update").0;
-        let changed = match damage {
-            Damage::None => Some(&[][..]),
-            Damage::Paint(ranges) => Some(&ranges[..]),
-            Damage::Splice(splice) => {
-                delta.record_splice(
-                    &frame.display_list,
-                    splice,
-                    scale,
-                    self.engine.glyph_fonts(),
-                    &mut self.fonts_sent,
-                );
-                return;
-            }
-            Damage::Full => None,
-        };
-        delta.record(
-            &frame.display_list,
-            changed,
-            scale,
-            self.engine.glyph_fonts(),
-            &mut self.fonts_sent,
-        );
-    }
-
     /// The live frame with the text engine, for a renderer to draw the frame's display list (rasterizing new
     /// glyphs with the engine) without copying it.
     pub fn current_with_engine(&mut self) -> Option<(&Frame, &mut TextEngine)> {
@@ -1147,6 +1137,7 @@ impl Document {
             if live {
                 self.generated_context = quotes;
             }
+            leaving::style(&self.leaving, &mut styles, live);
             watch.lap(Stage::Style);
             if live {
                 self.animating.retain(
@@ -1199,10 +1190,7 @@ impl Document {
             let tree = &self.tree;
             let mut nodes: Vec<NodeId> = tree
                 .descendants(tree.root())
-                .chain(
-                    tree.generated_owners()
-                        .flat_map(|n| tree.generated(n).into_iter().flatten()),
-                )
+                .chain(tree.generated_boxes())
                 .chain(tree.scroll_parts())
                 .filter(|&n| styles.get(n).is_some())
                 .collect();
@@ -1242,10 +1230,7 @@ impl Document {
             let mut from: Vec<_> = match &self.current {
                 Some((before, _)) => tree
                     .descendants(tree.root())
-                    .chain(
-                        tree.generated_owners()
-                            .flat_map(|n| tree.generated(n).into_iter().flatten()),
-                    )
+                    .chain(tree.generated_boxes())
                     .chain(tree.scroll_parts())
                     .filter_map(|n| {
                         let old = before.styles.get(n)?;
@@ -1365,6 +1350,10 @@ impl Document {
                 );
             }
         }
+        styles.transition_from.clear();
+        if live {
+            self.leaving.iter_mut().for_each(|l| l.from = None);
+        }
         watch.lap(Stage::Animate);
         if live {
             clamp_scrolls(
@@ -1397,6 +1386,14 @@ impl Document {
                 None,
                 &mut Vec::new(),
             );
+        }
+        if live {
+            self.gliders.find(&self.tree, &styles, &layout);
+            // Another viewport puts boxes elsewhere, and they're there.
+            let before = self.current.as_ref().filter(|(before, _)| before.viewport == viewport);
+            let places = before.map(|(before, _)| self.gliders.places(&before.layout, &self.media));
+            self.gliders
+                .start(places, &mut self.media, &styles, &layout, &mut Vec::new());
         }
         // Selected text is highlighted; aside, afresh, the live highlights kept.
         let mut lit = Vec::new();

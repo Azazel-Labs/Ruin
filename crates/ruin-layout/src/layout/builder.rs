@@ -491,7 +491,9 @@ impl Builder<'_> {
         self.flush(node, run.take());
         self.table_kids(style, part, base);
 
-        let strut = self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
+        // (Boxes out of flow aren't what's in a list item.)
+        let strut = self.built.info[node.index()].marker.is_some()
+            && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         // An empty field's text box is a line of its text tall, on that line's baseline, as with text in it: emptying
         // a field moves nothing (its carets are out of flow).
         let blank_field = self.replaced.is_field_text(self.tree, node)

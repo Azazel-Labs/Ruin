@@ -109,6 +109,10 @@ impl Cascader<'_> {
         if self.trace.is_some() {
             return None;
         }
+        // A view transition's boxes are pseudo-elements, which `*` doesn't match.
+        if self.ma.forms.views.contains(&element.tag) {
+            return None;
+        }
         let index = self.index;
         if element.id.is_some_and(|id| index.by_id.contains_key(&id))
             || (!index.by_attr.is_empty() && element.attrs.iter().any(|a| index.by_attr.contains_key(&a.name)))
@@ -117,7 +121,7 @@ impl Cascader<'_> {
         }
         let (at, found) = self.scratch.kinds.seek(element, index.generation);
         if !found {
-            self.candidates(element, false);
+            self.candidates(element, Moment::Always);
             let s = &mut self.scratch;
             let kind = &mut s.kinds.slots[at];
             let sheets = self.sheets;

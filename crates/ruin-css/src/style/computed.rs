@@ -224,12 +224,15 @@ pub enum Position {
     Absolute,
     /// Out of flow, placed against the viewport, unless an ancestor's transform, filter or containment holds it.
     Fixed,
+    /// Out of flow as `absolute` is, but placed against the box it's in, positioned or not: a box of Ruin's own that
+    /// shows what was taken out of it. No CSS says it.
+    Held,
 }
 
 impl Position {
     /// Whether the box is taken out of flow: `absolute` or `fixed`.
     pub fn out_of_flow(self) -> bool {
-        matches!(self, Position::Absolute | Position::Fixed)
+        matches!(self, Position::Absolute | Position::Fixed | Position::Held)
     }
 
     /// Whether the box is positioned: anything but `static`.
@@ -779,6 +782,8 @@ pub struct ComputedStyle {
     pub motion: Option<Arc<MotionPath>>,
     /// CSS Anchor Positioning's properties; `None` when all are initial. See [`Anchoring`].
     pub anchoring: Option<Arc<Anchoring>>,
+    /// CSS View Transitions' names; `None` when they're initial. See [`ComputedStyle::view_transition_name`].
+    pub view_transition: Option<Arc<crate::style::view_transition::ViewTransitionNames>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
@@ -834,9 +839,9 @@ pub struct ComputedStyle {
     pub measured: Option<Arc<FontUnits>>,
     /// Pixels.
     pub font_size: f32,
-    /// While a transition or animation of `font-size` gives the element a size of the time (in `font_size`):
-    /// what it has without one, which a transition heads for (not inherited).
-    pub font_size_base: Option<f32>,
+    /// What it has itself of what a transition or animation gives it for now, where there's one (not inherited; see
+    /// [`crate::style::shown`]).
+    pub own: Option<Arc<crate::style::shown::Own>>,
     pub font_weight: u16,
     pub font_style: FontStyle,
     pub line_height: LineHeight,
@@ -1149,6 +1154,7 @@ impl ComputedStyle {
             individual_transforms: None,
             motion: None,
             anchoring: None,
+            view_transition: None,
             scroll_snap: None,
             timelines: None,
             multicol: None,
@@ -1178,7 +1184,7 @@ impl ComputedStyle {
             font_family: Arc::from([Arc::from("sans-serif")]),
             measured: None,
             font_size: 16.0,
-            font_size_base: None,
+            own: None,
             font_weight: 400,
             font_style: FontStyle::Normal,
             line_height: LineHeight::Normal,
@@ -1261,7 +1267,7 @@ impl ComputedStyle {
             font_family: parent.font_family.clone(),
             measured: parent.measured.clone(),
             font_size: parent.font_size,
-            font_size_base: None,
+            own: None,
             font_weight: parent.font_weight,
             font_style: parent.font_style,
             line_height: parent.line_height,

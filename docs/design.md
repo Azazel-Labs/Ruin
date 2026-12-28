@@ -2487,7 +2487,7 @@ overshooting curve; insets and margins may. `font-size` and `letter-spacing` are
 so a sample would have to restyle every descendant's text and `em` length each frame, which this path avoids.
 `font-size` runs on the path of registered custom properties instead: its transitions and keyframes are tracks of
 pixel sizes, sampled each update into `Styles::custom_samples` under the name `font-size`; the cascade puts the
-sample in place of the element's own size (kept in `font_size_base`, which transitions head for) before anything
+sample in place of the element's own size (kept in `ComputedStyle::own`, which transitions head for) before anything
 in `em` resolves, and the element and what inherits from it are restyled and laid out again. An animation doesn't
 override `!important`; a transition does. `letter-spacing` doesn't animate.
 
@@ -3475,6 +3475,13 @@ differences, not a claim of complete browser compatibility. The
   `linear()` follows the current Easing 2 draft; constant curves and discontinuous fill boundaries differ
   from captured Chrome 158 behavior, as recorded in the animation oracle above.
   Instances can address at most 65,535 tracks; overflow takes the end value.
+- **View transitions, gliding boxes and what leaves:** what these don't do is listed in
+  [view-transitions.md](view-transitions.md#limits). Differences from the specification: input goes to the page, not to
+  the transition's boxes; one that starts while another runs goes on from what's drawn, where a browser skips the first to
+  its end; of two elements with one name the first drawn has it, where a browser gives up the transition; a `width`, `height` or
+  `object-fit` on an old or new picture doesn't resize what it shows; and `view-transition-group`, `view-transition-scope`
+  and `@view-transition` aren't supported. A page cast elsewhere
+  doesn't show one.
 
 ### Host and tooling boundaries
 

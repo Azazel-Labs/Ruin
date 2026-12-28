@@ -79,7 +79,7 @@ fn compared(html: &str, sheet: &str) -> usize {
             } else {
                 shared += 1;
             }
-            assert_eq!(own, c.gather(n, false));
+            assert_eq!(own, c.gather(n, Moment::Always));
             assert_eq!(kept[..], c.scratch.matched[..], "{:?}", c.tree.element(n));
         }
         scratch = c.scratch;

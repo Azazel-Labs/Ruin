@@ -237,7 +237,7 @@ impl Tree {
     }
 
     /// What's rendered in element `id`, in order: its marker and `::before`, its children, each with the boxes
-    /// beside it, and its `::after`.
+    /// beside it, its `::after`, and what's on its way out of it.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
         let [before, after, marker] = self.generated(id);
@@ -248,6 +248,7 @@ impl Tree {
             around: [None; 7],
             at: 7,
             last: after,
+            leaving: self.leaving(id).iter(),
         }
     }
 
@@ -257,6 +258,7 @@ impl Tree {
         Rendered {
             first: [None; 2],
             last: None,
+            leaving: [].iter(),
             ..self.rendered(id)
         }
     }
@@ -272,14 +274,21 @@ impl Tree {
         let Some(p) = n.parent() else { return n.next_sibling() };
         let [before, after, marker] = self.generated(p);
         let first = || self.node(p).first_child().map(|c| self.first_beside(c));
+        // What's on its way out comes last.
+        let leaving = self.leaving(p);
+        let last = leaving.first().copied();
+        let after_children = after.or(last);
         if marker == Some(id) {
-            return before.or_else(first).or(after);
+            return before.or_else(first).or(after_children);
         }
         if before == Some(id) {
-            return first().or(after);
+            return first().or(after_children);
         }
         if after == Some(id) {
-            return None;
+            return last;
+        }
+        if let Some(at) = leaving.iter().position(|&n| n == id) {
+            return leaving.get(at + 1).copied();
         }
         // A box beside a scroll container, or the scroll container, goes on to the next of those.
         let owner = self
@@ -293,7 +302,10 @@ impl Tree {
                 return Some(*next);
             }
         }
-        self.node(owner).next_sibling().map(|c| self.first_beside(c)).or(after)
+        self.node(owner)
+            .next_sibling()
+            .map(|c| self.first_beside(c))
+            .or(after_children)
     }
 
     /// The first of `child` and the boxes beside it.
@@ -334,6 +346,8 @@ pub struct Rendered<'a> {
     around: [Option<NodeId>; 7],
     at: usize,
     last: Option<NodeId>,
+    /// What's on its way out of the element ([`Tree::leaving`]).
+    leaving: std::slice::Iter<'a, NodeId>,
 }
 
 impl Iterator for Rendered<'_> {
@@ -352,7 +366,7 @@ impl Iterator for Rendered<'_> {
                 }
             }
             let Some(child) = self.children.next() else {
-                return self.last.take();
+                return self.last.take().or_else(|| self.leaving.next().copied());
             };
             let Some(b) = self.tree.beside(child) else {
                 return Some(child);

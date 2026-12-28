@@ -43,6 +43,16 @@ impl Redraw {
         (self.i as usize..(self.i + self.boxes) as usize).contains(&j)
     }
 
+    /// Whether it drew nothing before, once [`plan`] has placed it.
+    pub(crate) fn drew_nothing(&self) -> bool {
+        self.at == self.end
+    }
+
+    /// The boxes drawn again.
+    pub(crate) fn boxes<'a>(&self, layout: &'a LayoutResult) -> &'a [BoxLayout] {
+        &layout.boxes[self.i as usize..(self.i + self.boxes) as usize]
+    }
+
     /// Whether text `t` is drawn again with it.
     #[inline]
     pub(crate) fn holds_text(&self, t: usize) -> bool {

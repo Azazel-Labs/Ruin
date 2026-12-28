@@ -29,7 +29,7 @@ use crate::style::computed::{
 };
 use crate::style::props::{self, Decl};
 use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
-use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
+use crate::style::sheet::{Declaration, InlineScratch, Moment, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
 
@@ -75,6 +75,8 @@ pub struct RuleIndex {
     /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
     /// author's rule gives such a box.
     parts: Vec<Entry>,
+    /// Those in `@-ruin-exit-style`, matched only for one that's leaving.
+    exiting: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -139,6 +141,7 @@ impl Default for RuleIndex {
             starting: Vec::new(),
             selection: Vec::new(),
             parts: Vec::new(),
+            exiting: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -238,6 +241,11 @@ impl RuleIndex {
         self.scroll_queries
     }
 
+    /// Whether a rule in effect is in `@-ruin-exit-style`.
+    pub fn has_exits(&self) -> bool {
+        !self.exiting.is_empty()
+    }
+
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
     /// styles with [`RuleIndex::set_containers`].
     pub fn container_queries(&self) -> bool {
@@ -331,9 +339,13 @@ impl RuleIndex {
                         continue;
                     }
                     index.selector_dependencies(sel);
-                    // Neither is part of an element's style: each is looked at when it's asked about.
-                    if rule.starting {
+                    // None of these is part of an element's style: each is looked at when it's asked about.
+                    if rule.moment == Moment::Starting {
                         index.starting.push(e);
+                        continue;
+                    }
+                    if rule.moment == Moment::Exit {
+                        index.exiting.push(e);
                         continue;
                     }
                     if sel.element == PseudoElement::Selection {
@@ -459,6 +471,9 @@ pub struct Styles {
     /// the element's attribute says.
     #[doc(hidden)]
     pub read_styles: FastMap<NodeId, crate::style::ReadStyle>,
+    /// Whether restyles leave an element that goes to `display: none` shown, where its `transition` has it stay until
+    /// the end: the caller starts that from `transition_from`, and has it in `custom_samples` from then on.
+    pub leaving: bool,
     /// What a restyle keeps for the next.
     scratch: Scratch,
 }
@@ -991,6 +1006,30 @@ pub fn restyle_into(
     }
     c.scratch.roots = sorted;
     styles.scratch = c.scratch;
+}
+
+/// What element `node`, drawn as `styles` have it, goes to as it's taken out of the page: its style with the rules in
+/// `@-ruin-exit-style` too. `None` when none is for it.
+pub fn exit_style(
+    input: CascadeInput<'_>,
+    styles: &mut Styles,
+    node: NodeId,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<ComputedStyle> {
+    if input.index.exiting.is_empty() || styles.get(node).is_none() {
+        return None;
+    }
+    let document = styles.document();
+    let parent = input
+        .tree
+        .node(node)
+        .parent()
+        .and_then(|p| styles.id(p))
+        .unwrap_or(document);
+    let mut c = Cascader::new(input, std::mem::take(&mut styles.scratch));
+    let style = c.exit_style(node, parent, styles, diags);
+    styles.scratch = c.scratch;
+    style
 }
 
 /// Elements of an svg drawing.

@@ -537,7 +537,7 @@ impl Animating {
                     keyframes,
                     &timing,
                     timeline,
-                    style.font_size_base.unwrap_or(style.font_size),
+                    style.font_size_base().unwrap_or(style.font_size),
                     |v| crate::style::props::font_size(v, style, parent, cx.styles.root, cx.viewport),
                     &mut custom,
                 );

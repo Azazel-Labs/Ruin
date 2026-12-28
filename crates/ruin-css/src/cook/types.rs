@@ -153,7 +153,7 @@ mod computed {
             Table, InlineTable, TableRow, TableCell, TableRowGroup, TableHeaderGroup, TableFooterGroup, TableColumn,
             TableColumnGroup, TableCaption,
         }
-        enum Position { Static, Relative, Absolute, Fixed }
+        enum Position { Static, Relative, Absolute, Fixed, Held }
         enum BoxSizing { ContentBox, BorderBox }
         enum Float { None, Left, Right }
         enum Clear { None, Left, Right, Both }
@@ -207,7 +207,7 @@ mod computed_blend {
     wire! {
         enum BlendMode {
             Normal, Multiply, Screen, Overlay, Darken, Lighten, ColorDodge, ColorBurn, HardLight, SoftLight,
-            Difference, Exclusion, Hue, Saturation, Color, Luminosity,
+            Difference, Exclusion, Hue, Saturation, Color, Luminosity, PlusLighter,
         }
     }
 }
@@ -693,7 +693,7 @@ mod props_decl {
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
             CustomWide(a, b), FontDetail(a), Bend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
-            FieldSizing(a), BorderCollapse(a),
+            FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
@@ -824,11 +824,12 @@ mod selector_logical {
 
 mod sheet {
     use super::wire;
-    use crate::style::sheet::{Declaration, Layer, LayerDeclaration, Origin, Rule};
+    use crate::style::sheet::{Declaration, Layer, LayerDeclaration, Moment, Origin, Rule};
 
     wire! {
         enum Origin { UserAgent, User, Author }
-        struct Rule { media, container, layer, starting, selectors, declarations, span }
+        enum Moment { Always, Starting, Exit }
+        struct Rule { media, container, layer, moment, selectors, declarations, span }
         struct Layer { parent, name }
         struct LayerDeclaration { layer, media }
         struct Declaration { decl, span, important }
@@ -841,7 +842,7 @@ mod transition {
 
     wire! {
         enum Easing { CubicBezier(a), Steps(a, b), Linear(a) }
-        enum TransitionProperty { All, One(a), Many(a), Custom(a), FontSize, Other(a) }
+        enum TransitionProperty { All, One(a), Many(a), Custom(a), FontSize, Display, Visibility, Other(a) }
         enum TransitionBehavior { Normal, AllowDiscrete }
         enum StepPosition { Start, End, None, Both }
         enum Animatable {
@@ -851,8 +852,17 @@ mod transition {
             NavLeft, BackdropFilter, StrokeDashoffset, Cx, Cy, R, Rx, Ry, X, Y, OffsetDistance, OffsetRotate,
             ClipPath, Bend, Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, Top, Right, Bottom, Left, MarginTop,
             MarginRight, MarginBottom, MarginLeft, PaddingTop, PaddingRight, PaddingBottom, PaddingLeft, RowGap,
-            ColumnGap, FlexBasis, FlexGrow, FlexShrink,
+            ColumnGap, FlexBasis, FlexGrow, FlexShrink, Place,
         }
+    }
+}
+
+mod view_transition {
+    use super::wire;
+    use crate::style::view_transition::ViewName;
+
+    wire! {
+        enum ViewName { None, Element, Named(a) }
     }
 }
 

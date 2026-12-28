@@ -473,7 +473,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
   composites it as one layer instead, as a browser does. `mix-blend-mode` (all sixteen modes, from `multiply` to
-  `luminosity`) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
+  `luminosity`, and `plus-lighter`, the sum of the two) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
   (`examples/blend.html` shows every mode). On an inline element (a `span` in a paragraph) it fades
   its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
   such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
@@ -538,11 +538,26 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
   only with `allow-discrete`. `font-size` transitions and animates too: each
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
-  inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
+  inherit follow, and the page lays out again. `display` and `visibility` transition so that what's hidden can leave
+  first: `.panel { transition: opacity 0.2s, display 0.2s allow-discrete }` with `.panel.off { opacity: 0; display: none }`
+  fades the panel and has it gone when its `display` transition ends, styled, laid out and hit as it was until then;
+  shown again on its way, it turns back. What's shown is shown at once, whatever the delay. Two displays that aren't
+  `none` switch halfway. `visibility` needs no `allow-discrete`, and is visible until the end.
+  `letter-spacing` doesn't animate; naming it, or any other property
   this guide doesn't say animates, in `transition-property` or a keyframe is a warning.
   `@starting-style` says what an element transitions from when it first shows, added to the page or no longer
   `display: none`: `.toast { transition: opacity 0.3s; @starting-style { opacity: 0 } }` fades each toast in, with no
   keyframes and nothing for the app to do.
+  `-ruin-layout` is a property of Ruin's own to transition: `.row { transition: -ruin-layout 0.25s ease }` draws a box from where it
+  was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted
+  or removed, a row moved to another list (`Document::move_node`), a sibling that grew, a class that turned a row into
+  a column, a text that changed. The page is laid out once, at its end, and each frame moves only the boxes on their
+  way. Each goes from where it's *seen*, so one turned back on its way goes from there, one in something else on its
+  way only makes up its own difference, and scrolling starts nothing. A box on its way to another size draws its
+  background, border, shadow and clip at the size it has now, and what it holds as it's laid out at the end: give what
+  it holds `-ruin-layout` too, or `overflow: hidden`. Input meets boxes where they're drawn. `all` doesn't take it in, and
+  frames the clock lays out (a `width` transition beside it) or a new viewport start none. Browsers know no such property,
+  so there it does nothing and the rest of the `transition` holds.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
   percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
   every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update
@@ -886,8 +901,28 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
-  to the parent, and `@media`, `@container`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
+  to the parent, and `@media`, `@container`, `@supports`, `@starting-style`, `@-ruin-exit-style` and named `@layer` blocks inside a rule applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
+  `@-ruin-exit-style` is `@starting-style`'s other half, for what's taken out of the page: `.toast { transition: opacity 0.2s, transform 0.2s;
+  @-ruin-exit-style { opacity: 0; transform: translateX(100%) } }` slides a toast away when `Document::remove` removes it, and
+  `@-ruin-exit-style { animation: pop 0.3s }` plays keyframes. The element is gone at once: what leaves is a picture of it, where
+  it was, that takes no room or input and moves and is clipped with what held it. Its `opacity`, `transform`,
+  `filter` and `clip-path` can change. It takes a transition or an animation with an end to leave by, and what's removed
+  with something around it goes as that does. An element that turns `display: none` with `display` in its transition
+  (above) goes to its `@-ruin-exit-style` too. No browser has it yet: it follows the CSS working group's
+  [proposal](https://github.com/w3c/csswg-drafts/issues/9500).
+  View transitions show one page becoming another: call `Document::start_view_transition(&[])`, change the page, and update
+  as ever, and the page as it was fades into what it is. An element with a `view-transition-name` travels apart from the
+  page, from where the element with its name was, and as big, to where the one with it is, the same element or not (a
+  card's picture into its screen's). `match-element` names an element by itself. `::view-transition-group(name)`,
+  `::view-transition-image-pair()`, `::view-transition-old()` and `::view-transition-new()` style and animate the way, by
+  a name, `*` or a `view-transition-class` (`::view-transition-group(.card)`), and
+  `html:active-view-transition-type(back)` tells apart the kinds of change the call names (`&["back"]`).
+  `html { view-transition-name: none }` leaves the page as it is under what travels. The page is what it has become from
+  the first frame: input goes to it, and one transition interrupts another from where everything is seen. What was is kept
+  as the commands that drew it, not as a picture of pixels, so it's sharp at any size. `Document::skip_view_transition`
+  ends one (`cargo run -p ruin --release --example armory` writes the frames of one, and [view transitions](view-transitions.md)
+  has the design).
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.

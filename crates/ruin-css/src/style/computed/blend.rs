@@ -23,11 +23,14 @@ pub enum BlendMode {
     Saturation = 13,
     Color = 14,
     Luminosity = 15,
+    /// Not a mix but a sum, `plus-lighter`: what's under it and the layer added up, alpha too, to white at most. Two
+    /// pictures of a page, one as it fades out and the other in, add up to one, not a dip between them.
+    PlusLighter = 16,
 }
 
 impl BlendMode {
     /// Every mode, in their numbers' order.
-    pub const ALL: [BlendMode; 16] = [
+    pub const ALL: [BlendMode; 17] = [
         BlendMode::Normal,
         BlendMode::Multiply,
         BlendMode::Screen,
@@ -44,6 +47,7 @@ impl BlendMode {
         BlendMode::Saturation,
         BlendMode::Color,
         BlendMode::Luminosity,
+        BlendMode::PlusLighter,
     ];
 
     /// Its CSS keyword.
@@ -65,6 +69,7 @@ impl BlendMode {
             "saturation",
             "color",
             "luminosity",
+            "plus-lighter",
         ][self as usize]
     }
 

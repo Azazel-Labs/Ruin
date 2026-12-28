@@ -1,7 +1,7 @@
 //! Rules for `::placeholder` and `::selection`, which only some properties apply to: a rule for one keeps those of
 //! its declarations, the others reported, apart from the rule for the elements its other selectors style.
 
-use super::{Declaration, Rule};
+use super::{Declaration, Moment, Rule};
 use crate::dom::{Diagnostic, SourceId};
 use crate::style::props::{self, Decl};
 use crate::style::selector::{PseudoElement, Selector};
@@ -17,19 +17,26 @@ pub(super) fn push(
     base: u32,
     diags: &mut Vec<Diagnostic>,
 ) {
-    if rule.starting {
-        // Only an element's own transitions start from what it's given here.
+    if rule.moment != Moment::Always {
+        // Only an element's own transitions start from, or go to, what it's given here.
         let element = |s: &Selector| matches!(s.element, PseudoElement::None | PseudoElement::Placeholder);
         if !rule.selectors.iter().all(element) {
-            diags.push(
-                Diagnostic::warning(
+            diags.push(match rule.moment {
+                Moment::Exit => Diagnostic::warning(
+                    "pseudo-element-in-exit-style",
+                    source,
+                    rule.span,
+                    "`@-ruin-exit-style` doesn't say how a pseudo-element leaves; its rule is ignored",
+                )
+                .with_help("use a real element: a pseudo-element leaves with the element it's in"),
+                _ => Diagnostic::warning(
                     "pseudo-element-in-starting-style",
                     source,
                     rule.span,
                     "`@starting-style` doesn't start a pseudo-element's transitions yet; its rule is ignored",
                 )
                 .with_help("use a real element, or an animation with a `from` keyframe"),
-            );
+            });
             rule.selectors.retain(element);
             if rule.selectors.is_empty() {
                 return;

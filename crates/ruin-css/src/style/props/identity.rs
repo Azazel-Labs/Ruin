@@ -36,6 +36,8 @@ impl Decl {
             Self::Contain(..) => "contain",
             Self::ContainerType(..) => "container-type",
             Self::ContainerName(..) => "container-name",
+            Self::ViewTransitionName(..) => "view-transition-name",
+            Self::ViewTransitionClass(..) => "view-transition-class",
             Self::OverflowX(..) => "overflow-x",
             Self::OverflowY(..) => "overflow-y",
             Self::Margin(side, ..) => ["margin-top", "margin-right", "margin-bottom", "margin-left"][*side],

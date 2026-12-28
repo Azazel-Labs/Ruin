@@ -97,6 +97,8 @@ pub enum Decl {
     /// The axes it answers size queries of, and whether it answers scroll-state queries.
     ContainerType(crate::style::container::ContainerKind, bool),
     ContainerName(crate::style::container::Names),
+    ViewTransitionName(crate::style::view_transition::ViewName),
+    ViewTransitionClass(Arc<[Arc<str>]>),
     OverflowX(Overflow),
     OverflowY(Overflow),
     Margin(usize, LengthAuto),

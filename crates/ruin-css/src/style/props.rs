@@ -36,6 +36,7 @@ mod values;
 mod wide;
 mod wide_values;
 
+pub(crate) use lists::display_named;
 pub(crate) use logical::every_mapping;
 #[cfg(feature = "inspect")]
 pub(crate) use wide::inspect_longhand;
