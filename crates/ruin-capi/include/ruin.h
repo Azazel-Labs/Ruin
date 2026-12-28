@@ -6920,14 +6920,17 @@ typedef struct RuinLength3d {
     uint32_t unit;
 } RuinLength3d;
 
-// A perspective camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of
-// the scene from the view's top edge to its bottom, and nothing nearer than `near` scene units drawn.
+// A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from
+// the view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's
+// orthographic, as an editor's top, front and side views are: that many scene units from top to bottom at any
+// depth, and `fov_deg` isn't read.
 typedef struct RuinCamera {
     RuinVec3 eye;
     RuinVec3 target;
     RuinVec3 up;
     float fov_deg;
     float near;
+    float height;
 } RuinCamera;
 
 // What a 3D view's camera keeps in view (`RUIN_FIT3D_*`, each reading its own fields), with `margin` clear at each

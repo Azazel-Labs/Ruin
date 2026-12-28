@@ -123,6 +123,44 @@ fn views_draw_what_the_cpu_draws() {
     }
 }
 
+/// An editor's front, top and corner views, orthographic: the same shapes, models among them, and the floor cut by the near
+/// plane and past what the camera sees.
+#[test]
+fn orthographic_views_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-orthographic.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let village = Model3d::record(village);
+    for (yaw, pitch) in [(0.0, 0.0), (0.0, 90.0), (30.0, 35.0)] {
+        let look = Camera::orbit([0.0; 3], yaw, pitch, 40.0);
+        doc.set_camera(a, look.orthographic(20.0));
+        doc.draw3d(a, radar);
+        doc.set_camera(b, look.orthographic(16.0));
+        doc.draw3d(b, |d| {
+            d.model(&village).stretch([1.0, 0.5, 1.0]);
+            d.model(&village).at([5.0, 3.0, 2.0]).fade(0.4);
+        });
+        doc.set_camera(c, Camera::orbit([0.0; 3], yaw, 20.0, 12.0).orthographic(12.0).near(6.0));
+        doc.draw3d(c, |d| {
+            floor(d);
+            // Ends far past the thousand heights that are drawn.
+            d.stroke(Stroke::px(3.0).color(orange()));
+            d.segment([-4.0, 1.0, 0.0], [-4.0, -9000.0, -24000.0]);
+        });
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(
+                &format!("views3d-orthographic-{yaw}-{pitch}"),
+                &mut doc,
+                &mut gpu,
+                VIEW,
+                scale,
+            );
+        }
+    }
+}
+
 /// Rolling ground, colored by its height and lit, `n` squares on a side, `side` across. The CPU lights a mesh at its
 /// points and the GPU at its pixels, so a lit one is made of small squares.
 fn hills(n: u32, side: f32, lit: bool) -> Mesh {

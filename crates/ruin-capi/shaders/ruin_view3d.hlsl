@@ -62,6 +62,8 @@ struct Placing {
 static const float AMBIENT = 0.3;
 static const float SHINE = 0.5;
 static const float SHININESS = 32.0;
+static const float EVEN_BIAS = 5e-7;
+static const float DEPTH_BIAS = 0.0005;
 static const uint FILL = 0u;
 static const uint LINE = 1u;
 static const uint OUTLINE = 2u;
@@ -78,7 +80,6 @@ static const uint SECOND = 8192u;
 static const uint JOIN_FIRST = 16384u;
 static const uint JOIN_SECOND = 32768u;
 static const uint MATTE = 65536u;
-static const float DEPTH_BIAS = 0.0005;
 static const float MITER_LIMIT = 4.0;
 
 #ifdef RUIN_OWN_UNIFORMS
@@ -200,6 +201,49 @@ float3 to_view(float3 p_1)
     return float3(dot(d_1, _e8.xyz), dot(d_1, _e13.xyz), dot(d_1, _e18.xyz));
 }
 
+bool even()
+{
+    float _e3 = cam.rise.w;
+    return (_e3 > 0.0);
+}
+
+float divisor(float z_1)
+{
+    const bool _e1 = even();
+    return (_e1 ? 1.0 : z_1);
+}
+
+float3 toward_eye(float3 p_2)
+{
+    float4 _e3 = cam.eye;
+    float4 _e8 = cam.forward;
+    const bool _e11 = even();
+    return (_e11 ? -(_e8.xyz) : (_e3.xyz - p_2));
+}
+
+float clip_depth(float z_2)
+{
+    const bool _e1 = even();
+    if (_e1) {
+        float _e5 = cam.eye.w;
+        float _e10 = cam.rise.w;
+        return (1.0 - ((z_2 - _e5) / _e10));
+    }
+    float _e17 = cam.eye.w;
+    return _e17;
+}
+
+float clip_nearer(float z_3)
+{
+    const bool _e1 = even();
+    if (_e1) {
+        const float _e2 = clip_depth(z_3);
+        return (_e2 + EVEN_BIAS);
+    }
+    float _e8 = cam.eye.w;
+    return (_e8 * 1.0005);
+}
+
 float4 to_clip(float3 q_1)
 {
     float4 _e3 = cam.image;
@@ -207,22 +251,24 @@ float4 to_clip(float3 q_1)
     float4 _e7 = cam.image;
     float2 c_3 = _e7.xy;
     float f_1 = cam.right.w;
-    float _e48 = cam.eye.w;
-    return float4((((((2.0 * c_3.x) / size.x) - 1.0) * q_1.z) + (((2.0 * f_1) / size.x) * q_1.x)), (((1.0 - ((2.0 * c_3.y) / size.y)) * q_1.z) + (((2.0 * f_1) / size.y) * q_1.y)), _e48, q_1.z);
+    const float _e14 = divisor(q_1.z);
+    const float _e46 = clip_depth(q_1.z);
+    return float4((((((2.0 * c_3.x) / size.x) - 1.0) * _e14) + (((2.0 * f_1) / size.x) * q_1.x)), (((1.0 - ((2.0 * c_3.y) / size.y)) * _e14) + (((2.0 * f_1) / size.y) * q_1.y)), _e46, _e14);
 }
 
-float units(float value, float unit, float z_1)
+float units(float value, float unit, float z_4)
 {
     float _e6 = cam.right.w;
     float _e10 = cam.eye.w;
-    float per_unit = (_e6 / max(z_1, _e10));
+    const float _e12 = divisor(max(z_4, _e10));
+    float per_unit = (_e6 / _e12);
     if (unit == 1.0) {
-        float _e18 = cam.forward.w;
-        return ((value * _e18) / per_unit);
+        float _e19 = cam.forward.w;
+        return ((value * _e19) / per_unit);
     }
     if (unit == 2.0) {
-        float _e26 = cam.up.w;
-        return ((value * _e26) / per_unit);
+        float _e27 = cam.up.w;
+        return ((value * _e27) / per_unit);
     }
     return value;
 }
@@ -251,8 +297,8 @@ float4 lit_(Lit in_4)
     }
     float3 n_3 = normalize(in_4.normal);
     float3 l = normalize(in_4.light.xyz);
-    float4 _e23 = cam.eye;
-    float3 v_5 = normalize((_e23.xyz - in_4.world));
+    const float3 _e22 = toward_eye(in_4.world);
+    float3 v_5 = normalize(_e22);
     float diffuse = max(dot(n_3, l), 0.0);
     float3 h = (l + v_5);
     if (diffuse > 0.0) {
@@ -260,13 +306,13 @@ float4 lit_(Lit in_4)
     } else {
         local_4 = false;
     }
-    bool _e42 = local_4;
-    if (_e42) {
+    bool _e38 = local_4;
+    if (_e38) {
         spec = ((SHINE * (1.0 - in_4.light.w)) * pow(max(dot(n_3, normalize(h)), 0.0), SHININESS));
     }
     float k_1 = (AMBIENT + (0.7 * diffuse));
-    float _e63 = spec;
-    float3 rgb = clamp(((in_4.color.xyz * k_1) + (_e63).xxx), (0.0).xxx, (1.0).xxx);
+    float _e59 = spec;
+    float3 rgb = clamp(((in_4.color.xyz * k_1) + (_e59).xxx), (0.0).xxx, (1.0).xxx);
     return float4((rgb * in_4.color.w), in_4.color.w);
 }
 
@@ -290,20 +336,32 @@ Flat no_flat()
 float2 to_image(float3 q_2)
 {
     float f_2 = cam.right.w;
-    float _e8 = cam.image.x;
-    float _e17 = cam.image.y;
-    return float2((_e8 + ((f_2 * q_2.x) / q_2.z)), (_e17 - ((f_2 * q_2.y) / q_2.z)));
+    const float _e6 = divisor(q_2.z);
+    float _e10 = cam.image.x;
+    float _e18 = cam.image.y;
+    return float2((_e10 + ((f_2 * q_2.x) / _e6)), (_e18 - ((f_2 * q_2.y) / _e6)));
 }
 
-float4 image_clip(float2 p_2, float z_2, float depth)
+float4 image_clip(float2 p_3, float z_5, float depth)
 {
+    float nearer = (float)0;
+
     float4 _e5 = cam.image;
     float2 size_1 = _e5.zw;
-    float _e26 = cam.eye.w;
-    return float4(((((2.0 * p_2.x) / size_1.x) - 1.0) * z_2), ((1.0 - ((2.0 * p_2.y) / size_1.y)) * z_2), (((_e26 * 1.0005) * z_2) / depth), z_2);
+    const float _e7 = divisor(z_5);
+    const float _e8 = clip_nearer(depth);
+    nearer = _e8;
+    const bool _e10 = even();
+    if (_e10) {
+        float _e11 = nearer;
+        nearer = min(_e11, 1.0);
+    }
+    float _e30 = nearer;
+    const float _e32 = divisor(depth);
+    return float4(((((2.0 * p_3.x) / size_1.x) - 1.0) * _e7), ((1.0 - ((2.0 * p_3.y) / size_1.y)) * _e7), ((_e30 * _e7) / _e32), _e7);
 }
 
-float pixels(float value_1, float unit_1, float z_3)
+float pixels(float value_1, float unit_1, float z_6)
 {
     if (unit_1 == 1.0) {
         float _e8 = cam.forward.w;
@@ -315,7 +373,8 @@ float pixels(float value_1, float unit_1, float z_3)
     }
     float _e20 = cam.right.w;
     float _e25 = cam.eye.w;
-    return ((value_1 * _e20) / max(z_3, _e25));
+    const float _e27 = divisor(max(z_6, _e25));
+    return ((value_1 * _e20) / _e27);
 }
 
 float3 place(float3 a, float s, float3 u, float3 v_3, float3 c)
@@ -489,244 +548,247 @@ Flat flat(FlatIn in_5, bool hidden)
         const float3 _e148 = placed(_e147, c_4);
         const float3 _e149 = to_view(_e148);
         const float4 _e151 = to_clip(_e149);
-        out_5.position = float4(_e151.xy, (near * 1.0005), _e149.z);
+        const float _e154 = clip_nearer(_e149.z);
+        const float _e156 = divisor(_e149.z);
+        out_5.position = float4(_e151.xy, _e154, _e156);
         out_5.world = _e148;
         if (mode == LIT) {
-            float3 _e160 = u_1;
-            float3 _e164 = v_4;
-            float3 _e169 = u_1;
-            float3 _e170 = v_4;
-            float3 n_4 = normalize((((_e160 * in_5.other_at.x) + (_e164 * in_5.other_at.y)) + (cross(_e169, _e170) * in_5.other_at.z)));
-            const float3 _e178 = spin(n_4);
-            bool _e180 = shape.local;
-            out_5.normal = (_e180 ? _e178 : n_4);
+            float3 _e161 = u_1;
+            float3 _e165 = v_4;
+            float3 _e170 = u_1;
+            float3 _e171 = v_4;
+            float3 n_4 = normalize((((_e161 * in_5.other_at.x) + (_e165 * in_5.other_at.y)) + (cross(_e170, _e171) * in_5.other_at.z)));
+            const float3 _e179 = spin(n_4);
+            bool _e181 = shape.local;
+            out_5.normal = (_e181 ? _e179 : n_4);
             out_5.light = in_5.beyond_total.xyz;
         }
-        Flat _e185 = out_5;
-        const Flat flat_3 = _e185;
+        Flat _e186 = out_5;
+        const Flat flat_3 = _e186;
         return flat_3;
     }
     if (mode == HEAD) {
-        float3 _e188 = a_1;
-        const float3 _e189 = to_view(_e188);
-        if (_e189.z < near) {
-            const Flat _e192 = no_flat();
-            const Flat flat_4 = _e192;
+        float3 _e189 = a_1;
+        const float3 _e190 = to_view(_e189);
+        if (_e190.z < near) {
+            const Flat _e193 = no_flat();
+            const Flat flat_4 = _e193;
             return flat_4;
         }
-        float3 _e193 = a_1;
-        float3 _e194 = u_1;
-        const float3 _e195 = put(_e194);
-        float3 _e196 = a_1;
-        const float3 _e201 = to_view((_e193 + ((_e195 - _e196) * 0.001)));
-        qb = _e201;
-        float _e204 = qb.z;
-        if (_e204 < near) {
-            qb = _e189;
+        float3 _e194 = a_1;
+        float3 _e195 = u_1;
+        const float3 _e196 = put(_e195);
+        float3 _e197 = a_1;
+        const float3 _e202 = to_view((_e194 + ((_e196 - _e197) * 0.001)));
+        qb = _e202;
+        float _e205 = qb.z;
+        if (_e205 < near) {
+            qb = _e190;
         }
-        const float2 _e206 = to_image(_e189);
-        float3 _e207 = qb;
-        const float2 _e208 = to_image(_e207);
-        float2 d_2 = (_e206 - _e208);
+        const float2 _e207 = to_image(_e190);
+        float3 _e208 = qb;
+        const float2 _e209 = to_image(_e208);
+        float2 d_2 = (_e207 - _e209);
         float l_1 = length(d_2);
-        const float _e215 = pixels(in_5.a_s.w, in_5.u_unit.w, zm);
+        const float _e216 = pixels(in_5.a_s.w, in_5.u_unit.w, zm);
         if (!(!((l_1 > 0.0)))) {
-            local_11 = !((_e215 > 0.0));
+            local_11 = !((_e216 > 0.0));
         } else {
             local_11 = true;
         }
-        bool _e226 = local_11;
-        if (_e226) {
-            const Flat _e227 = no_flat();
-            const Flat flat_5 = _e227;
+        bool _e227 = local_11;
+        if (_e227) {
+            const Flat _e228 = no_flat();
+            const Flat flat_5 = _e228;
             return flat_5;
         }
         float2 way_1 = (d_2 / (l_1).xx);
-        const float2 _e234 = left(way_1);
-        float2 p_3 = ((_e206 - ((way_1 * _e215) * c_4.x)) + ((_e234 * _e215) * c_4.y));
-        const float4 _e242 = image_clip(p_3, _e189.z, _e189.z);
-        out_5.position = _e242;
-        Flat _e243 = out_5;
-        const Flat flat_6 = _e243;
+        const float2 _e235 = left(way_1);
+        float2 p_4 = ((_e207 - ((way_1 * _e216) * c_4.x)) + ((_e235 * _e216) * c_4.y));
+        const float4 _e243 = image_clip(p_4, _e190.z, _e190.z);
+        out_5.position = _e243;
+        Flat _e244 = out_5;
+        const Flat flat_6 = _e244;
         return flat_6;
     }
     if (mode == OUTLINE) {
-        float4 _e250 = cam.eye;
-        float3 _e252 = a_1;
-        float3 to_eye = (_e250.xyz - _e252);
-        float d2_ = dot(to_eye, to_eye);
-        float _e255 = s_1;
-        float _e256 = s_1;
-        if (!((d2_ > (_e255 * _e256)))) {
-            const Flat _e260 = no_flat();
-            const Flat flat_7 = _e260;
-            return flat_7;
-        }
+        float3 _e249 = a_1;
+        const float3 _e250 = toward_eye(_e249);
+        float d2_ = dot(_e250, _e250);
         float d_3 = sqrt(d2_);
-        float3 axis = (to_eye / (d_3).xxx);
-        float3 _e264 = a_1;
-        const float3 _e265 = to_view(_e264);
-        float _e267 = s_1;
-        depth_at = (_e265.z - _e267);
-        float3 _e269 = a_1;
-        float _e270 = s_1;
-        float _e271 = s_1;
-        a_1 = (_e269 + (to_eye * ((_e270 * _e271) / d2_)));
-        float _e276 = s_1;
-        float _e277 = s_1;
-        float _e278 = s_1;
-        s_1 = ((_e276 * sqrt((d2_ - (_e277 * _e278)))) / d_3);
-        float4 _e286 = cam.right;
-        float4 _e290 = cam.right;
-        x_1 = (_e286.xyz - (axis * dot(_e290.xyz, axis)));
-        float3 _e296 = x_1;
-        float3 _e297 = x_1;
-        if (dot(_e296, _e297) < 1e-12) {
-            float4 _e303 = cam.up;
-            float4 _e307 = cam.up;
-            x_1 = (_e303.xyz - (axis * dot(_e307.xyz, axis)));
+        float3 axis = (_e250 / (d_3).xxx);
+        float3 _e255 = a_1;
+        const float3 _e256 = to_view(_e255);
+        float _e258 = s_1;
+        depth_at = (_e256.z - _e258);
+        const bool _e260 = even();
+        if (!(_e260)) {
+            float _e262 = s_1;
+            float _e263 = s_1;
+            if (!((d2_ > (_e262 * _e263)))) {
+                const Flat _e267 = no_flat();
+                const Flat flat_7 = _e267;
+                return flat_7;
+            }
+            float3 _e268 = a_1;
+            float _e269 = s_1;
+            float _e270 = s_1;
+            a_1 = (_e268 + (_e250 * ((_e269 * _e270) / d2_)));
+            float _e275 = s_1;
+            float _e276 = s_1;
+            float _e277 = s_1;
+            s_1 = ((_e275 * sqrt((d2_ - (_e276 * _e277)))) / d_3);
         }
-        float3 _e312 = x_1;
-        u_1 = normalize(_e312);
-        float3 _e314 = u_1;
-        v_4 = cross(axis, _e314);
-        float3 _e317 = a_1;
-        shape.a = _e317;
-        float _e319 = s_1;
-        shape.s = _e319;
-        float3 _e321 = u_1;
-        shape.u = _e321;
-        float3 _e323 = v_4;
-        shape.v = _e323;
+        float4 _e285 = cam.right;
+        float4 _e289 = cam.right;
+        x_1 = (_e285.xyz - (axis * dot(_e289.xyz, axis)));
+        float3 _e295 = x_1;
+        float3 _e296 = x_1;
+        if (dot(_e295, _e296) < 1e-12) {
+            float4 _e302 = cam.up;
+            float4 _e306 = cam.up;
+            x_1 = (_e302.xyz - (axis * dot(_e306.xyz, axis)));
+        }
+        float3 _e311 = x_1;
+        u_1 = normalize(_e311);
+        float3 _e313 = u_1;
+        v_4 = cross(axis, _e313);
+        float3 _e316 = a_1;
+        shape.a = _e316;
+        float _e318 = s_1;
+        shape.s = _e318;
+        float3 _e320 = u_1;
+        shape.u = _e320;
+        float3 _e322 = v_4;
+        shape.v = _e322;
     }
-    Placing _e324 = shape;
-    const float3 _e325 = placed(_e324, c_4);
-    Placing _e326 = shape;
-    const float3 _e329 = placed(_e326, in_5.other_at.xyz);
+    Placing _e323 = shape;
+    const float3 _e324 = placed(_e323, c_4);
+    Placing _e325 = shape;
+    const float3 _e328 = placed(_e325, in_5.other_at.xyz);
     if ((flags_3 & EDGE) != 0u) {
-        float4 _e339 = cam.eye;
-        float3 m = (((_e325 + _e329) * 0.5) - _e339.xyz);
-        const float3 _e344 = facing(in_5.beyond_total.xyz);
-        const float3 _e347 = facing(in_5.second_normal.xyz);
-        if (dot(_e344, _e344) > 0.0) {
-            local_12 = (dot(_e344, m) < 0.0);
+        const float3 _e336 = toward_eye(((_e324 + _e328) * 0.5));
+        const float3 _e339 = facing(in_5.beyond_total.xyz);
+        const float3 _e342 = facing(in_5.second_normal.xyz);
+        if (dot(_e339, _e339) > 0.0) {
+            local_12 = (dot(_e339, _e336) > 0.0);
         } else {
             local_12 = false;
         }
-        bool _e357 = local_12;
-        if (!(_e357)) {
-            if (dot(_e347, _e347) > 0.0) {
-                local_14 = (dot(_e347, m) < 0.0);
+        bool _e352 = local_12;
+        if (!(_e352)) {
+            if (dot(_e342, _e342) > 0.0) {
+                local_14 = (dot(_e342, _e336) > 0.0);
             } else {
                 local_14 = false;
             }
-            bool _e370 = local_14;
-            local_13 = _e370;
+            bool _e365 = local_14;
+            local_13 = _e365;
         } else {
             local_13 = true;
         }
         bool seen = local_13;
         if (!(seen)) {
-            const Flat _e374 = no_flat();
-            const Flat flat_8 = _e374;
+            const Flat _e369 = no_flat();
+            const Flat flat_8 = _e369;
             return flat_8;
         }
     }
-    const float3 _e375 = to_view(_e325);
-    qp = _e375;
-    const float3 _e377 = to_view(_e329);
-    qo = _e377;
+    const float3 _e370 = to_view(_e324);
+    qp = _e370;
+    const float3 _e372 = to_view(_e328);
+    qo = _e372;
     float lim = (near * 1.0001);
-    float _e382 = qp.z;
-    if (_e382 < lim) {
-        float _e387 = qo.z;
-        local_15 = (_e387 < lim);
+    float _e377 = qp.z;
+    if (_e377 < lim) {
+        float _e382 = qo.z;
+        local_15 = (_e382 < lim);
     } else {
         local_15 = false;
     }
-    bool _e390 = local_15;
-    if (_e390) {
-        const Flat _e391 = no_flat();
-        const Flat flat_9 = _e391;
+    bool _e385 = local_15;
+    if (_e385) {
+        const Flat _e386 = no_flat();
+        const Flat flat_9 = _e386;
         return flat_9;
     }
     bool second = ((flags_3 & SECOND) != 0u);
     joined = ((flags_3 & (second ? JOIN_SECOND : JOIN_FIRST)) != 0u);
     along = in_5.other_at.w;
-    float _e409 = qp.z;
-    if (_e409 < lim) {
+    float _e404 = qp.z;
+    if (_e404 < lim) {
+        float _e407 = qp.z;
+        float _e410 = qo.z;
         float _e412 = qp.z;
-        float _e415 = qo.z;
-        float _e417 = qp.z;
-        float t = ((lim - _e412) / (_e415 - _e417));
-        float3 _e420 = qp;
-        float3 _e421 = qo;
-        qp = lerp(_e420, _e421, t);
+        float t = ((lim - _e407) / (_e410 - _e412));
+        float3 _e415 = qp;
+        float3 _e416 = qo;
+        qp = lerp(_e415, _e416, t);
         float to_other = (length((in_5.other_at.xyz - c_4)) * (second ? -1.0 : 1.0));
-        float _e431 = along;
-        along = (_e431 + (t * to_other));
+        float _e426 = along;
+        along = (_e426 + (t * to_other));
         cut = true;
         joined = false;
     } else {
-        float _e437 = qo.z;
-        if (_e437 < lim) {
-            float3 _e439 = qo;
-            float3 _e440 = qp;
+        float _e432 = qo.z;
+        if (_e432 < lim) {
+            float3 _e434 = qo;
+            float3 _e435 = qp;
+            float _e437 = qo.z;
+            float _e440 = qp.z;
             float _e442 = qo.z;
-            float _e445 = qp.z;
-            float _e447 = qo.z;
-            qo = lerp(_e439, _e440, ((lim - _e442) / (_e445 - _e447)));
+            qo = lerp(_e434, _e435, ((lim - _e437) / (_e440 - _e442)));
         }
     }
-    float3 _e451 = qp;
-    const float2 _e452 = to_image(_e451);
-    float3 _e453 = qo;
-    const float2 _e454 = to_image(_e453);
-    const float _e459 = pixels(in_5.v_width.w, in_5.c_unit.w, zm);
-    float _e466 = cam.forward.w;
-    float hw = (max(_e459, (asfloat(in_5.words.w) * _e466)) * 0.5);
+    float3 _e446 = qp;
+    const float2 _e447 = to_image(_e446);
+    float3 _e448 = qo;
+    const float2 _e449 = to_image(_e448);
+    const float _e454 = pixels(in_5.v_width.w, in_5.c_unit.w, zm);
+    float _e461 = cam.forward.w;
+    float hw = (max(_e454, (asfloat(in_5.words.w) * _e461)) * 0.5);
     if (!((hw > 0.0))) {
-        const Flat _e474 = no_flat();
-        const Flat flat_10 = _e474;
+        const Flat _e469 = no_flat();
+        const Flat flat_10 = _e469;
         return flat_10;
     }
-    dir = (_e454 - _e452);
-    float2 _e477 = dir;
-    float len = length(_e477);
+    dir = (_e449 - _e447);
+    float2 _e472 = dir;
+    float len = length(_e472);
     if (len > 1e-6) {
-        float2 _e481 = dir;
-        dir = (_e481 / (len).xx);
+        float2 _e476 = dir;
+        dir = (_e476 / (len).xx);
     } else {
         dir = float2(1.0, 0.0);
     }
-    float2 _e487 = dir;
-    float2 _e488 = dir;
-    float2 way_2 = (second ? -(_e488) : _e487);
+    float2 _e482 = dir;
+    float2 _e483 = dir;
+    float2 way_2 = (second ? -(_e483) : _e482);
     float side = in_5.dash_side_hidden.z;
-    const float2 _e493 = left(way_2);
-    offset = ((_e493 * side) * hw);
+    const float2 _e488 = left(way_2);
+    offset = ((_e488 * side) * hw);
     uint cap = ((flags_3 >> CAP_SHIFT) & 3u);
-    bool _e503 = joined;
-    if (_e503) {
-        Placing _e504 = shape;
-        const float3 _e507 = placed(_e504, in_5.beyond_total.xyz);
-        const float3 _e508 = to_view(_e507);
-        if (_e508.z >= lim) {
-            const float2 _e511 = to_image(_e508);
-            float2 nb = (!(second) ? (_e452 - _e511) : (_e511 - _e452));
+    bool _e498 = joined;
+    if (_e498) {
+        Placing _e499 = shape;
+        const float3 _e502 = placed(_e499, in_5.beyond_total.xyz);
+        const float3 _e503 = to_view(_e502);
+        if (_e503.z >= lim) {
+            const float2 _e506 = to_image(_e503);
+            float2 nb = (!(second) ? (_e447 - _e506) : (_e506 - _e447));
             float lb = length(nb);
             if (lb > 1e-6) {
                 local_16 = ((flags_3 & BEVEL) == 0u);
             } else {
                 local_16 = false;
             }
-            bool _e526 = local_16;
-            if (_e526) {
-                const float2 _e529 = left((nb / (lb).xx));
-                float2 m_1 = normalize((_e493 + _e529));
-                float k_2 = dot(m_1, _e493);
+            bool _e521 = local_16;
+            if (_e521) {
+                const float2 _e524 = left((nb / (lb).xx));
+                float2 m = normalize((_e488 + _e524));
+                float k_2 = dot(m, _e488);
                 if (k_2 > 0.25) {
-                    offset = (((m_1 * side) * hw) / (k_2).xx);
+                    offset = (((m * side) * hw) / (k_2).xx);
                 } else {
                     ext = hw;
                 }
@@ -738,76 +800,77 @@ Flat flat(FlatIn in_5, bool hidden)
         }
     } else {
         if (cap != 0u) {
-            bool _e543 = cut;
-            local_17 = !(_e543);
+            bool _e538 = cut;
+            local_17 = !(_e538);
         } else {
             local_17 = false;
         }
-        bool _e546 = local_17;
-        if (_e546) {
+        bool _e541 = local_17;
+        if (_e541) {
             ext = hw;
         }
     }
-    float2 _e547 = offset;
-    float2 _e549 = dir;
-    float _e550 = ext;
-    float2 corner_1 = ((_e452 + _e547) - (_e549 * _e550));
-    float2 first = (second ? _e454 : _e452);
+    float2 _e542 = offset;
+    float2 _e544 = dir;
+    float _e545 = ext;
+    float2 corner_1 = ((_e447 + _e542) - (_e544 * _e545));
+    float2 first = (second ? _e449 : _e447);
     out_5.seg = float4(dot((corner_1 - first), way_2), len, hw, side);
-    float _e560 = qp.z;
-    float _e562 = qp.z;
-    float _e563 = depth_at;
+    float _e555 = qp.z;
+    float _e557 = qp.z;
+    float _e558 = depth_at;
     if (mode == OUTLINE) {
-        float _e568 = depth_at;
-        local_18 = (_e568 > near);
+        float _e563 = depth_at;
+        local_18 = (_e563 > near);
     } else {
         local_18 = false;
     }
-    bool _e571 = local_18;
-    const float4 _e573 = image_clip(corner_1, _e560, (_e571 ? _e563 : _e562));
-    out_5.position = _e573;
+    bool _e566 = local_18;
+    const float4 _e568 = image_clip(corner_1, _e555, (_e566 ? _e558 : _e557));
+    out_5.position = _e568;
     if ((flags_3 & DASHED) != 0u) {
-        const float _e585 = units(in_5.dash_side_hidden.x, float((in_5.words.z & 3u)), zm);
-        on = _e585;
-        const float _e596 = units(in_5.dash_side_hidden.y, float(((in_5.words.z >> 2u) & 3u)), zm);
-        off = _e596;
-        float _e598 = on;
-        float _e599 = off;
-        period = (_e598 + _e599);
-        float _e602 = along;
-        float _e603 = s_1;
-        at_1 = (_e602 * _e603);
+        const float _e580 = units(in_5.dash_side_hidden.x, float((in_5.words.z & 3u)), zm);
+        on = _e580;
+        const float _e591 = units(in_5.dash_side_hidden.y, float(((in_5.words.z >> 2u) & 3u)), zm);
+        off = _e591;
+        float _e593 = on;
+        float _e594 = off;
+        period = (_e593 + _e594);
+        float _e597 = along;
+        float _e598 = s_1;
+        at_1 = (_e597 * _e598);
         if ((flags_3 & CLOSED) != 0u) {
-            float _e612 = period;
-            local_19 = (_e612 > 0.0);
+            float _e607 = period;
+            local_19 = (_e607 > 0.0);
         } else {
             local_19 = false;
         }
-        bool _e616 = local_19;
-        if (_e616) {
-            float _e619 = s_1;
-            float total = (in_5.beyond_total.w * _e619);
-            float _e621 = period;
-            float _e627 = period;
-            float fit = ((total / max(round((total / _e621)), 1.0)) / _e627);
-            float _e629 = on;
-            on = (_e629 * fit);
-            float _e631 = period;
-            period = (_e631 * fit);
+        bool _e611 = local_19;
+        if (_e611) {
+            float _e614 = s_1;
+            float total = (in_5.beyond_total.w * _e614);
+            float _e616 = period;
+            float _e622 = period;
+            float fit = ((total / max(round((total / _e616)), 1.0)) / _e622);
+            float _e624 = on;
+            on = (_e624 * fit);
+            float _e626 = period;
+            period = (_e626 * fit);
         }
-        float _e633 = ext;
-        float _e637 = cam.right.w;
-        float _e639 = qp.z;
-        float back = (_e633 / (_e637 / max(_e639, near)));
-        float _e643 = at_1;
-        at_1 = (_e643 + (second ? back : -(back)));
-        float _e648 = at_1;
-        float _e649 = on;
-        float _e650 = period;
-        out_5.dash = float4(_e648, _e649, _e650, 1.0);
+        float _e628 = ext;
+        float _e632 = cam.right.w;
+        float _e634 = qp.z;
+        const float _e636 = divisor(max(_e634, near));
+        float back = (_e628 / (_e632 / _e636));
+        float _e639 = at_1;
+        at_1 = (_e639 + (second ? back : -(back)));
+        float _e644 = at_1;
+        float _e645 = on;
+        float _e646 = period;
+        out_5.dash = float4(_e644, _e645, _e646, 1.0);
     }
-    Flat _e653 = out_5;
-    const Flat flat_11 = _e653;
+    Flat _e649 = out_5;
+    const Flat flat_11 = _e649;
     return flat_11;
 }
 
@@ -830,18 +893,18 @@ float4 inked(Flat in_6)
     if (mode_1 == LIT) {
         float3 n_5 = normalize(in_6.normal);
         if ((in_6.flags & CULL_BACK) != 0u) {
-            float4 _e20 = cam.eye;
-            local_20 = (dot(n_5, (in_6.world - _e20.xyz)) > 0.0);
+            const float3 _e18 = toward_eye(in_6.world);
+            local_20 = (dot(n_5, _e18) < 0.0);
         } else {
             local_20 = false;
         }
-        bool _e27 = local_20;
-        if (_e27) {
+        bool _e23 = local_20;
+        if (_e23) {
             discard;
         }
         float3 l_2 = in_6.light;
-        float4 _e31 = cam.eye;
-        float3 v_6 = normalize((_e31.xyz - in_6.world));
+        const float3 _e26 = toward_eye(in_6.world);
+        float3 v_6 = normalize(_e26);
         float diffuse_1 = max(dot(n_5, l_2), 0.0);
         float3 h_1 = (l_2 + v_6);
         if ((in_6.flags & MATTE) == 0u) {
@@ -849,29 +912,29 @@ float4 inked(Flat in_6)
         } else {
             local_21 = false;
         }
-        bool _e52 = local_21;
-        if (_e52) {
+        bool _e44 = local_21;
+        if (_e44) {
             local_22 = (dot(h_1, h_1) > 0.0);
         } else {
             local_22 = false;
         }
-        bool _e59 = local_22;
-        if (_e59) {
+        bool _e51 = local_22;
+        if (_e51) {
             spec_1 = (SHINE * pow(max(dot(n_5, normalize(h_1)), 0.0), SHININESS));
         }
         float k_3 = (AMBIENT + (0.7 * diffuse_1));
-        float4 _e72 = color_4;
-        float _e75 = spec_1;
-        float _e84 = color_4.w;
-        color_4 = float4(clamp(((_e72.xyz * k_3) + (_e75).xxx), (0.0).xxx, (1.0).xxx), _e84);
+        float4 _e64 = color_4;
+        float _e67 = spec_1;
+        float _e76 = color_4.w;
+        color_4 = float4(clamp(((_e64.xyz * k_3) + (_e67).xxx), (0.0).xxx, (1.0).xxx), _e76);
     }
     if (!((mode_1 == LINE))) {
         local_23 = (mode_1 == OUTLINE);
     } else {
         local_23 = true;
     }
-    bool _e94 = local_23;
-    if (_e94) {
+    bool _e86 = local_23;
+    if (_e86) {
         uint cap_1 = ((in_6.flags >> CAP_SHIFT) & 3u);
         if (cap_1 == 1u) {
             float t_1 = in_6.seg.x;
@@ -882,14 +945,14 @@ float4 inked(Flat in_6)
             } else {
                 local_24 = false;
             }
-            bool _e124 = local_24;
-            if (_e124) {
+            bool _e116 = local_24;
+            if (_e116) {
                 local_25 = (((t_1 * t_1) + (across_1 * across_1)) > hw2_);
             } else {
                 local_25 = false;
             }
-            bool _e132 = local_25;
-            if (_e132) {
+            bool _e124 = local_25;
+            if (_e124) {
                 discard;
             }
             float past = (t_1 - in_6.seg.y);
@@ -898,14 +961,14 @@ float4 inked(Flat in_6)
             } else {
                 local_26 = false;
             }
-            bool _e146 = local_26;
-            if (_e146) {
+            bool _e138 = local_26;
+            if (_e138) {
                 local_27 = (((past * past) + (across_1 * across_1)) > hw2_);
             } else {
                 local_27 = false;
             }
-            bool _e154 = local_27;
-            if (_e154) {
+            bool _e146 = local_27;
+            if (_e146) {
                 discard;
             }
         }
@@ -914,18 +977,18 @@ float4 inked(Flat in_6)
         } else {
             local_28 = false;
         }
-        bool _e167 = local_28;
-        if (_e167) {
-            float m_2 = (in_6.dash.x - (floor((in_6.dash.x / in_6.dash.z)) * in_6.dash.z));
-            if (m_2 > in_6.dash.y) {
+        bool _e159 = local_28;
+        if (_e159) {
+            float m_1 = (in_6.dash.x - (floor((in_6.dash.x / in_6.dash.z)) * in_6.dash.z));
+            if (m_1 > in_6.dash.y) {
                 discard;
             }
         }
     }
-    float4 _e183 = color_4;
-    float _e186 = color_4.w;
-    float _e189 = color_4.w;
-    return float4((_e183.xyz * _e186), _e189);
+    float4 _e175 = color_4;
+    float _e178 = color_4.w;
+    float _e181 = color_4.w;
+    return float4((_e175.xyz * _e178), _e181);
 }
 
 VertexOutput_vs_round vs_round(float4 v : LOC0, float4 a_r : LOC1, float4 b_unit : LOC2, float4 color : LOC3, float4 light : LOC4)
@@ -959,44 +1022,43 @@ VertexOutput_vs_round vs_round(float4 v : LOC0, float4 a_r : LOC1, float4 b_unit
         return lit_2_;
     }
     float3 ab = (world_8 ? (b_unit.xyz - a_r.xyz) : (_e8 - _e6));
-    float4 _e52 = cam.eye;
-    float3 eye = (_e52.xyz - _e6);
-    float4 _e57 = cam.turn;
-    float _e63 = cam.turn.w;
-    const float3 _e65 = spun(float4(-(_e57.xyz), _e63), eye);
-    z = normalize((world_8 ? _e65 : eye));
+    const float3 _e50 = toward_eye(_e6);
+    float4 _e53 = cam.turn;
+    float _e59 = cam.turn.w;
+    const float3 _e61 = spun(float4(-(_e53.xyz), _e59), _e50);
+    z = normalize((world_8 ? _e61 : _e50));
     if (dot(ab, ab) > 0.0) {
         z = normalize(ab);
     }
-    float3 _e73 = z;
-    x = cross(_e73, float3(0.0, 1.0, 0.0));
-    float3 _e80 = x;
-    float3 _e81 = x;
-    if (dot(_e80, _e81) < 1e-12) {
-        float3 _e85 = z;
-        x = cross(_e85, float3(1.0, 0.0, 0.0));
+    float3 _e69 = z;
+    x = cross(_e69, float3(0.0, 1.0, 0.0));
+    float3 _e76 = x;
+    float3 _e77 = x;
+    if (dot(_e76, _e77) < 1e-12) {
+        float3 _e81 = z;
+        x = cross(_e81, float3(1.0, 0.0, 0.0));
     }
-    float3 _e91 = x;
-    x = normalize(_e91);
-    float3 _e93 = z;
-    float3 _e94 = x;
-    float3 y = cross(_e93, _e94);
-    float3 _e96 = x;
-    float3 _e102 = z;
-    float3 n_6 = (((_e96 * v.x) + (y * v.y)) + (_e102 * v.z));
-    const float3 _e112 = way((n_6 * _e27));
-    float3 p_4 = (((v.w > 0.5) ? _e8 : _e6) + (world_8 ? _e112 : (n_6 * _e27)));
-    const float3 _e117 = to_view(p_4);
-    const float4 _e118 = to_clip(_e117);
-    out_.position = _e118;
-    const float3 _e120 = spin(n_6);
-    out_.normal = (world_8 ? _e120 : n_6);
-    out_.world = p_4;
-    float _e129 = cam.at.w;
-    out_.color = float4(color.xyz, (color.w * _e129));
+    float3 _e87 = x;
+    x = normalize(_e87);
+    float3 _e89 = z;
+    float3 _e90 = x;
+    float3 y = cross(_e89, _e90);
+    float3 _e92 = x;
+    float3 _e98 = z;
+    float3 n_6 = (((_e92 * v.x) + (y * v.y)) + (_e98 * v.z));
+    const float3 _e108 = way((n_6 * _e27));
+    float3 p_5 = (((v.w > 0.5) ? _e8 : _e6) + (world_8 ? _e108 : (n_6 * _e27)));
+    const float3 _e113 = to_view(p_5);
+    const float4 _e114 = to_clip(_e113);
+    out_.position = _e114;
+    const float3 _e116 = spin(n_6);
+    out_.normal = (world_8 ? _e116 : n_6);
+    out_.world = p_5;
+    float _e125 = cam.at.w;
+    out_.color = float4(color.xyz, (color.w * _e125));
     out_.light = light;
-    Lit _e133 = out_;
-    const Lit lit_3 = _e133;
+    Lit _e129 = out_;
+    const Lit lit_3 = _e129;
     const VertexOutput_vs_round lit_3_ = { lit_3.normal, lit_3.world, lit_3.color, lit_3.light, lit_3.position };
     return lit_3_;
 }
@@ -1086,25 +1148,25 @@ VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 
     const float3 _e179 = put((((c_5 + (u_2 * (face.x * (1.0 - (taper * 0.5))))) + (v_7 * face.y)) + (w * face.z)));
     float3 _e180 = n;
     const float3 _e181 = facing(_e180);
-    float4 _e184 = cam.eye;
-    if (dot(_e181, (_e179 - _e184.xyz)) >= 0.0) {
-        const Lit _e190 = nothing();
-        const Lit lit_6 = _e190;
+    const float3 _e182 = toward_eye(_e179);
+    if (dot(_e181, _e182) <= 0.0) {
+        const Lit _e186 = nothing();
+        const Lit lit_6 = _e186;
         const VertexOutput_vs_block lit_6_ = { lit_6.normal, lit_6.world, lit_6.color, lit_6.light, lit_6.position };
         return lit_6_;
     }
-    const float3 _e193 = to_view(_e103);
-    const float4 _e194 = to_clip(_e193);
-    out_1.position = _e194;
-    float3 _e196 = n;
-    const float3 _e197 = spin(_e196);
-    out_1.normal = _e197;
+    const float3 _e189 = to_view(_e103);
+    const float4 _e190 = to_clip(_e189);
+    out_1.position = _e190;
+    float3 _e192 = n;
+    const float3 _e193 = spin(_e192);
+    out_1.normal = _e193;
     out_1.world = _e103;
-    float _e205 = cam.at.w;
-    out_1.color = float4(color_1.xyz, (color_1.w * _e205));
+    float _e201 = cam.at.w;
+    out_1.color = float4(color_1.xyz, (color_1.w * _e201));
     out_1.light = light_1;
-    Lit _e209 = out_1;
-    const Lit lit_7 = _e209;
+    Lit _e205 = out_1;
+    const Lit lit_7 = _e205;
     const VertexOutput_vs_block lit_7_ = { lit_7.normal, lit_7.world, lit_7.color, lit_7.light, lit_7.position };
     return lit_7_;
 }

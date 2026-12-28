@@ -22,6 +22,7 @@ fn a_scene_is_built_styled_picked_and_cleared() {
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
             near: 0.1,
+            height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let mut group = 0;
@@ -106,6 +107,7 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
             near: 0.1,
+            height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let dot = RuinShape3d {

@@ -1142,6 +1142,7 @@ struct RuinCamera {
     RuinVec3 up;
     float fov_deg;
     float near;
+    float height;
 };
 struct RuinFit3d {
     uint32_t kind;
@@ -2340,7 +2341,7 @@ return {
         RuinTrackPoint = { 8, 8 },
         RuinVec3 = { 12, 12 },
         RuinLength3d = { 8, 8 },
-        RuinCamera = { 44, 44 },
+        RuinCamera = { 48, 48 },
         RuinFit3d = { 56, 56 },
         RuinStyle3d = { 56, 56 },
         RuinRound3d = { 48, 48 },

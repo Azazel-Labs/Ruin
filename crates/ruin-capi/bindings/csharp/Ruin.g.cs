@@ -2874,8 +2874,10 @@ namespace Ruin
     }
 
     /// <summary>
-    /// A perspective camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of
-    /// the scene from the view's top edge to its bottom, and nothing nearer than `near` scene units drawn.
+    /// A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from
+    /// the view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's
+    /// orthographic, as an editor's top, front and side views are: that many scene units from top to bottom at any
+    /// depth, and `fov_deg` isn't read.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinCamera
@@ -2885,6 +2887,7 @@ namespace Ruin
         public RuinVec3 up;
         public float fov_deg;
         public float near;
+        public float height;
     }
 
     /// <summary>

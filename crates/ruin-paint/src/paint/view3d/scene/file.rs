@@ -69,7 +69,7 @@ const ROUND: &[&str] = &["normal", "facing-camera"];
 /// What a node is besides its shape and its look.
 const NODE: &[&str] = &["name", "class", "material", "translate", "rotate", "scale"];
 
-const CAMERA: &[&str] = &["eye", "target", "up", "fov", "near"];
+const CAMERA: &[&str] = &["eye", "target", "up", "fov", "near", "height"];
 
 /// Elements that aren't read yet.
 const PLANNED: &[&str] = &["timeline", "model", "mesh"];
@@ -196,11 +196,12 @@ impl<'a> Reader<'a> {
         if let Some(near) = self.number(tag, "near") {
             camera.near = near;
         }
+        camera.height = self.number(tag, "height");
         if camera.valid() {
             self.file.camera = Some(camera);
         } else {
             let message = "a camera with nothing to see".to_owned();
-            let help = "its eye must be apart from its target, its `fov` between 0 and 180 and its `near` more than 0";
+            let help = "its eye must be apart from its target, its `fov` between 0 and 180, and its `near` and `height` more than 0";
             self.error("invalid-camera", tag.span, message, help.to_owned());
         }
     }

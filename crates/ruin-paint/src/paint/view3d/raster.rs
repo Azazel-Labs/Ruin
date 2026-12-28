@@ -14,7 +14,7 @@ mod flats;
 use std::collections::HashMap;
 
 use super::Vec3;
-use super::flat::{Chunk, DEPTH_BIAS};
+use super::flat::Chunk;
 use super::model::{MeshPiece, Placement, Sighted, is_matte, sighted, unpack_dir};
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, SHINE, lit, shone};
@@ -30,14 +30,16 @@ const MAX_WORKERS: usize = 8;
 /// one on the calling thread alone, as starting a thread can cost more than drawing it.
 pub(super) const WORK_A_THREAD: usize = 1 << 17;
 
-/// A triangle on the image, its corners in sample coordinates (`x, y`, then 1 / depth), and its corners' colors,
-/// premultiplied, each by its corner's 1 / depth so they're interpolated with perspective.
+/// A triangle on the image, its corners in sample coordinates (`x, y`, then their nearness, [`Frame3d::nearness`]), and
+/// its corners' colors, premultiplied, each by its corner's nearness so they're interpolated with perspective, but in an
+/// orthographic view (`even`), which has none.
 struct Tri {
     p: [[f32; 3]; 3],
     c: [[f32; 4]; 3],
     /// Its rows of samples, first and past the last.
     rows: [usize; 2],
     over: Over,
+    even: bool,
 }
 
 /// What a triangle does where it's nearer than what's there.
@@ -121,7 +123,7 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
         let from = t.tris.len();
         one.iter().for_each(|m| t.model(m, &frame));
         let colors = t.tris.split_off(from);
-        t.tris.extend(colors.iter().map(Tri::hiding));
+        t.tris.extend(colors.iter().map(|t| t.hiding(&frame)));
         t.tris.extend(colors);
     }
     t.frame = frame;
@@ -146,9 +148,9 @@ fn v3(i: &[f32], at: usize) -> Vec3 {
 
 impl Tri {
     /// This one's depth alone, a hair farther than it is, so that it doesn't hide itself.
-    fn hiding(&self) -> Tri {
+    fn hiding(&self, frame: &Frame3d) -> Tri {
         Tri {
-            p: self.p.map(|[x, y, z]| [x, y, z * (1.0 - DEPTH_BIAS)]),
+            p: self.p.map(|[x, y, z]| [x, y, frame.nudged(z, -1.0)]),
             over: Over::Hides,
             ..*self
         }
@@ -164,14 +166,20 @@ impl Target {
         self.triangles(&m.model.mesh);
     }
 
-    /// Scene point `p` in sample coordinates and 1 / its depth, or `None` behind the near plane.
+    /// Scene point `p` in sample coordinates and its nearness ([`Frame3d::nearness`]), or `None` behind the near plane.
     fn project(&self, p: Vec3) -> Option<[f32; 3]> {
         let q = self.frame.view(p);
         if q[2] < self.frame.near {
             return None;
         }
+        Some(self.shown(q))
+    }
+
+    /// Point `q` of the camera's coordinates in sample coordinates, and its nearness.
+    fn shown(&self, q: Vec3) -> [f32; 3] {
         let s = self.frame.screen(q);
-        Some([s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q[2]])
+        let near = self.frame.nearness(q[2]);
+        [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, near]
     }
 
     /// Adds the triangle between projected corners `p`, colored `c` (sRGB, straight alpha).
@@ -189,9 +197,10 @@ impl Target {
         if rows[0] >= rows[1] {
             return;
         }
+        let even = self.frame.even();
         let c = std::array::from_fn(|k| {
             let [r, g, b, a] = c[k];
-            let w = p[k][2];
+            let w = if even { 1.0 } else { p[k][2] };
             [r * a * w, g * a * w, b * a * w, a * w]
         });
         let over = if self.frame.place.opacity < 1.0 {
@@ -199,7 +208,7 @@ impl Target {
         } else {
             Over::Replaces
         };
-        self.tris.push(Tri { p, c, rows, over });
+        self.tris.push(Tri { p, c, rows, over, even });
     }
 
     /// An opaque sphere or capsule ([`super::piece::ROUND_FLOATS`]), tessellated as finely as its size needs,
@@ -220,7 +229,7 @@ impl Target {
         let light = v3(i, 12);
         // Its axes: the second end's way, or for a sphere toward the eye, so its outline is an even polygon.
         let eye = || {
-            let d = sub(f.eye, a);
+            let d = f.toward_eye(a);
             unit(if world { f.place.unspin(d) } else { d })
         };
         let z = unit(along).or_else(eye).unwrap_or([0.0, 0.0, 1.0]);
@@ -248,7 +257,7 @@ impl Target {
                     (n, out)
                 };
                 let p = add(if v[3] == 0.0 { a } else { b }, out);
-                let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
+                let eye = unit(f.toward_eye(p)).unwrap_or(f.forward);
                 Some((self.project(p)?, lit(color, n, light, eye)))
             })
             .collect();
@@ -302,11 +311,11 @@ impl Target {
             if dot(n, sub(corners[face[0]], c)) < 0.0 {
                 n = scale(n, -1.0);
             }
-            if dot(f.place.facing(n), sub(put[face[0]], f.eye)) >= 0.0 {
+            if dot(f.place.facing(n), f.toward_eye(put[face[0]])) <= 0.0 {
                 continue;
             }
             let n = f.place.spin(n);
-            let lit = |p: Vec3| lit(color, n, light, unit(sub(f.eye, p)).unwrap_or(f.forward));
+            let lit = |p: Vec3| lit(color, n, light, unit(f.toward_eye(p)).unwrap_or(f.forward));
             let q = face.map(|i| (projected[i], lit(put[i])));
             self.tri([q[0].0, q[1].0, q[2].0], [q[0].1, q[1].1, q[2].1]);
             self.tri([q[0].0, q[2].0, q[3].0], [q[0].1, q[2].1, q[3].1]);
@@ -325,17 +334,13 @@ impl Target {
                 c[3] *= f.place.opacity;
                 if let (Some(n), Some(l)) = (unit(unpack_dir(v[4])), unit(unpack_dir(v[5]))) {
                     let shine = if is_matte(v[5]) { 0.0 } else { SHINE };
-                    let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
+                    let eye = unit(f.toward_eye(p)).unwrap_or(f.forward);
                     c = shone(c, f.place.spin(n), l, eye, shine);
                 }
                 (f.view(p), c)
             })
             .collect();
-        let shown = |q: &Corner| {
-            let s = f.screen(q.0);
-            [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q.0[2]]
-        };
-        let shown: Vec<[f32; 3]> = corners.iter().map(shown).collect();
+        let shown: Vec<[f32; 3]> = corners.iter().map(|q| self.shown(q.0)).collect();
         for t in m.index.as_chunks::<3>().0 {
             let t = t.map(|i| i as usize);
             if t.iter().all(|&i| corners[i].0[2] >= f.near) {
@@ -357,12 +362,7 @@ impl Target {
                     cut.push((q, std::array::from_fn(|i| l(a.1[i], b.1[i]))));
                 }
             }
-            let at: Vec<[f32; 3]> = (cut.iter())
-                .map(|q| {
-                    let s = f.screen(q.0);
-                    [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q.0[2]]
-                })
-                .collect();
+            let at: Vec<[f32; 3]> = cut.iter().map(|q| self.shown(q.0)).collect();
             for k in 1..cut.len().saturating_sub(1) {
                 self.tri([at[0], at[k], at[k + 1]], [cut[0].1, cut[k].1, cut[k + 1].1]);
             }
@@ -691,7 +691,7 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
                         continue;
                     }
                     let src = *shade.get_or_insert_with(|| {
-                        let k = 1.0 / z;
+                        let k = if t.even { 1.0 } else { 1.0 / z };
                         std::array::from_fn(|i| (w[0] * ca[i] + w[1] * cb[i] + w[2] * cc[i]) * k)
                     });
                     color[at] = if t.over == Over::Blends {

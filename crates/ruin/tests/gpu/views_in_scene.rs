@@ -215,6 +215,42 @@ fn a_scene_is_read_with_any_samples_and_each_frame() {
     );
 }
 
+/// An orthographic game camera's depth goes evenly from its near plane to its far one, either way round.
+#[test]
+fn an_orthographic_scene_hides_whats_behind_it() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = page(bar);
+    let node = doc.element_by_id("v").unwrap();
+    let camera = Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]).orthographic(10.0);
+    doc.set_camera(node, camera.near(NEAR));
+    let key = doc.view3d_key(node);
+    // `wall` clears to `NEAR / away`: a depth of a quarter or three quarters, of 1 to 21 units, is 6 or 16 away.
+    for (at_0, at_1) in [(21.0, 1.0), (1.0, 21.0)] {
+        for (depth, away) in [(0.25, 0.25 * (at_1 - at_0) + at_0), (0.75, 0.75 * (at_1 - at_0) + at_0)] {
+            let given = ViewDepth {
+                depth: wall(&gpu, NEAR / depth, 1),
+                scene: SceneDepth::orthographic(whole(), at_0, at_1),
+                hidden: 0.0,
+            };
+            if !lays(&mut gpu, key, given) {
+                return;
+            }
+            let image = draw(&mut gpu, &mut doc);
+            let want = if away < 10.0 { 0 } else { 255 };
+            assert_eq!(at(&image, 100, 50), want, "a wall {away} away, 0 at {at_0}");
+        }
+    }
+    // A flat shape on the wall shows.
+    let given = ViewDepth {
+        depth: wall(&gpu, NEAR / 0.55, 1),
+        scene: SceneDepth::orthographic(whole(), 21.0, 1.0),
+        hidden: 0.0,
+    };
+    assert!(lays(&mut gpu, key, given));
+    let image = draw(&mut gpu, &mut doc);
+    assert_eq!(at(&image, 100, 50), 255, "on the wall");
+}
+
 #[test]
 fn a_texture_that_isnt_a_depth_is_refused() {
     let Some(mut gpu) = gpu() else { return };

@@ -210,7 +210,7 @@ static void write_picture(RuinDocument *doc, const char *dir, const char *name) 
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : NULL;
     RuinDocument *doc = ruin_document_from_html(ruin_str(PAGE));
-    RuinCamera camera = {{19, 17, 25}, {0, -1.5f, 0}, {0, 1, 0}, 42, 0.5f};
+    RuinCamera camera = {{19, 17, 25}, {0, -1.5f, 0}, {0, 1, 0}, 42, 0.5f, 0};
     RuinVoxelHit3d before, hit;
     RuinVec3 eye, way;
     RuinModelInfo3d info;

@@ -621,7 +621,7 @@ pub(super) fn place(
         turn: [0.0, 0.0, 0.0, 1.0],
         size: gizmo.size * pixel,
         pixel,
-        eye: unit(sub(view.eye, pivot))?,
+        eye: unit(view.toward_eye(pivot))?,
     })
 }
 

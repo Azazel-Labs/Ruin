@@ -1,4 +1,4 @@
-//! What a point on a 3D view picks: its solids by rays from the eye, and the rest ([`super::flat`]'s chunks) by
+//! What a point on a 3D view picks: its solids by the ray through it, and the rest ([`super::flat`]'s chunks) by
 //! their triangles as the CPU draws them, grown by a few pixels for lines.
 
 use super::Vec3;
@@ -15,20 +15,13 @@ enum Hit {
     Over,
 }
 
-/// The way from `frame`'s eye through point `at` of its image, a unit long.
-pub(super) fn way(frame: &Frame3d, at: [f32; 2]) -> Vec3 {
-    let x = (at[0] - frame.center[0]) / frame.focal;
-    let y = (frame.center[1] - at[1]) / frame.focal;
-    let d = [0, 1, 2].map(|k| frame.forward[k] + frame.right[k] * x + frame.up[k] * y);
-    scale(d, 1.0 / dot(d, d).sqrt())
-}
-
 /// The shape picked so far at a point, looking through a view's shapes in recorded order.
 pub(super) struct Found {
     /// The point in the frame's image pixels, and how near a line it need be.
     at: [f32; 2],
     slop: f32,
-    /// The way from the eye through the point, a unit long.
+    /// The ray through the point: where it leaves from, and its way, a unit long ([`Frame3d::ray`]).
+    from: Vec3,
     ray: Vec3,
     /// The nearest solid and the last thing over them: its pick id, how many were looked at before it, and how far the
     /// solid is.
@@ -40,10 +33,12 @@ pub(super) struct Found {
 impl Found {
     /// Nothing yet, at point `at` (in `frame`'s image pixels) or within `slop` pixels of it for lines.
     pub(super) fn new(frame: Frame3d, at: [f32; 2], slop: f32) -> Found {
+        let [from, ray] = frame.ray(at);
         Found {
             at,
             slop,
-            ray: way(&frame, at),
+            from,
+            ray,
             solid: None,
             over: None,
             looked: 0,
@@ -127,12 +122,12 @@ impl Found {
         let (a, b) = ([i[0], i[1], i[2]], [i[4], i[5], i[6]]);
         if i[7] == 0.0 {
             // In the model's own space, where it's round however it's stretched.
-            let [eye, d] = frame.place.unplaced(frame.eye, self.ray)?;
+            let [eye, d] = frame.place.unplaced(self.from, self.ray)?;
             let l = dot(d, d).sqrt();
             let t = rod_hit(scale(d, 1.0 / l), sub(a, eye), sub(b, eye), i[3])?;
             return (i[3] > 0.0).then(|| self.deep(frame, t / l));
         }
-        let (a, b) = (sub(frame.place.put(a), frame.eye), sub(frame.place.put(b), frame.eye));
+        let (a, b) = (sub(frame.place.put(a), self.from), sub(frame.place.put(b), self.from));
         let z = (dot(a, frame.forward) + dot(b, frame.forward)) / 2.0;
         let r = frame.units(i[3], i[7], z);
         let t = rod_hit(self.ray, a, b, r).filter(|_| r > 0.0)?;
@@ -141,7 +136,7 @@ impl Found {
 
     /// How deep the ray meets the block `i` ([`BLOCK_FLOATS`]).
     fn block(&self, frame: &Frame3d, i: &[f32; BLOCK_FLOATS]) -> Option<f32> {
-        let [eye, d] = frame.place.unplaced(frame.eye, self.ray)?;
+        let [eye, d] = frame.place.unplaced(self.from, self.ray)?;
         Some(self.deep(frame, block_hit(eye, i, d)?))
     }
 }
@@ -173,7 +168,7 @@ fn mesh_hit(frame: &Frame3d, m: &MeshPiece, at: [f32; 2]) -> Option<f32> {
     let point = |i: u32| {
         let v = &m.verts[i as usize];
         let q = frame.view(frame.place.put([0, 1, 2].map(|k| f32::from_bits(v[k]))));
-        (q[2] >= frame.near).then(|| (frame.screen(q), q[2]))
+        (q[2] >= frame.near).then(|| (frame.screen(q), frame.nearness(q[2])))
     };
     let hit = |t: &[u32; 3]| {
         let [Some(a), Some(b), Some(c)] = t.map(point) else {
@@ -184,7 +179,7 @@ fn mesh_hit(frame: &Frame3d, m: &MeshPiece, at: [f32; 2]) -> Option<f32> {
         let s = [side(b.0, c.0), side(c.0, a.0), side(a.0, b.0)];
         let sum: f32 = s.iter().sum();
         let within = s.iter().all(|&v| v >= 0.0) || s.iter().all(|&v| v <= 0.0);
-        (within && sum != 0.0).then(|| sum / (s[0] / a.1 + s[1] / b.1 + s[2] / c.1))
+        (within && sum != 0.0).then(|| frame.depth((s[0] * a.1 + s[1] * b.1 + s[2] * c.1) / sum))
     };
     m.index.as_chunks::<3>().0.iter().map(hit).fold(None, nearer)
 }

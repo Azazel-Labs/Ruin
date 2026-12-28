@@ -380,8 +380,8 @@ impl GizmoFrame<'_, '_, '_> {
             let z = view.near * 2.0;
             let [lo, hi] = marquee.rect();
             let at = |x: f32, y: f32| {
-                let ray = super::super::pick::way(&view, [x, y]);
-                add(view.eye, scale(ray, z / dot(ray, view.forward)))
+                let [from, ray] = view.ray([x, y]);
+                add(from, scale(ray, z / dot(ray, view.forward)))
             };
             let corners = [at(lo[0], lo[1]), at(hi[0], lo[1]), at(hi[0], hi[1]), at(lo[0], hi[1])];
             self.on_top(|d| {

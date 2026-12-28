@@ -18,7 +18,10 @@ struct Rig {
 
 impl Rig {
     fn new(gizmo: TransformGizmo, items: &[Transform]) -> Rig {
-        let camera = Camera::orbit([0.0; 3], 35.0, 30.0, 12.0);
+        Rig::through(Camera::orbit([0.0; 3], 35.0, 30.0, 12.0), gizmo, items)
+    }
+
+    fn through(camera: Camera, gizmo: TransformGizmo, items: &[Transform]) -> Rig {
         let mut rig = Rig {
             view: View3d::new(camera),
             gizmos: Gizmos::default(),
@@ -149,6 +152,47 @@ fn a_square_moves_on_its_plane() {
     let edit = rig.drag(rig.at([m, 0.0, m]), rig.at([m + 2.0, 0.0, m - 1.0]));
     assert!(edit.changed);
     near(rig.items[0].translate, [2.0, 0.0, -1.0]);
+}
+
+#[test]
+fn from_straight_above_or_in_front_handles_move_and_turn_an_item_under_the_pointer() {
+    // An editor's top, front and side views, and one from a corner.
+    let looks = [[0.0, 90.0], [0.0, 0.0], [90.0, 0.0], [30.0, 40.0]];
+    for ([yaw, pitch], normal) in looks.into_iter().zip([1, 2, 0, 1]) {
+        let camera = Camera::orbit([3.0, 0.0, 0.0], yaw, pitch, 80.0).orthographic(20.0);
+        let start = Transform::translate([1.0, 2.0, 3.0]);
+        let (a, b) = ((normal + 1) % 3, (normal + 2) % 3);
+        let axis = |k: usize| std::array::from_fn(|i| f32::from(u8::from(i == k)));
+        let from = start.translate;
+        // Along an arrow across the view, then on the square facing it.
+        let mut rig = Rig::through(camera, with(Tool::Move), &[start]);
+        let grip = add(from, scale(axis(a), 0.7 * rig.size(from)));
+        assert!(rig.drag(rig.at(grip), rig.at(add(grip, scale(axis(a), 4.0)))).changed);
+        near(rig.items[0].translate, add(from, scale(axis(a), 4.0)));
+        let mut rig = Rig::through(camera, with(Tool::Move), &[start]);
+        let grip = add(from, scale(add(axis(a), axis(b)), 0.4 * rig.size(from)));
+        let way = add(scale(axis(a), -3.0), scale(axis(b), 2.0));
+        assert!(rig.drag(rig.at(grip), rig.at(add(grip, way))).changed);
+        near(rig.items[0].translate, add(from, way));
+        // A quarter turn of the ring facing it.
+        let mut rig = Rig::through(camera, with(Tool::Rotate), &[start]);
+        let r = rig.size(from);
+        let on = |deg: f32| {
+            let (s, c) = deg.to_radians().sin_cos();
+            add(from, add(scale(axis(a), r * c), scale(axis(b), r * s)))
+        };
+        let mut deg = if pitch == 40.0 { -20.0 } else { 20.0 };
+        let end = deg + 90.0;
+        assert_eq!(rig.to(rig.at(on(deg)), false).phase, Phase::Hovered);
+        let _ = rig.to(rig.at(on(deg)), true);
+        while deg < end {
+            deg += 10.0;
+            let _ = rig.to(rig.at(on(deg)), true);
+        }
+        let want = Transform::IDENTITY.rotate(axis(normal), 90.0).rotate;
+        let same: f32 = (0..4).map(|i| rig.items[0].rotate[i] * want[i]).sum();
+        assert!(same.abs() > 0.9999, "{:?} isn't {want:?}", rig.items[0].rotate);
+    }
 }
 
 #[test]
@@ -443,7 +487,7 @@ fn a_rectangle_picks_what_is_in_it_and_leaves_handles_their_presses() {
     let m = own.to([off[0] + 80.0, off[1] + 60.0], true).1.unwrap();
     assert!(m.phase == Phase::Dragging && !m.click());
     let mid = own.rig.seen();
-    let ray = super::super::pick::way(&mid, [off[0] + 40.0, off[1] + 30.0]);
+    let [_, ray] = mid.ray([off[0] + 40.0, off[1] + 30.0]);
     let inside = add(mid.eye, scale(ray, 5.0));
     assert!(m.holds(inside) && !m.holds([0.0; 3]) && !m.holds(add(mid.eye, scale(ray, -5.0))));
     let put = Transform::translate(inside);

@@ -71,7 +71,7 @@ impl Length {
 
 /// Where a 3D view looks from, and how wide: a perspective camera at `eye` looking at `target`, with `up`
 /// toward the top of the view, `fov_deg` degrees of the scene from its top edge to its bottom, and nothing
-/// nearer than `near` (in scene units) drawn.
+/// nearer than `near` (in scene units) drawn. With [`Camera::orthographic`] it has no perspective.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     pub eye: Vec3,
@@ -79,6 +79,9 @@ pub struct Camera {
     pub up: Vec3,
     pub fov_deg: f32,
     pub near: f32,
+    /// How many scene units high the view is, for an orthographic camera, which reads no `fov_deg`; `None` for a
+    /// perspective one ([`Camera::orthographic`]).
+    pub height: Option<f32>,
 }
 
 impl Camera {
@@ -92,6 +95,7 @@ impl Camera {
             up: [0.0, 1.0, 0.0],
             fov_deg: 45.0,
             near: (len(d) * 0.01).max(1e-4),
+            height: None,
         }
     }
 
@@ -113,6 +117,27 @@ impl Camera {
         Camera { fov_deg, ..self }
     }
 
+    /// The camera without perspective: what's far off is drawn as big as what's near, `height` scene units from the
+    /// view's top to its bottom, as a level editor's top, front and side views are. How far off the eye is changes only
+    /// what's in front of it: it zooms by `height`. Nothing farther past the near plane than a thousand times `height` and
+    /// twice the way to the target is drawn.
+    ///
+    /// ```
+    /// # extern crate ruin_paint as ruin;
+    /// use ruin::paint::view3d::Camera;
+    ///
+    /// // From straight above, -z toward the top of the view, 20 units of the ground from its top to its bottom.
+    /// let top = Camera::look_at([0.0, 100.0, 0.0], [0.0; 3]).orthographic(20.0);
+    /// let front = Camera::look_at([0.0, 0.0, 100.0], [0.0; 3]).orthographic(20.0);
+    /// # assert!(top.valid() && front.valid());
+    /// ```
+    pub fn orthographic(self, height: f32) -> Camera {
+        Camera {
+            height: Some(height),
+            ..self
+        }
+    }
+
     /// The camera drawing nothing nearer than `near` scene units.
     pub fn near(self, near: f32) -> Camera {
         Camera { near, ..self }
@@ -123,16 +148,18 @@ impl Camera {
         Camera { up, ..self }
     }
 
-    /// Whether it can draw: finite, its eye apart from its target, a field of view between 0 and 180 degrees,
-    /// and a near plane in front of it.
+    /// Whether it can draw: finite, its eye apart from its target, a field of view between 0 and 180 degrees (or a
+    /// height more than 0), and a near plane in front of it.
     pub fn valid(&self) -> bool {
         let finite = |v: Vec3| v.iter().all(|c| c.is_finite());
         finite(self.eye)
             && finite(self.target)
             && finite(self.up)
             && len(piece::sub(self.target, self.eye)) > 0.0
-            && self.fov_deg > 0.0
-            && self.fov_deg < 180.0
+            && match self.height {
+                Some(h) => h > 0.0 && h.is_finite(),
+                None => self.fov_deg > 0.0 && self.fov_deg < 180.0,
+            }
             && self.near > 0.0
             && self.near.is_finite()
     }
@@ -521,12 +548,12 @@ impl View3d {
         Some([content.x + x, content.y + y]).filter(|p| p.iter().all(|v| v.is_finite()))
     }
 
-    /// The ray through point `at` (in the coordinates `content` is in): the eye, and the way from it a unit long, for
-    /// what a pointer is over that isn't a shape with a pick id, as the ground a click digs ([`Voxels::hit`]).
+    /// The ray through point `at` (in the coordinates `content` is in): the eye (or for an orthographic
+    /// camera the point beside it that the ray leaves from), and the way from it a unit long, for what a pointer is over that isn't a shape with a pick id, as the ground a click digs ([`Voxels::hit`]).
     pub fn ray(&self, content: Rect, at: Point) -> Option<[Vec3; 2]> {
         let frame = self.frame(content)?;
-        let way = pick::way(&frame, [at[0] - content.x, at[1] - content.y]);
-        way.iter().all(|v| v.is_finite()).then_some([self.camera.eye, way])
+        let ray = frame.ray([at[0] - content.x, at[1] - content.y]);
+        ray.iter().flatten().all(|v| v.is_finite()).then_some(ray)
     }
 
     /// The pieces of its shapes but those on top, the same ones until its shapes change.

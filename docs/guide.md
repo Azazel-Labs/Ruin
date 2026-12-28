@@ -2075,6 +2075,11 @@ behind the camera's near plane is cut away, so a floor under the camera still co
 dashed loop's dashes are fitted to come out whole. Shapes are drawn in the order they were recorded, each over
 those before it, except where a solid (below) is nearer.
 
+`.orthographic(height)` makes a camera draw what's far as big as what's near, `height` scene units from the view's top to
+its bottom, for the straight-on views of an editor or a plan. `Camera::orbit([0.0; 3], 0.0, 90.0, 100.0).orthographic(20.0)`
+looks straight down; with a pitch of 0 it looks from the front, and with a yaw of 90 as well, from the right. Shapes, picking, gizmos and fitting
+work alike through either kind; what a wheel changes is the height, not the distance.
+
 A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera` then says only
 which way to look, and any distance will do:
 
@@ -2093,7 +2098,7 @@ kept fills the box, whole and in the middle, inside a margin (a twentieth of the
 says otherwise), and the camera is placed again when the box is resized, what's kept moves or grows, or the view
 turns. Lines are fitted by their width, dots and labels by their size on screen. Seen from its side a thing can
 take less room than from its front, so a view that turns should be `.steady()`: it fits a ball round what's kept,
-and the camera stays the same distance off. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
+and the camera stays the same distance off. An orthographic camera is given the height that shows it all. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
 near plane moves in step and never cuts what's kept. `view3d(node)` has the camera as it was placed, and
 `unfit_camera` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
 name what matters instead.
@@ -2290,6 +2295,7 @@ Over a game's own viewport, give the view the game's camera and, on the GPU, its
 
 ```rust
 let scene = SceneDepth::reversed([0.0, 0.0, width, height], near);         // where the view is in it, in its pixels
+// `SceneDepth::orthographic` for a camera that is.
 let depth = ViewDepth { depth: depth_view, scene, hidden: 0.25 };          // a quarter still shows of what's behind
 renderer.set_view3d_depth(&queue, doc.view3d_key(stage), Some(depth));
 ```
@@ -2391,7 +2397,7 @@ picked by their `SceneEvent::Click`.
 
 A scene can be a file, written as elements and read into a view with `load_scene3d(view, name, markup)`: a shape by its
 name, its arguments and properties as attributes, and what it holds inside it. `translate`, `rotate` and `scale` place a
-node, `<material>` names a look, `<camera>` moves the view's camera, and `hover:` and `active:` go before a property as
+node, `<material>` names a look, `<camera>` moves the view's camera (with a `height` it's orthographic), and `hover:` and `active:` go before a property as
 they do in `scene!`. The app then finds the nodes it changes by name. What Ruin can't use is among the page's diagnostics, with
 its line:
 
@@ -3130,7 +3136,7 @@ The header spells out every record, binding and step, and asserts each record's 
 [`examples/c/backend.h`](../examples/c/backend.h) is a complete backend in plain C. It draws on the CPU, with each step
 commented with what a GPU backend does there, and CI checks every frame it draws against Ruin's CPU renderer.
 
-A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera`, then
+A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera` (a `height` above 0 makes it orthographic), then
 `ruin_view3d_begin`, shapes (`ruin_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
 `_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `ruin_view3d_style`, `ruin_view3d_light` and
 `ruin_view3d_hidden_lines`, and `ruin_view3d_end`. `ruin_view3d_fit` has the camera keep a ball, a box, a scene

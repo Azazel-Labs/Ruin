@@ -74,8 +74,10 @@ pub struct RuinLength3d {
     pub unit: u32,
 }
 
-/// A perspective camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of
-/// the scene from the view's top edge to its bottom, and nothing nearer than `near` scene units drawn.
+/// A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from
+/// the view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's
+/// orthographic, as an editor's top, front and side views are: that many scene units from top to bottom at any
+/// depth, and `fov_deg` isn't read.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinCamera {
@@ -84,6 +86,7 @@ pub struct RuinCamera {
     pub up: RuinVec3,
     pub fov_deg: f32,
     pub near: f32,
+    pub height: f32,
 }
 
 /// What a 3D view's camera keeps in view (`RUIN_FIT3D_*`, each reading its own fields), with `margin` clear at each
@@ -274,11 +277,13 @@ pub unsafe extern "C" fn ruin_view3d_set_camera(
     unsafe {
         with_change(doc, |d| {
             let n = d.node(node)?;
-            let camera = Camera::look_at(vec3(camera.eye), vec3(camera.target))
+            let mut to = Camera::look_at(vec3(camera.eye), vec3(camera.target))
                 .up(vec3(camera.up))
                 .fov_deg(camera.fov_deg)
                 .near(camera.near);
-            Ok(d.doc.set_camera(n, camera))
+            // Below 0 or not a number is a mistake that shows nothing, not a perspective camera.
+            to.height = (camera.height != 0.0).then_some(camera.height);
+            Ok(d.doc.set_camera(n, to))
         })
     }
 }
@@ -377,6 +382,7 @@ pub unsafe extern "C" fn ruin_view3d_camera(
                     up: from_vec3(c.up),
                     fov_deg: c.fov_deg,
                     near: c.near,
+                    height: c.height.unwrap_or(0.0),
                 };
                 put(out_camera, camera);
             }

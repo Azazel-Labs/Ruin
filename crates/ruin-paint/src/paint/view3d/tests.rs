@@ -2,6 +2,7 @@
 //! how faded they are, and what a click picks.
 
 mod fit;
+mod orthographic;
 
 use super::*;
 use crate::paint::Cmd;

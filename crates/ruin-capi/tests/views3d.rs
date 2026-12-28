@@ -27,6 +27,7 @@ fn a_view_records_draws_and_picks() {
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
             near: 0.1,
+            height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let dot = RuinRound3d {
@@ -146,6 +147,7 @@ fn spheres_and_capsules_are_lit_and_picked() {
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
             near: 0.1,
+            height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         assert_eq!(
@@ -239,6 +241,7 @@ fn text_is_set_in_the_views_font_and_picked_in_its_box() {
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
             near: 0.1,
+            height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
@@ -280,6 +283,40 @@ fn text_is_set_in_the_views_font_and_picked_in_its_box() {
 }
 
 #[test]
+fn a_camera_with_a_height_is_orthographic() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = "<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = ruin_document_from_html(RuinStr::of(html));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
+        ruin_document_update(doc, 400, 400, 1.0);
+        let mut camera = RuinCamera {
+            eye: v(0.0, 50.0, 0.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 45.0,
+            near: 0.1,
+            height: 20.0,
+        };
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_UNCHANGED);
+        let mut read = RuinCamera::default();
+        assert_eq!(ruin_view3d_camera(doc, a, &mut read), RUIN_OK);
+        assert_eq!(read, camera);
+        // A unit is 5 pixels, and every ray goes straight down.
+        let (mut from, mut way) = (v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0));
+        assert_eq!(ruin_view3d_ray(doc, a, 130.0, 50.0, &mut from, &mut way), RUIN_OK);
+        assert!((from.x - 6.0).abs() < 1e-3 && (from.y - 50.0).abs() < 1e-3, "{from:?}");
+        assert!((way.y + 1.0).abs() < 1e-6, "{way:?}");
+        // Below 0 it's no camera, not a perspective one.
+        camera.height = -1.0;
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
+        assert_ne!(ruin_view3d_ray(doc, a, 130.0, 50.0, &mut from, &mut way), RUIN_OK);
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
 fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
     use ruin_capi::scenes3d::{RUIN_SHAPE3D_SPHERE, RuinShape3d, ruin_scene_add};
     // SAFETY: the document is live until freed; outputs are writable locals.
@@ -307,6 +344,7 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
             near: 0.01,
+            height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_OK);

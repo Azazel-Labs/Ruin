@@ -22,7 +22,8 @@ pub struct SceneDepth {
     /// Where the view is in the depth texture, in its texels: x, y, width, height.
     pub view: [f32; 4],
     /// What makes a depth `d` of the texture's a distance along the view: `1 / (d * decode[0] + decode[1])`. See
-    /// [`SceneDepth::reversed`], [`SceneDepth::reversed_far`] and [`SceneDepth::forward`].
+    /// [`SceneDepth::reversed`], [`SceneDepth::reversed_far`] and [`SceneDepth::forward`]. An orthographic camera's
+    /// depths go evenly, and it's `d * decode[0] + decode[1]` ([`SceneDepth::orthographic`]).
     pub decode: [f32; 2],
 }
 
@@ -42,6 +43,14 @@ impl SceneDepth {
     /// One that's 0 at the near plane and 1 at the far one.
     pub fn forward(view: [f32; 4], near: f32, far: f32) -> SceneDepth {
         let decode = [1.0 / far - 1.0 / near, 1.0 / near];
+        SceneDepth { view, decode }
+    }
+
+    /// An orthographic camera's, whose depth of 0 is `at_0` scene units away and of 1 `at_1`: the far plane and the near
+    /// one where depth is reversed, and the other way round where it isn't. It's for a 3D view whose own camera is
+    /// orthographic too ([`Camera::orthographic`](crate::view3d::Camera::orthographic)), and not for a page in the world.
+    pub fn orthographic(view: [f32; 4], at_0: f32, at_1: f32) -> SceneDepth {
+        let decode = [at_1 - at_0, at_0];
         SceneDepth { view, decode }
     }
 }

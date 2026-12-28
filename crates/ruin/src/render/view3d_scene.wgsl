@@ -3,7 +3,8 @@
 struct SceneDepth {
     // Where the view's content box is in the depth texture, in its texels: x, y, width, height.
     view: vec4f,
-    // What makes a depth a share of a distance: 1 / (depth * decode.x + decode.y) is how far away it is.
+    // What makes a depth a share of a distance: 1 / (depth * decode.x + decode.y) is how far away it is. In an
+    // orthographic view it's the distance itself.
     decode: vec2f,
     // How much still shows of what the scene hides.
     hidden: f32,
@@ -15,22 +16,29 @@ struct SceneDepth {
 @group(1) @binding(1) var scene_depth: texture_depth_2d;
 @group(1) @binding(2) var scene_depth_samples: texture_depth_multisampled_2d;
 
-// What's this much farther than the scene, as a share of its distance, is hidden, and between the two it fades: a line
+// What's this much farther than the scene, as a share of its distance (or of an orthographic view's height), is hidden, and between the two it fades: a line
 // drawn on a surface is on it, however the depth is rounded.
 const ON_SURFACE: f32 = 1e-3;
 const BEHIND: f32 = 3e-3;
 
 // How much of what's at `distance` shows in front of a scene whose depth there is `depth`.
 fn in_front(distance: f32, depth: f32) -> f32 {
+    let decoded = depth * scene.decode.x + scene.decode.y;
     // A share, and not a difference: a sky is infinitely far.
-    let share = distance * (depth * scene.decode.x + scene.decode.y);
+    var share = distance * decoded;
+    if even() {
+        share = 1.0 + (distance - decoded) * cam.right.w / cam.up.w;
+    }
     return 1.0 - smoothstep(1.0 + ON_SURFACE, 1.0 + BEHIND, share);
 }
 
 // How much shows of what's drawn at `position` of the image, its depth reversed.
 fn shown(position: vec4f) -> f32 {
     // Kept from infinity, which times a sky's share, nothing, isn't a number.
-    let distance = cam.eye.w / max(position.z, 1e-20);
+    var distance = cam.eye.w / max(position.z, 1e-20);
+    if even() {
+        distance = cam.eye.w + (1.0 - position.z) * cam.rise.w;
+    }
     // The image may be a part of the view, or bigger or smaller than the game's.
     let middle = scene.view.xy + scene.view.zw * 0.5;
     let at = middle + (position.xy - cam.image.xy) * scene.view.w / cam.up.w;

@@ -12061,15 +12061,16 @@
     {
      "kind": "struct",
      "name": "RuinCamera",
-     "docs": "A perspective camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of\nthe scene from the view's top edge to its bottom, and nothing nearer than `near` scene units drawn.",
-     "size": {"64": 44, "32": 44},
+     "docs": "A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from\nthe view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's\northographic, as an editor's top, front and side views are: that many scene units from top to bottom at any\ndepth, and `fov_deg` isn't read.",
+     "size": {"64": 48, "32": 48},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "eye", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
       {"name": "target", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
       {"name": "up", "type": "RuinVec3", "offset": {"64": 24, "32": 24}},
       {"name": "fov_deg", "type": "f32", "offset": {"64": 36, "32": 36}},
-      {"name": "near", "type": "f32", "offset": {"64": 40, "32": 40}}
+      {"name": "near", "type": "f32", "offset": {"64": 40, "32": 40}},
+      {"name": "height", "type": "f32", "offset": {"64": 44, "32": 44}}
      ]
     },
     {
