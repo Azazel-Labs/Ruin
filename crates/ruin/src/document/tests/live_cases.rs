@@ -95,6 +95,10 @@ const CASES: &[&str] = &[
     "<div>one <b id=b style='display:inline-block;overflow:hidden'>g<canvas width=20 height=10 style='height:80%'></canvas></b></div>\tb|style|display:inline-block;aspect-ratio:2\t|update",
     "<div>one <b id=b style='display:inline-block;aspect-ratio:2'>g<canvas width=20 height=10 style='height:80%'></canvas></b></div>\tb|style|display:inline-block;aspect-ratio:2;overflow:hidden\t|update",
     "<div id=e3 style='display:flex'>one <b id=e4 style='contain:inline-size'>one <b id=e11 style='display:inline-block;overflow:hidden'><span id=e12>a much longer text than it had before</span></b> wide wide </b> wide wide one wide wide</div>\te11|style|display:inline-block;width:max-content\t|update",
+    // A button that wraps is as wide as its longest line, until there's more room.
+    "<div style='display:flex;height:80px'><div style='height:100%'>lead <button style='display:block'><span id=sp>text</span></button> after</div></div><p>below</p>\tsp|text|one two three four five six seven\t|update\t|width|200\t|update\t|width|420\t|update",
+    "<div style='display:flex;height:80px;width:80%'><div style='height:100%'>lead <button style='display:block'><span id=sp>text</span></button> after</div></div><p>below</p>\tsp|text|one two three four five six seven\t|update\t|width|200\t|update\t|width|420\t|update",
+    "<div style='display:grid;grid-template-rows:80px'><div><p>lead</p><button style='display:block'>one two three four five six seven</button></div></div>\t|width|200\t|update\t|width|420\t|update",
 ];
 
 #[test]
