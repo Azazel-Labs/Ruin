@@ -299,7 +299,16 @@ mod tests {
                 }
                 None => {
                     self.renderer.set_view(SIZE, (0.0, 0.0));
-                    self.renderer.capture(device, queue, SIZE)
+                    let mut image = self.renderer.capture(device, queue, SIZE);
+                    let lost = fill_lost(&mut image, &self.renderer.core().overdraw());
+                    if !lost.is_empty() {
+                        let card = device.adapter_info();
+                        eprintln!(
+                            "{} ({} {}) lost what it cleared the frame to at {lost:?}, where nothing draws",
+                            card.name, card.driver, card.driver_info
+                        );
+                    }
+                    image
                 }
             };
             self.doc.give_back_damage(damage);
@@ -308,6 +317,66 @@ mod tests {
 
         fn input(&mut self, input: Input<'_>) {
             self.doc.input(User::FIRST, input);
+        }
+    }
+
+    /// The most pixels the GPU may have lost in a frame for [`fill_lost`] to fill them.
+    const LOST: usize = 4;
+
+    /// Fills the pixels the GPU lost in `image`, a frame cleared to white before it was drawn, and returns where they
+    /// are. About once in 2,000 runs of these tests, on Intel's Arc alone (Vulkan, driver 101.9150), one pixel of the
+    /// kept frame has nothing in it, alpha included, once the frame was cleared whole a second time. No draw is near it,
+    /// so all it had to hold is the clear, and the same page drawn into another texture has it.
+    ///
+    /// Ruin's own mistakes still fail: a lost pixel is one that nothing draws in (`drawn` says how often each is), with
+    /// no color and no alpha, which nothing blended over opaque white leaves, and more than [`LOST`] of them are none.
+    fn fill_lost(image: &mut Image, drawn: &crate::render::Overdraw) -> Vec<(u32, u32)> {
+        assert_eq!((image.width, image.height), drawn.size);
+        let pixels = image.pixels.as_chunks_mut::<4>().0;
+        let lost: Vec<usize> = (0..pixels.len())
+            .filter(|&i| pixels[i] == [0; 4] && drawn.counts[i] == 0)
+            .collect();
+        if lost.len() > LOST {
+            return Vec::new();
+        }
+        for &i in &lost {
+            pixels[i] = [255; 4];
+        }
+        lost.iter()
+            .map(|&i| (i as u32 % image.width, i as u32 / image.width))
+            .collect()
+    }
+
+    #[test]
+    fn only_a_cleared_pixel_that_nothing_draws_in_is_the_gpus_loss() {
+        let drawn = crate::render::Overdraw {
+            size: (4, 2),
+            counts: vec![0, 1, 0, 0, 0, 0, 0, 0],
+        };
+        let frame = |holes: &[usize], hole: [u8; 4]| {
+            let mut pixels = [[255; 4]; 8];
+            for &i in holes {
+                pixels[i] = hole;
+            }
+            Image {
+                width: 4,
+                height: 2,
+                pixels: pixels.concat(),
+            }
+        };
+        let mut image = frame(&[6], [0; 4]);
+        assert_eq!(fill_lost(&mut image, &drawn), [(2, 1)]);
+        assert_eq!(image.pixels, [255; 32]);
+        // Where something draws, a pixel with a color or an alpha of its own, and a frame that wasn't cleared are Ruin's.
+        for (holes, hole) in [
+            (&[1][..], [0; 4]),
+            (&[6], [0, 0, 0, 255]),
+            (&[6], [238, 238, 255, 255]),
+            (&[0, 2, 3, 4, 5], [0; 4]),
+        ] {
+            let mut image = frame(holes, hole);
+            assert!(fill_lost(&mut image, &drawn).is_empty(), "{holes:?} {hole:?}");
+            assert_eq!(image.pixels, frame(holes, hole).pixels);
         }
     }
 
