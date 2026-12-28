@@ -5128,6 +5128,7 @@ css/css-backgrounds/background-image-003.html
 css/css-backgrounds/background-image-004.html
 css/css-backgrounds/background-image-005.html
 css/css-backgrounds/background-image-006.html
+css/css-backgrounds/background-image-centered-with-border-radius.html
 css/css-backgrounds/background-image-centered.html
 css/css-backgrounds/background-image-cover-zoomed-1.html
 css/css-backgrounds/background-image-large-with-auto.html
@@ -5569,6 +5570,7 @@ css/css-borders/corner-shape/corner-shape-bevel.html
 css/css-borders/corner-shape/corner-shape-border-side-colors.html
 css/css-borders/corner-shape/corner-shape-clip-path-border-box.html
 css/css-borders/corner-shape/corner-shape-fill.html
+css/css-borders/corner-shape/corner-shape-img-border.html
 css/css-borders/corner-shape/corner-shape-img.html
 css/css-borders/corner-shape/corner-shape-inset-shadow.html
 css/css-borders/corner-shape/corner-shape-noop-keyframe.html
@@ -5607,6 +5609,7 @@ css/css-borders/corner-shape/inner-corner-intersection004.html
 css/css-borders/css-border-radius-001.html
 css/css-borders/css3-border-image-repeat-repeat.html
 css/css-borders/css3-border-image-repeat-stretch.html
+css/css-borders/css3-border-image-source.html
 css/css-borders/inner-border-non-renderable.html
 css/css-borders/ttwf-reftest-borderRadius.html
 css/css-box/margin-trim/block-container-block-end-start-margin.html
@@ -12126,7 +12129,6 @@ css/filter-effects/backdrop-filters-invert.html
 css/filter-effects/backdrop-filters-opacity.html
 css/filter-effects/backdrop-filters-saturate.html
 css/filter-effects/backdrop-filters-sepia.html
-css/filter-effects/blur-clip-border-radius.html
 css/filter-effects/blur-clip-stacking-context-001.html
 css/filter-effects/blur-clip-stacking-context-002.html
 css/filter-effects/blur-text.html
