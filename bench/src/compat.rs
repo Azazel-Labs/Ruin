@@ -36,6 +36,7 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
             Some("no animation events to read (Document::animation_events)")
         }
         Scene::Hud if !cfg!(ruin_hud) => Some("no game HUD sample (examples/rust/hud_demo.rs)"),
+        Scene::Gizmos if !cfg!(ruin_gizmos) => Some("no gizmos in 3D views (ruin::view3d::gizmo)"),
         Scene::Effects if !cfg!(ruin_effects) => {
             Some("no registered effects with transitioning inputs (Document::register_effect)")
         }

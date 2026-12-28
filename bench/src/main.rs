@@ -24,6 +24,8 @@ extern crate ruin as sprig;
 mod app_sheet;
 mod compat;
 mod egui_scenes;
+#[cfg(ruin_gizmos)]
+mod gizmos;
 #[cfg(ruin_hud)]
 mod hud;
 #[cfg(ruin_im)]

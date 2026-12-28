@@ -43,7 +43,8 @@ scales with hover, focus and breakpoint variants, nested components, custom prop
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
 updates 30 such panels, as an app that builds many documents does. Four compare a table with a grid of the same cells,
 200 rows of 8 numbers: `table-start` and `grid-start` go from nothing to the first frame, `table-cell` and `grid-cell`
-change one cell's number every frame.
+change one cell's number every frame. `gizmos` is a level editor's viewport ([`src/gizmos.rs`](src/gizmos.rs)), drawn again each
+frame while one of its handles is dragged: 300 handles, 20 gizmos that move, rotate and scale, 50 radii, a grid and 1,000 lines.
 
 ## Running it
 

@@ -167,6 +167,11 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             drop(crate::hud::mount(&mut d));
             (d, hud_viewport())
         }
+        #[cfg(ruin_gizmos)]
+        Scene::Gizmos => (
+            doc("gizmos.html", crate::gizmos::HTML),
+            viewport(WIDTH, crate::gizmos::HEIGHT),
+        ),
         Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
         Scene::LongList => (doc("long-list.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
         #[cfg(ruin_list_edits)]
@@ -611,6 +616,25 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 frames,
                 |i| {
                     let damage = hud_frame(&mut doc, app.as_mut(), setup + i, at);
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
+        }
+        #[cfg(ruin_gizmos)]
+        Scene::Gizmos => {
+            let (mut doc, at) = opened(scene);
+            let mut level = crate::gizmos::Level::new(&mut doc);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            level.press(&mut doc);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            measure_with(
+                frames,
+                |i| {
+                    level.drag(&mut doc, i);
+                    let damage = doc.update(at);
                     upload(gpu, &mut doc, damage)
                 },
                 &mut submit,

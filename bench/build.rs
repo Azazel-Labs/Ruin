@@ -37,6 +37,7 @@
 //!   and `wanted_limits` say; before, each picture was a draw, or was packed into an atlas.
 //! - `ruin_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
 //! - `ruin_change`: setters that answer with a `Change`; before, one that can fail returned a `Result`.
+//! - `ruin_gizmos`: `ruin::view3d::gizmo`, handles in a 3D view.
 //!
 //! And `ruin_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
 //! scene that panics there is recorded as unavailable instead of failing the run. And `ruin_sprig`: the sources are
@@ -192,6 +193,7 @@ fn main() {
             "ruin_change",
             doc("pub fn set_animation(&mut self, src: &str, json: &str) -> Change<"),
         ),
+        ("ruin_gizmos", has("pub struct GizmoFrame<")),
         ("ruin_overlaid", overlaid),
         ("ruin_sprig", !one_crate),
     ];

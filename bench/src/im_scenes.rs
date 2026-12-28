@@ -121,7 +121,8 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         | Scene::TableStart
         | Scene::TableCell
         | Scene::GridStart
-        | Scene::GridCell => unreachable!("a scene for Ruin only"),
+        | Scene::GridCell
+        | Scene::Gizmos => unreachable!("a scene for Ruin only"),
         Scene::Startup => {
             let d = Dashboard::new();
             startup(gpu, submit, frames, || {

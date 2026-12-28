@@ -64,6 +64,9 @@ pub enum Scene {
     GridStart,
     /// [`Scene::TableCell`]'s change in that grid. Ruin's only, run only when asked for by key.
     GridCell,
+    /// A level editor's viewport ([`crate::gizmos`]): [`crate::gizmos::POINTS`] handles, a gizmo and lines, drawn again
+    /// each frame while one handle is dragged. Ruin's only, run only when asked for by key.
+    Gizmos,
 }
 
 pub const SCENES: &[Scene] = &[
@@ -92,6 +95,7 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::TableCell,
     Scene::GridStart,
     Scene::GridCell,
+    Scene::Gizmos,
 ];
 
 impl Scene {
@@ -118,6 +122,7 @@ impl Scene {
             Scene::TableCell => "table-cell",
             Scene::GridStart => "grid-start",
             Scene::GridCell => "grid-cell",
+            Scene::Gizmos => "gizmos",
         }
     }
 
@@ -144,6 +149,7 @@ impl Scene {
             Scene::TableCell => "Table cell",
             Scene::GridStart => "Grid start",
             Scene::GridCell => "Grid cell",
+            Scene::Gizmos => "Gizmos",
         }
     }
 
@@ -169,7 +175,8 @@ impl Scene {
             | Scene::Spinners
             | Scene::Effects
             | Scene::Stress
-            | Scene::Hud => (60, 30),
+            | Scene::Hud
+            | Scene::Gizmos => (60, 30),
         }
     }
 
