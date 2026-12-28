@@ -51,19 +51,32 @@ fn at(points: &[Vec2], t: f64) -> Vec2 {
     p[0]
 }
 
-/// Whether enough lines in a row, along x, cross less than a unit of the shape that `edges` go around.
-fn thin(edges: &[[f64; 4]]) -> bool {
-    // Where each line crosses an edge, and which way the edge goes there.
-    let mut hits: Vec<(i32, f64, i32)> = Vec::new();
+/// Where a line crosses an edge: the line, how far along it, and which way the edge goes there.
+type Hit = (i32, f64, i32);
+
+/// Adds where the lines cross `edges` to `hits`, or stops, with false, before there are more than [`MOST_HITS`].
+fn cross(edges: &[[f64; 4]], hits: &mut Vec<Hit>) -> bool {
     for &[ax, ay, bx, by] in edges {
         let (low, high, way) = if ay < by { (ay, by, 1) } else { (by, ay, -1) };
-        for line in (low * LINES).ceil() as i32..(high * LINES).ceil() as i32 {
+        let (from, to) = ((low * LINES).ceil(), (high * LINES).ceil());
+        // Counted first: one edge can be as tall as a font likes.
+        let fits = to - from <= (MOST_HITS - hits.len()) as f64;
+        if !fits {
+            return false;
+        }
+        for line in from as i32..to as i32 {
             let t = (f64::from(line) / LINES - ay) / (by - ay);
             hits.push((line, ax + t * (bx - ax), way));
         }
-        if hits.len() > MOST_HITS {
-            return false;
-        }
+    }
+    true
+}
+
+/// Whether enough lines in a row, along x, cross less than a unit of the shape that `edges` go around.
+fn thin(edges: &[[f64; 4]]) -> bool {
+    let mut hits = Vec::new();
+    if !cross(edges, &mut hits) {
+        return false;
     }
     hits.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let (mut winding, mut from, mut last, mut row) = (0, 0.0, i32::MIN, 0);
@@ -99,6 +112,24 @@ mod tests {
             })
             .collect();
         sized_field(&outline, 0.0, 0.0).1
+    }
+
+    #[test]
+    fn edges_of_any_height_cost_no_more_than_the_limit() {
+        for tall in [1e4, 1e6, 6.4e7, 1e18, f64::INFINITY, f64::NAN] {
+            for edge in [[0.0, 0.0, 0.5, tall], [0.5, tall, 0.0, 0.0], [0.0, -tall, 0.5, tall]] {
+                let mut hits = Vec::new();
+                let all = super::cross(&[edge; 8], &mut hits);
+                assert!(hits.capacity() <= super::MOST_HITS, "{tall}: {}", hits.capacity());
+                assert!(!all || hits.is_empty(), "{tall}");
+            }
+        }
+        // Letters of a hundred ems, and of a million: fields of the size any has at most.
+        for ems in [100.0, 1e6] {
+            let tall = ems * FIELD_EM;
+            let bar = [[0.0, 0.0], [0.5, 0.0], [0.5, tall], [0.0, tall]];
+            assert!(em(&[&bar]) < 1024.0 / ems, "{ems}");
+        }
     }
 
     #[test]

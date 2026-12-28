@@ -62,15 +62,6 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
             }
         }
     }
-    if lines.is_empty() {
-        return GlyphMask {
-            x: 0,
-            y: 0,
-            w: 0,
-            h: 0,
-            cov: Vec::new(),
-        };
-    }
     let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
     for (a, b) in &lines {
         for p in [a, b] {
@@ -80,10 +71,8 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
             y1 = y1.max(p[1]);
         }
     }
-    let (mx, my) = (x0.floor() as i32 - 1, y0.floor() as i32 - 1);
-    let side = |from: i32, to: f32, more: i32| {
-        let n = (to.ceil() as i32).saturating_sub(from).saturating_add(more);
-        (n.max(0) as usize).min(MAX_PATH_MASK)
+    let Some([mx, my]) = corner(x0, y0) else {
+        return GlyphMask::default();
     };
     let (w, h) = (side(mx, x1, 2), side(my, y1, 1));
     // One cut off has two spare columns, so what's past the right still ends each row's sum within the row.
@@ -111,6 +100,19 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
         h,
         cov,
     }
+}
+
+/// The top-left pixel of the mask of what reaches from `x0` and `y0`, a pixel out; none for one further from its origin
+/// than floats tell pixels apart, which no screen shows: a broken font can put a letter there.
+fn corner(x0: f32, y0: f32) -> Option<[i32; 2]> {
+    let near = |v: f32| v.abs() < 16_777_216.0;
+    (near(x0) && near(y0)).then(|| [x0, y0].map(|v| v.floor() as i32 - 1))
+}
+
+/// How many pixels a mask has from `from` to `to` and `more`: [`MAX_PATH_MASK`] at most.
+fn side(from: i32, to: f32, more: i32) -> usize {
+    let n = (to.ceil() as i32).saturating_sub(from).saturating_add(more);
+    (n.max(0) as usize).min(MAX_PATH_MASK)
 }
 
 /// Adds a line's signed area to the accumulation buffer (Raph Levien's font-rs method).
@@ -345,9 +347,10 @@ pub fn path_mask_with<'a>(
     if !(x0 < x1 && y0 < y1) {
         return mask;
     }
-    let (mx, my) = (x0.floor() as i32 - 1, y0.floor() as i32 - 1);
-    let w = ((x1.ceil() as i32 - mx + 2) as usize).min(MAX_PATH_MASK);
-    let h = ((y1.ceil() as i32 - my + 1) as usize).min(MAX_PATH_MASK);
+    let Some([mx, my]) = corner(x0, y0) else {
+        return mask;
+    };
+    let (w, h) = (side(mx, x1, 2), side(my, y1, 1));
     // Two spare columns, so what's cut off at the right still ends each row's sum within the row.
     let aw = w + 2;
     acc.clear();

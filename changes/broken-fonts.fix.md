@@ -1,1 +1,1 @@
-Broken fonts are read with more care: a letter made of more parts than a font can say its letters have is left empty.
+Broken fonts are read with more care: a letter made of far too many parts, or drawn millions of pixels from its place, is left empty.

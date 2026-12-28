@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::text::{
-    FIELD_EM, FIELD_FROM, FIELD_RANGE, OutlineSegment, band_coverage, field_coverage, glyph_field, sized_field,
-    stroke_field, stroke_from,
+    FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphSource, OutlineSegment, band_coverage, field_coverage, glyph_field,
+    sized_field, stroke_field, stroke_from,
 };
 
 /// A wide stroke's field has fewer texels to the em, not more of them, and is where the whole field is.
@@ -59,6 +59,36 @@ fn masks_of_huge_letters_are_cut_off() {
         last[600] == 1.0 && last[cut.w - 1] == 0.0,
         "the stem, then the gap after it"
     );
+}
+
+/// A letter as broken fonts can have them, millions of ems big, takes no more than another.
+#[test]
+fn masks_of_letters_that_start_too_far_away_are_empty() {
+    struct Bar([f32; 4]);
+    impl GlyphSource for Bar {
+        fn outline(&mut self, _: FontId, _: u32) -> crate::text::Outline {
+            let [x0, y0, x1, y1] = self.0;
+            let p = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+            vec![(0..4).map(|i| OutlineSegment::Line([p[i], p[(i + 1) % 4]])).collect()].into()
+        }
+    }
+    let font = TextEngine::new().choose(&[], 400, false).font;
+    let most = cpu::MAX_PATH_MASK;
+    for far in [1e7, 1e9, 1e12, 1e30] {
+        for (bar, size) in [
+            ([-far, -far, far, far], 0),
+            ([0.0, 0.0, 1.0, far], 0),
+            ([-far, 0.0, 1.0, 1.0], 0),
+            ([far, 0.0, 2.0 * far, 1.0], 0),
+            ([0.0, -far, far, 1.0], most),
+        ] {
+            let mask = cpu::glyph_mask(&mut Bar(bar), font, 0, 16.0, 0.0, 0);
+            assert_eq!((mask.w, mask.h), (size, size), "{bar:?}");
+            assert_eq!(mask.cov.len(), size * size);
+            let mask = cpu::glyph_stroke_mask(&mut Bar(bar), font, 0, 16.0, 0.0, 2.0, 0);
+            assert_eq!((mask.w, mask.h), (size, size), "{bar:?}, outlined");
+        }
+    }
 }
 
 /// The font and glyphs of the first glyph run in `list`.
