@@ -60,6 +60,7 @@ impl Builder<'_> {
         let visible = style.visibility == Visibility::Visible;
         let mut decor = list.cmds[bc.decor.range()].iter().enumerate();
         if visible && !self.bare(b, style) {
+            let colors = (b.border != [0.0; 4]).then(|| self.border_colors(b.node, style));
             if let Some(bg) = self.bg_fill(b.node, style) {
                 match decor.next() {
                     // Filled where it was: inside the border, or out to it, as its colors have it now.
@@ -71,23 +72,24 @@ impl Builder<'_> {
                             ..
                         },
                     )) if (shape.rect.w < b.rect.w || shape.rect.h < b.rect.h)
-                        == self.hidden_insets(b.node, style, b.border).is_some() =>
+                        == colors
+                            .and_then(|c| self.hidden_insets(b.node, style, b.border, c))
+                            .is_some() =>
                     {
                         out.push((bc.decor.start as usize + k, DecorColor::Fill(bg)));
                     }
                     _ => return give_up(out, mark),
                 }
             }
-            if b.border.iter().any(|&w| w > 0.0) {
-                let (colors, always) = self.border_colors(b.node, style);
-                if !take_rings(
+            if let Some((colors, always)) = colors
+                && !take_rings(
                     &mut decor,
                     bc.decor.start as usize,
                     rings(b.border, colors, style.border_style, always),
                     out,
-                ) {
-                    return give_up(out, mark);
-                }
+                )
+            {
+                return give_up(out, mark);
             }
         }
         if decor.next().is_some() {

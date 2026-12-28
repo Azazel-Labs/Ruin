@@ -109,6 +109,13 @@ pub(crate) fn fill_insets(widths: [f32; 4], colors: [Color; 4], styles: [BorderS
     if widths == [0.0; 4] {
         return None;
     }
+    // Most borders are the same line all round.
+    if styles == [Solid; 4] && widths == [widths[0]; 4] {
+        return colors
+            .iter()
+            .all(|c| c.a >= 1.0)
+            .then_some([(widths[0] / 2.0).min(1.0); 4]);
+    }
     let mut insets = [0.0; 4];
     for k in 0..4 {
         if widths[k] <= 0.0 {
