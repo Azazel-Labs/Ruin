@@ -40,26 +40,44 @@ pub(crate) struct Measured {
     positioned: OofCandidates,
     /// Of a cell: how far its content reached, or how much of its height was its scrollers' (see `View::lay_out_cell`).
     reach: f32,
+    /// Of a cell: the baselines of its first and last lines, from the top of its content box when that's lines, and
+    /// else from its own top, with its content where it was laid out.
+    lines: [Option<f32>; 2],
+}
+
+/// A cell laid out.
+pub(super) struct LaidCell {
+    pub(super) out: LayoutOutput,
+    /// How far down its content reaches in the height it was given or, with none, how much of the height it came out at
+    /// is its scrollers' content's.
+    pub(super) reach: f32,
+    /// Its lines (see [`Measured`]), when that's what it was known to come out as, and what's in it was left as it was.
+    pub(super) known: Option<[Option<f32>; 2]>,
 }
 
 impl Measured {
     /// Cell `out`, laid out from `input`.
-    pub(super) fn cell(input: LayoutInput, out: &LayoutOutput, reach: f32) -> Measured {
+    pub(super) fn cell(input: LayoutInput, out: &LayoutOutput, reach: f32, lines: [Option<f32>; 2]) -> Measured {
         Measured {
             input,
             size: out.size,
             baseline: out.baselines.first,
             positioned: out.oof_candidates.clone(),
             reach,
+            lines,
         }
     }
 
-    /// What a cell's table goes by of its layout, with its `reach`.
-    pub(super) fn of_cell(&self) -> (LayoutOutput, f32) {
+    /// What a cell's table goes by of its layout.
+    pub(super) fn of_cell(&self) -> LaidCell {
         let mut out = LayoutOutput::from_outer_size(self.size);
         out.baselines = Baselines::from_first(self.baseline);
         out.oof_candidates = self.positioned.clone();
-        (out, self.reach)
+        LaidCell {
+            out,
+            reach: self.reach,
+            known: Some(self.lines),
+        }
     }
 }
 
@@ -787,6 +805,7 @@ impl<M: Measure> View<'_, M> {
             baseline,
             positioned,
             reach: 0.0,
+            lines: [None; 2],
         };
         // One with no inline boxes or tables in it is soon laid out again.
         if may && (self.boxes.objects_sized, self.boxes.tables_sized) != before {
@@ -903,10 +922,31 @@ impl<M: Measure> View<'_, M> {
         )
     }
 
+    /// Where the first and last lines are of cell `k`, just laid out as `out` (see [`Measured::lines`]).
+    pub(super) fn cell_lines(
+        &mut self,
+        k: NodeId,
+        parent_size: Size<Option<f32>>,
+        out: &LayoutOutput,
+    ) -> [Option<f32>; 2] {
+        let kind = self.boxes.nodes[index(k)].kind;
+        if matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
+            let (padding, border) = self.edges(k, parent_size);
+            let inner = out.size.width - (padding + border).horizontal_axis_sum();
+            let lines = self.measure.baselines(kind, inner.max(0.0), None);
+            return [lines.map(|l| l.0), lines.map(|l| l.1)];
+        }
+        let shifted = self.boxes.shifted_down(k);
+        [false, true].map(|last| self.text_baseline(k, last, false, DEPTH).map(|b| b - shifted))
+    }
+
     /// The baseline of the first (or `last`) line of text in box `k`, laid out, from the top of its border box:
     /// its first (or last) child in flow that has text, looked for `depth` boxes deep. With `item`, only its first
     /// child in flow is looked in, as a flex or grid container's first item is: one with no text has its bottom
     /// edge for a baseline. The last baseline of a block that hides or scrolls its overflow is its bottom margin edge.
+    ///
+    /// In a cell it's looked for as deep again, as where a cell's lines are may be known from before (see
+    /// [`Boxes::known_lines`]) and is the same however deep the cell is.
     fn text_baseline(&mut self, k: NodeId, last: bool, item: bool, depth: u8) -> Option<f32> {
         let n = self.boxes.kids_of(k).len();
         for i in 0..n {
@@ -927,6 +967,12 @@ impl<M: Measure> View<'_, M> {
                 return Some(l.location.y + l.size.height + l.margin.bottom);
             }
             let kind = self.boxes.nodes[index(kid)].kind;
+            let cell = self.boxes.part(kid) == Some(Part::Cell);
+            let known = if cell {
+                self.boxes.known_lines.get(&index(kid)).map(|l| l[usize::from(last)])
+            } else {
+                None
+            };
             let found = if matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
                 let inner = l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right;
                 let room = Size {
@@ -934,13 +980,21 @@ impl<M: Measure> View<'_, M> {
                     height: l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom,
                 };
                 let top = l.padding.top + l.border.top + self.measure.lowered(kind, room);
-                self.measure
-                    .baselines(kind, room.width, None)
-                    .map(|(first, end)| top + if last { end } else { first })
+                match known {
+                    Some(line) => line.map(|b| top + b),
+                    None => self
+                        .measure
+                        .baselines(kind, room.width, None)
+                        .map(|(first, end)| top + if last { end } else { first }),
+                }
+            } else if let Some(line) = known {
+                line.map(|b| b + self.boxes.shifted_down(kid))
             } else if let Some(b) = self.boxes.strut_baseline(kid) {
                 Some(l.padding.top + l.border.top + b)
             } else if let Some(b) = self.boxes.math_baseline(kid) {
                 Some(b)
+            } else if cell {
+                self.text_baseline(kid, last, false, DEPTH)
             } else if depth > 0 {
                 self.text_baseline(kid, last, false, depth - 1)
             } else {
