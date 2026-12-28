@@ -176,6 +176,14 @@ pub fn open_linked(name: &str, html: &str, css: &str) -> Document {
     doc
 }
 
+/// Adds the Lottie animation `json` to the document as `src`, the scenes' spinner, or says why it can't be read.
+pub fn set_animation(doc: &mut Document, src: &str, json: &str) -> Result<(), String> {
+    let set = doc.set_animation(src, json);
+    #[cfg(ruin_change)]
+    let set = set.result();
+    set.map(|_| ()).map_err(|e| format!("the spinner doesn't parse: {e}"))
+}
+
 /// Reads the animation events the last update reported, naming each one's element, as the playground's log does:
 /// the update's own list (0.85 and on), or before, the same events moved into `events`.
 #[cfg(any(ruin_events, ruin_drain_events))]

@@ -13,7 +13,7 @@
 //!
 //! ```
 //! # extern crate ruin_layout as ruin;
-//! use ruin::fx::{Fill, Fx, Stroke, cpu};
+//! use ruin::fx::{Fill, Fx, Polyline, Stroke, cpu};
 //! use ruin::style::values::Color;
 //!
 //! let mut fx = Fx::new();

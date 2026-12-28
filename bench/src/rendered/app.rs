@@ -234,9 +234,7 @@ button:hover{background:#dce6fa}
 fn open(scene: Scene, scale: f32) -> Result<Document, String> {
     let mut doc = Document::from_html("rendered-bench.html", &page(scene, scale));
     if scene == Scene::Spinners {
-        doc.set_animation("spinner.json", SPINNER_JSON)
-            .result()
-            .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+        compat::set_animation(&mut doc, "spinner.json", SPINNER_JSON)?;
     }
     #[cfg(ruin_pictures)]
     if let Some(pictures) = scene.pictures(scale) {

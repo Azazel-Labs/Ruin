@@ -139,9 +139,7 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
         Scene::GridStart | Scene::GridCell => (doc("grid.html", &grid_html()), viewport(WIDTH, TABLE_HEIGHT)),
         Scene::Spinners => {
             let mut d = doc("spinners.html", &spinners_html());
-            d.set_animation("spinner.json", SPINNER_JSON)
-                .result()
-                .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+            compat::set_animation(&mut d, "spinner.json", SPINNER_JSON)?;
             (d, viewport(WIDTH, SPINNERS_HEIGHT))
         }
         #[cfg(all(ruin_stress_page, any(ruin_events, ruin_drain_events)))]
