@@ -113,6 +113,8 @@ pub struct RenderCore {
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
     pub(crate) patch_clips: Vec<usize>,
+    /// The transforms a patch changed, likewise: each one's command, its record and how ([`moved_how`](super::patch)).
+    pub(crate) patch_moves: Vec<(usize, usize, u8)>,
     /// Whether the last patch changed more than colors and gradients' stops: moved, resized or reshaped what it draws,
     /// or what's around it.
     pub(crate) patch_reshaped: bool,
@@ -262,6 +264,7 @@ impl RenderCore {
             filter_logs: Vec::new(),
             moved: Vec::new(),
             patch_clips: Vec::new(),
+            patch_moves: Vec::new(),
             patch_reshaped: true,
             patch_opacity: true,
             #[cfg(test)]

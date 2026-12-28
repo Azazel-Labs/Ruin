@@ -360,7 +360,8 @@ impl Media {
     /// Whether the host moves a box, or it follows its anchor.
     #[inline]
     pub fn translated(&self, node: NodeId) -> bool {
-        self.translate.contains_key(&node) || (!self.follow.is_empty() && self.follow.contains_key(&node))
+        (!self.translate.is_empty() && self.translate.contains_key(&node))
+            || (!self.follow.is_empty() && self.follow.contains_key(&node))
     }
 
     /// Whether `position-visibility` hides a box.

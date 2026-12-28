@@ -356,10 +356,19 @@ impl Builder<'_> {
     /// [`drawn_placement`] for box `b` (in the coordinates being drawn in), its track found as the builder's
     /// others are (see [`Builder::track`]).
     pub(crate) fn placement(&self, style: &ComputedStyle, b: &BoxLayout) -> Option<Placement> {
-        let eye = self.eye(b.node);
         let track = self.track(b.node, Animatable::Transform);
-        let motion = self.motion(style, b.node);
+        // Nothing moves most boxes (see [`may_move`]).
+        if track.is_none() && !style.has_transform() && !self.media.translated(b.node) {
+            return None;
+        }
         let rect = transform_rect(style, b);
+        if track.is_none() && !style.has_transform() {
+            // Only the host moves it, as a list's rows are: what's below comes to the same.
+            let (x, y) = self.media.translate(b.node, rect.w, rect.h)?;
+            return (x.is_finite() && y.is_finite()).then_some(Placement::Flat([1.0, 0.0, 0.0, 1.0, x, y]));
+        }
+        let eye = self.eye(b.node);
+        let motion = self.motion(style, b.node);
         drawn_placement(style, rect, &self.ctx(style), self.media, b.node, eye, track, motion)
     }
 

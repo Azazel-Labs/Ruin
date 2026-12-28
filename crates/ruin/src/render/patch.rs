@@ -694,7 +694,8 @@ impl RenderCore {
         // The commands that outgrew their room, drawn anew once the rest is patched.
         let mut grown: Vec<Range<usize>> = Vec::new();
         // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
-        let mut moves: Vec<(usize, usize, u8)> = Vec::new();
+        let mut moves = std::mem::take(&mut self.patch_moves);
+        moves.clear();
         // The command being patched: the one that fell back, when one did.
         let mut at = None;
         for i in visit.iter().flat_map(|r| r.clone()) {
@@ -1247,7 +1248,7 @@ impl RenderCore {
             );
             if !ok && moved {
                 let mut marks = Vec::new();
-                for (i, k, how) in moves {
+                for &(i, k, how) in &moves {
                     self.mark_moved(&mut marks, i, k, list.cmds.len(), how);
                 }
                 self.mark_unvisited_moves(&mut marks, list);
@@ -1309,7 +1310,9 @@ impl RenderCore {
         }
         let shapes_changed = bind_shape_radii(list, &self.records, &self.xf_info, &mut self.track_records);
         // Whether anything but colors and gradients' stops changed, for what's hidden ([`RenderCore::occlude_patched`]).
-        self.patch_reshaped = !moves.is_empty()
+        let moved = !moves.is_empty();
+        self.patch_moves = moves;
+        self.patch_reshaped = moved
             || xforms_from < usize::MAX
             || written_from < written_to
             || clips_moved > 0
