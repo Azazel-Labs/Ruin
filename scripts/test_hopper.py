@@ -219,16 +219,20 @@ class Branches(Repos):
 
 
 class Back(Repos):
+    def came_to(self, mine):
+        self.assertEqual(hopper.fetch(self.work), "")
+        return hopper.came_to(self.work, mine)
+
     def taken_off(self):
         """A commit that was undone, still on the branch it was made on."""
         self.write("bad.txt", "1\n")
         self.write("feature.txt", "1\n")
         bad = self.commit("A feature\n\nIt does something.")
         self.lands()
-        self.assertIsNone(hopper.came_to(self.work, [bad]))
+        self.assertIsNone(self.came_to([bad]))
         self.checked()
         self.step(3)
-        well, why = hopper.came_to(self.work, [bad])
+        well, why = self.came_to([bad])
         self.assertFalse(well)
         self.assertIn("Taken off the hopper: A feature", why)
         return bad
@@ -249,7 +253,7 @@ class Back(Repos):
                 self.assertEqual(hopper.undone(self.work), {})
                 self.checked()
                 self.step()
-                self.assertEqual(hopper.came_to(self.work, [fixed])[0], True)
+                self.assertEqual(self.came_to([fixed])[0], True)
                 self.git("rm", "--quiet", "feature.txt")
                 self.commit("Without it")
                 self.lands()
@@ -261,6 +265,27 @@ class Back(Repos):
         self.git("checkout", "--quiet", "-b", "other", self.first)
         self.check_in("other.txt")
         self.assertNotIn("feature.txt", self.git("ls-tree", "--name-only", "origin/hopper").split())
+
+    def test_a_fetch_that_fails_says_nothing_about_the_work(self):
+        mine = self.check_in("a.txt")
+        fetch, answers = hopper.fetch, []
+        with unittest.mock.patch("time.sleep"), unittest.mock.patch.object(hopper, "fetch", lambda root: answers.pop(0) if answers else fetch(root)):
+            answers += ["cannot lock ref"] * 9
+            self.checked()
+            self.step()
+            self.assertEqual(hopper.wait(self.work, [mine]), (True, f"It's on main: {mine[:8]}"))
+            answers += ["no network"] * 10
+            well, why = hopper.wait(self.work, [mine])
+            self.assertFalse(well)
+            self.assertIn("isn't known:\nno network", why)
+            # Nor does it stop the checking in, unless it goes on.
+            answers += ["cannot lock ref"] * 3
+            self.check_in("b.txt")
+            answers += ["no network"] * 6
+            with self.assertRaisesRegex(SystemExit, "Nothing is checked in.*\nno network"):
+                self.check_in("c.txt")
+        self.git("remote", "set-url", "origin", "nowhere")
+        self.assertIn("nowhere", hopper.fetch(self.work))
 
     def test_what_isnt_ready_stays_out(self):
         with self.assertRaisesRegex(SystemExit, "has all of this"):

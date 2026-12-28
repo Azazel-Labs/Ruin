@@ -251,6 +251,14 @@ def follows(root, old, new):
     return subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", old, new]).returncode == 0
 
 
+def fetch(root):
+    """Learns where the hopper and main are now, and returns nothing, or what git said when it couldn't: another worktree of
+    the same repository may be fetching right then, or the network is gone."""
+    done = subprocess.run(["git", "-C", root, "fetch", "--quiet", "origin", "+refs/heads/hopper:refs/remotes/origin/hopper",
+                           "+refs/heads/main:refs/remotes/origin/main"], stderr=subprocess.PIPE, encoding="utf-8")
+    return (done.stderr.strip() or f"git fetch ended with {done.returncode}") if done.returncode else ""
+
+
 def rebase(root):
     """Puts this branch's commits onto the hopper's newest, and brings back what was undone of them."""
     base = changes.git("merge-base", "HEAD", "origin/hopper", root=root).strip()
@@ -283,7 +291,12 @@ def check_in(root):
     if changes.git("status", "--porcelain", "--untracked-files=no", root=root).strip():
         sys.exit("Commit what has changed first")
     for _ in range(5):
-        changes.git("fetch", "--quiet", "origin", "+refs/heads/hopper:refs/remotes/origin/hopper", "+refs/heads/main:refs/remotes/origin/main", root=root)
+        for pause in (1, 2, 4, 8, 16, 0):
+            if not (why := fetch(root)):
+                break
+            time.sleep(pause)
+        else:
+            sys.exit(f"Nothing is checked in, as git can't fetch:\n{why}")
         rebase(root)
         mine = changes.git("rev-list", "--reverse", "origin/hopper..HEAD", root=root).split()
         if not mine:
@@ -302,14 +315,30 @@ def check_in(root):
 
 
 def came_to(root, mine):
-    """What became of the commits `mine`: (whether all is well, what to say), or None while it's open."""
-    changes.git("fetch", "--quiet", "origin", "+refs/heads/hopper:refs/remotes/origin/hopper", "+refs/heads/main:refs/remotes/origin/main", root=root)
+    """What became of the commits `mine`, as of the last `fetch`: (whether all is well, what to say), or None while it's open."""
     off = undone(root)
     if by := next((off[c] for c in mine if c in off), None):
         return False, changes.git("log", "-1", "--format=%B", by, root=root).strip()
     if follows(root, mine[-1], "origin/main"):
         return True, f"It's on main: {mine[-1][:8]}"
     return None
+
+
+def wait(root, mine):
+    """Waits for what becomes of the commits `mine`, three hours at most: (whether all is well, what to say)."""
+    missed = 0
+    for _ in range(180):
+        time.sleep(60)
+        # Not being able to look says nothing about them.
+        if why := fetch(root):
+            missed += 1
+            if missed == 10:
+                return False, f"It's checked in, but git can't fetch for ten minutes now, so what became of it isn't known:\n{why}"
+            continue
+        missed = 0
+        if came := came_to(root, mine):
+            return came
+    return False, "Three hours, and it's neither on main nor taken off: python scripts/gauntlet.py says where everything stands"
 
 
 def main():
@@ -320,12 +349,9 @@ def main():
     mine = check_in(changes.ROOT)
     if args.no_wait:
         return
-    for _ in range(180):
-        time.sleep(60)
-        if came := came_to(changes.ROOT, mine):
-            print(came[1])
-            sys.exit(0 if came[0] else 1)
-    sys.exit("Three hours, and it's neither on main nor taken off: python scripts/gauntlet.py says where everything stands")
+    well, what = wait(changes.ROOT, mine)
+    print(what)
+    sys.exit(0 if well else 1)
 
 
 if __name__ == "__main__":
