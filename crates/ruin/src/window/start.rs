@@ -356,8 +356,31 @@ mod tests {
     /// it moves and is clicked: every frame looks as one drawn by the GPU all along.
     #[test]
     fn the_cpu_takes_the_page_back_unseen() {
+        let loops = std::env::var("RUIN_LOOP").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        let begun = std::time::Instant::now();
+        let mut wrong = 0;
+        for run in 0..loops {
+            wrong += usize::from(one_run(run));
+            if run % 50 == 49 {
+                eprintln!("{run}: {wrong} wrong, {:?}", begun.elapsed());
+            }
+        }
+        assert_eq!(wrong, 0);
+    }
+
+    fn tell(what: &str, frame: i32, a: &Image, b: &Image) {
+        let w = SIZE.0 as usize;
+        for (i, (p, q)) in a.pixels.as_chunks::<4>().0.iter().zip(b.pixels.as_chunks::<4>().0).enumerate() {
+            if (0..4).any(|k| p[k].abs_diff(q[k]) > 8) {
+                eprintln!("  frame {frame} {what} at {},{}: {p:?} against {q:?}", i % w, i / w);
+            }
+        }
+    }
+
+    fn one_run(run: usize) -> bool {
+        let mut bad = false;
         let (Some(mut shown), Some(mut gpu)) = (Shown::new(true), Shown::new(false)) else {
-            return;
+            return false;
         };
         let pointer = Pointer::mouse(40.0, 72.0);
         let button = Button::Primary;
@@ -375,13 +398,31 @@ mod tests {
             let (a, b) = (shown.frame(time, ready), gpu.frame(time, true));
             assert_eq!(shown.start.is_none(), ready);
             let (most, pixels) = off(&a, &b);
-            assert!(
-                most <= 8 && pixels <= 40,
-                "frame {frame}: {pixels} pixels off, by {most} at most"
-            );
+            if most > 8 || pixels > 40 {
+                bad = true;
+                eprintln!("run {run} frame {frame}: {pixels} pixels off, by {most} at most");
+                tell("shown/gpu", frame, &a, &b);
+                for (name, page, was) in [("shown", &mut shown, &a), ("gpu", &mut gpu, &b)] {
+                    if page.start.is_some() {
+                        continue;
+                    }
+                    let (device, queue) = (&page.gpu.0, &page.gpu.1);
+                    let kept = page.renderer.capture(device, queue, SIZE);
+                    tell(&format!("{name} then/kept"), frame, was, &kept);
+                    let mut fresh = page.renderer.sibling();
+                    fresh.set_backdrop(Some(wgpu::Color::WHITE));
+                    fresh.set_view(SIZE, (0.0, 0.0));
+                    let list = page.scaled.get().unwrap().0;
+                    fresh.prepare(device, queue, list, page.doc.engine_mut());
+                    fresh.set_time(list.time);
+                    let fresh = fresh.capture(device, queue, SIZE);
+                    tell(&format!("{name} then/fresh"), frame, was, &fresh);
+                }
+            }
         }
         let checked = shown.doc.element_by_id("box").and_then(|b| shown.doc.checked(b));
         assert_eq!(checked, Some(true));
+        bad
     }
 
     fn config(format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::SurfaceConfiguration {
