@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.99 to 0.149: it has to feel like a game</title>
+<meta name="description" content="Five days of Ruin in pictures: hero select, a HUD with thousands of moving parts, an inspector that opens your code, docking, and the release that made a theme switch five times slower.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.99 to 0.149: it has to feel like a game">
+<meta property="og:description" content="Five days of Ruin in pictures: hero select, a HUD with thousands of moving parts, an inspector that opens your code, docking, and the release that made a theme switch five times slower.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.99-0.149/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.99-0.149/media/heroes.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="ruin:from" content="2026-12-13">
+<meta name="ruin:to" content="2026-12-17">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+/* The milestone pages: a day told by the clock, and what a milestone cost. */
+.clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
+.clock li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
+.poster img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/heroes.mp4" poster="media/heroes.jpg" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="A hero select screen. As the pointer moves over five heroes, each panel widens and its name, stats and story arrange themselves for the room"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">December 13 to 17, 2026 · 162 versions</p>
+  <h1>Ruin 0.99 to 0.149<i>.</i></h1>
+  <p class="lede">Until now Ruin had drawn dashboards. Now it had to draw what games really show: a hero select, a pause menu over a fight, a
+    HUD where everything moves at once. It started badly, with a release that
+    made switching a theme five times slower.</p>
+  <ul class="in" aria-label="In this milestone">
+    <li><a href="#slow">The slow one</a></li>
+    <li><a href="#hud">A HUD at full load</a></li>
+    <li><a href="#inspect">The inspector</a></li>
+    <li><a href="#dock">Docking</a></li>
+    <li><a href="#room">Made for the room it has</a></li>
+    <li><a href="#cards">Cards you can flip</a></li>
+    <li><a href="#pad">Played with a pad</a></li>
+    <li><a href="#cpu">No GPU? Fine</a></li>
+    <li><a href="#front">A new front door</a></li>
+    <li><a href="#also">Also from those days</a></li>
+  </ul>
+</header>
+
+<main class="wrap">
+
+<section class="feature" id="slow">
+  <h2>First, the slow one</h2>
+  <p>0.99 was a big release: an inspector, media queries, cascade layers. It also let every side of a border change color on its own.
+    That sounds harmless. But a page of buttons that fade as the theme changes now had four times as many fades to run, and each one that
+    began or ended moved all the others along.</p>
+  <table>
+    <thead><tr><th scope="col">Switching the theme, UI written in Rust</th><th scope="col">One frame</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">0.98</th><td>14.8 ms</td></tr>
+      <tr><th scope="row">0.99.0</th><td>81.2 ms</td></tr>
+      <tr><th scope="row">0.99.2, later the same day</th><td>12.6 ms</td></tr>
+    </tbody>
+  </table>
+  <p>The repair took hours, and it left something behind. Since 0.99.3, the test that races Ruin runs on every old version, back to
+    0.12. The results are on a public chart, good or bad.</p>
+  <p class="not">CPU time on one kind of GitHub machine, an AMD EPYC 9V74, measured later with today's test.</p>
+  <p class="go"><a href="https://azazel-labs.github.io/Ruin/history/">The performance history</a></p>
+</section>
+
+<section class="feature" id="hud">
+  <h2><b>0.108 to 0.114:</b> a HUD at sixteen times the load</h2>
+  <figure><div class="clip"><video src="media/hud.mp4" poster="media/hud.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A game's HUD over a fight: health bars, a radar, damage numbers and a kill feed all move. The load goes up to sixteen times, and a pause menu opens over a blur"></video></div>
+    <figcaption>Turn the load up, take some shots, then pause.</figcaption></figure>
+  <p>Health bars with damage trails, a radar, nameplates, crits, a kill feed and eight cooldowns, all written every frame. Then a button to
+    make it sixteen times worse. That sample was made to hurt, and it did.</p>
+  <table>
+    <thead><tr><th scope="col">One frame of the HUD at 16 times the load</th><th scope="col">CPU time</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Before 0.111</th><td>6.7 ms</td></tr>
+      <tr><th scope="row">0.111: what moves is moved, not drawn again</th><td>3.2 ms</td></tr>
+      <tr><th scope="row">0.114: what appears is slipped in</th><td>2.7 ms</td></tr>
+    </tbody>
+  </table>
+  <p class="not">On GitHub's machines, from each release's notes.</p>
+</section>
+
+<section class="feature" id="inspect">
+  <h2><b>0.99 to 0.104:</b> point at it, see the code</h2>
+  <figure><div class="clip"><video src="media/code-inspector.mp4" poster="media/code-inspector.jpg" width="1280" height="726" muted loop playsinline preload="none" aria-label="An inspector beside a game editor. As the pointer moves over the editor, the inspector finds each widget and the line of code that made it"></video></div>
+    <figcaption>The inspector is a Ruin page too.</figcaption></figure>
+  <p>Open a page with <code>view</code>, press Ctrl+Shift+W and point at something. The inspector shows what it is, which rule gave it that color, and,
+    from 0.104, the line of your code that built it. Click the line and your editor opens there.</p>
+</section>
+
+<section class="feature" id="dock">
+  <h2><b>0.100:</b> panels you can pull apart</h2>
+  <figure><div class="clip"><video src="media/dock.mp4" poster="media/dock.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A game editor. A tab is dragged to a panel's edge and splits it, then floats in a window of its own and docks again"></video></div></figure>
+  <p>Tabs, splits and floating windows for tools, from Rust and from C. Your app owns the layout, so it can save it and bring it back.</p>
+</section>
+
+<section class="feature" id="room">
+  <h2><b>0.107 to 0.109:</b> made for the room it has</h2>
+  <figure><div class="clip"><video src="media/squad.mp4" poster="media/squad.jpg" width="1280" height="694" muted loop playsinline preload="none" aria-label="A squad screen. The same unit card takes three layouts as its panel and the window change width"></video></div>
+    <figcaption>One card, three layouts.</figcaption></figure>
+  <p>With container queries, a card looks at its own panel, not at the window. With <code>:has()</code>, a page answers to what's checked
+    in it. And from 0.109, widths and gaps can move, with everything around them making room. The hero select at the top of this page is
+    all three at once, and no code.</p>
+</section>
+
+<section class="feature" id="cards">
+  <h2><b>0.102 to 0.138:</b> cards you can flip</h2>
+  <figure><div class="clip"><video src="media/library.mp4" poster="media/library.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A game library. Covers turn in 3D as the choice moves along the shelf"></video></div></figure>
+  <p>CSS's 3D transforms, with perspective, hidden backs, and boxes that share one space and cut through each other cleanly.</p>
+</section>
+
+<section class="feature" id="pad">
+  <h2><b>0.109 to 0.113:</b> an options screen, by pad</h2>
+  <figure><div class="clip"><video src="media/settings.mp4" poster="media/settings.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A game's options. The focus goes down the rows with a pad, sliders and switches change, and the preview beside them follows"></video></div></figure>
+  <p>Up and down walk the rows. Left and right change what's on them, as they would in any console game. It takes one attribute:</p>
+<pre>&lt;div class="list" <em>navkeys="dpad"</em>&gt;</pre>
+</section>
+
+<section class="feature" id="cpu">
+  <h2><b>0.127:</b> no GPU? Fine</h2>
+  <p>Ruin's CPU renderer began as the reference that the GPU had to agree with. In one release it became 4 to 60
+    times faster, down to the same pixels, and it now takes over in any window that has no GPU to draw with.</p>
+</section>
+
+<section class="feature" id="front">
+  <h2><b>0.143:</b> a new front door</h2>
+  <figure><div class="clip"><video src="media/achievements.mp4" poster="media/achievements.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A screen of achievement badges. Picking one changes the big emblem's shape into the next"></video></div></figure>
+  <p>Since 0.143 the playground opens with games and apps: a title screen, a store, a character
+    sheet, a journal, a music player, and a server browser that sorts 250,000 servers as you type.</p>
+  <p class="go"><a href="https://azazel-labs.github.io/Ruin/">Open the playground</a></p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also from those days</h2>
+  <ul class="short">
+    <li><h3>Ruin films itself</h3><p>0.99.12: a script moves the pointer, and Ruin records the page. Every clip here was made that way.</p></li>
+    <li><h3>100,000 rows</h3><p>0.101.4 brings a table to fling through, sort and filter.</p></li>
+    <li><h3>The right keyboard</h3><p>0.144: a number field opens a digit pad, an email field one with an @.</p></li>
+    <li><h3>Any color</h3><p>0.106: <code>oklch()</code>, <code>lab()</code>, <code>color()</code> and the rest.</p></li>
+    <li><h3>Lottie to the letter</h3><p>0.141 follows the Lottie 1.0.1 specification.</p></li>
+    <li><h3>Only what changed</h3><p>0.148: a blinking cursor draws a few pixels, not the window.</p></li>
+  </ul>
+</section>
+</main>
+
+<section class="care" id="next">
+  <div class="wrap">
+    <h2>What came next</h2>
+    <p>Within the hour, an element got a camera. That's <a href="../0.150-0.184/">0.150 to 0.184</a>. Before this came
+      <a href="../0.39-0.98/">0.39 to 0.98</a>.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/changelog-0.1-0.199.md">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a></p>
+    <p>The recordings are the ones Ruin made of itself at the time, when it was still called Sprig.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+</body>
+</html>
