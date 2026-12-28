@@ -21,13 +21,16 @@ against what's behind it as the camera does. As anywhere in CSS, 3D has to be le
 and `transform-style: preserve-3d` on what's between.
 
 ```css
-body { perspective: 1000px; }
+body { height: 100vh; perspective: 1000px; }
 main, .card { transform-style: preserve-3d; }
 .price { transform: translateZ(24px); }
 ```
 
 In the world the camera is the only eye, so how long the `perspective` is, and where its origin is, make no difference
 there. A widget that's turned in 3D stands turned.
+
+An element with a `perspective` also holds the absolute and fixed boxes in it, so `inset: 0` fills that element, not the
+page. Give a `body` that has one the page's height, as above, or it's only as high as what's in its flow.
 
 A `filter`, an `opacity` under 1, a clip path or a mask flattens what's in its element, as CSS says. When a layer needs
 one and has layers of its own, put it on an element beside them, not around them.

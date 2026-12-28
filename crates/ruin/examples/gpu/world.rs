@@ -12,7 +12,7 @@ use ruin::render::{SceneDepth, WorldView};
 
 const PAGE: &str = r#"<html><head><style>
 :root { -ruin-bend: y 50deg }
-body { margin: 0; height: 100%; perspective: 1000px; font: 600 26px inter; color: #a9f0ff }
+body { margin: 0; height: 100vh; perspective: 1000px; font: 600 26px inter; color: #a9f0ff }
 main { position: absolute; inset: 12px; display: flex; flex-direction: column; gap: 14px; padding: 30px;
        background: #06202ac0; border: 3px solid #6fdff080; border-radius: 28px; transform-style: preserve-3d }
 h1 { margin: 0 0 10px; font-size: 54px; color: #fff; transform: translateZ(40px) }

@@ -1,6 +1,7 @@
 /* The panel bends around its reader, and the parts in `translateZ` stand off it. */
 :root { -ruin-bend: y 50deg }
 
+html { height: 100% }
 body {
   margin: 0;
   height: 100%;

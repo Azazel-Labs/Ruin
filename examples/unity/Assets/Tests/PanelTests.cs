@@ -16,7 +16,7 @@ public sealed class PanelTests
     // Red, green and blue where they can be told apart whichever way up or round the page is, a bar lifted off it, a blur of
     // what's behind it, and a button.
     const string Page = @"<!doctype html><style>
-        body { margin: 0; perspective: 1000px; font: 40px sans-serif; color: white }
+        body { margin: 0; height: 100vh; perspective: 1000px; font: 40px sans-serif; color: white }
         main { position: absolute; inset: 0; transform-style: preserve-3d }
         main > * { position: absolute; width: 200px; height: 100px }
         #a { left: 0; top: 0; background: #ff0000 }

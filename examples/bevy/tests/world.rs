@@ -20,7 +20,7 @@ const SIZE: u32 = 64;
 const SCENE: [u8; 3] = [51, 102, 204];
 
 const PAGE: &str = "<style>
-    body { margin: 0; perspective: 500px }
+    body { margin: 0; height: 100vh; perspective: 500px }
     main { position: absolute; inset: 0; transform-style: preserve-3d }
     div { position: absolute; width: 20px; height: 20px }
     #a { left: 0; top: 0; background: rgb(255, 0, 0) }

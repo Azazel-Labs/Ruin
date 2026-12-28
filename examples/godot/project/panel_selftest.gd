@@ -15,7 +15,7 @@ const ORANGE := Color8(255, 128, 0)
 ## Far from the world's middle, where a matrix that has the camera's place in it would lose its digits.
 const MIDDLE := Vector3(5000, 3, -4000)
 const PAGE := """<style>
-	body { margin: 0; perspective: 500px }
+	body { margin: 0; height: 100vh; perspective: 500px }
 	main { position: absolute; inset: 0; transform-style: preserve-3d }
 	main > * { position: absolute; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 0 }
 	#a { left: 0; top: 0; background: rgb(255, 0, 0) }
