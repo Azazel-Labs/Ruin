@@ -35,7 +35,8 @@ pieces as they're finished: there's no bundle to wait for. From a fork, open a p
 
 - **It's on main**: done. The branch is deleted for you a day later.
 - **It was taken off**: it says which check failed, with a link. Fix it on the same branch with a commit on top, and run the
-  script again. It brings back what was undone, with your fix.
+  script again. It brings back what was undone of what you checked in from the same checkout, with your fix. From another
+  one, name each commit: `--back COMMIT`.
 
 When someone using Ruin would notice the change, the same commit adds a file to [`changes/`](changes/README.md):
 
@@ -59,8 +60,9 @@ it fails:
 
 1. The jobs that failed run again on some of the commits since main, on main itself, and on the newest
    ([find.yml](.github/workflows/find.yml)), until the first commit that fails them is known.
-2. That one is undone by a commit that names it, along with later ones only when they touch the same files. Its own commit
-   gets a red `Hopper` status.
+2. That one is undone by a commit that names it. Three later ones at most go along, and only those it doesn't come out
+   without; when that isn't enough, it stays in, and the Gauntlet fails once so that someone mends it on top. What came in
+   since and touches the same files is tried first, as it may be the mend. The commit gets a red `Hopper` status.
 3. The quick checks run on what's left, and main moves on.
 
 Nobody is blamed when the commit passes on a second try, which means that the check is flaky, or when main fails too, such

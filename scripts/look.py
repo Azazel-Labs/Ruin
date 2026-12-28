@@ -10,7 +10,7 @@ import os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The jobs there are to spare. `words` checks what's written, and always runs.
-QUICK = {"quality", "dependencies", "breaking", "conformance", "smoke", "platforms", "web", "c-api"}
+QUICK = {"style", "quality", "features", "dependencies", "breaking", "conformance", "smoke", "platforms", "web", "c-api"}
 # The documents, and the jobs that read them. The first that fits a file counts.
 READ_BY = [
     # The names in them are what the API is allowed to break.
