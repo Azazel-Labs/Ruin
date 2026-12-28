@@ -88,7 +88,7 @@ fn pixels(doc: *mut RuinDocument) -> Vec<u32> {
 fn by_rust(f: impl FnOnce(&mut Document, NodeId)) -> Vec<u32> {
     let mut doc = Document::from_html("a", HTML);
     let a = doc.element_by_id("a").unwrap();
-    doc.set_camera(a, Camera::look_at(EYE, [0.0; 3]).fov_deg(50.0).near(0.1));
+    doc.set_camera3d(a, Camera::look_at(EYE, [0.0; 3]).fov_deg(50.0).near(0.1));
     f(&mut doc, a);
     doc.update(Viewport {
         width: 160.0,
@@ -192,8 +192,8 @@ fn a_model_recorded_from_c_draws_as_one_recorded_in_rust() {
         assert_eq!(ruin_view3d_least_width(doc, 3.0), RUIN_OK);
         assert_eq!(ruin_view3d_segment(doc, v(-3.0, 0.2, 3.0), v(3.0, 0.2, 3.0)), RUIN_OK);
         assert_eq!(
-            ruin_view3d_end(doc, null_mut()),
-            RUIN_ERROR_STATE,
+            (ruin_view3d_end(doc), ruin_last_status()),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_STATE),
             "the model isn't ended"
         );
         let model = ruin_model3d_end(doc);
@@ -205,7 +205,7 @@ fn a_model_recorded_from_c_draws_as_one_recorded_in_rust() {
             RUIN_OK
         );
         assert_eq!(ruin_view3d_model(doc, model, AT, 0.6), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         let mut info = RuinModelInfo3d::default();
         assert_eq!(ruin_model3d_info(model, &mut info), RUIN_OK);
         assert!(
@@ -249,7 +249,7 @@ fn a_model_is_picked_whole_or_by_its_shapes() {
             assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
             assert_eq!(ruin_view3d_style(doc, filled(GREEN, pick)), RUIN_OK);
             assert_eq!(ruin_view3d_model(doc, ball, HERE, 1.0), RUIN_OK);
-            assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+            assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
             ruin_document_update(doc, 160, 120, 1.0);
             let mut hit = 0;
             assert_eq!(ruin_view3d_pick(doc, a, 80.0, 60.0, &mut hit), RUIN_OK);
@@ -281,7 +281,7 @@ fn a_model_made_on_a_loading_thread_draws_in_another_document() {
         let (doc, a) = open();
         assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
         assert_eq!(ruin_view3d_model(doc, model, HERE, 1.0), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         ruin_model3d_free(model);
         let c = pixels(doc);
         ruin_document_free(doc);
@@ -341,7 +341,7 @@ fn draw_voxels(doc: *mut RuinDocument, a: RuinNode, ground: *mut RuinVoxels) {
     unsafe {
         assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
         assert_eq!(ruin_view3d_voxels(doc, ground, HERE, 1.0), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_ne!(ruin_view3d_end(doc), RUIN_CHANGE_FAILED);
     }
 }
 
@@ -560,7 +560,7 @@ fn what_c_gets_wrong_is_refused() {
         assert_eq!(ruin_view3d_model(doc, empty, nowhere, 1.0), RUIN_ERROR_RANGE);
         assert_eq!(ruin_view3d_model(doc, empty, HERE, f32::NAN), RUIN_ERROR_RANGE);
         assert_eq!(ruin_view3d_model(doc, empty, HERE, 1.0), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
 
         for grid in [
             RuinVoxelGrid3d {

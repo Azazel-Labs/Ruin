@@ -319,7 +319,7 @@ pub struct Document {
     pins: FastMap<NodeId, views3d::Pin>,
     /// The labels among them that make room for each other.
     pin_ranks: FastMap<NodeId, views3d::PinRank>,
-    /// What 3D views' cameras keep in view ([`Document::fit_camera`]), by view.
+    /// What 3D views' cameras keep in view ([`Document::fit_camera3d`]), by view.
     fits: FastMap<NodeId, views3d::Fitted>,
     /// The scenes 3D views show ([`Document::scene3d_mut`]), by view.
     scenes: FastMap<NodeId, scenes3d::SceneSlot>,

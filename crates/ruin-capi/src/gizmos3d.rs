@@ -12,7 +12,7 @@
 //! ruin_view3d_segment(doc, a, b);                   // the host's own shapes go among them
 //! RuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);
 //! if (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_before to what crate is now */ }
-//! ruin_gizmos_end(gizmos, NULL);                    // instead of ruin_view3d_end
+//! ruin_gizmos_end(gizmos);                          // instead of ruin_view3d_end
 //! ```
 //!
 //! What's hovered is told from the handles drawn the frame before, so draw them each frame, whatever the pointer does: a
@@ -38,7 +38,7 @@ use crate::domain::user_of;
 use crate::effect_shapes::color;
 use crate::ffi::{
     Fail, Handle, RUIN_CHANGE_FAILED, RUIN_CHANGED, RUIN_ERROR_STATE, RUIN_UNCHANGED, RuinChange, RuinStatus, free,
-    guard, handle, put, slice, with, with_status,
+    guard, handle, put, slice, with, with_change, with_status,
 };
 use crate::scenes3d::{RuinTransform3d, transform};
 use crate::views3d::{self, RuinCamera, RuinVec3, from_vec3, vec3};
@@ -591,16 +591,16 @@ pub unsafe extern "C" fn ruin_gizmos_begin(
     }
 }
 
-/// Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. Writes whether that changed
-/// anything to `out_changed`, if it's non-null.
+/// Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. A frame drawn the same as
+/// the last is `RUIN_UNCHANGED`, and repaints nothing.
 ///
 /// # Safety
-/// `gizmos` is null or live, and nothing else uses the document it draws in; `out_changed` is null or writable.
+/// `gizmos` is null or live, and nothing else uses the document it draws in.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_gizmos_end(gizmos: *mut RuinGizmos, out_changed: *mut bool) -> RuinStatus {
-    // SAFETY: the caller promises a null or live handle and a null or writable output.
+pub unsafe extern "C" fn ruin_gizmos_end(gizmos: *mut RuinGizmos) -> RuinChange {
+    // SAFETY: the caller promises a null or live handle.
     unsafe {
-        with_status(gizmos, |g| {
+        with_change(gizmos, |g| {
             let frame = (g.frame.take()).ok_or_else(|| {
                 Fail::new(
                     RUIN_ERROR_STATE,
@@ -619,9 +619,7 @@ pub unsafe extern "C" fn ruin_gizmos_end(gizmos: *mut RuinGizmos, out_changed: *
                      and after ruin_model3d_end",
                 ));
             }
-            let changed = views3d::end(d)?;
-            put(out_changed, changed);
-            Ok(())
+            views3d::end(d)
         })
     }
 }

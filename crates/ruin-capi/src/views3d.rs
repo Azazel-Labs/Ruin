@@ -11,12 +11,12 @@
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::{RuinPolyline, color, polyline};
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, put, slice, utf8, with_change, with_status};
-use ruin::NodeId;
 use ruin::fx::Polyline;
 use ruin::view3d::scene::SceneNode;
 use ruin::view3d::{
     Camera, Color, Draw3d, Fit, HIDDEN, LIGHT, Length, LineCap, LineJoin, Model3d, Stroke, Vec3, View3d,
 };
+use ruin::{Change, NodeId};
 
 /// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
 pub const RUIN_LENGTH3D_PX: u32 = 0;
@@ -218,8 +218,8 @@ pub(crate) fn records(d: &RuinDocument, node: NodeId) -> bool {
     (d.drawing3d.as_ref()).is_some_and(|r| r.node == node && r.model.is_none())
 }
 
-/// Ends the frame being recorded, which replaces what its view drew. Returns whether that changed anything.
-pub(crate) fn end(d: &mut RuinDocument) -> Result<bool, Fail> {
+/// Ends the frame being recorded, which replaces what its view drew.
+pub(crate) fn end(d: &mut RuinDocument) -> Result<Change, Fail> {
     if d.drawing3d.as_ref().is_some_and(|r| r.model.is_some()) {
         return Err(Fail::new(
             RUIN_ERROR_STATE,
@@ -230,7 +230,7 @@ pub(crate) fn end(d: &mut RuinDocument) -> Result<bool, Fail> {
         .drawing3d
         .take()
         .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "no 3D view is being drawn"))?;
-    Ok(d.doc.set_shapes3d(r.node, r.view.into_shapes()).changed())
+    Ok(d.doc.set_shapes3d(r.node, r.view.into_shapes()))
 }
 
 /// Starts recording a model, its text set in element `node`'s font, setting what's being recorded aside.
@@ -334,7 +334,7 @@ pub unsafe extern "C" fn ruin_view3d_set_camera(
     unsafe {
         with_change(doc, |d| {
             let n = d.node(node)?;
-            Ok(d.doc.set_camera(n, camera.into()))
+            Ok(d.doc.set_camera3d(n, camera.into()))
         })
     }
 }
@@ -352,22 +352,19 @@ fn fitted(fit: Fit, how: &RuinFit3d) -> Result<Fit, Fail> {
 /// Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field
 /// of view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept
 /// fills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.
-/// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view returns
-/// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, `RUIN_ERROR_RANGE`.
+/// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view fails with
+/// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, with `RUIN_ERROR_RANGE`.
 ///
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_view3d_fit(doc: *mut RuinDocument, node: RuinNode, fit: RuinFit3d) -> RuinStatus {
+pub unsafe extern "C" fn ruin_view3d_fit(doc: *mut RuinDocument, node: RuinNode, fit: RuinFit3d) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = view(d, node)?;
             let what = match fit.kind {
-                RUIN_FIT3D_NONE => {
-                    d.doc.unfit_camera(n);
-                    return Ok(());
-                }
+                RUIN_FIT3D_NONE => return Ok(d.doc.unfit_camera3d(n)),
                 RUIN_FIT3D_SCENE => Fit::scene(),
                 RUIN_FIT3D_SPHERE => Fit::sphere(vec3(fit.center), fit.radius),
                 RUIN_FIT3D_BLOCK => Fit::block(vec3(fit.center), vec3(fit.size)),
@@ -379,8 +376,7 @@ pub unsafe extern "C" fn ruin_view3d_fit(doc: *mut RuinDocument, node: RuinNode,
                 k => return Err(Fail::range(format!("{k} isn't a RUIN_FIT3D_ kind"))),
             };
             let fit = fitted(what, &fit)?;
-            d.doc.fit_camera(n, fit);
-            Ok(())
+            Ok(d.doc.fit_camera3d(n, fit))
         })
     }
 }
@@ -397,15 +393,14 @@ pub unsafe extern "C" fn ruin_view3d_fit_points(
     points: *const RuinVec3,
     count: usize,
     fit: RuinFit3d,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and `count` readable points.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let points: Vec<Vec3> = slice(points, count)?.iter().copied().map(vec3).collect();
             let n = view(d, node)?;
             let fit = fitted(Fit::points(&points), &fit)?;
-            d.doc.fit_camera(n, fit);
-            Ok(())
+            Ok(d.doc.fit_camera3d(n, fit))
         })
     }
 }
@@ -796,34 +791,28 @@ pub unsafe extern "C" fn ruin_view3d_arrow(
     }
 }
 
-/// Ends the frame `ruin_view3d_begin` started: what was added replaces what the view drew. Writes whether
-/// that changed anything to `out_changed`, if it's non-null.
-///
-/// # Safety
-/// `doc` is null or live; `out_changed` is null or writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_view3d_end(doc: *mut RuinDocument, out_changed: *mut bool) -> RuinStatus {
-    // SAFETY: the caller promises a live/null document and a null/writable output.
-    unsafe {
-        with_status(doc, |d| {
-            put(out_changed, end(d)?);
-            Ok(())
-        })
-    }
-}
-
-/// Makes `node` a plain box again, drawing nothing of a 3D view.
+/// Ends the frame `ruin_view3d_begin` started: what was added replaces what the view drew. A frame recorded the same as
+/// the last is `RUIN_UNCHANGED`, and repaints nothing.
 ///
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_view3d_remove(doc: *mut RuinDocument, node: RuinNode) -> RuinStatus {
+pub unsafe extern "C" fn ruin_view3d_end(doc: *mut RuinDocument) -> RuinChange {
+    // SAFETY: the caller promises a live/null document.
+    unsafe { with_change(doc, end) }
+}
+
+/// Makes `node` a plain box again, drawing nothing of a 3D view. One that wasn't a view is `RUIN_UNCHANGED`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_view3d_remove(doc: *mut RuinDocument, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
-            d.doc.remove_view3d(n);
-            Ok(())
+            Ok(d.doc.remove_view3d(n))
         })
     }
 }
@@ -928,13 +917,12 @@ pub unsafe extern "C" fn ruin_view3d_pin(
     point: RuinVec3,
     anchor_x: f32,
     anchor_y: f32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let (l, v) = (d.node(label)?, d.node(view)?);
-            d.doc.pin3d(l, v, vec3(point), (anchor_x, anchor_y));
-            Ok(())
+            Ok(d.doc.pin3d(l, v, vec3(point), (anchor_x, anchor_y)))
         })
     }
 }
@@ -951,13 +939,12 @@ pub unsafe extern "C" fn ruin_view3d_rank_pin(
     label: RuinNode,
     rank: i32,
     room: f32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let l = d.node(label)?;
-            d.doc.rank_pin(l, Some(rank), room);
-            Ok(())
+            Ok(d.doc.rank_pin3d(l, Some(rank), room))
         })
     }
 }
@@ -967,29 +954,27 @@ pub unsafe extern "C" fn ruin_view3d_rank_pin(
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_view3d_unrank_pin(doc: *mut RuinDocument, label: RuinNode) -> RuinStatus {
+pub unsafe extern "C" fn ruin_view3d_unrank_pin(doc: *mut RuinDocument, label: RuinNode) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let l = d.node(label)?;
-            d.doc.rank_pin(l, None, 0.0);
-            Ok(())
+            Ok(d.doc.rank_pin3d(l, None, 0.0))
         })
     }
 }
 
-/// Unpins `label`, putting it back where it's laid out.
+/// Unpins `label`, putting it back where it's laid out. One that wasn't pinned is `RUIN_UNCHANGED`.
 ///
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_view3d_unpin(doc: *mut RuinDocument, label: RuinNode) -> RuinStatus {
+pub unsafe extern "C" fn ruin_view3d_unpin(doc: *mut RuinDocument, label: RuinNode) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let l = d.node(label)?;
-            d.doc.unpin3d(l);
-            Ok(())
+            Ok(d.doc.unpin3d(l))
         })
     }
 }

@@ -19,7 +19,7 @@ use crate::paint::vector::{LineCap, Path, Seg};
 /// The margin a [`Fit`] keeps unless told otherwise: a twentieth of the view's height on every side.
 pub const MARGIN: Length = View(0.05);
 
-/// What a 3D view's camera keeps in view, and how (`Document::fit_camera`, [`Camera::fitted`]).
+/// What a 3D view's camera keeps in view, and how (`Document::fit_camera3d`, [`Camera::fitted`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fit {
     of: Of,
@@ -121,7 +121,7 @@ impl Camera {
     /// point is put in the middle at the distance the camera had. An orthographic camera's height is worked out rather than
     /// how far off it is: it only moves back when something would be behind it.
     ///
-    /// `Document::fit_camera` does this at each update; this is for a host that draws a view itself, or a camera
+    /// `Document::fit_camera3d` does this at each update; this is for a host that draws a view itself, or a camera
     /// placed once.
     ///
     /// ```

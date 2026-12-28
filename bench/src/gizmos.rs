@@ -54,7 +54,7 @@ impl Level {
             // 10 pixels a unit, the origin in the middle.
             start: [WIDTH / 2.0 - 580.0, HEIGHT / 2.0 - 450.0],
         };
-        doc.set_camera(level.view, camera);
+        doc.set_camera3d(level.view, camera);
         level.draw(doc, None, false);
         level
     }

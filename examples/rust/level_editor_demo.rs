@@ -240,7 +240,7 @@ impl LevelEditorDemo {
     fn look(&self, doc: &mut Document) {
         if let Some(stage) = self.stage {
             let camera = Camera::orbit([0.0, 0.9, -0.8], self.yaw, self.pitch, self.distance);
-            doc.set_camera(stage, camera.fov_deg(40.0));
+            doc.set_camera3d(stage, camera.fov_deg(40.0));
         }
     }
 

@@ -724,7 +724,7 @@ fn models(doc: &mut Document) {
     let model = Model3d::record(|d| {
         d.no_stroke().fill(Color::WHITE).mesh(&mesh);
     });
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     doc.draw3d(view, |d| {
         d.model(&model).stretch([2.0, 2.0, 1.0]).turn([0.0, 0.0, 1.0], 180.0);
     });
@@ -733,7 +733,7 @@ fn models(doc: &mut Document) {
         .collect();
     for (n, rank) in names.into_iter().zip([1, 2]) {
         doc.pin3d(n, view, [0.0; 3], (0.5, 0.5));
-        doc.rank_pin(n, Some(rank), 0.0);
+        doc.rank_pin3d(n, Some(rank), 0.0);
     }
 }
 
@@ -744,7 +744,7 @@ fn voxels(doc: &mut Document) {
     let [green, blue, yellow] = [0x00aa00, 0x0000ff, 0xffcc00].map(Color::from_hex);
     let mut ground = Voxels::new([40, 40, 2], 0.5).at([-10.0, -10.0, -1.0]).walls(true);
     ground.fill(|p| Voxel::new(9.0, if p[1] > 0.0 { green } else { blue }));
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     let r = doc.element_rect(view).unwrap();
     let [eye, way] = doc.ray3d(view, r.x + r.w / 2.0, r.y + r.h / 2.0).unwrap();
     if let Some(hit) = ground.hit(eye, way) {
@@ -763,7 +763,7 @@ fn gizmo(doc: &mut Document) {
     use ruin::document::view3d::{Camera, Color, Mesh};
     let view = id(doc, "gizmo");
     let camera = Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0);
-    doc.set_camera(view, camera);
+    doc.set_camera3d(view, camera);
     let (mut gizmos, mut at) = (Gizmos::default(), [0.0; 3]);
     let style = HandleStyle {
         size: 24.0,

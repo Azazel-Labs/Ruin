@@ -31,7 +31,7 @@ fn page(draw: impl FnMut(&mut Draw3d<'_>)) -> Document {
     doc.update(VIEW);
     let node = doc.element_by_id("v").unwrap();
     let camera = Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]);
-    doc.set_camera(node, camera.fov_deg(2.0 * 0.5f32.atan().to_degrees()).near(NEAR));
+    doc.set_camera3d(node, camera.fov_deg(2.0 * 0.5f32.atan().to_degrees()).near(NEAR));
     doc.draw3d(node, draw);
     doc
 }
@@ -222,7 +222,7 @@ fn an_orthographic_scene_hides_whats_behind_it() {
     let mut doc = page(bar);
     let node = doc.element_by_id("v").unwrap();
     let camera = Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]).orthographic(10.0);
-    doc.set_camera(node, camera.near(NEAR));
+    doc.set_camera3d(node, camera.near(NEAR));
     let key = doc.view3d_key(node);
     // `wall` clears to `NEAR / away`: a depth of a quarter or three quarters, of 1 to 21 units, is 6 or 16 away.
     for (at_0, at_1) in [(21.0, 1.0), (1.0, 21.0)] {

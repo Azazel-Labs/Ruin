@@ -165,8 +165,8 @@ fn buffers_kept_draw_what_fresh_ones_do() {
         if i % 2 == 1 {
             scene.ground.dig([i as f32 - 4.0, 0.0, 0.0], 1.4);
         }
-        doc.set_camera(a, Camera::orbit([0.0; 3], 20.0 + 9.0 * i as f32, 35.0, 18.0));
-        doc.set_camera(b, Camera::orbit([0.0; 3], 80.0, 50.0, 12.0));
+        doc.set_camera3d(a, Camera::orbit([0.0; 3], 20.0 + 9.0 * i as f32, 35.0, 18.0));
+        doc.set_camera3d(b, Camera::orbit([0.0; 3], 80.0, 50.0, 12.0));
         doc.draw3d(a, |d| scene.draw(d, i));
         doc.draw3d(b, |d| scene.draw(d, i / 2));
         prepare(&mut doc, &mut core);
@@ -215,7 +215,7 @@ fn a_faded_model_leaves_its_depth_before_its_colors() {
     doc.update(VIEW);
     let a = doc.element_by_id("a").unwrap();
     let house = Model3d::record(house);
-    doc.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 18.0));
+    doc.set_camera3d(a, Camera::orbit([0.0; 3], 20.0, 35.0, 18.0));
     doc.draw3d(a, |d| {
         d.model(&house).fade(0.5);
         d.model(&house).at([3.0, 0.0, 0.0]);
@@ -248,11 +248,11 @@ fn a_camera_that_moves_writes_no_buffer() {
     let a = doc.element_by_id("a").unwrap();
     let scene = Scene::new();
     let (mut core, mut passes, mut replay) = (RenderCore::new(4096), Passes3d::new(), Replay::default());
-    doc.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 18.0));
+    doc.set_camera3d(a, Camera::orbit([0.0; 3], 20.0, 35.0, 18.0));
     doc.draw3d(a, |d| scene.draw(d, 2));
     let mut wrote = Vec::new();
     for i in 0..3 {
-        doc.set_camera(a, Camera::orbit([0.0; 3], 20.0 + i as f32, 35.0, 18.0));
+        doc.set_camera3d(a, Camera::orbit([0.0; 3], 20.0 + i as f32, 35.0, 18.0));
         prepare(&mut doc, &mut core);
         passes.update(&core, core.texture_writes());
         let (drawn, bytes) = replay.draw(&mut passes);

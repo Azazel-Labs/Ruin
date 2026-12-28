@@ -91,7 +91,7 @@ fn a_backend_that_asks_draws_views_from_buffers() {
         }
         assert_eq!(ruin_view3d_sphere(doc, v(0.0, 2.0, 0.0), world(0.5)), RUIN_OK);
         assert_eq!(ruin_view3d_segment(doc, v(-3.0, 0.0, 2.0), v(3.0, 0.0, 2.0)), RUIN_OK);
-        assert_eq!(ruin_view3d_end(doc, null_mut()), RUIN_OK);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         assert_ne!(ruin_document_update(doc, 160, 120, 1.0), RUIN_DAMAGE_ERROR);
 
         let core = ruin_core_new(4096);

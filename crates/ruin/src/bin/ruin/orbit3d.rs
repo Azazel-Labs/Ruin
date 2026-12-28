@@ -156,7 +156,7 @@ pub(crate) fn run(doc: &mut Document, viewport: Viewport, scale: f32, orbit: Orb
             None => {
                 for &v in &views {
                     if let Some(camera) = doc.view3d(v).map(|v| v.camera) {
-                        doc.set_camera(v, turned(camera, orbit.degrees));
+                        doc.set_camera3d(v, turned(camera, orbit.degrees));
                     }
                 }
             }

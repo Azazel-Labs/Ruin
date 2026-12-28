@@ -34,7 +34,7 @@ impl RuinView {
         #[opt(default = 45.0)] fov: f32,
     ) -> bool {
         let camera = Camera::look_at(eye.to_array(), target.to_array()).fov_deg(fov);
-        self.element(&id, |doc, node| doc.set_camera(node, camera)).is_some()
+        self.element(&id, |doc, node| doc.set_camera3d(node, camera)).is_some()
     }
 
     /// Sets a property of a node of an element's scene, as in its markup: `fill`, `stroke`, `opacity`. A property or

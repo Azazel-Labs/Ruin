@@ -89,12 +89,10 @@ namespace Ruin
             Document doc = view.Doc;
             RuinException.Check(RuinNative.ruin_gizmos_begin(Raw, doc.Raw, view.Node, &input), "ruin_gizmos_begin");
             draw(new Drawing3D(doc));
-            byte changed;
-            RuinStatus status = RuinNative.ruin_gizmos_end(Raw, (bool*)&changed);
+            RuinChange change = RuinNative.ruin_gizmos_end(Raw);
             GC.KeepAlive(doc);
             GC.KeepAlive(this);
-            RuinException.Check(status, "ruin_gizmos_end");
-            return changed != 0;
+            return RuinException.Check(change, "ruin_gizmos_end");
         }
 
         /// <summary>Moves, turns or scales a transform. <c>default</c> is a move gizmo as Ruin draws it.</summary>

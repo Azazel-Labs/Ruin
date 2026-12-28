@@ -152,9 +152,9 @@ typedef struct World {
 } World;
 
 /* A frame of the view. Everything in it is kept, so this is a few dozen lines to record however much there is. */
-static bool draw(RuinDocument *doc, const World *w) {
+static RuinChange draw(RuinDocument *doc, const World *w) {
     static const float HOUSE[HOUSES][3] = {{-9, -5, 0.4f}, {-5, -9, -0.3f}, {-10, 2, 1.2f}, {-3, -3, 0.1f}, {2, -10, -0.5f}};
-    bool changed;
+    RuinChange changed;
     int i;
     assert(ruin_view3d_begin(doc, w->stage) == RUIN_OK);
     assert(ruin_view3d_voxels(doc, w->ground, place(vec(0, 0, 0), 0, 1), 1) == RUIN_OK);
@@ -184,7 +184,8 @@ static bool draw(RuinDocument *doc, const World *w) {
         assert(ruin_view3d_model(doc, water, place(vec(7, -1.1f, 6), 0, 1), 1) == RUIN_OK);
         ruin_model3d_free(water); /* The view keeps what it draws. */
     }
-    assert(ruin_view3d_end(doc, &changed) == RUIN_OK);
+    changed = ruin_view3d_end(doc);
+    assert(changed != RUIN_CHANGE_FAILED);
     assert(ruin_document_update(doc, WIDTH, HEIGHT, 1) != RUIN_DAMAGE_ERROR);
     return changed;
 }
@@ -228,10 +229,10 @@ int main(int argc, char **argv) {
     assert(w.house && w.tree && w.pond);
     assert(ruin_model3d_info(w.house, &info) == RUIN_OK && info.max.y > 2.6f);
     assert(ruin_view3d_pin(doc, ruin_document_element(doc, RUIN_STR("mill")), w.stage,
-                           vec(-3, ground_at(w.ground, -3, -3) + 3.2f, -3), 0.5f, 1) == RUIN_OK);
+                           vec(-3, ground_at(w.ground, -3, -3) + 3.2f, -3), 0.5f, 1) == RUIN_CHANGED);
 
-    assert(draw(doc, &w));
-    assert(!draw(doc, &w)); /* The same again repaints nothing. */
+    assert(draw(doc, &w) == RUIN_CHANGED);
+    assert(draw(doc, &w) == RUIN_UNCHANGED); /* The same again repaints nothing. */
     write_picture(doc, dir, "world.ppm");
     assert(ruin_view3d_pick(doc, w.stage, 5, 5, &picked) == RUIN_OK && picked == 0);
 
@@ -244,7 +245,7 @@ int main(int argc, char **argv) {
     }
     assert(ruin_voxels_hit(w.ground, eye, way, &hit) == RUIN_OK);
     assert(!hit.hit || hit.far > before.far + 3);
-    assert(draw(doc, &w));
+    assert(draw(doc, &w) == RUIN_CHANGED);
     write_picture(doc, dir, "world-dug.ppm");
 
     ruin_mesh3d_free(w.pond);

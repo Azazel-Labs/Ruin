@@ -891,7 +891,7 @@ impl crate::samples::App for CityDemo {
         } else {
             shown
         };
-        doc.set_camera(map, sight.camera);
+        doc.set_camera3d(map, sight.camera);
         doc.draw3d(map, |d| {
             self.models.draw_ground(d, &shown, &sight);
             self.models.draw_built(d, &shown, &sight);
@@ -901,7 +901,7 @@ impl crate::samples::App for CityDemo {
             }
         });
         if let (Some((m, s)), Some(shown)) = (mini_view, mini_shown) {
-            doc.set_camera(m, s.camera);
+            doc.set_camera3d(m, s.camera);
             doc.draw3d(m, |d| {
                 self.models.draw_ground(d, &shown, &s);
                 self.models.draw_built(d, &shown, &s);

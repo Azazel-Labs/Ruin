@@ -412,7 +412,7 @@ impl crate::samples::App for TouchDemo {
             self.play(doc, dt);
         }
         let camera = Camera::orbit(self.shoulder(), self.yaw, self.pitch, self.back);
-        doc.set_camera(world, camera.fov_deg(58.0));
+        doc.set_camera3d(world, camera.fov_deg(58.0));
         doc.draw3d(world, |d| self.draw(d));
         if let Some(aim) = self.aim {
             doc.set_class(aim, "on", self.aimed().1);

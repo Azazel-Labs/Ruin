@@ -75,7 +75,7 @@ impl Rig {
                 RUIN_OK
             );
             let edit = draw(self.gizmos);
-            assert_eq!(ruin_gizmos_end(self.gizmos, null_mut()), RUIN_OK);
+            assert_ne!(ruin_gizmos_end(self.gizmos), RUIN_CHANGE_FAILED);
             edit
         }
     }
@@ -281,19 +281,18 @@ fn a_pages_own_pointer_drags_a_gizmo_among_the_hosts_shapes() {
             assert_eq!(ruin_view3d_segment(doc, v(-1.0, 0.0, 0.0), v(1.0, 0.0, 0.0)), RUIN_OK);
             let edit = ruin_gizmos_point(rig.gizmos, 1, &mut at, null(), null_mut());
             assert_eq!(ruin_view3d_segment(doc, v(0.0, -1.0, 0.0), v(0.0, 1.0, 0.0)), RUIN_OK);
-            let mut changed = false;
-            assert_eq!(ruin_gizmos_end(rig.gizmos, &mut changed), RUIN_OK);
+            let changed = ruin_gizmos_end(rig.gizmos);
             ruin_document_update(doc, 400, 400, 1.0);
             (input.over, edit.phase, changed)
         };
-        assert_eq!(frame(), (false, RUIN_EDIT_IDLE, true));
+        assert_eq!(frame(), (false, RUIN_EDIT_IDLE, RUIN_CHANGED));
         assert_eq!(
             frame(),
-            (false, RUIN_EDIT_IDLE, false),
+            (false, RUIN_EDIT_IDLE, RUIN_UNCHANGED),
             "the same frame changes nothing"
         );
         ruin_document_pointer_move(doc, 110.0, 100.0);
-        assert_eq!(frame(), (true, RUIN_EDIT_HOVERED, true));
+        assert_eq!(frame(), (true, RUIN_EDIT_HOVERED, RUIN_CHANGED));
         ruin_document_pointer_down(doc, 110.0, 100.0, 0);
         assert_eq!(frame().1, RUIN_EDIT_BEGAN);
         ruin_document_pointer_move(doc, 130.0, 100.0);
@@ -324,7 +323,10 @@ fn what_a_gizmo_cannot_draw_fails_and_leaves_the_value() {
         let mut at = v(1.0, 0.0, 0.0);
         let mut item = still(at);
         failed(ruin_gizmos_point(g, 1, &mut at, null(), null_mut()), RUIN_ERROR_STATE);
-        assert_eq!(ruin_gizmos_end(g, null_mut()), RUIN_ERROR_STATE);
+        assert_eq!(
+            (ruin_gizmos_end(g), ruin_last_status()),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_STATE)
+        );
         assert_eq!(ruin_gizmos_begin(g, doc, rig.view, null()), RUIN_ERROR_NULL);
         assert_eq!(ruin_gizmos_begin(g, null_mut(), rig.view, &rig.input), RUIN_ERROR_NULL);
         let p = ruin_document_element(doc, RuinStr::of("p"));
@@ -382,7 +384,7 @@ fn what_a_gizmo_cannot_draw_fails_and_leaves_the_value() {
             ruin_gizmos_point(g, 1, &mut at, null(), null_mut()).change,
             RUIN_UNCHANGED
         );
-        assert_eq!(ruin_gizmos_end(g, null_mut()), RUIN_OK);
+        assert_eq!(ruin_gizmos_end(g), RUIN_CHANGED);
     }
 }
 
@@ -398,7 +400,10 @@ fn gizmos_outlive_the_document_they_drew_in() {
         let edit = ruin_gizmos_point(rig.gizmos, 1, &mut at, null(), null_mut());
         assert_eq!(edit.change, RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_STATE);
-        assert_eq!(ruin_gizmos_end(rig.gizmos, null_mut()), RUIN_ERROR_STATE);
+        assert_eq!(
+            (ruin_gizmos_end(rig.gizmos), ruin_last_status()),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_STATE)
+        );
         assert!(ruin_gizmos_before(rig.gizmos, null_mut()).is_null());
     }
 }

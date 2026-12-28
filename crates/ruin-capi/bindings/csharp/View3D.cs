@@ -338,9 +338,7 @@ namespace Ruin
         {
             Check(RuinNative.ruin_view3d_begin(doc.Raw, Node), "ruin_view3d_begin");
             draw(new Drawing3D(doc));
-            byte changed;
-            Check(RuinNative.ruin_view3d_end(doc.Raw, (bool*)&changed), "ruin_view3d_end");
-            return changed != 0;
+            return RuinException.Check(RuinNative.ruin_view3d_end(doc.Raw), "ruin_view3d_end");
         }
 
         /// <summary>

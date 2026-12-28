@@ -103,7 +103,7 @@ struct Views<'a, B> {
 impl<B: ViewBase> Views<'_, B> {
     fn draw(&mut self, view: NodeId, turn: f32, opacity: f32) {
         let camera = Camera::orbit([0.0, 1.0, 0.0], turn, 28.0, 21.0).fov_deg(40.0);
-        self.doc.set_camera(view, camera);
+        self.doc.set_camera3d(view, camera);
         self.doc.draw3d(view, |d| self.scene.draw(d, opacity));
     }
 

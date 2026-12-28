@@ -13,7 +13,7 @@
 //! // Each frame:
 //! ruin_view3d_begin(doc, view);
 //! ruin_view3d_model(doc, tile, where, 1.0f);
-//! ruin_view3d_end(doc, NULL);
+//! ruin_view3d_end(doc);
 //! ```
 //!
 //! Neither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what

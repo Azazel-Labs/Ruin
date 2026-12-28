@@ -1,6 +1,6 @@
 //! The names and icons pinned to the map, and the legend's lists of them. Each is an element of the page; which show
 //! depends on how far off the map is seen from, and those that show make room for each other
-//! ([`Document::rank_pin`]).
+//! ([`Document::rank_pin3d`]).
 
 use ruin::document::Document;
 use ruin::dom::NodeId;
@@ -337,7 +337,7 @@ impl Labels {
                 l.shown = Some(shown);
                 doc.set_class(l.node, "gone", !shown);
                 let rank = if picked { 1000 } else { l.rank };
-                doc.rank_pin(l.node, shown.then_some(rank), l.room);
+                doc.rank_pin3d(l.node, shown.then_some(rank), l.room);
             }
             let high = (world.land.height(l.at).max(0.0) + l.up) * rise;
             doc.pin3d(l.node, map, [l.at[0], high, l.at[1]], (0.5, l.top));
